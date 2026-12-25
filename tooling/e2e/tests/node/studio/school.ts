@@ -1,0 +1,119 @@
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import { buffer } from "node:stream/consumers";
+
+import { chromium, type Page } from "@playwright/test";
+import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
+import { createStaffClient } from "@repo/staff-client";
+import handler from "@tanstack/react-start/server-entry";
+import { createSiteWorker } from "pakshi/worker";
+import { afterAll } from "vitest";
+
+import { site } from "../../../src/site";
+
+import.meta.glob("../../../src/handlers/**/*.ts", { eager: true });
+
+const secret = "shared";
+const worker = createSiteWorker({ site, handler });
+
+/** Browsers reach the site over HTTP, because Studio shows its pages. */
+async function serveSite() {
+  const server = createServer((incoming, outgoing) => {
+    answer(incoming).then(
+      async (response) => {
+        outgoing.writeHead(response.status, [...response.headers].flat());
+        outgoing.end(Buffer.from(await response.arrayBuffer()));
+      },
+      (error: Error) => outgoing.destroy(error),
+    );
+  });
+  const answer = async (incoming: IncomingMessage) => {
+    const { method = "GET", url = "/", headers } = incoming;
+    const body = method === "GET" ? undefined : await buffer(incoming);
+    const request = new Request(new URL(url, address), {
+      method,
+      headers: Object.entries(headers).map(([name, value]) => [name, String(value)]),
+      body,
+    });
+    return worker.fetch(request, bindings);
+  };
+  await new Promise<void>((resolve) => {
+    server.listen(0, "localhost", resolve);
+  });
+  // SAFETY: It listens on a port, and only a socket file gives a string here.
+  const address = `http://localhost:${(server.address() as AddressInfo).port}`;
+  return { address, stop: () => server.close() };
+}
+
+const pages = await serveSite();
+const runtime = await startLocalRuntime({
+  worker: await runtimeWorker(),
+  studioFiles: studioFiles(),
+  address: pages.address,
+  secret,
+  site: (request) => worker.fetch(request, bindings),
+});
+const bindings = { PAKSHI: { fetch: runtime.ask }, PAKSHI_SECRET: secret };
+const definition = await worker.fetch(
+  new Request(`${pages.address}/pakshi/definition`, {
+    headers: { Authorization: `Bearer ${secret}` },
+  }),
+  bindings,
+);
+await runtime.use(await definition.json());
+
+const browser = await chromium.launch();
+afterAll(async () => {
+  await browser.close();
+  await runtime.stop();
+  pages.stop();
+});
+
+export const staff = createStaffClient({ send: runtime.askAsStaff });
+export const { emails, settle, advanceTo } = runtime;
+
+/** What a visitor reads on a page of the site. */
+export const visit = async (path: string) =>
+  (await (await fetch(new URL(path, pages.address))).text()).replaceAll(/<[^>]+>/gu, " ");
+
+/** Somebody's browser, on a computer or a phone. */
+export async function openBrowser(size = { width: 1280, height: 800 }): Promise<Page> {
+  const context = await browser.newContext({
+    viewport: size,
+    locale: "en-GB",
+    timezoneId: "Europe/London",
+  });
+  context.setDefaultTimeout(10_000);
+  return context.newPage();
+}
+
+/** Studio, as an owner who has signed in. */
+export async function openStudio(size?: { width: number; height: number }) {
+  const page = await openBrowser(size);
+  await page.goto(runtime.studio);
+  return page;
+}
+
+/** What a visitor sends with the form on the homepage. */
+export async function sendEnquiry(values: { name: string; email: string; message: string }) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(values)) form.set(name, value);
+  // Pakshi takes a form that is sent at once for a program.
+  form.set("pakshi.waited", "9000");
+  const response = await fetch(new URL("/pakshi/forms/enquiries", pages.address), {
+    method: "POST",
+    body: form,
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error(await response.text());
+}
+
+/** A family signs up on the website. */
+export async function addPerson(person: { email: string; name: string; phone?: string }) {
+  const visitor = { session: null, guest: null, preview: null, address: null };
+  const message = { call: "accounts.add", input: { person }, visitor, extension: null, run: null };
+  const response = await runtime.ask(
+    new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }),
+  );
+  if (!response.ok) throw new Error(await response.text());
+}

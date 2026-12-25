@@ -109,6 +109,7 @@ const explain = (broken: RuleBroken) =>
         new Refusal({
           code: "duplicate",
           message: "There is a record with this ID already, so this was saved before.",
+          words: { en: "This was saved before.", fr: "C'est déjà enregistré." },
           fields: ["id"],
         }),
       )

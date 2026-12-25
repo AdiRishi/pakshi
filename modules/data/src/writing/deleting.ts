@@ -19,7 +19,7 @@ export interface Pointer {
   readonly whenDeleted: "refuse" | "delete" | "clear";
 }
 
-const pointersOf = (collections: SiteCollections): readonly Pointer[] =>
+export const pointersOf = (collections: SiteCollections): readonly Pointer[] =>
   [...collections.values()].flatMap((from) =>
     [...from.fields.values()].flatMap((field) =>
       field.field.kind === "reference"
@@ -60,6 +60,16 @@ function remove({ name, table, definition }: Collection, now: number): readonly 
         WHERE collection = ${literal(name)} AND id IN ${ids} AND deleted_at IS NULL`,
     },
   ];
+}
+
+/** The entries of `from` that would go with those of `to` whose IDs are the JSON list in `?`. */
+export function goesWith({ from, field }: Pointer) {
+  const value = storedValue(field, "e");
+  const ids = "(SELECT value FROM json_each(?))";
+  const found = holdsMany(field.field)
+    ? `EXISTS (SELECT 1 FROM json_each(${value}) one WHERE one.value IN ${ids})`
+    : `${value} IN ${ids}`;
+  return `SELECT e.id FROM ${identifier(from.table)} e WHERE ${found} AND ${isThere(from, "e")}`;
 }
 
 export function deleteRecords(

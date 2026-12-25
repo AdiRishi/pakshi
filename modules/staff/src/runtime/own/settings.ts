@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -47,9 +47,12 @@ export const checkOwnPassword = Effect.fnUntraced(function* (password: string, f
   yield* ask(async (api, headers) => ({
     response: await api.verifyPassword({ body: { password }, headers }),
   })).pipe(
-    Effect.catchTag(
-      "AuthRefused",
-      () => new Refusal({ code: "invalid", message: "This isn't your password.", fields: [field] }),
+    Effect.catchTag("AuthRefused", () =>
+      staffRefusal(
+        "invalid",
+        { en: "This isn't your password.", fr: "Ce n'est pas votre mot de passe." },
+        { fields: [field] },
+      ),
     ),
   );
   yield* attempt.forgive;

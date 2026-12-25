@@ -61,6 +61,12 @@ export type Change = { readonly collection: Collection } & (
   /** Makes a deleted one a record again. */
   | { readonly change: "bringBack"; readonly target: Target; readonly version: string }
   | { readonly change: "release"; readonly target: Target }
+  | {
+      /** Makes a record out of its hold, or holds it for longer. It works after the hold ran out. */
+      readonly change: "keep";
+      readonly id: string;
+      readonly hold: NewRecord["hold"];
+    }
 );
 
 export type ChangeOf<Kind extends Change["change"]> = Extract<Change, { readonly change: Kind }>;

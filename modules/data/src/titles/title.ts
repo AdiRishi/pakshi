@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import { asText } from "@repo/fields";
+import { asText, type Stored } from "@repo/fields";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -40,6 +40,12 @@ export function titleColumn(collection: Collection, alias: string) {
 export const titleFrom = (collection: Collection, value: Json, timeZone: string) => {
   const field = titleField(collection)?.field;
   return field ? asText(field, value, { timeZone, nameOf: () => undefined }) : "";
+};
+
+/** The same for values that aren't in the database, such as those of a draft. */
+export const titleOfValues = (collection: Collection, values: Stored, timeZone: string) => {
+  const field = titleField(collection);
+  return field ? titleFrom(collection, values[field.key] ?? null, timeZone) : "";
 };
 
 /** What to read titles from: the drafts of content, because staff know an entry by those. */

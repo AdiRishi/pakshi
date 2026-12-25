@@ -1,4 +1,4 @@
-import { Call, Database, Refusal, Site } from "@repo/runtime";
+import { Call, Database, staffRefusal, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -8,16 +8,17 @@ import { pathOf } from "../reading/pages.ts";
 import { slugsInPath, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import { findContent, type EntryName } from "./draft.ts";
+import { findContent, PublishProblem, type EntryName } from "./draft.ts";
 
 const Languages = Schema.fromJsonString(Schema.Array(Schema.String));
 const readRow = Schema.decodeUnknownSync(
   Schema.Struct({
     revision: Schema.String,
     changed: Languages,
+    rewritten: Languages,
     publish_at: Schema.NullOr(Schema.Int),
     publish_languages: Schema.NullOr(Languages),
-    publish_problem: Schema.NullOr(Schema.String),
+    publish_problem: Schema.NullOr(PublishProblem),
     updated_at: Schema.Int,
     updated_by: Schema.NullOr(Schema.String),
     /** The languages in which it is published, each with the slugs of its page. */
@@ -30,7 +31,14 @@ const readRow = Schema.decodeUnknownSync(
 /** What `stateIn` needs. `alias` is a row of `pakshi_entries`. */
 export function stateColumns(collection: Collection, alias: string) {
   const slugs = slugsInPath(collection).map((name) => `, ${valueOf(collection, name, "l")}`);
-  const own = ["revision", "changed", "publish_at", "publish_languages", "publish_problem"];
+  const own = [
+    "revision",
+    "changed",
+    "rewritten",
+    "publish_at",
+    "publish_languages",
+    "publish_problem",
+  ];
   return `${[...own, "updated_at", "updated_by"].map((column) => `${alias}.${column}`).join(", ")},
     (SELECT json_group_array(json_array(l.language${slugs.join("")}))
       FROM ${identifier(collection.table)} l WHERE l.id = ${alias}.id) AS live`;
@@ -39,8 +47,9 @@ export function stateColumns(collection: Collection, alias: string) {
 /** Turns a row with those columns into what staff see. */
 export const stateIn = Effect.fnUntraced(function* (collection: Collection, row: SavedRow) {
   const { address } = yield* Site;
-  const { languages } = (yield* Call).release.definition;
-  const { live, changed, publish_at, publish_languages, ...rest } = readRow(row);
+  const { release, staff } = yield* Call;
+  const { languages } = release.definition;
+  const { live, changed, rewritten, publish_at, publish_languages, ...rest } = readRow(row);
   const published = languages.flatMap((language) => {
     const found = live.find(([one]) => one === language);
     if (!found) return [];
@@ -54,9 +63,12 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
     revision: rest.revision,
     published,
     changed: published.flatMap(({ language }) => (changed.includes(language) ? [language] : [])),
+    rewritten: published.flatMap(({ language }) =>
+      rewritten.includes(language) ? [language] : [],
+    ),
     scheduled:
       publish_at === null ? null : { at: publish_at, languages: publish_languages ?? languages },
-    problem: rest.publish_problem,
+    problem: rest.publish_problem?.[staff?.language ?? "en"] ?? null,
     updatedAt: rest.updated_at,
     updatedBy: rest.updated_by,
   };
@@ -80,6 +92,9 @@ export const stateAfter = Effect.fnUntraced(function* ({ collection: name, id }:
   // A colleague can have deleted it in the same second.
   return (
     state ??
-    (yield* new Refusal({ code: "not_found", message: "Somebody has just deleted this entry." }))
+    (yield* staffRefusal("not_found", {
+      en: "Somebody has just deleted this.",
+      fr: "Quelqu'un vient de le supprimer.",
+    }))
   );
 });

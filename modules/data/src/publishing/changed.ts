@@ -49,13 +49,17 @@ export const compareWithLive = Effect.fnUntraced(function* (
         publishedNow.length ? sharedNow : (liveShared ?? sharedNow),
         publishedNow.includes(language) ? own : (liveOwn ?? own),
       ] as const;
-      return { language, next, isChanged: next[0] !== sharedNow || next[1] !== own };
+      const isRewritten = next[1] !== own;
+      return { language, next, isRewritten, isChanged: next[0] !== sharedNow || isRewritten };
     }),
   );
   return {
     live: writeLive(Object.fromEntries(compared.map(({ language, next }) => [language, next]))),
     changed: JSON.stringify(
       compared.flatMap(({ language, isChanged }) => (isChanged ? [language] : [])),
+    ),
+    rewritten: JSON.stringify(
+      compared.flatMap(({ language, isRewritten }) => (isRewritten ? [language] : [])),
     ),
   };
 });

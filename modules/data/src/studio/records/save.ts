@@ -1,5 +1,5 @@
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -9,7 +9,7 @@ import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
 import { identifier } from "../../schema/text.ts";
-import type { RecordName } from "../../writing/records.ts";
+import type { RecordName } from "../../writing/looking.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo } from "../find.ts";
@@ -46,11 +46,14 @@ export const changeRecord = Effect.fnUntraced(function* ({
     Effect.catchTag("Refusal", (refusal) =>
       Effect.fail(
         refusal.code === "condition"
-          ? new Refusal({
-              code: "condition",
-              message: "Somebody else has changed this in the meantime. Open it again to see how.",
-              collection: collection.name,
-            })
+          ? staffRefusal(
+              "condition",
+              {
+                en: "Somebody else has changed this in the meantime. Open it again to see how.",
+                fr: "Quelqu'un d'autre l'a modifié entre-temps. Ouvrez-le à nouveau pour voir.",
+              },
+              { collection: collection.name },
+            )
           : refusal,
       ),
     ),
@@ -89,14 +92,18 @@ export const markHandled = Effect.fnUntraced(function* ({
   const { staff } = yield* Call;
   const collection = yield* findForRecords(name);
   if (collection.definition.made !== "form")
-    return yield* new Refusal({
-      code: "invalid",
-      message: "Only what visitors sent with a form can be handled.",
-      collection: name,
-    });
+    return yield* staffRefusal(
+      "invalid",
+      {
+        en: "Only what visitors sent with a form can be dealt with.",
+        fr: "Seul ce que les visiteurs ont envoyé par un formulaire peut être traité.",
+      },
+      { collection: name },
+    );
+  // The colleague who dealt with it first stays the one who did.
   yield* sql.unsafe(
     `UPDATE ${identifier(collection.table)} SET handled_at = ?, handled_by = ?
-      WHERE id = ? AND deleted_at IS NULL`,
+      WHERE id = ? AND deleted_at IS NULL${handled ? " AND handled_at IS NULL" : ""}`,
     handled ? [yield* Clock.currentTimeMillis, staff?.name ?? "", id] : [null, null, id],
   );
   return yield* recordAfter({ collection: name, id });

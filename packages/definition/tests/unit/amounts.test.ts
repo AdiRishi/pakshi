@@ -1,0 +1,22 @@
+import { expect, it } from "vitest";
+
+import { readDecimal } from "../../src/amounts.ts";
+
+it.each([
+  ["12.50", 1250],
+  ["12,5", 1250],
+  ["1 250", 125_000],
+  ["1’250.5", 125_050],
+  ["1,250.50", 125_050],
+  ["1.250,50", 125_050],
+  ["1,250,000", 125_000_000],
+])("reads %s as people mean it", (text, units) => {
+  expect(readDecimal(text, 2)?.units).toBe(units);
+});
+
+it.each(["1,250", "12.505", "nope", "", "1,25,0.5", "12.", "1.2.3"])(
+  "refuses %j instead of guessing",
+  (text) => {
+    expect(readDecimal(text, 2)).toBeUndefined();
+  },
+);

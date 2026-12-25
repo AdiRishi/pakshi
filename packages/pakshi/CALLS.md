@@ -78,6 +78,8 @@ A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the sh
 
 The site asks for `data.preview` when a browser has the cookie `pakshi-preview`. If the answer isn't `null`, reads return the draft, every other call is refused, and the site's Worker adds a bar and stops caches.
 
+The site asks for `data.find_moved` with `{ path }` when no page of its own answers. It gets the path of the page that an address of an old website leads to, or `null`.
+
 The site asks for `forms.questions` before it renders a page, if a form in the definition has `staffQuestions`.
 
 ## Addresses that browsers use
@@ -90,6 +92,9 @@ The site asks for `forms.questions` before it renders a page, if a form in the d
 | `POST /pakshi/forms/<form>`, multipart. An answer to a question from staff is named `answers.<id>` | With `Accept: application/json`: `{ sent: true }` or `{ message, errors: { [input]: text } }`. Without it: back to the page with `?sent=<form>`, or a page that lists what is wrong |
 | `GET <picture's address>?width=` 320, 640, 1280, 1920 or 2560                                      | The picture in that width                                                                                                                                                           |
 | `GET /pakshi/sign-in?returnTo=<path>`, or the site's own page                                      | The sign-in page                                                                                                                                                                    |
+| `GET /pakshi/pay/<secret>`, or the site's own page with `?pay=<secret>`                            | The payment page. `/back` behind it is where a provider sends the buyer                                                                                                             |
+| `GET /pakshi/subscriptions/<secret>`                                                               | `manageUrl`: stop a subscription, keep it after all, or change the card                                                                                                             |
+| `POST /pakshi/webhooks/<provider>`                                                                 | For the notices of `stripe`, `razorpay` or `mips`                                                                                                                                   |
 
 `<Form>` adds three inputs, whose names are `formInputs` in `packages/definition`. `pakshi.website` is hidden and must stay empty. `pakshi.opened` is when the server made the page, and `pakshi.waited` is how long it was open, from a browser with JavaScript. One of the two must say that at least 2 seconds went by. A form that is written without `<Form>` has to send them too.
 

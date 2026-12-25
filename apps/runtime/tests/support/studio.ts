@@ -23,7 +23,7 @@ export const advanceTo = async (time: number) => {
 export const handlersSeen = async () =>
   (await env.SITE.fetch("https://site/seen")).json<string[]>();
 export async function readEmails() {
-  const response = await (await asDeployer()).get("/simulation/emails");
+  const response = await (await asDeployer()).get("/simulation/emails?skip=0");
   return response.json<{ to: string; replyTo: string | null; subject: string; text: string }[]>();
 }
 
@@ -68,11 +68,15 @@ export function openStudio() {
       await exports.default.fetch(
         new Request(studioAddress + path, {
           ...init,
-          headers: { Origin: studioAddress, Cookie: cookies.join("; ") },
+          headers: {
+            ...Object.fromEntries(new Headers(init.headers)),
+            Origin: studioAddress,
+            Cookie: cookies.join("; "),
+          },
         }),
       ),
     );
-  return { ...createStaffClient(send), get, keep, send };
+  return { ...createStaffClient({ send }), get, keep, send };
 }
 export type Studio = ReturnType<typeof openStudio>;
 

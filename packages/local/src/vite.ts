@@ -8,6 +8,7 @@ import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
+import { readSecrets } from "./secrets.ts";
 
 const entry = "virtual:pakshi/worker";
 const entryCode = `
@@ -37,6 +38,11 @@ export class Workflows extends WorkflowEntrypoint {
 `;
 
 const output = ".cloudflare/output/v1";
+/**
+ * A site in development and its Runtime share it, and a deployment gives both another one. Vite reads
+ * its configuration again while the Runtime goes on, so it has to stay the same.
+ */
+const secret = randomBytes(32).toString("hex");
 const text = (value: string) => ({ type: "text" as const, value });
 
 /**
@@ -50,13 +56,13 @@ const text = (value: string) => ({ type: "text" as const, value });
 export function pakshi(): PluginOption {
   if (process.env.VITEST) return import("./vite-test.ts").then(({ testPlugins }) => testPlugins());
 
-  // A site in development and its Runtime share it. A deployment gives both another one.
-  const secret = randomBytes(32).toString("hex");
   let isBuild = false;
   let root = process.cwd();
   // Two projects that run at the same time must not find each other's Runtime.
   const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
   const runtimeName = `pakshi-runtime-${project}`;
+  // A change of the file starts Vite's server again, and that comes here again.
+  const secrets = readSecrets(root);
   const siteName = `pakshi-site-${project}`;
 
   const joinSite: Plugin = {
@@ -86,7 +92,12 @@ export function pakshi(): PluginOption {
       return [...modules, ...(site ?? new Set<EnvironmentModuleNode>())];
     },
     async configureServer(server) {
-      await develop(server, { worker: await runtimeWorker(), secret, name: runtimeName });
+      await develop(server, {
+        worker: await runtimeWorker(),
+        secret,
+        name: runtimeName,
+        secrets: new Set(secrets.keys()),
+      });
     },
     buildApp: {
       order: "post",
@@ -110,7 +121,9 @@ export function pakshi(): PluginOption {
           env: {
             ASSETS: { type: "assets" },
             PAKSHI: { type: "worker", worker: runtimeName, props: { door: "site" } },
+            // A deployment has values of its own, and none of these may get into a build.
             ...(!isBuild && {
+              ...Object.fromEntries([...secrets].map(([name, value]) => [name, text(value)])),
               PAKSHI_SECRET: text(secret),
               WORKFLOWS: {
                 type: "workflow" as const,

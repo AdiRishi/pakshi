@@ -1,0 +1,191 @@
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { SqlError } from "effect/sql/SqlError";
+
+import type { Store } from "./store.ts";
+
+/** What the pretend bank writes down. Times are milliseconds since 1970. */
+export const Checkout = Schema.Struct({
+  id: Schema.String,
+  minor: Schema.Int,
+  currency: Schema.String,
+  title: Schema.String,
+  returnUrl: Schema.String,
+  email: Schema.NullOr(Schema.String),
+  expiresAt: Schema.Int,
+  /** Keeps the card for later. */
+  saves: Schema.Boolean,
+  madeAt: Schema.Int,
+  closed: Schema.Boolean,
+  /** The buyer paid then. */
+  paidAt: Schema.NullOr(Schema.Int),
+  /** The money is there or not from then on. */
+  arrivesAt: Schema.NullOr(Schema.Int),
+  bounces: Schema.Boolean,
+});
+export type Checkout = typeof Checkout.Type;
+
+export const Charge = Schema.Struct({
+  id: Schema.String,
+  minor: Schema.Int,
+  currency: Schema.String,
+  method: Schema.String,
+  madeAt: Schema.Int,
+  arrivesAt: Schema.Int,
+  outcome: Schema.Literals(["paid", "declined", "wants_buyer", "revoked"]),
+});
+export type Charge = typeof Charge.Type;
+
+export const Refund = Schema.Struct({
+  id: Schema.String,
+  payment: Schema.String,
+  minor: Schema.Int,
+  currency: Schema.String,
+  why: Schema.Literals(["refund", "dispute"]),
+  at: Schema.Int,
+  fails: Schema.Boolean,
+});
+export type Refund = typeof Refund.Type;
+
+/** How the bank treats what comes next. */
+export const Mood = Schema.Struct({
+  charges: Schema.Literals(["paid", "declined", "wants_buyer", "revoked"]),
+  /** Days until the money of a charge arrives. */
+  chargeDays: Schema.Int,
+  refunds: Schema.Literals(["done", "refused", "bounce"]),
+  /** It can't close a page, so that money can still come a day later. */
+  closes: Schema.Boolean,
+  /** `false` if it never answers. */
+  answers: Schema.Boolean,
+});
+export type Mood = typeof Mood.Type;
+const calm: Mood = {
+  charges: "paid",
+  chargeDays: 0,
+  refunds: "done",
+  closes: true,
+  answers: true,
+};
+
+const text = <Value>(schema: Schema.Codec<Value, unknown>) => {
+  const json = Schema.fromJsonString(schema);
+  const decode = Schema.decodeUnknownSync(json);
+  return { read: (stored: string) => decode(stored), write: Schema.encodeSync(json) };
+};
+const checkouts = text(Checkout);
+const charges = text(Charge);
+const refunds = text(Refund);
+const moods = text(Mood);
+
+const day = 86_400_000;
+
+/** A bank that exists only here. It keeps its own books, so a test can compare them with Pakshi's. */
+export function pretendBank(store: Store) {
+  const mood = Effect.map(store.get("mood", "now"), (found) =>
+    found === null ? calm : moods.read(found),
+  );
+  const findCheckout = (id: string) =>
+    Effect.map(store.get("checkout", id), (found) => found && checkouts.read(found));
+  const findCharge = (id: string) =>
+    Effect.map(store.get("charge", id), (found) => found && charges.read(found));
+
+  /** Changes a checkout, and looks again if somebody was faster. */
+  const changeCheckout = (
+    id: string,
+    change: (checkout: Checkout) => Checkout | null,
+  ): Effect.Effect<boolean, SqlError> =>
+    Effect.gen(function* () {
+      const was = yield* store.get("checkout", id);
+      const next = was === null ? null : change(checkouts.read(was));
+      if (was === null || next === null) return false;
+      if (yield* store.change("checkout", id, was, checkouts.write(next))) return true;
+      return yield* changeCheckout(id, change);
+    });
+
+  /** The buyer pays on the bank's page. `false` if the page is closed. */
+  const pay = (
+    id: string,
+    { days = 0, bounces = false }: { readonly days?: number; readonly bounces?: boolean } = {},
+  ) =>
+    Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      changeCheckout(id, (checkout) =>
+        checkout.closed || checkout.paidAt !== null
+          ? null
+          : { ...checkout, paidAt: now, arrivesAt: now + days * day, bounces },
+      ),
+    );
+
+  const paymentsMade = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const bought = (yield* store.all("checkout")).map(checkouts.read);
+    const charged = (yield* store.all("charge")).map(charges.read);
+    return [
+      ...bought.flatMap(({ id, minor, currency, arrivesAt, bounces }) =>
+        arrivesAt !== null && arrivesAt <= now && !bounces
+          ? [{ reference: `checkout/${id}`, minor, currency }]
+          : [],
+      ),
+      ...charged.flatMap(({ id, minor, currency, arrivesAt, outcome }) =>
+        outcome === "paid" && arrivesAt <= now
+          ? [{ reference: `charge/${id}`, minor, currency }]
+          : [],
+      ),
+    ];
+  });
+  const refundsMade = Effect.map(store.all("refund"), (all) => all.map(refunds.read));
+
+  const refund = Effect.fnUntraced(function* (refund: Omit<Refund, "at">) {
+    const paid = (yield* paymentsMade).find(({ reference }) => reference === refund.payment);
+    const back = (yield* refundsMade)
+      .filter(({ payment, fails, id }) => payment === refund.payment && !fails && id !== refund.id)
+      .reduce((sum, { minor }) => sum + minor, 0);
+    if (!paid || back + refund.minor > paid.minor) return false;
+    const at = yield* Clock.currentTimeMillis;
+    yield* store.add("refund", refund.id, refunds.write({ ...refund, at }));
+    return true;
+  });
+
+  return {
+    mood,
+    findCheckout,
+    findCharge,
+    findRefund: (id: string) =>
+      Effect.map(store.get("refund", id), (found) => found && refunds.read(found)),
+    openCheckout: (checkout: Checkout) =>
+      store.add("checkout", checkout.id, checkouts.write(checkout)),
+    closeCheckout: (id: string) =>
+      changeCheckout(id, (checkout) =>
+        checkout.paidAt === null && !checkout.closed ? { ...checkout, closed: true } : null,
+      ),
+    makeCharge: (charge: Charge) => store.add("charge", charge.id, charges.write(charge)),
+    paymentsMade,
+    refundsMade,
+    refund,
+    checkoutsMade: Effect.map(store.all("checkout"), (all) => all.map(checkouts.read)),
+    chargesMade: Effect.map(store.all("charge"), (all) => all.map(charges.read)),
+
+    // What people do, and not Pakshi.
+    pay,
+    feel: Effect.fnUntraced(function* (change: Partial<Mood>) {
+      const was = moods.write(yield* mood);
+      yield* store.add("mood", "now", was);
+      yield* store.change("mood", "now", was, moods.write({ ...(yield* mood), ...change }));
+    }),
+    /** The buyer asks their bank for the money, or staff give it back in the bank's dashboard. */
+    takeBack: (payment: string, why: Refund["why"], minor: number, currency: string) =>
+      refund({ id: crypto.randomUUID(), payment, minor, currency, why, fails: false }),
+    /** The buyer's bank sends a refund back that had arrived there. */
+    returnRefund: Effect.fnUntraced(function* (id: string) {
+      const was = yield* store.get("refund", id);
+      if (was !== null)
+        yield* store.change(
+          "refund",
+          id,
+          was,
+          refunds.write({ ...refunds.read(was), fails: true }),
+        );
+    }),
+  };
+}
+export type PretendBank = ReturnType<typeof pretendBank>;

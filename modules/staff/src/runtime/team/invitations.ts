@@ -1,6 +1,6 @@
 import { newSecret } from "@repo/definition";
 import { Email, isAddress } from "@repo/email";
-import { Call, Database, hash, Refusal } from "@repo/runtime";
+import { Call, Database, hash, staffRefusal } from "@repo/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -46,11 +46,11 @@ export const cleanAddress = (text: string) => {
   const email = text.trim().toLowerCase();
   return isAddress(email)
     ? Effect.succeed(email)
-    : new Refusal({
-        code: "invalid",
-        message: "This isn't an email address.",
-        fields: ["email"],
-      });
+    : staffRefusal(
+        "invalid",
+        { en: "This isn't an email address.", fr: "Ce n'est pas une adresse e-mail." },
+        { fields: ["email"] },
+      );
 };
 
 export const invite = Effect.fn("staff.invite")(function* (input: {
@@ -64,11 +64,14 @@ export const invite = Effect.fn("staff.invite")(function* (input: {
   const email = yield* cleanAddress(input.email);
   const [member] = yield* sql`SELECT id FROM staff_users WHERE email = ${email}`.pipe(Effect.orDie);
   if (member)
-    return yield* new Refusal({
-      code: "duplicate",
-      message: "This person is already on the staff.",
-      fields: ["email"],
-    });
+    return yield* staffRefusal(
+      "duplicate",
+      {
+        en: "This person is on the team already.",
+        fr: "Cette personne fait déjà partie de l'équipe.",
+      },
+      { fields: ["email"] },
+    );
   const link = yield* addInvitation({
     origin,
     email,
@@ -111,7 +114,7 @@ export const readInvitation = Effect.fnUntraced(function* ({ token }: { readonly
   const now = yield* Clock.currentTimeMillis;
   const found = yield* findInvitation({ tokenHash, now }).pipe(Effect.orDie);
   if (Option.isNone(found)) return yield* linkIsOver();
-  return { site: (yield* Call).release.definition.name, ...found.value };
+  return found.value;
 });
 
 /** Makes the account, uses the link up and signs in. */

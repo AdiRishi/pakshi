@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/runtime";
+import { staffRefusal } from "@repo/runtime";
 
 const minute = 60_000;
 export const invitationLasts = 7 * 24 * 60 * minute;
@@ -15,7 +15,7 @@ export const linkTo = (origin: string, page: "invitation" | "new-password", toke
   `${origin}/studio/${page}#${token}`;
 
 export const linkIsOver = () =>
-  new Refusal({
-    code: "not_found",
-    message: "This link doesn't work any more. Ask for a new one.",
+  staffRefusal("not_found", {
+    en: "This link doesn't work any more. Ask for a new one.",
+    fr: "Ce lien ne marche plus. Demandez-en un autre.",
   });

@@ -89,6 +89,13 @@ export const describeRow = Effect.fnUntraced(function* (row: AccountRow) {
   return account ?? {};
 });
 
+export const noAccount = (id: string) =>
+  new Refusal({
+    code: "not_found",
+    message: `There is no account ${id}.`,
+    words: { en: "This account isn't there any more.", fr: "Ce compte n'existe plus." },
+  });
+
 /** What the definition says about accounts, or advice on how to have them. */
 export const accountSettings = Effect.gen(function* () {
   const { accounts } = (yield* Call).release.definition;

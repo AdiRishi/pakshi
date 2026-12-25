@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -20,9 +20,9 @@ export const finishUpload = Effect.fn("files.finishUpload")(function* ({
   if (upload) {
     const parts = yield* partsOf(id);
     if (parts.length < countOf(upload.bytes))
-      return yield* new Refusal({
-        code: "condition",
-        message: "Some parts of this file are still missing. Upload it again to send the rest.",
+      return yield* staffRefusal("condition", {
+        en: "Some parts of this file are still missing. Choose it again to send the rest.",
+        fr: "Il manque encore des parties de ce fichier. Choisissez-le à nouveau pour envoyer le reste.",
       });
     const { name, type, bytes } = upload;
     // First, so that the clean-up finds the file if this stops halfway.

@@ -67,15 +67,29 @@ it("opens a private file for an hour, and only in the browser that asked", async
 
 it("opens a private file for the member of staff who asked", async () => {
   const mira = site.browser({
-    staff: { id: "1", name: "Mira", email: "mira@birds.example", areas: ["content"] },
+    staff: {
+      id: "1",
+      name: "Mira",
+      email: "mira@birds.example",
+      areas: ["content"],
+      language: "en",
+    },
   });
   const jon = site.browser({
-    staff: { id: "2", name: "Jon", email: "jon@birds.example", areas: ["content"] },
+    staff: { id: "2", name: "Jon", email: "jon@birds.example", areas: ["content"], language: "en" },
   });
   const file = await mira.describe(await mira.save(png(), image), "private");
   assert(file);
   expect((await mira.open(file.url)).status).toBe(200);
   expect((await jon.open(file.url)).status).toBe(403);
+});
+
+it("reads the words of a file only until something uses it", async () => {
+  const mira = site.browser({ guest: "mira" });
+  const letter = await mira.save(new File(["Dear Olga"], "letter.txt"), document);
+  expect(new TextDecoder().decode(await site.readBytes(letter))).toBe("Dear Olga");
+  await site.use(owner("application"), [letter]);
+  expect(await site.readBytes(letter)).toBeUndefined();
 });
 
 it("refuses a page that is called a picture", async () => {

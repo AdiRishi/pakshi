@@ -1,0 +1,74 @@
+import { decodeInput } from "@repo/runtime/contract";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+
+const inOneLanguage = {
+  fields: Schema.Record(Schema.String, Schema.Json),
+  oldAddresses: Schema.optionalKey(Schema.Array(Schema.String)),
+  seo: Schema.optionalKey(
+    Schema.Struct({
+      title: Schema.optionalKey(Schema.String),
+      description: Schema.optionalKey(Schema.String),
+    }),
+  ),
+};
+/** One entry of the old website, as a file holds it. */
+const EntryFile = Schema.Struct({
+  ...inOneLanguage,
+  /** The first language of the site, unless this names another. */
+  language: Schema.optionalKey(Schema.String),
+  publishedAt: Schema.optionalKey(Schema.String),
+  translations: Schema.optionalKey(Schema.Record(Schema.String, Schema.Struct(inOneLanguage))),
+});
+export type EntryFile = typeof EntryFile.Type;
+const decode = decodeInput(Schema.fromJsonString(EntryFile));
+
+export interface NamedEntry {
+  /** The name of the file without `.json`. */
+  readonly name: string;
+  readonly entry: EntryFile;
+}
+export interface Mistake {
+  readonly file: string;
+  readonly text: string;
+}
+
+export class FolderUnreadable extends Schema.TaggedError<
+  FolderUnreadable,
+  { readonly brand: unique symbol }
+>("@pakshi/cli/FolderUnreadable")("FolderUnreadable", { folder: Schema.String }) {
+  override get message() {
+    return `${this.folder} has no entries. Write one .json file for each, with { "fields": { ... } }.`;
+  }
+}
+
+/** Every `.json` file directly in the folder, and what is wrong with those that can't be read. */
+export const readFolder = Effect.fnUntraced(function* (folder: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const unreadable = () => new FolderUnreadable({ folder });
+  const files = (yield* fs.readDirectory(folder).pipe(Effect.mapError(unreadable)))
+    .filter((file) => file.endsWith(".json"))
+    .toSorted();
+  if (!files.length) return yield* unreadable();
+  const entries: NamedEntry[] = [];
+  const mistakes: Mistake[] = [];
+  for (const file of files)
+    yield* fs.readFileString(path.join(folder, file)).pipe(
+      Effect.flatMap(decode),
+      Effect.match({
+        onSuccess: (entry) => void entries.push({ name: file.slice(0, -".json".length), entry }),
+        onFailure: ({ message }) =>
+          void mistakes.push(...message.split("\n").map((text) => ({ file, text }))),
+      }),
+    );
+  return { entries, mistakes };
+});
+
+/** What an entry says in each language. The first one shares what isn't translated. */
+export const languagesOf = ({ language, translations = {}, ...own }: EntryFile, first: string) => [
+  { language: language ?? first, ...own },
+  ...Object.entries(translations).map(([other, words]) => ({ language: other, ...words })),
+];

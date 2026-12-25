@@ -1,5 +1,6 @@
+import type { TextLanguage } from "@repo/runtime";
+
 import { attributes, Html, html, type Part } from "../html.ts";
-import type { TextLanguage } from "../language.ts";
 
 /** What stands around something to fill in. */
 interface Labelled {

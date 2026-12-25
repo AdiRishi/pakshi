@@ -1,7 +1,9 @@
 import {
   decimalsOf,
   formInputs,
+  readDecimal,
   wireDate,
+  wireMoney,
   type FieldDefinition,
   type Fields,
   type Json,
@@ -18,14 +20,14 @@ const single = (form: FormData, name: string) => {
 const several = (form: FormData, name: string) =>
   form.getAll(name).flatMap((value) => (Predicate.isString(value) && value ? [value] : []));
 
-/** An amount as people type it, such as "12.50" or "12,5". */
-function readAmount(text: string, currency: string): Json {
-  const [, whole = "", part = ""] =
-    /^(\d+)(?:[.,](\d+))?$/u.exec(text.replaceAll(/\s/gu, "")) ?? [];
-  const decimals = decimalsOf(currency);
-  if (!whole || part.length > decimals) return text;
-  return { $money: [Number(whole + part.padEnd(decimals, "0")), currency] };
-}
+const readAmount = (text: string, currency: string): Json => {
+  const amount = readDecimal(text, decimalsOf(currency));
+  return amount ? wireMoney(amount.units, currency) : text;
+};
+
+/** A number with too many decimals goes on, so that the visitor hears how many there can be. */
+const readNumber = (text: string, decimals = 0): Json =>
+  readDecimal(text, decimals)?.value ?? (Number.isFinite(Number(text)) ? Number(text) : text);
 
 /** What a time input sends is a clock's time where the business is, such as "2027-03-01T09:00". */
 function readTime(text: string, timeZone: string): Json {
@@ -47,7 +49,7 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
       case "boolean":
         return text !== "" && text !== "false";
       case "number":
-        return text === "" ? null : Number.isFinite(Number(text)) ? Number(text) : text;
+        return text === "" ? null : readNumber(text, field.decimals);
       case "money":
         return text === "" ? null : readAmount(text, field.currency);
       case "datetime":

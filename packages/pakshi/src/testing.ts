@@ -56,6 +56,12 @@ export interface TestSite<S extends AnySite> {
   report(name: string): Promise<readonly ValueObject[]>;
   /** Everything the site sent, oldest first. */
   emails(): Promise<readonly { to: string; subject: string; text: string }[]>;
+  /** What the buyer does on the payment page. It returns when the handlers have run. */
+  pay(url: string, outcome?: "paid" | "declined" | "cancelled"): Promise<{ returnedTo: string }>;
+  /** Gives all of a payment back, as `site.payments.refund(id)` does. */
+  refund(paymentId: string): Promise<void>;
+  /** The simulated bank refuses renewals from now on. */
+  declineRenewals(): void;
   /** Moves the clock, and runs the jobs, renewals and publications that fall due on the way. */
   advance(time: `${number} ${"minutes" | "hours" | "days"}` | Date): Promise<void>;
   stop(): Promise<void>;
@@ -128,6 +134,9 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
   });
   await runtime.use(definition);
 
+  /** The bank has heard what a test told it. */
+  let bank = Promise.resolve();
+
   /** Waits for everything that has something to do now: jobs, and what workflows do between sleeps. */
   async function settle() {
     do {
@@ -169,7 +178,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
     ask: callerOf(null, signInPath(definition)),
   });
 
-  const staff = createStaffClient(runtime.askAsStaff);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
   const [firstLanguage] = definition.languages;
 
   return {
@@ -238,7 +247,21 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
       };
     },
     emails: runtime.emails,
+    async pay(url, outcome = "paid") {
+      await bank;
+      const answer = await runtime.pay(url, outcome);
+      await settle();
+      return answer;
+    },
+    async refund(paymentId) {
+      await runtime.refund(paymentId);
+      await settle();
+    },
+    declineRenewals() {
+      bank = runtime.declineRenewals();
+    },
     async advance(time) {
+      await bank;
       await settle();
       let reached = now().getTime();
       const [amount = "0", unit = "days"] = time instanceof Date ? [] : time.split(" ");

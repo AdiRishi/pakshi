@@ -1,0 +1,139 @@
+import { Access } from "@repo/access";
+import * as Effect from "effect/Effect";
+
+import type { Deal, Payment } from "../books/rows.ts";
+import { runningPlansOf } from "../books/running-plans.ts";
+import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
+import { opensOf } from "../rules/opens.ts";
+import { nothingToPay } from "../rules/purchase.ts";
+import { decide, type RecordName } from "../rules/taking-over.ts";
+import { siteTimeZone } from "../site.ts";
+import { saleOf } from "../starting/sale.ts";
+
+/** A plan that the page names, without who pays for it. */
+interface Named {
+  readonly id: string;
+  readonly title: string;
+  readonly until: number;
+}
+
+/** Everything that a buyer agrees to, worked out for one moment. */
+export interface Offer {
+  readonly at: number;
+  /** The charge that comes first, now or at `deal.starts`. */
+  readonly due: number;
+  readonly credit: number;
+  readonly deal: Deal | null;
+  readonly stops: readonly (Named & { readonly now: boolean })[];
+  readonly beside: readonly Named[];
+  readonly asksToStop: boolean;
+  /** The charge after the first one. */
+  readonly after: { readonly at: number; readonly amount: number } | null;
+  /** Whether the provider charges the next ones by itself. */
+  readonly isAutomatic: boolean;
+}
+
+export type Shown =
+  | { readonly kind: "offer"; readonly offer: Offer }
+  /** Nothing is left to pay. */
+  | { readonly kind: "done" }
+  /** They own it already, and could stop these plans. */
+  | { readonly kind: "owned"; readonly stops: readonly Named[] };
+
+/**
+ * Works out what a payment costs and changes. The page shows it, and the server works it out again
+ * for the same moment when the buyer confirms.
+ */
+export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: number) {
+  const provider = yield* (yield* Providers).get(yield* providerNameFor(payment.currency));
+  const alone = chargesAlone(provider, { minor: payment.price, currency: payment.currency });
+  const isAutomatic = alone !== null;
+  const once: Offer = {
+    at,
+    due: payment.amount,
+    credit: 0,
+    deal: null,
+    stops: [],
+    beside: [],
+    asksToStop: false,
+    after: null,
+    isAutomatic,
+  };
+  const access = yield* Access;
+  const { accountId, buyerEmail, every } = payment;
+  const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
+  const sale = saleOf(payment);
+  if (every === null) {
+    const isNothing = nothingToPay({ ...sale, creates: withValues(payment.creates) }, owns);
+    return isNothing === "owned"
+      ? ({ kind: "done" } as const)
+      : ({ kind: "offer", offer: once } as const);
+  }
+  // The next period of a plan that they have.
+  if (payment.subscriptionId !== null) {
+    const { deal } = payment;
+    if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
+    const after = { at: deal.until, amount: payment.price };
+    return { kind: "offer", offer: { ...once, deal, after } } as const;
+  }
+
+  const { plans, subscriptions } = yield* runningPlansOf(
+    { accountId, email: buyerEmail },
+    sale.for,
+  );
+  const decision = decide(
+    {
+      opens: payment.opens,
+      record: sale.for,
+      amount: payment.price,
+      currency: payment.currency,
+      every,
+      creates: payment.creates.length > 0,
+      buyer: { accountId, email: buyerEmail },
+    },
+    plans,
+    { now: at, timeZone: yield* siteTimeZone, owns, least: provider.least(payment.currency) },
+  );
+  const named = (id: string): Named => {
+    const one = subscriptions.get(id);
+    const older = plans.filter(({ renewsAs }) => renewsAs === id);
+    const until = Math.max(one?.paidUntil ?? at, ...older.map(({ paid }) => paid.until));
+    return { id, title: one?.title ?? "", until };
+  };
+  if (decision.kind === "same") return { kind: "done" } as const;
+  if (decision.kind === "owned")
+    return decision.stops.length
+      ? ({ kind: "owned", stops: decision.stops.map(named) } as const)
+      : ({ kind: "done" } as const);
+
+  const { starts, until, calendar, waits, due, credit, stops, beside, asksToStop } = decision;
+  const offer: Offer = {
+    ...once,
+    due,
+    credit,
+    deal: { starts, until, calendar, waits, due, stops: [...stops], cancels: [] },
+    stops: stops.map((stop) => ({
+      ...named(stop.renewsAs),
+      until: stop.at,
+      now: !waits && stop.at <= at,
+    })),
+    beside: beside.map(named),
+    asksToStop,
+    after: { at: until, amount: payment.price },
+  };
+  return { kind: "offer", offer } as const;
+});
+
+/** Whether something is for nothing doesn't depend on what the records say. */
+const withValues = (creates: readonly RecordName[]) =>
+  creates.map((record) => ({ ...record, values: {} }));
+
+/** Two offers with the same text are the same for the buyer. */
+export const textOf = ({ due, credit, deal, beside, asksToStop }: Offer) =>
+  JSON.stringify([
+    due,
+    credit,
+    deal && [deal.starts, deal.until, deal.waits, deal.stops],
+    beside.map(({ id }) => id),
+    asksToStop,
+  ]);

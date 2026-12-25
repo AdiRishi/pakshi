@@ -7,7 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Files } from "../files.ts";
 import { Addresses } from "./addresses.ts";
-import { checkFile, cleanName, mostImageMb } from "./checks.ts";
+import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
 import { cleanPicture, readPicture } from "./image.ts";
 import { Storage } from "./storage.ts";
 
@@ -20,6 +20,9 @@ export const Stored = Schema.Struct({
   width: Schema.Int,
   height: Schema.Int,
 });
+
+/** The subtitles of a day-long film are smaller than this. */
+const mostTextBytes = 5 * megabyte;
 
 const make = Effect.gen(function* () {
   const { sql } = yield* Database;
@@ -60,6 +63,13 @@ const make = Effect.gen(function* () {
       })}`.pipe(Effect.orDie);
       yield* storage.put(id, body);
       return id;
+    }),
+
+    readBytes: Effect.fn("Files.readBytes")(function* (id) {
+      const [found] = yield* sql`SELECT id FROM files WHERE id = ${id} AND bytes < ${mostTextBytes}
+        AND NOT EXISTS (SELECT 1 FROM files_used WHERE file_id = files.id)`.pipe(Effect.orDie);
+      const object = found && (yield* storage.read(id));
+      return object ? yield* Effect.promise(() => object.arrayBuffer()) : undefined;
     }),
 
     use: ({ collection, id: owner }, ids) => {

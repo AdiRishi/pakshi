@@ -1,0 +1,114 @@
+import { content, defineSite, field, form, records, single } from "pakshi";
+
+/** A school, with everything that its staff do in Studio. */
+export const site = defineSite({
+  name: "Mill Street School",
+  timeZone: "Europe/London",
+  languages: ["en-GB", "fr"],
+  email: { from: "office@millstreet.example" },
+  accounts: {
+    join: "anyone",
+    signInWith: ["email"],
+    fields: { phone: field.text({ format: "phone", optional: true }) },
+  },
+  data: {
+    homepage: single({
+      path: "/",
+      fields: {
+        headline: field.text({ default: "Welcome to Mill Street School", translated: true }),
+        welcome: field.text({ multiline: true, translated: true, optional: true }),
+        photo: field.image({ optional: true }),
+        openingHours: field.list({
+          fields: {
+            day: field.select({ options: ["Weekdays", "Saturday", "Holidays"] }),
+            hours: field.text({ help: "Such as 8:30 to 15:30" }),
+          },
+        }),
+      },
+    }),
+    about: single({
+      label: "About us",
+      fields: {
+        motto: field.text({ optional: true }),
+        welcome: field.file({ types: ["video/mp4"], optional: true, label: "Welcome film" }),
+        subtitles: field.transcript({ from: "welcome", optional: true }),
+        sections: field.blocks({
+          types: {
+            words: { text: field.text({ multiline: true }) },
+            film: { video: field.file({ types: ["video/mp4"] }), caption: field.text() },
+          },
+        }),
+      },
+    }),
+    articles: content({
+      label: "News",
+      path: "/news/$slug",
+      fields: {
+        title: field.text({ translated: true, maxLength: 80 }),
+        slug: field.slug({ from: "title" }),
+        photo: field.image(),
+        kind: field.select({ options: ["News", "Event"], default: "News" }),
+        eventDate: field.date({ optional: true, label: "Day of the event" }),
+        body: field.richText({
+          translated: true,
+          blocks: {
+            quote: { words: field.text({ multiline: true }), who: field.text() },
+          },
+        }),
+      },
+      showIf: { eventDate: { kind: "Event" } },
+      indexes: ["kind"],
+    }),
+    clubs: content({
+      label: "After-school clubs",
+      fields: {
+        name: field.text(),
+        day: field.select({ options: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] }),
+        teacher: field.text(),
+        places: field.number({ min: 1 }),
+        price: field.money({ currency: "GBP", optional: true }),
+      },
+    }),
+    visits: records({
+      label: "School visits",
+      fields: {
+        family: field.text(),
+        email: field.text({ format: "email" }),
+        phone: field.text({ format: "phone", optional: true }),
+        children: field.number({ min: 1, max: 6 }),
+        days: field.list({ label: "Days that suit them", fields: { day: field.date() } }),
+        status: field.select({ options: ["Waiting", "Confirmed", "Declined"], default: "Waiting" }),
+        visitOn: field.date({ optional: true, label: "Visit on" }),
+        note: field.text({ multiline: true, optional: true }),
+      },
+      indexes: ["status", "visitOn"],
+    }),
+    clubPlaces: records({
+      label: "Club places",
+      fields: {
+        child: field.text(),
+        clubId: field.reference({ to: "clubs", label: "Club" }),
+        visitId: field.reference({ to: "visits", label: "Family", optional: true }),
+      },
+      indexes: ["clubId", "visitId"],
+    }),
+    absences: records({
+      owned: true,
+      fields: {
+        child: field.text(),
+        day: field.date(),
+        reason: field.text({ multiline: true, optional: true }),
+      },
+      indexes: ["day"],
+    }),
+    enquiries: form({
+      label: "Enquiries",
+      staffQuestions: true,
+      fields: {
+        name: field.text({ label: "Your name" }),
+        email: field.text({ format: "email", label: "Your email" }),
+        message: field.text({ multiline: true, label: "Your message" }),
+      },
+    }),
+  },
+});

@@ -7,7 +7,7 @@ import {
   uploadVersion,
   type Version,
 } from "../cloudflare/workers.ts";
-import { readAssetsRecord } from "./assets-record.ts";
+import { readAssetsRecord, studioBinding } from "./assets-record.ts";
 import { FilesGone } from "./errors.ts";
 
 export const secretNames = ({ bindings = [] }: Version) =>
@@ -58,7 +58,10 @@ export const copyVersion = Effect.fn("copyVersion")(function* (
       flags: version.compatibility_flags ?? [],
     },
     bindings: [...bindings.values()].flatMap((binding) => binding ?? []),
-    assets: uploaded?.proof ?? null,
+    assets: uploaded && {
+      proof: uploaded.proof,
+      workerFirst: bindings.has(studioBinding),
+    },
     tag,
   });
 });

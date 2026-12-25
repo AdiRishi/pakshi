@@ -1,0 +1,189 @@
+import type { Json } from "@repo/definition";
+import type { Visitor } from "@repo/runtime";
+
+import { money, type Sale, type TestSite } from "./site.ts";
+
+const pageOf = async (response: Response) => {
+  const html = response.headers.get("Content-Type")?.startsWith("text/html")
+    ? await response.text()
+    : "";
+  return {
+    status: response.status,
+    /** Where a redirect leads, as a path if it is on the site. */
+    location: response.headers.get("Location")?.replace("https://school.example", "") ?? null,
+    html,
+    /** What somebody reads there. */
+    text: html
+      .replaceAll(/<(style|script|title)[^>]*>.*?<\/\1>/gsu, "")
+      .replaceAll(/<[^>]+>/gu, " ")
+      .replaceAll("&quot;", '"')
+      .replaceAll("&#39;", "'")
+      .replaceAll(/\s+/gu, " ")
+      .trim(),
+  };
+};
+export type SeenPage = Awaited<ReturnType<typeof pageOf>>;
+
+const unescape = (text: string) =>
+  text.replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&");
+const hiddenIn = (html: string) =>
+  [...html.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"/gu)].map(
+    ([, name = "", value = ""]) => [name, unescape(value)] as const,
+  );
+
+interface Paying {
+  readonly answers?: { readonly [name: string]: string };
+  /** The bank takes days, and can say no in the end. */
+  readonly days?: number;
+  readonly bounces?: boolean;
+}
+
+/** Somebody with a browser. A name is an account, and without one they are a guest. */
+export function browserOf(site: TestSite, account: string | null, guest: string | null = null) {
+  const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
+  const get = async (url: string) =>
+    pageOf(await site.fetchPage(new Request(new URL(url, "https://school.example")), visitor));
+  const send = async (url: string, answers: readonly (readonly [string, string])[]) => {
+    const body = new FormData();
+    for (const [name, value] of answers) body.append(name, value);
+    const address = new URL(url, "https://school.example");
+    const headers = { Origin: "https://school.example" };
+    const request = new Request(address, { method: "POST", body, headers });
+    return pageOf(await site.fetchPage(request, visitor));
+  };
+
+  const start = ({ amount = 1000, currency = "GBP", email, ...sale }: Sale) =>
+    site.call(
+      "payments.start",
+      {
+        title: "A sale",
+        amount: money(amount, currency),
+        returnTo: "/thanks",
+        cameFrom: "/shop",
+        buyer: { name: null, email: email ?? null },
+        metadata: {},
+        creates: null,
+        opens: null,
+        until: null,
+        every: null,
+        for: null,
+        once: null,
+        ...sale,
+      },
+      visitor,
+    );
+
+  /** Opens the page of a payment and presses its button. */
+  const agree = async (url: string, answers: Paying["answers"] = {}) => {
+    const page = await get(url);
+    return send(url, [...hiddenIn(page.html), ...Object.entries(answers)]);
+  };
+  /** The page of the bank that a page leads to, or `null`. */
+  const checkoutIn = ({ html }: SeenPage) =>
+    /\/pakshi\/pretend\/([0-9a-f-]{36})/u.exec(html)?.[1] ?? null;
+
+  const payAt = async (url: string, { answers, ...how }: Paying = {}) => {
+    const next = await agree(url, answers);
+    const checkout = checkoutIn(next);
+    if (checkout === null) {
+      if (next.location?.endsWith("/back")) return get(next.location);
+      throw new Error(`The page didn't lead to the bank: ${next.status} ${next.text}`);
+    }
+    await site.bank.pay(checkout, how);
+    const back = await get(`${new URL(url).pathname}/back`);
+    await site.settleDown();
+    return back;
+  };
+
+  return {
+    visitor,
+    get,
+    send,
+    start,
+    agree,
+    checkoutIn,
+    payAt,
+    /** Starts a sale and pays it, all the way back to the site. */
+    buy: async (sale: Sale, paying?: Paying) => {
+      const { id, url } = await start(sale);
+      await payAt(url, paying);
+      return id;
+    },
+    payment: (id: string) => site.call("payments.get", { id }, visitor),
+    plans: () => site.call("payments.subscriptions", { accountId: null }, visitor),
+  };
+}
+
+export const sorted = (amounts: readonly number[]) => amounts.toSorted((one, other) => one - other);
+
+/** The records of a collection, as the site reads them. */
+export async function listOf(site: TestSite, collection: string) {
+  const answer = await site.data("data.list", {
+    collection,
+    mine: false,
+    language: null,
+    include: [],
+    withPrivate: false,
+    where: {},
+    orderBy: [],
+    limit: 100,
+    cursor: null,
+  });
+  // SAFETY: `data.list` answers with a page of records, and each has an ID.
+  return (answer as { readonly items: readonly ({ readonly id: string } & Json)[] }).items;
+}
+
+export async function createRecord(
+  site: TestSite,
+  collection: string,
+  values: { [name: string]: Json },
+) {
+  const id = crypto.randomUUID();
+  await site.data("data.write", {
+    changes: [{ change: "create", collection, mine: false, id, values }],
+  });
+  return id;
+}
+
+/**
+ * Compares both books. For every payment that the bank has, what it keeps after refunds must be what
+ * Pakshi says that its payments hold, with what is still on its way back.
+ */
+export async function checkBooks(site: TestSite) {
+  const kept = new Map<string, number>();
+  for (const { reference, minor } of await site.bank.payments())
+    if (minor > 0) kept.set(reference, minor);
+  for (const { payment, minor, fails } of await site.bank.refunds())
+    if (!fails) kept.set(payment, (kept.get(payment) ?? 0) - minor);
+  const rows = await site.rows(`SELECT a.reference,
+      coalesce((SELECT sum(h.amount) FROM payments_holdings h
+        WHERE h.source = a.payment_id AND p.paid_by = a.id), 0)
+      + coalesce((SELECT sum(r.amount) FROM payments_refunds r
+        WHERE r.attempt_id = a.id AND r.state <> 'done'), 0) AS amount
+    FROM payments_attempts a JOIN payments p ON p.id = a.payment_id
+    WHERE a.state = 'paid' AND a.amount > 0`);
+  const ours = Object.fromEntries(rows.map((row) => [row["reference"], row["amount"]]));
+  return { bank: Object.fromEntries(kept), ours };
+}
+
+/** Sends a notice as the pretend bank does, and says how Pakshi answered. */
+export async function notify(
+  site: TestSite,
+  notice: { readonly about: string; readonly id: string },
+  { provider = "pretend", signedWith = "pretend" } = {},
+) {
+  const body = JSON.stringify(notice);
+  const encoder = new TextEncoder();
+  const algorithm = { name: "HMAC", hash: "SHA-256" };
+  const key = await crypto.subtle.importKey("raw", encoder.encode(signedWith), algorithm, false, [
+    "sign",
+  ]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
+  const request = new Request(`https://school.example/pakshi/webhooks/${provider}`, {
+    method: "POST",
+    body,
+    headers: { "pretend-signature": new Uint8Array(signature).toHex() },
+  });
+  const visitor = { session: null, guest: null, address: "203.0.113.7", preview: null };
+  return (await site.fetchPage(request, visitor)).status;
+}

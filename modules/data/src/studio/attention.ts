@@ -1,9 +1,17 @@
 import { labelOf } from "@repo/definition";
-import { Call, Database, type ExplainJob, type Noticed } from "@repo/runtime";
+import {
+  Call,
+  Database,
+  type ExplainJob,
+  type Noticed,
+  type TextLanguage,
+  type Words,
+} from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { PublishProblem } from "../publishing/draft.ts";
 import { Collections } from "../schema/collections.ts";
 import { titlesOf } from "../titles/title.ts";
 import { isForContent } from "./find.ts";
@@ -18,7 +26,6 @@ const newInForms = Effect.gen(function* () {
     area: "records",
     section: "waiting",
     title: labelOf(collection, collections[collection] ?? {}),
-    detail: "",
     count,
     at: newest,
     by: null,
@@ -47,7 +54,8 @@ const entries = Effect.gen(function* () {
   const columns = sql.literal(
     "collection, id, publish_at, publish_languages, publish_problem, updated_at, updated_by",
   );
-  const theirs = sql`deleted_at IS NULL AND collection IN (SELECT value FROM json_each(${known}))`;
+  // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
+  const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
   const [stopped, planned, changed] = yield* batch([
     sql<Changed>`SELECT ${columns} FROM pakshi_entries
       WHERE publish_problem IS NOT NULL AND ${theirs} ORDER BY updated_at DESC LIMIT ${most}`,
@@ -78,21 +86,20 @@ const entries = Effect.gen(function* () {
     ...stopped.map((entry): Noticed => ({
       ...about(entry),
       section: "problem",
-      detail: `It didn't go live. ${entry.publish_problem ?? ""}`,
+      detail: whyStopped(entry),
       at: entry.updated_at,
       by: null,
     })),
     ...planned.map((entry): Noticed => ({
       ...about(entry),
       section: "next",
-      detail: languages.length > 1 ? `In ${languagesIn(entry).join(", ")}.` : "",
+      ...(languages.length > 1 && { detail: whereTo(languagesIn(entry)) }),
       at: entry.publish_at,
       by: entry.updated_by,
     })),
     ...changed.map((entry): Noticed => ({
       ...about(entry),
       section: "lately",
-      detail: "",
       at: entry.updated_at,
       by: entry.updated_by,
     })),
@@ -105,6 +112,23 @@ const readLanguages = Schema.decodeUnknownOption(
 const languagesIn = ({ publish_languages }: Changed) =>
   Option.getOrElse(readLanguages(publish_languages), () => []);
 
+const readProblem = Schema.decodeUnknownOption(PublishProblem);
+function whyStopped({ publish_problem }: Changed): Words {
+  const why = Option.getOrElse(readProblem(publish_problem), () => ({ en: "", fr: "" }));
+  return {
+    en: `This couldn't go online. ${why.en}`,
+    fr: `La mise en ligne n'a pas marché. ${why.fr}`,
+  };
+}
+
+function whereTo(languages: readonly string[]): Words {
+  const named = (speech: TextLanguage) => {
+    const names = new Intl.DisplayNames([speech], { type: "language" });
+    return new Intl.ListFormat(speech).format(languages.map((one) => names.of(one) ?? one));
+  };
+  return { en: `In ${named("en")}.`, fr: `En ${named("fr")}.` };
+}
+
 export const dataAttention = Effect.map(
   Effect.all([newInForms, entries], { concurrency: 2 }),
   (all) => all.flat(),
@@ -114,9 +138,27 @@ export const explainDataJob: ExplainJob = (name) =>
   name === "data.notify"
     ? {
         area: "records",
-        title: "Nobody got an email about something that a visitor sent",
-        advice: "You find it with the new ones.",
+        title: {
+          en: "Nobody got an email about something that a visitor sent",
+          fr: "Personne n'a reçu d'e-mail pour ce qu'un visiteur a envoyé",
+        },
+        advice: {
+          en: "You find it with the new ones.",
+          fr: "Vous le trouvez avec les nouveaux.",
+        },
       }
     : name === "data.publish"
-      ? { area: "content", title: "Something that was planned didn't go live" }
-      : { area: "settings", title: "The nightly clean-up failed" };
+      ? {
+          area: "content",
+          title: {
+            en: "Something that was planned didn't go online",
+            fr: "Quelque chose de prévu n'a pas été mis en ligne",
+          },
+        }
+      : {
+          area: "settings",
+          title: {
+            en: "The nightly clean-up failed",
+            fr: "Le nettoyage de la nuit n'a pas marché",
+          },
+        };

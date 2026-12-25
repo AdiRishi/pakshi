@@ -1,0 +1,101 @@
+import type { Fields, Json, StoredFile, StoredImage } from "@repo/definition";
+import * as z from "zod/mini";
+
+/** Values by the name of their field, as they cross between Studio and the Runtime. */
+export type Values = Readonly<Record<string, Json>>;
+
+const reader =
+  <Value>(schema: z.ZodMiniType<Value>) =>
+  (value: Json | undefined) =>
+    z.safeParse(schema, value).data;
+
+const Json = z.json();
+const JsonObject = z.record(z.string(), Json);
+
+const readImageValue = reader(
+  z.object({
+    $image: z.object({
+      id: z.string(),
+      url: z._default(z.string(), ""),
+      alt: z._default(z.string(), ""),
+      width: z._default(z.number(), 0),
+      height: z._default(z.number(), 0),
+    }),
+  }),
+);
+export const readImage = (value: Json | undefined): StoredImage | undefined =>
+  readImageValue(value)?.$image;
+
+const readFileValue = reader(
+  z.object({
+    $stored: z.object({
+      id: z.string(),
+      url: z.string(),
+      name: z.string(),
+      type: z.string(),
+      bytes: z.number(),
+    }),
+  }),
+);
+export const readFile = (value: Json | undefined): StoredFile | undefined =>
+  readFileValue(value)?.$stored;
+
+const readDateValue = reader(z.object({ $date: z.string() }));
+/** Milliseconds since 1970. */
+export function readMoment(value: Json | undefined) {
+  const time = Date.parse(readDateValue(value)?.$date ?? "");
+  return Number.isNaN(time) ? undefined : time;
+}
+
+const readMoneyValue = reader(z.object({ $money: z.tuple([z.number(), z.string()]) }));
+export const readMoney = (value: Json | undefined) => readMoneyValue(value)?.$money;
+
+const readTextValue = reader(z.object({ $text: z.object({ document: Json, plain: z.string() }) }));
+export const readRichText = (value: Json | undefined) => readTextValue(value)?.$text;
+
+const readLinkValue = reader(z.object({ $link: z.object({ token: z.string(), url: z.string() }) }));
+export const readPrivateLink = (value: Json | undefined) => readLinkValue(value)?.$link;
+
+const readTranscriptValue = reader(z.object({ $transcript: z.object({ plain: z.string() }) }));
+export const readTranscript = (value: Json | undefined) => readTranscriptValue(value)?.$transcript;
+
+export const readText = reader(z.string());
+export const readNumber = reader(z.number());
+export const readBoolean = reader(z.boolean());
+export const readObject = reader(JsonObject);
+export const readTexts = (value: Json | undefined): readonly string[] =>
+  z.safeParse(z.array(z.string()), value).data ?? [];
+
+/** One item of a list, or one block. Pakshi gives an ID to an item that has none. */
+export interface Item extends Values {
+  readonly id: string;
+}
+const readItemList = reader(z.array(z.catchall(z.object({ id: z.string() }), Json)));
+export const readItems = (value: Json | undefined): readonly Item[] => readItemList(value) ?? [];
+
+/** Every day in some values, at any depth, in order. */
+export function daysIn(fields: Fields, values: Values): readonly string[] {
+  const days = Object.entries(fields).flatMap(([name, field]): readonly string[] => {
+    const value = values[name];
+    if (field.kind === "date") return readText(value) ? [readText(value) ?? ""] : [];
+    return field.kind === "list"
+      ? readItems(value).flatMap((item) => daysIn(field.fields, item))
+      : [];
+  });
+  return [...new Set(days)].toSorted();
+}
+
+/** Nothing to see: no text, an empty list, or a formatted text without words or parts. */
+export function isBlank(value: Json | undefined) {
+  if (value === null || value === undefined) return true;
+  if (readText(value)?.trim() === "") return true;
+  if (Array.isArray(value)) return value.length === 0;
+  const text = readRichText(value);
+  return text !== undefined && !text.plain.trim() && !hasParts(text.document);
+}
+
+const readNode = reader(z.object({ content: z.optional(z.array(JsonObject)) }));
+const hasParts = (document: Json) =>
+  readNode(document)?.content?.some(
+    ({ type }) => type === "image" || type === "block" || type === "horizontalRule",
+  ) ?? false;

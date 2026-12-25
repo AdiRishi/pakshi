@@ -57,6 +57,7 @@ export function mustExist(
     refusal: new Refusal({
       code: "not_found",
       message: `${name} has no record with this ID.`,
+      words: { en: "This isn't there any more.", fr: "Ce n'est plus là." },
       collection: name,
     }),
     text: `SELECT 1 WHERE NOT EXISTS (${there})`,

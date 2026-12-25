@@ -30,12 +30,18 @@ const NewVersion = Schema.Struct({
       props: Schema.optionalKey(Schema.Struct({ release: Schema.Int })),
       bucket_name: Schema.optionalKey(Schema.String),
       queue_name: Schema.optionalKey(Schema.String),
+      index_name: Schema.optionalKey(Schema.String),
       workflow_name: Schema.optionalKey(Schema.String),
       version_id: Schema.optionalKey(Schema.String),
     }),
   ),
   annotations: Schema.Struct({ "workers/tag": Schema.String }),
-  assets: Schema.optionalKey(Schema.Struct({ jwt: Schema.String })),
+  assets: Schema.optionalKey(
+    Schema.Struct({
+      jwt: Schema.String,
+      config: Schema.Struct({ run_worker_first: Schema.Boolean }),
+    }),
+  ),
 });
 type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 
@@ -65,6 +71,8 @@ const Bodies = {
       Schema.Struct({ hash: Schema.String, size: Schema.Int }),
     ),
   }),
+  index: Schema.Struct({ name: Schema.String, description: Schema.String }),
+  filter: Schema.Struct({ propertyName: Schema.String }),
   crons: Schema.Array(Schema.Struct({ cron: Schema.String })),
   workflow: Schema.Struct({ script_name: Schema.String }),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
@@ -73,6 +81,8 @@ const Bodies = {
 export interface FakeVersion extends Omit<typeof NewVersion.Type, "assets"> {
   readonly id: string;
   readonly bindings: readonly FakeBinding[];
+  /** Whether the code answers a request for a file. */
+  readonly workerFirst: boolean;
   /** The hash of each file by its path. */
   readonly files: ReadonlyMap<string, string>;
 }
@@ -153,9 +163,12 @@ export function fakeAccount() {
   /** What D1 has exported, by bookmark. */
   const exports = new Map<string, string>();
   const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
+  const indexes = new Map<string, { mark: string; filters: Set<string> }>();
   /** The Worker that has the class of each one. */
   const workflows = new Map<string, string>();
   const domains = new Map<string, string>();
+  /** The zones of the account, each with its domains that can send email. */
+  const zones = new Map([["shop.example", new Set<string>()]]);
   const uploaded = new Set<string>();
   const manifests = new Map<string, ReadonlyMap<string, string>>();
   let ids = 0;
@@ -180,6 +193,8 @@ export function fakeAccount() {
         return refuse(400, 10021, "No such database.");
       if (binding.type === "r2_bucket" && !buckets.has(binding.bucket_name ?? ""))
         return refuse(400, 10085, "No such bucket.");
+      if (binding.type === "vectorize" && !indexes.has(binding.index_name ?? ""))
+        return refuse(400, 10159, "No such index.");
       if (
         binding.type === "queue" &&
         ![...queues.values()].some(({ name }) => name === binding.queue_name)
@@ -191,7 +206,8 @@ export function fakeAccount() {
     const files = assets ? manifests.get(assets.jwt) : new Map<string, string>();
     if (!files || [...files.values()].some((hash) => !uploaded.has(hash)))
       return refuse(400, 10021, "The files are not complete.");
-    const version: FakeVersion = { ...rest, bindings, files, id: newId() };
+    const workerFirst = assets?.config.run_worker_first === true;
+    const version: FakeVersion = { ...rest, bindings, files, workerFirst, id: newId() };
     worker.versions.unshift(version);
     return answer(showVersion(version, false));
   }
@@ -202,11 +218,12 @@ export function fakeAccount() {
     main_module: version.main_module,
     compatibility_date: version.compatibility_date,
     compatibility_flags: version.compatibility_flags,
-    bindings: version.bindings.map(({ name, type, text, id }) => ({
+    bindings: version.bindings.map(({ name, type, text, id, index_name }) => ({
       name,
       type,
       ...(text !== undefined && type !== "secret_text" && { text }),
       ...(id !== undefined && { id }),
+      ...(index_name !== undefined && { index_name }),
     })),
     ...(withCode && { modules: version.modules }),
   });
@@ -393,6 +410,34 @@ export function fakeAccount() {
     return answer({ name });
   }
 
+  async function indexesApi(method: string, [name, , part]: string[], request: Request) {
+    if (name === undefined) {
+      if (method === "GET")
+        return answer(
+          [...indexes].map(([known, { mark }]) => ({ name: known, description: mark })),
+        );
+      const made = await Schema.decodeUnknownPromise(Bodies.index)(await request.json());
+      if (indexes.has(made.name)) return refuse(409, 3002, "vectorize.index.duplicate_name");
+      indexes.set(made.name, { mark: made.description, filters: new Set() });
+      return answer({ name: made.name });
+    }
+    const index = indexes.get(name);
+    if (!index) return refuse(404, 3000, "vectorize.index.not_found");
+    if (method === "DELETE") indexes.delete(name);
+    if (part === "list")
+      return answer({
+        metadataIndexes: [...index.filters].map((propertyName) => ({ propertyName })),
+      });
+    if (part === "create") {
+      const { propertyName } = await Schema.decodeUnknownPromise(Bodies.filter)(
+        await request.json(),
+      );
+      if (index.filters.has(propertyName)) return refuse(400, 40004, "It already exists.");
+      index.filters.add(propertyName);
+    }
+    return answer({});
+  }
+
   async function queuesApi(method: string, [id, part]: string[], url: URL, request: Request) {
     if (id === undefined) {
       const show = ([queue_id, { name, consumer }]: [
@@ -440,6 +485,18 @@ export function fakeAccount() {
     return answer(null);
   }
 
+  /** The ID of a zone is its name. */
+  function zonesApi(id: string | undefined, url: URL) {
+    if (id === undefined) {
+      const name = url.searchParams.get("name") ?? "";
+      return answer(zones.has(name) ? [{ id: name, name_servers: ["ns.example"] }] : []);
+    }
+    const sending = zones.get(id);
+    return sending
+      ? answer([...sending].map((name) => ({ name, enabled: true })))
+      : refuse(403, 10000, "Authentication error");
+  }
+
   async function workflowsApi(method: string, name: string, request: Request) {
     if (method === "PUT") {
       const { script_name } = await Schema.decodeUnknownPromise(Bodies.workflow)(
@@ -464,7 +521,7 @@ export function fakeAccount() {
     const isUpload = url.pathname.endsWith("/assets/upload");
     if (!isUpload && request.headers.get("authorization") !== `Bearer ${token}`)
       return refuse(401, 10000, "Authentication error");
-    if (path[0] === "zones") return answer([{ name_servers: ["ns.example"] }]);
+    if (path[0] === "zones") return zonesApi(path[1], url);
     if (path[0] !== "accounts" || path[1] !== accountId) return notFound();
     const [, , product, kind, ...rest] = path;
     const { method } = request;
@@ -473,6 +530,8 @@ export function fakeAccount() {
       return rest.length
         ? databaseApi(method, rest, url, request)
         : databasesApi(method, url, request);
+    if (product === "vectorize" && !hasVectorize) return refuse(403, 10000, "Authentication error");
+    if (product === "vectorize") return indexesApi(method, rest.slice(1), request);
     if (product === "r2") return bucketsApi(method, rest, request);
     if (product === "workflows") return workflowsApi(method, kind ?? "", request);
     if (product === "queues")
@@ -542,6 +601,7 @@ export function fakeAccount() {
       : runSite(version, url);
   }
 
+  let hasVectorize = true;
   let everyTime: (() => void) | null = null;
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -565,10 +625,14 @@ export function fakeAccount() {
     buckets,
     files,
     queues,
+    indexes,
     workflows,
     domains,
+    zones,
     liveVersion,
     uploaded,
+    /** Its token has no permission for Vectorize. */
+    refuseVectorize: () => void (hasVectorize = false),
     /** What a visitor gets once Cloudflare's servers agree again. */
     async visit(address: string) {
       for (const worker of workers.values()) worker.unsettled = 0;

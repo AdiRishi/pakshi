@@ -1,9 +1,9 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { SavedRow } from "../../reading/rows.ts";
 import { identifier } from "../../schema/text.ts";
-import type { RecordName } from "../../writing/records.ts";
+import type { RecordName } from "../../writing/looking.ts";
 import { findForRecords } from "../find.ts";
 import { recordColumns, showRecords } from "./show.ts";
 
@@ -21,11 +21,11 @@ export const openRecord = Effect.fn("records.open")(function* ({
   const { records, titles } = yield* showRecords(collection, rows, true);
   const [record] = records;
   if (!record)
-    return yield* new Refusal({
-      code: "not_found",
-      message: "This record isn't there any more.",
-      collection: name,
-    });
+    return yield* staffRefusal(
+      "not_found",
+      { en: "This isn't there any more.", fr: "Ce n'est plus là." },
+      { collection: name },
+    );
   return { record, titles };
 });
 

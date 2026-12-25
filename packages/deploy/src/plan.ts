@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
 import type { RuntimeBuild } from "./build/runtime-build.ts";
+import { findVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { secretNames } from "./site/copy-version.ts";
 import { LiveReleaseRefused, SecretsMissing } from "./site/errors.ts";
@@ -22,6 +23,8 @@ export interface Deployment {
 /** What a deployment would change. Nothing has been changed when it exists. */
 export interface Plan extends Deployment {
   readonly found: FoundSite;
+  /** Only looked up for a site with a search, because the others need no permission for it. */
+  readonly searchIndexes: readonly string[];
   /** What the account doesn't have yet, in words. */
   readonly missing: readonly string[];
   readonly uploadRuntime: boolean;
@@ -40,18 +43,27 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, database, bucket, jobs, deadJobs, workflows } = found;
+  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, workflows } =
+    found;
+  const { search } = build.definition;
+  const searchIndexes = search ? yield* findVectors(names.mark) : [];
 
   const stored = new Set(site?.live ? secretNames(site.live) : []);
   const unset = build.definition.secrets.filter((secret) => !stored.has(secret));
   if (unset.length) return yield* new SecretsMissing({ names: unset });
 
-  const boundDatabase = runtime?.live?.bindings?.find((binding) => binding.name === "DB")?.id;
+  const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
+  const isSearchBound =
+    searchDatabase !== null &&
+    bound("SEARCH")?.id === searchDatabase &&
+    searchIndexes.includes(names.searchIndex) &&
+    bound("VECTORS")?.index_name === names.searchIndex;
   const uploadRuntime =
     !isPaired(found) ||
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||
     database === null ||
-    boundDatabase !== database;
+    bound("DB")?.id !== database ||
+    (search !== undefined && !isSearchBound);
 
   // The live release runs with the new Runtime until visitors get the next one.
   const liveFormat = site?.label?.format;
@@ -70,6 +82,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const plan: Plan = {
     ...deployment,
     found,
+    searchIndexes,
     missing: [
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
@@ -77,6 +90,10 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ...(bucket === null ? [`the bucket ${names.bucket}`] : []),
       ...(jobs ? [] : [`the queue ${names.jobs}`]),
       ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
+      ...(search && searchDatabase === null ? [`the database ${names.searchDatabase}`] : []),
+      ...(search && !searchIndexes.includes(names.searchIndex)
+        ? [`the search index ${names.searchIndex}`]
+        : []),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
     uploadRuntime,

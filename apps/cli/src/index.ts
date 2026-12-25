@@ -129,6 +129,31 @@ const domain = Command.make("domain").pipe(
   ]),
 );
 
+const importEntries = Command.make(
+  "import",
+  {
+    collection: Argument.String("collection").pipe(
+      Argument.withDescription("The name of a content() collection in src/site.ts"),
+    ),
+    folder: Argument.String("folder").pipe(
+      Argument.withDescription("Has a .json file for each entry, and its pictures"),
+    ),
+    local: Flag.Boolean("local").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Import into the site that `npm run dev` runs, not into the live one"),
+    ),
+    publish: Flag.Boolean("publish").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Show the entries to visitors. Without it they are drafts"),
+    ),
+    dryRun: Flag.Boolean("dry-run").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Check everything, say what would change, and change nothing"),
+    ),
+  },
+  answerWith(() => import("./commands/import.ts").then(({ importEntries }) => importEntries)),
+).pipe(Command.withDescription("Bring articles from another website into the site"));
+
 const confirm = Flag.String("confirm").pipe(
   Flag.optional,
   Flag.map(Option.getOrNull),
@@ -180,6 +205,7 @@ Command.make("pakshi").pipe(
     owner,
     secret,
     domain,
+    importEntries,
     backup,
     restore,
     rewind,

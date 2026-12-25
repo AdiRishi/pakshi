@@ -1,9 +1,11 @@
+export { readDecimal } from "./amounts.ts";
 export {
   isPlainLocalhost,
   readVisitorCookie,
   visitorCookieName,
   type VisitorCookie,
 } from "./cookies.ts";
+export { decimalsOf, moneyText } from "./currencies.ts";
 export {
   deployerKeyMinutes,
   findDeployer,
@@ -18,6 +20,7 @@ export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./format.ts";
 export { formInputs } from "./form-inputs.ts";
 export { labelOf } from "./labels.ts";
+export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,
   CollectionDefinition,
@@ -26,10 +29,9 @@ export type {
   Where,
 } from "./site.ts";
 export { newSecret, sha256 } from "./secrets.ts";
-export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
+export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
-  decimalsOf,
   handlerName,
   ownerOf,
   wireDate,

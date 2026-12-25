@@ -20,10 +20,13 @@ import { DataStaffCalls } from "./contract/staff.ts";
 import { emit } from "./events/emit.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
+import { importHandlers } from "./importing/handlers.ts";
+import { findMoved } from "./importing/old-paths.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
+import { Published } from "./reading/published.ts";
 import { Collections } from "./schema/collections.ts";
 import { prepare } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
@@ -77,6 +80,7 @@ const CallsLayer = DataCalls.toLayer(
     "data.left": handle(left),
     "data.write": handle(write),
     "data.preview": handle(() => currentPreview),
+    "data.find_moved": handle(findMoved),
     "events.emit": handle(emit),
     "forms.questions": handle(questionsOf),
   })),
@@ -90,7 +94,12 @@ const JobsLayer = DataJobs.toLayer(
   })),
 );
 
-/** Answers the calls and jobs, and gives `Records` and `Collections` to other modules. */
-export const dataLayer = Layer.mergeAll(CallsLayer, staffHandlers, JobsLayer, Records.layer).pipe(
-  Layer.provideMerge(Collections.layer),
-);
+/** Answers the calls and jobs, and gives `Records`, `Published` and `Collections` to other modules. */
+export const dataLayer = Layer.mergeAll(
+  CallsLayer,
+  staffHandlers,
+  importHandlers,
+  JobsLayer,
+  Records.layer,
+  Published.layer,
+).pipe(Layer.provideMerge(Collections.layer));

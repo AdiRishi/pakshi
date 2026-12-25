@@ -1,0 +1,115 @@
+import { expect, it } from "vitest";
+
+import { browserOf, checkBooks, listOf } from "../people.ts";
+import { day, minute, money, openSite } from "../site.ts";
+
+const at = (text: string) => Date.parse(`${text}Z`);
+const club = { title: "The club", every: "month", opens: { videos: "all" }, amount: 1200 } as const;
+const gold = { ...club, title: "Gold", opens: { videos: "all", workshops: "all" }, amount: 3000 };
+
+it("goes on from yesterday's database without charging anybody twice", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const ben = browserOf(site, "ben");
+  const cara = browserOf(site, "cara");
+  const eve = browserOf(site, "eve");
+  const fay = browserOf(site, "fay");
+  for (const member of [asha, ben, eve, fay]) await member.buy(club);
+  const gift = await cara.buy({ title: "A gift", amount: 700 });
+  await site.advanceTo(at("2027-04-09T20:00"));
+  const class_ = { title: "A class", creates: { bookings: [{ day: "2027-05-01" }] }, amount: 2500 };
+  const booking = await cara.start(class_);
+  const upgrade = await eve.start(gold);
+
+  const restore = await site.backUp();
+  // Everything from here on is lost, and only the bank remembers it.
+  await site.advanceTo(at("2027-04-10T07:00"));
+  await site.bank.feel({ charges: "declined" });
+  await site.advanceTo(at("2027-04-10T08:30"));
+  await site.bank.feel({ charges: "paid" });
+  for (const member of [ben, asha]) {
+    const [plan] = await member.plans();
+    const page = await member.get(plan?.manageUrl ?? "");
+    const link = /href="([^"]*\/pakshi\/pay\/\w+)"/u.exec(page.html)?.[1] ?? "";
+    await member.payAt(link);
+  }
+  await cara.payAt(booking.url);
+  await site.call("payments.refund", {
+    payment: gift,
+    record: null,
+    amount: money(300),
+    keep: true,
+    once: "nice",
+  });
+  await eve.payAt(upgrade.url);
+  const lost = await fay.buy(gold);
+  const paid = (await site.bank.payments()).map(({ reference }) => reference).toSorted();
+  await site.advanceTo(at("2027-04-11T09:00"));
+  expect((await site.bank.payments()).map(({ reference }) => reference).toSorted()).toEqual(paid);
+
+  await restore();
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-04-10T08:00:00.000Z" } }]);
+  await site.advance(3 * day);
+
+  expect((await site.bank.payments()).map(({ reference }) => reference).toSorted()).toEqual(paid);
+  for (const member of [asha, ben])
+    expect(await member.plans()).toMatchObject([
+      { paidUntil: { $date: "2027-05-10T08:00:00.000Z" }, lastPaymentFailed: false },
+    ]);
+  expect(await eve.plans()).toMatchObject([{ title: "Gold" }]);
+  expect(await site.has("eve", "workshops")).toBe(true);
+  expect(await listOf(site, "bookings")).toHaveLength(1);
+  expect(await cara.payment(booking.id)).toMatchObject({ status: "paid" });
+  expect(await cara.payment(gift)).toMatchObject({ status: "paid", refunded: money(300) });
+  expect(await site.bank.refunds()).toHaveLength(1);
+
+  // Nobody can know what this was for, so staff decide.
+  expect(await fay.payment(lost)).toBeNull();
+  expect(await fay.plans()).toMatchObject([{ title: "The club", renewal: "by_link" }]);
+  expect(await site.staff("money.attention", {})).toMatchObject([
+    { words: expect.stringContaining("fay@home.example paid £30.00") },
+  ]);
+  const { bank, ours } = await checkBooks(site);
+  const unknown = Object.entries(bank).filter(([reference]) => !(reference in ours));
+  expect(unknown.map(([, amount]) => amount)).toEqual([3000]);
+  expect(Object.entries(ours).every(([reference, amount]) => bank[reference] === amount)).toBe(
+    true,
+  );
+  expect(site.failures).toEqual([]);
+
+  await site.advanceTo(at("2027-05-11T09:00"));
+  expect((await site.bank.payments()).length).toBe(paid.length + 3);
+});
+
+it("doesn't let a buyer pay again on a page from before the restore", async () => {
+  const site = await openSite();
+  const cara = browserOf(site, "cara");
+  const { id, url } = await cara.start({ title: "A gift", amount: 700 });
+  await site.advance(day);
+  const restore = await site.backUp();
+  await cara.payAt(url);
+  await site.advance(day);
+  await restore();
+  const answer = await cara.agree(url);
+  expect(cara.checkoutIn(answer)).toBeNull();
+  expect(await site.bank.payments()).toHaveLength(1);
+  expect(await cara.payment(id)).toMatchObject({ status: "paid" });
+});
+
+it("doesn't charge while it is cut off from the bank, and catches up afterwards", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advanceTo(at("2027-04-10T07:59"));
+  await site.bank.feel({ answers: false });
+  await site.advance(day);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(await site.staff("money.attention", {})).toMatchObject([
+    { words: expect.stringContaining("can't find out whether this was paid") },
+  ]);
+  await site.bank.feel({ answers: true });
+  await site.advance(5 * 60 * minute);
+  expect(await site.bank.charges()).toHaveLength(1);
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
+  expect(await site.staff("money.attention", {})).toEqual([]);
+});

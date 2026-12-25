@@ -2,6 +2,7 @@ import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { deletedEntries } from "../published-changes.ts";
 import { orRefuse } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
 import { cascade } from "../writing/deleting.ts";
@@ -30,6 +31,7 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
     isUnchanged(input, input.revision),
     sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
     ...[...followed.steps, ...deletingRules(collections, followed)].map(run),
+    ...(yield* deletedEntries(collections, followed.names)),
     sql`DELETE FROM pakshi_touched`,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });

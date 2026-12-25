@@ -1,0 +1,153 @@
+import { button, form, goOn, hidden, html, notice, show, type Visit } from "@repo/pages";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { again, Books } from "../books/books.ts";
+import type { Subscription } from "../books/rows.ts";
+import { hoursToCharge } from "../renewing/calendar.ts";
+import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
+import { settle } from "../settling/settle.ts";
+import { payUrl } from "../starting/addresses.ts";
+import { canChangeCard, changeCard } from "./card.ts";
+import { showEntrance } from "./entrance.ts";
+import { message, trouble, writingFor } from "./look.ts";
+import { everyWord } from "./page-words.ts";
+
+const secretIn = ({ url }: Visit) => url.pathname.split("/")[3] ?? "";
+const find = Effect.fnUntraced(function* (visit: Visit) {
+  const { sql, subscriptions } = yield* Books;
+  const [one] = yield* subscriptions.find(sql`secret = ${secretIn(visit)}`);
+  return one ?? null;
+});
+type Said = "stopped" | "kept" | "cardSaved" | "cardOnceWhy" | "tryLater";
+const sayings: readonly Said[] = ["stopped", "kept", "cardSaved", "cardOnceWhy", "tryLater"];
+
+/** Where a buyer stops a subscription, changes their mind or the card, without signing in. */
+export const showSubscription = Effect.fnUntraced(function* (visit: Visit) {
+  const one = yield* find(visit);
+  const { say } = yield* writingFor(visit);
+  if (!one) return yield* message(visit, say.missing, say.missingWhy, { status: 404 });
+  const asked = visit.url.searchParams.get("done");
+  const said = sayings.find((saying) => saying === asked);
+  const isOver = one.state === "ended" || one.state === "replaced";
+  return yield* show(visit, {
+    title: say.plan,
+    wide: true,
+    body: html`<h1>${one.title}</h1>
+      ${said && (said === "tryLater" ? trouble(say.tryLater) : notice(say[said]))}
+      ${isOver ? html`<p class="lead">${say.over}</p>` : yield* describe(visit, one)}
+      ${yield* listPayments(visit, one)}`,
+  });
+});
+
+const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
+  const { say, money, date } = yield* writingFor(visit);
+  const { price, currency, paidUntil, renews, state, failedAt, method } = one;
+  const amount = money(price, currency);
+  const path = `/pakshi/subscriptions/${one.secret}`;
+  const now = yield* Clock.currentTimeMillis;
+  const due = yield* (yield* Books).payments.one(one.nextPayment);
+  const isCharged = (yield* hoursToCharge(one)) !== null;
+  const canNow = (yield* canChangeCard(one)).now;
+  const action = (what: string, words: string, look: "main" | "second" | "danger" = "second") =>
+    form({ to: path }, hidden("do", what), button(words, look));
+  return html`<p class="lead">
+      ${amount} ${everyWord(one.every, visit.language)}.
+      ${state === "waiting" ? say.starts(date(one.startsAt)) : say.lasts(date(paidUntil))}
+    </p>
+    ${failedAt !== null && trouble(say.failed)}
+    ${
+      due?.state === "open" &&
+      renews &&
+      html`<p>
+        <a class="button" href="${yield* payUrl(due)}" target="_top">${say.payNow(amount)}</a>
+      </p>`
+    }
+    <section>
+      ${
+        renews
+          ? html`<p>
+                ${
+                  isCharged && method
+                    ? say.renews(amount, date(paidUntil), method.label)
+                    : say.renewsByLink(amount, date(paidUntil))
+                }
+              </p>
+              ${
+                method &&
+                (canNow
+                  ? action("card", say.card)
+                  : html`${action("card", say.cardOnce)}
+                      <p class="help">${say.cardOnceWhy}</p>`)
+              }`
+          : html`<p>${say.off(date(paidUntil))}</p>
+              ${paidUntil > now && one.replacedBy === null && action("keep", say.keep, "main")}`
+      }
+    </section>
+    ${
+      renews &&
+      html`<section>
+        <p>${say.stopWhy(date(Math.max(paidUntil, now)))}</p>
+        ${action("stop", say.stop, "danger")}
+      </section>`
+    }`;
+});
+
+const listPayments = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
+  const { say, money, date } = yield* writingFor(visit);
+  const { sql, payments: all } = yield* Books;
+  const payments = yield* all.find(sql`subscription_id = ${one.id}
+    AND state IN ('paid', 'processing')`);
+  return html`<section>
+    <h2>${say.payments}</h2>
+    ${payments.length === 0 && html`<p class="help">${say.none}</p>`}
+    ${payments
+      .toReversed()
+      .map(
+        ({ amount, currency, paidAt, createdAt, state, refunded }) =>
+          html`<p>
+            ${date(paidAt ?? createdAt)}: <strong>${money(amount, currency)}</strong>${
+              state === "processing" && `, ${say.processing}`
+            }${refunded > 0 && `, ${say.refunded(money(refunded, currency))}`}
+          </p>`,
+      )}
+  </section>`;
+});
+
+export const answerSubscription = Effect.fnUntraced(function* (visit: Visit, answers: FormData) {
+  const one = yield* find(visit);
+  const { say } = yield* writingFor(visit);
+  if (!one) return yield* message(visit, say.missing, say.missingWhy, { status: 404 });
+  const path = `/pakshi/subscriptions/${one.secret}`;
+  const done = (said: Said) => goOn(visit, `${path}?done=${said}`);
+  switch (answers.get("do")) {
+    case "stop":
+      yield* cancelRenewal(one.id);
+      return yield* done("stopped");
+    case "keep":
+      yield* renewAfterAll(one.id);
+      return yield* done("kept");
+    case "card": {
+      if (one.state !== "active" && one.state !== "waiting") return yield* goOn(visit, path);
+      const { next, ...way } = yield* again(changeCard(one, visit.language));
+      if (next === "later") return yield* done("cardOnceWhy");
+      if ("entrance" in way) return yield* showEntrance(visit, path, way.entrance);
+      return yield* done("tryLater");
+    }
+    default:
+      return yield* goOn(visit, path);
+  }
+});
+
+/** The buyer comes back from the page for another card. */
+export const cardGiven = Effect.fnUntraced(function* (visit: Visit) {
+  const one = yield* find(visit);
+  const path = `/pakshi/subscriptions/${secretIn(visit)}`;
+  if (!one) return yield* goOn(visit, path);
+  const { sql, attempts: all, watched } = yield* Books;
+  const attempts = yield* all.find(sql`subscription_id = ${one.id}
+    AND kind = 'card' AND ${watched}`);
+  let isSaved = false;
+  for (const { id } of attempts) isSaved = (yield* settle(id)) === "paid" || isSaved;
+  return yield* goOn(visit, isSaved ? `${path}?done=cardSaved` : path);
+});

@@ -5,9 +5,15 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import type { Asset } from "../cloudflare/assets.ts";
 import type { Module } from "../cloudflare/workers.ts";
-import { BuildUnreadable, moduleOf, readFiles, textModule } from "./files.ts";
+import {
+  assetOf,
+  type AssetWithBytes,
+  BuildUnreadable,
+  moduleOf,
+  readFiles,
+  textModule,
+} from "./files.ts";
 import { fingerprint } from "./fingerprint.ts";
 
 export interface SiteBuild {
@@ -16,7 +22,7 @@ export interface SiteBuild {
   readonly main: string;
   readonly modules: readonly Module[];
   readonly compatibility: { readonly date: string; readonly flags: readonly string[] };
-  readonly assets: readonly (Asset & { readonly bytes: Uint8Array })[];
+  readonly assets: readonly AssetWithBytes[];
 }
 
 const WorkerConfig = Schema.Struct({
@@ -50,15 +56,7 @@ export const readBuild = Effect.fn("readBuild")(
     const files = yield* readFiles(path.join(directory, "workers/default/assets"));
 
     const rules = files.filter(({ name }) => assetRules.includes(name));
-    const assets = files
-      .filter(({ name }) => !notServed.includes(name))
-      .map(({ name, bytes }) => ({
-        path: `/${name}`,
-        // Cloudflare keeps the content type with the hash, and it follows from the extension.
-        hash: fingerprint([bytes, path.extname(name)]),
-        size: bytes.byteLength,
-        bytes,
-      }));
+    const assets = files.filter(({ name }) => !notServed.includes(name)).map(assetOf);
     const compatibility = {
       date: config.compatibilityDate,
       flags: config.compatibilityFlags ?? [],
