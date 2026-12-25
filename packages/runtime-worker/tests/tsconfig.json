@@ -1,9 +1,0 @@
-{
-  "extends": "@repo/typescript-config/tests.json",
-  "compilerOptions": {
-    "declaration": false,
-    "declarationMap": false,
-    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
-  },
-  "include": ["**/*.ts"]
-}

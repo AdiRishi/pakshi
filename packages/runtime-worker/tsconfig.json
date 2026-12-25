@@ -1,7 +1,0 @@
-{
-  "extends": ["@repo/typescript-config/library.json", "@repo/typescript-config/worker.json"],
-  "compilerOptions": {
-    "declaration": false,
-    "declarationMap": false
-  }
-}
