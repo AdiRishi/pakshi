@@ -1,13 +1,16 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
+import { accountPages } from "@repo/accounts/runtime";
 import { fileRoutes } from "@repo/files/runtime";
 import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
 import { readStaff } from "@repo/staff/runtime";
 import { WorkerEntrypoint } from "cloudflare:workers";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import { runBatch, runClock } from "./background.ts";
 import { bindings, type Bindings } from "./bindings.ts";
@@ -22,18 +25,29 @@ import { context, type Services } from "./services.ts";
 import { readVisitor } from "./visitor.ts";
 
 const shared = Layer.succeedContext(context);
-// Cloudflare logs every request itself.
+// Cloudflare logs every request itself, but not why one failed.
 const options = { disableLogger: true };
+const isRouteNotFound = Schema.is(
+  Schema.Struct({ reason: Schema.TaggedStruct("RouteNotFound", {}) }),
+);
+const logFailures = HttpRouter.middleware(
+  Effect.tapCause((cause) =>
+    // Anybody can ask for an address that doesn't exist.
+    isRouteNotFound(Cause.squash(cause)) ? Effect.void : Effect.logError("A request failed", cause),
+  ),
+  { global: true },
+);
+const base = Layer.mergeAll(shared, logFailures);
 // Three routers, so that nobody reaches from one address what belongs to another.
-const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(shared)), options);
+const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
 const pages = HttpRouter.toWebHandler(
-  Layer.mergeAll(fileRoutes, releaseRoute).pipe(Layer.provideMerge(shared)),
+  Layer.mergeAll(fileRoutes, releaseRoute, accountPages).pipe(Layer.provideMerge(base)),
   options,
 );
 const always = Layer.mergeAll(deployRoutes, staffRoutes, studioRoutes);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
-    Layer.provideMerge(shared),
+    Layer.provideMerge(base),
   ),
   options,
 );
@@ -66,7 +80,7 @@ export class SiteApi extends WorkerEntrypoint<Bindings, { readonly release?: num
     });
     if (new URL(request.url).pathname === "/call") return calls.handler(request, host);
     return Effect.runPromiseWith(Context.merge(context, host))(
-      calling({ visitor: readVisitor(request.headers) }, showPage(request, host)),
+      calling({ visitor: readVisitor(request) }, showPage(request, host)),
     );
   }
 }

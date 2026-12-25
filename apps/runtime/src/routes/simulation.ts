@@ -1,3 +1,4 @@
+import { simulatedSession } from "@repo/accounts/runtime";
 import { simulatedEmails } from "@repo/email/runtime";
 import { decodeInput } from "@repo/runtime/host";
 import { signInDeveloper } from "@repo/staff/runtime";
@@ -12,6 +13,7 @@ import { advanceTo, settle } from "../simulation/run.ts";
 import { onlyDeployer } from "./only-deployer.ts";
 
 const decodeTime = decodeInput(Schema.Struct({ to: Schema.Int }));
+const decodeAccount = decodeInput(Schema.Struct({ account: Schema.String }));
 const done = Effect.succeed(HttpServerResponse.empty());
 
 /** For `pakshi/testing` and local development. A deployed site doesn't have them. */
@@ -22,6 +24,17 @@ export const simulationRoutes = Layer.mergeAll(
     onlyDeployer(Effect.map(simulatedEmails, (emails) => HttpServerResponse.jsonUnsafe(emails))),
   ),
   HttpRouter.add("GET", "/simulation/studio", signInDeveloper),
+  HttpRouter.add(
+    "POST",
+    "/simulation/sign-in",
+    onlyDeployer(
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const { account } = yield* decodeAccount(yield* request.json);
+        return HttpServerResponse.text(yield* simulatedSession(account));
+      }),
+    ),
+  ),
   HttpRouter.add("POST", "/simulation/settle", onlyDeployer(Effect.andThen(settle, done))),
   HttpRouter.add(
     "POST",

@@ -1,0 +1,121 @@
+import type { Json, SiteDefinition } from "@repo/definition";
+import { env, exports } from "cloudflare:workers";
+import { expect, it, vi } from "vitest";
+
+import { openDeployer } from "./deployer.ts";
+
+const asha = "asha@home.example";
+const definition: SiteDefinition = {
+  name: "A site",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  collections: { courses: { made: "content", fields: {} } },
+  pages: {},
+  email: { from: "hello@site.example" },
+  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+  secrets: [],
+  handlers: {
+    events: ["account.created", "account.deleted", "access.started", "access.ended"],
+    jobs: [],
+    actions: [],
+    reports: [],
+    workflows: [],
+  },
+};
+
+const cookies = new Map<string, string>();
+/** What a browser on the site asks for under `/pakshi/`. */
+async function visit(path: string, form?: Record<string, string>) {
+  const headers = new Headers({
+    Cookie: [...cookies].map((pair) => pair.join("=")).join("; "),
+    Origin: "https://site.example",
+  });
+  const request = new Request(`https://site.example/pakshi${path}`, {
+    method: form ? "POST" : "GET",
+    headers,
+    redirect: "manual",
+    ...(form && { body: new URLSearchParams(form) }),
+  });
+  const answer = await exports.SiteApi({ props: { release: 1 } }).fetch(request);
+  for (const cookie of answer.headers.getSetCookie()) {
+    const [name = "", value = ""] = cookie.split(";")[0]?.split("=") ?? [];
+    cookies.set(name, value);
+  }
+  return answer;
+}
+
+/** What the site's own code asks for, as the visitor who signed in. */
+async function ask(call: string, input: Json) {
+  const session = cookies.get("__Host-pakshi-session") ?? null;
+  const visitor = { session, guest: null, address: null };
+  const message = { call, input, visitor, extension: null, run: null };
+  const answer = await exports
+    .SiteApi({ props: { release: 1 } })
+    .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
+  return answer.json<{ ok: { id: string } & boolean }>();
+}
+
+const heard = async () => (await env.SITE.fetch("https://site/seen")).json<string[]>();
+
+it("carries an account from its first code to its last event", async () => {
+  const deployer = await openDeployer();
+  const settle = () => deployer.post("/simulation/settle", "");
+  const emails = async () =>
+    (await deployer.get("/simulation/emails")).json<readonly { readonly text: string }[]>();
+  const prepared = await deployer.post("/deploy/prepare", JSON.stringify(definition));
+  await deployer.post("/deploy/activate", await prepared.text());
+
+  await visit("/sign-in", { email: asha, returnTo: "/courses" });
+  const code = await vi.waitFor(async () => {
+    await settle();
+    const [email] = await emails();
+    return /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0] ?? "";
+  });
+  const signedIn = await visit("/sign-in/code", { code });
+  expect(signedIn.headers.get("Location")).toBe("https://site.example/courses");
+  const { ok: account } = await ask("accounts.current", {});
+  expect(account).toMatchObject({ email: asha });
+
+  const yoga = { collection: "courses", id: "yoga", accountId: null };
+  expect(await ask("access.has", yoga)).toEqual({ ok: false });
+  const until = { $date: new Date(Date.now() + 86_400_000).toISOString() };
+  await ask("access.give", { accountId: account.id, opens: { courses: "yoga" }, until });
+  expect(await ask("access.has", yoga)).toEqual({ ok: true });
+  await vi.waitFor(async () => {
+    await settle();
+    expect(await heard()).toEqual(["event:account.created", "event:access.started"]);
+  });
+  await deployer.post("/simulation/advance", JSON.stringify({ to: Date.now() + 2 * 86_400_000 }));
+  expect(await ask("access.has", yoga)).toEqual({ ok: false });
+  expect((await heard()).slice(2)).toEqual(["event:access.ended"]);
+
+  await ask("access.give", { accountId: account.id, opens: { courses: "all" }, until: null });
+  // Two days later, the account can only be deleted after a fresh sign-in.
+  const old = cookies.get("__Host-pakshi-session");
+  await visit("/account/delete", {});
+  await visit("/sign-in", { email: asha, returnTo: "/pakshi/account/delete" });
+  const again = await vi.waitFor(async () => {
+    await settle();
+    const [, email] = await emails();
+    return /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0] ?? "";
+  });
+  await visit("/sign-in/code", { code: again });
+  expect(cookies.get("__Host-pakshi-session")).not.toBe(old);
+  await visit("/account/delete", {});
+  expect(await ask("accounts.current", {})).toEqual({ ok: null });
+  await vi.waitFor(async () => {
+    await settle();
+    expect((await heard()).at(-1)).toBe("event:account.deleted");
+  });
+
+  const { results: tables } = await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%simulated%'",
+  ).all<{ name: string }>();
+  const holding = [];
+  for (const { name } of tables) {
+    const { results } = await env.DB.prepare(`SELECT * FROM "${name}"`).all();
+    const everything = JSON.stringify(results);
+    if (everything.includes(account.id) || everything.includes(asha)) holding.push(name);
+  }
+  expect(holding).toEqual([]);
+}, 40_000);

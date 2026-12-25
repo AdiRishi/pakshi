@@ -8,7 +8,10 @@ export const migrations: Migrations = [
     /* Jobs that are done, because the queue can bring one twice. */
     `CREATE TABLE email_sent (id TEXT PRIMARY KEY, sent_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX email_sent_at ON email_sent (sent_at)`,
-    /* What a site in development or in a test would have sent. */
-    `CREATE TABLE email_simulated (number INTEGER PRIMARY KEY, email TEXT NOT NULL) STRICT`,
   ],
+];
+
+/** For a Runtime that simulates: what the site would have sent. */
+export const simulatedEmailMigrations: Migrations = [
+  [`CREATE TABLE email_simulated (number INTEGER PRIMARY KEY, email TEXT NOT NULL) STRICT`],
 ];

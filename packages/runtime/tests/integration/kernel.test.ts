@@ -61,3 +61,34 @@ it("starts a scheduled job once, in the site's time zone", async () => {
   await kitchen.tick(daily);
   expect(new Set(kitchen.queue.map(({ id }) => id)).size).toBe(1);
 });
+
+it("refuses a schedule that nobody can read, and goes on with the others", async () => {
+  const kitchen = await openKitchen();
+  const typo = {
+    name: "typo",
+    job: "kitchen.cook",
+    payload: { dish: "nothing" },
+    cron: "every day",
+    timeZone: "Asia/Kolkata",
+  };
+  await kitchen.ask("kitchen.order", { dish: "dal" });
+  await kitchen.tick(typo, { ...typo, name: "clean", cron: "0 9 * * *" });
+  expect(await kitchen.rows("SELECT name FROM pakshi_schedules")).toEqual([{ name: "clean" }]);
+});
+
+it("lets a module follow each release that goes live, and tries again after a failure", async () => {
+  const kitchen = await openKitchen();
+  await expect(kitchen.activate(7)).rejects.toThrow("There is no release 7.");
+  expect(kitchen.queue).toEqual([]);
+  await kitchen.activate(1);
+  const [message] = kitchen.queue;
+  expect(kitchen.queue).toHaveLength(1);
+  kitchen.breakStove(true);
+  expect(await kitchen.deliver({ message: message!, attempts: 1, dead: false })).toBe(false);
+  expect(await kitchen.rows("SELECT error FROM pakshi_jobs_failed")).toEqual([
+    { error: "The sign is stuck." },
+  ]);
+  kitchen.breakStove(false);
+  expect(await kitchen.deliver({ message: message!, attempts: 2, dead: false })).toBe(true);
+  expect(kitchen.cooked).toEqual(["sign for A kitchen"]);
+});

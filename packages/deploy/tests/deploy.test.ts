@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+
 import { expect, it } from "vitest";
 
 import { writeLabel } from "../src/site/label.ts";
@@ -75,6 +77,33 @@ it.each([
   { first: false, applied: true },
 ])("finishes a deployment that stopped anywhere ($first, $applied)", async (when) => {
   expect(await stopEverywhere(when.first, when.applied)).toBeGreaterThan(20);
+});
+
+/** Moments of a deployment: before it uploads the site, before it tests it, and after that. */
+const moments = ["/deploy/prepare", "/shop/versions", "/pakshi/release"];
+
+it.each(moments)("never undoes a secret that is saved meanwhile (%s)", async (moment) => {
+  const shop = openShop();
+  const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });
+  await shop.setSecret("CRM_KEY", "first", ["CRM_KEY"]);
+  await shop.deploy(build("one"));
+  shop.account.before(moment, () => shop.setSecret("CRM_KEY", "second", ["CRM_KEY"]));
+  await expect(shop.deploy(build("two"))).rejects.toThrow("Run it again");
+  expect(await shop.page()).toMatchObject({ page: "one", secrets: { CRM_KEY: "second" } });
+  await shop.deploy(build("two"));
+  expect(await shop.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "second" } });
+});
+
+it.each(moments)("never undoes another deployment (%s)", async (moment) => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"), "old");
+  shop.account.before(moment, async () => {
+    await shop.deploy(buildOf("theirs"), "new");
+  });
+  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toThrow("Run it again");
+  const page = await shop.page();
+  expect(page).toMatchObject({ page: "theirs", trusted: true });
+  expect(shop.activated()).toBe(page?.release);
 });
 
 it("changes nothing for a definition that the Runtime refuses", async () => {
@@ -166,7 +195,13 @@ it("tells the Runtime the main address, and another one when that is gone", asyn
 it("only takes and deletes what is Pakshi's", async () => {
   const account = fakeAccount();
   const shop = openShop(account);
-  const theirs = { name: "shop-data", releases: [], live: null, preparedBy: null };
+  const theirs = {
+    name: "shop-data",
+    sql: new DatabaseSync(":memory:"),
+    releases: [],
+    live: null,
+    preparedBy: null,
+  };
   account.databases.set("theirs", theirs);
   await expect(shop.deploy(buildOf("one"))).rejects.toThrow("a database called shop-data");
   await expect(shop.destroy()).rejects.toThrow("Nothing was deleted");

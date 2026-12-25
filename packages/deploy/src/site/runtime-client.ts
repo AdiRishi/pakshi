@@ -1,8 +1,15 @@
-import type { SiteDefinition } from "@repo/definition";
+import {
+  deployerKeyMinutes,
+  newDeployerKey,
+  type SiteDefinition,
+  versionHeaderName,
+} from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
+import { runStatements } from "../cloudflare/storage.ts";
 import { type Version, versionHeader } from "../cloudflare/workers.ts";
 import { DefinitionRefused, RuntimeFailed } from "./errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
@@ -13,21 +20,37 @@ const Prepared = Schema.Struct({ release: Schema.Int });
 const Activated = Schema.Unknown;
 const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));
 
-/** The text binding with the token that one version of the Runtime asks for. */
-export const tokenBinding = "DEPLOY_TOKEN";
+const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
+
+const makeKey = Effect.fnUntraced(function* (database: string) {
+  const { key, statements } = yield* Effect.promise(newDeployerKey);
+  yield* runStatements(database, statements);
+  return Redacted.make(key);
+});
 
 /**
- * The deployment API of one version of the Runtime. Every version has a token of its own, so another
- * one answers 404 while Cloudflare is still switching, and never does the work of this one.
+ * Opens the deployment API of a site's Runtime, with a key that this command writes into the site's
+ * database.
  */
-export function runtimeClient(
+export const openRuntime = Effect.fnUntraced(function* (
+  worker: Pick<FoundWorker, "name" | "url">,
+  database: string,
+) {
+  const key = yield* Effect.cachedWithTTL(makeKey(database), `${deployerKeyMinutes} minutes`);
+  return (version: Version, { live }: { readonly live: boolean } = { live: true }) =>
+    runtimeClient(worker, version, live, key);
+});
+export type OpenRuntime = Effect.Success<ReturnType<typeof openRuntime>>;
+export type RuntimeClient = ReturnType<OpenRuntime>;
+
+/** Every request names the version that must answer, and any other one says 404. */
+function runtimeClient<E, R>(
   { name, url }: Pick<FoundWorker, "name" | "url">,
   version: Version,
   /** `false` for a version that has no visitors yet. */
   live: boolean,
+  key: Effect.Effect<Redacted.Redacted, E, R>,
 ) {
-  const token = version.bindings?.find((binding) => binding.name === tokenBinding)?.text ?? "";
-
   const ask = <A>(
     doing: string,
     request: HttpClientRequest.HttpClientRequest,
@@ -39,7 +62,8 @@ export function runtimeClient(
         const { status, text } = yield* askWorker(
           request.pipe(
             HttpClientRequest.prependUrl(url),
-            HttpClientRequest.bearerToken(token),
+            HttpClientRequest.bearerToken(yield* key),
+            HttpClientRequest.setHeader(versionHeaderName, version.id),
             HttpClientRequest.setHeaders(live ? {} : versionHeader(name, version.id)),
           ),
           "2 minutes",
@@ -79,5 +103,12 @@ export function runtimeClient(
         ),
         Activated,
       ).pipe(Effect.asVoid),
+    /** Lets somebody become the first owner, or gives an owner a new password. */
+    linkForOwner: (email: string) =>
+      ask(
+        "make a link for the owner",
+        HttpClientRequest.post("/deploy/owner").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
+        Link,
+      ),
   };
 }

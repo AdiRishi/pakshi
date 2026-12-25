@@ -1,15 +1,18 @@
 import { randomBytes } from "node:crypto";
 
-import { workerCompatibility, type OutgoingEmail, type SiteDefinition } from "@repo/definition";
+import {
+  deployerKeyMinutes,
+  newDeployerKey,
+  workerCompatibility,
+  type OutgoingEmail,
+  type SiteDefinition,
+} from "@repo/definition";
 import {
   Miniflare,
   Response as WorkerResponse,
   type MiniflareWorkerConfig,
   type Request as WorkerRequest,
 } from "miniflare";
-
-/** The name under which a site that runs in another process finds this Runtime. */
-export const localRuntimeName = "pakshi-runtime";
 
 interface Options {
   /** The Runtime Worker, built into one file. */
@@ -22,8 +25,8 @@ interface Options {
   readonly address: string;
   /** What the site and the Runtime share. */
   readonly secret?: string;
-  /** Lets a site in another process find it, as the one that Vite runs. */
-  readonly shared?: boolean;
+  /** Lets a site in another process find it under this name, as the one that Vite runs. */
+  readonly sharedAs?: string;
 }
 
 export interface LocalRuntime {
@@ -37,6 +40,8 @@ export interface LocalRuntime {
   readonly use: (definition: SiteDefinition) => Promise<void>;
   /** What the site has sent, the oldest first. */
   readonly emails: () => Promise<readonly OutgoingEmail[]>;
+  /** Signs in to the site's own account, and gives the value of the session's cookie. */
+  readonly signIn: (accountId: string) => Promise<string>;
   /** Runs the jobs that are due. */
   readonly settle: () => Promise<void>;
   /** Moves the clock, and runs what falls due on the way. */
@@ -69,11 +74,11 @@ const oneFile = (contents: string) => ({
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, storage, site, address, shared = false } = options;
+  const { worker, storage, site, address, sharedAs } = options;
+  const name = sharedAs ?? "pakshi-runtime";
   const secret = options.secret ?? randomBytes(32).toString("hex");
-  const token = randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
-    name: localRuntimeName,
+    name,
     ...workerCompatibility,
     manifest: oneFile(worker),
     env: {
@@ -88,7 +93,6 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       PAKSHI_SECRET: text(secret),
       // The same at every start, so that a developer stays signed in to Studio.
       PAKSHI_KEY: text("only for development on this computer"),
-      DEPLOY_TOKEN: text(token),
       PAKSHI_VERSION: text("local"),
       SIMULATED: text("true"),
     },
@@ -97,7 +101,9 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     host: "127.0.0.1",
     port: 0,
     cf: false,
-    enableDevRegistry: shared,
+    enableDevRegistry: sharedAs !== undefined,
+    // Otherwise Miniflare refuses the forms of a site that isn't on localhost, as in tests.
+    unsafeCdnCgiAllowedHosts: [new URL(address).hostname],
     ...(storage && { resourcePersistencePath: storage }),
     workers: [
       {
@@ -117,7 +123,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
           manifest: oneFile(
             "export default { fetch: (request, env) => env.PAKSHI.fetch(request) }",
           ),
-          env: { PAKSHI: { type: "worker", worker: localRuntimeName, exportName: "SiteApi" } },
+          env: { PAKSHI: { type: "worker", worker: name, exportName: "SiteApi" } },
         },
       },
     ],
@@ -125,10 +131,21 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const { href: url } = await miniflare.ready;
   const sitesDoor = await miniflare.getWorker(door);
 
+  const database = await miniflare.getD1Database("DB", name);
+  let known = { key: "", until: 0 };
+  /** The Runtime takes orders from whoever can write into its database, as when it is deployed. */
+  const readKey = async () => {
+    if (known.until > Date.now()) return known.key;
+    const { key, statements } = await newDeployerKey();
+    await database.batch(statements.map((statement) => database.prepare(statement)));
+    known = { key, until: Date.now() + deployerKeyMinutes * 60_000 };
+    return key;
+  };
+
   const send = async (method: "GET" | "POST", path: string, body?: string) => {
     const response = await fetch(new URL(path, url), {
       method,
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${await readKey()}` },
       ...(body !== undefined && { body }),
     });
     const answer = await response.text();
@@ -159,6 +176,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       await post("/deploy/activate", prepared);
     },
     emails: async () => JSON.parse(await send("GET", "/simulation/emails")),
+    signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
     async settle() {
       await post("/simulation/settle");
     },

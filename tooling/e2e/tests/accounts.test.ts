@@ -1,0 +1,48 @@
+import { defineSite, content, field, records } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+
+const site = defineSite({
+  name: "A choir",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@choir.example" },
+  accounts: { join: "anyone", signInWith: ["email"], fields: { voice: field.text() } },
+  data: {
+    songs: content({ fields: { title: field.text() } }),
+    absences: records({ owned: true, fields: { evening: field.date() } }),
+  },
+});
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("keeps what belongs to a member apart, until they delete their account", async () => {
+  const asha = await local.visitor({ email: "asha@choir.example", voice: "alto" });
+  const ravi = await local.visitor({ email: "ravi@choir.example", voice: "bass" });
+  const accountId = asha.accountId ?? "";
+
+  await asha.run(async () => {
+    expect(await site.accounts.require()).toMatchObject({ id: accountId, voice: "alto" });
+    await site.data.absences.mine.create({ evening: "2027-03-01" });
+    await site.access.give({ accountId, opens: { songs: "all" } });
+    expect(await site.access.has("songs", "all")).toBe(true);
+  });
+  await ravi.run(async () => {
+    expect((await site.data.absences.mine.list()).items).toEqual([]);
+    expect(await site.access.has("songs", "all")).toBe(false);
+    const { items } = await site.data.absences.list({ include: { account: true } });
+    expect(items).toMatchObject([{ accountId, account: { email: "asha@choir.example" } }]);
+  });
+
+  const deleted = await asha.fetch("/pakshi/account/delete", {
+    method: "POST",
+    headers: { Origin: "https://site.test" },
+    body: new URLSearchParams(),
+  });
+  expect(deleted.status).toBe(303);
+  await ravi.run(async () => {
+    expect((await site.data.absences.list()).items).toEqual([]);
+    expect(await site.accounts.get(accountId)).toBeNull();
+    expect(await Array.fromAsync(site.access.holders("songs"))).toEqual([]);
+  });
+});

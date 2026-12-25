@@ -2,13 +2,13 @@ import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { deployVersion } from "./cloudflare/workers.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { copyVersion, secretNames } from "./site/copy-version.ts";
 import { writeLabel } from "./site/label.ts";
 import { checkOwner, lookAtSite } from "./site/look.ts";
-import { runtimeClient, tokenBinding } from "./site/runtime-client.ts";
-import { newToken, ownBindings, sharedSecret } from "./site/runtime-version.ts";
+import { replaceLive } from "./site/replace-live.ts";
+import { openRuntime } from "./site/runtime-client.ts";
+import { ownBindings, sharedSecret } from "./site/runtime-version.ts";
 
 export const SecretName = Schema.String.check(
   Schema.isPattern(/^[A-Z][A-Z0-9_]*$/u, {
@@ -28,15 +28,10 @@ const changeSecret = Effect.fn("changeSecret")(function* (
   const { live, label } = worker;
   const version = yield* copyVersion(worker.name, live, {
     secretsOf: live,
-    change: new Map([
-      [name, value && { type: "secret_text", name, text: value }],
-      ...(live.bindings?.some((binding) => binding.name === tokenBinding)
-        ? [[tokenBinding, newToken()] as const]
-        : []),
-    ]),
+    change: new Map([[name, value && { type: "secret_text", name, text: value }]]),
     tag: label ? writeLabel({ ...label, secrets: label.secrets + 1 }) : "placeholder",
   });
-  yield* deployVersion(worker.name, version.id);
+  yield* replaceLive(worker, version);
   return version;
 });
 
@@ -45,9 +40,12 @@ const changeRuntimeSecret = Effect.fnUntraced(function* (
   runtime: ClaimedWorker,
   name: string,
   value: Redacted.Redacted | null,
+  database: string | null,
 ) {
   const version = yield* changeSecret(runtime, name, value);
-  if (runtime.label) yield* runtimeClient(runtime, version, true).status;
+  // Before the first deployment there is only a placeholder, which has nothing to say.
+  if (runtime.label && database !== null)
+    yield* (yield* openRuntime(runtime, database))(version).status;
 });
 
 const openWorkers = Effect.fnUntraced(function* (name: string) {
@@ -65,10 +63,11 @@ export const setSecret = Effect.fn("setSecret")(function* (
   secret: { readonly name: string; readonly value: Redacted.Redacted },
   secretsOfSite: readonly string[],
 ) {
-  const workers = yield* claimWorkers(yield* openWorkers(site));
+  const found = yield* openWorkers(site);
+  const workers = yield* claimWorkers(found);
   const reader = secretsOfSite.includes(secret.name) ? "site" : "runtime";
   if (reader === "site") yield* changeSecret(workers.site, secret.name, secret.value);
-  else yield* changeRuntimeSecret(workers.runtime, secret.name, secret.value);
+  else yield* changeRuntimeSecret(workers.runtime, secret.name, secret.value, found.database);
   return { reader } as const;
 });
 
@@ -91,6 +90,6 @@ export const deleteSecret = Effect.fn("deleteSecret")(function* (name: string, s
   if (!inSite && !inRuntime) return false;
   const workers = yield* claimWorkers(found);
   if (inSite) yield* changeSecret(workers.site, secret, null);
-  if (inRuntime) yield* changeRuntimeSecret(workers.runtime, secret, null);
+  if (inRuntime) yield* changeRuntimeSecret(workers.runtime, secret, null, found.database);
   return true;
 });

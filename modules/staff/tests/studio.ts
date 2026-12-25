@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import { emailModule, simulatedEmails } from "@repo/email/runtime";
+import { emailModule, simulatedEmailMigrations, simulatedEmails } from "@repo/email/runtime";
 import { jobMigrations, migrate, releaseMigrations, type Answer } from "@repo/runtime/host";
 import { exports } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -79,7 +79,7 @@ export async function openStudio({ origin = withEmail }: Pick<Place, "origin"> =
     migrate([
       { module: "releases", migrations: releaseMigrations },
       { module: "jobs", migrations: jobMigrations },
-      { module: "email", migrations: emailModule.migrations },
+      { module: "email", migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
       { module: "staff", migrations: staffModule.migrations },
     ]),
   );

@@ -75,6 +75,8 @@ export class Records extends Context.Service<
     readonly describe: (
       records: readonly RecordName[],
     ) => Effect.Effect<{ readonly [collection: string]: readonly Row[] }, SqlError, Call>;
+    /** The same for everything that belongs to an account. */
+    readonly deleteAllOf: (accountId: string) => Statements;
   }
 >()("@repo/data/Records") {
   static readonly layer = Layer.effect(
@@ -130,6 +132,17 @@ export class Records extends Context.Service<
         return yield* build(changes);
       });
 
+      const allOf = Effect.fnUntraced(function* (accountId: string) {
+        const collections = yield* (yield* Collections).all;
+        const target = { where: { text: "e.account_id = ?", values: [accountId] }, account: null };
+        const owned = [...collections.values()].filter(({ definition }) => definition.owned);
+        return yield* build(
+          owned.map((collection): Change => {
+            return { change: "delete", collection, target, condition: null, anyway: true };
+          }),
+        );
+      });
+
       return Records.of({
         create: (records) => Effect.provideContext(make(records, null), services),
         hold: (records, { until, by }) =>
@@ -150,6 +163,7 @@ export class Records extends Context.Service<
         goingWith: (records) => Effect.provideContext(goingWith(records), services),
         find: (record) => Effect.provideContext(find(record), services),
         describe: (records) => Effect.provideContext(describe(records), services),
+        deleteAllOf: (accountId) => Effect.provideContext(allOf(accountId), services),
       });
     }),
   );

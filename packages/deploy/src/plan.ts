@@ -6,7 +6,7 @@ import { readSchedule } from "./cloudflare/workers.ts";
 import { secretNames } from "./site/copy-version.ts";
 import { SecretsMissing } from "./site/errors.ts";
 import { checkOwner, type FoundSite, lookAtSite } from "./site/look.ts";
-import { runtimeClient } from "./site/runtime-client.ts";
+import { openRuntime } from "./site/runtime-client.ts";
 import { runtimeFingerprint } from "./site/runtime-version.ts";
 
 /** Pakshi sends mail, retries jobs and publishes by the clock. */
@@ -55,7 +55,9 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   // A new Runtime can need new tables, and it only makes them for a new release.
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
   const status =
-    same && runtime?.live ? yield* runtimeClient(runtime, runtime.live, true).status : null;
+    same && runtime?.live
+      ? yield* (yield* openRuntime(runtime, database))(runtime.live).status
+      : null;
 
   const plan: Plan = {
     ...deployment,

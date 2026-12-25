@@ -1,15 +1,12 @@
+import { readVisitorCookie } from "@repo/definition";
 import type { Visitor } from "@repo/runtime";
 
-/** On `http://localhost` a browser refuses the prefix. */
-const cookie = (cookies: string, name: string) =>
-  new RegExp(`(?:^|;\\s*)(?:__Host-)?pakshi-${name}=([^;]+)`, "u").exec(cookies)?.[1] ?? null;
-
 /** Who asks for something under `/pakshi/`, from the cookies that the site passes on. */
-export function readVisitor(headers: Headers): Visitor {
-  const cookies = headers.get("Cookie") ?? "";
+export function readVisitor({ headers, url }: Request): Visitor {
+  const address = new URL(url);
   return {
-    session: cookie(cookies, "session"),
-    guest: cookie(cookies, "guest"),
+    session: readVisitorCookie(headers, "session", address),
+    guest: readVisitorCookie(headers, "guest", address),
     address: headers.get("CF-Connecting-IP"),
   };
 }

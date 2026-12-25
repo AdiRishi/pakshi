@@ -9,8 +9,6 @@ import { Database } from "../database/database.ts";
 import { Refusal } from "../refusal.ts";
 import type { JobMessage } from "./jobs.ts";
 
-/** With these delays a provider gets almost six hours to recover before the queue gives up. */
-export const jobRetries = 10;
 const firstRetrySeconds = 20;
 export const retryDelay = (attempts: number) => firstRetrySeconds * 2 ** (attempts - 1);
 
