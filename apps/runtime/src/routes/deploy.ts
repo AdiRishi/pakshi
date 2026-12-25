@@ -1,5 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { simulatedEmailMigrations } from "@repo/email/runtime";
 import type { Refusal } from "@repo/runtime";
 import {
   activateRelease,
@@ -61,7 +62,10 @@ const prepare = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const definition = yield* decodeDefinition(yield* request.json);
-      const simulation = { id: "simulation", migrations: simulationMigrations };
+      const simulation = {
+        id: "simulation",
+        migrations: [...simulationMigrations, ...simulatedEmailMigrations],
+      };
       const all = bindings.SIMULATED ? [...modules, simulation] : modules;
       yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
       yield* prepareModules(definition);

@@ -61,3 +61,17 @@ it("starts a scheduled job once, in the site's time zone", async () => {
   await kitchen.tick(daily);
   expect(new Set(kitchen.queue.map(({ id }) => id)).size).toBe(1);
 });
+
+it("refuses a schedule that nobody can read, and goes on with the others", async () => {
+  const kitchen = await openKitchen();
+  const typo = {
+    name: "typo",
+    job: "kitchen.cook",
+    payload: { dish: "nothing" },
+    cron: "every day",
+    timeZone: "Asia/Kolkata",
+  };
+  await kitchen.ask("kitchen.order", { dish: "dal" });
+  await kitchen.tick(typo, { ...typo, name: "clean", cron: "0 9 * * *" });
+  expect(await kitchen.rows("SELECT name FROM pakshi_schedules")).toEqual([{ name: "clean" }]);
+});

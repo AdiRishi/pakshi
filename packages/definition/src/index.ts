@@ -1,3 +1,9 @@
+export {
+  isPlainLocalhost,
+  readVisitorCookie,
+  visitorCookieName,
+  type VisitorCookie,
+} from "./cookies.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export type {

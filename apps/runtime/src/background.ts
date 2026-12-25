@@ -30,11 +30,11 @@ export const runBatch = ({ queue, messages }: MessageBatch<JobMessage>) =>
     { concurrency: "unbounded", discard: true },
   );
 
-/** Every minute. */
+/** Every minute. Before the first release is live there is nothing to do. */
 export const runClock = calling(
   {},
   Effect.gen(function* () {
     const { definition } = (yield* Call).release;
     yield* tick(modules.flatMap(({ schedules }) => schedules?.(definition) ?? []));
   }),
-);
+).pipe(Effect.catchTag("Refusal", ({ message }) => Effect.logDebug(message)));

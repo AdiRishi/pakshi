@@ -8,6 +8,8 @@ import { EmailJobs, emailJobs } from "./jobs.ts";
 import { emailSending } from "./send.ts";
 import { migrations } from "./tables.ts";
 
+export { simulatedEmailMigrations } from "./tables.ts";
+
 export { Delivery } from "./delivery/delivery.ts";
 export { cloudflareDelivery } from "./delivery/cloudflare.ts";
 export { siteDelivery } from "./delivery/site.ts";

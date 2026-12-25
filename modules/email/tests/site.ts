@@ -17,6 +17,7 @@ import {
   cloudflareDelivery,
   emailLayer,
   emailModule,
+  simulatedEmailMigrations,
   simulatedDelivery,
   simulatedEmails,
   siteDelivery,
@@ -104,7 +105,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     migrate([
       { module: "releases", migrations: releaseMigrations },
       { module: "jobs", migrations: jobMigrations },
-      { module: "email", migrations: emailModule.migrations },
+      { module: "email", migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
     ]),
   );
   const calls = dispatcherOf([emailModule.calls!]);

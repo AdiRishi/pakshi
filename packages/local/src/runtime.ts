@@ -8,9 +8,6 @@ import {
   type Request as WorkerRequest,
 } from "miniflare";
 
-/** The name under which a site that runs in another process finds this Runtime. */
-export const localRuntimeName = "pakshi-runtime";
-
 interface Options {
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
@@ -22,8 +19,8 @@ interface Options {
   readonly address: string;
   /** What the site and the Runtime share. */
   readonly secret?: string;
-  /** Lets a site in another process find it, as the one that Vite runs. */
-  readonly shared?: boolean;
+  /** Lets a site in another process find it under this name, as the one that Vite runs. */
+  readonly sharedAs?: string;
 }
 
 export interface LocalRuntime {
@@ -69,11 +66,12 @@ const oneFile = (contents: string) => ({
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, storage, site, address, shared = false } = options;
+  const { worker, storage, site, address, sharedAs } = options;
+  const name = sharedAs ?? "pakshi-runtime";
   const secret = options.secret ?? randomBytes(32).toString("hex");
   const token = randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
-    name: localRuntimeName,
+    name,
     ...workerCompatibility,
     manifest: oneFile(worker),
     env: {
@@ -97,7 +95,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     host: "127.0.0.1",
     port: 0,
     cf: false,
-    enableDevRegistry: shared,
+    enableDevRegistry: sharedAs !== undefined,
     ...(storage && { resourcePersistencePath: storage }),
     workers: [
       {
@@ -117,7 +115,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
           manifest: oneFile(
             "export default { fetch: (request, env) => env.PAKSHI.fetch(request) }",
           ),
-          env: { PAKSHI: { type: "worker", worker: localRuntimeName, exportName: "SiteApi" } },
+          env: { PAKSHI: { type: "worker", worker: name, exportName: "SiteApi" } },
         },
       },
     ],

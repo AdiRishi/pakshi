@@ -1,4 +1,4 @@
-import { handlerName } from "@repo/definition";
+import { handlerName, type SiteDefinition } from "@repo/definition";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,8 +8,9 @@ import type { Statement } from "effect/sql/Statement";
 import { Call } from "./calls/call.ts";
 import { call, calls } from "./calls/contract.ts";
 import { Jobs } from "./jobs/jobs.ts";
-import type { Schedule } from "./jobs/schedules.ts";
+import { nextRun, type Schedule } from "./jobs/schedules.ts";
 import type { Module } from "./module.ts";
+import { Refusal } from "./refusal.ts";
 import { Site } from "./site.ts";
 
 const runHandler = call("site.run", {
@@ -69,21 +70,39 @@ const separate = (listed: string) => {
     : { extension: first, name: second };
 };
 
+const schedulesOf = ({ timeZone, handlers }: SiteDefinition) =>
+  handlers.jobs.map(({ name: listed, cron }): Schedule => {
+    const { extension, name } = separate(listed);
+    return {
+      name: `site.${listed}`,
+      job: runHandler._tag,
+      payload: { handler: handlerName("job", name, extension), input: {} },
+      cron,
+      timeZone,
+    };
+  });
+
 export const siteModule: Module = {
   id: "site",
   migrations: [],
   jobs: SiteJobs,
-  schedules: ({ timeZone, handlers }) =>
-    handlers.jobs.map(({ name: listed, cron }): Schedule => {
-      const { extension, name } = separate(listed);
-      return {
-        name: `site.${listed}`,
-        job: runHandler._tag,
-        payload: { handler: handlerName("job", name, extension), input: {} },
-        cron,
-        timeZone,
-      };
-    }),
+  prepare: (site) =>
+    Effect.forEach(
+      schedulesOf(site),
+      (schedule) =>
+        nextRun(schedule, 0).pipe(
+          Effect.mapError(
+            ({ code, message, fix = "" }) =>
+              new Refusal({
+                code,
+                message: `The job "${schedule.name.slice(5)}": ${message}`,
+                fix,
+              }),
+          ),
+        ),
+      { discard: true },
+    ),
+  schedules: schedulesOf,
 };
 
 export const SiteJobsLayer = SiteJobs.toLayer(
