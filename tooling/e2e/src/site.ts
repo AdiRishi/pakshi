@@ -11,6 +11,7 @@ export const site = defineSite({
     signInWith: ["email"],
     fields: { phone: field.text({ format: "phone", optional: true }) },
   },
+  payments: { currencies: { GBP: "stripe", MUR: "mips" } },
   data: {
     homepage: single({
       path: "/",
