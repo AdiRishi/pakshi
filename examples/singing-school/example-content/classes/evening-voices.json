@@ -1,0 +1,14 @@
+{
+  "fields": {
+    "title": "Evening voices",
+    "about": "We warm up, sing one pattern in a circle and one song together. For grown-ups who have started.",
+    "weekday": "Tuesday",
+    "time": "18:30",
+    "minutes": 60,
+    "places": 8,
+    "firstDay": "2026-12-01",
+    "priceInr": 800,
+    "priceGbp": 10,
+    "callLink": "https://zoom.example/evening-voices"
+  }
+}

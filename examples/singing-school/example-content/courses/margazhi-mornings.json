@@ -1,0 +1,61 @@
+{
+  "fields": {
+    "title": "Margazhi mornings",
+    "tamil": "மார்கழிக் காலைகள்",
+    "summary": "In the cold month of Margazhi, Chennai sings before breakfast. We learn the first verse of Andal’s Tiruppavai, twelve hundred years old and still the best reason to get up at five.",
+    "priceInr": 3999,
+    "priceGbp": 48,
+    "modules": [
+      {
+        "title": "The first verse",
+        "lessons": [
+          {
+            "title": "The month and the moon",
+            "free": true,
+            "video": {
+              "file": "song.mp4"
+            },
+            "words": [
+              {
+                "tamil": "மார்கழித் திங்கள்",
+                "english": "Maargazhith thingal",
+                "meaning": "In the month of Margazhi"
+              },
+              {
+                "tamil": "மதி நிறைந்த நன்னாளால்",
+                "english": "madhi niraindha nannaalaal",
+                "meaning": "on this good day of the full moon"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            }
+          },
+          {
+            "title": "Come and bathe",
+            "free": false,
+            "video": {
+              "file": "song.mp4"
+            },
+            "words": [
+              {
+                "tamil": "நீராடப் போதுவீர்",
+                "english": "Neeraadap podhuveer",
+                "meaning": "You who want to bathe"
+              },
+              {
+                "tamil": "போதுமினோ நேரிழையீர்",
+                "english": "podhumino nerizhaiyeer",
+                "meaning": "come along, you with the fine jewels"
+              }
+            ],
+            "track": {
+              "file": "practise.mp3"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "publishedAt": "2026-11-03"
+}
