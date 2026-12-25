@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
 
 import { checkDefinition } from "../../src/check.ts";
-import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "../../src/index.ts";
+import {
+  checkProvider,
+  type CollectionDefinition,
+  type FieldDefinition,
+  type SiteDefinition,
+} from "../../src/index.ts";
 
 const text: FieldDefinition = { kind: "text" };
 const optional = { kind: "text", optional: true } as const;
@@ -205,4 +210,15 @@ it("lists all mistakes at once", () => {
     { timeZone: "x", languages: ["en", "en"] },
   );
   expect(checkDefinition(bad)).toHaveLength(3);
+});
+
+it("lets a payment provider ask only for keys with its own name in front", () => {
+  expect(checkProvider("kitepay", ["KITEPAY_KEY"])).toEqual([]);
+  expect(checkProvider("kitepay", ["STRIPE_SECRET_KEY"])).toEqual([
+    'STRIPE_SECRET_KEY can\'t be a secret of the payment provider "kitepay". Begin its name with KITEPAY_.',
+  ]);
+  for (const id of ["stripe", "pakshi", "google"])
+    expect(checkProvider(id, [`${id.toUpperCase()}_KEY`])).toEqual([
+      `"${id}" can't be the id of a payment provider, because Pakshi uses it itself.`,
+    ]);
 });

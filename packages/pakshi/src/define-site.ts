@@ -8,9 +8,10 @@ import { baseDefinition } from "./definition/base-definition.ts";
 import { fieldDefinitions } from "./definition/collection-definitions.ts";
 import { checkExtensions, partsOf, type ExtensionParts } from "./definition/extension-parts.ts";
 import type { Check } from "./definition/mistakes.ts";
+import { ownProviders } from "./definition/payment-provider.ts";
 import type { SiteDefinition } from "./definition/site-definition.ts";
 import { signInPath } from "./features/accounts.ts";
-import { addProvider } from "./handlers/providers.ts";
+import { addPaymentProvider, addProvider } from "./handlers/providers.ts";
 import { HandlerRegistry } from "./handlers/registry.ts";
 import { callerOf } from "./runtime/calls.ts";
 import { secretsOf } from "./runtime/secrets.ts";
@@ -36,6 +37,8 @@ export function defineSite(site: SiteDefinition) {
       secrets: site.email.provider.secrets,
       run: site.email.provider.send,
     });
+  if (site.payments)
+    for (const provider of ownProviders(site.payments)) addPaymentProvider(registry, provider);
   const scopeOf = (extension: string | null): Scope => ({
     extension,
     definition,

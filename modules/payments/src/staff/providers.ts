@@ -15,11 +15,7 @@ const describe = Effect.fnUntraced(function* (name: string) {
   const { about, missing } = yield* Providers;
   const { payments } = (yield* Call).release.definition;
   const language = yield* theirLanguage;
-  const { title, settings, learnsAddress } = about(name) ?? {
-    title: name,
-    settings: {},
-    learnsAddress: true,
-  };
+  const { title = name, settings = {}, wantsAddress = false } = (yield* about(name)) ?? {};
   const names = yield* missing(name);
   return {
     title,
@@ -30,7 +26,7 @@ const describe = Effect.fnUntraced(function* (name: string) {
       name: setting,
       help: settings[setting]?.[language] ?? "",
     })),
-    noticesTo: learnsAddress ? null : (yield* noticesTo(name)).href,
+    noticesTo: wantsAddress ? (yield* noticesTo(name)).href : null,
     ...(names.length ? { state: "missing" as const, said: null } : yield* check(name)),
   };
 });

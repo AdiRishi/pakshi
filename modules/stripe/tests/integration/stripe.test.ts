@@ -3,7 +3,7 @@ import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provi
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { currencies, theirs } from "../../src/currencies.ts";
+import { theirs } from "../../src/currencies.ts";
 import { make } from "../../src/index.ts";
 import {
   account,
@@ -45,6 +45,18 @@ it("counts test keys as an account of their own", () => {
   expect(withKey("rk_live_x").account).toBe(account);
   expect(withKey("rk_test_x").account).toBe(`test:${account}`);
 });
+
+/**
+ * From https://docs.stripe.com/currencies, for all countries together. An account can take most of
+ * them, and Stripe refuses the others by itself.
+ */
+const currencies =
+  `AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BWP BYN BZD CAD
+  CDF CHF CLP CNY COP CRC CVE CZK DJF DKK DOP DZD EGP ETB EUR FJD FKP GBP GEL GIP GMD GNF GTQ GYD
+  HKD HNL HTG HUF IDR ILS INR ISK JMD JOD JPY KES KGS KHR KMF KRW KWD KYD KZT LAK LBP LKR LRD LSL
+  MAD MDL MGA MKD MMK MNT MOP MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP
+  PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SEK SGD SHP SLE SOS SRD STD SZL THB TJS TND TOP TRY
+  TTD TWD TZS UAH UGX USD UYU UZS VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW`.split(/\s+/u);
 
 it("counts each currency as Pakshi does, or in smaller units", () => {
   const others = currencies
@@ -121,7 +133,7 @@ it.each([
   ["revocation_of_all_authorizations", "revoked"],
 ])("tells a declined card (%s) from an agreement that is over", async (code, state) => {
   const { stripe, provider, run, method } = await member();
-  stripe.decline = code;
+  stripe.declineCode = code;
   const charge = chargeOf(method);
   expect(await run(provider.charge(charge))).toMatchObject({ state });
   expect(await run(provider.lookCharge(charge))).toMatchObject({ state });
@@ -159,13 +171,11 @@ it("reads who a notice is about, and doesn't take an old one again", async () =>
   const provider = withKey(key);
   const { run, fail } = new Connection(new PretendStripe());
   const about = async (object: Notified) => run(provider.readNotice(await signed(object)));
-  expect(await about({ metadata: { pakshi_charge: "c1" } })).toEqual({ about: "charge", id: "c1" });
+  expect(await about({ metadata: { pakshi_charge: "c1" } })).toEqual({ id: "c1" });
   expect(await about({ metadata: { pakshi_refund: "r1" }, payment_intent: "pi_1" })).toEqual({
-    about: "refund",
     id: "r1",
   });
   expect(await about({ metadata: {}, payment_intent: "pi_1" })).toEqual({
-    about: "payment",
     reference: "pi_1",
   });
   expect(await about({ id: "cus_1" })).toBeNull();

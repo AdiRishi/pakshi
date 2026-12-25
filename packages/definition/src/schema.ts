@@ -4,6 +4,7 @@ import type { FieldDefinition, Fields } from "./fields/fields.ts";
 import { acceptedFormats, refuseFormat } from "./site/format.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
 import type { OutgoingEmail } from "./wire/email.ts";
+import type { SitePaymentProvider } from "./wire/payment-provider.ts";
 import { WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
 
 const optional = Schema.optionalKey;
@@ -135,6 +136,26 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
 });
 
+const ByName = Schema.Record(Name, Schema.String);
+const ByCurrency = Schema.Record(Name, Schema.Int);
+const PaymentProvider: Schema.Codec<SitePaymentProvider> = Schema.Struct({
+  title: Name,
+  secrets: ByName,
+  account: Name,
+  testKeys: optional(Schema.Struct({ secret: Name, begins: Name })),
+  least: optional(ByCurrency),
+  renewals: optional(
+    Schema.Struct({
+      most: optional(ByCurrency),
+      savesForNothing: Schema.Boolean,
+      takesHours: Schema.Finite,
+    }),
+  ),
+  refunds: Schema.Boolean,
+  history: Schema.Boolean,
+  notices: optional(Schema.Struct({ thanks: Schema.String })),
+});
+
 export { WireDate, WireImage, WireMoney, WireText };
 
 export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({
@@ -172,6 +193,7 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
   payments: optional(
     Schema.Struct({
       currencies: Schema.Record(Name, Name),
+      providers: optional(Schema.Record(Name, PaymentProvider)),
       tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite, number: Schema.String })),
     }),
   ),

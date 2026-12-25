@@ -182,4 +182,10 @@ export const migrations: Migrations = [
     `ALTER TABLE payments ADD COLUMN goods TEXT`,
     `CREATE INDEX payments_of_goods ON payments (goods) WHERE goods IS NOT NULL`,
   ],
+  [
+    /* A notice can have nothing but the provider's own ID for a checkout. */
+    `CREATE INDEX payments_attempts_theirs ON payments_attempts (theirs) WHERE theirs IS NOT NULL`,
+    /* Where the buyer pays, as the provider said it when it opened the checkout. */
+    `ALTER TABLE payments_attempts ADD COLUMN page TEXT`,
+  ],
 ];

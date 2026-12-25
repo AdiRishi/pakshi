@@ -50,5 +50,5 @@ export const readNotice = Effect.fnUntraced(function* (
   );
   const { id_order: reference } = "data" in opened ? opened.data : opened;
   const id = checkoutOf(reference);
-  return id === null ? null : { about: "checkout", id };
+  return id === null ? null : { id };
 });

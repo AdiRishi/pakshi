@@ -7,21 +7,31 @@ import { checkouts, least } from "./checkout.ts";
 import { readNotice } from "./notices.ts";
 import { orders } from "./order.ts";
 import { referenceOf } from "./reference.ts";
-import type { MipsSettings } from "./settings.ts";
+import { type MipsSettings, settings } from "./settings.ts";
 
-export function make(settings: MipsSettings): PaymentProvider {
-  const api = mipsApi(settings);
-  const currencies = Redacted.value(settings.MIPS_CURRENCIES)
+const renewals: PaymentProvider["renewals"] = { kind: "by_link" };
+
+/** What is known without the owner's keys. */
+export const about = {
+  settings,
+  /** Pakshi has no way to give it the address for notices. */
+  wantsAddress: true,
+  renewals: renewals.kind,
+  refunds: false,
+};
+
+export function make(keys: MipsSettings): PaymentProvider {
+  const api = mipsApi(keys);
+  const currencies = Redacted.value(keys.MIPS_CURRENCIES)
     .toUpperCase()
     .split(/[\s,]+/u)
     .filter(Boolean);
   return {
     name: "mIPS",
-    account: `${Redacted.value(settings.MIPS_MERCHANT_ID)}/${Redacted.value(settings.MIPS_ENTITY_ID)}`,
-    currencies,
+    account: `${Redacted.value(keys.MIPS_MERCHANT_ID)}/${Redacted.value(keys.MIPS_ENTITY_ID)}`,
     least: () => least,
-    renewals: { kind: "by_link" },
-    refunds: false,
+    renewals,
+    refunds: about.refunds,
     ...checkouts(api, currencies),
     charge: () => new ProviderRefused({ message: "With mIPS the buyer makes every payment." }),
     lookCharge: () => Effect.succeed(null),
@@ -32,7 +42,7 @@ export function make(settings: MipsSettings): PaymentProvider {
     // mIPS tells nobody about refunds and disputes.
     takenBack: () => Effect.succeed([]),
     history: null,
-    readNotice: ({ body }) => readNotice(api, settings, body),
+    readNotice: ({ body }) => readNotice(api, keys, body),
     asksToReadNotices: true,
     thanks: "success",
     // mIPS looks for an order only for its own merchant, so an order that can't exist is enough.

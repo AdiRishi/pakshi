@@ -2,9 +2,9 @@ import * as Schema from "effect/Schema";
 
 import type { Attempt } from "../books/rows.ts";
 import type { Charge, Checkout } from "../provider/index.ts";
+import { Amount, Method } from "../provider/values.ts";
 
 /** What was asked of a provider, kept as it was, so that asking again is the same question. */
-const AskedAmount = Schema.Struct({ minor: Schema.Int, currency: Schema.String });
 const AskedBuyer = Schema.Struct({
   email: Schema.NullOr(Schema.String),
   name: Schema.NullOr(Schema.String),
@@ -12,8 +12,8 @@ const AskedBuyer = Schema.Struct({
 const AskedCheckout = Schema.fromJsonString(
   Schema.Struct({
     id: Schema.String,
-    amount: AskedAmount,
-    lines: Schema.Array(Schema.Struct({ title: Schema.String, amount: AskedAmount })),
+    amount: Amount,
+    lines: Schema.Array(Schema.Struct({ title: Schema.String, amount: Amount })),
     buyer: AskedBuyer,
     returnUrl: Schema.String,
     expiresAt: Schema.toCodecJson(Schema.Date),
@@ -21,8 +21,8 @@ const AskedCheckout = Schema.fromJsonString(
     agreement: Schema.NullOr(
       Schema.Struct({
         every: Schema.Literals(["month", "year"]),
-        amount: AskedAmount,
-        most: AskedAmount,
+        amount: Amount,
+        most: Amount,
         description: Schema.String,
       }),
     ),
@@ -32,9 +32,9 @@ const AskedCheckout = Schema.fromJsonString(
 const AskedCharge = Schema.fromJsonString(
   Schema.Struct({
     id: Schema.String,
-    amount: AskedAmount,
+    amount: Amount,
     description: Schema.String,
-    method: Schema.Struct({ reference: Schema.String, label: Schema.String }),
+    method: Method,
     buyer: AskedBuyer,
   }) satisfies Schema.Codec<Charge, unknown>,
 );

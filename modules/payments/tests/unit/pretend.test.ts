@@ -19,12 +19,18 @@ function start() {
   const company: PretendCompany = {
     answer: (request) => Effect.runPromise(run(answer(bank, request))),
     pay: (id) => Effect.runSync(run(bank.pay(id))),
-    payments: (id) => made(id).length,
+    payLater: (id) => Effect.runSync(run(bank.pay(id, { days: 3 }))),
+    payments: (id) =>
+      made(id).length +
+      Effect.runSync(bank.chargesMade).filter((charge) => charge.id === id).length,
     amountOf: (id) => String(made(id)[0]?.minor),
     notice: async (id) => {
-      const body = JSON.stringify({ about: "checkout", id });
+      const body = JSON.stringify({ id });
       const signed = createHmac("sha256", secret).update(body).digest("hex");
       return { headers: new Headers({ "pretend-signature": signed }), body };
+    },
+    get refunds() {
+      return Effect.runSync(bank.refundsMade);
     },
   };
   return {

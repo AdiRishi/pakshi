@@ -5,7 +5,7 @@ import type { Collection } from "../data/collections.ts";
 import type { Fields, ReferenceField } from "../data/fields.ts";
 import type { Account } from "../features/accounts.ts";
 import type { ProductBase } from "../features/shop.ts";
-import type { Extension, SiteDefinition } from "./site-definition.ts";
+import type { Extension, PaymentProvider, SiteDefinition } from "./site-definition.ts";
 
 type UnknownKeys<S> = {
   [
@@ -187,8 +187,22 @@ type MissingNeeds<S> = S extends { extensions: infer X }
       };
     }
   : unknown;
+type CurrencyProblems<S> = S extends { payments: { currencies: infer P } }
+  ? {
+      payments: {
+        currencies: {
+          [C in keyof P]: P[C] extends PaymentProvider<infer Collected>
+            ? C extends Collected
+              ? unknown
+              : Problem<`This provider doesn't collect ${C & string}.`>
+            : unknown;
+        };
+      };
+    }
+  : unknown;
 export type Check<S> = UnknownKeys<S> &
   MissingNeeds<S> &
+  CurrencyProblems<S> &
   EmailNeeded<S> &
   (S extends { data: infer D; search: infer X } ? { search: SearchProblems<D, X> } : unknown) &
   UnknownOptions<S> &

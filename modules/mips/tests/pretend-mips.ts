@@ -71,13 +71,15 @@ export class PretendMips implements PretendCompany {
   readonly #of = (checkout: string) =>
     this.orders.filter(({ id_order }) => id_order === referenceOf(checkout));
 
-  readonly pay = (checkout: string) => {
+  readonly #end = (checkout: string, status: string) => {
     const [order] = this.#of(checkout);
     if (order?.order_status !== "waiting") return false;
-    order.order_status = "success";
+    order.order_status = status;
     order.last_transaction_date = "2026-12-25 13:58:00";
     return true;
   };
+  readonly pay = (checkout: string) => this.#end(checkout, "success");
+  readonly decline = (checkout: string) => this.#end(checkout, "fail");
   readonly payments = (checkout: string) => this.#of(checkout).length;
   readonly amountOf = (checkout: string) => String(this.#of(checkout)[0]?.amount);
 

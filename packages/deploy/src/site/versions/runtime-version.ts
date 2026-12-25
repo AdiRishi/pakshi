@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { ownBindings } from "@repo/definition";
 import * as Redacted from "effect/Redacted";
 
 import { fingerprint } from "../../build/fingerprint.ts";
@@ -8,7 +9,7 @@ import type { Asset } from "../../cloudflare/assets.ts";
 import type { NewBinding, NewVersion, Version } from "../../cloudflare/workers.ts";
 import type { Names } from "../finding/names.ts";
 import { writeAssetsRecord } from "./assets-record.ts";
-import { ownBindings, runtimeBindings, sharedSecret } from "./bindings.ts";
+import { runtimeBindings, sharedSecret } from "./bindings.ts";
 import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
 

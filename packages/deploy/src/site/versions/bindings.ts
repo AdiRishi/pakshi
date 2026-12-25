@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { ownBindings, type SiteDefinition } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
 import type { NewBinding } from "../../cloudflare/workers.ts";
@@ -12,33 +12,6 @@ export const sharedSecret = "PAKSHI_SECRET";
 export const addressBinding = "SITE_ADDRESS";
 /** The Runtime's own address, for links to Studio in emails to staff. */
 const studioAddressBinding = "STUDIO_ADDRESS";
-
-/** The names that a secret can't have, because Pakshi sets them. */
-export const ownBindings = [
-  "DB",
-  "JOBS",
-  "FILES",
-  "IMAGES",
-  "EMAIL",
-  "SEARCH",
-  "AI",
-  "VECTORS",
-  "HOURS_HEARD_A_DAY",
-  "SITE",
-  "CANDIDATE",
-  "WORKFLOWS",
-  "PREVIEW",
-  "PAKSHI",
-  "ASSETS",
-  "VERSION",
-  studioBinding,
-  "PAKSHI_KEY",
-  "SIMULATED",
-  sharedSecret,
-  addressBinding,
-  studioAddressBinding,
-  "PAKSHI_VERSION",
-] as const;
 
 const ownNames: ReadonlySet<string> = new Set(ownBindings);
 /** A secret that Pakshi made, and that nobody has to know. */

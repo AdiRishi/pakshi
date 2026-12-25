@@ -26,10 +26,7 @@ const lateMillis = 86_400_000;
 const Refusal = Schema.fromJsonString(Schema.Struct({ message: Schema.String }));
 const reasonIn = (text: string) =>
   Option.getOrNull(Option.map(Schema.decodeOption(Refusal)(text), ({ message }) => message));
-const Notice = Schema.Struct({
-  about: Schema.Literals(["checkout", "charge", "refund"]),
-  id: Schema.String,
-});
+const Notice = Schema.Struct({ id: Schema.String });
 const AllCheckouts = Schema.Struct({
   checkouts: Schema.Array(Bank.Checkout),
   charges: Schema.Array(Bank.Charge),
@@ -42,7 +39,8 @@ function standingOf(checkout: Bank.Checkout, now: number): Standing {
     if (arrivesAt > now) return { state: "processing" };
     if (bounces) return { state: "failed", reason: { because: "declined", said: null } };
     const method = saves ? { reference: `card-of-${id}`, label: "Pretend 4242" } : null;
-    return { state: "paid", at: new Date(paidAt), reference: `checkout/${id}`, method };
+    const amount = { minor: checkout.minor, currency: checkout.currency };
+    return { state: "paid", amount, at: new Date(paidAt), reference: `checkout/${id}`, method };
   }
   return closed || expiresAt <= now
     ? { state: "failed", reason: { because: "nobody_paid", said: null } }
@@ -58,7 +56,14 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   if (outcome === "declined")
     return { state: "failed", reason: { because: "declined", said: null } };
   const saved = { reference: method, label: "Pretend 4242" };
-  return { state: "paid", at: new Date(madeAt), reference: `charge/${id}`, method: saved };
+  const amount = { minor: charge.minor, currency: charge.currency };
+  return {
+    state: "paid",
+    amount,
+    at: new Date(madeAt),
+    reference: `charge/${id}`,
+    method: saved,
+  };
 }
 
 const refundStandingOf = ({ at, fails }: Bank.Refund): RefundStanding =>
@@ -114,7 +119,6 @@ export function pretendProvider({
   return {
     name: "Pretend",
     account: pretendAccount,
-    currencies: Intl.supportedValuesOf("currency"),
     least: () => 30,
     renewals: byLink
       ? { kind: "by_link" }
@@ -186,14 +190,12 @@ export function pretendProvider({
       const paid: History["paid"] = [
         ...checkouts.flatMap(({ id, minor, currency, email, madeAt, paidAt }) => {
           const amount = { minor, currency };
-          return paidAt !== null && madeAt >= from
-            ? [{ about: "checkout", id, reference: null, amount, email } as const]
-            : [];
+          return paidAt !== null && madeAt >= from ? [{ id, reference: null, amount, email }] : [];
         }),
         ...charges.flatMap(({ id, minor, currency, madeAt, outcome }) => {
           const amount = { minor, currency };
           return outcome === "paid" && madeAt >= from
-            ? [{ about: "charge", id, reference: null, amount, email: null } as const]
+            ? [{ id, reference: null, amount, email: null }]
             : [];
         }),
       ];

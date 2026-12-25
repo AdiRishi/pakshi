@@ -20,7 +20,7 @@ staff ─> Studio ─> Runtime
 | Workspace                   | What it is for                                                                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `packages/pakshi`           | What a site imports: `defineSite`, the client for its data, components for React, and helpers for its tests.                   |
-| `packages/module`           | What the authors of extensions and email providers for Pakshi import.                                                          |
+| `packages/module`           | What the authors of extensions, email providers and payment providers for Pakshi import.                                       |
 | `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
 | `packages/runtime`          | What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.                  |
 | `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms, colours and languages.      |

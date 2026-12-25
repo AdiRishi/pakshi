@@ -22,6 +22,8 @@ export const PaymentMethod = Schema.Struct({
 export const PaymentIntent = Schema.Struct({
   id: Schema.String,
   status: Schema.String,
+  amount: Schema.Int,
+  currency: Schema.String,
   metadata: Names,
   latest_charge: Schema.NullOr(Schema.Struct({ created: Schema.Int })),
   last_payment_error: Schema.NullOr(Failure),

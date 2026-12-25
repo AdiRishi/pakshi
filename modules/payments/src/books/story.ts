@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 
 import { Reason } from "../provider/reason.ts";
-import { Amount, Cause, Decision, endedReasons, unusableReasons } from "./rows.ts";
+import { Amount } from "../provider/values.ts";
+import { Cause, Decision, endedReasons, unusableReasons } from "./rows.ts";
 
 const Text = Schema.String;
 const because = Schema.Literals(unusableReasons);

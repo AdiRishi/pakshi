@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import { Amount, Method } from "../provider/values.ts";
 import { attemptKinds, attemptStates } from "../rules/attempts.ts";
 
 const Bit = Schema.BooleanFromBit;
@@ -76,8 +77,6 @@ export const unusableReasons = [
   "undeliverable",
 ] as const;
 export type UnusableReason = (typeof unusableReasons)[number];
-
-export const Amount = Schema.Struct({ minor: Schema.Int, currency: Schema.String });
 
 /** How a dispute ended for the site's owner. */
 export const Decision = Schema.Literals(["won", "lost"]);
@@ -160,9 +159,6 @@ export const Payment = Schema.Struct({
 });
 export type Payment = typeof Payment.Type;
 
-/** A card or an account that the provider keeps for later charges. */
-export const Method = Schema.Struct({ reference: Schema.String, label: Schema.String });
-
 export const Subscription = Schema.Struct({
   id: Schema.String,
   extension: Text,
@@ -214,6 +210,12 @@ export const Subscription = Schema.Struct({
 });
 export type Subscription = typeof Subscription.Type;
 
+/** The address of a provider's page, by itself or inside Pakshi's page. */
+const Page = Schema.Struct({
+  kind: Schema.Literals(["redirect", "frame"]),
+  url: Schema.String,
+});
+
 export const Attempt = Schema.Struct({
   id: Schema.String,
   paymentId: Text,
@@ -229,6 +231,8 @@ export const Attempt = Schema.Struct({
   deal: Schema.NullOr(json(Deal)),
   state: Schema.Literals(attemptStates),
   theirs: Text,
+  /** Where the buyer pays, once the provider has said it. */
+  page: Schema.NullOr(json(Page)),
   reference: Text,
   expiresAt: Maybe,
   /** When Pakshi asks how it stands. It says nothing else. */
@@ -272,11 +276,12 @@ type Given<Row, Defaults extends keyof Row> = Omit<Row, Defaults> & Partial<Pick
 export const newAttempt = (
   attempt: Given<
     Attempt,
-    "state" | "theirs" | "reference" | "expiresAt" | "looks" | "paidAt" | "failedAt"
+    "state" | "theirs" | "page" | "reference" | "expiresAt" | "looks" | "paidAt" | "failedAt"
   >,
 ): Attempt => ({
   state: "asked",
   theirs: null,
+  page: null,
   reference: null,
   expiresAt: null,
   looks: 0,

@@ -18,13 +18,16 @@ const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 export const sendRefund = (id: string) =>
   again(
     Effect.gen(function* () {
-      const { refunds, attempts } = yield* Books;
+      const { save, refunds, attempts } = yield* Books;
       const row = yield* refunds.one(id);
       if (!row || row.lookAt === null) return;
       const attempt = yield* attempts.one(row.attemptId);
       if (!attempt)
         return yield* Effect.die(new Error(`Nobody paid what refund ${id} gives back.`));
-      const provider = yield* (yield* Providers).get(attempt.provider).pipe(Effect.result);
+      // The site has changed to another one, and the code of this one went with it.
+      const { about, get } = yield* Providers;
+      if (!(yield* about(attempt.provider))) return yield* byHand(row, attempt.provider);
+      const provider = yield* get(attempt.provider).pipe(Effect.result);
       if (provider._tag === "Failure") return yield* later(row, provider.failure.message);
       if (provider.success.account !== attempt.account)
         return yield* byHand(row, provider.success.name, attempt.account);
@@ -32,8 +35,14 @@ export const sendRefund = (id: string) =>
         return yield* byHand(row, provider.success.name);
       const { name, amount: minor, currency } = row;
       const asked = { id: name, payment: attempt.reference, amount: { minor, currency } };
-      const standing = yield* provider.success.refund(asked).pipe(Effect.result);
-      if (standing._tag === "Success") return yield* record(row, standing.success);
+      // What went back already is only looked at, so that it can't go back a second time.
+      const standing = yield* (
+        row.state === "done" ? provider.success.lookRefund(asked) : provider.success.refund(asked)
+      ).pipe(Effect.result);
+      if (standing._tag === "Success")
+        return yield* standing.success
+          ? record(row, standing.success)
+          : save(refunds.change(row, { lookAt: null }));
       return yield* standing.failure._tag === "ProviderUnclear"
         ? later(row, standing.failure.message)
         : record(row, {
@@ -70,6 +79,8 @@ const byHand = Effect.fnUntraced(function* (
   account: string | null = null,
 ) {
   const { save, refunds, alertStaff } = yield* Books;
+  // It went back already, and staff would give it back a second time.
+  if (row.state === "done") return yield* save(refunds.change(row, { lookAt: null }));
   yield* save(
     together(
       refunds.change(row, { state: "by_hand", lookAt: null }),

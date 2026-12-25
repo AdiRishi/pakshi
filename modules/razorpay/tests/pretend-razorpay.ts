@@ -183,8 +183,21 @@ export class PretendRazorpay implements PretendCompany {
     return true;
   };
 
-  readonly payments = (checkout: string) =>
-    this.orders.filter(({ receipt }) => receipt === checkout).length;
+  /** The bank has said yes, and Razorpay hasn't taken the money. */
+  readonly payLater = (checkout: string) => {
+    const isPaid = this.pay(checkout);
+    Object.assign(this.paid.at(-1) ?? {}, { status: "authorized", captured: false });
+    return isPaid;
+  };
+  readonly decline = (checkout: string) => {
+    const order = this.orderOf(checkout);
+    if (!order) return false;
+    Object.assign(this.#payment(order, []), { status: "failed", captured: false });
+    order.status = "attempted";
+    return true;
+  };
+
+  readonly payments = (id: string) => this.orders.filter(({ receipt }) => receipt === id).length;
   readonly amountOf = (checkout: string) => String(this.orderOf(checkout)?.amount);
   readonly notice = async (checkout: string) => {
     const order = this.orderOf(checkout);

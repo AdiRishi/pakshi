@@ -3,7 +3,7 @@ import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provi
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { currencies, theirs } from "../../src/currencies.ts";
+import { theirs } from "../../src/currencies.ts";
 import { make } from "../../src/index.ts";
 import {
   keyId,
@@ -38,8 +38,16 @@ providerCases(
   },
 );
 
+/** Those that Razorpay counts in hundredths, from the same list as in `src/currencies.ts`. */
+const withTwoDecimals =
+  `AED ALL AMD AUD AWG AZN BAM BBD BDT BGN BMD BND BOB BRL BSD BTN BWP BZD CAD CHF CNY COP CRC CUP
+  CVE CZK DKK DOP DZD EGP ETB EUR FJD GBP GHS GIP GMD GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR JMD KES
+  KGS KHR KYD KZT LAK LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK
+  NPR NZD PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SCR SEK SGD SLL SOS SVC SZL THB TRY TTD TWD TZS UAH
+  USD UYU UZS XCD YER ZAR ZMW`.split(/\s+/u);
+
 it("counts each currency as Pakshi does, or in smaller units", () => {
-  const others = currencies
+  const others = withTwoDecimals
     .map((currency) => [currency, theirs({ minor: 1, currency })] as const)
     .filter(([, units]) => units !== 1);
   expect(Object.fromEntries(others)).toEqual({ MGA: 100 });
@@ -114,6 +122,7 @@ it("charges once, and waits while the bank warns the buyer", async () => {
   Object.assign(debit, { status: "captured", captured: true });
   expect(await run(provider.lookCharge(charge))).toEqual({
     state: "paid",
+    amount: charge.amount,
     at: now,
     reference: debit.id,
     method,
@@ -225,20 +234,17 @@ it("reads who a notice is about", async () => {
   const { run } = new Connection(new PretendRazorpay());
   const about = async (payload: Payload) => run(provider.readNotice(await signed(payload)));
   const payment = { entity: { id: "pay_1", notes: { pakshi_charge: "c1" } } };
-  expect(await about({ payment })).toEqual({ about: "charge", id: "c1" });
+  expect(await about({ payment })).toEqual({ id: "c1" });
   const refund = (notes: Record<string, string> | never[]) => ({
     entity: { id: "rfnd_1", payment_id: "pay_1", notes },
   });
   expect(await about({ payment, refund: refund({ pakshi_refund: "r1" }) })).toEqual({
-    about: "refund",
     id: "r1",
   });
   expect(await about({ payment, refund: refund([]) })).toEqual({
-    about: "payment",
     reference: "pay_1",
   });
   expect(await about({ payment, dispute: { entity: { payment_id: "pay_1" } } })).toEqual({
-    about: "payment",
     reference: "pay_1",
   });
   expect(await about({ order: { entity: { id: "order_1", notes: [] } } })).toBeNull();

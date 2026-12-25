@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
 import { type RazorpayApi, refused } from "./api.ts";
-import { least, mostWithoutBuyer, theirs } from "./currencies.ts";
+import { least, mostWithoutBuyer, ours, theirs } from "./currencies.ts";
 import type { mandates } from "./mandates.ts";
 import { Customer, type Order } from "./objects.ts";
 import type { orders } from "./orders.ts";
@@ -65,6 +65,7 @@ export function checkouts(
     if (paid)
       return {
         state: "paid",
+        amount: ours(known.amount, known.currency),
         at: new Date(paid.created_at * 1000),
         reference: paid.id,
         method: checkout.agreement ? yield* mandate.savedBy(paid) : null,
@@ -89,7 +90,7 @@ export function checkouts(
       );
 
   const look = Effect.fn("Razorpay.look")(function* (checkout: Checkout) {
-    const known = yield* order.find(checkout.id, checkout.amount);
+    const known = yield* order.find(checkout.id);
     return known && (yield* standingOf(checkout, known));
   });
 
