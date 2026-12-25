@@ -1,7 +1,7 @@
 import { productsCollection } from "@repo/definition";
 import { expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, aWhile, browserOf, stockOf } from "../buyer.ts";
 import { day, openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -235,6 +235,9 @@ it("adds up what was sold in a time, without what was cancelled or came back", a
   const { ids } = await addProduct(shop, { title: "Scarf", sizes: { "": [3000, 9] } });
   await asha.add(ids[""] ?? "", 3);
   await asha.add(jumper.ids["S"] ?? "");
+  // The two lines share a pound off, so a third of the scarves isn't a whole number of pence.
+  await addCode(shop, { code: "POUND", takes: { amount: pounds(100) } });
+  await asha.useCode("POUND");
   const second = await asha.buy(post);
   await asha.add(jumper.ids["S"] ?? "");
   await shop.staff("shop.cancel_order", { id: await asha.buy(post) });
@@ -249,12 +252,18 @@ it("adds up what was sold in a time, without what was cancelled or came back", a
   expect(await shop.staff("shop.sales", { from: until - day, until })).toEqual({
     orders: 2,
     // Delivery is free for the second one.
-    total: pounds(12_995),
+    total: pounds(12_895),
     delivery: pounds(395),
     refunded: pounds(3000),
     things: [
-      { title: "Scarf", options: {}, quantity: 2, total: pounds(6000) },
-      { title: "Moor jumper", options: { Size: "S" }, quantity: 2, total: pounds(3600) },
+      { variant: ids[""], title: "Scarf", options: {}, quantity: 2, total: pounds(5945) },
+      {
+        variant: jumper.ids["S"],
+        title: "Moor jumper",
+        options: { Size: "S" },
+        quantity: 2,
+        total: pounds(3583),
+      },
     ],
   });
 });

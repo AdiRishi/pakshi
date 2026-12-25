@@ -438,7 +438,7 @@ export const ShopStaffCalls = calls(
   }),
   /**
    * What an owner asks each week, about the orders that were paid in a time. Cancelled ones don't
-   * count. `too_many` above 10,000 orders.
+   * count.
    */
   call("shop.sales", {
     input: { from: Time, until: Time },
@@ -450,7 +450,9 @@ export const ShopStaffCalls = calls(
       /** What went back of it since. */
       refunded: WireMoney,
       /** What sold best, without what came back. At most 50. */
-      things: Schema.Array(Schema.Struct({ ...Named.fields, total: WireMoney })),
+      things: Schema.Array(
+        Schema.Struct({ variant: Schema.String, ...Named.fields, total: WireMoney }),
+      ),
     }),
     staff: records,
   }),

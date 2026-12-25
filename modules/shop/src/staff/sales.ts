@@ -1,11 +1,12 @@
 import { toCsv, type Cell } from "@repo/data";
 import { addressLines, decimalsOf, describeThing, wireMoney } from "@repo/definition";
+import { sumRefunded } from "@repo/payments/runtime";
 import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
+import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { findOrders, isPlaced, linesOf } from "../orders/rows.ts";
-import { paidFor } from "../rules/totals.ts";
 import { shopOfSite } from "../site.ts";
 import { refundedOf, statusOf } from "./orders.ts";
 
@@ -88,38 +89,45 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
 
 const mostThings = 50;
 
-export const showSales = Effect.fn("shop.sales")(function* (time: StaffInput<"shop.sales">) {
+/** D1 adds them up, because a month can have more orders than fit into the memory. */
+export const showSales = Effect.fn("shop.sales")(function* ({
+  from,
+  until,
+}: StaffInput<"shop.sales">) {
+  const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
-  const sold = (yield* paidIn(time)).filter(({ order }) => order.state !== "cancelled");
-  const money = (amounts: readonly number[]) =>
-    wireMoney(
-      amounts.reduce((sum, one) => sum + one, 0),
-      currency,
-    );
-  const byVariant = Map.groupBy(
-    sold.flatMap(({ lines }) => lines),
-    ({ variant }) => variant,
-  );
-  const things = [...byVariant.values()].flatMap((lines) => {
-    // It may have had another name before.
-    const latest = lines.at(-1);
-    const quantity = lines.reduce((sum, line) => sum + line.quantity - line.returned, 0);
-    if (!latest || quantity === 0) return [];
-    const { title, options } = latest;
-    const kept = lines.map((line) => paidFor(line, line.returned, line.quantity - line.returned));
-    return [{ title, options, quantity, total: money(kept) }];
-  });
+  const sold = sql`paid_at >= ${from} AND paid_at < ${until} AND state <> 'cancelled'`;
+  const [sums] = yield* sql<{ orders: number; total: number; delivery: number }>`
+    SELECT count(*) AS orders, coalesce(sum(total), 0) AS total,
+      coalesce(sum(delivery), 0) AS delivery FROM shop_orders WHERE ${sold}`;
+  const refunded = yield* sumRefunded(sql`SELECT payment_id FROM shop_orders WHERE ${sold}`);
+  // SQLite takes the title and the options from the row with the latest time, because a thing may
+  // have had another name before. What is left is worth what `paidFor` says, in whole numbers.
+  const things = yield* sql<{
+    variant: string;
+    title: string;
+    options: string;
+    quantity: number;
+    total: number;
+  }>`SELECT l.variant, l.title, l.options, max(o.paid_at),
+      sum(l.quantity - l.returned) AS quantity,
+      sum(l.total - (2 * l.total * l.returned + l.quantity) / (2 * l.quantity)) AS total
+    FROM (SELECT id, paid_at FROM shop_orders WHERE ${sold}) o
+      JOIN shop_order_lines l ON l.order_id = o.id
+    GROUP BY l.variant HAVING sum(l.quantity - l.returned) > 0
+    ORDER BY 5 DESC, 6 DESC LIMIT ${mostThings}`;
   return {
-    orders: sold.length,
-    total: money(sold.map(({ order }) => order.total)),
-    delivery: money(sold.map(({ order }) => order.delivery)),
-    refunded: money(sold.map(({ refunded }) => refunded)),
-    things: things
-      .toSorted(
-        (one, other) =>
-          other.quantity - one.quantity || other.total.$money[0] - one.total.$money[0],
-      )
-      .slice(0, mostThings),
+    orders: sums?.orders ?? 0,
+    total: wireMoney(sums?.total ?? 0, currency),
+    delivery: wireMoney(sums?.delivery ?? 0, currency),
+    refunded: wireMoney(refunded, currency),
+    things: things.map(({ variant, title, options, quantity, total }) => ({
+      variant,
+      title,
+      options: readOptions(options),
+      quantity,
+      total: wireMoney(total, currency),
+    })),
   };
 });
 

@@ -92,7 +92,7 @@ function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | 
           </thead>
           <tbody>
             {sales.things.map((thing) => (
-              <tr key={nameOfThing(thing)} className="border-line border-b">
+              <tr key={thing.variant} className="border-line border-b">
                 <td className="py-2.5 pr-5 wrap-anywhere">{nameOfThing(thing)}</td>
                 <td className="py-2.5 pr-5 text-right">{thing.quantity}</td>
                 <td className="py-2.5 text-right">{money(thing.total)}</td>
