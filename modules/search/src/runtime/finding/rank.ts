@@ -1,4 +1,3 @@
-import type { Passage } from "../index/passages.ts";
 import type { MeaningMatch } from "./by-meaning.ts";
 import type { WordMatch } from "./by-words.ts";
 
@@ -10,13 +9,13 @@ import type { WordMatch } from "./by-words.ts";
 const closeEnough = 0.35;
 const wordsCount = 0.1;
 
-/** One ranking of entries from both, each with its best passage. */
+/** One ranking of the passages from both, the best first. */
 export function rank(byMeaning: readonly MeaningMatch[], byWords: readonly WordMatch[]) {
   const shares = new Map(byWords.map(({ passage, share }) => [passage.id, share]));
   const known = new Set(byMeaning.map(({ passage }) => passage.id));
   // What only has the words is at most as close as the last one that Cloudflare gave.
   const furthest = byMeaning.at(-1)?.closeness ?? 0;
-  const scored = [
+  return [
     ...byMeaning
       .filter(({ passage, closeness }) => closeness >= closeEnough || shares.has(passage.id))
       .map(({ passage, closeness }) => ({
@@ -26,12 +25,7 @@ export function rank(byMeaning: readonly MeaningMatch[], byWords: readonly WordM
     ...byWords
       .filter(({ passage }) => !known.has(passage.id))
       .map(({ passage, share }) => ({ passage, score: furthest + wordsCount * share })),
-  ].toSorted((a, b) => b.score - a.score);
-
-  const best = new Map<string, Passage>();
-  for (const { passage } of scored) {
-    const entry = `${passage.collection}/${passage.entry}`;
-    if (!best.has(entry)) best.set(entry, passage);
-  }
-  return [...best.values()];
+  ]
+    .toSorted((a, b) => b.score - a.score)
+    .map(({ passage }) => passage);
 }

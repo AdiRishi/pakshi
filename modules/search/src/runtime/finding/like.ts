@@ -44,5 +44,5 @@ export const like = Effect.fnUntraced(function* (
   const byWords = byMeaning.length
     ? []
     : yield* matchWords(wordsOf(text, all.language), leastShare, others);
-  return yield* show(rank(byMeaning, byWords), asked);
+  return yield* show(rank(byMeaning, byWords), all, asked.limit);
 });

@@ -1,5 +1,5 @@
 import type { Published } from "@repo/data";
-import { Database, Call, inModule, type Jobs, type Module } from "@repo/runtime";
+import { Database, inModule, Jobs, type Module } from "@repo/runtime";
 import { calls } from "@repo/runtime/contract";
 import { migrate } from "@repo/runtime/host";
 import * as Effect from "effect/Effect";
@@ -8,39 +8,38 @@ import * as Layer from "effect/Layer";
 import { SearchCalls } from "../contract/index.ts";
 import { find } from "./finding/find.ts";
 import { like } from "./finding/like.ts";
-import { fill, fillJob, forget, forgetJob, rebuild, rebuildJob } from "./index/rebuild.ts";
 import { openIndex, type SearchIndex } from "./index/search-index.ts";
-import { migrations } from "./index/tables.ts";
-import { update, updateJob } from "./index/update.ts";
+import { indexMigrations, siteMigrations } from "./index/tables.ts";
+import { work, workJob } from "./index/work.ts";
 
-const SearchJobs = calls(updateJob, forgetJob, rebuildJob, fillJob);
+const SearchJobs = calls(workJob);
 type Services = Database | SearchIndex | Published | Jobs;
 
 /** Finds what staff have published, by its meaning and by its words. */
 export const searchModule: Module<Services> = {
   id: "search",
-  // Its tables are in a database of their own.
-  migrations: [],
+  migrations: siteMigrations,
   calls: SearchCalls,
   jobs: SearchJobs,
   prepare: ({ search }) =>
     search
       ? Effect.flatMap(openIndex, ({ passages }) =>
-          migrate([{ module: "search", migrations }]).pipe(
+          migrate([{ module: "search", migrations: indexMigrations }]).pipe(
             Effect.provideService(Database, passages),
             Effect.orDie,
           ),
         )
       : Effect.void,
-  whenLive: (site) => Effect.orDie(rebuild(site)),
-  // The queue can still run the Runtime before this one when a release goes live, and a site that
-  // was restored from a backup has an empty index.
+  whenLive: ({ search }) =>
+    search ? Effect.orDie(Jobs.use(({ send }) => send(workJob, {}))) : Effect.void,
+  // For what a job left behind when the queue gave it up. It costs a few small queries if there is
+  // nothing.
   schedules: ({ search }) =>
     search
       ? [
           {
-            name: rebuildJob._tag,
-            job: rebuildJob._tag,
+            name: workJob._tag,
+            job: workJob._tag,
             payload: {},
             cron: "17 * * * *",
             timeZone: "UTC",
@@ -58,16 +57,7 @@ const CallsLayer = SearchCalls.toLayer(
 
 const JobsLayer = SearchJobs.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
-    "search.update": handle((input) => Effect.catchTag(update(input), "MeaningFailed", Effect.die)),
-    "search.forget": handle(({ collection }) =>
-      Effect.catchTag(forget(collection), "MeaningFailed", Effect.die),
-    ),
-    "search.fill": handle((input) => Effect.catchTag(fill(input), "MeaningFailed", Effect.die)),
-    "search.rebuild": handle(() =>
-      Effect.flatMap(Call, ({ release }) => rebuild(release.definition)).pipe(
-        Effect.catchTag("MeaningFailed", Effect.die),
-      ),
-    ),
+    "search.work": handle(() => Effect.catchTag(work(), "MeaningFailed", Effect.die)),
   })),
 );
 

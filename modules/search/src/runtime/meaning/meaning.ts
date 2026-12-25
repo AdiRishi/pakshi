@@ -31,7 +31,10 @@ export interface Meaning {
   ) => Effect.Effect<Vector, MeaningFailed>;
   /** Learns at most `savedAtOnce` passages. `closest` can find them some seconds later. */
   readonly save: (passages: readonly PassageToSave[]) => Effect.Effect<void, MeaningFailed>;
+  /** Forgets at most `savedAtOnce` passages. */
   readonly remove: (ids: readonly string[]) => Effect.Effect<void, MeaningFailed>;
+  /** Whether it has learned a passage. */
+  readonly has: (id: string) => Effect.Effect<boolean, MeaningFailed>;
   /** At most `closestAtOnce` passages, the closest first. */
   readonly closest: (
     vector: Vector,
@@ -44,7 +47,8 @@ export interface Meaning {
   ) => Effect.Effect<readonly { readonly id: string; readonly closeness: number }[], MeaningFailed>;
 }
 
-export const savedAtOnce = 50;
+/** Cloudflare documents this limit for the model. */
+export const savedAtOnce = 32;
 export const closestAtOnce = 100;
 
 /** A computer without Workers AI and Vectorize finds nothing by meaning. */
@@ -52,5 +56,6 @@ export const wordsOnly: Meaning = {
   vectorOf: () => Effect.succeed([]),
   save: () => Effect.void,
   remove: () => Effect.void,
+  has: () => Effect.succeed(true),
   closest: () => Effect.succeed([]),
 };

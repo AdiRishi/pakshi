@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
-import { PublishedChanges } from "../published-changes.ts";
+import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { refuseWithoutAccount } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
@@ -43,13 +43,13 @@ export const statementsFor = Effect.fnUntraced(function* (
       savingRules(collections, collection, addedTo(collection, changes)),
     ),
     ...(canBeStopped ? deletingRules(collections, followed) : []),
-    { text: "DELETE FROM pakshi_touched" },
-    { text: "DELETE FROM pakshi_places_before" },
   ];
   return [
     ...accountsIn(changes).map(withoutAccount),
     ...steps.map(run),
-    ...(yield* (yield* PublishedChanges).deleted(followed.names)),
+    ...(yield* deletedEntries(collections, followed.names)),
+    run({ text: "DELETE FROM pakshi_touched" }),
+    run({ text: "DELETE FROM pakshi_places_before" }),
   ];
 });
 

@@ -5,8 +5,6 @@ import * as Effect from "effect/Effect";
 
 import { closestAtOnce, MeaningFailed, type Meaning } from "./meaning.ts";
 
-const removedAtOnce = 100;
-
 const ask = <A>(doing: string, request: () => Promise<A>) =>
   Effect.tryPromise({ try: request, catch: (cause) => new MeaningFailed({ doing, cause }) });
 
@@ -41,11 +39,11 @@ export function cloudflareMeaning(ai: Ai, index: Vectorize): Meaning {
       );
       yield* ask("save what passages mean", () => index.upsert(saved));
     }),
-    remove: (ids) =>
-      Effect.forEach(
-        Arr.chunksOf(ids, removedAtOnce),
-        (some) => ask("remove passages", () => index.deleteByIds([...some])),
-        { discard: true },
+    remove: (ids) => Effect.asVoid(ask("remove passages", () => index.deleteByIds([...ids]))),
+    has: (id) =>
+      Effect.map(
+        ask("look for a passage", () => index.getByIds([id])),
+        (found) => found.length > 0,
       ),
     closest: Effect.fnUntraced(function* (vector, { language, collections, besides }) {
       const { matches } = yield* ask("compare a question with the passages", () =>

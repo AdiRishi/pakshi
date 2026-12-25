@@ -93,7 +93,7 @@ const services = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
-  Layer.provideMerge(Layer.mergeAll(followChanges, searchIndex)),
+  Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
     Layer.mergeAll(

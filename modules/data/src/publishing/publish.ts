@@ -176,7 +176,7 @@ const publishValues = Effect.fnUntraced(function* (
       WHERE collection = ${name} AND id = ${id}`,
     ...files.use(versionOwner(name, id, version), filesOfDraft(draft)),
     ...(yield* tellSite(collection, id, rows, now)),
-    ...(yield* (yield* PublishedChanges).changed(entry)),
+    ...(yield* (yield* PublishedChanges)(sql`SELECT ${name} AS collection, ${id} AS id`)),
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       VALUES (${name}, ${id}, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])})`,
     ...savingRules(collections, collection, new Set()).map(toRun),

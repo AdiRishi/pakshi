@@ -1,3 +1,4 @@
+import type { FieldDefinition } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { wordsOnly } from "../../src/runtime/index.ts";
@@ -79,7 +80,9 @@ it("doesn't let one long talk hide the other entries", async () => {
   for (const title of ["One", "Two", "Three"])
     await site.publish("essays", { title, body: "Let go of rage." });
   await site.settle();
-  expect(titles(await site.find("release"))).toEqual(["Three hours", "One", "Two", "Three"]);
+  const [first, ...others] = titles(await site.find("release"));
+  expect(first).toBe("Three hours");
+  expect(new Set(others)).toEqual(new Set(["One", "Two", "Three"]));
   expect(await site.find("release", { limit: 2 })).toHaveLength(2);
   expect(titles(await site.find("release", { in: ["essays"] }))).toHaveLength(3);
 });
@@ -112,6 +115,81 @@ it("looks in the language of the visitor, also for words without spaces or accen
   expect(await passage("soeur strasse", "fr")).toBe("Ma sœur aime la Straße.");
   expect(await passage("สะอาด", "th")).toBe("น้ำสะอาดและอาหารอร่อย");
   expect(await passage("図書館", "fr")).toBeUndefined();
+});
+
+it("shows only words that visitors can read now", async () => {
+  const bookOf = (notes: FieldDefinition) =>
+    siteOf(
+      { books: { title: text, chapters: { kind: "list", fields: { heading: text, notes } } } },
+      { search: { books: ["title", "chapters"] } },
+    );
+  const site = await openSite(bookOf(text), meaningInMemory());
+  await site.publish("books", {
+    title: "A garden",
+    chapters: [{ heading: "Marigolds", notes: "Code is 4711" }],
+  });
+  await site.settle();
+  expect((await site.find("marigolds"))[0]?.passage.text).toBe("Marigolds Code is 4711");
+
+  await site.release(bookOf({ kind: "text", private: true }));
+  expect(await site.find("marigolds")).toEqual([]);
+  await site.settle();
+  expect((await site.find("marigolds"))[0]?.passage.text).toBe("Marigolds");
+  expect(await site.find("4711")).toEqual([]);
+});
+
+it("follows an edit while Workers AI fails, and learns what it means later", async () => {
+  const meaning = meaningInMemory();
+  const site = await openSite(archive, meaning);
+  const id = await site.publish("essays", { title: "Rain", body: "Call Asha on 5551234." });
+  await site.settle();
+
+  meaning.fail();
+  await site.publish("essays", { title: "Furious", body: "Write to us instead." }, { id });
+  expect(await site.find("5551234")).toEqual([]);
+  await site.settle();
+  expect((await site.find("write"))[0]?.passage.text).toBe("Write to us instead.");
+
+  // By now the queue has given the job up.
+  meaning.recover();
+  expect(await site.find("rage")).toEqual([]);
+  await site.checkHourly();
+  await site.settle();
+  expect(titles(await site.find("rage"))).toEqual(["Furious"]);
+  expect(await site.find("water")).toEqual([]);
+
+  meaning.loseEverything();
+  await site.checkHourly();
+  await site.settle();
+  expect(titles(await site.find("rage"))).toEqual(["Furious"]);
+});
+
+it("is right again after a release that searched less, or nothing", async () => {
+  const site = await openSite(archive, wordsOnly);
+  await site.publish("talks", { title: "Marigolds", transcript: subtitles("Good evening.") });
+  const changed = await site.publish("essays", { title: "Secret nettles", body: "None." });
+  await site.settle();
+
+  // Somebody rolls back before the index is made, at any moment.
+  for (const jobs of [0, 1, 2]) {
+    await site.release({ ...archive, search: { essays: ["title"] } });
+    for (let done = 0; done < jobs; done += 1) await site.work();
+    await site.release(archive);
+    await site.settle();
+    expect(titles(await site.find("marigolds")), `after ${jobs} jobs`).toEqual(["Marigolds"]);
+  }
+
+  const { search: _, ...withoutSearch } = archive;
+  await site.release(withoutSearch);
+  await site.settle();
+  await site.publish("essays", { title: "Public roses", body: "None." }, { id: changed });
+  await site.publish("essays", { title: "New tulips", body: "None." });
+  await site.settle();
+  await site.release(archive);
+  await site.settle();
+  expect(titles(await site.find("nettles"))).toEqual([]);
+  expect(titles(await site.find("roses"))).toEqual(["Public roses"]);
+  expect(titles(await site.find("tulips"))).toEqual(["New tulips"]);
 });
 
 it("indexes what was there before a release adds it to the search", async () => {

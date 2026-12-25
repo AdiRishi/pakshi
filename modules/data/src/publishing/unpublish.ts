@@ -18,6 +18,8 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
         WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
       [input.id, JSON.stringify(input.languages)],
     ),
-    ...(yield* (yield* PublishedChanges).changed(input)),
+    ...(yield* (yield* PublishedChanges)(
+      sql`SELECT ${collection.name} AS collection, ${input.id} AS id`,
+    )),
   ]);
 });

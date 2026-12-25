@@ -1,7 +1,11 @@
 import * as Effect from "effect/Effect";
 
 import type { Meaning } from "../src/runtime/index.ts";
-import { closestAtOnce, type PassageToSave } from "../src/runtime/meaning/meaning.ts";
+import {
+  closestAtOnce,
+  MeaningFailed,
+  type PassageToSave,
+} from "../src/runtime/meaning/meaning.ts";
 
 /** Words that mean the same here. A text is about each group that it has a word of. */
 const groups = [
@@ -20,20 +24,28 @@ const closeness = (a: readonly number[], b: readonly number[]) => {
 };
 
 /** Stands in for Workers AI and Vectorize. It follows their limits, and is never late. */
-export function meaningInMemory(): Meaning {
+export function meaningInMemory() {
   const saved = new Map<string, PassageToSave>();
-  return {
-    vectorOf: (text) => Effect.succeed(vectorOf(text)),
+  let works = true;
+  const ask = <A>(answer: () => A) =>
+    Effect.suspend(() =>
+      works
+        ? Effect.sync(answer)
+        : Effect.fail(new MeaningFailed({ doing: "answer", cause: new Error("Try later.") })),
+    );
+  const meaning: Meaning = {
+    vectorOf: (text) => ask(() => vectorOf(text)),
     save: (passages) =>
-      Effect.sync(() => {
+      ask(() => {
         for (const passage of passages) saved.set(passage.id, passage);
       }),
     remove: (ids) =>
-      Effect.sync(() => {
+      ask(() => {
         for (const id of ids) saved.delete(id);
       }),
+    has: (id) => ask(() => saved.has(id)),
     closest: (vector, { language, collections, besides }) =>
-      Effect.sync(() =>
+      ask(() =>
         [...saved.values()]
           .filter(
             (passage) =>
@@ -45,5 +57,12 @@ export function meaningInMemory(): Meaning {
           .toSorted((a, b) => b.closeness - a.closeness)
           .slice(0, closestAtOnce),
       ),
+  };
+  return {
+    ...meaning,
+    fail: () => (works = false),
+    recover: () => (works = true),
+    /** Somebody deleted the index, and a deployment made an empty one. */
+    loseEverything: () => saved.clear(),
   };
 }

@@ -119,9 +119,8 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
   const queue: JobMessage[] = [];
   const app = searchLayer.pipe(
     Layer.provideMerge(dataLayer),
-    Layer.provideMerge(
-      Layer.mergeAll(followChanges, SearchIndex.layer(env.SEARCH, meaning), nobody),
-    ),
+    Layer.provideMerge(Layer.mergeAll(followChanges, nobody)),
+    Layer.provideMerge(SearchIndex.layer(env.SEARCH, meaning)),
     Layer.provideMerge(
       filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
     ),
@@ -188,6 +187,15 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     return readFound(await during(answer(call, all))).ok;
   };
 
+  /** Runs the next job. It arrives twice, because it can. */
+  const work = async () => {
+    const message = queue.shift();
+    if (!message) return false;
+    const delivery = deliver({ message, attempts: 1, dead: false }, jobs.run);
+    await Promise.all([during(delivery), during(delivery)]);
+    return true;
+  };
+
   let entries = 0;
   return {
     release,
@@ -218,13 +226,19 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
           deleteEntry({ collection, id, revision: revision ?? "" }),
         ),
       ),
-    /** Lets the clock and the queue do what is waiting. Each job arrives twice, because it can. */
+    /** Lets the clock and the queue do what is waiting. */
     async settle() {
       await during(tick([]));
-      for (let message = queue.shift(); message; message = queue.shift()) {
-        const delivery = deliver({ message, attempts: 1, dead: false }, jobs.run);
-        await Promise.all([during(delivery), during(delivery)]);
-      }
+      while (await work());
+    },
+    work,
+    /** What the clock starts every hour. */
+    async checkHourly() {
+      const { definition } = await Effect.runPromise(
+        Effect.provideContext(findRelease("live"), context),
+      );
+      for (const { job, payload } of searchModule.schedules?.(definition) ?? [])
+        await during(jobs.run(job, { ...payload }));
     },
     find: (words: string, asked?: Asked) => ask("search.find", { words }, asked),
     like: (collection: string, id: string, asked?: Asked) =>

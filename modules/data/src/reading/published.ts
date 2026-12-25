@@ -8,12 +8,18 @@ import * as Layer from "effect/Layer";
 import type { SqlError } from "effect/sql/SqlError";
 
 import type { Row } from "../contract/index.ts";
-import type { EntryName } from "../publishing/draft.ts";
+import type { EntryNames } from "../published-changes.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import { identifier } from "../schema/text.ts";
+import { identifier, literal } from "../schema/text.ts";
 import { list } from "./list.ts";
 import { columnsOf, storedIn, type SavedRow } from "./rows.ts";
 import { textsIn, type FieldText } from "./texts.ts";
+
+export interface EntryTexts {
+  readonly id: string;
+  readonly language: string;
+  readonly fields: readonly FieldText[];
+}
 
 type Services = Database | Files | Accounts | CurrentAccount | Collections;
 
@@ -32,13 +38,14 @@ export class Published extends Context.Service<
       ids: readonly string[],
       language: string | null,
     ) => Effect.Effect<ReadonlyMap<string, Row>, SqlError, Call>;
-    /** What an entry says in these fields, for each language that it is published in. */
+    /** What the entries say in these fields. There is one for each language that they are published in. */
     readonly texts: (
-      entry: EntryName,
-      fields: readonly string[],
-    ) => Effect.Effect<ReadonlyMap<string, readonly FieldText[]>, SqlError, Call>;
-    /** All entries that are published in some language, in the order of their IDs. */
-    readonly ids: (collection: string) => Effect.Effect<readonly string[], SqlError, Call>;
+      collection: string,
+      ids: readonly string[],
+      asked: { readonly fields: readonly string[]; readonly languages: readonly string[] },
+    ) => Effect.Effect<readonly EntryTexts[], SqlError, Call>;
+    /** All entries of a collection that are published in some language. */
+    readonly names: (collection: string) => Effect.Effect<EntryNames, SqlError, Call>;
   }
 >()("@repo/data/Published") {
   static readonly layer = Layer.effect(
@@ -67,27 +74,25 @@ export class Published extends Context.Service<
             Effect.map(({ items }) => new Map(items.map((item) => [textOf(item.id), item]))),
             inModule,
           ),
-        texts: Effect.fnUntraced(function* ({ collection: name, id }, fields) {
-          const { languages } = (yield* Call).release.definition;
+        texts: Effect.fnUntraced(function* (name, ids, { fields, languages }) {
           const collection = yield* inModule(find(name));
           const rows = yield* sql.unsafe<SavedRow>(
             `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
-              WHERE e.id = ? AND e.language IN (SELECT value FROM json_each(?))`,
-            [id, JSON.stringify(languages)],
+              WHERE e.id IN (SELECT value FROM json_each(?))
+                AND e.language IN (SELECT value FROM json_each(?))`,
+            [JSON.stringify(ids), JSON.stringify(languages)],
           );
-          return new Map(
-            rows.map((row) => [
-              String(row.language),
-              textsIn(collection, storedIn(collection, row), fields),
-            ]),
-          );
+          return rows.map((row) => ({
+            id: String(row.id),
+            language: String(row.language),
+            fields: textsIn(collection, storedIn(collection, row), fields),
+          }));
         }),
-        ids: Effect.fnUntraced(function* (name) {
+        names: Effect.fnUntraced(function* (name) {
           const { table } = yield* inModule(find(name));
-          const rows = yield* sql.unsafe<{ id: string }>(
-            `SELECT DISTINCT id FROM ${identifier(table)} ORDER BY id`,
+          return sql.unsafe(
+            `SELECT DISTINCT ${literal(name)} AS collection, id FROM ${identifier(table)}`,
           );
-          return rows.map(({ id }) => id);
         }),
       });
     }),
