@@ -84,7 +84,7 @@ async function openFolder(cloud: string, redirect: string) {
   };
 }
 
-it("takes somebody from an invitation to a site online, and back to an earlier release", async () => {
+it("takes somebody from an invitation to a site online, and lets them look after it", async () => {
   const { address, studio, see, printed, account, redirect } = await startCloudSite();
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
@@ -140,5 +140,27 @@ it("takes somebody from an invitation to a site online, and back to an earlier r
     /Release 3 of walks is live[\s\S]+ 2 {2}went live/u,
   );
   await comeBack();
+  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+
+  await page.getByRole("link", { name: "People" }).click();
+  await page.getByLabel("Email address").fill("ravi@example.com");
+  await page.getByRole("button", { name: "Invite" }).click();
+  await see(/Email to ravi@example\.com[\s\S]+invited you to the project walks/u);
+  await expect(page.getByRole("combobox", { name: "Role of ravi@example.com" })).toHaveValue(
+    "developer",
+  );
+
+  await page.getByRole("link", { name: "Domains" }).click();
+  await page.getByLabel("Add a domain of your own").fill("www.walks.example");
+  await page.getByRole("button", { name: "Add the domain" }).click();
+  await expect(page.getByText("_pakshi.www.walks.example")).toBeVisible();
+  expect((await pakshi("domain", "list")).answer).toContain(
+    "https://www.walks.example (doesn't show the site yet)",
+  );
+
+  expect((await pakshi("destroy", "--confirm", "walks")).answer).toContain("walks is offline");
+  expect(account.visit("walks").ok).toBe(false);
+  await page.getByRole("link", { name: "Status" }).click();
+  await page.getByRole("button", { name: "Bring it back" }).click();
   await expect(page.getByText("Release 3 has been online")).toBeVisible();
 }, 60_000);

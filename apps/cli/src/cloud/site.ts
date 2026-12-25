@@ -1,11 +1,13 @@
 import { type CloudSite, openCloudSite } from "@repo/cloud-contract";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type { HttpClientError } from "effect/http/HttpClientError";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-import { loginFile } from "./login-file.ts";
+import { cloudAddress, loginFile } from "./login-file.ts";
 
 export class CloudUnreachable extends Schema.TaggedError<
   CloudUnreachable,
@@ -68,6 +70,17 @@ export const talkingToCloud = <A, E extends { readonly _tag: string; readonly me
 export const openWithLogin = Effect.gen(function* () {
   const { site, token } = yield* loginFile.read;
   return { site, cloud: yield* openCloudSite(site, token) };
+});
+
+/** A CI has no login. It gets a key from the project's page. */
+const deployKey = Config.option(Config.Redacted("PAKSHI_DEPLOY_KEY"));
+
+/** The Cloud site for work on one project, as a CI with a deploy key or as whoever has logged in. */
+export const openForProject = Effect.gen(function* () {
+  const key = Option.getOrNull(yield* deployKey);
+  return key === null
+    ? (yield* openWithLogin).cloud
+    : yield* openCloudSite(yield* cloudAddress, key);
 });
 
 /** A project on Pakshi Cloud, and the calls for it. */

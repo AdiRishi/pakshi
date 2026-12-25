@@ -1,8 +1,10 @@
+import type { ProjectDomain } from "@repo/cloud-contract";
 import * as Site from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { withSite } from "../with-site.ts";
+import { waitUntilDone } from "../cloud/wait.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
 export class HostnameRefused extends Schema.TaggedError<
   HostnameRefused,
@@ -17,38 +19,77 @@ const checkHostname = (hostname: string) =>
     ),
   );
 
-export const addDomain = (input: { readonly hostname: string; readonly main: boolean }) =>
-  withSite(({ name }) =>
-    Effect.gen(function* () {
-      const hostname = yield* checkHostname(input.hostname);
+/** What somebody sets in their DNS. Only Pakshi Cloud asks for it, because the domain can be anywhere. */
+const describeRecords = ({ hostname, state, problem, records }: ProjectDomain) =>
+  [
+    state === "unproven"
+      ? `${hostname} isn't connected yet. Set these two records where the domain is managed, and run the same command again:`
+      : `${hostname} is yours, but doesn't show the site yet. Cloudflare looks for the CNAME record, and then makes the certificate. Run the same command again in a few minutes. The records are:`,
+    ...records.map(({ type, name, value }) => `  ${type}  ${name}  ${value}`),
+    ...(problem === null ? [] : [`Cloudflare says: ${problem}`]),
+  ].join("\n");
+
+export const addDomain = Effect.fnUntraced(function* (input: {
+  readonly hostname: string;
+  readonly main: boolean;
+}) {
+  const hostname = yield* checkHostname(input.hostname);
+  const isReady = (main: string) => `${hostname} shows the site. The main address is ${main}.`;
+  return yield* withSiteOrProject(
+    Effect.fnUntraced(function* ({ name }) {
       const data = yield* Site.addDomain(name, hostname, { main: input.main });
       const text = data.ready
-        ? `${hostname} shows the site. The main address is ${data.main}.`
+        ? isReady(data.main)
         : `${hostname} is connected, but doesn't show the site yet. Cloudflare is still making its certificate. Run the same command again in a few minutes.`;
       return { text, data };
     }),
-  );
-
-export const removeDomain = (input: { readonly hostname: string }) =>
-  withSite(({ name }) =>
-    Effect.gen(function* () {
-      const data = yield* Site.removeDomain(name, yield* checkHostname(input.hostname));
-      const text = `${data.hostname} is disconnected. The main address is ${data.main}.`;
-      return { text, data };
+    Effect.fnUntraced(function* (project) {
+      const domain = yield* project.cloud.domains.connect({
+        params: { ...project.params, hostname },
+        payload: { main: input.main },
+      });
+      const { address: main } = yield* waitUntilDone(project);
+      const { state, problem, records } = domain;
+      const ready = state === "ready";
+      return {
+        text: ready ? isReady(main) : describeRecords(domain),
+        data: { hostname, ready, main, state, problem, records },
+      };
     }),
   );
+});
 
-export const listDomains = withSite(({ name }) =>
-  Site.readDomains(name).pipe(
-    Effect.map((data) => ({
-      text: [
-        `${data.address}${data.main === data.address ? " (main)" : ""}`,
-        ...data.domains.map(
-          ({ hostname, main, ready }) =>
-            `https://${hostname}${main ? " (main)" : ""}${ready ? "" : " (doesn't show the site yet)"}`,
-        ),
-      ].join("\n"),
-      data,
+export const removeDomain = Effect.fnUntraced(function* (input: { readonly hostname: string }) {
+  const hostname = yield* checkHostname(input.hostname);
+  const { main } = yield* withSiteOrProject(
+    ({ name }) => Site.removeDomain(name, hostname),
+    (project) =>
+      project.cloud.domains
+        .remove({ params: { ...project.params, hostname } })
+        .pipe(Effect.tap(waitUntilDone(project))),
+  );
+  return {
+    text: `${hostname} is disconnected. The main address is ${main}.`,
+    data: { hostname, main },
+  };
+});
+
+export const listDomains = withSiteOrProject(
+  ({ name }) => Site.readDomains(name),
+  ({ cloud, params }) =>
+    Effect.map(cloud.domains.list({ params }), ({ domains, ...found }) => ({
+      ...found,
+      domains: domains.map((domain) => ({ ...domain, ready: domain.state === "ready" })),
     })),
-  ),
+).pipe(
+  Effect.map((data) => ({
+    text: [
+      `${data.address}${data.main === data.address ? " (main)" : ""}`,
+      ...data.domains.map(
+        ({ hostname, main, ready }) =>
+          `https://${hostname}${main ? " (main)" : ""}${ready ? "" : " (doesn't show the site yet)"}`,
+      ),
+    ].join("\n"),
+    data,
+  })),
 );

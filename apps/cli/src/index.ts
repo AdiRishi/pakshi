@@ -150,7 +150,7 @@ const domain = Command.make("domain").pipe(
       },
       answerWith(() => import("./commands/domain.ts").then(({ addDomain }) => addDomain)),
     ).pipe(
-      Command.withDescription("Connect a domain of the same account. The first is the main one"),
+      Command.withDescription("Connect a domain, or see how far it is. The first is the main one"),
     ),
     Command.make(
       "remove",
@@ -240,7 +240,11 @@ const destroy = Command.make(
   "destroy",
   { confirm },
   answerWith(() => import("./commands/destroy.ts").then(({ destroy }) => destroy)),
-).pipe(Command.withDescription("Delete the site with all of its data and files"));
+).pipe(
+  Command.withDescription(
+    "Delete the site with all of its data and files. On Pakshi Cloud, the data goes a week later",
+  ),
+);
 
 Command.make("pakshi").pipe(
   Command.withDescription(

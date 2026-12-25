@@ -6,7 +6,7 @@ import type { HttpClient } from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { type CloudProject, openWithLogin, talkingToCloud } from "./cloud/site.ts";
+import { type CloudProject, openForProject, talkingToCloud } from "./cloud/site.ts";
 import type { KnownError } from "./output.ts";
 import { type OwnSite, readProject } from "./project.ts";
 import { SignInLayer } from "./sign-in.ts";
@@ -50,8 +50,8 @@ export const withSiteOrProject = <A, E, R, A2 = never, E2 extends KnownError = n
       if ("account" in site) return yield* inAccount(own, site);
       if (onCloud === null) return yield* new NotOnCloud();
       const project = { name: site.cloud, params: { project: site.cloud } };
-      return yield* openWithLogin.pipe(
-        Effect.flatMap(({ cloud }) => onCloud({ ...project, cloud })),
+      return yield* openForProject.pipe(
+        Effect.flatMap((cloud) => onCloud({ ...project, cloud })),
         talkingToCloud,
       );
     }),
