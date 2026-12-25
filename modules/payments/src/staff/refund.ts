@@ -36,7 +36,9 @@ export const prepareRefund = Effect.fnUntraced(function* ({
 
   const ownOpens = subscriptionId === null && accountId !== null ? opens : null;
   const memberships = all.ends.flatMap((one) => facts.rows.subscriptions.get(one)?.title ?? []);
-  const canCancel = all.removes.length > 0 || memberships.length > 0 || ownOpens !== null;
+  const order = payment.goods !== null && payment.cancelledAt === null ? payment.title : null;
+  const canCancel =
+    all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
   const others = Map.groupBy(all.parts, (part) => part.payment);
   others.delete(id);
   return {
@@ -44,6 +46,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
     cancels: canCancel
       ? {
           records: all.removes,
+          order,
           memberships,
           opens: ownOpens,
           most: money(totalOf(all.parts)),

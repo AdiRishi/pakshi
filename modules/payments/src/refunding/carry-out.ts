@@ -85,7 +85,7 @@ export const carryOut = Effect.fnUntraced(function* (
   const { sql, payments, note } = yield* Books;
   const { rows, goes } = facts;
   const now = yield* Clock.currentTimeMillis;
-  const emptied = emptiedBy(facts, plan);
+  const { emptied, orders } = cancelledBy(facts, plan);
   return together(
     [...rows.payments.values()].map(payments.unchanged),
     yield* writeRefunds(plan.parts, asked),
@@ -99,7 +99,7 @@ export const carryOut = Effect.fnUntraced(function* (
       // Something else was added to it while this was worked out, so it is worked out again.
       yield* sameRecordsGo(goes),
     ],
-    emptied.map(
+    [...emptied, ...orders].map(
       (id) =>
         sql`UPDATE payments SET cancelled_at = ${now}, version = version + 1 WHERE id = ${id}`,
     ),
@@ -158,12 +158,19 @@ const tellWhatWentBack = Effect.fnUntraced(function* (
 const amountOf = (parts: readonly ReturnPart[], source: string) =>
   parts.reduce((sum, part) => sum + (part.source === source ? part.amount : 0), 0);
 
-/** Payments of nothing that are cancelled now, which the site hears of too. */
-const emptiedBy = ({ rows }: ReadFacts, { closes }: ReturnPlan) =>
-  closes.filter((id) => {
-    const payment = rows.payments.get(id);
-    return payment !== undefined && payment.amount === 0 && payment.cancelledAt === null;
-  });
+/**
+ * Payments that no refund says are over: those of nothing, which the site and the buyer hear of too,
+ * and those of orders, of which a part of the money can stay.
+ */
+const cancelledBy = ({ rows }: ReadFacts, { closes }: ReturnPlan) => {
+  const open = closes
+    .flatMap((id) => rows.payments.get(id) ?? [])
+    .filter(({ cancelledAt }) => cancelledAt === null);
+  return {
+    emptied: open.filter(({ amount }) => amount === 0).map(({ id }) => id),
+    orders: open.filter(({ amount, goods }) => amount > 0 && goods !== null).map(({ id }) => id),
+  };
+};
 
 /** Takes the money out of the books, and makes a job for each card that gets some of it. */
 const writeRefunds = Effect.fnUntraced(function* (

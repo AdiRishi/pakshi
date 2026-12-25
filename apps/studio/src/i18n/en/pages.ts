@@ -464,6 +464,7 @@ export const pages = {
     keeps: "They keep what they bought.",
     ends: "This is cancelled: {{what}}.",
     record: "“{{title}}” in {{label}}",
+    order: "“{{title}}”, and what wasn't sent goes back into the stock",
     membership: "the membership “{{title}}”",
     access: "access to {{what}}",
     byHand:

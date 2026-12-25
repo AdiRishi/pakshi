@@ -119,8 +119,9 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
       });
     if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
     const isBack = payment.refunded > 0 && payment.refunded === payment.amount;
-    // Goods can still be the buyer's after all of the money went back in parts.
-    if (isBack && amount === null && payment.goods === null) return;
+    // An order can still be the buyer's after all of the money went back in parts.
+    const isOver = payment.goods === null || payment.cancelledAt !== null;
+    if (isBack && amount === null && isOver) return;
     subject = { payment };
   }
 

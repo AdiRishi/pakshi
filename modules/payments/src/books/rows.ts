@@ -141,7 +141,10 @@ export const Payment = Schema.Struct({
   /** The last try failed, and the buyer can try again. */
   failedAt: Maybe,
   closedBecause: Schema.NullOr(Schema.Literals(closedReasons)),
-  /** When something for nothing was cancelled. A payment with money has its refunds for that. */
+  /**
+   * When something for nothing was cancelled, or an order of the shop. Any other payment has its
+   * refunds for that.
+   */
   cancelledAt: Maybe,
   subscriptionId: Text,
   renewal: Bit,

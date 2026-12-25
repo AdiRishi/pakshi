@@ -473,6 +473,7 @@ export const pages: typeof english = {
     keeps: "L'achat reste valable.",
     ends: "Annulé : {{what}}.",
     record: "« {{title}} » dans {{label}}",
+    order: "« {{title}} », et ce qui n'a pas été envoyé revient dans le stock",
     membership: "l'abonnement « {{title}} »",
     access: "l'accès à {{what}}",
     byHand:

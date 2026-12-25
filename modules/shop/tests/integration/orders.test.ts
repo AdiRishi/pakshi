@@ -147,6 +147,51 @@ it("cancels an order whose money the buyer's bank took back", async () => {
   expect(await shop.refunds()).toHaveLength(1);
 });
 
+it("treats the payment of an order as any other, for staff and for the site", async () => {
+  const shop = await openShop();
+  const { asha, jumper, id, payment } = await sellOne(shop);
+  expect(
+    (await shop.staff("money.payments", { search: "asha", show: "all", cursor: null })).items,
+  ).toMatchObject([{ id: payment, title: "Order 1001", standing: "paid" }]);
+  expect(await shop.staff("money.payment", { id: payment })).toMatchObject({ order: id });
+  const prepare = () => shop.staff("money.prepare_refund", { payment });
+  const give = async (minor: number, keep: boolean) =>
+    shop.staff("money.refund", {
+      payment,
+      amount: pounds(minor),
+      keep,
+      seen: (await prepare()).seen,
+      once: `${minor}`,
+    });
+
+  expect(await prepare()).toMatchObject({
+    left: pounds(5445),
+    cancels: { order: "Order 1001", usual: pounds(5445), most: pounds(5445) },
+  });
+  await give(445, true);
+  expect(await asha.order(id)).toMatchObject({ status: "paid" });
+  // They keep a pound of it, and the order is cancelled all the same.
+  await give(4900, false);
+  expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 9 });
+  expect(await prepare()).toMatchObject({ left: pounds(100), cancels: null });
+  await shop.settle();
+  expect((await shop.staff("money.payment", { id: payment })).story.at(-1)?.words).toContain(
+    "went back",
+  );
+
+  const range = { from: null, until: null, accountId: null, cursor: null };
+  expect((await shop.call("payments.all", range, null)).items).toMatchObject([
+    {
+      id: payment,
+      title: "Order 1001",
+      amount: pounds(5445),
+      refunds: [{ amount: pounds(445) }, { amount: pounds(4900) }],
+    },
+  ]);
+  expect((await shop.call("payments.all", range, asha.visitor)).items).toHaveLength(1);
+});
+
 it("lets staff find an order and take all of them away in a file", async () => {
   const shop = await openShop();
   const { id } = await sellOne(shop);

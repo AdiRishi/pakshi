@@ -11,6 +11,8 @@ import {
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
 import { Colours, pagesModule } from "@repo/pages";
+import type { PaymentsCalls } from "@repo/payments/contract";
+import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
 import {
   inDatabase,
   pretendBank,
@@ -49,8 +51,8 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import type { ShopCalls, ShopInput } from "../src/contract/index.ts";
-import type { ShopStaffCalls, StaffInput } from "../src/contract/staff.ts";
+import type { ShopCalls } from "../src/contract/index.ts";
+import type { ShopStaffCalls } from "../src/contract/staff.ts";
 import {
   accountHooks,
   checkoutRoutes,
@@ -108,8 +110,11 @@ const readHeard = Schema.decodeUnknownSync(
   Schema.Struct({ handler: Schema.String, input: Schema.Json }),
 );
 
-type ShopCall = RpcGroup.Rpcs<typeof ShopCalls>;
-type StaffCall = RpcGroup.Rpcs<typeof ShopStaffCalls>;
+type SiteCall = RpcGroup.Rpcs<typeof ShopCalls | typeof PaymentsCalls>;
+type StaffCall = RpcGroup.Rpcs<typeof ShopStaffCalls | typeof PaymentsStaffCalls>;
+type InputOf<Calls extends Rpc.Any, Name extends Calls["_tag"]> = Rpc.Payload<
+  Rpc.ExtractTag<Calls, Name>
+>;
 
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 export async function openShop() {
@@ -240,8 +245,8 @@ export async function openShop() {
   };
 
   const jobs = dispatcherOf(modules.flatMap((one) => one.jobs ?? []));
-  const siteCalls = dispatcherOf(shopModule.calls ? [shopModule.calls] : []);
-  const staffCalls = dispatcherOf(shopModule.staff ? [shopModule.staff] : []);
+  const siteCalls = dispatcherOf(modules.flatMap((one) => one.calls ?? []));
+  const staffCalls = dispatcherOf(modules.flatMap((one) => one.staff ?? []));
 
   /** Runs everything that is due, and what that adds. */
   const settle = async () => {
@@ -282,7 +287,7 @@ export async function openShop() {
   );
   const bank = await runtime(Effect.map(inDatabase, pretendBank));
 
-  const staff = <Name extends StaffCall["_tag"]>(name: Name, input: StaffInput<Name>) =>
+  const staff = <Name extends StaffCall["_tag"]>(name: Name, input: InputOf<StaffCall, Name>) =>
     during(
       Effect.map(
         staffCalls.run(name, input),
@@ -305,12 +310,16 @@ export async function openShop() {
     settle,
     advance,
     staff,
-    call: <Name extends ShopCall["_tag"]>(name: Name, input: ShopInput<Name>, visitor: Visitor) =>
+    call: <Name extends SiteCall["_tag"]>(
+      name: Name,
+      input: InputOf<SiteCall, Name>,
+      visitor: Visitor | null,
+    ) =>
       during(
         Effect.map(
           siteCalls.run(name, input),
           // SAFETY: `run` checks every answer against the contract, and all of them are JSON.
-          (answer) => answer as Rpc.Success<Rpc.ExtractTag<ShopCall, Name>>,
+          (answer) => answer as Rpc.Success<Rpc.ExtractTag<SiteCall, Name>>,
         ),
         visitor,
       ),
