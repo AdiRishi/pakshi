@@ -7,24 +7,27 @@ import { weekdays } from "../src/rules";
 import { sendFamily } from "../src/server/referrals";
 import { site } from "../src/site";
 
+type Typed = Partial<z.input<typeof familySchema>>;
+
+/** A Monday. Every test starts at its midnight. */
+export const today = "2027-01-04";
+
 /** A food bank that is open every day, with two partners and empty shelves. */
 export async function startFoodBank() {
-  const local = await startTestSite(site);
+  const local = await startTestSite(site, { now: today });
   afterAll(() => local.stop());
   await local.publish("info", { openDays: [...weekdays], deliveryDays: [...weekdays] });
 
   const visitor = await local.visitor();
   const run = <T>(code: () => Promise<T>) => visitor.run(code);
-  const [school, practice] = await run(() =>
-    Promise.all(
-      ["Hill School", "Quay Practice"].map((name) => site.data.partners.create({ name })),
-    ),
-  );
-  if (!school || !practice) throw new Error("The partners are missing.");
+  const addPartner = async (name: string) =>
+    (await run(() => site.data.partners.create({ name }))).id;
+  const school = await addPartner("Hill School");
+  const practice = await addPartner("Quay Practice");
 
   let lastPhone = 7700900100;
-  const fillIn = (values: Partial<z.input<typeof familySchema>>) =>
-    familySchema.parse({
+  const send = (values: Typed = {}, partnerId = school) => {
+    const family = familySchema.parse({
       name: "Sam Pascoe",
       phone: `0${++lastPhone}`,
       address: "2 Fore Street",
@@ -36,12 +39,11 @@ export async function startFoodBank() {
       noFridge: false,
       note: "",
       delivery: false,
-      day: site.today(),
+      day: today,
       ...values,
     });
-
-  const send = (values: Partial<z.input<typeof familySchema>> = {}, partnerId = school.id) =>
-    run(() => sendFamily(partnerId, "Asha", fillIn(values)));
+    return run(() => sendFamily(partnerId, "Asha", family));
+  };
   const newest = () =>
     run(async () => {
       const { items } = await site.data.referrals.list({
@@ -55,16 +57,15 @@ export async function startFoodBank() {
   return {
     local,
     run,
-    school: school.id,
-    practice: practice.id,
+    school,
+    practice,
     send,
     newest,
-    /** Sends a family for today and returns its referral. */
-    sendToday: async (values: Partial<z.input<typeof familySchema>> = {}) => {
+    /** Sends a family, for today unless `values` name a day, and returns its referral. */
+    refer: async (values: Typed = {}) => {
       expect(await send(values)).toBeUndefined();
       return newest();
     },
-    dayIn: (days: number) => run(async () => site.today({ days })),
     addFood: (
       name: string,
       lots: { left: number; useBy?: string }[],
