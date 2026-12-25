@@ -1,4 +1,4 @@
-import { currentBookmark, findBookmark, rewindDatabase, travelTo } from "@repo/deploy/shared";
+import { currentBookmark, findState, rewindDatabase, travelTo } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -9,10 +9,13 @@ import { openLive } from "./live-runtime.ts";
 import { isRefusal, Later } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 
-/** Finds what D1 still knows of a project's database at a time, before anybody wants it back. */
+/**
+ * Finds what D1 still knows of a project's database at a time, before anybody wants it back. `at` is
+ * the moment that it is from, up to some minutes earlier.
+ */
 export const findMoment = Effect.fn("findMoment")(function* (project: Project, at: Date) {
   const { database } = yield* openLive(project);
-  return { bookmark: yield* findBookmark(database, at) };
+  return yield* findState(database, at);
 });
 
 /**

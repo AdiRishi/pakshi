@@ -143,6 +143,15 @@ it("goes back to earlier records, and keeps the releases that came since", async
   expect(count(sql, `pakshi_restores WHERE taken_at = ${at.getTime()}`)).toBe(1);
 });
 
+it("says from when the records are if D1 only knows an earlier moment", async () => {
+  const { rewind, at, before, sql } = await openRewindableShop({});
+  const minutesLater = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
+  const { at: from } = await rewind(minutesLater(7));
+  expect(contentOf(sql)).toBe(before);
+  expect(from.getTime() - at.getTime()).toBeLessThanOrEqual(1000);
+  await expect(rewind(minutesLater(-1))).rejects.toThrow("has no records from");
+});
+
 it("brings today's records back if the older ones can't fit the site", async () => {
   // The Runtime refuses this release, as it does one that a newer Pakshi can't run.
   const shop = await openRewindableShop({ payments: { currencies: { GBP: "strype" } } });

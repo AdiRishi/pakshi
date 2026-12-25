@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { rewindDatabase } from "./backup/rewind.ts";
 import { Account } from "./cloudflare/account.ts";
-import { currentBookmark, findBookmark } from "./cloudflare/database.ts";
+import { currentBookmark, findState } from "./cloudflare/database.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "./site/finding/look.ts";
 
@@ -17,12 +17,12 @@ class RewindStopped extends Schema.TaggedError<RewindStopped, { readonly brand: 
 
 /**
  * Takes the records of a site back to an earlier time, with what D1 keeps for 30 days. Gives the
- * command that returns to those from before.
+ * moment that they are from, and the command that returns to those from before.
  */
-export const rewindSite = Effect.fn("rewindSite")(function* (name: string, at: Date) {
+export const rewindSite = Effect.fn("rewindSite")(function* (name: string, wanted: Date) {
   const { id: account } = yield* Account;
   const { runtime, database } = yield* lookAtLiveSite(name);
-  const bookmark = yield* findBookmark(database, at);
+  const { bookmark, at } = yield* findState(database, wanted);
   const wayBack = yield* currentBookmark(database);
   const undo = `CLOUDFLARE_ACCOUNT_ID=${account} npx cf d1 time-travel restore ${database} --bookmark ${wayBack} --force`;
   yield* rewindDatabase(database, {
@@ -35,5 +35,5 @@ export const rewindSite = Effect.fn("rewindSite")(function* (name: string, at: D
       Effect.fail(new RewindStopped({ reason: message, undo })),
     ),
   );
-  return { undo };
+  return { at, undo };
 });

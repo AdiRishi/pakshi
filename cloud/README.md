@@ -189,7 +189,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `findLive` gives `live`: the `build` with its `format`, the `runtime` and the `release` that visitors get now, or `null` for a site that isn't online. `known` and `goesAt` are what the record should have. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
 - `openDoor` gives the address of the project's Runtime, and the headers with which it takes orders for one purpose: `import`, `backup` or `restore`.
 - `planBackup`, `listBackupFiles` and `exportDatabase` are the parts of a backup that need the project's D1 database, and `fillDatabase` is that part of a restore. `apps/cli/src/cloud` puts them together with the code that also works in an owner's account.
-- `findMoment` finds the state of the database at a time, and `rewind` takes the project back there. Right before it begins, it tells `note` the state from before, for whoever wants to undo it. It is `done` once the records fit the site, and `problem` says why they are today's again. With the `id` of a rewind that is over, it changes nothing.
+- `findMoment` finds the state of the database at a time. D1 notes the time of a state only every two minutes, so `at` says from when the state really is. `rewind` takes the project back there. Right before it begins, it tells `note` the state from before, for whoever wants to undo it. It is `done` once the records fit the site, and `problem` says why they are today's again. With the `id` of a rewind that is over, it changes nothing.
 - `planDeployment` says what a deployment would do.
 - `listRuntimes` gives the versions that `publishRuntime` has stored, and `findFormats` the formats of a build with which one works. `refuseUpgrade` says why a live release can't get it.
 - `noteTime` and `lastTime` keep a time in the bucket. The Cloud site writes the same time into its records first, and finds out that it was restored if those have an earlier one.
@@ -263,7 +263,7 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `listBackupFiles`                                  | 7                                    |
 | `exportDatabase`                                   | 7, and 1 a second until it is ready  |
 | `fillDatabase`                                     | 1, and 1 more the first time         |
-| `findMoment`                                       | 6                                    |
+| `findMoment`                                       | about 14                             |
 | `rewind`                                           | 22                                   |
 | `isNameTaken`, `findLive`                          | 4                                    |
 | `listSecrets`                                      | 2                                    |

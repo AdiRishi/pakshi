@@ -17,9 +17,9 @@ Run these commands in the site's folder. They work for the site in `pakshi.json`
 npx pakshi rewind 2027-03-04T09:00
 ```
 
-This takes all records of the site back to that time, in a few seconds. The time is in your computer's time zone, unless you add one, as in `2027-03-04T09:00Z`. The command says what it will do and asks for the site's name first. An agent gives the name with `--confirm`.
+This takes all records of the site back to that time, in a few seconds. It can go back a few minutes further, because Cloudflare notes the time only every two minutes, and only while records change. The command says from which moment the records are. The time is in your computer's time zone, unless you add one, as in `2027-03-04T09:00Z`. The command says what it will do and asks for the site's name first. An agent gives the name with `--confirm`.
 
-- **Everything saved after that time disappears**, also bookings, payments and messages. If only a few records are wrong, correct those in Studio instead.
+- **Everything saved after that moment disappears**, also bookings, payments and messages. If only a few records are wrong, correct those in Studio instead.
 - The site keeps its newest version. Visitors can see errors while the command runs.
 - Visitors and staff have to sign in again.
 - Files that were deleted since then don't come back.
@@ -79,7 +79,7 @@ A backup only goes into a site that has no data yet.
 
 4. Set the other secrets that the command lists at the end, and connect the domain with `npx pakshi domain add`.
 
-If it stops, run the same command again, and it goes on. On Pakshi Cloud, nobody can deploy the project until all data is there. A backup from an older version of Pakshi works too, because the command brings its records up to date.
+If it stops, run the same command again, and it goes on. Once some of the data is there, nobody can deploy the site until all of it is. A backup from an older version of Pakshi works too, because the command brings its records up to date.
 
 Visitors and staff sign in again. Staff keep their passwords, but **have to set up their authenticator apps again**. Their codes were locked with a key that only the old site had, and that key is in no backup.
 

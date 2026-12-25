@@ -24,7 +24,7 @@ export {
   askDatabase,
   currentBookmark,
   type DatabaseStatement,
-  findBookmark,
+  findState,
   readDatabaseSize,
   travelTo,
 } from "./cloudflare/database.ts";

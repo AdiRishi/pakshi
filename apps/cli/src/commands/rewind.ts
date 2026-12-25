@@ -33,23 +33,30 @@ const readTime = Effect.fnUntraced(function* ({
   yield* confirmWith(confirm, {
     site: name,
     command: `pakshi rewind ${time}`,
-    what: `take away everything that visitors and staff of ${name} saved after ${at.toISOString()}, also bookings and payments`,
+    what: `take away everything that visitors and staff of ${name} saved after ${at.toISOString()}, also bookings and payments. It can go back some minutes further, because Cloudflare notes the time only every two minutes`,
   });
   return at;
 });
 
 const answerFor = ({
   name,
+  wanted,
   at,
   undo,
 }: {
   readonly name: string;
+  readonly wanted: Date;
+  /** The moment that the records are from. */
   readonly at: Date;
   readonly undo: string;
 }): Answer => {
   const when = at.toISOString();
+  const isEarlier =
+    at < wanted
+      ? ` That is the last moment before ${wanted.toISOString()} that Cloudflare noted.`
+      : "";
   return {
-    text: `The records of ${name} are as they were at ${when}. Everybody has to sign in again. Files that were deleted since then don't come back.\nTo return to the records from before this command, run:\n${undo}`,
+    text: `The records of ${name} are as they were at ${when}.${isEarlier} Everybody has to sign in again. Files that were deleted since then don't come back.\nTo return to the records from before this command, run:\n${undo}`,
     data: { at: when, undo },
   };
 };
@@ -57,13 +64,13 @@ const answerFor = ({
 export const rewind = ({ time, confirm }: Input) =>
   withSiteOrProject(
     Effect.fnUntraced(function* ({ name }) {
-      const at = yield* readTime({ name, time, confirm });
-      return answerFor({ name, at, ...(yield* rewindSite(name, at)) });
+      const wanted = yield* readTime({ name, time, confirm });
+      return answerFor({ name, wanted, ...(yield* rewindSite(name, wanted)) });
     }),
     Effect.fnUntraced(function* (project) {
       const { name } = project;
-      const at = yield* readTime({ name, time, confirm });
-      const before = yield* rewindOnCloud(project, at);
-      return answerFor({ name, at, undo: `npx pakshi rewind ${before.toISOString()}` });
+      const wanted = yield* readTime({ name, time, confirm });
+      const { at, undo } = yield* rewindOnCloud(project, wanted);
+      return answerFor({ name, wanted, at, undo: `npx pakshi rewind ${undo.toISOString()}` });
     }),
   );
