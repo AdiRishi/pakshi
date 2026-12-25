@@ -41,6 +41,22 @@ it("shows staff a failing job until it succeeds", async () => {
   expect(await kitchen.rows("SELECT id FROM pakshi_jobs_failed")).toEqual([]);
 });
 
+it("shows staff a job that never came to an end", async () => {
+  const kitchen = await openKitchen();
+  await kitchen.ask("kitchen.order", { dish: "dal" });
+  const message = kitchen.queue[0]!;
+  // Each attempt was cut off, so none of them could say what went wrong.
+  expect(await kitchen.deliver({ message, attempts: 1, dead: true })).toBe(true);
+  expect(await kitchen.rows("SELECT id, payload, status, error FROM pakshi_jobs_failed")).toEqual([
+    {
+      id: message.id,
+      payload: '{"dish":"dal"}',
+      status: "failed",
+      error: "It didn't end in time.",
+    },
+  ]);
+});
+
 it("starts a scheduled job once, in the site's time zone", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();

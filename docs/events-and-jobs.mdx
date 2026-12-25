@@ -123,6 +123,7 @@ site.on("form.submitted", async ({ eventId, record }) => {
 ## Rules that cost people time
 
 - **A handler can run twice.** If it throws or the server stops, Pakshi runs it again for some hours, and then shows it to staff. So make it safe to repeat: `upsert` instead of `create`, `if` in an `update`, `once` for an email. For another service, pass `eventId` along if it accepts a key against duplicates.
+- **Keep each run of a handler short.** On Pakshi Cloud, a handler has 30 seconds. After that it is stopped and runs again later, and in the end staff see that it took too long. For longer work, use a workflow with several steps.
 - **Put everything for one event into one function** in each site. A second handler for the same event is an error.
 - **There is no visitor.** `site.accounts.current()` is `null`, `mine` throws, and `access.has` needs `{ accountId }`.
 - **`site.on` and the others only work in `src/handlers`.** Put functions that pages need too into a file outside, and import them.
