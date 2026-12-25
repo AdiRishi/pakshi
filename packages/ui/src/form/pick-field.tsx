@@ -32,15 +32,17 @@ export interface FoundPage {
   readonly hasMore: boolean;
 }
 
+/**
+ * Asks the server. An empty text asks for what to show first, and the first page is 0. The signal ends
+ * it when somebody has typed on.
+ */
+export type SearchFound = (
+  text: string,
+  options: { readonly signal: AbortSignal; readonly page: number },
+) => Promise<FoundPage>;
+
 interface SearchProps {
-  /**
-   * Asks the server. An empty text asks for what to show first, and the first page is 0. The signal
-   * ends it when somebody has typed on.
-   */
-  search: (
-    text: string,
-    options: { readonly signal: AbortSignal; readonly page: number },
-  ) => Promise<FoundPage>;
+  search: SearchFound;
   placeholder?: string;
   /** Makes what somebody typed, if it isn't there yet. */
   onCreate?: (text: string) => Promise<Found>;

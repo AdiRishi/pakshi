@@ -70,6 +70,10 @@ const form = useForm({
 
 `Shell` takes the menu as a tree of `Place`s. One with `places` shows them while `isUnfolded` is true. `useCount` is a hook that tells how many wait there, so that each entry asks for its own number. `--frame-top` is the height of the bar at the top of a phone. Whatever is sticky starts below it.
 
+## Lists
+
+`DataTable` shows what its `view` says, and gives back a new one for each press. So the app can keep the view in the address. A filter has one of five kinds: `choice`, `days`, `amount`, `number`, and `pick` for records that only the server knows. What was picked has its name with it, so that a list from an address can say what it is about. Without `total`, a list of more than one page shows no count.
+
 ## Rules for components
 
 - Whatever a person can press, an agent finds by its name. So a link is a `TextLink` and never a plain `<a>`, and a button is a `Button`.

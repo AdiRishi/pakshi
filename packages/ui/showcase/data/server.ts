@@ -26,6 +26,7 @@ function fits(order: Order, { search, filters }: ListView) {
         const read = { state: order.state, delivery: order.delivery, method: order.method }[name];
         return read !== undefined && value.choices.includes(read);
       }
+      if ("picked" in value) return value.picked.some((buyer) => buyer.label === order.buyer);
       if ("days" in value) {
         const day = new Date(order.paidAt).toISOString().slice(0, 10);
         return isIn(value.days[0], day, value.days[1]);
