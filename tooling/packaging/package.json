@@ -1,0 +1,22 @@
+{
+  "name": "@repo/packaging",
+  "private": true,
+  "bin": {
+    "build-package": "./src/build-package.ts"
+  },
+  "type": "module",
+  "exports": {
+    "./packed-copy": "./src/packed-copy.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "tsdown": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}
