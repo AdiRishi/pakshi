@@ -271,12 +271,13 @@ export const closeNextPayment = Effect.fnUntraced(function* (
 });
 
 /**
- * Closes the payment for the next period unless its money is on its way, because then it is paid for
- * as soon as the bank answers.
+ * Closes the payment for the next period unless its money is on its way and that period has begun,
+ * because then it is paid for as soon as the bank answers. Some banks are asked days ahead, and money
+ * for a period that hasn't begun goes back when it arrives.
  */
 const closeUnpaid = Effect.fnUntraced(function* (books: Books, one: Subscription) {
   const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
-  const isOnItsWay = payment?.state === "processing";
+  const isOnItsWay = payment?.state === "processing" && books.now >= one.paidUntil;
   return {
     isOnItsWay,
     statements: isOnItsWay ? [] : yield* closeNextPayment(books, one),

@@ -654,3 +654,24 @@ it("asks for the next payment again after somebody stopped a plan and kept it", 
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   await booksAgree(site);
 });
+
+/** Banks in India warn the buyer, so Pakshi asks for the money a day and a half ahead. */
+const warnsFirst = {
+  renewals: { kind: "automatic", most: null, savesForNothing: false, takesHours: () => 37 },
+} as const;
+
+it("gives back a renewal that was asked for before the buyer stopped the plan", async () => {
+  const site = await openSite({ bankIs: warnsFirst });
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.bank.feel({ chargeDays: 2 });
+  await site.advanceTo(at("2027-04-09T02:00"));
+  expect(await site.bank.charges()).toHaveLength(1);
+  const [plan] = await asha.plans();
+  await site.call("payments.cancel", { id: plan?.id ?? "" }, asha.visitor);
+  await site.advanceTo(at("2027-04-12T09:00"));
+  expect(await asha.plans()).toEqual([]);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
+  await booksAgree(site, 1);
+});

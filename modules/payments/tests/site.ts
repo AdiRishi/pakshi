@@ -36,6 +36,7 @@ import {
   pretendMigrations,
   pretendProvider,
 } from "../src/pretend/index.ts";
+import type { PaymentProvider } from "../src/provider/index.ts";
 import {
   afterDeletingLayer,
   noticeRoute,
@@ -124,10 +125,12 @@ const emailOf = (name: string) => `${name}@home.example`;
 
 interface Options {
   readonly definition?: SiteDefinition;
+  /** Where the bank differs from the pretend one, such as a charge that takes days. */
+  readonly bankIs?: Partial<PaymentProvider>;
 }
 
 /** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
-export async function openSite({ definition: site = definition }: Options = {}) {
+export async function openSite({ definition: site = definition, bankIs }: Options = {}) {
   let now = Date.parse("2027-03-10T09:00:00Z");
   const life = new Life();
   let account = "first";
@@ -196,7 +199,7 @@ export async function openSite({ definition: site = definition }: Options = {}) 
           },
         });
       return Providers.of({
-        get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), account })),
+        get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
         connect: () => Effect.void,
       });
     }),
