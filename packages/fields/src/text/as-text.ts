@@ -1,3 +1,4 @@
+import { type FieldDefinition } from "@repo/definition";
 import {
   dayText,
   decimalsOf,
@@ -5,9 +6,8 @@ import {
   momentText,
   timeOfDayText,
   type Clock,
-  type FieldDefinition,
-  type Json,
-} from "@repo/definition";
+} from "@repo/definition/values";
+import { type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";

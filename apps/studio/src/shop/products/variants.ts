@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 
 import { readImage, readItems, readMoney, readText, type Item } from "../../fields/values.ts";
 

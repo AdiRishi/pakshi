@@ -1,4 +1,5 @@
-import { decimalsOf, formInputs } from "@repo/definition";
+import { decimalsOf } from "@repo/definition/values";
+import { formInputs } from "@repo/definition/wire";
 import type { Money, Value, ValueObject } from "@repo/module/site";
 
 /** Writes values into the inputs of a form, as a visitor does in a browser, and waits long enough. */

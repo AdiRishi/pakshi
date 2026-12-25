@@ -1,4 +1,4 @@
-import type { Json, WireDate, WireMoney, WireValue } from "@repo/definition";
+import type { Json, WireDate, WireMoney, WireValue } from "@repo/definition/wire";
 import {
   fromMinor,
   type Currency,

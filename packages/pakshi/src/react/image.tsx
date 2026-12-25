@@ -1,4 +1,4 @@
-import { imageWidths } from "@repo/definition";
+import { imageWidths } from "@repo/definition/wire";
 import type { ImageValue } from "@repo/module/site";
 import type { ReactNode } from "react";
 

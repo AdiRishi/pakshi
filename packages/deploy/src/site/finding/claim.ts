@@ -1,4 +1,4 @@
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import { textModule } from "../../build/files.ts";

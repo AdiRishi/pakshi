@@ -1,4 +1,4 @@
-import { moneyText } from "@repo/definition";
+import { moneyText } from "@repo/definition/values";
 import { Call } from "@repo/module/runtime";
 import type { Language } from "@repo/pages";
 import * as Effect from "effect/Effect";

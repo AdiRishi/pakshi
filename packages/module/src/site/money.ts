@@ -1,4 +1,4 @@
-import { decimalsOf, moneyText } from "@repo/definition";
+import { decimalsOf, moneyText } from "@repo/definition/values";
 
 import { refuseText } from "./refuse-text.ts";
 

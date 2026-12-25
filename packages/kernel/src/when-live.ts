@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { call, decodeInput } from "@repo/module/contract";
 import { Call, Jobs, type Module } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

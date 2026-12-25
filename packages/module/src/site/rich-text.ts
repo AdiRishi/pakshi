@@ -1,4 +1,4 @@
-import type { StoredImage } from "@repo/definition";
+import type { StoredImage } from "@repo/definition/wire";
 
 import type { ValueObject } from "./value.ts";
 import type { RichTextValue } from "./values.ts";

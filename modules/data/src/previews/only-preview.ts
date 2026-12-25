@@ -1,4 +1,4 @@
-import { onlyPreviewPath } from "@repo/definition";
+import { onlyPreviewPath } from "@repo/definition/wire";
 import type { Database } from "@repo/module/runtime";
 import { cameFrom, html, returnAddress, show, type PageRoute, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";

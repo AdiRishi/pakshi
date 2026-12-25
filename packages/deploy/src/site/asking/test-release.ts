@@ -1,4 +1,4 @@
-import { versionHeaderName, whichVersionHeaderName } from "@repo/definition";
+import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";

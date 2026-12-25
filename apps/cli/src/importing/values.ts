@@ -1,10 +1,6 @@
-import {
-  decimalsOf,
-  isTimeOfDay,
-  type FieldDefinition,
-  type Fields,
-  type Json,
-} from "@repo/definition";
+import { type FieldDefinition, type Fields } from "@repo/definition";
+import { decimalsOf, isTimeOfDay } from "@repo/definition/values";
+import { type Json } from "@repo/definition/wire";
 import { momentOf } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

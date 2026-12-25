@@ -2,9 +2,9 @@ import type {
   CollectionDefinition,
   FieldDefinition,
   Fields,
-  Json,
   SiteDefinition,
 } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";

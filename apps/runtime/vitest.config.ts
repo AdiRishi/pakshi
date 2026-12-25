@@ -1,4 +1,4 @@
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
 

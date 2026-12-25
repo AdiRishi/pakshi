@@ -1,11 +1,7 @@
-import {
-  deployerKeyMinutes,
-  newDeployerKey,
-  type OutgoingEmail,
-  type SiteDefinition,
-  studioPath,
-} from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
 import type { DeploymentApi, SimulationApi } from "@repo/definition/deployment-api";
+import { deployerKeyMinutes, newDeployerKey, studioPath } from "@repo/definition/hosting";
+import { type OutgoingEmail } from "@repo/definition/wire";
 
 // Only the types of the contract, so that the tests of a site don't load Effect.
 type Deployment = (typeof DeploymentApi)["groups"]["deployment"]["endpoints"];

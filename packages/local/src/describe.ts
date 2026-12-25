@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 
 const secret = randomBytes(32).toString("hex");

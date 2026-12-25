@@ -1,4 +1,5 @@
-import { isGallery, type FieldDefinition, type Json } from "@repo/definition";
+import { isGallery, type FieldDefinition } from "@repo/definition";
+import { type Json } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 

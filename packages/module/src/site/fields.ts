@@ -1,9 +1,5 @@
-import {
-  type Area,
-  wireMoney,
-  type FieldDefinition,
-  type Fields as FieldDefinitions,
-} from "@repo/definition";
+import { type Area, type FieldDefinition, type Fields as FieldDefinitions } from "@repo/definition";
+import { wireMoney } from "@repo/definition/wire";
 
 import type { Problem } from "./advice.ts";
 import type { Without } from "./field-values.ts";

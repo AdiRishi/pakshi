@@ -1,4 +1,4 @@
-import { addressLines } from "@repo/definition";
+import { addressLines } from "@repo/definition/values";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { useState } from "react";

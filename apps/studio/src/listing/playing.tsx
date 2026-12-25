@@ -1,4 +1,4 @@
-import type { StoredFile } from "@repo/definition";
+import type { StoredFile } from "@repo/definition/wire";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { Play, SkipBack, SkipForward, Square, X } from "lucide-react";
 import { useState } from "react";

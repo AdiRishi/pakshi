@@ -1,4 +1,4 @@
-import { momentText, moneyText } from "@repo/definition";
+import { momentText, moneyText } from "@repo/definition/values";
 import {
   AddressField,
   CopyButton,

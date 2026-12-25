@@ -1,4 +1,4 @@
-import { isSigned as check } from "@repo/definition";
+import { isSigned as check } from "@repo/definition/values";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 

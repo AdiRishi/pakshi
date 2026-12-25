@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

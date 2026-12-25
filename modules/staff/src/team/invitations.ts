@@ -1,4 +1,4 @@
-import { newSecret } from "@repo/definition";
+import { newSecret } from "@repo/definition/values";
 import { Email, isAddress } from "@repo/email";
 import { Call, Database, hash, staffRefusal } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";

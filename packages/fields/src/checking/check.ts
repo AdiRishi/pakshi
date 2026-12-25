@@ -1,4 +1,5 @@
-import type { FieldDefinition, Fields, Json } from "@repo/definition";
+import type { FieldDefinition, Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
 import { readItems, readText, storedOr } from "../stored/decode.ts";

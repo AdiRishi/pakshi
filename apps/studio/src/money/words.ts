@@ -1,4 +1,5 @@
-import { moneyText, type WireMoney } from "@repo/definition";
+import { moneyText } from "@repo/definition/values";
+import { type WireMoney } from "@repo/definition/wire";
 import { useTranslation } from "react-i18next";
 
 import { useTitles } from "../people/data.ts";

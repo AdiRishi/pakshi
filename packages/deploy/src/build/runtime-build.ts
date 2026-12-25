@@ -1,4 +1,5 @@
-import { acceptedFormats, type FormatRange, workerCompatibility } from "@repo/definition";
+import { acceptedFormats, type FormatRange } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 
 import type { Module } from "../cloudflare/workers.ts";
 import { assetOf, type AssetWithBytes, moduleOf, type BuiltFile } from "./files.ts";

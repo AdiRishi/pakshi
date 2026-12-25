@@ -1,4 +1,4 @@
-import { addressLines, nameOfThing, dayOf, dayText, localeFor } from "@repo/definition";
+import { addressLines, nameOfThing, dayOf, dayText, localeFor } from "@repo/definition/values";
 import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 

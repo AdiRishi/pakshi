@@ -1,4 +1,4 @@
-import { describeThing } from "@repo/definition";
+import { describeThing } from "@repo/definition/values";
 import { useTranslation } from "react-i18next";
 
 /** Gives a function that lists some things in a sentence, such as "Moor jumper, S × 2 and Scarf". */

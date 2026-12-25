@@ -1,4 +1,4 @@
-import { addressLines, describeThing } from "@repo/definition";
+import { addressLines, describeThing } from "@repo/definition/values";
 import { Email } from "@repo/email";
 import { call } from "@repo/module/contract";
 import { Call } from "@repo/module/runtime";

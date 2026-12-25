@@ -1,7 +1,7 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
 import { accountPages } from "@repo/accounts/runtime";
 import { formRoutes, onlyPreviewRoute, previewRoutes, sitemapRoutes } from "@repo/data/runtime";
-import { onlyPreviewPath } from "@repo/definition";
+import { onlyPreviewPath } from "@repo/definition/wire";
 import { fileRoutes } from "@repo/files/runtime";
 import type { JobMessage } from "@repo/module/host";
 import { Call } from "@repo/module/runtime";

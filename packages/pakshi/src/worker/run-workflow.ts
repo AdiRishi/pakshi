@@ -1,4 +1,4 @@
-import { jobRetries } from "@repo/definition";
+import { jobRetries } from "@repo/definition/hosting";
 import type { ValueObject } from "@repo/module/site";
 
 import type { Ask } from "../calling/calls.ts";

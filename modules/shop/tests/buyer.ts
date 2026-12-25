@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type { Visitor } from "@repo/module/runtime";
 
 import type { StaffInput } from "../src/contract/staff.ts";

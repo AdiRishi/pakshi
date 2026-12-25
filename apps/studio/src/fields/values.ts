@@ -1,10 +1,5 @@
-import {
-  startOf,
-  type Fields,
-  type Json,
-  type StoredFile,
-  type StoredImage,
-} from "@repo/definition";
+import { startOf, type Fields } from "@repo/definition";
+import { type Json, type StoredFile, type StoredImage } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
 /** Values by the name of their field, as they cross between Studio and the Runtime. */

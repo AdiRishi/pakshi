@@ -1,4 +1,5 @@
-import type { FieldDefinition, Fields, Json } from "@repo/definition";
+import type { FieldDefinition, Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

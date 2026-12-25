@@ -7,7 +7,7 @@ import type {
   RefundAnswer,
   Refused,
   TakenBack,
-} from "@repo/definition";
+} from "@repo/definition/wire";
 import * as Schema from "effect/Schema";
 
 import { Amount, Method } from "../provider/values.ts";

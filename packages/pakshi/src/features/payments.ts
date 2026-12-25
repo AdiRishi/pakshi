@@ -1,4 +1,4 @@
-import { wireDate, wireMoney } from "@repo/definition";
+import { wireDate, wireMoney } from "@repo/definition/wire";
 import type { Problem, TurnedOff, Say, Currency, Money, ValueObject } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";

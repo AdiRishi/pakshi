@@ -1,4 +1,4 @@
-import { createDeployers } from "@repo/definition";
+import { createDeployers } from "@repo/definition/hosting";
 import { StoredDefinition } from "@repo/module/host";
 import {
   type Release,

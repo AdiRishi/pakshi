@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
 import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

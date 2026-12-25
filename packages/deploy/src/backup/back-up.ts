@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-import { exportWaitSeconds } from "@repo/definition";
 import type { BackupRules } from "@repo/definition/deployment-api";
+import { exportWaitSeconds } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

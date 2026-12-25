@@ -1,4 +1,4 @@
-import { type EmailRefused, handlerName } from "@repo/definition";
+import { type EmailRefused, handlerName } from "@repo/definition/wire";
 import { Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

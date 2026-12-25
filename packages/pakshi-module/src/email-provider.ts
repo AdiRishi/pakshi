@@ -1,4 +1,4 @@
-import type { EmailRefused, OutgoingEmail } from "@repo/definition";
+import type { EmailRefused, OutgoingEmail } from "@repo/definition/wire";
 
 export type { EmailRefused, OutgoingEmail };
 

@@ -1,4 +1,5 @@
-import { collectionName, type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
+import { collectionName } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 
 import type { Ask } from "./calling/calls.ts";

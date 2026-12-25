@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type { Stored } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";

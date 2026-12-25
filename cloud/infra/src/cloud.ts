@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { deadQueueEnding, jobRetries, workerCompatibility } from "@repo/definition";
+import { deadQueueEnding, jobRetries, workerCompatibility } from "@repo/definition/hosting";
 import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";

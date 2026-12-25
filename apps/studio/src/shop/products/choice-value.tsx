@@ -1,4 +1,4 @@
-import type { StoredImage } from "@repo/definition";
+import type { StoredImage } from "@repo/definition/wire";
 import { ArrowLeft, ArrowRight, Image as Picture, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

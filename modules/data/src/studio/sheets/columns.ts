@@ -1,4 +1,5 @@
-import { decimalsOf, labelOf, type FieldDefinition, type Fields } from "@repo/definition";
+import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
+import { decimalsOf } from "@repo/definition/values";
 import { asText, filesIn, keyOf, storedOr, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call } from "@repo/module/runtime";

@@ -1,4 +1,6 @@
-import { decimalsOf, labelOf, wireDate, wireMoney, type Json } from "@repo/definition";
+import { labelOf } from "@repo/definition";
+import { decimalsOf } from "@repo/definition/values";
+import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
   clockTimeOf,
   isOptional,

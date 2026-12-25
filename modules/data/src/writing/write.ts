@@ -1,4 +1,4 @@
-import { ownerOf } from "@repo/definition";
+import { ownerOf } from "@repo/definition/wire";
 import { Files } from "@repo/files";
 import { Database, Events, Refusal, type RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

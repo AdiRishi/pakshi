@@ -1,4 +1,4 @@
-import type { StoredImage } from "@repo/definition";
+import type { StoredImage } from "@repo/definition/wire";
 import { Palette, Plus, Ruler, Tag, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";

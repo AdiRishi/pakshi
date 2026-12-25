@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 
 import { readSecret } from "../calling/secrets.ts";

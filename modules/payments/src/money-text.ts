@@ -1,4 +1,4 @@
-import { moneyText as write } from "@repo/definition";
+import { moneyText as write } from "@repo/definition/values";
 
 import type { Amount } from "./provider/index.ts";
 

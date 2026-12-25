@@ -1,4 +1,4 @@
-import { versionHeaderName, whichVersionHeaderName } from "@repo/definition";
+import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
 
 import { bindings } from "../bindings.ts";
 

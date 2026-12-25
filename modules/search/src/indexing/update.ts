@@ -1,5 +1,5 @@
 import { Published } from "@repo/data";
-import { embedding } from "@repo/definition";
+import { embedding } from "@repo/definition/hosting";
 import { Call, hash } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 

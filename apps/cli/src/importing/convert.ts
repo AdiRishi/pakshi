@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type { Output, StaffCall } from "@repo/staff-client";
 
 import { entryIdOf } from "./entry-id.ts";

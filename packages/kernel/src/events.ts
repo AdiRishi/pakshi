@@ -1,5 +1,6 @@
-import { handlerName, type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
+import { handlerName } from "@repo/definition/wire";
 import { calls } from "@repo/module/contract";
 import { runHandler } from "@repo/module/host";
 import { Jobs, type Module, Refusal, type Schedule, Site, type Words } from "@repo/module/runtime";

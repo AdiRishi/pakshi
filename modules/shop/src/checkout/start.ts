@@ -1,5 +1,5 @@
 import { chooseLanguage } from "@repo/data";
-import { newSecret } from "@repo/definition";
+import { newSecret } from "@repo/definition/values";
 import { Call, Database, Refusal, Site } from "@repo/module/runtime";
 import { checkKeys, holdFor } from "@repo/payments";
 import * as Clock from "effect/Clock";

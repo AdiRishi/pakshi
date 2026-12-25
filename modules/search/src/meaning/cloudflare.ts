@@ -1,5 +1,5 @@
 import type { Ai, Vectorize } from "@cloudflare/workers-types";
-import { embedding } from "@repo/definition";
+import { embedding } from "@repo/definition/hosting";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 

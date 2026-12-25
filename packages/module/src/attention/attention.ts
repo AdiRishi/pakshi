@@ -1,4 +1,5 @@
-import type { Area, Json } from "@repo/definition";
+import type { Area } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 

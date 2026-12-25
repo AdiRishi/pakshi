@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 
 import type { Money } from "./money.ts";
 import type { StoredRichText } from "./rich-text.ts";

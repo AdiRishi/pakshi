@@ -6,10 +6,9 @@ import {
   productsCollection,
   shopCollections,
   type Fields,
-  type Json,
   type SiteDefinition,
-  type WireMoney,
 } from "@repo/definition";
+import { type Json, type WireMoney } from "@repo/definition/wire";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
 import { Call, Database } from "@repo/module/runtime";

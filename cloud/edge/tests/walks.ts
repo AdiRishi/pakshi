@@ -1,4 +1,5 @@
-import { type CallAnswer, type Json, newDeployerKey } from "@repo/definition";
+import { newDeployerKey } from "@repo/definition/hosting";
+import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, money, records } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";

@@ -1,4 +1,5 @@
-import { isTranslated, ownerOf } from "@repo/definition";
+import { isTranslated } from "@repo/definition";
+import { ownerOf } from "@repo/definition/wire";
 import { textOf } from "@repo/fields";
 import { Database, Events } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

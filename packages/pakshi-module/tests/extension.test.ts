@@ -1,5 +1,5 @@
 import { defineExtension } from "@pakshi/module";
-import type { CallMessage, Json } from "@repo/definition";
+import type { CallMessage, Json } from "@repo/definition/wire";
 import { content, defineSite, field, money, records } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
 import { expect, it } from "vitest";

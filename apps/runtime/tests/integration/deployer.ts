@@ -1,4 +1,4 @@
-import { newDeployerKey } from "@repo/definition";
+import { newDeployerKey } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
 
 interface Named {

@@ -1,4 +1,5 @@
-import type { Json, SiteDefinition } from "@repo/definition";
+import type { SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import {
   activateRelease,
   addRelease,

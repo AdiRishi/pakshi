@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { ownerOf } from "@repo/definition";
+import { ownerOf } from "@repo/definition/wire";
 import { call } from "@repo/module/contract";
 import { Database, Events, Jobs, type RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

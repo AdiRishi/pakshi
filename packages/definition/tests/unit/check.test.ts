@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 
-import { checkDefinition } from "../../src/check.ts";
+import { checkDefinition, checkProvider } from "../../src/check.ts";
 import {
-  checkProvider,
   type CollectionDefinition,
   type FieldDefinition,
   type SiteDefinition,

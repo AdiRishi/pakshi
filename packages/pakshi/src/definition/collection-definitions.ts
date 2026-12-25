@@ -1,9 +1,9 @@
 import {
-  collectionName,
   type CollectionDefinition,
   type FieldDefinition,
   type Fields as FieldDefinitions,
 } from "@repo/definition";
+import { collectionName } from "@repo/definition/wire";
 import type { CollectionOptions, Collections, Fields } from "@repo/module/site";
 
 import { encodeFilter } from "../data/encode.ts";

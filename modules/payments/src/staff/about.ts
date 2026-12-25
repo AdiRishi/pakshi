@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { wireMoney } from "@repo/definition";
+import { wireMoney } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 

@@ -1,4 +1,4 @@
-import type { Transcript } from "@repo/definition";
+import type { Transcript } from "@repo/definition/wire";
 
 type Line = Transcript["lines"][number];
 

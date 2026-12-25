@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { cloudflareTest, getRunnerName } from "@cloudflare/vitest-plugin";
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import type { Plugin } from "vite";
 import type {} from "vitest/config";
 

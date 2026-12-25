@@ -1,4 +1,4 @@
-import type { WireRefusal } from "@repo/definition";
+import type { WireRefusal } from "@repo/definition/wire";
 
 export type RefusalCode =
   /** A value breaks a rule of its field. `fields` says which. */

@@ -1,4 +1,4 @@
-import { formAnchor } from "@repo/definition";
+import { formAnchor } from "@repo/definition/wire";
 import { chooseLanguage, goOn, html, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";

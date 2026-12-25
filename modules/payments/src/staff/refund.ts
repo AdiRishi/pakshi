@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition";
+import { wireMoney } from "@repo/definition/wire";
 import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

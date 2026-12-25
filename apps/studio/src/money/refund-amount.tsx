@@ -1,4 +1,4 @@
-import { wireMoney, type WireMoney } from "@repo/definition";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { useTranslation } from "react-i18next";
 
 import { AmountInput, type Amount } from "./amount-input.tsx";

@@ -1,7 +1,7 @@
 import type { AccessCalls } from "@repo/access/contract";
 import type { AccountsCalls, LimitCalls } from "@repo/accounts/contract";
 import type { DataCalls } from "@repo/data/contract";
-import type { CallAnswer, CallMessage } from "@repo/definition";
+import type { CallAnswer, CallMessage } from "@repo/definition/wire";
 import type { EmailCalls } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
 import type { CallsOf, Input, Output, Tag } from "@repo/module/contract";

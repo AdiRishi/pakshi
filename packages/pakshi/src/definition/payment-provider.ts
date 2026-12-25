@@ -1,8 +1,5 @@
-import type {
-  ProviderAnswer,
-  SiteDefinition as Definition,
-  SitePaymentProvider,
-} from "@repo/definition";
+import type { SiteDefinition as Definition } from "@repo/definition";
+import type { ProviderAnswer, SitePaymentProvider } from "@repo/definition/wire";
 import type { Currency } from "@repo/module/site";
 
 import type { PaymentProvider, SiteDefinition } from "./site-definition.ts";

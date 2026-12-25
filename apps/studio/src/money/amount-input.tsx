@@ -1,4 +1,5 @@
-import { decimalsOf, wireMoney, type WireMoney } from "@repo/definition";
+import { decimalsOf } from "@repo/definition/values";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import clsx from "clsx";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,4 @@
-import { readVisitorCookie } from "@repo/definition";
+import { readVisitorCookie } from "@repo/definition/wire";
 import type { Visitor } from "@repo/module/runtime";
 
 /** Who asks for something under `/pakshi/`, from the cookies that the site passes on. */

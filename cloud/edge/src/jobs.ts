@@ -1,4 +1,5 @@
-import { deadQueueEnding, type JobDelivery, type JobOutcome, type Json } from "@repo/definition";
+import { deadQueueEnding } from "@repo/definition/hosting";
+import { type JobDelivery, type JobOutcome, type Json } from "@repo/definition/wire";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";

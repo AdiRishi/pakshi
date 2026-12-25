@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 
 import { covers, type Opens } from "./opens.ts";
 import type { Every } from "./periods.ts";

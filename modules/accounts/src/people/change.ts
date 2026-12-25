@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { readGiven, refuseProblems, storedOr, type Stored, type Values } from "@repo/fields";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

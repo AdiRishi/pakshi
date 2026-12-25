@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 
 /** Values as they cross between the site and the Runtime, by the name of their field. */
 export type Values = { readonly [field: string]: Json };

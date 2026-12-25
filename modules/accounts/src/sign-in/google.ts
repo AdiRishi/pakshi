@@ -1,4 +1,4 @@
-import { sha256 } from "@repo/definition";
+import { sha256 } from "@repo/definition/values";
 import { hash, Settings } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

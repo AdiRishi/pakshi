@@ -1,4 +1,4 @@
-import type { DeployerPurpose } from "@repo/definition";
+import type { DeployerPurpose } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import { readRuntimeLabel } from "./deploy/labels.ts";

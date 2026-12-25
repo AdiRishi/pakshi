@@ -1,4 +1,5 @@
-import { fieldsIn, wireDate } from "@repo/definition";
+import { fieldsIn } from "@repo/definition";
+import { wireDate } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles, textOf } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

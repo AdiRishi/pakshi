@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition";
+import { decimalsOf } from "@repo/definition/values";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";

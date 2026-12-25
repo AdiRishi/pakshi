@@ -1,4 +1,4 @@
-import type { HandleMessage, Json } from "@repo/definition";
+import type { HandleMessage, Json } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

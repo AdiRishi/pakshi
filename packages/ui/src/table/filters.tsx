@@ -1,4 +1,4 @@
-import { moneyText } from "@repo/definition";
+import { moneyText } from "@repo/definition/values";
 import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ListFilter, X } from "lucide-react";

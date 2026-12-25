@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition";
+import { decimalsOf } from "@repo/definition/values";
 import { countingIn } from "@repo/payments/provider-tools";
 
 /**

@@ -1,10 +1,6 @@
+import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
-import {
-  type HandleAnswer,
-  type HandleMessage,
-  versionHeaderName,
-  whichVersionHeaderName,
-} from "@repo/definition";
+import { type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";

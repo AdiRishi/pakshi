@@ -1,4 +1,4 @@
-import { deadQueueEnding, embedding } from "@repo/definition";
+import { deadQueueEnding, embedding } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
 export const SiteName = Schema.String.check(

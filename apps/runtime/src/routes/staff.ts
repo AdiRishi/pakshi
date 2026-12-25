@@ -1,4 +1,4 @@
-import { staffCallPath, staffUploadPath } from "@repo/definition";
+import { staffCallPath, staffUploadPath } from "@repo/definition/hosting";
 import { receivePart } from "@repo/files/runtime";
 import type { Refusal } from "@repo/module/runtime";
 import { answerSignedIn, answerSignIn, answerStaff } from "@repo/staff/runtime";

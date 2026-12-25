@@ -1,6 +1,7 @@
 import { linkForAccount } from "@repo/accounts/runtime";
-import { acceptedFormats, restoringTable, type SiteDefinition } from "@repo/definition";
+import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
+import { restoringTable } from "@repo/definition/hosting";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { activateRelease, addRelease, findRelease } from "@repo/kernel";
 import { keepReleases, migrate } from "@repo/module/host";

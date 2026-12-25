@@ -1,4 +1,5 @@
-import type { FieldDefinition, Json } from "@repo/definition";
+import type { FieldDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

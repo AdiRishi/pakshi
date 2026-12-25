@@ -1,4 +1,4 @@
-import { handlerName, ownerOf } from "@repo/definition";
+import { handlerName, ownerOf } from "@repo/definition/wire";
 import { plainWords } from "@repo/fields";
 import { needsOf } from "@repo/module/contract";
 import {

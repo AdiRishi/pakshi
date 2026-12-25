@@ -1,5 +1,5 @@
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
-import { deployPath } from "@repo/definition";
+import { deployPath } from "@repo/definition/hosting";
 
 import type { Bindings } from "./bindings.ts";
 import { candidateHeaderName, directory, isPreviewName } from "./names.ts";

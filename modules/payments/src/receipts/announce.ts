@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

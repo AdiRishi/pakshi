@@ -1,14 +1,12 @@
+import { type FieldDefinition, type FieldKind, type Fields } from "@repo/definition";
 import {
   wireDate,
   wireMoney,
-  type FieldDefinition,
-  type FieldKind,
-  type Fields,
   type Json,
   type StoredFile,
   type StoredImage,
   type Transcript,
-} from "@repo/definition";
+} from "@repo/definition/wire";
 import type {
   Money,
   RichTextDocument,

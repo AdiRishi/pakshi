@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { type Stored, storedOr } from "@repo/fields";
 import {
   Call,

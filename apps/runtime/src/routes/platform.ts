@@ -1,4 +1,4 @@
-import type { JobOutcome } from "@repo/definition";
+import type { JobOutcome } from "@repo/definition/wire";
 import { retryDelay } from "@repo/kernel";
 import { decodeInput } from "@repo/module/contract";
 import { JobMessage } from "@repo/module/host";

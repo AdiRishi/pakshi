@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
-import { restoringTable } from "@repo/definition";
 import type { Migrations } from "@repo/definition/deployment-api";
+import { restoringTable } from "@repo/definition/hosting";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

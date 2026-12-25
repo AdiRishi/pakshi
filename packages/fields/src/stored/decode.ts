@@ -1,4 +1,5 @@
-import type { FieldDefinition, Fields, Json, StoredFile, StoredImage } from "@repo/definition";
+import type { FieldDefinition, Fields } from "@repo/definition";
+import type { Json, StoredFile, StoredImage } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

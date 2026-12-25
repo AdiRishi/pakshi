@@ -1,11 +1,11 @@
+import { AlsoFor, OnlyDeployer, OrderRefused } from "@repo/definition/deployment-api";
 import {
   type DeployerPurpose,
   findDeployer,
   hashDeployerKey,
   isSignedKeyFor,
   versionHeaderName,
-} from "@repo/definition";
-import { AlsoFor, OnlyDeployer, OrderRefused } from "@repo/definition/deployment-api";
+} from "@repo/definition/hosting";
 import { describeIssue } from "@repo/definition/schema";
 import { MigrationFailed } from "@repo/module/host";
 import { Database, Refusal } from "@repo/module/runtime";

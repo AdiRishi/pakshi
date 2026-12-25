@@ -1,4 +1,4 @@
-import type { StoredFile } from "@repo/definition";
+import type { StoredFile } from "@repo/definition/wire";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

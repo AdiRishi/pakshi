@@ -1,4 +1,4 @@
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import { type BuildManifest, filesOf } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 

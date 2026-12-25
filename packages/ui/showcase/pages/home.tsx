@@ -1,4 +1,4 @@
-import { dayText, moneyText } from "@repo/definition";
+import { dayText, moneyText } from "@repo/definition/values";
 import { Bars, Figure, Figures, LineChart, NextStep, Notice, Page, Section, useUi } from "@repo/ui";
 
 import { countStates } from "../data/server.ts";

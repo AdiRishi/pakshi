@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { jobRetries } from "@repo/definition";
+import { jobRetries } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 

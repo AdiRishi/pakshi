@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition";
+import { wireMoney } from "@repo/definition/wire";
 import { Database } from "@repo/module/runtime";
 import { Books, refundsOf } from "@repo/payments";
 import { wordsOf } from "@repo/search";

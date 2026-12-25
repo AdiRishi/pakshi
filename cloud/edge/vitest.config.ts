@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import { workerTests } from "@repo/testing/workers";
 
 const read = (file: string) => readFileSync(fileURLToPath(import.meta.resolve(file)), "utf8");

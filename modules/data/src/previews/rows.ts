@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { textOf } from "@repo/fields";
 import { Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";

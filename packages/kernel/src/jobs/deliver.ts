@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type { JobMessage } from "@repo/module/host";
 import { type Call, Database, Refusal, Words } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";

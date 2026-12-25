@@ -7,7 +7,7 @@ import {
   type ProviderQuestion,
   type RefundAnswer,
   type SitePaymentProvider,
-} from "@repo/definition";
+} from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";

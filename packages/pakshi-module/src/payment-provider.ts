@@ -1,5 +1,5 @@
+import { checkProvider } from "@repo/definition/check";
 import {
-  checkProvider,
   type Agreement,
   type Amount,
   type Charge,
@@ -17,10 +17,10 @@ import {
   type Refused,
   type SavedMethod,
   type TakenBack,
-} from "@repo/definition";
+} from "@repo/definition/wire";
 import { type Currency, type PaymentProvider, paymentProviderFrom } from "pakshi/extension";
 
-export { decimalsOf, isSigned } from "@repo/definition";
+export { decimalsOf, isSigned } from "@repo/definition/values";
 export type {
   Agreement,
   Amount,

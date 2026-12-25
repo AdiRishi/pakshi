@@ -1,4 +1,4 @@
-import { visitorCookieName } from "@repo/definition";
+import { visitorCookieName } from "@repo/definition/wire";
 import { connectToRuntime } from "@repo/local/runtime-client";
 import type { Say, TurnedOff, New, Fields, ValueObject } from "@repo/module/site";
 import { createStaffClient } from "@repo/staff-client";

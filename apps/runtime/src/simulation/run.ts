@@ -1,4 +1,4 @@
-import { jobRetries } from "@repo/definition";
+import { jobRetries } from "@repo/definition/hosting";
 import { retryDelay } from "@repo/kernel";
 import { JobMessage } from "@repo/module/host";
 import { Database } from "@repo/module/runtime";

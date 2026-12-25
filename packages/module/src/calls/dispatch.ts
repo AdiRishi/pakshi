@@ -1,5 +1,5 @@
-import type { Json } from "@repo/definition";
 import { describeIssue, strictly } from "@repo/definition/schema";
+import type { Json } from "@repo/definition/wire";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

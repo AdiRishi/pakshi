@@ -1,4 +1,4 @@
-import { imageWidths } from "@repo/definition";
+import { imageWidths } from "@repo/definition/wire";
 import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";

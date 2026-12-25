@@ -1,4 +1,5 @@
-import { isTranslated, type Fields, type Json } from "@repo/definition";
+import { isTranslated, type Fields } from "@repo/definition";
+import { type Json } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 
 import type { api, Answer, Question } from "../api.ts";

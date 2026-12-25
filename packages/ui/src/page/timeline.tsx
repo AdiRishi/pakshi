@@ -1,4 +1,4 @@
-import { momentText } from "@repo/definition";
+import { momentText } from "@repo/definition/values";
 import {
   Timeline as BaseTimeline,
   TimelineConnector,

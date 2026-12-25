@@ -1,4 +1,5 @@
-import type { FieldDefinition, Fields, Json } from "@repo/definition";
+import type { FieldDefinition, Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 
 import { insideOf, readItems, readText } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";

@@ -1,4 +1,5 @@
-import { nameOfThing, dayText, type WireMoney } from "@repo/definition";
+import { nameOfThing, dayText } from "@repo/definition/values";
+import { type WireMoney } from "@repo/definition/wire";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";

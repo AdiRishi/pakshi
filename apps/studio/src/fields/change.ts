@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 
 /**
  * A new value, or how to make it from the one that is there by then. Whoever changes a part of a

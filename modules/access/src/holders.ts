@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { wireDate } from "@repo/definition";
+import { wireDate } from "@repo/definition/wire";
 import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

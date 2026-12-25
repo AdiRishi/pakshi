@@ -1,4 +1,4 @@
-import type { OutgoingEmail } from "@repo/definition";
+import type { OutgoingEmail } from "@repo/definition/wire";
 import type { Call } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";

@@ -1,4 +1,5 @@
-import { ownBindings, type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
+import { ownBindings } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
 import type { NewBinding } from "../../cloudflare/workers.ts";

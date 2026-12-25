@@ -1,4 +1,4 @@
-import { needsPostcode } from "@repo/definition";
+import { needsPostcode } from "@repo/definition/values";
 import { isAddress } from "@repo/email";
 
 import type { Answers } from "./pay.ts";

@@ -1,4 +1,4 @@
-import type { StoredImage } from "@repo/definition";
+import type { StoredImage } from "@repo/definition/wire";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/button.tsx";

@@ -1,7 +1,8 @@
 import { Published } from "@repo/data";
 import type { Row } from "@repo/data/contract";
-import { categoriesCollection, productsCollection, wireMoney } from "@repo/definition";
+import { categoriesCollection, productsCollection } from "@repo/definition";
 import { WireImage, WireMoney, WireText } from "@repo/definition/schema";
+import { wireMoney } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

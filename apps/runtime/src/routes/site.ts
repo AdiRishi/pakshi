@@ -1,6 +1,6 @@
 import { onlyLooks } from "@repo/data/runtime";
-import type { CallAnswer } from "@repo/definition";
 import { StaffRightsSchema } from "@repo/definition/schema";
+import type { CallAnswer } from "@repo/definition/wire";
 import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
 import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";

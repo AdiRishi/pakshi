@@ -1,4 +1,5 @@
-import { isGallery, type Json, type StoredFile } from "@repo/definition";
+import { isGallery } from "@repo/definition";
+import { type Json, type StoredFile } from "@repo/definition/wire";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";

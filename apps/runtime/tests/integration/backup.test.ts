@@ -1,4 +1,5 @@
-import { type DeployerPurpose, signDeployerKey, type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
+import { type DeployerPurpose, signDeployerKey } from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 

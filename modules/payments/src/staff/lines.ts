@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { wireMoney } from "@repo/definition";
+import { wireMoney } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

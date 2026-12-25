@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import { exportWaitSeconds } from "@repo/definition";
+import { exportWaitSeconds } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 

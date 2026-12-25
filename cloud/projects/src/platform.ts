@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-import { embedding } from "@repo/definition";
+import { embedding } from "@repo/definition/hosting";
 import { listDatabases } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

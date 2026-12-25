@@ -1,4 +1,4 @@
-import { newSecret } from "@repo/definition";
+import { newSecret } from "@repo/definition/values";
 import { Email } from "@repo/email";
 import {
   Call,

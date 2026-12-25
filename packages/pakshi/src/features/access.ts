@@ -1,4 +1,4 @@
-import { wireDate } from "@repo/definition";
+import { wireDate } from "@repo/definition/wire";
 import type { Collection } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";

@@ -1,4 +1,5 @@
-import { handlerName, sitePaymentProvider } from "@repo/definition";
+import { sitePaymentProvider } from "@repo/definition";
+import { handlerName } from "@repo/definition/wire";
 import { Call, Settings, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";

@@ -1,4 +1,5 @@
-import type { FieldDefinition, Json, Where } from "@repo/definition";
+import type { FieldDefinition, Where } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { Refusal } from "@repo/module/runtime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

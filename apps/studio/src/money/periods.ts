@@ -1,4 +1,4 @@
-import { dayOf, type Clock } from "@repo/definition";
+import { dayOf, type Clock } from "@repo/definition/values";
 
 import { fromLocalInput } from "../format/clock.ts";
 

@@ -1,4 +1,4 @@
-import { imageWidths, type ImageWidth } from "@repo/definition";
+import { imageWidths, type ImageWidth } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

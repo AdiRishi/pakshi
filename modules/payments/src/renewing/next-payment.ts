@@ -1,4 +1,4 @@
-import { newSecret } from "@repo/definition";
+import { newSecret } from "@repo/definition/values";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

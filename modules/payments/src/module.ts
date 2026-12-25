@@ -1,7 +1,8 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Records } from "@repo/data";
-import { checkProviders, type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
+import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
 import { calls } from "@repo/module/contract";
 import {

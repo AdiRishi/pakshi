@@ -1,4 +1,4 @@
-import { isPlainLocalhost, visitorCookieName, type VisitorCookie } from "@repo/definition";
+import { isPlainLocalhost, visitorCookieName, type VisitorCookie } from "@repo/definition/wire";
 
 export interface NewCookie {
   readonly kept: VisitorCookie;

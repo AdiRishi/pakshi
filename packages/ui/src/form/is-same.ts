@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 
 /** Values of fields are plain data, so two of them say the same if they have the same text. */
 const textOf = <Value>(value: Value) =>
