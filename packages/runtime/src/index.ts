@@ -1,8 +1,10 @@
 export type { ExplainJob, FindAttention, Noticed } from "./attention/attention.ts";
 export { Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
+export { inModule } from "./calls/in-module.ts";
 export { Database, RuleBroken } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";
 export { Events, type EventPayload } from "./events.ts";
+export { hash } from "./hash.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedules.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";

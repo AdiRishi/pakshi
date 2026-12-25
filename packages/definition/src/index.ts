@@ -22,11 +22,13 @@ export type {
   SiteDefinition,
   Where,
 } from "./site.ts";
+export { newSecret, sha256 } from "./secrets.ts";
 export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
   decimalsOf,
   handlerName,
+  ownerOf,
   wireDate,
   wireMoney,
   type CallAnswer,

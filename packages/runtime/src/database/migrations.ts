@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import { hash } from "../hash.ts";
 import { Database } from "./database.ts";
 
 /** The first entry is migration 1. Never change one that has been released. Add another. */
@@ -25,12 +26,6 @@ const Installed = Schema.Struct({
   number: Schema.Int,
   checksum: Schema.String,
 });
-
-const checksum = (statements: readonly string[]) =>
-  Effect.promise(async () => {
-    const bytes = new TextEncoder().encode(JSON.stringify(statements));
-    return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
-  });
 
 /**
  * Brings Pakshi's own tables up to date. It checks the history of every module before it changes
@@ -57,7 +52,7 @@ export const migrate = Effect.fn("migrate")(function* (modules: readonly Migrati
       });
     for (const [index, statements] of migrations.entries()) {
       const number = index + 1;
-      const digest = yield* checksum(statements);
+      const digest = yield* hash(...statements);
       const known = installed.get(`${module} ${number}`);
       if (known === undefined) pending.push({ module, number, statements, digest });
       else if (known !== digest)
