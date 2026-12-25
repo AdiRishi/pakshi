@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { chromium, expect } from "@playwright/test";
+import { type Browser, type BrowserContext, chromium, expect } from "@playwright/test";
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
 import { it, onTestFinished } from "vitest";
@@ -64,33 +64,49 @@ async function openFolder(cloud: string, redirect: string) {
   const worker = { compatibilityDate: "2026-12-01", manifest: { mainModule: "index.js" } };
   await write(`${build}/workers/default/worker.config.json`, JSON.stringify(worker));
   await write(`${build}/workers/default/assets/walks.txt`, "Up the hill");
+  const runPakshi = async (
+    args: readonly string[],
+    env: { readonly PAKSHI_DEPLOY_KEY?: string },
+  ) => {
+    const { stdout, stderr } = await run(
+      process.execPath,
+      [
+        "--import",
+        join(computer, "redirect.mjs"),
+        join(workspace, "apps/cli/dist/index.js"),
+        ...args,
+      ],
+      {
+        cwd: folder,
+        env: { ...process.env, ...env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: computer },
+      },
+    );
+    return { answer: stdout, steps: stderr };
+  };
+  const pakshi = (...args: readonly string[]) => runPakshi(args, {});
   return {
     folder,
     computer,
     write,
     /** Changes what the home page says. */
     writePage: (page: string) => write(`${build}/workers/default/bundle/index.js`, page),
-    pakshi: async (...args: readonly string[]) => {
-      const { stdout, stderr } = await run(
-        process.execPath,
-        [
-          "--import",
-          join(computer, "redirect.mjs"),
-          join(workspace, "apps/cli/dist/index.js"),
-          ...args,
-        ],
-        { cwd: folder, env: { ...process.env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: computer } },
-      );
-      return { answer: stdout, steps: stderr };
-    },
+    pakshi,
+    /** The same command as a CI runs it. */
+    withKey:
+      (key: string) =>
+      (...args: readonly string[]) =>
+        runPakshi(args, { PAKSHI_DEPLOY_KEY: key }),
   };
 }
 
-it("takes somebody from an invitation to a site online, and lets them look after it", async () => {
-  const { address, studio, see, printed, account, redirect } = await startCloudSite();
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
+type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 
+/** Invites somebody as the operator, signs them in, and lets them make a project. */
+async function invite(
+  browser: Browser,
+  { address, studio, see, printed }: CloudSite,
+  name: string,
+) {
   const operator = await browser.newPage();
   await operator.goto(studio);
   await operator.getByRole("link", { name: "People" }).first().click();
@@ -109,31 +125,35 @@ it("takes somebody from an invitation to a site online, and lets them look after
   const [, code = ""] = /(\d{4} \d{4}) is your code/u.exec(printed()) ?? [];
   await signIn.getByLabel("Code").fill(code);
   await signIn.getByRole("button").first().click();
-  await page.getByLabel("Name").fill("walks");
+  await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
+  return { person, page };
+}
 
-  const { computer, folder, write, writePage, pakshi } = await openFolder(address, redirect);
+/** Lets the command on a computer act for somebody, as they do on the page. */
+async function connect(person: BrowserContext, { pakshi }: Awaited<ReturnType<typeof openFolder>>) {
   const { answer } = await pakshi("login", "--json");
-  const terminal = await person.newPage();
-  await terminal.goto(JSON.parse(answer).url);
-  await terminal.getByRole("button", { name: "Let it in" }).click();
-  await pakshi("login", (await terminal.locator("output").textContent()) ?? "");
+  const page = await person.newPage();
+  await page.goto(JSON.parse(answer).url);
+  await page.getByRole("button", { name: "Let it in" }).click();
+  await pakshi("login", (await page.locator("output").textContent()) ?? "");
+  return page;
+}
+
+it("takes somebody from an invitation to a site online, and lets them look after it", async () => {
+  const cloud = await startCloudSite();
+  const { address, see, printed, account, redirect } = cloud;
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const { person, page } = await invite(browser, cloud, "walks");
+  const site = await openFolder(address, redirect);
+  const { computer, folder, write, writePage, pakshi } = site;
+  const terminal = await connect(person, site);
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   await writePage("Up the hill");
-  await write("src/site.ts", "// the first");
-  // The site is a part of a larger repository, which has a rule of its own.
-  await run("git", ["init", "--quiet", computer]);
-  await write("../.gitignore", "keys.json\n");
-  await write("keys.json", "nobody-may-see-this");
-  await write(".gitignore", "drafts\n");
-  await write("drafts/idea.txt", "not yet");
-  await write(".env.example", "WEATHER_KEY=");
-  // No rule of this site's own names these.
-  for (const path of [".dev.vars", ".env.production", "node_modules/a/index.js", "app/.env"])
-    await write(path, "WEATHER_KEY=nobody-may-see-this");
   const first = await pakshi("deploy", "--prebuilt");
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
   expect(first.answer).toMatch(/https:\/\/walks\.studio\.example\/studio\//u);
@@ -147,7 +167,6 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
   await writePage("Down the hill");
-  await write("src/site.ts", "// the second");
   await write("film.mp4", "");
   await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
   // The site matters more than the copy of its source.
@@ -159,22 +178,7 @@ it("takes somebody from an invitation to a site online, and lets them look after
   const { answer: back } = await pakshi("rollback");
   expect(back).toContain("What was release 1 is live again");
   expect(await pageOf()).toBe("Up the hill");
-  const [, command = ""] = /`npx pakshi (pull walks [^`]+)`/u.exec(back) ?? [];
-  await pakshi(...command.split(" "));
-  const pulled = join(computer, "walks-3");
-  expect(await readFile(join(pulled, "src/site.ts"), "utf8")).toBe("// the first");
-  const names = (await readdir(pulled, { recursive: true })).filter(
-    (name) => !name.startsWith(".git/"),
-  );
-  expect(names.toSorted()).toEqual([
-    ".env.example",
-    ".git",
-    ".gitignore",
-    "package.json",
-    "pakshi.json",
-    "src",
-    "src/site.ts",
-  ]);
+  expect(back).toContain("`npx pakshi pull walks ../walks-3 --release 3`");
   expect((await pakshi("status")).answer).toMatch(
     /Release 3 of walks is live[\s\S]+ 2 {2}went live/u,
   );
@@ -223,4 +227,75 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await expect(pakshi("status")).rejects.toThrow("You have no project");
   await terminal.goto(link);
   await expect(terminal.getByText("Nobody offers you this project")).toBeVisible();
+}, 120_000);
+
+it("saves the source of each release without secrets, and gets an earlier one back", async () => {
+  const cloud = await startCloudSite();
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const { person, page } = await invite(browser, cloud, "hills");
+  const site = await openFolder(cloud.address, cloud.redirect);
+  const { computer, folder, write, writePage, pakshi, withKey } = site;
+  await connect(person, site);
+  await page.getByRole("link", { name: "Keys" }).click();
+  await page.getByLabel("New key for").fill("CI");
+  await page.getByRole("button", { name: "Make a key" }).click();
+  const ci = withKey((await page.locator("output code").first().textContent()) ?? "");
+
+  await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
+  // The site is a part of a larger repository, which has a rule of its own.
+  const git = async (...args: readonly string[]) => (await run("git", args)).stdout;
+  await git("init", "--quiet", computer);
+  await write("../.gitignore", "keys.json\n");
+  await write(".gitignore", "drafts\n");
+  await write(".env.example", "WEATHER_KEY=");
+  await symlink("/etc/hostname", join(folder, "out"));
+  await symlink("package.json", join(folder, "in"));
+  // No rule of this site's own names most of these.
+  const staying = [
+    "keys.json",
+    "drafts/a",
+    ".dev.vars",
+    ".env.live",
+    "node_modules/a.js",
+    "app/.env",
+  ];
+  for (const path of staying) await write(path, "nobody-may-see-this");
+
+  // A repository that came from somebody else can name a program in its settings.
+  const ran = join(computer, "ran");
+  await git("-C", computer, "config", "core.fsmonitor", `touch ${ran};`);
+
+  const deploy = async (release: number, command = pakshi) => {
+    await writePage(`Hill ${release}`);
+    await write("src/site.ts", `// ${release}`);
+    expect((await command("deploy", "--prebuilt")).answer).toContain("Its source is saved.");
+  };
+  await deploy(1);
+  await git("-C", folder, "-c", "core.fsmonitor=false", "add", ".");
+  // An earlier step of a CI can write a key into the folder. Nobody has committed that.
+  await write("credentials.json", "nobody-may-see-this");
+  await deploy(2, ci);
+  await rm(join(folder, "credentials.json"));
+  await deploy(3);
+  await expect(stat(ran)).rejects.toThrow("ENOENT");
+
+  const pulled = join(computer, "hills-2");
+  const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");
+  expect(answer).toContain("links that lead out of the folder: out.");
+  expect(await readFile(join(pulled, "src/site.ts"), "utf8")).toBe("// 2");
+  // Not a look at the folder, because one of the links leads out of it.
+  expect((await git("-C", pulled, "ls-files")).trim().split("\n")).toEqual([
+    ".env.example",
+    ".gitignore",
+    "in",
+    "out",
+    "package.json",
+    "pakshi.json",
+    "src/site.ts",
+  ]);
+  const latest = join(computer, "latest");
+  await pakshi("pull", "hills", latest);
+  expect((await git("-C", latest, "log", "--format=%s")).trim().split("\n")).toHaveLength(3);
+  expect((await git("-C", latest, "rev-parse", "--is-shallow-repository")).trim()).toBe("false");
 }, 120_000);
