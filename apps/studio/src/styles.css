@@ -20,6 +20,8 @@
   --color-rail-raised: light-dark(#0b4e4e, #123130);
   --color-rail-ink: light-dark(#ffffff, #e6f0ed);
   --color-rail-muted: light-dark(#a9cbc4, #8fa8a3);
+  --color-rail-badge: light-dark(#ff8a3d, #ff8a3d);
+  --color-rail-badge-ink: light-dark(#2b1000, #2b1000);
   --color-paper: light-dark(#ffffff, #0c2121);
   --color-raised: light-dark(#ffffff, #143030);
   --color-wash: light-dark(#f0f5f3, #163433);

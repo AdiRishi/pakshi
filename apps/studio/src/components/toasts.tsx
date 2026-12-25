@@ -27,7 +27,7 @@ function ToastList() {
       className="on-rail bg-rail-raised text-rail-ink shadow-pop flex items-start gap-3 rounded-xl py-2 pr-2 pl-4 transition duration-200 ease-out data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0"
     >
       {toast.type === "error" && (
-        <CircleAlert aria-hidden className="mt-2 size-4 shrink-0 text-[#ff9a55]" />
+        <CircleAlert aria-hidden className="text-rail-badge mt-2 size-4 shrink-0" />
       )}
       <div className="min-w-0 flex-1 py-1.5">
         <Toast.Title className="text-base font-medium wrap-anywhere" />
