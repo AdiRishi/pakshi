@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
@@ -10,7 +10,7 @@ import { MoreFilters } from "../listing/filters.tsx";
 import { ListPage } from "../listing/list-page.tsx";
 import { Table, useFieldColumns } from "../listing/table.tsx";
 import { listingOf, type ListView } from "../listing/view.ts";
-import { countsQuery, recordsQuery } from "../records/data.ts";
+import { recordsQuery, useWaitingIn } from "../records/data.ts";
 import { ExportButton } from "../records/export-button.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
@@ -30,7 +30,6 @@ function Messages({ collection }: { collection: Collection }) {
   const { t } = useTranslation();
   const clock = useClock();
   const navigate = useNavigate();
-  const counts = useQuery(countsQuery);
   const view = route.useSearch();
   const { name: form, label } = collection;
   const onView = (change: Partial<ListView>) => {
@@ -53,7 +52,7 @@ function Messages({ collection }: { collection: Collection }) {
       ? collection.columns
       : [...collection.columns.slice(0, 1), long, ...collection.columns.slice(1)];
   const { title, columns } = useFieldColumns({ ...collection, columns: shown }, items, titles, 2);
-  const waiting = counts.data?.find((one) => one.collection === form)?.count ?? 0;
+  const waiting = useWaitingIn(form);
 
   return (
     <ListPage

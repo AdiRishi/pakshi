@@ -47,7 +47,7 @@ export const start: typeof english = {
     seeSite: "Voir le site",
     signOut: "Se déconnecter",
     stillSignedIn: "Vous êtes toujours connecté",
-    waiting: "nouveaux",
+    waiting: "en attente",
     website: "Site web",
     daily: "Au quotidien",
     reports: "Rapports",

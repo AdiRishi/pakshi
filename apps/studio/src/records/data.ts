@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, type QueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
 import { listingOf, pageSize, type ListView } from "../listing/view.ts";
@@ -27,9 +27,12 @@ export function recordsQuery(collection: string, show: Show, view: ListView) {
   });
 }
 
-export const countsQuery = { ...ask("records.count_new", {}), refetchInterval: 60_000 };
+const waitingQuery = { ...ask("records.count_waiting", {}), refetchInterval: 60_000 };
+/** How many wait for staff in a form or in records. */
+export const useWaitingIn = (collection: string) =>
+  useQuery(waitingQuery).data?.find((one) => one.collection === collection)?.count ?? 0;
 
-const lists = ["records.list", "records.open", "records.count_new", "attention.list"];
+const lists = ["records.list", "records.open", "records.count_waiting", "attention.list"];
 
 /** After a change, everything that could show the old state is read again. */
 export const refreshRecords = (client: QueryClient) =>

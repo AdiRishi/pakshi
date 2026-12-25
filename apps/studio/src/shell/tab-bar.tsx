@@ -20,7 +20,9 @@ function chooseTabs(items: readonly ShownItem[]) {
   const daily = rest.filter(({ group }) => group === "daily");
   const waiting = daily.filter((item) => item.useWaiting);
   const others = rest.filter((item) => !waiting.includes(item) && item.group !== "manage");
-  const first = [...daily.filter((item) => !item.useWaiting), ...others];
+  // Records that wait for staff come before those that nobody has to do anything with.
+  const lead = waiting.filter(({ link }) => link.to === "/records/$collection");
+  const first = [...lead, ...daily.filter((item) => !item.useWaiting), ...others];
   return [
     ...(start ? [start] : []),
     ...[...new Set([...first.slice(0, 1), ...waiting, ...first])].slice(0, 2),

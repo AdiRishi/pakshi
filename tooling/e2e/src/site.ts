@@ -91,6 +91,7 @@ export const site = defineSite({
         note: field.text({ multiline: true, optional: true }),
       },
       indexes: ["status", "visitOn"],
+      waiting: { status: "Waiting" },
     }),
     clubPlaces: records({
       label: "Club places",

@@ -12,7 +12,7 @@ import { Table, useFieldColumns } from "../listing/table.tsx";
 import { listingOf, type ListView } from "../listing/view.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
-import { recordsQuery } from "./data.ts";
+import { recordsQuery, useWaitingIn } from "./data.ts";
 import { ExportButton } from "./export-button.tsx";
 
 const route = getRouteApi("/studio/records/$collection/");
@@ -30,6 +30,7 @@ function Records({ collection }: { collection: Collection }) {
   const navigate = useNavigate();
   const view = route.useSearch();
   const { name, label } = collection;
+  const waiting = useWaitingIn(name);
   const onView = (change: Partial<ListView>) => {
     navigate({
       to: "/records/$collection",
@@ -64,7 +65,7 @@ function Records({ collection }: { collection: Collection }) {
           )}
         </>
       }
-      tabs={<MainFilter collection={collection} view={view} onView={onView} />}
+      tabs={<MainFilter collection={collection} view={view} onView={onView} count={waiting} />}
       filters={<MoreFilters collection={collection} view={view} onView={onView} />}
       view={view}
       onView={onView}

@@ -46,7 +46,7 @@ export const start = {
     seeSite: "See the website",
     signOut: "Sign out",
     stillSignedIn: "You're still signed in",
-    waiting: "new",
+    waiting: "waiting",
     website: "Website",
     daily: "Day to day",
     reports: "Reports",

@@ -36,6 +36,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         showIf: definition.showIf ?? {},
         columns: columnsFor(collection),
         filters: filtersFor(collection),
+        waiting: definition.waiting ?? null,
         can: allowed(collection),
         actions: actionsOn(collection, handlers).map((action) => ({
           name: action.name,

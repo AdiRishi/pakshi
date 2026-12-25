@@ -155,7 +155,11 @@ it("confirms a booking on one of the days that the family offered", async () => 
     },
   });
   const page = await openStudio();
-  await page.getByRole("link", { name: "School visits" }).first().click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /School visits/u })
+    .click();
+  await expect(page.getByRole("radio", { name: /^Waiting/u })).toBeChecked();
   await page.getByRole("link", { name: "The Okafors" }).click();
   await page.getByRole("button", { name: "Confirm a day" }).click();
   // The question stands beside what the family wrote.

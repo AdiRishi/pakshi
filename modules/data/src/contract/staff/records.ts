@@ -133,10 +133,11 @@ export const recordCalls = [
     staff,
   }),
   /**
-   * The new entries of each form that has any. Cheap enough to ask every minute, because it counts
-   * to 100 and no further.
+   * How many wait for staff in each collection that has any: the new entries of a form, and the
+   * records that fit its `waiting`. Cheap enough to ask every minute, because it counts to 100 and
+   * no further.
    */
-  call("records.count_new", {
+  call("records.count_waiting", {
     input: {},
     output: Schema.Array(Schema.Struct({ collection: Schema.String, count: Schema.Int })),
     staff,

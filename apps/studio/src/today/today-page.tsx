@@ -38,7 +38,11 @@ function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
       : { to: "/messages/$form/$id", params: { form: name, id } };
   if (made === "records")
     return id === undefined
-      ? { to: "/records/$collection", params: { collection: name } }
+      ? {
+          to: "/records/$collection",
+          params: { collection: name },
+          search: opens.place === "collection" && opens.where ? { where: opens.where } : {},
+        }
       : { to: "/records/$collection/$id", params: { collection: name, id } };
   return id === undefined
     ? {

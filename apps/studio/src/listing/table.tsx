@@ -210,12 +210,13 @@ interface FieldRow {
 
 /** The columns that fit a collection's fields. The one that says the same as the title is left out. */
 export function useFieldColumns<Row extends FieldRow>(
-  { columns, fields, filters }: Pick<Collection, "columns" | "fields" | "filters">,
+  { columns, ...collection }: Pick<Collection, "columns" | "fields" | "filters" | "waiting">,
   rows: readonly Row[],
   titles: Titles,
   most: number,
 ) {
   const describe = useDescribe();
+  const { fields, filters } = collection;
   const text = (name: string, value: Json | undefined) => {
     const field = fields[name];
     return field ? describe(field, value, titles) : "";
@@ -226,7 +227,7 @@ export function useFieldColumns<Row extends FieldRow>(
     rows.length > 0 && rows.every((row) => text(name, row.values[name]) === row.title);
   const titleName = known.find(isTitle);
   // Where something stands is what people look for first.
-  const main = mainFilter({ fields, filters })?.[0];
+  const main = mainFilter(collection)?.[0];
   const shown = known
     .filter((name) => name !== titleName && name !== picture)
     .toSorted((one, other) => Number(other === main) - Number(one === main))
