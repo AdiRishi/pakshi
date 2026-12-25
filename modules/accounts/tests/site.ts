@@ -11,6 +11,7 @@ import { filesLayer, filesModule } from "@repo/files/runtime";
 import { Colours, html, pagesModule } from "@repo/pages";
 import { Call, Database, Events, Jobs, Settings, type Visitor } from "@repo/runtime";
 import {
+  addRelease,
   deliver,
   dispatcherOf,
   jobMigrations,
@@ -74,6 +75,7 @@ export const definitionWith = (
 
 interface Options {
   readonly accounts?: Partial<Accounts>;
+  readonly timeZone?: string;
   /** Stands for Google. Without it, nothing leaves the site. */
   readonly google?: typeof fetch;
 }
@@ -82,8 +84,8 @@ interface Options {
  * Starts the module with a real database. A cart stands for the other modules: it moves when a guest
  * signs in, and goes with the account.
  */
-export async function openSite({ accounts, google }: Options = {}) {
-  const definition = definitionWith(accounts);
+export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: Options = {}) {
+  let definition = definitionWith(accounts, { timeZone });
   const queue: JobMessage[] = [];
   const later: Effect.Effect<void>[] = [];
   const carts = Layer.effectContext(
@@ -143,6 +145,7 @@ export async function openSite({ accounts, google }: Options = {}) {
     visitor,
     staff: null,
     run: null,
+    rememberGuest: () => undefined,
     after: (work: Effect.Effect<void>) => void later.push(work),
   });
   const during = async <A, E>(
@@ -167,6 +170,8 @@ export async function openSite({ accounts, google }: Options = {}) {
       { module: "carts", migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]] },
     ]),
   );
+
+  await during(addRelease(definition));
 
   const calls = dispatcherOf([AccountsCalls]);
   const jobs = dispatcherOf(own.flatMap((module) => module.jobs ?? []));
@@ -195,6 +200,17 @@ export async function openSite({ accounts, google }: Options = {}) {
   const events: JobMessage[] = [];
 
   return {
+    /** Deploys the site again with other accounts. It gives the reason if that can't be. */
+    deploy: (next: Partial<Accounts>) =>
+      during(
+        Effect.gen(function* () {
+          const wanted = definitionWith(next);
+          yield* accountsModule.prepare?.(wanted) ?? Effect.void;
+          const number = yield* addRelease(wanted);
+          definition = wanted;
+          return number;
+        }).pipe(Effect.catchTag("Refusal", ({ message }) => Effect.succeed(message))),
+      ),
     browser: (address = "203.0.113.7") => new Browser(serve, address),
     emails,
     /** The code in the last email to an address. */

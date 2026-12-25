@@ -1,5 +1,5 @@
 import { pageRoutes } from "@repo/pages";
-import type { Module } from "@repo/runtime";
+import type { Database, Module } from "@repo/runtime";
 import * as Layer from "effect/Layer";
 
 import { AccountsCalls, AccountsStaffCalls } from "../contract/index.ts";
@@ -11,7 +11,7 @@ import {
   tidyJob,
 } from "./calls.ts";
 import { directoryLayer } from "./directory.ts";
-import { checkFields } from "./fields/kinds.ts";
+import { prepareAccounts } from "./fields/prepare.ts";
 import { accountRoutes } from "./pages/account.ts";
 import { codeRoutes } from "./pages/code.ts";
 import { detailsRoutes } from "./pages/details.ts";
@@ -25,13 +25,13 @@ import { migrations } from "./tables.ts";
 
 export { simulatedSession } from "./sessions/sessions.ts";
 
-export const accountsModule: Module = {
+export const accountsModule: Module<Database> = {
   id: "accounts",
   migrations,
   calls: AccountsCalls,
   staff: AccountsStaffCalls,
   jobs: AccountsJobs,
-  prepare: checkFields,
+  prepare: prepareAccounts,
   schedules: ({ accounts }) =>
     accounts
       ? [

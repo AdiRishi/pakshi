@@ -1,10 +1,8 @@
-import { Database } from "@repo/runtime";
+import { Database, hash } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-
-import { hash } from "../sessions/secrets.ts";
 
 interface Limit {
   /** What is counted. */
@@ -52,8 +50,10 @@ const spendAll = Effect.fnUntraced(function* (limits: readonly Limit[]) {
 const day = 24 * 60;
 
 /**
- * Whether one more code may go to an address. The limits for one network are the smallest, so that
- * one place can neither fill the mailbox of somebody else nor keep them out.
+ * Whether one more code may go to an address. The limits for one network are the smallest, so one
+ * place can neither fill the mailbox of somebody else nor keep them out. Three networks together
+ * can: they use up the 30 codes that an address gets in a day, and then its owner gets none until
+ * the next one either. Without that limit, many networks could fill the mailbox.
  */
 export const mayEmail = (email: string, address: string | null) => {
   const network = networkOf(address);
