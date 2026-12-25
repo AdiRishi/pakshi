@@ -1,8 +1,8 @@
 import { field } from "pakshi";
 
-import { deleteForGood } from "../deletion";
+import { lookAtMainDomains } from "../domains";
 import { site } from "../site";
-import { bringBack, start, suspend } from "../wanted";
+import { bringBack, deleteForGood, start, suspend } from "../wanted";
 
 /** A run that lives says something before each wait, and waits at most four minutes. */
 const silence = 5 * 60 * 1000;
@@ -19,6 +19,8 @@ site.job("start-dead-runs-again", {
 });
 
 site.job("delete-projects-for-good", { cron: "13 * * * *", run: deleteForGood });
+
+site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 
 site.action("projects", "suspend", {
   label: "Suspend",

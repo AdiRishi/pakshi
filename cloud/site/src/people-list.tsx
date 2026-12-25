@@ -31,10 +31,10 @@ function Person({
   me,
   isAdmin,
 }: Omit<PeopleProps, "members"> & { readonly member: Member }) {
-  const change = useServerFn(setRole);
+  const saveRole = useServerFn(setRole);
   const end = useServerFn(remove);
   const navigate = useNavigate();
-  const { change: run, isBusy, problem } = useChange();
+  const { change, isBusy, problem } = useChange();
   const isReady = useHydrated() && !isBusy;
   const isMe = accountId === me;
   return (
@@ -55,8 +55,8 @@ function Person({
               value={role}
               disabled={!isReady}
               onChange={({ target }) =>
-                run(() =>
-                  change({
+                change(() =>
+                  saveRole({
                     data: { place, id, role: target.value === "admin" ? "admin" : "developer" },
                   }),
                 )
@@ -74,7 +74,7 @@ function Person({
               yes={isMe ? "Leave" : `Remove ${email}`}
               isBusy={isBusy}
               onYes={() =>
-                run(async () => {
+                change(async () => {
                   const refusal = await end({ data: { place, id } });
                   if (isMe && refusal === undefined) await navigate({ to: "/projects" });
                   return refusal;

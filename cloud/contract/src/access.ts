@@ -25,11 +25,12 @@ export interface Person {
 }
 /** A CI with a key that belongs to one project. */
 export interface DeployKey {
-  readonly key: string;
+  readonly keyId: string;
   readonly name: string;
   readonly projectId: string;
   /** The account of the admin who made it. */
   readonly madeBy: string;
+  readonly usedAt: Date | null;
 }
 
 export class CurrentCaller extends Context.Service<CurrentCaller, Person | DeployKey>()(

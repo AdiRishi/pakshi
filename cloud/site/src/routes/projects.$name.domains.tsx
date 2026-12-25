@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   Action,
   Code,
+  Command,
   Field,
   Problem,
   Quiet,
@@ -36,7 +37,8 @@ function Domains() {
     <section className="mt-8">
       <h2>Domains</h2>
       <p className="text-muted mt-1">
-        Every project has the first address. Emails and payments lead to the main one.
+        Every project has the first address. Emails and payments lead to the main one. Pakshi Cloud
+        looks once a day whether that still works.
       </p>
       <ul className="border-line divide-line mt-4 divide-y border-y">
         <li className="py-4">
@@ -87,14 +89,17 @@ function Domain({
       {state !== "ready" && (
         <>
           <p className="mt-3">Set these two records where the domain is managed:</p>
-          <dl className="mt-2 space-y-3">
+          <dl className="mt-3 space-y-5">
             {records.map(({ type, name, value }) => (
-              <div key={type} className="bg-wash rounded-lg px-4 py-3">
-                <dt className="font-semibold">
-                  {type} <Code>{name}</Code>
-                </dt>
-                <dd className="mt-0.5 break-all">
-                  <Code>{value}</Code>
+              <div key={type}>
+                <dt className="font-semibold">{type} record</dt>
+                <dd className="mt-1.5">
+                  <span className="text-muted">Name</span>
+                  <Command>{name}</Command>
+                </dd>
+                <dd className="mt-1.5">
+                  <span className="text-muted">Value</span>
+                  <Command>{value}</Command>
                 </dd>
               </div>
             ))}
@@ -104,11 +109,13 @@ function Domain({
       )}
       {isAdmin && (
         <div className="mt-1 flex flex-wrap items-start gap-x-6">
-          {state !== "ready" && (
-            <Quiet disabled={isBusy} onClick={() => look(false)}>
-              {isBusy ? "Looking ..." : "I have set them, look again"}
-            </Quiet>
-          )}
+          <Quiet disabled={isBusy} onClick={() => look(false)}>
+            {isBusy
+              ? "Looking ..."
+              : state === "ready"
+                ? "Look again"
+                : "I have set them, look again"}
+          </Quiet>
           {state === "ready" && !main && (
             <Quiet disabled={isBusy} onClick={() => look(true)}>
               Make it the main address

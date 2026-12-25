@@ -1,4 +1,4 @@
-import { notFound, redirect } from "@tanstack/react-router";
+import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -76,7 +76,6 @@ export const createProject = createServerFn({ method: "POST" })
     const { id } = await site.accounts.require();
     const problem = await problemOf(async () => {
       const own = await openOrganizationFor(id, organization, "admin");
-      if (!own) throw notFound();
       await addProject(own.id, name);
     });
     if (problem !== undefined) return problem;
@@ -92,6 +91,10 @@ export const openProject = createServerFn()
       ...status,
       isAdmin: project.role === "admin",
       dataGoesAt: status.dataGoesAt && say(status.dataGoesAt),
+      deletedBy:
+        project.deletedBy === null
+          ? null
+          : ((await site.accounts.get(project.deletedBy))?.email ?? null),
       live: status.live && { ...status.live, since: say(status.live.since) },
       earlier: status.earlier.map((one) => ({ ...one, since: say(one.since) })),
     };

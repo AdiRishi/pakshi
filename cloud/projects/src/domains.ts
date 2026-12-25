@@ -50,6 +50,9 @@ const mostDomains = 10;
 
 const isReady = ({ status, ssl }: CustomHostname) =>
   status === "active" && ssl?.status === "active";
+/** Visitors get here. For a domain that was ready, Cloudflare only makes the next certificate. */
+const isRenewing = ({ status, ssl }: CustomHostname) =>
+  status === "active" && !!ssl?.status.startsWith("pending_");
 /** Cloudflare has stopped looking whether the DNS leads here. */
 const isAsleep = ({ status, ssl }: CustomHostname) =>
   status === "moved" || status === "deleted" || !!ssl?.status.endsWith("_timed_out");
@@ -82,7 +85,7 @@ export const setDomain = Effect.fn("setDomain")(function* (project: Project, hos
           reason: `This project has ${others.length} domains, and Pakshi Cloud takes ${mostDomains}. Remove one first.`,
         });
       if (!(yield* findTexts(records.proof.name)).includes(records.proof.value))
-        return { state: "unproven", records, problem: null } as const;
+        return { state: "unproven", records, problem: null, isRenewing: false } as const;
     }
     if (isOurs === false || !(yield* claimDomain(project, hostname)))
       return yield* new Refused({
@@ -100,6 +103,7 @@ export const setDomain = Effect.fn("setDomain")(function* (project: Project, hos
       state: isReady(found) ? "ready" : "waiting",
       records,
       problem: problemOf(found),
+      isRenewing: isRenewing(found),
     } as const;
   });
   return yield* holding(project, connect);

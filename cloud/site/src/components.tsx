@@ -91,9 +91,15 @@ export function useChange() {
   return { change, ...task };
 }
 
-export const Problem = ({ children }: { readonly children: string | undefined }) =>
+export const Problem = ({
+  id,
+  children,
+}: {
+  readonly id?: string;
+  readonly children: string | undefined;
+}) =>
   children === undefined ? null : (
-    <p role="alert" className="text-danger mt-3 break-words whitespace-pre-wrap">
+    <p id={id} role="alert" className="text-danger mt-3 break-words whitespace-pre-wrap">
       {children}
     </p>
   );

@@ -1,7 +1,8 @@
-import { type ProjectDomain, Refused } from "@repo/cloud-contract";
-import type { RecordOf } from "pakshi";
+import { NotNow, type ProjectDomain, Refused } from "@repo/cloud-contract";
+import { type RecordOf, refused } from "pakshi";
 
-import { addressesOf, foundIn, limitTo, openPlatform } from "./platform";
+import { listAdmins } from "./members";
+import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "./platform";
 import { openToChange, type Project } from "./projects";
 import { site } from "./site";
 import { start } from "./wanted";
@@ -13,12 +14,6 @@ async function limitLooks({ id }: Project) {
 }
 
 type Domain = RecordOf<typeof site.data.domains>;
-
-const addressOf = (hostname: string) => `https://${hostname}`;
-
-/** Where emails and payments lead. */
-export const mainAddressOf = (name: string, main: Pick<Domain, "hostname"> | null) =>
-  main ? addressOf(main.hostname) : addressesOf(name).address;
 
 async function describe(
   project: Project,
@@ -53,26 +48,70 @@ export async function listDomains(project: Project) {
   };
 }
 
+/** What to use as the main domain without this one. `null` is the address that every project has. */
+async function findNextMain(projectId: string, without: string) {
+  const { items } = await site.data.domains.list({
+    where: { projectId, state: "ready", hostname: { not: without } },
+    orderBy: { createdAt: "asc" },
+    limit: 1,
+  });
+  return items[0] ?? null;
+}
+
+const useAsMain = (projectId: string, main: Pick<Domain, "id"> | null) =>
+  start(projectId, { mainDomainId: main?.id ?? null, mainSeenAt: site.now() });
+
+/** Asks Cloudflare how far a domain is, brings it one step further, and writes that down. */
+async function look(project: Project, { id, hostname, state: before }: Domain) {
+  const { state, problem, isRenewing } = foundIn(await openPlatform().setDomain(project, hostname));
+  // Visitors still get the certificate before.
+  const isStillReady = before === "ready" && isRenewing;
+  return site.data.domains.update(id, { state: isStillReady ? "ready" : state, problem });
+}
+
+/** The domain of the project with this name, made now unless there is one. */
+async function findOrAdd(project: Project, hostname: string) {
+  const key = { projectId: project.id, hostname };
+  const known = await site.data.domains.get(key);
+  if (known) return { domain: known, isNew: false };
+  // Refuses a name that can't be a domain.
+  foundIn(await openPlatform().domainRecords(project, hostname));
+  try {
+    return { domain: await site.data.domains.create({ ...key, state: "unproven" }), isNew: true };
+  } catch (error) {
+    if (refused(error, "duplicate"))
+      throw new Refused({ reason: "Somebody else has just added it." });
+    if (refused(error, "full"))
+      throw new Refused({
+        reason: `${project.name} has as many domains as a project can have. Remove one first.`,
+      });
+    throw error;
+  }
+}
+
 /**
  * Brings a domain one step further, and says how far it is. The first one that visitors can use
- * becomes the main one, and a later one if it is asked for.
+ * becomes the main one, and a later one if it is asked for. One that has stopped working isn't the
+ * main one any more.
  */
 export async function connectDomain(project: Project, typed: string, asMain: boolean) {
   const { mainDomainId } = await openToChange(project);
-  const hostname = typed.trim().toLowerCase();
   await limitLooks(project);
-  const key = { projectId: project.id, hostname };
-  if (
-    !(await site.data.domains.get(key)) &&
-    !(await site.data.domains.left({ projectId: project.id }))
-  )
-    throw new Refused({ reason: "A project has at most 10 domains. Remove one first." });
-  const { state, problem } = foundIn(await openPlatform().setDomain(project, hostname));
-  const domain = await site.data.domains.upsert(key, { state, problem });
-  const becomesMain =
-    state === "ready" && domain.id !== mainDomainId && (asMain || mainDomainId === null);
-  if (becomesMain) await start(project.id, { mainDomainId: domain.id });
-  return describe(project, domain, becomesMain ? domain.id : mainDomainId);
+  const { domain: found, isNew } = await findOrAdd(project, typed.trim().toLowerCase());
+  let domain: Domain;
+  try {
+    domain = await look(project, found);
+  } catch (error) {
+    if (isNew) await site.data.domains.delete(found.id, { forever: true });
+    throw error;
+  }
+  const isMain = domain.id === mainDomainId;
+  const isReady = domain.state === "ready";
+  if (isMain === isReady || (isReady && !asMain && mainDomainId !== null))
+    return describe(project, domain, mainDomainId);
+  const main = isReady ? domain : await findNextMain(project.id, domain.hostname);
+  await useAsMain(project.id, main);
+  return describe(project, domain, main?.id ?? null);
 }
 
 /** Gives the main address from now on. */
@@ -85,18 +124,62 @@ export async function removeDomain(project: Project, typed: string) {
       reason: `${hostname} isn't connected to ${project.name}. \`npx pakshi domain list\` shows what is.`,
     });
   await limitLooks(project);
-  const isMain = domain.id === mainDomainId;
-  const { items } = await site.data.domains.list({
-    where: { projectId: project.id, state: "ready", hostname: { not: hostname } },
-    orderBy: { createdAt: "asc" },
-    limit: 1,
-  });
-  const next = items[0] ?? null;
   foundIn(await openPlatform().removeDomain(project, hostname));
   await site.data.domains.delete(domain.id, { forever: true });
-  if (isMain) await start(project.id, { mainDomainId: next?.id ?? null });
+  if (domain.id === mainDomainId) {
+    const next = await findNextMain(project.id, hostname);
+    await useAsMain(project.id, next);
+    return mainAddressOf(project.name, next);
+  }
   return mainAddressOf(
     project.name,
-    isMain ? next : mainDomainId === null ? null : await site.data.domains.get(mainDomainId),
+    mainDomainId === null ? null : await site.data.domains.get(mainDomainId),
   );
+}
+
+const day = 24 * 60 * 60 * 1000;
+/** Each look costs up to seven of the requests that all projects share, so this is 4,320 a day. */
+const looksAtOnce = 3;
+
+/** Emails and payments lead to a main domain, and its owner can point it elsewhere without a word. */
+async function lookAtMain(project: Project, main: Domain) {
+  let domain: Domain;
+  try {
+    domain = await look(project, main);
+  } catch (error) {
+    // Something else works on the project. There is another look tomorrow.
+    if (error instanceof NotNow) return;
+    if (!(error instanceof Refused)) throw error;
+    domain = await site.data.domains.update(main.id, { state: "unproven", problem: error.reason });
+  }
+  if (domain.state === "ready") return;
+  const next = await findNextMain(project.id, main.hostname);
+  await useAsMain(project.id, next);
+  const address = mainAddressOf(project.name, next);
+  for (const to of await listAdmins(project))
+    await site.email.send({
+      to,
+      subject: `${main.hostname} doesn't show ${project.name} any more`,
+      text: `Visitors don't reach ${project.name} at ${main.hostname} any more. Its emails and payments now lead to ${address}, where the site works.\n\nThe records that the domain needs, and what Cloudflare says, are here:\n\n${site.url(`/projects/${project.name}/domains`)}\n\nOnce they are right, look again there and make it the main address.`,
+    });
+}
+
+/** Each one once a day, a few at a time. */
+export async function lookAtMainDomains() {
+  const { items } = await site.data.projects.list({
+    where: {
+      mainDomainId: { not: null },
+      mainSeenAt: { lt: new Date(site.now().getTime() - day) },
+      suspended: false,
+      dataGoesAt: null,
+    },
+    orderBy: { mainSeenAt: "asc" },
+    include: { mainDomain: true },
+    limit: looksAtOnce,
+  });
+  for (const { mainDomain, ...project } of items) {
+    // First, so that one that fails each time doesn't keep the others from their turn.
+    await site.data.projects.update(project.id, { mainSeenAt: site.now() });
+    if (mainDomain) await lookAtMain(project, mainDomain);
+  }
 }

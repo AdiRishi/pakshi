@@ -27,9 +27,9 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 | Developer  | The same, and see everything about the project                                                                                   |
 | Admin      | The same, make and delete projects, change people, deploy keys, domains and secrets, and make links to become an owner in Studio |
 
-People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key works as long as whoever made it is an admin of the project, because that person may have kept a copy.
+People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
 
-**Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. Nobody looks by themselves: the page and `pakshi domain add` do, and each look costs 4 to 7 requests. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
+**Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
 **Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name, and the record is in Studio for 30 more days. A deleted project doesn't count for the limit of its organization.
 
@@ -109,7 +109,7 @@ The owner of the domain sets two records in their DNS:
 | `TXT`   | `_pakshi.www.example.com` | `pakshi-project=...`       | Proves that the domain is theirs          |
 | `CNAME` | `www.example.com`         | `<project>.<sites domain>` | Brings visitors, and gets the certificate |
 
-Show the records first, and call `setDomain` once they are set. A resolver can remember for half an hour that a record wasn't there. `setDomain` brings the domain one step further each time. `state` is `unproven` until the `TXT` record is there, `waiting` until Cloudflare has the certificate, and then `ready`. `problem` has Cloudflare's own words, if it has any. After `ready`, `wanted` can have the hostname as `domain`.
+Show the records first, and call `setDomain` once they are set. A resolver can remember for half an hour that a record wasn't there. `setDomain` brings the domain one step further each time. `state` is `unproven` until the `TXT` record is there, `waiting` until Cloudflare has the certificate, and then `ready`. `problem` has Cloudflare's own words, if it has any. `isRenewing` says that the hostname itself works and only its certificate is on its way, so a domain that was `ready` still shows the site. After `ready`, `wanted` can have the hostname as `domain`.
 
 - The proof belongs to one project. Another project can't take over a domain whose owner left Pakshi Cloud and still points it here.
 - `example.com` itself can't have a `CNAME` in most DNS. It needs a provider that can point it at another name, which is called `ALIAS`, `ANAME` or CNAME flattening.
@@ -152,7 +152,7 @@ Cloudflare's API takes 1,200 requests in five minutes, from all projects togethe
 | Offers of a build             | 120 an hour                  |
 | Links for an owner            | 20 an hour                   |
 | New projects, by organization | 20 an hour                   |
-| Changes of secrets            | 10 a minute, and 60 an hour  |
+| Calls that change secrets     | 10 a minute, and 60 an hour  |
 | Looks at the secrets          | 20 a minute, and 120 an hour |
 | Changes and looks at domains  | 10 a minute, and 60 an hour  |
 | Deleting and bringing back    | 10 an hour                   |

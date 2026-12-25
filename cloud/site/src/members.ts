@@ -1,9 +1,10 @@
 import { type PersonRole, Refused } from "@repo/cloud-contract";
-import { refused } from "pakshi";
+import { type BatchOf, refused } from "pakshi";
 
+import { endKeysOf } from "./keys";
 import { limitTo } from "./platform";
 import type { Project } from "./projects";
-import { site } from "./site";
+import { mostPeople, site } from "./site";
 
 // Who works on what. The callers have checked that whoever asks may do it.
 
@@ -68,7 +69,9 @@ async function saving<Saved>(work: Promise<Saved>) {
         reason: "This person is in it already. You can change their role above.",
       });
     if (refused(error, "full"))
-      throw new Refused({ reason: "There are 100 people in it, and there is no room for more." });
+      throw new Refused({
+        reason: `There are ${mostPeople} people in it, and there is no room for more.`,
+      });
     if (refused(error, "condition", "not_found")) throw hasChanged();
     throw error;
   }
@@ -142,15 +145,12 @@ async function findKeeper({ id, organization }: Awaited<ReturnType<typeof findMe
   return next.id;
 }
 
-type Batch = Parameters<Parameters<typeof site.batch>[0]>[0];
-
 /** Changes a member who isn't an admin afterwards. It is refused if the keeper goes meanwhile. */
 async function withoutAdmin(
-  member: Awaited<ReturnType<typeof findMember>>,
-  change: (data: Batch) => void,
+  { accountId, organization }: Awaited<ReturnType<typeof findMember>>,
+  keeperId: string,
+  change: (data: BatchOf<typeof site>) => void,
 ) {
-  const { organization } = member;
-  const keeperId = await findKeeper(member);
   await saving(
     site.batch((data) => {
       data.organizations.update(
@@ -162,23 +162,34 @@ async function withoutAdmin(
       change(data);
     }),
   );
+  await endKeysOf(accountId);
 }
 
 export async function changeRole(organizationId: string, id: string, role: PersonRole) {
   const member = await findMember(organizationId, id);
   if (role === "admin") await saving(site.data.memberships.update(id, { role }));
-  else await withoutAdmin(member, (data) => data.memberships.update(id, { role }));
+  else
+    await withoutAdmin(member, await findKeeper(member), (data) =>
+      data.memberships.update(id, { role }),
+    );
 }
 
 /** They lose every project of the organization, also those to which they were invited alone. */
 export async function removeMember(organizationId: string, id: string) {
   const member = await findMember(organizationId, id);
+  const keeperId = await findKeeper(member);
   // The organization goes last, so that whoever was stopped halfway can be removed again.
   const theirs = site.data.projectMemberships.all({
     where: { accountId: member.accountId, organizationId },
   });
   for await (const alone of theirs) await saving(site.data.projectMemberships.delete(alone.id));
-  await withoutAdmin(member, (data) => data.memberships.delete(id));
+  await withoutAdmin(member, keeperId, (data) => data.memberships.delete(id));
+}
+
+/** Everybody who can change something about a project. */
+export async function listAdmins({ id, organizationId }: Pick<Project, "id" | "organizationId">) {
+  const all = await Promise.all([listMembers(organizationId), listProjectMembers(id)]);
+  return [...new Set(all.flat().flatMap(({ role, email }) => (role === "admin" ? [email] : [])))];
 }
 
 /**
@@ -212,17 +223,20 @@ export async function listKept(accountId: string) {
   return kept.flat();
 }
 
-async function checkProjectMember(projectId: string, id: string) {
+async function findProjectMember(projectId: string, id: string) {
   const member = await site.data.projectMemberships.get(id);
   if (member?.projectId !== projectId) throw hasChanged();
+  return member;
 }
 
 export async function changeProjectRole(projectId: string, id: string, role: PersonRole) {
-  await checkProjectMember(projectId, id);
+  const { accountId } = await findProjectMember(projectId, id);
   await saving(site.data.projectMemberships.update(id, { role }));
+  await endKeysOf(accountId);
 }
 
 export async function removeProjectMember(projectId: string, id: string) {
-  await checkProjectMember(projectId, id);
+  const { accountId } = await findProjectMember(projectId, id);
   await saving(site.data.projectMemberships.delete(id));
+  await endKeysOf(accountId);
 }

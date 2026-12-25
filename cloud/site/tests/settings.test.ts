@@ -58,6 +58,14 @@ it("makes a domain the main address once it works, and gives that up when it goe
   expect(await add(hostname)).toMatchObject({ state: "ready", main: true });
   expect(await max.status()).toMatchObject({ address: `https://${hostname}`, working: null });
 
+  await outside({ hostnames: "renewing" });
+  expect(await add(hostname)).toMatchObject({ state: "ready", main: true });
+  await outside({ hostnames: "pending" });
+  expect(await add(hostname)).toMatchObject({ state: "waiting", main: false });
+  expect((await max.status()).address).toBe("https://max-site.sites.example");
+  await outside({ hostnames: "active" });
+  expect(await add(hostname)).toMatchObject({ state: "ready", main: true });
+
   const { main } = await ask((cloud) => cloud.domains.remove({ params: { ...params, hostname } }));
   await local.advance("0 minutes");
   expect(main).toBe("https://max-site.sites.example");

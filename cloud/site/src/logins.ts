@@ -4,6 +4,7 @@ import { hashOf, LoginNeeded, Refused } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
 import { site } from "./site";
+import { isNewUse } from "./uses";
 
 /** Nobody has to answer for a login that nobody has used for so long. */
 export const LOGIN_DAYS = 30;
@@ -98,9 +99,7 @@ const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN
 export async function openLogin(token: string) {
   const login = await site.data.logins.get({ hash: hashOf(token) }, { include: { account: true } });
   if (!login?.account || isOver(login.usedAt)) throw new LoginNeeded();
-  // A deployment asks every second, and nobody needs to know it so exactly.
-  if (login.usedAt.getTime() < site.now().getTime() - hour)
-    await site.data.logins.update(login.id, { usedAt: site.now() });
+  if (isNewUse(login.usedAt)) await site.data.logins.update(login.id, { usedAt: site.now() });
   return { login: login.id, account: login.account };
 }
 

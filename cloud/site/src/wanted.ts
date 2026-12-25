@@ -1,9 +1,9 @@
 import { Refused } from "@repo/cloud-contract";
-import type { ChangesOf } from "pakshi";
+import { type ChangesOf, refused } from "pakshi";
 
 import { bringAbout } from "./handlers/bring-about";
 import { limitTo } from "./platform";
-import { openToChange, type Project } from "./projects";
+import { isFull, openToChange, type Project } from "./projects";
 import { site } from "./site";
 
 /**
@@ -39,6 +39,43 @@ const want = (
 
 export const suspend = (projectId: string) => want(projectId, { suspended: true });
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
+
+const week = 7 * 24 * 60 * 60 * 1000;
+
+/** Takes the project offline now, and says when its data goes. */
+export async function deleteProject({ id }: Project, accountId: string) {
+  const project = await site.data.projects.get(id);
+  if (project?.dataGoesAt) return project.dataGoesAt;
+  await limitTo(10, "deletion", id);
+  const dataGoesAt = new Date(site.now().getTime() + week);
+  await start(id, { dataGoesAt, deletedBy: accountId, trouble: null });
+  return dataGoesAt;
+}
+
+export async function cancelDeletion({ id, name }: Project) {
+  await limitTo(10, "deletion", id);
+  try {
+    await start(
+      id,
+      { dataGoesAt: null, deletedBy: null, trouble: null },
+      { if: { dataGoesAt: { gt: site.now() } } },
+    );
+  } catch (error) {
+    if (refused(error, "condition")) {
+      // Somebody else has just brought it back.
+      if ((await site.data.projects.get(id))?.dataGoesAt === null) return;
+      throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
+    }
+    if (refused(error, "full")) throw isFull();
+    throw error;
+  }
+}
+
+/** For the projects whose week is over. */
+export async function deleteForGood() {
+  const over = { dataGoesAt: { lte: site.now() }, run: null };
+  for await (const { id } of site.data.projects.all({ where: over })) await start(id);
+}
 
 /** Cloudflare counts five minutes, and an hour's deployments in those would stop everybody else. */
 async function limitDeployments({ id }: Project) {

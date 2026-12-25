@@ -2,7 +2,7 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Account } from "pakshi/react";
 
-import { Quiet, useTask } from "../components";
+import { Problem, Quiet, useTask } from "../components";
 import { disconnectComputer, openAccount } from "../pages";
 
 export const Route = createFileRoute("/account")({
@@ -57,11 +57,7 @@ function AccountPage() {
             computer that you run it on.
           </p>
         )}
-        {problem && (
-          <p role="alert" className="text-danger mt-3">
-            {problem}
-          </p>
-        )}
+        <Problem>{problem}</Problem>
         <p className="text-muted mt-3">
           A computer that nobody has used for {loginDays} days is disconnected by itself.
         </p>
@@ -72,6 +68,7 @@ function AccountPage() {
           <ul className="mt-2 space-y-2">
             {kept.map(({ id, name, first }) => (
               <li key={id}>
+                The organization{" "}
                 <Link
                   to={first === "delete projects" ? "/projects" : "/organizations/$id"}
                   params={{ id }}

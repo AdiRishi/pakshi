@@ -10,12 +10,13 @@ import {
 import { refused } from "pakshi";
 
 import { openLogin } from "./logins";
+import { findRole } from "./people";
 import type { Project } from "./projects";
 import { site } from "./site";
+import { isNewUse } from "./uses";
 
 /** So that a program that looks for secrets in code finds one, and we know a key from a login. */
 const start = "pakshi_key_";
-const hour = 60 * 60 * 1000;
 
 /** The key itself is only in the answer, and nobody can read it again. */
 export async function addKey(project: Project, name: string, madeBy: string) {
@@ -43,15 +44,30 @@ export async function endKey(projectId: string, id: string) {
   if (key?.projectId === projectId) await site.data.deployKeys.delete(id, { forever: true });
 }
 
+/**
+ * For somebody who may not be an admin any more. Whoever becomes one again gets none of their old
+ * keys back.
+ */
+export async function endKeysOf(accountId: string) {
+  const keys = site.data.deployKeys.all({
+    where: { madeBy: accountId },
+    include: { project: true },
+  });
+  for await (const { id, project } of keys)
+    if (!project || (await findRole(accountId, project)) !== "admin")
+      await site.data.deployKeys.delete(id, { forever: true });
+}
+
 async function openKey(token: string): Promise<DeployKey> {
   const key = await site.data.deployKeys.get({ hash: hashOf(token) });
   if (!key) throw new DeployKeyRefused({ reason: "ended" });
-  const { id, name, projectId, madeBy, usedAt } = key;
-  const now = site.now();
-  // A deployment asks every second, and nobody needs to know it so exactly.
-  if (!usedAt || usedAt.getTime() < now.getTime() - hour)
-    await site.data.deployKeys.update(id, { usedAt: now });
-  return { key: id, name, projectId, madeBy };
+  const { id: keyId, name, projectId, madeBy, usedAt } = key;
+  return { keyId, name, projectId, madeBy, usedAt };
+}
+
+/** Once it is known that the key could do what somebody asked. */
+export async function noteUse({ keyId, usedAt }: DeployKey) {
+  if (isNewUse(usedAt)) await site.data.deployKeys.update(keyId, { usedAt: site.now() });
 }
 
 /** Whose login or deploy key came with a call. */
@@ -60,4 +76,4 @@ export const openCaller = async (token: string): Promise<Person | DeployKey> =>
 
 /** Who answers for it. For a key, that is whoever made it. */
 export const accountIdOf = (caller: Person | DeployKey) =>
-  "key" in caller ? caller.madeBy : caller.account.id;
+  "keyId" in caller ? caller.madeBy : caller.account.id;

@@ -33,8 +33,9 @@ function Keys() {
               <span className="min-w-0">
                 <span className="block font-semibold break-words">{keyName}</span>
                 <span className="text-muted block break-words">
-                  {used ? `Last used ${used}` : "Never used"}, made by{" "}
-                  {madeBy ?? "somebody who has left"}
+                  {madeBy === null
+                    ? "Doesn’t work any more, because whoever made it has no account now"
+                    : `${used ? `Last used ${used}` : "Never used"}, made by ${madeBy}`}
                 </span>
               </span>
               {isAdmin && (

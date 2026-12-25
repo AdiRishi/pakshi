@@ -3,9 +3,8 @@ import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import type { BuildManifest } from "@repo/deploy/shared";
 import { type RecordOf, refused } from "pakshi";
 
-import { mainAddressOf } from "./domains";
 import { listOrganizations } from "./people";
-import { addressesOf, foundIn, limitTo, openPlatform } from "./platform";
+import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "./platform";
 import { site } from "./site";
 
 export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name" | "organizationId">;

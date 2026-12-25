@@ -45,6 +45,9 @@ async function save({ projectId, run }: Run, changes: ChangesOf<typeof site.data
 /** One that has to wait means nothing. After so many, some ten minutes, something is wrong that doesn't pass. */
 const patience = 5;
 
+/** How often a site that goes offline is tried again within seconds. */
+const shortWaits = 3;
+
 /** For a site that was live and can't come back. Nothing is, until somebody deploys again. */
 const gone = {
   wantedBuildId: null,
@@ -104,9 +107,12 @@ async function goBack(run: Run, project: OpenProject, reason: string) {
 
 /**
  * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
- * `round` has to come `later`.
+ * `round` has to come `soon` or `later`.
  */
-export async function converge(run: Run, round: number): Promise<"done" | "more" | "later"> {
+export async function converge(
+  run: Run,
+  round: number,
+): Promise<"done" | "more" | "soon" | "later"> {
   const project = await openRun(run);
   if (!project) return "done";
   try {
@@ -138,13 +144,14 @@ export async function converge(run: Run, round: number): Promise<"done" | "more"
     }
     const next =
       outcome.status === "refused" ? await goBack(run, project, outcome.reason) : outcome;
-    if (next.status === "later")
-      await save(run, {
-        step: next.reason,
-        progressAt: site.now(),
-        ...(round >= patience && { trouble: next.reason }),
-      });
-    return next.status;
+    if (next.status !== "later") return next.status;
+    await save(run, {
+      step: next.reason,
+      progressAt: site.now(),
+      ...(round >= patience && { trouble: next.reason }),
+    });
+    // The run before this one stops at its next step, and visitors shouldn't get the site any more.
+    return round <= shortWaits && isOffline(project) ? "soon" : "later";
   } catch (error) {
     console.error(`The platform failed at project ${project.name}.`, error);
     await save(run, {

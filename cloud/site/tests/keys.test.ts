@@ -52,5 +52,13 @@ it("ends a deploy key when whoever made it isn't an admin any more", async () =>
     const own = (await listMembers(organizationId)).find((one) => one.accountId === accountId);
     await changeRole(organizationId, own?.id ?? "", "developer");
   });
-  await expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
+  const isRefused = () =>
+    expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
+  await isRefused();
+  // Whoever comes back gets none of their old keys back.
+  await visitor.run(async () => {
+    const own = (await listMembers(organizationId)).find((one) => one.accountId === accountId);
+    await changeRole(organizationId, own?.id ?? "", "admin");
+  });
+  await isRefused();
 });

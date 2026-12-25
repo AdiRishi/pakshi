@@ -1,7 +1,8 @@
 import { defineSite, field, records } from "pakshi";
 
 /** So that one page shows them all. */
-const mostPeople = 100;
+export const mostPeople = 100;
+export const longestName = 60;
 const role = field.select({ options: ["admin", "developer"] });
 
 export const site = defineSite({
@@ -50,7 +51,8 @@ export const site = defineSite({
       label: "Organizations",
       staff: "read",
       fields: {
-        name: field.text(),
+        // It is in the subject of invitations.
+        name: field.text({ maxLength: longestName }),
         projectLimit: field.number({ min: 0, default: 3, label: "Projects that it can have" }),
         // One of its admins. Whoever leaves hands this over first, so there always is one. It goes
         // with their account, unless a project or somebody else still needs it.
@@ -111,6 +113,7 @@ export const site = defineSite({
           whenDeleted: "clear",
           label: "Main domain",
         }),
+        mainSeenAt: field.datetime({ optional: true, label: "Last look at the main domain" }),
         // What visitors should get, unless it is suspended: a build, and Pakshi's Runtime for it.
         wantedBuildId: field.reference({ to: "builds", optional: true }),
         wantedRuntime: field.text({ optional: true, label: "Wanted version of the Runtime" }),
@@ -137,7 +140,7 @@ export const site = defineSite({
       },
       unique: ["name"],
       capacity: { max: { organizationId: "projectLimit" }, when: { dataGoesAt: null } },
-      indexes: [["organizationId", "name"], "progressAt", "dataGoesAt"],
+      indexes: [["organizationId", "name"], "progressAt", "dataGoesAt", "mainSeenAt"],
       waiting: { trouble: { not: null } },
     }),
     builds: records({
@@ -180,6 +183,7 @@ export const site = defineSite({
         usedAt: field.datetime({ optional: true }),
       },
       unique: ["hash"],
+      indexes: ["madeBy"],
       capacity: { max: 10, per: ["projectId"] },
     }),
     logins: records({

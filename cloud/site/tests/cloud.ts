@@ -53,7 +53,7 @@ export function commandOf(visitor: TestVisitor, token: string | null = null) {
 /** What happens outside of Pakshi Cloud, as `serve.ts` in `cloud/projects/tests` knows it. */
 export const outside = (happens: {
   readonly records?: readonly { readonly name: string; readonly value: string }[];
-  readonly hostnames?: "active";
+  readonly hostnames?: "active" | "pending" | "renewing";
   readonly webhooks?: readonly { provider: string; account: string; url: string }[];
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
 

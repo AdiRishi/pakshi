@@ -1,9 +1,9 @@
 import { NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { cancelDeletion } from "../src/deletion";
 import { addProject } from "../src/projects";
 import { site } from "../src/site";
+import { cancelDeletion } from "../src/wanted";
 import { invite, local, outside } from "./cloud";
 
 it("takes a deleted project offline at once, and its data after a week", async () => {

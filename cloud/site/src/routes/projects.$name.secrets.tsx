@@ -139,7 +139,7 @@ function Saved({
         <span className="min-w-0">
           <span className="block font-mono text-[0.95rem] font-semibold break-all">{name}</span>
           <span className="text-muted block">
-            {reader === "site" ? "For the site’s own code" : "For Pakshi"}
+            {reader === "site" ? "For the site’s own code" : "For payments, emails or signing in"}
           </span>
         </span>
         {isAdmin && !isReplacing && (

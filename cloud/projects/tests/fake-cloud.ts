@@ -248,7 +248,12 @@ export function fakeCloud() {
 
   /** The customers' hostnames of the zone. A new one waits until its owner's DNS leads here. */
   async function hostnamesApi(request: Request, id: string | undefined, { searchParams }: URL) {
-    const statusOf = (status: string) => ({ status, ssl: { status }, verification_errors: [] });
+    // While a certificate is made again, visitors still get the one before.
+    const statusOf = (status: string) => ({
+      status: status === "renewing" ? "active" : status,
+      ssl: { status: status === "renewing" ? "pending_validation" : status },
+      verification_errors: [],
+    });
     if (request.method === "POST") {
       const { hostname } = await Schema.decodeUnknownPromise(NewHostname)(await request.json());
       const made = { id: `hostname-${hostname}`, hostname, status: "pending" };

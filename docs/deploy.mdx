@@ -14,7 +14,7 @@ npx pakshi owner owner@clinic.example
 
 1. `cf auth login` signs in to Cloudflare in the browser. Where there is no browser, such as in CI, set `CLOUDFLARE_API_TOKEN` instead.
 2. `pakshi deploy` asks for the account and a name, builds the site, tries it, and prints its address. It keeps your answers in `pakshi.json`. Commit that file, so that the next person deploys the same site.
-3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person. Once Studio has an owner, all of its owners get an email about each new link.
+3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person. Once Studio has an owner, all of its owners get an email about each new link. A site without `email` can't send that, so its owners don't hear of it.
 
 If nobody can answer questions, write `pakshi.json` first: `{ "account": "<account ID>", "name": "marlow-dental" }`. The name can't change later. Add `--json` to any command for an answer that a program can read.
 
@@ -59,7 +59,7 @@ Under **Keys**, an admin makes a deploy key for one project. Store it in your CI
     PAKSHI_DEPLOY_KEY: ${{ secrets.PAKSHI_DEPLOY_KEY }}
 ```
 
-The key can deploy, roll back and read the status, and nothing else. You see it once. It ends when an admin ends it, or when whoever made it isn't an admin of the project any more.
+The key can deploy, roll back and read the status, and nothing else. You see it once. It ends when an admin ends it, or when whoever made it isn't an admin of the project any more. It doesn't come back if they become one again.
 
 ## Try the site as a visitor
 
@@ -136,6 +136,8 @@ On Pakshi Cloud, the domain can be anywhere. Deploy the site first. Then the com
 | `CNAME` | Brings visitors to the site |
 
 Run the command again until it says that the domain shows the site. A name without `www`, such as `clinic.example`, needs a DNS provider that can point it at another name, which is called `ALIAS`, `ANAME` or CNAME flattening. A project can have ten domains. A domain that you remove can go on for a minute.
+
+Pakshi Cloud looks at the main domain once a day. If visitors don't reach the site there any more, the next domain or the project's own address becomes the main one, and the admins get an email.
 
 ## Change a live site
 

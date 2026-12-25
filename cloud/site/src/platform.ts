@@ -48,6 +48,10 @@ export function addressesOf(name: string) {
   return { address: `https://${name}.${sitesDomain}`, studio: `https://${name}.${studioDomain}` };
 }
 
+/** Where emails and payments lead: its main domain, or the address that every project has. */
+export const mainAddressOf = (name: string, main: { readonly hostname: string } | null) =>
+  main ? `https://${main.hostname}` : addressesOf(name).address;
+
 /** What comes after a project's name in the address of its site. */
 export const sitesDomain = () => installation().sitesDomain;
 

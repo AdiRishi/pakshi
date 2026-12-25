@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatchRoute } from "@tanstack/react-router";
 
 import { openProject } from "../pages";
 
@@ -18,6 +18,8 @@ const parts = [
 
 function Project() {
   const { name } = Route.useParams();
+  const { dataGoesAt } = Route.useLoaderData();
+  const isStatus = useMatchRoute()({ to: "/projects/$name", params: { name } }) !== false;
   return (
     <main className="page py-8 sm:py-12">
       <h1 className="break-words">{name}</h1>
@@ -37,7 +39,18 @@ function Project() {
           </Link>
         ))}
       </nav>
-      <Outlet />
+      {dataGoesAt === null || isStatus ? (
+        <Outlet />
+      ) : (
+        <p className="mt-8 max-w-xl">
+          {name} is deleted, so nothing in it can be changed. Until its data goes on {dataGoesAt},
+          an admin can{" "}
+          <Link to="/projects/$name" params={{ name }} className="link">
+            bring it back
+          </Link>
+          .
+        </p>
+      )}
     </main>
   );
 }

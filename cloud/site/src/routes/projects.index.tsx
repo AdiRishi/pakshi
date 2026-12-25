@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
-import { Action, State, useTask } from "../components";
+import { Action, Problem, State, useTask } from "../components";
 import { createProject, openProjects } from "../pages";
 
 export const Route = createFileRoute("/projects/")({
@@ -26,6 +26,12 @@ function Projects() {
   return (
     <main className="page py-8 sm:py-12">
       <h1>{hasProjects || !own.length ? "Projects" : "Make your first project"}</h1>
+      {!organizations.length && !alone.length && (
+        <p className="mt-4 max-w-xl">
+          You aren’t in any organization now. To see projects here again, ask an admin of one to
+          invite you.
+        </p>
+      )}
       {organizations.map(({ id, name, projects }) => (
         <section key={id} className="mt-8">
           <div className="flex flex-wrap items-baseline justify-between gap-x-6">
@@ -131,11 +137,7 @@ function NewProject({
           .{sitesDomain}
         </span>
       </div>
-      {problem && (
-        <p id="problem" role="alert" className="text-danger mt-2">
-          {problem}
-        </p>
-      )}
+      <Problem id="problem">{problem}</Problem>
       {organizations.length > 1 ? (
         <>
           <label htmlFor="organization" className="mt-5 block font-semibold">

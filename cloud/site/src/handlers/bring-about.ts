@@ -18,6 +18,8 @@ export const bringAbout = site.workflow("bring-about", {
     for (let round = 1; round <= mostRounds; round += 1) {
       const next = await step.do(`converge ${round}`, () => converge(input, round));
       if (next === "done") return;
+      if (next === "soon")
+        await step.sleep(`wait ${round}`, new Date(site.now().getTime() + 10_000));
       if (next === "later")
         await step.sleep(`wait ${round}`, `${Math.min(round, longestWait)} minutes`);
     }

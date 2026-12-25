@@ -9,7 +9,7 @@ import {
 } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
-import { site } from "./site";
+import { longestName, site } from "./site";
 
 interface Project {
   readonly id: string;
@@ -17,7 +17,7 @@ interface Project {
 }
 
 /** Reads the memberships each time, so whoever is removed can do nothing from that moment on. */
-async function findRole(accountId: string, { id, organizationId }: Project) {
+export async function findRole(accountId: string, { id, organizationId }: Project) {
   const [everywhere, here] = await Promise.all([
     site.data.memberships.get({ accountId, organizationId }),
     site.data.projectMemberships.get({ accountId, projectId: id }),
@@ -41,7 +41,7 @@ export async function openProjectFor(
   needed: Role,
 ) {
   const project = await site.data.projects.get({ name });
-  const isKey = "key" in who;
+  const isKey = "keyId" in who;
   const role = project && (await (isKey ? checkKey(who, project) : findRole(who.id, project)));
   if (!project || !role) throw new NoProject({ project: name });
   if (!isAllowed(role, needed))
@@ -49,16 +49,30 @@ export async function openProjectFor(
   return { ...project, role };
 }
 
-/** `null` for somebody who isn't in it. */
-export async function openOrganizationFor(accountId: string, id: string, needed: PersonRole) {
+/** It sounds the same for an organization that doesn't exist. */
+export class NoOrganization extends Error {
+  override readonly message = "You aren't in this organization. Load the page again.";
+}
+
+/** With the role of somebody in it, or `null` if they aren't. */
+export async function findOrganizationOf(accountId: string, id: string) {
   const membership = await site.data.memberships.get(
     { accountId, organizationId: id },
     { include: { organization: true } },
   );
-  if (!membership?.organization) return null;
-  if (!isAllowed(membership.role, needed)) throw new AdminNeeded();
-  return { ...membership.organization, role: membership.role };
+  return membership?.organization ? { ...membership.organization, role: membership.role } : null;
 }
+
+export async function openOrganizationFor(accountId: string, id: string, needed: PersonRole) {
+  const organization = await findOrganizationOf(accountId, id);
+  if (!organization) throw new NoOrganization();
+  if (!isAllowed(organization.role, needed)) throw new AdminNeeded();
+  return organization;
+}
+
+/** An organization starts with the name or the email address of whoever it was made for. */
+export const renameOrganization = (id: string, name: string) =>
+  site.data.organizations.update(id, { name });
 
 export async function listOrganizations(accountId: string) {
   const { items } = await site.data.memberships.list({
@@ -90,7 +104,10 @@ export async function addOrganization({
   if (guest || (await site.data.organizations.get({ madeFor: accountId }))) return;
   try {
     await site.batch((data) => {
-      const organizationId = data.organizations.create({ name: name ?? email, madeFor: accountId });
+      const organizationId = data.organizations.create({
+        name: (name ?? email).slice(0, longestName),
+        madeFor: accountId,
+      });
       const keeperId = data.memberships.create({ accountId, organizationId, role: "admin" });
       data.organizations.update(organizationId, { keeperId });
     });

@@ -1,5 +1,4 @@
 import { Refused } from "@repo/cloud-contract";
-import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -14,8 +13,8 @@ import {
   removeMember,
   removeProjectMember,
 } from "./members";
-import { openOrganizationFor } from "./people";
-import { site } from "./site";
+import { findOrganizationOf, openOrganizationFor, renameOrganization } from "./people";
+import { longestName, site } from "./site";
 
 /** People belong to an organization, or to one project of it. */
 const place = z.union([z.object({ organization: z.string() }), z.object({ project: z.string() })]);
@@ -27,11 +26,11 @@ export const openOrganizationPeople = createServerFn()
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     const { id: me } = await site.accounts.require();
-    const organization = await openOrganizationFor(me, data.id, "developer");
-    if (!organization) throw notFound();
+    const organization = await orNotFound(openOrganizationFor(me, data.id, "developer"));
     return {
       me,
       name: organization.name,
+      longestName,
       isAdmin: organization.role === "admin",
       members: await listMembers(organization.id),
     };
@@ -43,7 +42,7 @@ export const openProjectPeople = createServerFn()
     const { account, project } = await orNotFound(openForVisitor(data.name));
     const { id, organizationId, role } = project;
     const [organization, members] = await Promise.all([
-      openOrganizationFor(account.id, organizationId, "developer"),
+      findOrganizationOf(account.id, organizationId),
       listProjectMembers(id),
     ]);
     return {
@@ -61,9 +60,7 @@ export const openProjectPeople = createServerFn()
 
 async function openOrganization(id: string) {
   const account = await site.accounts.require();
-  const organization = await openOrganizationFor(account.id, id, "admin");
-  if (!organization) throw notFound();
-  return { account, organization };
+  return { account, organization: await openOrganizationFor(account.id, id, "admin") };
 }
 
 export const invite = createServerFn({ method: "POST" })
@@ -78,6 +75,15 @@ export const invite = createServerFn({ method: "POST" })
       }
       const { account, project } = await openForVisitor(place.project, "admin");
       return inviteToProject(project, account.email, invited);
+    }),
+  );
+
+export const rename = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.string(), name: z.string().trim().min(1).max(longestName) }))
+  .handler(({ data: { id, name } }) =>
+    problemOf(async () => {
+      const { organization } = await openOrganization(id);
+      return renameOrganization(organization.id, name);
     }),
   );
 
@@ -107,7 +113,6 @@ export const remove = createServerFn({ method: "POST" })
           place.organization,
           own ? "developer" : "admin",
         );
-        if (!organization) throw notFound();
         return removeMember(organization.id, id);
       }
       const own = await site.data.projectMemberships.mine.get(id);

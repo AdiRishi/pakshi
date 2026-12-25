@@ -30,14 +30,13 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
-import { deleteProject } from "./deletion";
 import { connectDomain, listDomains, removeDomain } from "./domains";
-import { accountIdOf, openCaller } from "./keys";
+import { accountIdOf, noteUse, openCaller } from "./keys";
 import { endLogin, finishLogin } from "./logins";
 import { openProjectFor } from "./people";
 import { linkForOwner, listProjects, offerBuild, readStatus } from "./projects";
 import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
-import { deploy, rollBack } from "./wanted";
+import { deleteProject, deploy, rollBack } from "./wanted";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
 
@@ -89,7 +88,7 @@ const onlyPeople = Layer.succeed(
   OnlyPeople.of(
     Effect.fnUntraced(function* (call) {
       const caller = yield* CurrentCaller;
-      if ("key" in caller) return yield* new DeployKeyRefused({ reason: "only deploys" });
+      if ("keyId" in caller) return yield* new DeployKeyRefused({ reason: "only deploys" });
       return yield* Effect.provideService(call, CurrentPerson, caller);
     }),
   ),
@@ -104,11 +103,12 @@ const onProject = Layer.succeed(
       const { project = "" } = yield* HttpRouter.params;
       const needed = Context.get(endpoint.annotations, NeedsRole);
       const found = yield* answer(
-        () => openProjectFor("key" in caller ? caller : caller.account, project, needed),
+        () => openProjectFor("keyId" in caller ? caller : caller.account, project, needed),
         NoProject,
         AdminNeeded,
         DeployKeyRefused,
       );
+      if ("keyId" in caller) yield* answer(() => noteUse(caller));
       return yield* Effect.provideService(call, CurrentProject, found);
     }),
   ),
@@ -129,85 +129,78 @@ const account = HttpApiBuilder.group(CloudApi, "account", (calls) =>
     ),
 );
 
+/** Does something with the project in the address, for whoever may do that. */
+const forProject = <A, const Refusals extends readonly AnyError[]>(
+  work: (
+    project: typeof CurrentProject.Service,
+    caller: typeof CurrentCaller.Service,
+  ) => Promise<A>,
+  ...refusals: Refusals
+) =>
+  Effect.gen(function* () {
+    const project = yield* CurrentProject;
+    const caller = yield* CurrentCaller;
+    return yield* answer(() => work(project, caller), ...refusals);
+  });
+
 const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
   calls
-    .handle("status", () =>
-      Effect.flatMap(CurrentProject, (project) => answer(() => readStatus(project))),
-    )
+    .handle("status", () => forProject(readStatus))
     .handle("offer", ({ payload }) =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(() => offerBuild(project, payload.manifest), Refused, NotNow),
-      ),
+      forProject((project) => offerBuild(project, payload.manifest), Refused, NotNow),
     )
-    .handle(
-      "deploy",
-      Effect.fnUntraced(function* ({ payload }) {
-        const project = yield* CurrentProject;
-        const caller = yield* CurrentCaller;
-        const by = {
-          accountId: accountIdOf(caller),
-          deployKey: "key" in caller ? caller.name : null,
-        };
-        yield* answer(() => deploy(project, payload.build, by), Refused);
-      }),
+    .handle("deploy", ({ payload }) =>
+      forProject(
+        (project, caller) =>
+          deploy(project, payload.build, {
+            accountId: accountIdOf(caller),
+            deployKey: "keyId" in caller ? caller.name : null,
+          }),
+        Refused,
+      ),
     )
     .handle("rollBack", ({ payload }) =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(() => rollBack(project, payload.release), Refused),
-      ),
+      forProject((project) => rollBack(project, payload.release), Refused),
     )
     .handle("ownerLink", ({ payload }) =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(() => linkForOwner(project, payload.email), Refused, NotNow),
-      ),
+      forProject((project) => linkForOwner(project, payload.email), Refused, NotNow),
     ),
 );
 
 const secrets = HttpApiBuilder.group(CloudApi, "secrets", (calls) =>
   calls
-    .handle("list", () =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(() => listSecrets(project), Refused, NotNow),
-      ),
-    )
+    .handle("list", () => forProject(listSecrets, Refused, NotNow))
     .handle("set", ({ params: { name }, payload }) =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(() => saveSecrets(project, [{ name, ...payload }]), Refused, NotNow),
-      ),
+      forProject((project) => saveSecrets(project, [{ name, ...payload }]), Refused, NotNow),
     )
     .handle("delete", ({ params: { name } }) =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(() => deleteSecret(project, name), Refused, NotNow),
-      ),
+      forProject((project) => deleteSecret(project, name), Refused, NotNow),
     ),
 );
 
 const domains = HttpApiBuilder.group(CloudApi, "domains", (calls) =>
   calls
-    .handle("list", () =>
-      Effect.flatMap(CurrentProject, (project) => answer(() => listDomains(project), Refused)),
-    )
+    .handle("list", () => forProject(listDomains, Refused))
     .handle("connect", ({ params: { hostname }, payload }) =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(() => connectDomain(project, hostname, payload.main), Refused, NotNow),
-      ),
+      forProject((project) => connectDomain(project, hostname, payload.main), Refused, NotNow),
     )
     .handle("remove", ({ params: { hostname } }) =>
-      Effect.flatMap(CurrentProject, (project) =>
-        answer(async () => ({ main: await removeDomain(project, hostname) }), Refused, NotNow),
+      forProject(
+        async (project) => ({ main: await removeDomain(project, hostname) }),
+        Refused,
+        NotNow,
       ),
     ),
 );
 
 const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
-  calls.handle(
-    "start",
-    Effect.fnUntraced(function* () {
-      const project = yield* CurrentProject;
-      const caller = yield* CurrentCaller;
-      const dataGoesAt = yield* answer(() => deleteProject(project, accountIdOf(caller)), Refused);
-      return { dataGoesAt };
-    }),
+  calls.handle("start", () =>
+    forProject(
+      async (project, caller) => ({
+        dataGoesAt: await deleteProject(project, accountIdOf(caller)),
+      }),
+      Refused,
+    ),
   ),
 );
 

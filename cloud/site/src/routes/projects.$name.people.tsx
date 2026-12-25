@@ -26,7 +26,7 @@ function ProjectPeople() {
       {isAdmin && <Invite place={place} label={`Invite somebody to ${name}`} />}
       {organization && (
         <section className="mt-12">
-          <h2>Everybody in {organization.name}</h2>
+          <h2>Everybody in the organization</h2>
           <p className="text-muted mt-1">
             They have the same role in all projects of the organization.
           </p>
@@ -40,7 +40,7 @@ function ProjectPeople() {
           </ul>
           <p className="mt-3">
             <Link to="/organizations/$id" params={{ id: organization.id }} className="link">
-              People of the organization
+              People of {organization.name}
             </Link>
           </p>
         </section>
