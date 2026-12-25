@@ -8,7 +8,7 @@ import { encodeInput } from "./data/encode.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
 import { fieldDefinitions } from "./definition/collection-definitions.ts";
 import { checkExtensions, partsOf, type ExtensionParts } from "./definition/extension-parts.ts";
-import type { Check } from "./definition/mistakes.ts";
+import type { Check, Missing, Whole, Written } from "./definition/mistakes.ts";
 import { ownProviders } from "./definition/payment-provider.ts";
 import type { SiteDefinition } from "./definition/site-definition.ts";
 import { signInPath } from "./features/accounts.ts";
@@ -18,8 +18,11 @@ import type { Scope } from "./scope.ts";
 import type { Site } from "./site.ts";
 
 /** Describes the whole site, and returns the client that all your server code uses. Export it from `src/site.ts`. */
-export function defineSite<const S extends SiteDefinition>(definition: S & Check<S>): Site<S>;
-export function defineSite(site: SiteDefinition) {
+export function defineSite<const S extends Written>(
+  definition: Check<S> & Missing<S>,
+): Site<Whole<S>>;
+export function defineSite(written: Written) {
+  const site = whole(written);
   const extensions = Object.entries(site.extensions ?? {}).map(
     ([key, extension]) => [key, partsOf(extension)] as const,
   );
@@ -56,6 +59,13 @@ export function defineSite(site: SiteDefinition) {
   defined.set(client, { definition, registry });
   // SAFETY: `Site` describes this client, narrowed to what this definition has.
   return client as never;
+}
+
+/** The types ask for these four, and code that isn't type-checked gets the same sentence. */
+function whole({ name, timeZone, languages, data, ...rest }: Written): SiteDefinition {
+  if (name === undefined || timeZone === undefined || languages === undefined || data === undefined)
+    throw new Error("defineSite needs name, timeZone, languages and data.");
+  return { ...rest, name, timeZone, languages, data };
 }
 
 const ownClient = (

@@ -21,7 +21,7 @@
   "scripts": {
     "compile": "build-package",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p tests/types"
+    "typecheck": "tsc --noEmit && tsc -p tests && node tests/types/check.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",

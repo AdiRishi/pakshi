@@ -1,9 +1,13 @@
-import type { CapacityRule as RuleDefinition, Fields as FieldDefinitions } from "@repo/definition";
+import type {
+  CapacityRule as RuleDefinition,
+  Fields as FieldDefinitions,
+  OwnName,
+} from "@repo/definition";
 
 import type { Problem } from "./advice.ts";
 import type { CapacityProblems, CapacityRule } from "./capacity.ts";
 import type { Where } from "./field-values.ts";
-import type { Field, Fields } from "./fields.ts";
+import type { Field, Fields, ReferenceField } from "./fields.ts";
 import type { ValueObject } from "./value.ts";
 
 export type Rule = string | readonly string[];
@@ -80,7 +84,77 @@ export type PerName<F extends Fields> = {
   [K in Single<F>]: F[K] extends { optional: false } | { kind: "reference" } ? K : never;
 }[Single<F>];
 
-const keep = (made: CollectionOptions["made"], options: { readonly fields: Fields }) =>
+type Made = CollectionOptions["made"];
+/** Why nobody could give a field its value. `never` if somebody can. */
+type NobodyFills<M extends Made, K, X, Staff> = X extends { readOnly: true }
+  ? M extends "content" | "single"
+    ? `Only staff write content, so nobody could fill in ${K & string}. Keep it in a collection made with records().`
+    : Staff extends "read" | "hidden"
+      ? never
+      : X extends { optional: true } | { hasDefault: true }
+        ? never
+        : `Staff can't fill in ${K & string} when they add a record. Give it a default, optional: true, or set staff: "read".`
+  : never;
+/** The fields that have a name which Pakshi fills in itself, each with its sentence. */
+export type Taken<F, Names> = {
+  [K in keyof F]: K extends Names ? `Pakshi already keeps ${K & string} here. Remove it.` : never;
+}[keyof F];
+type InItems<M extends Made, G, Staff, Names> =
+  | { [K in keyof G]: NobodyFills<M, K, G[K], Staff> | Inside<M, G[K], Staff> }[keyof G]
+  | Taken<G, Names>;
+/** The same for what is inside a list, a block or a text. */
+type Inside<M extends Made, X, Staff> = X extends { fields: infer G extends Fields }
+  ? InItems<M, G, Staff, "id">
+  : X extends { types: infer B extends Record<string, Fields> }
+    ? { [T in keyof B]: InItems<M, B[T], Staff, "id" | "type"> }[keyof B]
+    : X extends { kind: "richText"; blocks: infer B extends Record<string, Fields> }
+      ? { [T in keyof B]: InItems<M, B[T], Staff, "id"> }[keyof B]
+      : never;
+/** What is said in a private video is private too. */
+type FromWrong<F, K extends keyof F> = F[K] extends {
+  kind: "transcript";
+  from: infer V extends string;
+}
+  ? [V] extends [never]
+    ? never
+    : V extends keyof F
+      ? F[V] extends { kind: "file"; private: infer Hidden }
+        ? Hidden extends true
+          ? F[K] extends { private: true }
+            ? never
+            : `${V & string} is private, and this would show every word of it. Add private: true.`
+          : never
+        : `from names the field with the video or the recording. "${V & string}" is something else.`
+      : `There is no field "${V & string}" beside this one.`
+  : never;
+type OneProblem<M extends Made, F, K extends keyof F, HasPage, Staff, StaffAsk> =
+  K extends OwnName<M, HasPage>
+    ? `Pakshi uses the name ${K & string} itself. Remove the field, or choose another name.`
+    : [StaffAsk, K] extends [true, "answers"]
+      ? "Pakshi keeps the answers to staff's questions here. Choose another name."
+      : OtherProblem<M, F, K, Staff>;
+type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
+  F[K] extends ReferenceField<any, any, any>
+    ? K extends `${string}Id` | `${string}Ids`
+      ? never
+      : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`
+    : FromWrong<F, K> | NobodyFills<M, K, F[K], Staff> | Inside<M, F[K], Staff>;
+/**
+ * Checks each field by itself, so that the compiler points at the field and starts with the sentence.
+ * What needs the rest of the site, such as the collection that a reference points at, `defineSite`
+ * checks.
+ */
+export type FieldsOf<M extends Made, F, HasPage, Staff = "edit", StaffAsk = false> = {
+  readonly [K in keyof F]: [OneProblem<M, F, K, HasPage, Staff, StaffAsk>] extends [never]
+    ? F[K]
+    : Problem<OneProblem<M, F, K, HasPage, Staff, StaffAsk>>;
+};
+
+/** The options of a collection as they were written. Each builder's own signature checks them. */
+interface Written {
+  readonly fields: unknown;
+}
+const keep = (made: Made, options: Written) =>
   // SAFETY: A collection is its options as data. What else is in its type, such as `hasPage`, is
   // only there for the compiler, and nothing reads it when the site runs.
   ({ ...options, made }) as never;
@@ -100,17 +174,17 @@ export function content<
    * sitemap. When staff change the address of a published entry, the old one leads to the new one.
    */
   path?: G;
-  fields: F;
+  fields: FieldsOf<"content", F, [G] extends [never] ? false : true>;
   /** Fields that staff see only when others have these values, as in `{ venue: { kind: "In person" } }`. They must be optional, and read as `null` when hidden. */
-  showIf?: ShowIf<F>;
+  showIf?: ShowIf<NoInfer<F>>;
   /**
    * The most that staff can plan, such as one film at a time in a hall. Studio refuses to publish what
    * doesn't fit, and names what is in the way. The rules are those of `records()`.
    */
-  capacity?: Q & CapacityProblems<F, Q, false>;
+  capacity?: Q & CapacityProblems<NoInfer<F>, Q, false>;
   indexes?: readonly (Scalar<F> | readonly Scalar<F>[])[];
 }): Collection<"content", F, [], false, Q, string, [G] extends [never] ? false : true>;
-export function content(options: { readonly fields: Fields }) {
+export function content(options: Written) {
   return keep("content", options);
 }
 
@@ -119,11 +193,11 @@ export function single<const F extends Fields, const G extends `/${string}` = ne
   label?: string;
   /** The page that shows it. It gives you previews, `url`, `seo` and the sitemap. */
   path?: G;
-  fields: F;
+  fields: FieldsOf<"single", F, [G] extends [never] ? false : true>;
   /** Fields that staff see only when others have these values, as in `{ venue: { kind: "In person" } }`. They must be optional, and read as `null` when hidden. */
-  showIf?: ShowIf<F>;
+  showIf?: ShowIf<NoInfer<F>>;
 }): Collection<"single", F, [], false, {}, string, [G] extends [never] ? false : true>;
-export function single(options: { readonly fields: Fields }) {
+export function single(options: Written) {
   return keep("single", options);
 }
 
@@ -140,7 +214,7 @@ export function records<
   const V extends "edit" | "read" | "hidden" = "edit",
 >(options: {
   label?: string;
-  fields: F;
+  fields: FieldsOf<"records", F, false, V>;
   /**
    * Each record belongs to an account. It gets `accountId`, and `site.data.<name>.mine` reads and
    * writes only the records of the visitor. Pakshi deletes them with the account.
@@ -180,7 +254,7 @@ export function records<
    * A record always takes something: a period that ends when it starts, or a count below 1, is
    * refused as "invalid". A day's hire is `from: "2027-06-05", until: "2027-06-06"`.
    */
-  capacity?: Q & CapacityProblems<F, Q, O>;
+  capacity?: Q & CapacityProblems<NoInfer<F>, Q, O>;
   /** Fields that you filter or sort by, and lists of fields that you use together. Without one, a large collection gets slow. */
   indexes?: readonly (
     | Scalar<F>
@@ -196,12 +270,12 @@ export function records<
    * `{ packed: false }`. Studio counts them on its first page and in the menu, and its list has the
    * options of that field as tabs. Change the field when it's done, and the record leaves the count.
    */
-  waiting?: Where<F> &
+  waiting?: Where<NoInfer<F>> &
     (V extends "hidden"
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);
 }): Collection<"records", F, U, O, Q, V>;
-export function records(options: { readonly fields: Fields }) {
+export function records(options: Written) {
   return keep("records", options);
 }
 
@@ -213,12 +287,7 @@ export function form<
 >(options: {
   label?: string;
   /** The questions that your code or page needs. Staff can't change these. */
-  fields: F &
-    (Q extends true
-      ? {
-          readonly answers?: Problem<"Pakshi keeps the answers to staff's questions here. Choose another name.">;
-        }
-      : unknown);
+  fields: FieldsOf<"form", F, false, "edit", Q>;
   /** Staff can add questions of their own in Studio. `<Form>` shows them, and each record has `answers`. */
   staffQuestions?: Q;
   /** Who gets an email about each one. It needs `email` in the definition. */
@@ -226,7 +295,7 @@ export function form<
 }): Collection<"form", Q extends true ? F & { readonly answers: AnswersField } : F, [], false> & {
   readonly notifies: [T] extends [never] ? false : true;
 };
-export function form(options: { readonly fields: Fields }) {
+export function form(options: Written) {
   return keep("form", options);
 }
 

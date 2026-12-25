@@ -113,6 +113,11 @@
   },
   "overrides": [
     {
+      // A mistake uses the very names that Pakshi marks as wrong, and awaits what they return.
+      "files": ["packages/*/tests/types/**/mistakes.ts"],
+      "rules": { "typescript/no-deprecated": "off", "typescript/await-thenable": "off" }
+    },
+    {
       // The backend is written with Effect, so these are mistakes there outside of an Effect too.
       "files": [
         "packages/module/src/**",

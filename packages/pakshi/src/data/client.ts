@@ -1,6 +1,6 @@
 import type { Change } from "@repo/data/contract";
 import type { CollectionDefinition } from "@repo/definition";
-import { refuseToRun, type Value, type ValueObject } from "@repo/module/site";
+import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/module/site";
 
 import { requireVisitor } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
@@ -23,6 +23,28 @@ export interface Page {
   readonly items: readonly ValueObject[];
   readonly nextCursor: string | null;
 }
+
+/** What reading is called elsewhere. */
+export const otherReads = {
+  /** @deprecated */ find: "Use get({ slug }) for one, and list({ where }) for several.",
+  /** @deprecated */ findMany: "Use list({ where }), or all({ where }) for every match.",
+  /** @deprecated */ findOne: "Use get(id) or get({ slug }).",
+  /** @deprecated */ findUnique: "Use get(id) or get({ slug }).",
+  /** @deprecated */ findFirst: "Use list({ where, limit: 1 }), and take items[0].",
+  /** @deprecated */ query: "Use list({ where }).",
+  /** @deprecated */ collect: "Use all({ where }), in a for await loop.",
+  /** @deprecated */ paginate:
+    "Use list({ limit, cursor }), with the nextCursor of the page before.",
+} as const;
+/** What writing is called elsewhere. */
+export const otherWrites = {
+  /** @deprecated */ insert: "Use create({ ... }).",
+  /** @deprecated */ add: "Use create({ ... }).",
+  /** @deprecated */ save: "Use create({ ... }) for a new one, and update(id, { ... }) for a change.",
+  /** @deprecated */ patch: "Use update(id, { ... }).",
+  /** @deprecated */ set: "Use update(id, { ... }).",
+  /** @deprecated */ remove: "Use delete(id).",
+} as const;
 
 export const pageSize = 25;
 /** The most that one call brings. */
@@ -109,6 +131,7 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
         ...reading(scope, name, mine, options),
         where: encodeFilter(name, options.where ?? {}),
       }),
+    ...otherNames(otherReads),
   };
 }
 
@@ -174,5 +197,6 @@ function writesOf(scope: Scope, name: string, mine: boolean) {
     async delete(id: string, options?: Parameters<typeof changes.delete>[1]) {
       await saveOne(() => changes.delete(id, options));
     },
+    ...otherNames(otherWrites),
   };
 }

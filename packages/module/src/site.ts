@@ -4,6 +4,7 @@ export {
   type Problem,
   type Unavailable,
   type TurnedOff,
+  type Wrong,
   type Say,
 } from "./site/advice.ts";
 export type { CapacityRule, CapacityProblems, IsUnion, PlaceOf, Left } from "./site/capacity.ts";
@@ -16,6 +17,7 @@ export {
   type Collection,
   type Collections,
   type CollectionOptions,
+  type Taken,
   type Scalar,
   type OwnedName,
   type NumberName,
@@ -60,6 +62,7 @@ export {
   type Money,
   type Amount,
 } from "./site/money.ts";
+export { otherNames, type OtherNames } from "./site/other-names.ts";
 export { refuseText } from "./site/refuse-text.ts";
 export type {
   RichTextMark,
