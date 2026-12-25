@@ -2,13 +2,13 @@ import { createRoute } from "@tanstack/react-router";
 import { House } from "lucide-react";
 
 import { shellRoute } from "../shell/route.ts";
-import { TodayPage } from "./today-page.tsx";
+import { HomePage } from "./home-page.tsx";
 
-export const todayRoute = createRoute({
+export const homeRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/",
-  component: TodayPage,
+  component: HomePage,
   staticData: {
-    menu: ({ t }) => [{ part: "home", label: t("menu.today"), icon: House, link: { to: "/" } }],
+    menu: ({ t }) => [{ part: "home", label: t("menu.home"), icon: House, link: { to: "/" } }],
   },
 });

@@ -1,0 +1,171 @@
+import { Empty, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
+
+import { ask } from "../api.ts";
+import { useNow } from "../format/now.ts";
+import { useWords } from "../i18n/words.ts";
+import { linkTo, useMayOpen, useMenuItems } from "../shell/menu.tsx";
+import { loadPart } from "../shell/part.ts";
+import { useSite } from "../shell/site.ts";
+import { attentionQuery, keyOf, linkOf, type Item } from "./attention.ts";
+import { Problems } from "./problems.tsx";
+import { words } from "./words.ts";
+
+// Most sites have no shop.
+const shopParts = () => loadPart(() => import("./shop-parts.tsx"));
+const ShopParts = lazy(async () => ({ default: (await shopParts()).ShopParts }));
+const BeforeSelling = lazy(async () => ({ default: (await shopParts()).BeforeSelling }));
+
+export function HomePage() {
+  const { language, timeZone } = useUi();
+  const query = useQuery(attentionQuery);
+  const day = new Date(useNow()).toLocaleDateString(language, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone,
+  });
+  return (
+    <Page title={day.charAt(0).toLocaleUpperCase(language) + day.slice(1)}>
+      <Loaded from={query}>{(items) => <Overview items={items} />}</Loaded>
+    </Page>
+  );
+}
+
+function Overview({ items }: { items: readonly Item[] }) {
+  const { shop } = useSite();
+  const hasOrders = useMayOpen()("/shop/orders");
+  const orders = useQuery({
+    ...ask("shop.count_orders", {}),
+    enabled: hasOrders,
+    refetchInterval: 60_000,
+  });
+  // Until it is known, the page doesn't show what it may have to take away again.
+  if (hasOrders && orders.isPending) return null;
+  const isNew = orders.data && Object.values(orders.data).every((count) => count === 0);
+  const isOrders = ({ opens }: Item) => opens?.place === "orders";
+  const waiting = items
+    .filter(({ section }) => section === "waiting")
+    .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
+  return (
+    <div className="grid gap-9">
+      {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
+      <Problems items={items.filter(({ opens }) => !(isNew && opens?.place === "deliveries"))} />
+      {isNew && (
+        <Suspense>
+          <BeforeSelling />
+        </Suspense>
+      )}
+      {!shop && !items.length ? (
+        <Beginning />
+      ) : (
+        // What is as wide as both columns lets the shorter parts after it move up beside the first.
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-9 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          {!(isNew && !waiting.length) && <Waiting items={waiting} />}
+          {shop && !isNew && (
+            <Suspense>
+              <ShopParts />
+            </Suspense>
+          )}
+          <Next items={items.filter(({ section }) => section === "next")} />
+          <Lately items={items.filter(({ section }) => section === "lately").slice(0, 6)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Where an item leads. One that this person can't open has nowhere to go, and isn't for them. */
+function useRows() {
+  const site = useSite();
+  return (
+    items: readonly Item[],
+    line: (item: Item) => { readonly lead?: string; readonly detail?: string | undefined },
+  ) =>
+    items.flatMap((item) => {
+      const link = linkOf(item, site);
+      return link
+        ? [{ id: keyOf(item), label: item.title, link: <Link {...link} />, ...line(item) }]
+        : [];
+    });
+}
+
+function Waiting({ items }: { items: readonly Item[] }) {
+  const text = useWords(words);
+  const { number, momentInside } = useFormat();
+  const rows = useRows()(items, ({ count, detail, at, opens }) => {
+    // Orders are packed in their order, and of the rest somebody wants to know what is new.
+    const when = opens?.place === "orders" ? text.oldest : text.newest;
+    return {
+      lead: count === null ? number(1) : count < 100 ? number(count) : `${number(99)}+`,
+      detail:
+        [detail, at !== null && when(momentInside(at))].filter(Boolean).join(". ") || undefined,
+    };
+  });
+  if (!rows.length) {
+    return (
+      <Section title={text.calm}>
+        <p className="text-muted-foreground">{text.calmWhy}</p>
+      </Section>
+    );
+  }
+  return (
+    <Section title={text.waiting}>
+      <LinkList label={text.waiting} rows={rows} />
+    </Section>
+  );
+}
+
+/** What happens by itself. */
+function Next({ items }: { items: readonly Item[] }) {
+  const text = useWords(words);
+  const { moment } = useFormat();
+  const rows = useRows()(items, ({ at }) => ({ detail: at === null ? undefined : moment(at) }));
+  if (!rows.length) return null;
+  return (
+    <Section title={text.next}>
+      <LinkList label={text.next} rows={rows} />
+    </Section>
+  );
+}
+
+function Lately({ items }: { items: readonly Item[] }) {
+  const text = useWords(words);
+  const { moment, momentInside } = useFormat();
+  const rows = useRows()(items, ({ by, at }) => {
+    if (at === null) return {};
+    return { detail: by === null ? moment(at) : `${by}, ${momentInside(at)}` };
+  });
+  if (!rows.length) return null;
+  return (
+    <Section title={text.lately}>
+      <LinkList label={text.lately} rows={rows} />
+    </Section>
+  );
+}
+
+/** The first day. Nothing has happened, so it says where to begin. */
+function Beginning() {
+  const text = useWords(words);
+  const places = useMenuItems().filter(
+    ({ part }) => !["home", "reports", "settings"].includes(part),
+  );
+  if (!places.length) return <Empty title={text.nothingHere}>{text.nothingHereWhy}</Empty>;
+  return (
+    <div className="max-w-3xl">
+      <Section title={text.begin} description={text.beginWhy}>
+        <LinkList
+          label={text.begin}
+          rows={places.slice(0, 5).map((item) => ({
+            id: `${item.link.to} ${item.label}`,
+            label: item.label,
+            lead: <item.icon aria-hidden className="size-4 self-center" />,
+            link: <Link {...linkTo(item)} />,
+          }))}
+        />
+      </Section>
+    </div>
+  );
+}

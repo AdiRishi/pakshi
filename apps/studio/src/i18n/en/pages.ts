@@ -51,13 +51,6 @@ export const pages = {
     removeHelp: "They're signed out at once. What they did stays.",
     removed: "{{name}} isn't on the team any more",
   },
-  settings: {
-    emails: "Who gets emails",
-    emailsHelp:
-      "When somebody fills in a form or something needs attention. Each person decides this in their own settings.",
-    yourOwn: "Your own settings",
-    nobody: "Nobody gets emails at the moment. New messages only show up in Studio.",
-  },
   sortable: {
     help: "Press space to pick it up, move it with the arrow keys, and press space again to put it down. Escape puts it back.",
     drag: "Move {{item}}",
@@ -466,30 +459,6 @@ export const pages = {
     ended: "It has ended",
   },
   gettingPaid: {
-    title: "Getting paid",
-    state: {
-      ready: "Connected",
-      test: "Test keys",
-      missing: "Not connected yet",
-      refused: "The keys don't work",
-      unclear: "No answer",
-      pretend: "Only a trial",
-    },
-    ready: "People can pay in {{currencies}}. The money goes to your own account at {{provider}}.",
-    test: "People can try to pay, and no real money moves. For real payments, ask whoever looks after your website to put in the live keys from {{provider}}.",
-    missing:
-      "Nobody can pay in {{currencies}} yet. Pakshi still needs this from your account at {{provider}}:",
-    missingNext:
-      "Give it to whoever looks after your website, by phone or with a password manager. Don't send it by email.",
-    refused:
-      "Nobody can pay in {{currencies}} at the moment. Look in your account at {{provider}} whether the key still exists. Then give a new one to whoever looks after your website.",
-    unclear: "{{provider}} doesn't answer at the moment. Try again in a few minutes.",
-    pretend:
-      "This website runs on a computer for trying things out. Nobody really pays, and nothing is sent to {{provider}}.",
-    said: "The answer was: {{said}}",
-    notices:
-      "{{provider}} also needs to know where to tell Pakshi about payments. Give them this address:",
-    copyAddress: "Copy the address",
     onlyTest: "This is a test. Your website has test keys, so no real money moves yet.",
     cannotPay: "Nobody can pay with {{provider}} at the moment.",
     see: "See what to do",

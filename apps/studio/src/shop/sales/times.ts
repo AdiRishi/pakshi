@@ -32,13 +32,21 @@ function daysOf(time: Time, today: string) {
   }
 }
 
+const midnight = (day: string, clock: Clock) =>
+  fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day);
+
+/** Days counted from one of them, such as -1 and 0 for the day before it. */
+export const daysFrom = (day: string, from: number, until: number, clock: Clock) => ({
+  from: midnight(addDays(day, from), clock),
+  until: midnight(addDays(day, until), clock),
+});
+
 /** Some days on the site's clock, in milliseconds since 1970, with the same time before them. */
 export function periodOf(time: Time, clock: Clock) {
   const { before, from, until } = daysOf(time, dayOf(Date.now(), clock.timeZone));
-  const midnight = (day: string) => fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day);
   return {
-    now: { from: midnight(from), until: midnight(until) },
-    before: { from: midnight(before), until: midnight(from) },
+    now: { from: midnight(from, clock), until: midnight(until, clock) },
+    before: { from: midnight(before, clock), until: midnight(from, clock) },
     days: { first: from, last: addDays(until, -1) },
   };
 }
