@@ -14,7 +14,9 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { get } from "./get.ts";
 import { list } from "./list.ts";
+import { present } from "./present.ts";
 import { columnsOf, storedIn, type SavedRow } from "./rows.ts";
+import { chooseLanguage } from "./scope.ts";
 import { textsIn, type FieldText } from "./texts.ts";
 
 export interface EntryTexts {
@@ -74,7 +76,6 @@ export class Published extends Context.Service<
         Effect.provideContext(work, services);
       const open = (name: string) => Effect.orDie(findCollection(name));
       const asVisitors = { mine: false, include: [], withPrivate: false } as const;
-      const newest = { ...asVisitors, where: {}, orderBy: [] } as const;
 
       return Published.of({
         find: (collection, by, language) =>
@@ -84,26 +85,24 @@ export class Published extends Context.Service<
             inModule,
           ),
         list: (collection, page) =>
-          list({ ...newest, ...page, collection }).pipe(
+          list({ ...asVisitors, ...page, collection, where: {}, orderBy: [] }).pipe(
             Effect.provideServiceEffect(Collections, collectionsToRead),
             Effect.catchTag("RuleBroken", Effect.die),
             inModule,
           ),
-        read: (collection, ids, language) =>
-          ids.length
-            ? list({
-                ...newest,
-                collection,
-                language,
-                where: { id: { in: ids } },
-                limit: ids.length,
-                cursor: null,
-              }).pipe(
-                Effect.catchTags({ Refusal: Effect.die, RuleBroken: Effect.die }),
-                Effect.map(({ items }) => new Map(items.map((item) => [textOf(item.id), item]))),
-                inModule,
-              )
-            : Effect.succeed(new Map()),
+        read: Effect.fnUntraced(function* (name, ids, asked) {
+          if (!ids.length) return new Map();
+          const collection = yield* open(name);
+          const language = yield* Effect.orDie(chooseLanguage(asked));
+          // Ordered by nothing, or SQLite walks through the whole collection to save the sorting.
+          const rows = yield* sql.unsafe<SavedRow>(
+            `SELECT ${columnsOf(collection, "e", false)} FROM json_each(?) wanted
+              CROSS JOIN ${collection.source} e ON e.id = wanted.value AND e.language = ?`,
+            [JSON.stringify(ids), language],
+          );
+          const shown = yield* present(collection, rows, { withPrivate: false, whole: false });
+          return new Map(shown.map((item) => [textOf(item.id), item]));
+        }, inModule),
         texts: Effect.fnUntraced(function* (name, ids, { fields, languages }) {
           const collection = yield* inModule(open(name));
           const rows = yield* sql.unsafe<SavedRow>(

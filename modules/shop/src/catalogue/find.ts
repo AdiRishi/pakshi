@@ -50,15 +50,17 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
       message: `limit is ${limit}, and can be from 1 to ${mostAtOnce}.`,
       fix: "Use nextCursor for the rest.",
     });
-  // A word that somebody still types finds the longer ones too.
-  const terms = words.map((word): readonly [from: string, to: string] => [
+  // A word that somebody still types finds the longer ones too. Few products have a long word, so
+  // it starts from those.
+  const longest = words.toSorted((one, other) => other.length - one.length);
+  const terms = longest.map((word): readonly [from: string, to: string] => [
     termOf.word(word),
     `${termOf.word(word)}\u{10FFFF}`,
   ]);
   if (category !== null) {
     const id = yield* findCategory(category, inLanguage);
     if (id === null) return { items: [], nextCursor: null };
-    terms.unshift([termOf.category(id), termOf.category(id)]);
+    terms.push([termOf.category(id), termOf.category(id)]);
   }
   const { ids, nextCursor } = yield* findByTerms(terms, inLanguage, limit, cursor);
   const rows = yield* published.read(productsCollection, ids, language);
