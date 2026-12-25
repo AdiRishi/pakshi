@@ -1,0 +1,103 @@
+import { field } from "pakshi";
+
+import { site } from "../site";
+import { CHENNAI, hoursAfter, momentIn, timeIn } from "../when";
+
+/** The visit and its link, or `null` if it was cancelled. */
+async function readVisit(kind: "class" | "lesson", id: string) {
+  if (kind === "lesson") {
+    const lesson = await site.data.lessons.get(id, { include: { account: true } });
+    const { callLink } = await site.data.teaching.get({ withPrivate: true });
+    return lesson && { ...lesson, what: "Your lesson", callLink };
+  }
+  const booking = await site.data.bookings.get(id, { include: { account: true } });
+  const weekly = booking && (await site.data.classes.get(booking.classId, { withPrivate: true }));
+  return weekly && { ...booking, what: weekly.title, callLink: weekly.callLink };
+}
+
+/** A visit never changes its time, so a run for each one can wait for it. */
+export const sendCallLinks = site.workflow("call-links", {
+  input: {
+    kind: field.select({ options: ["class", "lesson"] }),
+    visitId: field.text(),
+    starts: field.datetime(),
+  },
+  async run({ input: { kind, visitId, starts }, step }) {
+    for (const hours of [24, 1]) {
+      await step.sleep(`until ${hours} hours before`, hoursAfter(starts, -hours));
+      await step.do(`send the link ${hours} hours before`, async () => {
+        const visit = await readVisit(kind, visitId);
+        if (!visit?.account) return;
+        const { what, callLink, timeZone, account } = visit;
+        await site.email.send({
+          to: account.email,
+          subject:
+            hours === 1
+              ? `${what} starts at ${timeIn(timeZone, starts)}`
+              : `${what}: ${momentIn(timeZone, starts)}`,
+          text: `Here is the link for the call:\n\n${callLink}\n\n${hours === 1 ? "Warm up a little. I am putting the coffee on." : "I send it again an hour before, so you don’t have to search for it."}`,
+          once: `link:${hours}:${visitId}`,
+        });
+      });
+    }
+  },
+});
+
+site.action("classes", "call-off", {
+  label: "Call off one day",
+  confirm: "Everybody who booked gets an email, and the money or the free place back.",
+  input: {
+    day: field.date({ label: "Which day?" }),
+    why: field.text({ multiline: true, label: "What should I tell them?" }),
+  },
+  async run({ record: weekly, input: { day, why } }) {
+    const starts = site.at(day, weekly.time);
+    await site.data.daysOff.upsert({ classId: weekly.id, starts }, {});
+    let told = 0;
+    for await (const { id, paymentId, account, timeZone } of site.data.bookings.all({
+      where: { classId: weekly.id, starts: { gte: starts, lte: starts } },
+      include: { account: true },
+    })) {
+      if (account)
+        await site.email.send({
+          to: account.email,
+          subject: `No class on ${momentIn(timeZone, starts)}`,
+          text: `${why}\n\nYou get back what you paid with. Choose another day here: ${site.url("/classes")}`,
+          once: `off:${id}`,
+        });
+      if (paymentId) await site.payments.refund(paymentId);
+      told += 1;
+    }
+    return `Called off. ${told} ${told === 1 ? "person knows" : "people know"}.`;
+  },
+});
+
+site.action("lessons", "cancel", {
+  label: "Cancel and give the money back",
+  input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
+  async run({ record: { id, starts, timeZone, accountId, paymentId }, input: { why } }) {
+    const account = await site.accounts.get(accountId);
+    if (account)
+      await site.email.send({
+        to: account.email,
+        subject: `No lesson on ${momentIn(timeZone, starts)}`,
+        text: `${why}\n\nYour money is on its way back. Choose another time here: ${site.url("/lessons")}`,
+        once: `off:${id}`,
+      });
+    if (paymentId) await site.payments.refund(paymentId);
+    return "Cancelled. The time is free again.";
+  },
+});
+
+site.action("openHours", "repeat", {
+  label: "Open the same hours in the next weeks",
+  input: { weeks: field.number({ min: 1, max: 12, default: 4, label: "For how many weeks?" }) },
+  async run({ record: { starts, ends }, input: { weeks } }) {
+    const inWeeks = (at: Date, week: number) => hoursAfter(at, week * 7 * 24);
+    await site.batch((data) => {
+      for (let week = 1; week <= weeks; week += 1)
+        data.openHours.create({ starts: inWeeks(starts, week), ends: inWeeks(ends, week) });
+    });
+    return `Open until ${momentIn(CHENNAI, inWeeks(ends, weeks))}.`;
+  },
+});

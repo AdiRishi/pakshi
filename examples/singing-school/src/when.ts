@@ -1,0 +1,38 @@
+export const CHENNAI = "Asia/Kolkata";
+
+const HOUR = 60 * 60 * 1000;
+
+export const hoursAfter = (at: Date, hours: number) => new Date(at.getTime() + hours * HOUR);
+
+const inZone = (at: Date, timeZone: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-GB", { ...options, timeZone }).format(at);
+
+export const dayIn = (timeZone: string, at: Date) =>
+  inZone(at, timeZone, { weekday: "long", day: "numeric", month: "long" });
+
+export const timeIn = (timeZone: string, at: Date) =>
+  inZone(at, timeZone, { hour: "2-digit", minute: "2-digit" });
+
+/** Such as "Eastern Time" or "India Standard Time". */
+export const zoneName = (timeZone: string, at: Date) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "longGeneric" })
+    .formatToParts(at)
+    .find(({ type }) => type === "timeZoneName")?.value ?? timeZone;
+
+export const momentIn = (timeZone: string, at: Date) =>
+  `${dayIn(timeZone, at)} at ${timeIn(timeZone, at)} (${zoneName(timeZone, at)})`;
+
+/** The month in Chennai, as "2027-01". */
+export const monthOf = (at: Date) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: CHENNAI, year: "numeric", month: "2-digit" }).format(
+    at,
+  );
+
+export function isTimeZone(name: string) {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
