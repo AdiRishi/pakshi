@@ -116,7 +116,7 @@ site.on("form.submitted", async ({ eventId, record }) => {
 - Give each step in a run its own name. In a loop, put the number or the ID in the name.
 - `step.sleep` takes a duration such as `"3 weeks"`, or a `Date`.
 - The same `id` starts a workflow once. `eventId` is a good one.
-- **A [backup](./deploy.mdx#back-up-and-restore) doesn't include runs that are still waiting.** For something that must not get lost, such as a contract that ends, keep the date in a record and look for it in a job.
+- **A [backup](./recover-a-site.mdx#make-a-backup) doesn't include runs that are still waiting.** For something that must not get lost, such as a contract that ends, keep the date in a record and look for it in a job.
 
 ## Rules that cost people time
 
