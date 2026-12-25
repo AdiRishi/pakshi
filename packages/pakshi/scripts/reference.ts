@@ -1,0 +1,241 @@
+import { readDeclaration, type Entry } from "./read-types.ts";
+
+interface Section {
+  readonly title: string;
+  /** The guide that explains it. */
+  readonly guide: string;
+  /** What to read from each file, with the heading that a reader understands. */
+  readonly from: { readonly [file: string]: { readonly [name: string]: string } };
+}
+
+const sections: readonly Section[] = [
+  {
+    title: "`defineSite(definition)`",
+    guide: "start",
+    from: { "src/definition/site-definition.ts": { SiteDefinition: "The definition" } },
+  },
+  {
+    title: "Collections",
+    guide: "what-to-use",
+    from: {
+      "src/data/collections.ts": {
+        content: "`content(options)`",
+        single: "`single(options)`",
+        records: "`records(options)`",
+        form: "`form(options)`",
+      },
+    },
+  },
+  {
+    title: "Fields",
+    guide: "content",
+    from: {
+      "src/data/fields.ts": {
+        FieldFunctions: "`field`",
+        Common: "Options that almost every field takes",
+      },
+    },
+  },
+  { title: "The site", guide: "pages", from: { "src/site.ts": { Site: "`site`" } } },
+  {
+    title: "`site.data.<name>`",
+    guide: "records",
+    from: {
+      "src/data/client-types.ts": {
+        Reads: "Read any collection",
+        SingleClient: "Read a `single()`",
+        One: "Options of every read",
+        Filtered: "Options of `list`, `all` and `count`",
+        Sorted: "Options of `list` and `all`",
+        Paged: "Options of `list`",
+        Writes: "Change records and forms",
+        Condition: "Options of `update` and `delete`",
+        RecordsClient: "Limits and owners",
+        BatchWrites: "In `site.batch`",
+      },
+    },
+  },
+  {
+    title: "What a read brings, beside the fields",
+    guide: "content",
+    from: {
+      "src/data/entries.ts": {
+        Saved: "Every record",
+        Paid: "Every record of `records()`",
+        Published: "Every entry of `content()` and `single()`",
+        OnPage: "Every entry with a `path`",
+        Seo: "`entry.seo`",
+      },
+      "src/data/values.ts": {
+        ImageValue: "A picture",
+        FileValue: "A file",
+        RichTextValue: "Formatted text",
+        TranscriptValue: "A transcript",
+        PrivateLink: "A private link",
+      },
+    },
+  },
+  {
+    title: "Money",
+    guide: "payments",
+    from: {
+      "src/data/money.ts": {
+        money: '`money(25, "GBP")`',
+        MoneyFunctions: "Calculate",
+        Amount: "An amount",
+      },
+    },
+  },
+  {
+    title: "`site.accounts`",
+    guide: "accounts",
+    from: { "src/features/accounts.ts": { Accounts: "Methods", Account: "An account" } },
+  },
+  {
+    title: "`site.access`",
+    guide: "access",
+    from: {
+      "src/features/access.ts": {
+        Access: "Methods",
+        Holder: "What `holders` brings",
+        Grant: "One reason in `grants`",
+      },
+    },
+  },
+  {
+    title: "`site.payments`",
+    guide: "payments",
+    from: {
+      "src/features/payments.ts": {
+        Payments: "Methods",
+        Sale: "Options of every `start`",
+        SellsNew: "To sell something once",
+        Renews: "To sell something that renews",
+        ForRecord: "To take money for a record that exists",
+        PartOfRecord: "Options of `refund` for a record",
+        PartOfPayment: "Options of `refund` for a payment",
+        Payment: "A payment",
+        Subscription: "A subscription",
+        OpenBill: "An open bill",
+      },
+    },
+  },
+  {
+    title: "`site.shop`",
+    guide: "shop",
+    from: {
+      "src/features/shop.ts": {
+        Shop: "Methods",
+        ProductBase: "A product",
+        Variant: "A variant",
+        Cart: "The cart",
+        Order: "An order",
+      },
+    },
+  },
+  {
+    title: "`site.search`",
+    guide: "search",
+    from: {
+      "src/features/search.ts": {
+        Search: "Methods",
+        SearchOptions: "Options",
+        Found: "A result",
+      },
+    },
+  },
+  {
+    title: "`site.email`",
+    guide: "email",
+    from: { "src/features/email.ts": { Email: "Methods" } },
+  },
+  {
+    title: "Events and workflows",
+    guide: "events-and-jobs",
+    from: {
+      "src/handlers/events.ts": {
+        EventsOf: "Events for `site.on`",
+        AccessChange: "What `access.started` and `access.ended` bring",
+      },
+      "src/handlers/workflows.ts": {
+        Step: "`step` in a workflow",
+        Workflow: "What `site.workflow` returns",
+      },
+    },
+  },
+  {
+    title: "Refusals",
+    guide: "records",
+    from: {
+      "src/refusal.ts": {
+        refused: "`refused(error, ...codes)`",
+        Refusal: "The error",
+        RefusalCode: "The codes",
+      },
+    },
+  },
+  {
+    title: "`pakshi/react`",
+    guide: "pages",
+    from: {
+      "src/react/form.tsx": { Form: "`<Form>`" },
+      "src/react/image.tsx": { Image: "`<Image>`" },
+      "src/react/rich-text.tsx": { RichText: "`<RichText>`" },
+      "src/react/seo-head.ts": { seoHead: "`seoHead(entry.seo)`" },
+      "src/react/own-pages.tsx": { SignIn: "`<SignIn />`", Account: "`<Account />`" },
+    },
+  },
+  {
+    title: "`pakshi/testing`",
+    guide: "testing",
+    from: {
+      "src/testing.ts": {
+        startTestSite: "`startTestSite(site)`",
+        TestSite: "The test site",
+        TestVisitor: "A visitor",
+      },
+    },
+  },
+  {
+    title: "`@pakshi/module`",
+    guide: "extensions",
+    from: {
+      "../module/src/extension.ts": {
+        defineExtension: "`defineExtension(options)`",
+        Own: "`own` in `setup`, beside what `site` has",
+      },
+      "../module/src/email-provider.ts": {
+        defineEmailProvider: "`defineEmailProvider(provider)`",
+        EmailProvider: "An email provider",
+      },
+    },
+  },
+];
+
+/** A path such as `/${string}` has backticks of its own. */
+const inCode = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
+
+function list(entries: readonly Entry[], depth = 0): string {
+  const indent = "  ".repeat(depth);
+  return entries
+    .map(({ code, comment, inside }) => {
+      const text = comment.replaceAll(/\n(?=.)/gu, `\n${indent}  `);
+      const more = inside.length ? `\n${list(inside, depth + 1)}` : "";
+      return `${indent}- ${inCode(code)}${text && `: ${text}`}${more}`;
+    })
+    .join("\n");
+}
+
+/** Every name in the SDK with its comment, as the body of a page. */
+export const writeReference = () =>
+  sections
+    .map(({ title, guide, from }) => {
+      const parts = Object.entries(from).flatMap(([file, names]) =>
+        Object.entries(names).map(([name, heading]) => {
+          const { comment, inside } = readDeclaration(file, name);
+          return [`### ${heading}`, comment, list(inside)].filter(Boolean).join("\n\n");
+        }),
+      );
+      return [`## ${title}`, `[Read the guide](./${guide}.md)`, ...parts].join("\n\n");
+    })
+    .join("\n\n");

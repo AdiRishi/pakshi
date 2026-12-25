@@ -1,0 +1,12 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "compile": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/docs/*.mdx",
+        "$TURBO_ROOT$/packages/module/src/**"
+      ]
+    }
+  }
+}

@@ -23,5 +23,6 @@ export default defineMeta({
     "testing",
     "deploy",
     "extensions",
+    "reference",
   ],
 });
