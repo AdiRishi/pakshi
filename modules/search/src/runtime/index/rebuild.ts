@@ -1,11 +1,10 @@
 import { Published } from "@repo/data";
 import type { SiteDefinition } from "@repo/definition";
-import { Call, Jobs } from "@repo/runtime";
+import { Call, hash, Jobs } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { digest } from "./digest.ts";
 import { removePassages } from "./passages.ts";
 import { openIndex } from "./search-index.ts";
 import { howItIsMade, update } from "./update.ts";
@@ -40,7 +39,7 @@ export const fillJob = call("search.fill", {
 
 /** Names what the index depends on, apart from the content. */
 const madeForThis = ({ search = {}, languages, collections }: SiteDefinition) =>
-  digest(
+  hash(
     JSON.stringify([
       howItIsMade,
       languages,

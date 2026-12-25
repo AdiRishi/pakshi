@@ -1,5 +1,5 @@
+import { Accounts, CurrentAccount } from "@repo/accounts";
 import {
-  Accounts,
   dataLayer,
   dataModule,
   deleteEntry,
@@ -9,8 +9,9 @@ import {
   type Row,
 } from "@repo/data";
 import type { FieldDefinition, Fields, Json, SiteDefinition } from "@repo/definition";
+import { Email } from "@repo/email";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Call, Database, Events, Jobs, type Module } from "@repo/runtime";
+import { Call, Database, Events, Jobs, type Module, Refusal, Site } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -89,10 +90,29 @@ interface Asked {
   readonly language?: string;
 }
 
-const nobody = Layer.succeed(Accounts, {
-  current: Effect.succeed(null),
-  describe: () => Effect.succeed(new Map()),
-});
+/** Nobody signs in on this site, and it sends no emails and has no handlers. */
+const nobody = Layer.mergeAll(
+  Layer.effect(
+    CurrentAccount,
+    Effect.map(Database, ({ sql }) => ({
+      id: Effect.succeed(null),
+      require: Effect.fail(new Refusal({ code: "signed_out", message: "Nobody is signed in." })),
+      query: Effect.succeed(sql<object>`SELECT NULL AS account_id`),
+    })),
+  ),
+  Layer.effect(
+    Accounts,
+    Effect.map(Database, ({ sql }) => ({
+      describe: () => Effect.succeed(new Map()),
+      exists: () => sql<object>`SELECT 1`,
+    })),
+  ),
+  Layer.succeed(Email, { send: () => Effect.die(new Error("This site sends no emails.")) }),
+  Layer.succeed(Site, {
+    address: "https://archive.example",
+    run: () => Effect.die(new Error("This site has no handlers.")),
+  }),
+);
 
 /** A site with the real data and files modules, and a queue that a test empties. */
 export async function openSite(first: SiteDefinition, meaning: Meaning) {
@@ -132,6 +152,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
         visitor: null,
         staff: null,
         run: null,
+        rememberGuest: () => undefined,
         after: (work) => void later.push(work),
       }),
     );

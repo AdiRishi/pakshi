@@ -1,8 +1,7 @@
 import type { Json } from "@repo/definition";
+import { type Stored, storedOr } from "@repo/fields";
 
 import type { Collection } from "../schema/layout.ts";
-import { storedOr } from "../values/decode.ts";
-import type { Stored } from "../values/encode.ts";
 import { matches } from "./matches.ts";
 import { showIfOf, testsOf } from "./tests.ts";
 

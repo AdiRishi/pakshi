@@ -1,9 +1,15 @@
 import type { FieldDefinition, Json } from "@repo/definition";
+import {
+  insideOf,
+  keyOf,
+  readItems,
+  readText,
+  readTranscript,
+  type Stored,
+  textOf,
+} from "@repo/fields";
 
-import { keyOf, type Collection } from "../schema/layout.ts";
-import { insideOf, readItems, readText, readTranscript } from "../values/decode.ts";
-import type { Stored } from "../values/encode.ts";
-import { textOf } from "../values/scalars.ts";
+import type { Collection } from "../schema/layout.ts";
 
 /** A paragraph, or a line of subtitles with the second when it is said. */
 export interface Line {

@@ -1,5 +1,6 @@
 import type { Json } from "@repo/definition";
 import { isAddress } from "@repo/email";
+import { namedFiles, readAll, refuseProblems, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Events, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -8,9 +9,8 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import { refusalFor } from "../fields/faults.ts";
-import { accountFields, needsValue } from "../fields/kinds.ts";
-import { filesIn, readValues, StoredFields, type Fault, type Stored } from "../fields/values.ts";
+import { accountFields } from "../fields/kinds.ts";
+import { StoredFields } from "../fields/values.ts";
 import { cleanEmail, describeRow, findByEmail, type AccountRow } from "./rows.ts";
 
 export const longestName = 200;
@@ -29,21 +29,9 @@ export const readName = Effect.fnUntraced(function* (name: Json | undefined) {
   return trimmed || null;
 });
 
-export const refuseUnknown = Effect.fnUntraced(function* (names: readonly string[]) {
-  const known = Object.keys(accountFields((yield* Call).release.definition));
-  const unknown = names.find((name) => !known.includes(name));
-  if (unknown !== undefined)
-    return yield* refused(
-      unknown,
-      `accounts has no ${unknown}. It has ${["name", ...known].join(", ")}.`,
-    );
-});
-
 /** Which files an account uses from now on. */
-export const useFiles = Effect.fnUntraced(function* (id: string, stored: Stored) {
-  const fields = accountFields((yield* Call).release.definition);
-  return (yield* Files).use({ collection: "accounts", id }, filesIn(fields, stored));
-});
+export const useFiles = (id: string, stored: Stored) =>
+  Effect.map(Files, (files) => files.use({ collection: "accounts", id }, namedFiles(stored)));
 
 export interface Person {
   readonly email: string;
@@ -74,15 +62,11 @@ export const addAccount = Effect.fnUntraced(function* (person: { readonly [name:
   const known = yield* findByEmail(email);
   if (known) return yield* describeRow(known);
 
-  yield* refuseUnknown(Object.keys(values));
-  const { release, files } = yield* Call;
-  const fields = accountFields(release.definition);
-  const { stored, faults } = yield* readValues(fields, values, files);
-  const missing = Object.entries(fields).flatMap(([field, definition]): [string, Fault][] =>
-    needsValue(definition) && !(field in values) ? [[field, { is: "missing" }]] : [],
+  const { stored, problems } = yield* readAll(
+    accountFields((yield* Call).release.definition),
+    values,
   );
-  const wrong = new Map([...missing, ...faults]);
-  if (wrong.size) return yield* refusalFor(wrong);
+  yield* refuseProblems("accounts", problems);
 
   const { batch } = yield* Database;
   const { row, statements } = yield* newAccount({

@@ -1,0 +1,71 @@
+import { Accounts } from "@repo/accounts";
+import { decode, filesIn, findFiles } from "@repo/fields";
+import { Call } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { fittingColumn, fittingIn } from "../../actions/actions.ts";
+import type { SavedRecord } from "../../contract/staff/records.ts";
+import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
+import { Collections } from "../../schema/collections.ts";
+import { fieldsOf, type Collection } from "../../schema/layout.ts";
+import { referencesIn } from "../../titles/references.ts";
+import { titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
+
+/** What `showRecords` needs of a row `e`. */
+export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {
+  const { handlers } = (yield* Call).release.definition;
+  return `${columnsOf(collection, "e", whole)}, e.handled_at, e.handled_by, e.deleted_at,
+    ${titleColumn(collection, "e")} AS title,
+    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(collection, handlers, "e")} END AS fitting`;
+});
+
+const readName = Schema.decodeUnknownOption(Schema.String);
+const timeOf = (value: string | number | null | undefined) =>
+  value == null ? null : Number(value);
+
+/** Turns rows into what staff see, with every private value. */
+export const showRecords = Effect.fnUntraced(function* (
+  collection: Collection,
+  rows: readonly SavedRow[],
+  whole: boolean,
+) {
+  const { timeZone, languages } = (yield* Call).release.definition;
+  const fields = fieldsOf(collection.definition);
+  const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
+  const fileOf = yield* findFiles(all.flatMap(({ stored }) => filesIn(fields, stored, true)));
+  const owners = [...new Set(rows.flatMap(({ account_id: id }) => (id == null ? [] : String(id))))];
+  const accounts = owners.length ? yield* (yield* Accounts).describe(owners) : new Map();
+
+  const records = all.map(({ row, stored }): typeof SavedRecord.Type => {
+    const account = row.account_id == null ? null : String(row.account_id);
+    const known = account === null ? undefined : accounts.get(account);
+    return {
+      id: String(row.id),
+      version: String(row.version),
+      title: titleFrom(collection, row.title ?? null, timeZone),
+      values: decode(fields, stored, { withPrivate: true, whole, fileOf }, true),
+      createdAt: Number(row.created_at),
+      updatedAt: Number(row.updated_at),
+      account:
+        account === null
+          ? null
+          : {
+              id: account,
+              name: Option.getOrNull(readName(known?.name)),
+              email: Option.getOrNull(readName(known?.email)),
+            },
+      paymentId: row.payment_id == null ? null : String(row.payment_id),
+      handled:
+        row.handled_at == null
+          ? null
+          : { at: Number(row.handled_at), by: String(row.handled_by ?? "") },
+      deletedAt: timeOf(row.deleted_at),
+      actions: fittingIn(row.fitting),
+    };
+  });
+  const references = all.flatMap(({ stored }) => referencesIn(fields, stored));
+  const collections = yield* (yield* Collections).all;
+  return { records, titles: yield* titlesOf(collections, references, languages[0]) };
+});

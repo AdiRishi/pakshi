@@ -44,9 +44,5 @@ export const migrations: Migrations = [
       user_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
       expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX staff_password_links_for ON staff_password_links (user_id)`,
-    /* What is counted is stored as a keyed hash, because it names people and their networks. */
-    `CREATE TABLE staff_attempts (
-      key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX staff_attempts_until ON staff_attempts (until)`,
   ],
 ];

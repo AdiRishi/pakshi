@@ -30,9 +30,15 @@ const Needs = Context.Service<StaffNeeds>("@repo/runtime/StaffNeeds");
 export const staffNeedsOf = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrUndefined(Context.getOption(annotations, Needs));
 
+/** Which calls change nothing. The others don't run while staff preview a draft. */
+const Reads = Context.Service<boolean>("@repo/runtime/Reads");
+
+export const isReading = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
+  Option.getOrElse(Context.getOption(annotations, Reads), () => false);
+
 /**
  * One thing that the site, a member of staff or the queue can ask a module for. A call for staff
- * says in `staff` what it needs.
+ * says in `staff` what it needs, and one of the site that changes nothing says `reads`.
  */
 export const call = <
   const Tag extends `${string}.${string}`,
@@ -44,9 +50,18 @@ export const call = <
     input,
     output,
     staff,
-  }: { readonly input: Input; readonly output: Output; readonly staff?: StaffNeeds },
+    reads = false,
+  }: {
+    readonly input: Input;
+    readonly output: Output;
+    readonly staff?: StaffNeeds;
+    readonly reads?: boolean;
+  },
 ) => {
-  const made = Rpc.make(tag, { payload: input, success: output, error: Refusal });
+  const made = Rpc.make(tag, { payload: input, success: output, error: Refusal }).annotate(
+    Reads,
+    reads,
+  );
   return staff ? made.annotate(Needs, staff) : made;
 };
 

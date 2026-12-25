@@ -1,16 +1,17 @@
 import type { Fields } from "@repo/definition";
-import { Database, Refusal } from "@repo/runtime";
+import { keyOf, type Stored, textOf, toSlug } from "@repo/fields";
+import { Call, Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { refuseIf } from "../refusals.ts";
-import { fieldsOf, keyOf, type Collection } from "../schema/layout.ts";
-import type { Stored } from "../values/encode.ts";
-import { textOf } from "../values/scalars.ts";
-import { toSlug } from "../values/slugs.ts";
-import { isTranslated } from "./draft.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
+import { isTranslated } from "./values-in.ts";
 
-/** An address that an entry gets when it is published. */
+/**
+ * An address that an entry gets when it is published. One for all languages takes the slug in each
+ * of them, so two entries can't have the same one when a slug gets languages of its own.
+ */
 interface Address {
   readonly field: string;
   /** Empty for a slug that all languages share. */
@@ -31,8 +32,8 @@ export const chooseAddresses = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { name } = collection;
-  const fields = fieldsOf(collection.definition);
-  const slugs = slugFields(fields);
+  const [first] = (yield* Call).release.definition.languages;
+  const slugs = slugFields(fieldsOf(collection.definition));
   if (!slugs.length) return [];
   const own = yield* sql<{ field: string; language: string; slug: string }>`
     SELECT field, language, slug FROM pakshi_addresses
@@ -50,14 +51,18 @@ export const chooseAddresses = Effect.fnUntraced(function* (
         add(textOf(written), false);
         continue;
       }
-      const kept = own.find((one) => one.field === field && one.language === inLanguage);
+      // It may be from before the slug had languages of its own, or from when it still had them.
+      const known = own.filter((one) => one.field === field);
+      const kept =
+        known.find((one) => one.language === "" || one.language === (inLanguage || first)) ??
+        (translated ? undefined : known[0]);
       if (kept) {
         add(kept.slug, false);
         continue;
       }
       const base = toSlug(textOf(stored[from])) || id;
       const taken = yield* sql<{ slug: string }>`SELECT slug FROM pakshi_addresses
-        WHERE collection = ${name} AND field = ${field} AND language = ${inLanguage}
+        WHERE collection = ${name} AND field = ${field} AND (language IN ('', ${inLanguage}) OR ${inLanguage} = '')
           AND entry <> ${id} AND slug >= ${base} AND slug < ${`${base}.`}`;
       const others = new Set(taken.map(({ slug }) => slug));
       let slug = base;
@@ -115,8 +120,9 @@ export const takeAddresses = Effect.fnUntraced(function* (
         fields: [field],
       }),
       `SELECT 1 FROM pakshi_addresses
-        WHERE collection = ? AND field = ? AND language = ? AND slug = ? AND entry <> ?`,
-      [name, field, language, slug, id],
+        WHERE collection = ? AND field = ? AND (language IN ('', ?) OR ? = '') AND slug = ?
+          AND entry <> ?`,
+      [name, field, language, language, slug, id],
     ),
   ]);
 });

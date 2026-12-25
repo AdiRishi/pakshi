@@ -1,0 +1,30 @@
+// Makes a site out of the TypeScript on each page of the docs, and compiles it. Then Pakshi's Runtime
+// starts each site, which finds the mistakes in a definition that types can't show.
+import { spawnSync } from "node:child_process";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { checkTypes } from "./samples/check-types.ts";
+import { readPages } from "./samples/read-pages.ts";
+import { writeProject } from "./samples/write-project.ts";
+
+const output = ".samples";
+await rm(output, { recursive: true, force: true });
+
+const pages = (await readPages("../../docs")).filter(({ samples }) => samples.length);
+const projects = await Promise.all(
+  pages.map((page) => writeProject(page, join(process.cwd(), output, page.name))),
+);
+
+const problems = (await Promise.all(projects.map(checkTypes))).flat();
+if (problems.length) {
+  console.error(problems.join("\n\n"));
+  process.exit(1);
+}
+
+await writeFile(
+  join(output, "vitest.config.ts"),
+  `export default { test: { projects: ["*/vite.config.ts"] } };\n`,
+);
+const { status } = spawnSync("vitest", ["run", "--root", output, "starts"], { stdio: "inherit" });
+process.exitCode = status ?? 1;

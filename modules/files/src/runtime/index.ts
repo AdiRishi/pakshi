@@ -1,23 +1,30 @@
-import type { Module } from "@repo/runtime";
+import type { Call, Database, Module, Refusal } from "@repo/runtime";
 import { call, calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import type { SqlError } from "effect/sql/SqlError";
 
+import { FileStaffCalls } from "../contract/index.ts";
+import { Files } from "../files.ts";
 import { Addresses } from "./addresses.ts";
 import { cleanUp } from "./clean-up.ts";
 import { libraryLayer } from "./library.ts";
 import { Storage } from "./storage.ts";
 import { migrations } from "./tables.ts";
+import { cancelUpload, finishUpload } from "./uploads/finish.ts";
+import { startUpload } from "./uploads/send.ts";
 
 export { fileRoutes } from "./routes.ts";
+export { receivePart, uploadPath } from "./uploads/routes.ts";
 
 const FileJobs = calls(call("files.clean_up", { input: {}, output: Schema.Void }));
 
 export const filesModule: Module = {
   id: "files",
   migrations,
+  staff: FileStaffCalls,
   jobs: FileJobs,
   schedules: () => [
     {
@@ -37,10 +44,30 @@ export interface FilesOptions {
   readonly secret: Redacted.Redacted;
 }
 
+const StaffLayer = FileStaffCalls.toLayer(
+  Effect.gen(function* () {
+    const services = yield* Effect.context<Database | Storage | Files>();
+    const handle =
+      <Input, Output>(
+        run: (
+          input: Input,
+        ) => Effect.Effect<Output, Refusal | SqlError, Database | Storage | Files | Call>,
+      ) =>
+      (input: Input) =>
+        run(input).pipe(Effect.catchTag("SqlError", Effect.die), Effect.provideContext(services));
+    return {
+      "files.start_upload": handle(startUpload),
+      "files.finish_upload": handle(finishUpload),
+      "files.cancel_upload": handle(cancelUpload),
+    };
+  }),
+);
+
 export const filesLayer = ({ bucket, images, secret }: FilesOptions) =>
   Layer.mergeAll(
-    libraryLayer,
+    StaffLayer,
     FileJobs.toLayer({ "files.clean_up": () => Effect.orDie(cleanUp) }),
   ).pipe(
+    Layer.provideMerge(libraryLayer),
     Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket, images), Addresses.layer(secret))),
   );

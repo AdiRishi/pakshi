@@ -1,0 +1,71 @@
+import type { Fields, Json } from "@repo/definition";
+import { refuseProblems, textIn } from "@repo/fields";
+import { Call, Refusal, type Problem as RefusedInput } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { readFields } from "../actions/fill-in.ts";
+import type { Question } from "../contract/staff/records.ts";
+import type { Collection } from "../schema/layout.ts";
+import { readNew } from "../writing/read-values.ts";
+import { write } from "../writing/write.ts";
+import { answerPrefix, readForm, unknownInputs } from "./read-form.ts";
+
+/** Reads the answers to the questions of staff. Each keeps its question as the visitor saw it. */
+const readAnswers = Effect.fnUntraced(function* (form: FormData, questions: readonly Question[]) {
+  const { timeZone } = (yield* Call).release.definition;
+  const fields: Fields = Object.fromEntries(
+    questions.map(({ id, field }) => [`${answerPrefix}${id}`, field]),
+  );
+  const { values } = readForm(form, fields, timeZone);
+  const { stored, problems } = yield* readFields(fields, values);
+  const words = { timeZone, nameOf: () => undefined };
+  const answers = Object.entries(fields).flatMap(([name, field]): Json[] => {
+    const answer = textIn(name, field, stored, words);
+    return answer ? [{ question: field.label ?? name, answer }] : [];
+  });
+  return { answers, problems, names: Object.keys(fields) };
+});
+
+/** Saves what a visitor sent, or refuses it with a problem for each input that is wrong. */
+export const submit = Effect.fn("forms.submit")(function* (
+  collection: Collection,
+  questions: readonly Question[],
+  form: FormData,
+) {
+  const { name, definition } = collection;
+  const call = yield* Call;
+  const { timeZone } = call.release.definition;
+  const { values, files } = readForm(form, definition.fields, timeZone);
+  const { answers, problems, names } = yield* readAnswers(form, questions);
+  const wrong = [
+    ...unknownInputs(form, [...Object.keys(definition.fields), ...names]),
+    ...problems,
+  ];
+  const id = crypto.randomUUID();
+  const all = definition.staffQuestions ? { ...values, answers } : values;
+
+  const withFiles = Effect.provideService(Call, { ...call, files });
+  if (!wrong.length) {
+    yield* write({
+      changes: [{ change: "create", collection: name, mine: false, id, values: all }],
+    }).pipe(withFiles);
+    return;
+  }
+  // Nothing is saved, but the visitor hears about all mistakes at once.
+  const others = yield* readNew(collection, { id, values: all, accountId: null }).pipe(
+    withFiles,
+    Effect.as<readonly RefusedInput[]>([]),
+    Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal.problems ?? [])),
+  );
+  return yield* refuseProblems(name, wrong).pipe(
+    Effect.catchTag("Refusal", (refusal) =>
+      Effect.fail(
+        new Refusal({
+          code: refusal.code,
+          message: refusal.message,
+          problems: [...others, ...(refusal.problems ?? [])],
+        }),
+      ),
+    ),
+  );
+});

@@ -23,4 +23,7 @@ async function askFor(form: string) {
   return questions;
 }
 
+/** The server wrote it. After a navigation nobody needs it, because the browser counts itself. */
+export const openedAt = () => "";
+
 export const wasSent = (form: string) => saysSent(location.search, form);

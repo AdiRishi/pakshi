@@ -30,7 +30,7 @@ it("opens an invitation again after a reload, and accepts it once", async () => 
     text: expect.stringContaining(url),
   });
   // Nothing after `#` leaves the browser, so no log and no other site gets the secret.
-  expect(url).toMatch(/^https:\/\/studio\.example\/studio\/invitation#[\w-]{43}$/u);
+  expect(url).toMatch(/^https:\/\/studio\.example\/studio\/invitation#[\da-f]{64}$/u);
 
   expect(await openBrowser().accept(first.url)).toEqual(refused("not_found"));
   const page = openBrowser();

@@ -1,3 +1,6 @@
+import type { DataStaffCalls } from "@repo/data/contract/staff";
+import type { FileStaffCalls } from "@repo/files/contract";
+import type { AttentionCalls } from "@repo/runtime/contract";
 import type { SignInCalls, StaffCalls } from "@repo/staff/contract";
 
 /** The calls that the contracts of the modules describe, by name. */
@@ -5,7 +8,11 @@ type CallsOf<Group extends { readonly requests: ReadonlyMap<string, unknown> }> 
   Group["requests"] extends ReadonlyMap<string, infer One> ? One : never;
 
 /** Every module with calls for staff has its contract here. */
-export type StaffCall = CallsOf<typeof StaffCalls>;
+export type StaffCall =
+  | CallsOf<typeof StaffCalls>
+  | CallsOf<typeof AttentionCalls>
+  | CallsOf<typeof DataStaffCalls>
+  | CallsOf<typeof FileStaffCalls>;
 export type SignInCall = CallsOf<typeof SignInCalls>;
 
 interface Described {

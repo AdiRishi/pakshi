@@ -20,6 +20,8 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/accounts": "workspace:*",
+    "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

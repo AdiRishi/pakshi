@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition";
+import { checkSchedule } from "@repo/definition/check";
 
-import { encodeFields, encodeFilter } from "../data/encode.ts";
+import { encodeFields, encodeFilter, encodeInput } from "../data/encode.ts";
 import type { Fields } from "../data/fields.ts";
 import type { ValueObject } from "../data/value.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
@@ -45,6 +46,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     },
 
     job(name: string, { cron, run }: WrittenJob) {
+      const [problem] = checkSchedule(name, cron);
+      if (problem !== undefined) throw new Error(problem);
       registry.add("job", name, extension, async () => {
         await run({ now: now() });
         return null;
@@ -75,12 +78,9 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
 
     report(name: string, { label, help, columns, rows }: WrittenReport) {
       const fields = fieldDefinitions(columns, extension);
-      registry.add("report", name, extension, async () => {
-        const files: File[] = [];
-        const encoded = (await rows()).map((row) => encodeFields(fields, row, { name, files }));
-        if (files.length) throw new Error(`The report ${name} can only show files that are saved.`);
-        return encoded;
-      });
+      registry.add("report", name, extension, async () =>
+        (await rows()).map((row) => encodeInput(name, fields, row)),
+      );
       listed.reports.push({
         name: listedName(extension, name),
         label,

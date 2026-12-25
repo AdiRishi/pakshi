@@ -1,12 +1,11 @@
-import { decimalsOf, wireDate, wireMoney, type Json } from "@repo/definition";
+import { decimalsOf, labelOf, wireDate, wireMoney, type Json } from "@repo/definition";
+import { clockTimeOf, isOptional, keyOf, momentOf, storedOr, type Stored } from "@repo/fields";
 import { html, type formParts, type Part, type TextLanguage } from "@repo/pages";
-import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
-import { wordsFor } from "./faults.ts";
-import { isOptional, type AccountField, type AccountFields } from "./kinds.ts";
-import { valueOf, type Faults, type Stored } from "./values.ts";
+import type { AccountField, AccountFields } from "./kinds.ts";
+import type { Faults } from "./values.ts";
+import { wordsFor } from "./words.ts";
 
 /** A visitor could send megabytes into a field without a length of its own. */
 const longestText = 5000;
@@ -17,19 +16,6 @@ const inputName = (name: string) => `field.${name}`;
 /** What a visitor typed or chose, as a form sends it. */
 type Written = readonly string[];
 
-const inZone = (time: number, timeZone: string) =>
-  DateTime.makeZoned(time, { timeZone }).pipe(
-    Option.match({
-      onNone: () => "",
-      // "2027-02-14T09:30", which is what the input takes.
-      onSome: (zoned) => DateTime.formatIsoOffset(zoned).slice(0, 16),
-    }),
-  );
-const fromZone = (written: string, timeZone: string): Json =>
-  DateTime.makeZoned(written, { timeZone, adjustForTimeZone: true }).pipe(
-    Option.match({ onNone: () => written, onSome: (zoned) => wireDate(DateTime.toDate(zoned)) }),
-  );
-
 /** Writes a stored value into its input. */
 function writeStored(field: AccountField, value: Json, timeZone: string): Written {
   if (value === null) return [];
@@ -39,9 +25,9 @@ function writeStored(field: AccountField, value: Json, timeZone: string): Writte
       return [(Number(value) / 10 ** decimals).toFixed(decimals)];
     }
     case "datetime":
-      return [inZone(Number(value), timeZone)];
+      return [clockTimeOf(Number(value), timeZone)];
     case "boolean":
-      return value === true ? ["true"] : [];
+      return value === 1 ? ["true"] : [];
     default:
       return (Array.isArray(value) ? value : [value]).flatMap((one) =>
         Predicate.isString(one) || Predicate.isNumber(one) ? [String(one)] : [],
@@ -70,8 +56,11 @@ function toWire(field: AccountField, written: Written, timeZone: string): Json {
       // Somebody who writes 12.345 means something else than 12.35.
       return Math.abs(minor - amount) < 1e-6 ? wireMoney(minor, field.currency) : first;
     }
-    case "datetime":
-      return first ? fromZone(first, timeZone) : null;
+    case "datetime": {
+      const moment = momentOf(first, timeZone);
+      // A time that no clock shows goes on as it is, and is refused with the other mistakes.
+      return moment === undefined ? first || null : wireDate(new Date(moment));
+    }
     case "select":
       return field.many ? written : first || null;
     default:
@@ -79,13 +68,25 @@ function toWire(field: AccountField, written: Written, timeZone: string): Json {
   }
 }
 
-/** Reads the answers to these fields. A file that nobody chose is left out, so the old one stays. */
-export function readAnswers(fields: AccountFields, form: FormData, timeZone: string) {
+/**
+ * Reads the answers to these fields. What somebody left as it was is left out, because an input can
+ * show less than what is stored, such as a time without its seconds. So is a file that nobody chose.
+ */
+export function readAnswers(
+  fields: AccountFields,
+  form: FormData,
+  { timeZone, stored }: { readonly timeZone: string; readonly stored: Stored },
+) {
   const uploads: File[] = [];
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
     const parts = form.getAll(inputName(name));
-    if (field.kind !== "image" && field.kind !== "file")
-      return [[name, toWire(field, parts.filter(Predicate.isString), timeZone)]];
+    if (field.kind !== "image" && field.kind !== "file") {
+      const written = parts.filter(Predicate.isString);
+      const before = stored[keyOf(name, field)] ?? null;
+      const isUntouched =
+        before !== null && writeStored(field, before, timeZone).join("\n") === written.join("\n");
+      return isUntouched ? [] : [[name, toWire(field, written, timeZone)]];
+    }
     const [file] = parts;
     if (!(file instanceof File) || !file.size) return [];
     return [[name, { $file: uploads.push(file) - 1 }]];
@@ -104,16 +105,6 @@ export const withLimits = (fields: AccountFields): AccountFields =>
 
 export const hasFiles = (fields: AccountFields) =>
   Object.values(fields).some(({ kind }) => kind === "image" || kind === "file");
-
-/** "favouriteTea" is "Favourite tea" if the site gives no label. */
-const labelOf = (name: string, { label }: AccountField) => {
-  if (label !== undefined) return label;
-  const words = name
-    .replaceAll(/([a-z\d])([A-Z])/gu, "$1 $2")
-    .replaceAll("_", " ")
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
 
 interface Asking {
   readonly parts: ReturnType<typeof formParts>;
@@ -134,7 +125,7 @@ const hasFile = {
 export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
   const { parts, language, timeZone, stored, form, faults } = asking;
   return Object.entries(fields).map(([name, field]) => {
-    const value = valueOf(field, stored[name]);
+    const value = storedOr(name, field, stored);
     const written = form
       ? form.getAll(inputName(name)).filter(Predicate.isString)
       : writeStored(field, value, timeZone);

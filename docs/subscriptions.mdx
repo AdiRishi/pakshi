@@ -1,0 +1,225 @@
+---
+title: "Memberships and other renewals"
+description: "Sell something every month or year, change plans, cancel, and react when a payment fails."
+---
+
+`every: "month"` or `every: "year"` makes a [payment](./payments.mdx) renew. Pakshi charges the next one, emails receipts, asks for a new card when one fails, and ends the access when the membership ends.
+
+This club sells two levels, by the month or by the year.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Hafod Riding Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "ffion@hafod.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    prices: single({
+      fields: {
+        silverMonth: field.money({ currency: "GBP" }),
+        silverYear: field.money({ currency: "GBP" }),
+        goldMonth: field.money({ currency: "GBP" }),
+        goldYear: field.money({ currency: "GBP" }),
+      },
+    }),
+    articles: content({
+      path: "/articles/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        body: field.richText({ private: true }),
+      },
+    }),
+    films: content({
+      path: "/films/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        video: field.file({ private: true }),
+      },
+    }),
+    lockers: records({
+      fields: { name: field.text(), email: field.text({ format: "email" }) },
+      capacity: { max: 10 },
+    }),
+    horses: records({
+      fields: {
+        name: field.text(),
+        ownerEmail: field.text({ format: "email" }),
+        monthly: field.money({ currency: "GBP" }),
+      },
+    }),
+  },
+});
+```
+
+```ts title="src/club.ts"
+import { redirect } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { site } from "./site";
+
+/** Joins, and also changes from one plan to another. */
+export const joinClub = createServerFn({ method: "POST" })
+  .validator(z.object({ level: z.enum(["silver", "gold"]), every: z.enum(["month", "year"]) }))
+  .handler(async ({ data: { level, every } }) => {
+    await site.accounts.require();
+    const prices = await site.data.prices.get();
+    const amount = {
+      silver: { month: prices.silverMonth, year: prices.silverYear },
+      gold: { month: prices.goldMonth, year: prices.goldYear },
+    }[level][every];
+    const { url } = await site.payments.start({
+      title: level === "gold" ? "Gold member" : "Silver member",
+      amount,
+      every,
+      // Gold opens what Silver opens too, so that it takes over from Silver.
+      opens: level === "gold" ? { articles: "all", films: "all" } : { articles: "all" },
+      returnTo: "/member",
+    });
+    throw redirect({ href: url });
+  });
+
+export const openMember = createServerFn().handler(async () => {
+  const { name } = await site.accounts.require();
+  const [membership] = await site.payments.subscriptions();
+  if (!membership) return { name, membership: null };
+  const { title, renewal, lastPaymentFailed, manageUrl, paidUntil } = membership;
+  const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
+  return {
+    name,
+    membership: { title, renewal, lastPaymentFailed, manageUrl, until: day.format(paidUntil) },
+  };
+});
+```
+
+```tsx title="src/routes/member.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+
+import { openMember } from "../club";
+
+export const Route = createFileRoute("/member")({ loader: () => openMember(), component: Member });
+
+function Member() {
+  const { name, membership } = Route.useLoaderData();
+  if (!membership) return <p>Hello {name}. You aren’t a member yet.</p>;
+  const { title, renewal, lastPaymentFailed, manageUrl, until } = membership;
+  return (
+    <main>
+      <h1>{title}</h1>
+      <p>
+        {renewal === "off" ? "Ends" : "Renews"} on {until}.
+      </p>
+      {lastPaymentFailed && <p role="alert">Your last payment failed.</p>}
+      <a href={manageUrl}>Cancel or change the card</a>
+    </main>
+  );
+}
+```
+
+`manageUrl` is Pakshi's page, where the buyer cancels or changes the card. `/pakshi/account` leads there too. To cancel from your code, use `site.payments.cancel(subscription.id)`.
+
+What the member may open is a question for [access](./access.mdx), as in `site.access.has("films", film.id)`.
+
+## Change a plan
+
+There is no method for it. Start the new plan like the first one, and it takes over from the old one:
+
+- **More, or from month to year,** starts now. Pakshi takes the unused time of the old plan off the price.
+- **Less, a shorter period or another price for the same thing** starts when the time that they paid for ends. Nothing is charged before that.
+- **The payment page says which it is,** what is due now, and what is due when.
+
+A new plan takes over by itself only if one of the two opens everything that the other opens. So let the bigger level open the smaller one's collections too, as above. If neither covers the other, such as Jazz and Classical, the payment page asks whether to stop the old one.
+
+Starting the same plan again charges nothing, and `url` is `returnTo`.
+
+## Pay for one thing every month
+
+`creates` makes a record that lives as long as the subscription. This rents one of ten lockers:
+
+```ts
+const rentLocker = (name: string, email: string) =>
+  site.payments.start({
+    title: "Locker",
+    amount: money(8, "GBP"),
+    every: "month",
+    creates: { lockers: { name, email } },
+    buyer: { name, email },
+    returnTo: "/locker",
+  });
+```
+
+`for` takes money for a record that exists, such as a horse that staff added. The record stays when the subscription ends. The buyer needs no account, and the `url` works in an email.
+
+```ts title="src/handlers/horses.ts"
+import { site } from "../site";
+
+site.action("horses", "monthly-fee", {
+  label: "Email the link for the monthly fee",
+  async run({ record: { id, name, monthly, ownerEmail } }) {
+    const { url } = await site.payments.start({
+      title: `Stable and feed for ${name}`,
+      amount: monthly,
+      every: "month",
+      for: { horses: id },
+      buyer: { email: ownerEmail },
+      returnTo: "/thank-you",
+    });
+    await site.email.send({
+      to: ownerEmail,
+      subject: `The stable for ${name}`,
+      text: `${monthly.text} a month. Set it up here: ${url}`,
+    });
+    return `Sent to ${ownerEmail}.`;
+  },
+});
+
+site.on("subscription.payment_failed", async ({ subscription, buyer }) => {
+  if (!subscription.for?.horses) return;
+  await site.email.send({
+    to: "staff",
+    subject: `${subscription.title}: the payment failed`,
+    text: `Pakshi has told ${buyer.email} and tries again for seven days.`,
+  });
+});
+
+site.on("subscription.ended", async ({ removed }) => {
+  for (const { name } of removed.lockers)
+    await site.email.send({ to: "staff", subject: "A locker is free", text: `${name} left.` });
+});
+```
+
+With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
+
+## When it ends
+
+| What happens | What it means |
+| --- | --- |
+| The buyer cancels | `renewal` is `"off"`. Everything stays open until `paidUntil`, and they can change their mind until then. `subscription.cancelled` is sent. |
+| A card fails | `lastPaymentFailed` is `true`. Pakshi asks for another card and tries again for seven days. Access stays open. `subscription.payment_failed` is sent. |
+| It is over | At `paidUntil` after a cancellation, seven days after a failed payment, or at once after a refund. Access ends, a record from `creates` is deleted, and `subscription.ended` is sent. |
+
+`renewal` is `"by_link"` when the bank wants the buyer to approve each payment. Pakshi then emails them a link in time. That is so for amounts above ₹15,000 with Razorpay, for rupees with Stripe, and always with mIPS.
+
+## Rules that cost people time
+
+- **`site.data.prices.get()` throws until staff publish the prices,** because money has no default. That is better than a membership for nothing.
+- **Don't store who is a member, and don't work out dates.** `site.access` and `site.payments.subscriptions()` know.
+- **`payment.paid` comes for every renewal.** Check `payment.renewal` before you welcome somebody.
+- **`subscriptions()` leaves out what is over.** In a handler, pass `{ accountId }`.
+- **A new price in Studio is for new members.** Those who joined go on at their price until they start the new one. A buyer has to agree to a new price.
+- **A refund of the last payment ends the subscription.** To give back a month and keep the membership, use `refund(payment.id, { keep: true })`.
+
+## Refusals
+
+| Code or message | What to do |
+| --- | --- |
+| `invalid` for a zero amount | A subscription needs a price. For a free trial, [give access](./access.mdx#ask-and-give) with `until`. |
+| `not_found` from `cancel` | The subscription belongs to somebody else, or is over. |
+| `A payment that renews has no end date` | Leave `until` out. |
+| `A subscription has no name` | Leave `once` out when you pass `every`. |

@@ -1,0 +1,54 @@
+import { Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { Collections } from "../schema/collections.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
+
+/**
+ * Finds a collection for a call that needs an area. One of the other area, or one that the site hides
+ * from staff, isn't there for them.
+ */
+const find = (belongs: (collection: Collection) => boolean) =>
+  Effect.fnUntraced(function* (name: string) {
+    const collection = (yield* (yield* Collections).all).get(name);
+    if (collection && belongs(collection)) return collection;
+    return yield* new Refusal({
+      code: "not_found",
+      message: "This part of the site isn't there any more.",
+      collection: name,
+    });
+  });
+
+export const isForContent = ({ definition }: Collection) => isContent(definition);
+export const isForRecords = ({ definition }: Collection) =>
+  !isContent(definition) && definition.staff !== "hidden";
+
+/** Content and singles, for the area "content". */
+export const findForContent = find(isForContent);
+/** Records and forms, for the area "records". */
+export const findForRecords = find(isForRecords);
+
+/** What staff may do with it, whoever they are. */
+export function allowed({ definition }: Collection) {
+  const { made, staff = "edit", staffQuestions = false } = definition;
+  const isTheirs = made === "records" && staff === "edit";
+  return {
+    create: made === "content" || isTheirs,
+    change: made === "content" || made === "single" || isTheirs,
+    // Somebody can ask for what they sent to be deleted.
+    delete: made === "content" || made === "form" || isTheirs,
+    changeQuestions: staffQuestions,
+  };
+}
+
+export const mayDo = Effect.fnUntraced(function* (
+  collection: Collection,
+  what: "create" | "change" | "delete" | "changeQuestions",
+) {
+  if (allowed(collection)[what]) return;
+  return yield* new Refusal({
+    code: "not_allowed",
+    message: "Only the site itself changes this.",
+    collection: collection.name,
+  });
+});

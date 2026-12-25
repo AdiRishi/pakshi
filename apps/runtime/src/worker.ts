@@ -1,5 +1,6 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
 import { accountPages } from "@repo/accounts/runtime";
+import { formRoutes, previewRoutes, sitemapRoutes } from "@repo/data";
 import { fileRoutes } from "@repo/files/runtime";
 import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
@@ -41,7 +42,14 @@ const base = Layer.mergeAll(shared, logFailures);
 // Three routers, so that nobody reaches from one address what belongs to another.
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
 const pages = HttpRouter.toWebHandler(
-  Layer.mergeAll(fileRoutes, releaseRoute, accountPages).pipe(Layer.provideMerge(base)),
+  Layer.mergeAll(
+    fileRoutes,
+    formRoutes,
+    previewRoutes,
+    releaseRoute,
+    sitemapRoutes,
+    accountPages,
+  ).pipe(Layer.provideMerge(base)),
   options,
 );
 const always = Layer.mergeAll(deployRoutes, staffRoutes, studioRoutes);

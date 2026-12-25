@@ -1,18 +1,9 @@
 import type { Published } from "@repo/data";
-import {
-  Database,
-  Call,
-  type Jobs,
-  type Module,
-  type QueueFailed,
-  type Refusal,
-  type RuleBroken,
-} from "@repo/runtime";
+import { Database, Call, inModule, type Jobs, type Module } from "@repo/runtime";
 import { calls } from "@repo/runtime/contract";
 import { migrate } from "@repo/runtime/host";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { SqlError } from "effect/sql/SqlError";
 
 import { SearchCalls } from "../contract/index.ts";
 import { find } from "./finding/find.ts";
@@ -21,7 +12,6 @@ import { fill, fillJob, forget, forgetJob, rebuild, rebuildJob } from "./index/r
 import { openIndex, type SearchIndex } from "./index/search-index.ts";
 import { migrations } from "./index/tables.ts";
 import { update, updateJob } from "./index/update.ts";
-import type { MeaningFailed } from "./meaning/meaning.ts";
 
 const SearchJobs = calls(updateJob, forgetJob, rebuildJob, fillJob);
 type Services = Database | SearchIndex | Published | Jobs;
@@ -59,44 +49,24 @@ export const searchModule: Module<Services> = {
       : [],
 };
 
-const inModule = Effect.map(
-  Effect.context<Services>(),
-  (services) =>
-    <Input, Output>(
-      run: (
-        input: Input,
-      ) => Effect.Effect<
-        Output,
-        Refusal | RuleBroken | SqlError | MeaningFailed | QueueFailed,
-        Services | Call
-      >,
-    ) =>
-    (input: Input) =>
-      run(input).pipe(
-        Effect.catchTags({
-          RuleBroken: Effect.die,
-          SqlError: Effect.die,
-          MeaningFailed: Effect.die,
-          QueueFailed: Effect.die,
-        }),
-        Effect.provideContext(services),
-      ),
-);
-
 const CallsLayer = SearchCalls.toLayer(
-  Effect.map(inModule, (handle) => ({
+  Effect.map(inModule<Services>(), (handle) => ({
     "search.find": handle(find),
     "search.like": handle(like),
   })),
 );
 
 const JobsLayer = SearchJobs.toLayer(
-  Effect.map(inModule, (handle) => ({
-    "search.update": handle(update),
-    "search.forget": handle(({ collection }) => forget(collection)),
-    "search.fill": handle(fill),
+  Effect.map(inModule<Services>(), (handle) => ({
+    "search.update": handle((input) => Effect.catchTag(update(input), "MeaningFailed", Effect.die)),
+    "search.forget": handle(({ collection }) =>
+      Effect.catchTag(forget(collection), "MeaningFailed", Effect.die),
+    ),
+    "search.fill": handle((input) => Effect.catchTag(fill(input), "MeaningFailed", Effect.die)),
     "search.rebuild": handle(() =>
-      Effect.flatMap(Call, ({ release }) => rebuild(release.definition)),
+      Effect.flatMap(Call, ({ release }) => rebuild(release.definition)).pipe(
+        Effect.catchTag("MeaningFailed", Effect.die),
+      ),
     ),
   })),
 );

@@ -13,7 +13,7 @@ export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
     return yield* new Refusal({ code: "not_found", message: `There is no account ${id}.` });
   yield* batch([
     ...(yield* (yield* AccountDeletion).prepare(id)),
-    ...(yield* Files).use({ collection: "accounts", id }, []),
+    (yield* Files).forget("accounts", [id]),
     sql`DELETE FROM accounts_sign_ins WHERE email = ${account.email}`,
     // Its sessions go with it.
     sql`DELETE FROM accounts WHERE id = ${id}`,

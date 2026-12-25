@@ -1,3 +1,5 @@
+import type { Accounts, CurrentAccount } from "@repo/accounts";
+import { textOf } from "@repo/fields";
 import type { Files } from "@repo/files";
 import { Call, Database } from "@repo/runtime";
 import * as Context from "effect/Context";
@@ -5,15 +7,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { SqlError } from "effect/sql/SqlError";
 
-import type { Accounts } from "../accounts.ts";
 import type { Row } from "../contract/index.ts";
 import type { EntryName } from "../publishing/draft.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { identifier } from "../schema/text.ts";
-import { textOf } from "../values/scalars.ts";
 import { list } from "./list.ts";
 import { columnsOf, storedIn, type SavedRow } from "./rows.ts";
 import { textsIn, type FieldText } from "./texts.ts";
+
+type Services = Database | Files | Accounts | CurrentAccount | Collections;
 
 /**
  * What visitors can read now, for modules that find it in another way. They name collections of the
@@ -42,11 +44,10 @@ export class Published extends Context.Service<
   static readonly layer = Layer.effect(
     Published,
     Effect.gen(function* () {
-      const services = yield* Effect.context<Database | Files | Accounts | Collections>();
+      const services = yield* Effect.context<Services>();
       const { sql } = yield* Database;
-      const inModule = <A, E>(
-        work: Effect.Effect<A, E, Database | Files | Accounts | Collections | Call>,
-      ) => Effect.provideContext(work, services);
+      const inModule = <A, E>(work: Effect.Effect<A, E, Services | Call>) =>
+        Effect.provideContext(work, services);
       const find = (name: string) => Effect.orDie(findCollection(name));
 
       return Published.of({

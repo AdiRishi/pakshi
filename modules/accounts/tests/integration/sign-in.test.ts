@@ -21,7 +21,9 @@ it("signs somebody in with a code, and brings them and their cart back", async (
   expect(done.url.href).toBe("https://school.example/courses?page=2");
   const account = accountIn(await site.ask("accounts.current", {}, visitorOf(browser)));
   expect(account).toMatchObject({ email: asha, name: null });
-  expect(await site.currentId({ session: "planted", guest: null, address: null })).toBeNull();
+  expect(
+    await site.currentId({ session: "planted", guest: null, preview: null, address: null }),
+  ).toBeNull();
   expect(await site.rows("SELECT owner FROM carts")).toEqual([{ owner: account.id }]);
   expect(await site.events()).toMatchObject([
     { handler: "event:account.created", input: { account: { email: asha } } },
@@ -82,11 +84,12 @@ it.each([
   "/..//evil.example",
   "javascript:alert(1)",
   "https://school.example@evil.example/",
+  "blob:https://school.example/courses",
 ])("never leads to another site, as in returnTo=%s", async (returnTo) => {
   const site = await openSite();
   const done = await signIn(site, site.browser(), asha, returnTo);
   expect(done.status).toBe(303);
-  expect(done.url.origin).toBe("https://school.example");
+  expect(`${done.url.protocol}//${done.url.host}`).toBe("https://school.example");
 });
 
 it("refuses a form that another site sends", async () => {

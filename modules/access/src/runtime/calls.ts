@@ -1,10 +1,9 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { Call, Database, Jobs, Refusal, type Events, type RuleBroken } from "@repo/runtime";
+import { Call, Database, inModule, Jobs, Refusal, type Events } from "@repo/runtime";
 import { call, calls } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { SqlError } from "effect/sql/SqlError";
 
 import { AccessCalls, type Opens } from "../contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
@@ -90,32 +89,20 @@ const needsAccounts = Effect.gen(function* () {
   });
 });
 
-const inModule = Effect.map(
-  Effect.context<Services>(),
-  (services) =>
-    <Input, Output>(
-      run: (
-        input: Input,
-      ) => Effect.Effect<
-        Output,
-        Refusal | RuleBroken | SqlError | Schema.SchemaError,
-        Services | Call
-      >,
-    ) =>
-    (input: Input) =>
-      Effect.andThen(needsAccounts, run(input)).pipe(
-        Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die, SchemaError: Effect.die }),
-        Effect.provideContext(services),
-      ),
-);
+const withAccounts =
+  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E, R>) =>
+  (input: Input) =>
+    Effect.andThen(needsAccounts, run(input));
 
 /** Studio asks for `access.give` and `access.end` too, and gets the same handlers. */
 export const accessCallsLayer = AccessCalls.toLayer(
-  Effect.map(inModule, (handle) => ({
-    "access.has": handle(has),
-    "access.holders": handle(({ collection, cursor }) => listHolders(collection, cursor)),
-    "access.give": handle(give),
-    "access.end": handle(end),
+  Effect.map(inModule<Services>(), (handle) => ({
+    "access.has": handle(withAccounts(has)),
+    "access.holders": handle(
+      withAccounts(({ collection, cursor }) => listHolders(collection, cursor)),
+    ),
+    "access.give": handle(withAccounts(give)),
+    "access.end": handle(withAccounts(end)),
   })),
 );
 

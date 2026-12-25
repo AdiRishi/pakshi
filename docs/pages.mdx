@@ -1,0 +1,172 @@
+---
+title: "Pages and server code"
+description: "Read data for a page, change it from a button, redirect, style, and call other services."
+---
+
+Pages are [TanStack Start](https://tanstack.com/start). This guide has the parts that every Pakshi site uses.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Riverside Tool Library",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    tools: content({
+      path: "/tools/$slug",
+      fields: {
+        name: field.text(),
+        slug: field.slug({ from: "name" }),
+        notes: field.text({ optional: true, private: true }),
+      },
+    }),
+    wishes: records({ fields: { text: field.text({ maxLength: 200 }) }, indexes: ["createdAt"] }),
+  },
+  secrets: ["WEATHER_KEY"],
+});
+```
+
+```ts title="src/tools.ts"
+import { redirect } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { refused } from "pakshi";
+import { z } from "zod";
+
+import { site } from "./site";
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
+
+/** For a page: a GET that reads. */
+export const listTools = createServerFn().handler(async () => {
+  const { items } = await site.data.tools.list({ orderBy: { name: "asc" }, limit: 100 });
+  return items.map(({ id, name, publishedAt }) => ({ id, name, since: day.format(publishedAt) }));
+});
+
+/** For a button or a form: a POST that changes something. */
+export const makeWish = createServerFn({ method: "POST" })
+  .validator(z.object({ text: z.string().trim().min(1).max(200) }))
+  .handler(async ({ data }) => {
+    try {
+      await site.rateLimit("wish", { times: 5, per: "hour" });
+    } catch (error) {
+      if (refused(error, "too_many")) return "You have sent many wishes. Try again in an hour.";
+      throw error;
+    }
+    await site.data.wishes.create(data);
+    throw redirect({ to: "/thanks" });
+  });
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+
+import { listTools, makeWish } from "../tools";
+
+export const Route = createFileRoute("/")({ loader: () => listTools(), component: Tools });
+
+function Tools() {
+  const tools = Route.useLoaderData();
+  const send = useServerFn(makeWish);
+  const [problem, setProblem] = useState<string>();
+  return (
+    <main>
+      {tools.map(({ id, name, since }) => (
+        <p key={id}>
+          {name}, here since {since}
+        </p>
+      ))}
+      <form action={async (form) => setProblem(await send({ data: { text: String(form.get("text")) } }))}>
+        <input name="text" aria-label="What should we buy?" required maxLength={200} />
+        <button>Send</button>
+        {problem && <p role="alert">{problem}</p>}
+      </form>
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/thanks.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!</p> });
+```
+
+## Rules that cost people time
+
+- **If TypeScript doesn't know the address of a new page,** run `npm run check`. It writes `src/routeTree.gen.ts` first. In a shell, quote a file name with a `$` in it.
+- **Use `site` only in server code.** That is a server function, a server route or a file in `src/handlers`. In a loader or a component the build stops, because `site` never reaches the browser.
+- **In a component, call a server function through `useServerFn`.** Otherwise its `redirect` does nothing, and a visitor stays on the page instead of going to the payment or the sign-in page. A `loader` can call it directly.
+- **What a server function returns goes to the browser,** also the parts that the page doesn't show. Return the fields that the page needs.
+- **Check every input with `.validator()`.** Anyone can call a server function with any values.
+- **Use `method: "POST"` for everything that changes something,** and for what a visitor would not want in an address, such as a question to a doctor.
+- **Format dates on the server, with the time zone of the business.** The server's clock is UTC and the visitor's is their own, so `starts.toLocaleString()` in a component shows two different times.
+- **Use `site.now()`, `site.today()` and `site.at(day, time)`** instead of `new Date()`. They follow the business's time zone, and a test can move them.
+
+## Titles, addresses and search engines
+
+An entry with a `path` has `seo` and `url`. `seoHead(entry.seo)` in `head` gives the page its title, description, share picture and languages. Staff can write each of them in Studio, and what they leave empty comes from the entry. Pakshi serves `/sitemap.xml`.
+
+For a page without an entry, write `head: () => ({ meta: [{ title: "Opening hours" }] })`.
+
+For a page that doesn't exist, throw `notFound()` in the server function. `notFoundComponent` in `src/routes/__root.tsx` says what visitors see.
+
+## Styles, fonts and pictures of your own
+
+Files in `public/` are served as they are. Import a stylesheet once, in `src/routes/__root.tsx`:
+
+```tsx
+import { createRootRoute } from "@tanstack/react-router";
+
+import css from "../styles.css?url";
+
+export const Route = createRootRoute({
+  head: () => ({ links: [{ rel: "stylesheet", href: css }] }),
+});
+```
+
+For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, add `tailwindcss()` to `plugins` in `vite.config.ts`, and write `@import "tailwindcss";` in the stylesheet.
+
+## Call another service
+
+Name its key in `secrets`, and read it as `site.secrets.WEATHER_KEY`. `npx pakshi secret set WEATHER_KEY` stores the value for the live site. In tests the value is `test-WEATHER_KEY`. `npm run dev` has no value for it, so reading it there throws.
+
+```ts
+async function askWeather() {
+  const response = await fetch("https://weather.example/today", {
+    headers: { Authorization: `Bearer ${site.secrets.WEATHER_KEY}` },
+  });
+  if (!response.ok) throw new Error(`The weather service answered ${response.status}.`);
+  return response.text();
+}
+```
+
+When another service calls you, answer it in a server route. Check its signature first.
+
+```ts title="src/routes/hooks.weather.ts"
+import { createFileRoute } from "@tanstack/react-router";
+
+import { site } from "../site";
+
+export const Route = createFileRoute("/hooks/weather")({
+  server: {
+    handlers: {
+      async POST({ request }) {
+        if (request.headers.get("X-Key") !== site.secrets.WEATHER_KEY)
+          return new Response("Not found", { status: 404 });
+        await site.data.wishes.create({ text: "An umbrella" });
+        return new Response(null, { status: 204 });
+      },
+    },
+  },
+});
+```
+
+## Refusals and errors
+
+- `too_many` comes from `site.rateLimit`, which counts for each visitor. Tell them when to try again.
+- "site only works while it answers a request or runs a handler" means that code used `site` while a file was loading. Move it into a function.
+- `The secret WEATHER_KEY has no value` names the command that sets it.
+- For all other codes, see [what a refusal is](./records.mdx#refusals).

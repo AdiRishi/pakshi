@@ -1,6 +1,6 @@
 import { Published } from "@repo/data";
 import { embedding } from "@repo/definition";
-import { Call } from "@repo/runtime";
+import { Call, hash } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -9,7 +9,6 @@ import * as Schema from "effect/Schema";
 import { savedAtOnce } from "../meaning/meaning.ts";
 import { cutIntoPassages, type Line } from "../text/passages.ts";
 import { wordsOf } from "../text/words.ts";
-import { digest } from "./digest.ts";
 import { removePassages, type EntryName, type Passage } from "./passages.ts";
 import { openIndex } from "./search-index.ts";
 
@@ -57,7 +56,7 @@ const readEntry = Effect.fnUntraced(function* ({ collection, entry }: EntryName)
   });
   return yield* Effect.forEach(cut, (passage) =>
     Effect.map(
-      digest(JSON.stringify([howItIsMade, collection, entry, passage])),
+      hash(JSON.stringify([howItIsMade, collection, entry, passage])),
       (id): NewPassage => ({ id, collection, entry, ...passage }),
     ),
   );

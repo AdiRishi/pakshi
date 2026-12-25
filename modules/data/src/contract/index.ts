@@ -3,6 +3,8 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
+import { Question } from "./staff/records.ts";
+
 /** An entry or a record with its values in wire form, and what `include` added. */
 const Row = Schema.Record(Schema.String, Schema.Json);
 export type Row = typeof Row.Type;
@@ -72,6 +74,7 @@ export const DataCalls = calls(
       by: Schema.Union([Schema.Struct({ id: Schema.String }), Schema.Struct({ key: Values })]),
     },
     output: Schema.NullOr(Row),
+    reads: true,
   }),
   call("data.list", {
     input: {
@@ -86,16 +89,48 @@ export const DataCalls = calls(
       items: Schema.Array(Row),
       nextCursor: Schema.NullOr(Schema.String),
     }),
+    reads: true,
   }),
-  call("data.count", { input: { ...reading, where: Filter }, output: Schema.Int }),
+  call("data.count", {
+    input: { ...reading, where: Filter },
+    output: Schema.Int,
+    reads: true,
+  }),
   call("data.left", {
     input: { collection: Schema.String, place: Values },
     output: Schema.Int,
+    reads: true,
   }),
   /** Saves all of them or none, and returns the saved records, with `null` for a deleted one. */
   call("data.write", {
     input: { changes: Schema.Array(Change) },
     output: Schema.Array(Schema.NullOr(Row)),
+  }),
+  /** The preview that the visitor is in, or `null`. Any other cookie means nothing. */
+  call("data.preview", {
+    input: {},
+    output: Schema.NullOr(
+      Schema.Struct({
+        /** Milliseconds since 1970. */
+        endsAt: Schema.Int,
+      }),
+    ),
+    reads: true,
+  }),
+  /** Tells the site about something that one of its extensions did. */
+  call("events.emit", {
+    input: {
+      /** What the site listens to, such as "seats.sold". */
+      event: Schema.String,
+      values: Values,
+    },
+    output: Schema.Void,
+  }),
+  /** What staff ask in these forms, for `<Form>`. */
+  call("forms.questions", {
+    input: { forms: Schema.Array(Schema.String) },
+    output: Schema.Record(Schema.String, Schema.Array(Question)),
+    reads: true,
   }),
 );
 

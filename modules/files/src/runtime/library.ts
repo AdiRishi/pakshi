@@ -1,4 +1,4 @@
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,6 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Files } from "../files.ts";
 import { Addresses } from "./addresses.ts";
+import { checkFile, cleanName, mostImageMb } from "./checks.ts";
 import { cleanPicture, readPicture } from "./image.ts";
 import { Storage } from "./storage.ts";
 
@@ -19,29 +20,6 @@ export const Stored = Schema.Struct({
   width: Schema.Int,
   height: Schema.Int,
 });
-
-/** Cloudflare Images reads no larger image, and an upload is in memory while it is saved. */
-const usualMb = 20;
-const megabyte = 1024 * 1024;
-
-const refused = (message: string, fix?: string) =>
-  new Refusal(fix === undefined ? { code: "invalid", message } : { code: "invalid", message, fix });
-
-/** Some systems allow names that a download can't have, such as one with a line break. */
-function cleanName(name: string) {
-  const cleaned = name
-    .toWellFormed()
-    .replaceAll(/[/\\\p{Cc}]+/gu, " ")
-    .trim()
-    .slice(-200);
-  return /^\.*$/u.test(cleaned) ? "file" : cleaned;
-}
-
-/** The browser says what a file is, and anybody can write anything there. */
-function cleanType(type: string) {
-  const [plain = ""] = type.toLowerCase().split(";");
-  return /^[a-z]+\/[a-z0-9.+-]+$/u.test(plain) ? plain : "application/octet-stream";
-}
 
 const make = Effect.gen(function* () {
   const { sql } = yield* Database;
@@ -56,20 +34,12 @@ const make = Effect.gen(function* () {
   });
 
   return Files.of({
-    save: Effect.fn("Files.save")(function* (file, { image, types, maxMb = usualMb }) {
-      if (!file.size) return yield* refused("This file is empty.");
-      if (file.size > maxMb * megabyte)
-        return yield* refused(
-          `This file is larger than ${maxMb} MB.`,
-          image ? undefined : "Allow larger files with maxMb in the field.",
-        );
-      const claimed = cleanType(file.type);
-      if (types && !types.includes(claimed))
-        return yield* refused(`This file is ${claimed}. Use ${types.join(" or ")}.`);
-
+    save: Effect.fn("Files.save")(function* (file, accepts) {
+      // The whole file is in memory here. Staff send larger ones in parts.
+      const claimed = yield* checkFile(file, accepts, accepts.maxMb ?? mostImageMb);
       let body: Blob = file;
       let found = { type: claimed, width: 0, height: 0 };
-      if (image) {
+      if (accepts.image) {
         const bytes = new Uint8Array(yield* Effect.promise(() => file.arrayBuffer()));
         const picture = yield* readPicture(bytes);
         body = yield* cleanPicture(bytes, picture);
@@ -104,6 +74,21 @@ const make = Effect.gen(function* () {
           ON CONFLICT DO NOTHING`,
       ];
     },
+
+    // "0" is the character after "/".
+    forget: (collection, ids) => sql`DELETE FROM files_used
+      WHERE collection = ${collection} AND owner_id IN (
+        SELECT u.owner_id FROM json_each(${JSON.stringify(ids)}) gone CROSS JOIN files_used u
+        ON u.collection = ${collection} AND (u.owner_id = gone.value
+          OR (u.owner_id >= gone.value || '/' AND u.owner_id < gone.value || '0')))`,
+
+    usersOf: (ids) =>
+      Effect.map(
+        sql<{ file: string; collection: string; id: string }>`SELECT file_id AS file, collection,
+          owner_id AS id FROM files_used
+          WHERE file_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+        (rows) => rows.map(({ file, collection, id }) => ({ file, owner: { collection, id } })),
+      ),
 
     describe: Effect.fn("Files.describe")(function* (ids, options) {
       const call = yield* Call;

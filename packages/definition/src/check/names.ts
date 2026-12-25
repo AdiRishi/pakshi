@@ -1,0 +1,47 @@
+import type { CollectionDefinition } from "../site.ts";
+import { ownerOf } from "../wire.ts";
+import { includedName } from "./included-name.ts";
+
+const isName = (name: string) => /^[a-z][a-z0-9_]*$/iu.test(name);
+/** What Pakshi itself adds to every entry or record. */
+const taken = new Set([
+  "id",
+  "version",
+  "createdAt",
+  "updatedAt",
+  "publishedAt",
+  "languages",
+  "accountId",
+  "paymentId",
+  "account",
+  "url",
+  "seo",
+]);
+
+export function checkNames(
+  collection: string,
+  { fields, made, staffQuestions }: CollectionDefinition,
+) {
+  const problems = [];
+  const { extension, name: ownName } = ownerOf(collection);
+  if (!isName(ownName) || (extension !== null && !/^[\w.-]+$/u.test(extension)))
+    problems.push(`"${collection}" can't be the name of a collection. Use letters and numbers.`);
+  if (made === "form" && staffQuestions && "answers" in fields)
+    problems.push(
+      `${collection}.answers has the name under which Pakshi keeps the answers to staff's questions. Choose another name.`,
+    );
+  for (const [name, field] of Object.entries(fields)) {
+    if (!isName(name))
+      problems.push(`"${name}" can't be a field of ${collection}. Use letters and numbers.`);
+    if (taken.has(name))
+      problems.push(
+        `${collection}.${name} has a name that Pakshi uses itself. Choose another name.`,
+      );
+    const included = includedName(name, field);
+    if (included !== undefined && included in fields)
+      problems.push(
+        `${collection}.${included} has the name under which include adds what ${name} points at. Choose another name.`,
+      );
+  }
+  return problems;
+}
