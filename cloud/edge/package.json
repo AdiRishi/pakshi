@@ -18,8 +18,12 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/runtime-worker": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "pakshi": "workspace:*",
+    "react": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

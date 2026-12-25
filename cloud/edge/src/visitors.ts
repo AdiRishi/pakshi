@@ -1,12 +1,18 @@
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 
 import type { Bindings } from "./bindings.ts";
-import { candidateHeaderName, directory } from "./names.ts";
+import { candidateHeaderName, directory, isPreviewName } from "./names.ts";
 import { isMissing, runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
   Bindings,
-  "SITES" | "RUNTIMES" | "RUNTIME_CANDIDATES" | "DIRECTORY" | "SITES_DOMAIN" | "STUDIO_DOMAIN"
+  | "SITES"
+  | "PREVIEWS"
+  | "RUNTIMES"
+  | "RUNTIME_CANDIDATES"
+  | "DIRECTORY"
+  | "SITES_DOMAIN"
+  | "STUDIO_DOMAIN"
 >;
 
 /** Only Cloudflare writes this part of a request. */
@@ -21,20 +27,31 @@ const changesNothing = new Set(["GET", "HEAD", "OPTIONS"]);
 const isFromAnotherProject = ({ method, headers }: Request) =>
   !changesNothing.has(method) && headers.get("Sec-Fetch-Site") === "same-site";
 
+const nameIn = (domain: string, hostname: string) => hostname.slice(0, -domain.length - 1);
+
 function projectIn(domain: string, hostname: string) {
-  const name = hostname.slice(0, -domain.length - 1);
+  const name = nameIn(domain, hostname);
   return refuseProjectName(name) === null ? name : null;
 }
 
-async function askSite(request: Request, { SITES }: Addresses, project: string | null) {
-  if (project === null) return null;
+async function askSite(request: Request, namespace: DispatchNamespace, name: string | null) {
+  if (name === null) return null;
   try {
-    return await siteOf(SITES, project).fetch(request);
+    return await siteOf(namespace, name).fetch(request);
   } catch (error) {
     if (error instanceof Error && isMissing(error)) return null;
     // It is the customer's mistake, and their logs have it. Those of the edge are for the platform.
     return new Response("This site has a problem. Try again later.", { status: 500 });
   }
+}
+
+/** Whatever a build says about itself, no search engine finds its preview, not even a picture there. */
+async function showPreview(request: Request, { PREVIEWS }: Addresses, name: string) {
+  const answer = await askSite(request, PREVIEWS, name);
+  if (!answer) return null;
+  const shown = new Response(answer.body, answer);
+  shown.headers.set("X-Robots-Tag", "noindex");
+  return shown;
 }
 
 /** Finds the Worker for an address, or gives `null`. */
@@ -43,7 +60,9 @@ async function answer(request: Request, env: Addresses) {
   if (hostname.endsWith(`.${env.SITES_DOMAIN}`)) {
     if (isFromAnotherProject(request))
       return new Response("Another site can't send this.", { status: 403 });
-    return askSite(request, env, projectIn(env.SITES_DOMAIN, hostname));
+    const name = nameIn(env.SITES_DOMAIN, hostname);
+    if (isPreviewName(name)) return showPreview(request, env, name);
+    return askSite(request, env.SITES, projectIn(env.SITES_DOMAIN, hostname));
   }
   if (hostname.endsWith(`.${env.STUDIO_DOMAIN}`)) {
     const project = projectIn(env.STUDIO_DOMAIN, hostname);
@@ -52,7 +71,7 @@ async function answer(request: Request, env: Addresses) {
     const isCandidate = pathname.startsWith("/deploy/") && request.headers.has(candidateHeaderName);
     return runtimeOf(isCandidate ? env.RUNTIME_CANDIDATES : env.RUNTIMES, project).fetch(request);
   }
-  return askSite(request, env, await env.DIRECTORY.get(directory.domain(hostname)));
+  return askSite(request, env.SITES, await env.DIRECTORY.get(directory.domain(hostname)));
 }
 
 /**

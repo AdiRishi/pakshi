@@ -39,6 +39,8 @@ const reserved = new Set([
   "support",
   "test",
   "www",
+  // The address of its preview would start with "xn--", which a browser reads as another alphabet.
+  "xn",
 ]);
 
 /**

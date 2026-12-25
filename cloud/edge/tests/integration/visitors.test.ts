@@ -11,6 +11,7 @@ const edge = {
   SITES_DOMAIN: "sites.example",
   STUDIO_DOMAIN: "studio.example",
   SITES: fakeNamespace(says("site")),
+  PREVIEWS: fakeNamespace({}),
   RUNTIMES: fakeNamespace(says("Studio")),
   RUNTIME_CANDIDATES: fakeNamespace(says("new Runtime")),
 };

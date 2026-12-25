@@ -1,0 +1,157 @@
+import { newDeployerKey } from "@repo/definition";
+import { env, exports } from "cloudflare:workers";
+import { defineSite, field, form, money, records } from "pakshi";
+import { createSiteWorker } from "pakshi/worker";
+
+import { visit } from "../src/visitors.ts";
+import { fakeNamespace } from "./namespace.ts";
+
+const site = defineSite({
+  name: "Walks",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "hello@walks.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    bookings: records({
+      fields: { name: field.text(), photo: field.image({ optional: true }) },
+    }),
+    letters: records({ owned: true, fields: { text: field.text() } }),
+    questions: form({ fields: { question: field.text() } }),
+  },
+});
+const remind = site.workflow("remind", { input: { name: field.text() }, run: async () => {} });
+
+/** Does what a page of the site is for, and gives its text. */
+async function doWhat(request: Request) {
+  const { pathname } = new URL(request.url);
+  switch (pathname) {
+    case "/": {
+      const { items } = await site.data.bookings.list();
+      return items.map(({ name, photo }) => `${name} ${photo?.url ?? "without a photo"}`).join();
+    }
+    case "/me":
+      return (await site.accounts.current())?.email ?? "nobody";
+    case "/often":
+      await site.rateLimit("often", { times: 1, per: "hour", for: "everybody" });
+      return "Welcome";
+    case "/book": {
+      const photo = (await request.formData()).get("photo");
+      const booking = { name: "Asha", ...(photo instanceof File && { photo }) };
+      await site.data.bookings.create(booking);
+      break;
+    }
+    case "/email":
+      await site.email.send({ to: "asha@walks.example", subject: "Hello", text: "Hello" });
+      break;
+    case "/remind":
+      await remind.start({ name: "Asha" }, { id: "asha" });
+      break;
+    case "/pay":
+      await site.payments.start({ amount: money(5, "GBP"), title: "A walk", returnTo: "/" });
+      break;
+    case "/join":
+      await site.accounts.add({ email: "asha@walks.example" });
+      break;
+  }
+  return "Done";
+}
+
+/** As TanStack Start does with a page, and with a redirect that it throws. */
+async function answer(request: Request) {
+  try {
+    return new Response(`<html lang="en"><body>${await doWhat(request)}</body></html>`, {
+      headers: { "Content-Type": "text/html" },
+    });
+  } catch (thrown) {
+    if (thrown instanceof Response) return thrown;
+    throw thrown;
+  }
+}
+const worker = createSiteWorker({ site, handler: { fetch: answer } });
+
+export const [live, preview] = ["walks.sites.example", "walks--0123456789ab.sites.example"];
+
+/** Gives orders to the live Runtime, as a deployment does. */
+async function openDeployer() {
+  const { key, statements } = await newDeployerKey();
+  await env.DB.batch(statements.map((statement) => env.DB.prepare(statement)));
+  return async (order: string, body: string) => {
+    const runtime = env.RUNTIMES.get("walks");
+    const answer = await runtime.fetch(`https://walks.studio.example/deploy/${order}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}` },
+      body,
+    });
+    if (!answer.ok) throw new Error(await answer.text());
+    return answer.json<{ readonly url?: string }>();
+  };
+}
+
+async function readDefinition() {
+  const headers = { Authorization: "Bearer shared" };
+  const bindings = { PAKSHI: { fetch: async () => new Response() }, PAKSHI_SECRET: "shared" };
+  const asked = new Request("https://site/pakshi/definition", { headers });
+  return (await worker.fetch(asked, bindings)).text();
+}
+
+/** The project "walks" with release 1 online, and release 2 as its preview. */
+export async function openWalks() {
+  const order = await openDeployer();
+  const definition = await readDefinition();
+  await order("prepare", definition);
+  await order("activate", JSON.stringify({ release: 1 }));
+  await order("prepare", definition);
+  const PAKSHI = {
+    live: exports.ToRuntime({ props: { project: "walks", release: 1 } }),
+    preview: exports.PreviewToRuntime({ props: { project: "walks", release: 2 } }),
+  };
+  const edge = {
+    ...env,
+    SITES_DOMAIN: "sites.example",
+    STUDIO_DOMAIN: "studio.example",
+    RUNTIME_CANDIDATES: fakeNamespace({}),
+    SITES: fakeNamespace({
+      walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live, PAKSHI_SECRET: "shared" }),
+    }),
+    PREVIEWS: fakeNamespace({
+      "walks--0123456789ab": (request) =>
+        worker.fetch(request, { PAKSHI: PAKSHI.preview, PAKSHI_SECRET: "another", PREVIEW: "1" }),
+    }),
+  };
+  const ask = (host: string, path = "/", init?: RequestInit) =>
+    // A request that comes from outside leaves redirects to the browser.
+    visit(
+      new Request<unknown, {}>(new URL(path, `https://${host}`), { redirect: "manual", ...init }),
+      edge,
+    );
+  return {
+    /** What the preview's own code can ask, whatever Pakshi would let it. */
+    askRuntime: (path: string, init?: RequestInit) =>
+      PAKSHI.preview.fetch(new Request(`https://runtime${path}`, init)),
+    open: ask,
+    /** The cookies of somebody who has signed in on the live site. */
+    async signIn(email: string) {
+      const { url = "" } = await order("sign-in", JSON.stringify({ email }));
+      const { pathname, searchParams } = new URL(url);
+      const { headers } = await ask(live, pathname, {
+        method: "POST",
+        headers: { Origin: `https://${live}` },
+        body: new URLSearchParams(searchParams),
+      });
+      return headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
+    },
+    /** Everything that is in the project's database. */
+    async readAll() {
+      const { results } = await env.DB.prepare(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
+      ).all<{ name: string }>();
+      const tables = results.map(({ name }) => name);
+      const all = await env.DB.batch(
+        tables.map((name) => env.DB.prepare(`SELECT * FROM "${name}"`)),
+      );
+      return Object.fromEntries(tables.map((name, index) => [name, all[index]?.results]));
+    },
+  };
+}

@@ -14,6 +14,17 @@ export class ToRuntime extends WorkerEntrypoint<Bindings, ProjectProps & { relea
   }
 }
 
+/** For a build that visitors don't get. The Runtime only lets it look. */
+export class PreviewToRuntime extends WorkerEntrypoint<
+  Bindings,
+  ProjectProps & { release: number }
+> {
+  override fetch(request: Request) {
+    const { project, release } = this.ctx.props;
+    return runtimeOf(this.env.RUNTIMES, project, { door: "preview", release }).fetch(request);
+  }
+}
+
 export class ToSite extends WorkerEntrypoint<Bindings, ProjectProps> {
   override fetch(request: Request) {
     return siteOf(this.env.SITES, this.ctx.props.project).fetch(request);
