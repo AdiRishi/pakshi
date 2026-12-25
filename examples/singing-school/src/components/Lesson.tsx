@@ -89,11 +89,14 @@ export function Lesson({
             <h2 className="mb-3 text-2xl!">The words</h2>
             <dl className="divide-ink/20 border-ink/20 divide-y border-y">
               {words.map(({ id, tamil, english, meaning }) => (
-                <div key={id} className="grid grid-cols-2 gap-4 py-3">
-                  <dt className="font-song text-floor text-2xl font-semibold" lang="ta">
+                <div key={id} className="grid grid-cols-[11fr_9fr] gap-4 py-3">
+                  <dt
+                    className="font-song text-floor min-w-0 text-xl font-semibold wrap-anywhere"
+                    lang="ta"
+                  >
                     {tamil}
                   </dt>
-                  <dd>
+                  <dd className="min-w-0 wrap-anywhere">
                     {english}
                     {meaning && <span className="text-leaf block">{meaning}</span>}
                   </dd>
