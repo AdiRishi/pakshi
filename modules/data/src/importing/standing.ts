@@ -1,23 +1,26 @@
 import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import type { EntryName } from "../publishing/draft.ts";
-import { findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 
-/** The entries of a collection that somebody could have changed since an import made them. */
+/** SQL that says where an entry `i` that an import made stands now. */
 function standingOf({ table, definition }: Collection) {
   if (!isContent(definition))
     return {
-      there: `${identifier(table)} e ON e.id = i.entry`,
-      isPlanned: "0",
+      // Only somebody who saves it changes `updated_at`.
+      isSame: `EXISTS (SELECT 1 FROM ${identifier(table)} e
+        WHERE e.id = i.entry AND e.updated_at = i.saved_at AND e.deleted_at IS NULL)`,
       isPublished: "1",
       wasPublished: "1",
     };
   return {
-    there: "pakshi_entries e ON e.collection = i.collection AND e.id = i.entry",
-    isPlanned: "e.publish_at IS NOT NULL",
+    // SQLite would read the entries themselves, and with them all of their drafts.
+    isSame: `EXISTS (SELECT 1 FROM pakshi_entries e INDEXED BY pakshi_entries_newest
+        WHERE e.collection = i.collection
+        AND e.updated_at = i.saved_at AND e.id = i.entry AND e.deleted_at IS NULL)
+      AND i.entry NOT IN (SELECT id FROM pakshi_entries INDEXED BY pakshi_entries_due
+        WHERE publish_at IS NOT NULL AND collection = ?1)`,
     isPublished: `EXISTS (SELECT 1 FROM ${identifier(table)} l WHERE l.id = i.entry)`,
     wasPublished: `EXISTS (SELECT 1 FROM pakshi_versions v
       WHERE v.collection = i.collection AND v.entry = i.entry)`,
@@ -25,16 +28,16 @@ function standingOf({ table, definition }: Collection) {
 }
 
 /**
- * The entries that imports have made, or the one with this ID, and whether they are still as an
+ * The entries that imports have made, or those with these IDs, and whether they are still as an
  * import left them. The only entry of a single is there as well if staff wrote it.
  */
 export const listImported = Effect.fnUntraced(function* (
   collection: Collection,
-  only: string | null = null,
+  only: readonly string[] | null = null,
 ) {
   const { sql } = yield* Database;
   const { name, definition } = collection;
-  const { there, isPlanned, isPublished, wasPublished } = standingOf(collection);
+  const { isSame, isPublished, wasPublished } = standingOf(collection);
   const rows = yield* sql.unsafe<{
     readonly id: string;
     readonly source: string;
@@ -42,15 +45,12 @@ export const listImported = Effect.fnUntraced(function* (
     readonly is_published: number;
     readonly was_published: number;
   }>(
-    // Only somebody who saves it changes `updated_at`.
-    `SELECT i.entry AS id, i.source,
-      e.updated_at IS i.saved_at AND e.deleted_at IS NULL AND NOT ${isPlanned} AS is_same,
+    `SELECT i.entry AS id, i.source, ${isSame} AS is_same,
       ${isPublished} AS is_published, ${wasPublished} AS was_published
     FROM (SELECT collection, entry, source, saved_at FROM pakshi_imported
       ${definition.made === "single" ? "UNION ALL SELECT collection, id, '', NULL FROM pakshi_entries WHERE collection = ?1 AND id NOT IN (SELECT entry FROM pakshi_imported WHERE collection = ?1)" : ""}) i
-    LEFT JOIN ${there}
-    WHERE i.collection = ?1 AND (?2 IS NULL OR i.entry = ?2)`,
-    [name, only],
+    WHERE i.collection = ?1 ${only ? "AND i.entry IN (SELECT value FROM json_each(?2))" : ""}`,
+    only ? [name, JSON.stringify(only)] : [name],
   );
   return rows.map(({ id, source, is_same, is_published, was_published }) => ({
     id,
@@ -60,13 +60,34 @@ export const listImported = Effect.fnUntraced(function* (
   }));
 });
 
-/** Refuses an entry that is no longer as an import left it. A new one is `undefined`. */
-export const findImported = Effect.fnUntraced(function* ({ collection: name, id }: EntryName) {
-  const [found] = yield* listImported(yield* findCollection(name), id);
-  if (!found?.isStaffs) return found;
+/** The IDs of those that an import has made. It refuses if one isn't as an import left it. */
+export const findImported = Effect.fnUntraced(function* (
+  collection: Collection,
+  ids: readonly string[],
+) {
+  const found = yield* listImported(collection, ids);
+  if (!found.some(({ isStaffs }) => isStaffs)) return new Set(found.map(({ id }) => id));
   return yield* new Refusal({
     code: "condition",
     message: "Somebody has changed this since it was imported, so it stays as it is.",
-    collection: name,
+    collection: collection.name,
   });
+});
+
+/** Remembers what these entries were made from, for the batch that saves them. */
+export const rememberImported = Effect.fnUntraced(function* (
+  { name, table, definition }: Collection,
+  saved: readonly { readonly id: string; readonly source: string }[],
+) {
+  const { sql } = yield* Database;
+  const there = isContent(definition)
+    ? "pakshi_entries e ON e.collection = ?1 AND e.id = s.value ->> 'id'"
+    : `${identifier(table)} e ON e.id = s.value ->> 'id'`;
+  return sql.unsafe<object>(
+    `INSERT INTO pakshi_imported (collection, entry, source, saved_at)
+      SELECT ?1, e.id, s.value ->> 'source', e.updated_at FROM json_each(?2) s CROSS JOIN ${there}
+      WHERE true
+      ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at`,
+    [name, JSON.stringify(saved.map(({ id, source }) => ({ id, source })))],
+  );
 });

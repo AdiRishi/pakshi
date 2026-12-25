@@ -1,10 +1,9 @@
 import * as Effect from "effect/Effect";
 
-import { wordsOf } from "../text/words.ts";
 import { among, type Asked } from "./among.ts";
-import { matchMeaning } from "./by-meaning.ts";
+import { matchMeaning, readMeaning } from "./by-meaning.ts";
 import { matchWords } from "./by-words.ts";
-import { rank } from "./rank.ts";
+import { rank, rankAll } from "./rank.ts";
 import { inReserve, show } from "./show.ts";
 
 /** What is longer isn't a question, and the model reads only so much. */
@@ -17,12 +16,20 @@ export const find = Effect.fnUntraced(function* (asked: Asked & { readonly words
   const where = yield* among(asked);
   const question = asked.words.trim().slice(0, longestQuestion);
   if (!question) return [];
-  const found = yield* Effect.all(
-    [
-      matchMeaning(question, "question", asked.limit + inReserve, where),
-      matchWords(wordsOf(question, where.language), leastShare, where),
-    ],
-    { concurrency: 2 },
+  // All languages wait for the same one, while the words are looked up.
+  const vector = yield* Effect.cached(readMeaning(question, "question"));
+  const found = yield* Effect.forEach(
+    where.languages,
+    (language) =>
+      Effect.zipWith(
+        Effect.flatMap(vector, (known) =>
+          matchMeaning(known, language, asked.limit + inReserve, where),
+        ),
+        matchWords(question, language, leastShare, where),
+        rank,
+        { concurrent: true },
+      ),
+    { concurrency: "unbounded" },
   );
-  return yield* show(rank(...found), where, asked.limit);
+  return yield* show(rankAll(found), asked.limit);
 });

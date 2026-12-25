@@ -53,6 +53,25 @@ it("returns what it saved, with defaults, and changes only what it is told to", 
   expect(await site.get("stock", { name: "Soap" })).toEqual(changed);
 });
 
+it("refuses more choices than max allows", async () => {
+  const site = await openSite(
+    siteOf({
+      stock,
+      baskets: collection("records", {
+        stockIds: { kind: "reference", to: "stock", many: true, max: 1 },
+        days: { kind: "select", options: ["Mon", "Tue", "Wed"], many: true, max: 2 },
+      }),
+    }),
+  );
+  const soap = (await site.create("stock", { name: "Soap" })).id;
+  const tea = (await site.create("stock", { name: "Tea" })).id;
+  const full = { stockIds: [soap], days: ["Mon", "Tue"] };
+  expect(await site.create("baskets", full)).toMatchObject(full);
+  await expect(
+    site.create("baskets", { stockIds: [soap, tea], days: ["Mon", "Tue", "Wed"] }),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["stockIds", "days"] });
+});
+
 it("leaves nothing behind when one change of a batch is refused", async () => {
   const site = await openSite(siteOf({ stock }));
   const soap = (await site.create("stock", { name: "Soap", left: 3 })).id;

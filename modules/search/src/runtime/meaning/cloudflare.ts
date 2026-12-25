@@ -3,7 +3,12 @@ import { embedding } from "@repo/definition";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 
-import { closestAtOnce, MeaningFailed, type Meaning } from "./meaning.ts";
+import { closestAtOnce, MeaningFailed, type Meaning, type PassageToSave } from "./meaning.ts";
+
+/** Cloudflare documents this limit for the model. */
+const readAtOnce = 32;
+/** A Worker can wait for six answers at a time. */
+const requestsAtOnce = 6;
 
 const ask = <A>(doing: string, request: () => Promise<A>) =>
   Effect.tryPromise({ try: request, catch: (cause) => new MeaningFailed({ doing, cause }) });
@@ -26,18 +31,19 @@ export function cloudflareMeaning(ai: Ai, index: Vectorize): Meaning {
       return vector;
     }),
     save: Effect.fnUntraced(function* (passages) {
-      const vectors = yield* vectorsOf({ documents: passages.map(({ text }) => text) });
-      const saved = Arr.zipWith(
-        passages,
-        vectors,
-        ({ id, collection, entry, language }, values) => ({
+      const read = Effect.fnUntraced(function* (some: readonly PassageToSave[]) {
+        const vectors = yield* vectorsOf({ documents: some.map(({ text }) => text) });
+        return Arr.zipWith(some, vectors, ({ id, collection, entry, language }, values) => ({
           id,
           values,
           namespace: language,
           metadata: { collection, entry },
-        }),
-      );
-      yield* ask("save what passages mean", () => index.upsert(saved));
+        }));
+      });
+      const saved = yield* Effect.forEach(Arr.chunksOf(passages, readAtOnce), read, {
+        concurrency: requestsAtOnce,
+      });
+      yield* ask("save what passages mean", () => index.upsert(saved.flat()));
     }),
     remove: (ids) => Effect.asVoid(ask("remove passages", () => index.deleteByIds([...ids]))),
     has: (id) =>

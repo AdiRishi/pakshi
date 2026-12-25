@@ -3,12 +3,36 @@ import * as Schema from "effect/Schema";
 
 const staff = { area: "own" } as const;
 
+/** From the field that a file is for. An image can have 20 MB. */
+const Accepts = Schema.Struct({
+  image: Schema.Boolean,
+  types: Schema.NullOr(Schema.Array(Schema.String)),
+  maxMb: Schema.NullOr(Schema.Finite),
+});
+
+const Uploaded = Schema.Struct({
+  /** For `{ $image: { id, alt } }` or `{ $stored: { id } }` in the values of an entry. */
+  id: Schema.String,
+  /** For Studio, for an hour. */
+  url: Schema.String,
+  name: Schema.String,
+  type: Schema.String,
+  bytes: Schema.Int,
+  /** 0 for anything but an image. */
+  width: Schema.Int,
+  height: Schema.Int,
+});
+
 /**
- * Uploads by staff, up to 5 GB. A file travels in parts of the same size, and each goes from the
- * browser to the bucket without waiting in between. `upload` of `@repo/staff-client` does all of
- * it, and nothing else has to use these calls.
+ * Uploads by staff, up to 5 GB. A small file comes with one call. A larger one travels in parts of
+ * the same size, and each goes from the browser to the bucket without waiting in between. `upload`
+ * of `@repo/staff-client` does all of it, and nothing else has to use these calls.
+ *
+ * A file that nothing uses goes away after a day.
  */
 export const FileStaffCalls = calls(
+  /** Saves the file that comes with the call, of at most `mostInOneGo` bytes. */
+  call("files.upload", { input: { accepts: Accepts }, output: Uploaded, staff }),
   /**
    * Starts an upload, or goes on with one. The same person who starts the same file again gets the
    * upload that they left, up to six days later. The file is refused here if it doesn't fit.
@@ -21,12 +45,7 @@ export const FileStaffCalls = calls(
       bytes: Schema.Int,
       /** `lastModified` of the file, to know it again. */
       modified: Schema.Int,
-      /** From the field that it is for. An image can have 20 MB. */
-      accepts: Schema.Struct({
-        image: Schema.Boolean,
-        types: Schema.NullOr(Schema.Array(Schema.String)),
-        maxMb: Schema.NullOr(Schema.Finite),
-      }),
+      accepts: Accepts,
     },
     output: Schema.Struct({
       id: Schema.String,
@@ -37,22 +56,7 @@ export const FileStaffCalls = calls(
     }),
     staff,
   }),
-  /** Once every part is there. A file that nothing uses goes away after a day. */
-  call("files.finish_upload", {
-    input: { id: Schema.String },
-    output: Schema.Struct({
-      /** For `{ $image: { id, alt } }` or `{ $stored: { id } }` in the values of an entry. */
-      id: Schema.String,
-      /** For Studio, for an hour. */
-      url: Schema.String,
-      name: Schema.String,
-      type: Schema.String,
-      bytes: Schema.Int,
-      /** 0 for anything but an image. */
-      width: Schema.Int,
-      height: Schema.Int,
-    }),
-    staff,
-  }),
+  /** Once every part is there. */
+  call("files.finish_upload", { input: { id: Schema.String }, output: Uploaded, staff }),
   call("files.cancel_upload", { input: { id: Schema.String }, output: Schema.Null, staff }),
 );

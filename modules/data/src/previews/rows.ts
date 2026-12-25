@@ -37,14 +37,14 @@ export const rowsOfDraft = Effect.fnUntraced(function* (
     ),
   );
   const values = new Map(ready.flat());
-  const addresses = yield* chooseAddresses(collection, id, values);
+  const addresses = yield* chooseAddresses(collection, [{ id, values }]);
   const live = yield* sql.unsafe<{ language: string; published_at: number }>(
     `SELECT language, published_at FROM ${identifier(collection.table)} WHERE id = ?`,
     [id],
   );
   const now = yield* Clock.currentTimeMillis;
   return [...values].map(([language, stored]): PreviewRow => {
-    const shown = withSlugs(collection, stored, language, addresses);
+    const shown = withSlugs(collection, id, stored, language, addresses);
     const { columns, more } = divide(collection.fields.values(), shown);
     return {
       ...Object.fromEntries(columns),

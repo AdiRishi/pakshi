@@ -61,26 +61,33 @@ export const findContent = Effect.fnUntraced(function* (name: string) {
   });
 });
 
-const readEntry = Effect.fnUntraced(function* ({ collection, id }: EntryName) {
+/** Those with these IDs that are there. */
+export const readEntries = Effect.fnUntraced(function* (
+  collection: string,
+  ids: readonly string[],
+) {
   const { sql } = yield* Database;
-  const [entry] = yield* SqlSchema.findAll({
+  const entries = yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Entry,
     execute: () => sql`SELECT id, draft, live, revision, publish_at, publish_languages
-      FROM pakshi_entries WHERE collection = ${collection} AND id = ${id} AND deleted_at IS NULL`,
+      FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
+        AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
-  return entry;
+  return new Map(entries.map((entry) => [entry.id, entry]));
 });
 
-export const findEntry = Effect.fnUntraced(function* (name: EntryName) {
-  const entry = yield* readEntry(name);
-  if (entry) return entry;
-  return yield* new Refusal({
+export const noEntry = (collection: string) =>
+  new Refusal({
     code: "not_found",
-    message: `${name.collection} has no entry with this ID.`,
+    message: `${collection} has no entry with this ID.`,
     words: { en: "This isn't there any more.", fr: "Ce n'est plus là." },
-    collection: name.collection,
+    collection,
   });
+
+export const findEntry = Effect.fnUntraced(function* ({ collection, id }: EntryName) {
+  const entry = (yield* readEntries(collection, [id])).get(id);
+  return entry ?? (yield* noEntry(collection));
 });
 
 /** Stops a batch if somebody else has changed the entry in the meantime. */
@@ -154,18 +161,24 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
       message: `${name} is a single, so the ID of its only entry is "${name}".`,
       collection: name,
     });
-  const entry = input.revision === null ? null : yield* findEntry(input);
+  const { id, revision } = input;
+  const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
   const draft = yield* writeInto(collection, entry?.draft ?? emptyDraft, input);
-  return yield* storeDraft(collection, input.id, draft, input.revision, entry?.live);
+  return yield* storeDrafts(collection, [{ id, draft, before: entry }]);
 });
 
-/** Replaces the whole draft and gives its new revision. */
-export const storeDraft = Effect.fnUntraced(function* (
+/** A whole draft that replaces what is there. */
+interface ToStore {
+  readonly id: string;
+  readonly draft: Draft;
+  /** The entry that this changes. A new one has none. */
+  readonly before?: Pick<Entry, "revision" | "live"> | undefined;
+}
+
+/** Replaces some drafts, all or none, and gives them this revision. */
+export const storeDrafts = Effect.fnUntraced(function* (
   collection: Collection,
-  id: string,
-  draft: Draft,
-  revision: string | null,
-  live: Live = {},
+  drafts: readonly ToStore[],
   /** What else has to happen, or nothing does. */
   also: readonly Statement<object>[] = [],
 ) {
@@ -174,27 +187,32 @@ export const storeDraft = Effect.fnUntraced(function* (
   const isUnchanged = yield* unchanged;
   const { staff } = yield* Call;
   const now = yield* Clock.currentTimeMillis;
-  const next = crypto.randomUUID();
   const { name } = collection;
-  const text = writeDraft(draft);
   const by = staff?.name ?? null;
-  const summary = yield* summaryOf(collection, draft);
-  const { changed, rewritten } = yield* compareWithLive(draft, live);
-  const save =
-    revision === null
-      ? [
-          sql`INSERT INTO pakshi_entries
-            (collection, id, draft, summary, revision, created_at, updated_at, updated_by)
-            VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by})`,
-        ]
-      : [
-          isUnchanged({ collection: name, id }, revision),
-          sql`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
-            changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
-            updated_at = ${now}, updated_by = ${by}
-            WHERE collection = ${name} AND id = ${id}`,
-        ];
-  yield* batch([...save, ...also, ...files.use(draftOwner(name, id), filesOfDraft(draft))]).pipe(
+  const next = crypto.randomUUID();
+  const save = Effect.fnUntraced(function* ({ id, draft, before }: ToStore) {
+    const text = writeDraft(draft);
+    const summary = yield* summaryOf(collection, draft);
+    const use = files.use(draftOwner(name, id), filesOfDraft(draft));
+    if (!before)
+      return [
+        sql<object>`INSERT INTO pakshi_entries
+          (collection, id, draft, summary, revision, created_at, updated_at, updated_by)
+          VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by})`,
+        ...use,
+      ];
+    const { changed, rewritten } = yield* compareWithLive(draft, before.live);
+    return [
+      isUnchanged({ collection: name, id }, before.revision),
+      sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
+        changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
+        updated_at = ${now}, updated_by = ${by}
+        WHERE collection = ${name} AND id = ${id}`,
+      ...use,
+    ];
+  });
+  const saved = yield* Effect.forEach(drafts, save);
+  yield* batch([...saved.flat(), ...also]).pipe(
     Effect.catchTag("RuleBroken", (broken) =>
       broken.kind === "unique"
         ? Effect.fail(

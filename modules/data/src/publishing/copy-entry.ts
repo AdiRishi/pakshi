@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Collection } from "../schema/layout.ts";
-import { findContent, findEntry, storeDraft, type Draft, type EntryName } from "./draft.ts";
+import { findContent, findEntry, storeDrafts, type Draft, type EntryName } from "./draft.ts";
 
 /**
  * Makes a draft with what another entry says. It is an entry of its own, so the items of its lists
@@ -16,18 +16,14 @@ export const copyEntry = Effect.fn("data.copyEntry")(function* (
   const collection = yield* findContent(original.collection);
   const { draft } = yield* findEntry(original);
   const copy = copyValues(collection);
-  yield* storeDraft(
-    collection,
-    id,
-    {
-      shared: copy(draft.shared),
-      languages: Object.fromEntries(
-        Object.entries(draft.languages).map(([language, values]) => [language, copy(values)]),
-      ),
-      seo: {},
-    },
-    null,
-  );
+  const copied: Draft = {
+    shared: copy(draft.shared),
+    languages: Object.fromEntries(
+      Object.entries(draft.languages).map(([language, values]) => [language, copy(values)]),
+    ),
+    seo: {},
+  };
+  yield* storeDrafts(collection, [{ id, draft: copied }]);
 });
 
 type Values = Draft["shared"];

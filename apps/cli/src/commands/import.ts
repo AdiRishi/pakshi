@@ -3,6 +3,7 @@ import { localKeyFile } from "@repo/local/key-file";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import { importFolder, type ImportOptions } from "../importing/import-folder.ts";
@@ -36,6 +37,19 @@ const checkRunning = Effect.flatMap(localDoor, ({ url }) =>
   Effect.tryPromise({ try: () => fetch(url), catch: () => new NotRunning() }),
 );
 
+/** `npm run dev` writes the file some seconds after the pages of the site answer. */
+const waitUntilRunning = checkRunning.pipe(
+  Effect.catch(() =>
+    Effect.andThen(
+      Console.error("Waiting for the site to start on this computer ..."),
+      Effect.retry(
+        checkRunning,
+        Schedule.spaced("250 millis").pipe(Schedule.upTo({ duration: "15 seconds" })),
+      ),
+    ),
+  ),
+);
+
 const importThrough = Effect.fnUntraced(function* <E, R>(
   options: ImportOptions,
   door: Effect.Effect<Door, E, R>,
@@ -58,7 +72,7 @@ export const importEntries = Effect.fnUntraced(function* ({
   ...options
 }: ImportOptions & { readonly local: boolean }) {
   const done = yield* local
-    ? Effect.andThen(checkRunning, importThrough(options, localDoor))
+    ? Effect.andThen(waitUntilRunning, importThrough(options, localDoor))
     : withSite(({ name }) =>
         Effect.flatMap(openLiveRuntime(name), ({ url, headers }) =>
           importThrough(

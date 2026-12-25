@@ -14,10 +14,13 @@ export interface Search<S extends SiteDefinition> {
    * The entries that answer this best, best first, each with the words that do. It understands
    * questions and other words for the same thing. Empty when nothing comes close. Call `site.rateLimit`
    * before it. Pakshi keeps no record of what people ask.
+   *
+   * With several languages, as in `{ language: ["fr", "en"] }`, it is one list, and each entry is in
+   * the language that answers best.
    */
   find<const N extends SearchNames<S> = SearchNames<S>>(
     words: string,
-    ...options: LanguageArgs<S, SearchOptions<N>>
+    ...options: LanguageArgs<S, SearchOptions<N>, Language<S> | OneOrMore<Language<S>>>
   ): Promise<readonly Found<S, N>[]>;
   /** What is most like this entry, for "More like this", as in `like({ talks: talk.id })`. */
   like<const N extends SearchNames<S> = SearchNames<S>>(
@@ -25,9 +28,10 @@ export interface Search<S extends SiteDefinition> {
     ...options: LanguageArgs<S, SearchOptions<N>>
   ): Promise<readonly Found<S, N>[]>;
 }
+type OneOrMore<Item> = readonly [Item, ...Item[]];
 interface SearchOptions<N> {
   /** Only these collections. */
-  in?: readonly [N, ...N[]];
+  in?: OneOrMore<N>;
   /** At most this many, up to 20. The default is 10. */
   limit?: number;
 }
@@ -44,6 +48,8 @@ type LooksInPrivate<S extends SiteDefinition, N extends keyof S["data"]> =
 type Found<S extends SiteDefinition, N> = N extends keyof S["data"] & string
   ? {
       readonly collection: N;
+      /** The language of `entry` and `passage`. */
+      readonly language: Language<S>;
       readonly entry: ReadOne<S["data"][N], false, Language<S>, false>;
       /** The sentences that match best. */
       readonly passage: {
@@ -60,23 +66,34 @@ type Found<S extends SiteDefinition, N> = N extends keyof S["data"] & string
 export interface WrittenSearch {
   readonly in?: readonly string[];
   readonly limit?: number;
-  readonly language?: string;
 }
 
 export function searchClient(scope: Scope) {
   const { ask } = scope;
-  const options = ({ in: names, limit = 10, language }: WrittenSearch = {}) => ({
+  const where = ({ in: names, limit = 10 }: WrittenSearch) => ({
     in: names?.map((name) => collectionOf(scope, name).fullName) ?? null,
     limit,
-    language: languageOf(scope, language),
   });
   return {
-    find: async (words: string, search?: WrittenSearch) =>
-      ask<readonly ValueObject[]>("search.find", { words, ...options(search) }),
-    like: async (entry: { readonly [collection: string]: string }, search?: WrittenSearch) =>
+    find: async (
+      words: string,
+      search: WrittenSearch & { readonly language?: string | readonly string[] } = {},
+    ) => {
+      const languages = [search.language ?? []].flat();
+      return ask<readonly ValueObject[]>("search.find", {
+        words,
+        ...where(search),
+        languages: languages.length ? languages : null,
+      });
+    },
+    like: async (
+      entry: { readonly [collection: string]: string },
+      search: WrittenSearch & { readonly language?: string } = {},
+    ) =>
       ask<readonly ValueObject[]>("search.like", {
         entry: withFullNames(scope, entry),
-        ...options(search),
+        ...where(search),
+        language: languageOf(scope, search.language),
       }),
   };
 }

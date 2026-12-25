@@ -6,7 +6,8 @@
     ".": "./dist/index.js",
     "./contract": "./dist/contract/index.js",
     "./picture": "./dist/picture.js",
-    "./runtime": "./dist/runtime/index.js"
+    "./runtime": "./dist/runtime/index.js",
+    "./sizes": "./dist/sizes.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

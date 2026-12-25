@@ -103,9 +103,41 @@ function Ask() {
 
 Each result is one entry with its best `passage`. From a transcript, `passage.at` is the second in which it is said, so the link can start the video there.
 
+## In several languages
+
+On a site with several languages, say in which ones to look. With a list, you get one list of results, and the best comes first, whatever its language. An entry is in it once, in the language that answers best:
+
+```ts
+const newspaper = defineSite({
+  name: "La Vigie",
+  timeZone: "Indian/Mauritius",
+  languages: ["fr", "en"],
+  data: {
+    stories: content({
+      path: "/$language/stories/$slug",
+      fields: {
+        title: field.text({ translated: true }),
+        slug: field.slug({ from: "title", translated: true }),
+        body: field.richText({ translated: true }),
+      },
+    }),
+  },
+  search: { stories: ["title", "body"] },
+});
+
+async function searchStories(question: string) {
+  const found = await newspaper.search.find(question, { language: ["fr", "en"] });
+  return found.map(({ entry, language }) => ({ title: entry.title, url: entry.url, language }));
+}
+```
+
+Don't ask once for each language and join the results. Nothing then says which of two results fits better.
+
+A question also finds answers in another language, such as a French story for an English question. For a reader who should only see one language, pass that one, as in `{ language: "en" }`.
+
 ## Rules that cost people time
 
-- **Only what is published is found.** A new or changed entry is found within minutes. A withdrawn one, and words that staff took out, are left out at once.
+- **Only what is published is found.** A new or changed entry is found within minutes, and [a large archive](./import.mdx#a-large-archive) within hours. A withdrawn one, and words that staff took out, are left out at once.
 - **A private field can be searched without showing it.** The entry is found, and `passage.text` is `null`. Say who may read it. Private fields inside a list or a block are never found.
 - **A formatted text is searched with its blocks,** as in `richText({ blocks })`. The texts in a block are found like the paragraphs around it.
 - **`find` returns up to 10 results, and up to 20 with `limit`.** There is no next page. It returns nothing if nothing comes close.

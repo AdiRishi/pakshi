@@ -2,7 +2,7 @@ import type { Refusal } from "@repo/runtime/contract";
 
 import type { Input, Output, SignInCall, StaffCall, Tag } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
-import { uploadInParts, type UploadOptions } from "./upload.ts";
+import { uploadFile, type UploadOptions } from "./upload.ts";
 
 type Answer<Value> =
   | { readonly ok: Value }
@@ -78,15 +78,27 @@ export function createStaffClient({
     throw new StaffCallFailed(answer.failed);
   }
 
-  const post = <Value>(path: string, message: string, files: readonly File[] = []) =>
-    ask<Value>(path, { method: "POST", body: bodyOf(message, files) });
+  const post = <Value>(
+    path: string,
+    message: string,
+    files: readonly File[] = [],
+    signal?: AbortSignal,
+  ) =>
+    ask<Value>(path, { method: "POST", body: bodyOf(message, files), ...(signal && { signal }) });
   const call: StaffClient["call"] = (call, input, files) =>
     post("/staff/call", JSON.stringify({ call, input }), files);
 
   return {
     call,
     upload: (file, options) =>
-      uploadInParts(file, options, {
+      uploadFile(file, options, {
+        sendWhole: (whole, accepts, signal) =>
+          post(
+            "/staff/call",
+            JSON.stringify({ call: "files.upload", input: { accepts } }),
+            [whole],
+            signal,
+          ),
         start: (input) => call("files.start_upload", input),
         sendPart: (id, number, part, signal) =>
           ask(`/staff/uploads/${id}/${number}`, {

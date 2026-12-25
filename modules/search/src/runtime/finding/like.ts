@@ -2,11 +2,10 @@ import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { openIndex } from "../index/search-index.ts";
-import { wordsOf } from "../text/words.ts";
 import { among, type Asked } from "./among.ts";
-import { matchMeaning } from "./by-meaning.ts";
+import { matchMeaning, readMeaning } from "./by-meaning.ts";
 import { matchWords } from "./by-words.ts";
-import { rank } from "./rank.ts";
+import { rank, rankAll } from "./rank.ts";
 import { inReserve, show } from "./show.ts";
 
 /** Ten passages from all over a long talk say what it is about. */
@@ -21,9 +20,16 @@ const spread = <A>(items: readonly A[], most: number) => {
 
 /** The entries that are closest to one, without itself. */
 export const like = Effect.fnUntraced(function* (
-  asked: Asked & { readonly entry: { readonly [collection: string]: string } },
+  asked: Omit<Asked, "languages"> & {
+    readonly entry: { readonly [collection: string]: string };
+    readonly language: string | null;
+  },
 ) {
-  const all = yield* among(asked);
+  const all = yield* among({
+    ...asked,
+    languages: asked.language === null ? null : [asked.language],
+  });
+  const [language] = all.languages;
   const [named, another] = Object.entries(asked.entry);
   if (!named || another)
     return yield* new Refusal({
@@ -33,16 +39,15 @@ export const like = Effect.fnUntraced(function* (
   const [collection, id] = named;
   const { passages } = yield* openIndex;
   const own = yield* passages.sql<{ text: string }>`SELECT text FROM passages
-    WHERE collection = ${collection} AND entry = ${id} AND language = ${all.language}
+    WHERE collection = ${collection} AND entry = ${id} AND language = ${language}
     ORDER BY number`;
   if (!own.length) return [];
   const text = spread(own, mostPassages)
     .map((passage) => passage.text)
     .join("\n");
   const others = { ...all, besides: [id] };
-  const byMeaning = yield* matchMeaning(text, "passage", asked.limit + inReserve, others);
-  const byWords = byMeaning.length
-    ? []
-    : yield* matchWords(wordsOf(text, all.language), leastShare, others);
-  return yield* show(rank(byMeaning, byWords), all, asked.limit);
+  const vector = yield* readMeaning(text, "passage");
+  const byMeaning = yield* matchMeaning(vector, language, asked.limit + inReserve, others);
+  const byWords = byMeaning.length ? [] : yield* matchWords(text, language, leastShare, others);
+  return yield* show(rankAll([rank(byMeaning, byWords)]), asked.limit);
 });

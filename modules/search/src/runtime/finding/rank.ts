@@ -1,3 +1,4 @@
+import type { Passage } from "../index/passages.ts";
 import type { MeaningMatch } from "./by-meaning.ts";
 import type { WordMatch } from "./by-words.ts";
 
@@ -9,8 +10,23 @@ import type { WordMatch } from "./by-words.ts";
 const closeEnough = 0.35;
 const wordsCount = 0.1;
 
-/** One ranking of the passages from both, the best first. */
-export function rank(byMeaning: readonly MeaningMatch[], byWords: readonly WordMatch[]) {
+export interface Ranked {
+  readonly passage: Passage;
+  readonly score: number;
+}
+
+/** One ranking of the passages in some languages, the best first. */
+export const rankAll = (inEach: readonly (readonly Ranked[])[]) =>
+  inEach
+    .flat()
+    .toSorted((a, b) => b.score - a.score)
+    .map(({ passage }) => passage);
+
+/** Scores the passages in one language from both. */
+export function rank(
+  byMeaning: readonly MeaningMatch[],
+  byWords: readonly WordMatch[],
+): readonly Ranked[] {
   const shares = new Map(byWords.map(({ passage, share }) => [passage.id, share]));
   const known = new Set(byMeaning.map(({ passage }) => passage.id));
   // What only has the words is at most as close as the last one that Cloudflare gave.
@@ -25,7 +41,5 @@ export function rank(byMeaning: readonly MeaningMatch[], byWords: readonly WordM
     ...byWords
       .filter(({ passage }) => !known.has(passage.id))
       .map(({ passage, share }) => ({ passage, score: furthest + wordsCount * share })),
-  ]
-    .toSorted((a, b) => b.score - a.score)
-    .map(({ passage }) => passage);
+  ];
 }

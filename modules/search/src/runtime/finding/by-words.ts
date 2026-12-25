@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 
 import { passageColumns, type Passage } from "../index/passages.ts";
 import { openIndex } from "../index/search-index.ts";
+import { wordsOf } from "../text/words.ts";
 import type { Among } from "./among.ts";
 
 export interface WordMatch {
@@ -26,16 +27,19 @@ const weigh = Effect.fnUntraced(function* (words: readonly string[]) {
 });
 
 /**
- * The best passage of each entry that has at least this share of the words. Meaning alone doesn't
- * find a name or a part number.
+ * The best passage of each entry in one language that has at least this share of the words of a text.
+ * Meaning alone doesn't find a name or a part number.
  */
 export const matchWords = Effect.fnUntraced(function* (
-  words: readonly string[],
+  text: string,
+  language: string,
   leastShare: number,
-  { language, collections, besides }: Among,
+  { collections, besides }: Among,
 ) {
   const { sql } = (yield* openIndex).passages;
-  const weights = [...(yield* weigh([...new Set(words)]))].toSorted(([, a], [, b]) => b - a);
+  const weights = [...(yield* weigh([...new Set(wordsOf(text, language))]))].toSorted(
+    ([, a], [, b]) => b - a,
+  );
   const whole = weights.reduce((sum, [, weight]) => sum + weight, 0);
   let looked = 0;
   // A passage with none of these can't have the least share, so the others needn't be looked up.

@@ -1,5 +1,5 @@
 import type { StoredFile, StoredImage } from "@repo/definition";
-import { readGiven } from "@repo/fields";
+import { readGiven, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, type Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -8,7 +8,7 @@ import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
 import { finished } from "../publishing/publish.ts";
 import { valuesIn } from "../publishing/values-in.ts";
-import { findOwner } from "../publishing/who-has-it.ts";
+import { findOwners } from "../publishing/who-has-it.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { referencesIn, type Reference } from "../titles/references.ts";
@@ -21,43 +21,86 @@ import { listImported } from "./standing.ts";
 
 const linesOf = ({ message }: Refusal) => message.split("\n");
 
-const checkEntry = Effect.fnUntraced(function* (
+const queriesAtOnce = 6;
+
+interface Looked {
+  readonly references: readonly Reference[];
+  /** What would be published in each language. */
+  readonly values: ReadonlyMap<string, Stored>;
+  readonly problems: readonly string[];
+}
+
+/** What only this entry says, before anything is compared with other entries. */
+const lookAt = Effect.fnUntraced(function* (
   collection: Collection,
   entry: ImportedEntry,
   willBePublished: boolean,
 ) {
-  const { name } = collection;
-  const { languages: known } = (yield* Call).release.definition;
-  const taken = (yield* findTakenPaths({ collection: name }, entry)).map(
-    (path) => `The old address ${path} leads to another entry already.`,
-  );
+  const [first] = (yield* Call).release.definition.languages;
   const draft = yield* draftOf(collection, entry);
   const languages = entry.languages.map(({ language }) => language);
   const references = languages.flatMap((language) =>
-    referencesIn(fieldsOf(collection.definition), valuesIn(collection, draft, language, known[0])),
+    referencesIn(fieldsOf(collection.definition), valuesIn(collection, draft, language, first)),
   );
-  const missing = yield* findMissing(references);
-  if (!willBePublished) return { problems: taken, missing };
-
-  const problems = yield* finished(collection, draft, languages).pipe(
-    Effect.flatMap((values) => chooseAddresses(collection, entry.id, values)),
-    Effect.flatMap((addresses) => findOwner({ collection: name, id: entry.id }, addresses)),
-    Effect.map((owner) =>
-      owner ? [`Another entry has the address "${owner.slug}", or had it before.`] : [],
+  const found: Looked = { references, values: new Map(), problems: [] };
+  if (!willBePublished) return found;
+  return yield* finished(collection, draft, languages).pipe(
+    Effect.map((values): Looked => ({ ...found, values })),
+    Effect.catchTag("Refusal", (refusal) =>
+      Effect.succeed<Looked>({ ...found, problems: linesOf(refusal) }),
     ),
-    Effect.catchTag("Refusal", (refusal) => Effect.succeed(linesOf(refusal))),
   );
-  return { problems: [...taken, ...problems], missing };
+});
+
+const checkEntries = Effect.fnUntraced(function* (
+  collection: Collection,
+  entries: readonly ImportedEntry[],
+  willBePublished: boolean,
+) {
+  const { name } = collection;
+  const takenBy = yield* findTakenPaths(name, entries);
+  const looked = yield* Effect.forEach(
+    entries,
+    (entry) =>
+      lookAt(collection, entry, willBePublished).pipe(
+        Effect.catchTag("Refusal", (refusal) =>
+          Effect.succeed<Looked>({
+            references: [],
+            values: new Map(),
+            problems: linesOf(refusal),
+          }),
+        ),
+        Effect.map((found) => ({ entry, ...found })),
+      ),
+    { concurrency: queriesAtOnce },
+  );
+  const isMissing = yield* findMissing(looked.flatMap(({ references }) => references));
+  const addresses = yield* chooseAddresses(
+    collection,
+    looked.map(({ entry: { id }, values }) => ({ id, values })),
+  );
+  const owners = yield* findOwners(name, addresses);
+  return looked.map(({ entry, references, problems }) => ({
+    problems: [
+      ...takenBy(entry).map((path) => `The old address ${path} leads to another entry already.`),
+      ...problems,
+      ...owners
+        .filter(({ wantedBy }) => wantedBy === entry.id)
+        .map(({ slug }) => `Another entry has the address "${slug}", or had it before.`),
+    ],
+    missing: references.filter(isMissing),
+  }));
 });
 
 const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: ImportedEntry) {
-  const [known] = yield* listImported(collection, entry.id);
+  const [known] = yield* listImported(collection, [entry.id]);
   // It stays as it is, whatever the file says.
   if (known?.isStaffs) return { problems: [], missing: [] };
   const fields = fieldsOf(collection.definition);
   const values = entry.languages[0]?.values ?? {};
   const { stored } = yield* readGiven(fields, values);
-  const missing = yield* findMissing(referencesIn(fields, stored));
+  const references = referencesIn(fields, stored);
+  const missing = references.filter(yield* findMissing(references));
   // The database would only say again that it points at nothing.
   const check = missing.length
     ? readNew(collection, { id: entry.id, values, accountId: null })
@@ -69,13 +112,12 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
   return { problems, missing };
 });
 
-/** Those that point at nothing. */
+/** Says which of these point at nothing. */
 const findMissing = Effect.fnUntraced(function* (references: readonly Reference[]) {
   const { languages } = (yield* Call).release.definition;
   const found = yield* titlesOf(yield* (yield* Collections).all, references, languages[0]);
-  return references.filter(
-    ({ to, id }) => !found.some((one) => one.collection === to && one.id === id),
-  );
+  const there = new Set(found.map(({ collection, id }) => `${collection}/${id}`));
+  return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
 });
 
 /** Looks for everything that would stop an import, with the rules that staff have in Studio. */
@@ -93,16 +135,19 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
       { ...file, url: "", name: file.id },
     ]),
   );
-  return yield* Effect.forEach(entries, (entry) =>
-    (isContent(collection.definition)
-      ? checkEntry(collection, entry, publish)
-      : checkRow(collection, entry)
-    ).pipe(
-      Effect.catchTag("Refusal", (refusal) =>
-        Effect.succeed({ problems: linesOf(refusal), missing: [] }),
-      ),
-    ),
-  ).pipe(
+  const check = isContent(collection.definition)
+    ? checkEntries(collection, entries, publish)
+    : Effect.forEach(
+        entries,
+        (entry) =>
+          checkRow(collection, entry).pipe(
+            Effect.catchTag("Refusal", (refusal) =>
+              Effect.succeed({ problems: linesOf(refusal), missing: [] }),
+            ),
+          ),
+        { concurrency: queriesAtOnce },
+      );
+  return yield* check.pipe(
     // They are uploaded once everything is right, so nothing can look them up yet.
     Effect.provideService(Files, {
       ...files,

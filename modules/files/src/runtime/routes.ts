@@ -1,3 +1,4 @@
+import { imageWidths } from "@repo/definition";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -7,7 +8,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { imageWidths } from "../widths.ts";
 import { Addresses, Proof } from "./addresses.ts";
 import { Stored } from "./library.ts";
 import { readRange } from "./range.ts";

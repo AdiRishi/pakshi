@@ -9,18 +9,18 @@ export interface Passage {
   readonly id: string;
   readonly collection: string;
   readonly entry: string;
+  readonly language: string;
   readonly field: string;
   readonly at: number | null;
   readonly text: string;
 }
 
 export interface NewPassage extends Passage {
-  readonly language: string;
   /** What the model reads before it, to know what it is about. Nobody sees that. */
   readonly title: string | null;
 }
 
-export const passageColumns = "p.id, p.collection, p.entry, p.field, p.at, p.text";
+export const passageColumns = "p.id, p.collection, p.entry, p.language, p.field, p.at, p.text";
 
 /** Those that are still there, by their ID. */
 export const findPassages = Effect.fnUntraced(function* (ids: readonly string[]) {
@@ -32,8 +32,8 @@ export const findPassages = Effect.fnUntraced(function* (ids: readonly string[])
   return new Map(rows.map((passage) => [passage.id, passage]));
 });
 
-/** Keeps each batch far below the 2 MB that D1 takes. */
-const passagesAtOnce = 200;
+/** Keeps each batch below the 2 MB that D1 takes, also where a letter has three bytes. */
+const passagesAtOnce = 500;
 
 /** Vectorize hears of it later, so both this and `addPassages` work while Cloudflare's AI fails. */
 export const removePassages = Effect.fnUntraced(function* (ids: readonly string[]) {

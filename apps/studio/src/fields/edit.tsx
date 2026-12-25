@@ -442,6 +442,7 @@ function SelectEdit(props: EditProps<"select">) {
   const chosen = readText(value) ?? "";
   if (field.many) {
     const ticked = readTexts(value);
+    const isFull = ticked.length >= (field.max ?? Infinity);
     return (
       <fieldset aria-describedby={frame.error ? id : undefined} className="grid gap-2.5">
         <legend className="mb-2 flex w-full justify-between gap-3 font-medium">
@@ -453,7 +454,7 @@ function SelectEdit(props: EditProps<"select">) {
             key={option}
             label={option}
             checked={ticked.includes(option)}
-            disabled={readOnly}
+            disabled={readOnly || (isFull && !ticked.includes(option))}
             invalid={frame.error !== undefined}
             onChange={(isOn) =>
               onChange((now) =>

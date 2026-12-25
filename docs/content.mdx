@@ -132,6 +132,7 @@ When staff change the address of a published entry, the old address leads to the
 - **A field is required unless you say `optional: true`.** An empty optional field reads as `null`.
 - **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
+- **Say how many fit.** `field.reference({ to: "articles", many: true, max: 4 })` lets staff choose four, for a page with four places. `max` also works for `field.select` with `many: true`, and for `field.list`.
 - **Filter by the entry's own fields.** To filter by something about a referenced entry, read that one first and filter by its ID.
 - **Formatted text isn't a string,** and your code can't write it. Show it with `<RichText>`, or use `body.plain` for an email or a feed.
 - **Something that code changes isn't content,** such as a counter of views or the stock. Keep it in [records](./records.mdx) that point at the entry.
