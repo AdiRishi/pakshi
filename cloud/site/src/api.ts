@@ -11,6 +11,7 @@ import {
   Refused,
   WithLogin,
 } from "@repo/cloud-contract";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -118,10 +119,17 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     ),
 );
 
+/** Cloudflare logs every request itself, but not why one failed. */
+const logFailures = HttpRouter.middleware(
+  Effect.tapCauseIf(Cause.hasDies, (cause) => Effect.logError("A call failed", cause)),
+  { global: true },
+);
+
 export const { handler: answerCall } = HttpRouter.toWebHandler(
   HttpApiBuilder.layer(CloudApi).pipe(
     Layer.provide([login, account, project]),
     Layer.provide([withLogin, onProject]),
+    Layer.provideMerge(logFailures),
     Layer.provide(HttpServer.layerServices),
     // One isolate answers many requests, and work for one must never wait in the queue of another.
     Layer.provideMerge(Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))),
