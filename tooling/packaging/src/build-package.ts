@@ -17,6 +17,7 @@ interface Manifest {
   readonly sideEffects?: boolean;
   readonly dependencies?: { readonly [name: string]: string };
   readonly peerDependencies?: { readonly [name: string]: string };
+  readonly peerDependenciesMeta?: { readonly [name: string]: { readonly optional: boolean } };
 }
 
 // SAFETY: This runs only for our own packages, and their manifests are in this repository.
@@ -30,6 +31,7 @@ const {
   sideEffects = true,
   dependencies = {},
   peerDependencies = {},
+  peerDependenciesMeta = {},
 } = JSON.parse(await readFile("package.json", "utf8")) as Manifest;
 
 const sourceOf = (file: string) => `src/${basename(file, ".js")}.ts`;
@@ -45,7 +47,7 @@ await build({
   fixedExtension: false,
   clean: true,
   dts: { entry: typed },
-  deps: { alwaysBundle: [/^@repo\/(?!local$)/u], neverBundle: [/^node:/u, /^#/u, "@repo/local"] },
+  deps: { alwaysBundle: [/^@repo\//u], neverBundle: [/^node:/u, /^#/u] },
 });
 
 /** The package is published from `dist`, so its files are beside the manifest. */
@@ -70,6 +72,7 @@ const manifest = {
   exports: withTypes,
   dependencies,
   peerDependencies,
+  peerDependenciesMeta,
 };
 await writeFile("dist/package.json", `${JSON.stringify(manifest, null, 2)}\n`);
 await copyFile(new URL("../../../LICENSE", import.meta.url), "dist/LICENSE");

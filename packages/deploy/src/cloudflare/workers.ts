@@ -1,0 +1,262 @@
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+import { Account } from "./account.ts";
+import { call, ensure, orNull } from "./client.ts";
+
+const permission = "Workers Scripts: Edit";
+
+const Worker = Schema.Struct({
+  name: Schema.String,
+  tags: Schema.Array(Schema.String),
+  subdomain: Schema.Struct({ url: Schema.optionalKey(Schema.String) }),
+  references: Schema.Struct({
+    queues: Schema.Array(Schema.Struct({ queue_name: Schema.String })),
+  }),
+});
+export type Worker = typeof Worker.Type;
+
+const Module = Schema.Struct({
+  name: Schema.String,
+  content_type: Schema.String,
+  content_base64: Schema.String,
+});
+export type Module = typeof Module.Type;
+
+/** Cloudflare never shows the value of a secret, or the props of a service binding. */
+const Binding = Schema.Struct({
+  name: Schema.String,
+  type: Schema.String,
+  text: Schema.optionalKey(Schema.String),
+  id: Schema.optionalKey(Schema.String),
+});
+
+const Version = Schema.Struct({
+  id: Schema.String,
+  annotations: Schema.optionalKey(
+    Schema.Struct({ "workers/tag": Schema.optionalKey(Schema.String) }),
+  ),
+  main_module: Schema.String,
+  compatibility_date: Schema.String,
+  compatibility_flags: Schema.optionalKey(Schema.Array(Schema.String)),
+  bindings: Schema.optionalKey(Schema.Array(Binding)),
+  modules: Schema.optionalKey(Schema.Array(Module)),
+});
+export type Version = typeof Version.Type;
+
+export type NewBinding =
+  /** Takes a binding from an earlier version, as it is there. */
+  | { readonly type: "inherit"; readonly name: string; readonly version_id: string }
+  | { readonly type: "secret_text"; readonly name: string; readonly text: Redacted.Redacted }
+  | { readonly type: "plain_text"; readonly name: string; readonly text: string }
+  | {
+      readonly type: "service";
+      readonly name: string;
+      readonly service: string;
+      readonly entrypoint?: string;
+      readonly props?: { readonly release: number };
+    }
+  | { readonly type: "d1"; readonly name: string; readonly id: string }
+  | { readonly type: "r2_bucket"; readonly name: string; readonly bucket_name: string }
+  | { readonly type: "queue"; readonly name: string; readonly queue_name: string }
+  | {
+      readonly type: "assets" | "images" | "send_email" | "version_metadata";
+      readonly name: string;
+    };
+
+export interface NewVersion {
+  readonly main: string;
+  readonly modules: readonly Module[];
+  readonly compatibility: { readonly date: string; readonly flags: readonly string[] };
+  readonly bindings: readonly NewBinding[];
+  /** What `uploadAssets` gave for the files, if there are any. */
+  readonly assets: Redacted.Redacted | null;
+  readonly tag: string;
+}
+
+export const findWorker = Effect.fn("findWorker")(function* (name: string) {
+  const { id } = yield* Account;
+  return yield* orNull(
+    call({
+      doing: `look for the Worker ${name}`,
+      permission,
+      method: "GET",
+      path: `/accounts/${id}/workers/workers/${name}`,
+      answer: Worker,
+    }),
+  );
+});
+
+export const createWorker = Effect.fn("createWorker")(function* (name: string, mark: string) {
+  const { id } = yield* Account;
+  const create = call({
+    doing: `create the Worker ${name}`,
+    permission,
+    method: "POST",
+    path: `/accounts/${id}/workers/workers`,
+    body: {
+      name,
+      tags: [mark],
+      subdomain: { enabled: true, previews_enabled: false },
+      observability: { enabled: true },
+    },
+    answer: Worker,
+  });
+  return yield* ensure(create, findWorker(name), 10040);
+});
+
+/** Also deletes its versions, its hostnames and its schedule. */
+export const deleteWorker = Effect.fn("deleteWorker")(function* (name: string) {
+  const { id } = yield* Account;
+  yield* orNull(
+    call({
+      doing: `delete the Worker ${name}`,
+      permission,
+      method: "DELETE",
+      path: `/accounts/${id}/workers/workers/${name}`,
+      // The site and its Runtime are bound to each other, so neither can go first without this.
+      query: { force: "true" },
+      answer: Schema.Unknown,
+    }),
+  );
+});
+
+/** Uploads a version that gets no visitors yet. */
+export const uploadVersion = Effect.fn("uploadVersion")(function* (
+  worker: string,
+  { main, modules, compatibility, bindings, assets, tag }: NewVersion,
+) {
+  const { id } = yield* Account;
+  return yield* call({
+    doing: `accept a new version of ${worker}`,
+    permission,
+    method: "POST",
+    path: `/accounts/${id}/workers/workers/${worker}/versions`,
+    body: {
+      main_module: main,
+      compatibility_date: compatibility.date,
+      compatibility_flags: [...compatibility.flags],
+      modules: modules.map((module) => ({ ...module })),
+      bindings: bindings.map((binding) =>
+        binding.type === "secret_text"
+          ? { ...binding, text: Redacted.value(binding.text) }
+          : binding,
+      ),
+      annotations: { "workers/tag": tag },
+      ...(assets && { assets: { jwt: Redacted.value(assets) } }),
+    },
+    answer: Version,
+  });
+});
+
+export const readVersion = Effect.fn("readVersion")(function* (
+  worker: string,
+  version: string,
+  { withCode }: { readonly withCode: boolean } = { withCode: false },
+) {
+  const { id } = yield* Account;
+  return yield* call({
+    doing: `show a version of ${worker}`,
+    permission,
+    method: "GET",
+    path: `/accounts/${id}/workers/workers/${worker}/versions/${version}`,
+    ...(withCode && { query: { include: "modules" } }),
+    answer: Version,
+  });
+});
+
+/** The latest hundred, newest first. Cloudflare can't bring back an older one. */
+export const listVersions = Effect.fn("listVersions")(function* (worker: string) {
+  const { id } = yield* Account;
+  return yield* call({
+    doing: `list the versions of ${worker}`,
+    permission,
+    method: "GET",
+    path: `/accounts/${id}/workers/workers/${worker}/versions`,
+    query: { per_page: "100" },
+    answer: Schema.Array(Version),
+  });
+});
+
+const Share = Schema.Struct({ version_id: Schema.String, percentage: Schema.Finite });
+
+/**
+ * The IDs of the versions that visitors got, newest first. The first one is live, and a Worker
+ * without code has none.
+ */
+export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker: string) {
+  const { id } = yield* Account;
+  const { deployments } = yield* call({
+    doing: `show what is live on ${worker}`,
+    permission,
+    method: "GET",
+    path: `/accounts/${id}/workers/scripts/${worker}/deployments`,
+    query: { per_page: "100" },
+    answer: Schema.Struct({
+      deployments: Schema.Array(Schema.Struct({ versions: Schema.Array(Share) })),
+    }),
+  });
+  return deployments.flatMap(
+    ({ versions }) => versions.toSorted((a, b) => b.percentage - a.percentage)[0]?.version_id ?? [],
+  );
+});
+
+/**
+ * Gives all visitors one version. `candidate` gets none, and answers the requests that name it with
+ * `versionHeader`.
+ */
+export const deployVersion = Effect.fn("deployVersion")(function* (
+  worker: string,
+  live: string,
+  candidate?: string,
+) {
+  const { id } = yield* Account;
+  yield* call({
+    doing: `switch ${worker} to another version`,
+    permission,
+    method: "POST",
+    path: `/accounts/${id}/workers/scripts/${worker}/deployments`,
+    body: {
+      strategy: "percentage",
+      versions: [
+        { version_id: live, percentage: 100 },
+        ...(candidate === undefined ? [] : [{ version_id: candidate, percentage: 0 }]),
+      ],
+    },
+    answer: Schema.Unknown,
+  });
+});
+
+/** Cloudflare ignores it for a few seconds after a switch, and then some of its servers still do. */
+export const versionHeader = (worker: string, version: string) => ({
+  "Cloudflare-Workers-Version-Overrides": `${worker}="${version}"`,
+});
+
+const Schedules = Schema.Struct({
+  schedules: Schema.Array(Schema.Struct({ cron: Schema.String })),
+});
+
+export const readSchedule = Effect.fn("readSchedule")(function* (worker: string) {
+  const { id } = yield* Account;
+  const { schedules } = yield* call({
+    doing: `show the schedule of ${worker}`,
+    permission,
+    method: "GET",
+    path: `/accounts/${id}/workers/scripts/${worker}/schedules`,
+    answer: Schedules,
+  });
+  return schedules.map(({ cron }) => cron);
+});
+
+export const setSchedule = Effect.fn("setSchedule")(function* (worker: string, cron: string) {
+  const { id } = yield* Account;
+  yield* call({
+    doing: `set the schedule of ${worker}`,
+    permission,
+    method: "PUT",
+    path: `/accounts/${id}/workers/scripts/${worker}/schedules`,
+    body: [{ cron }],
+    answer: Schema.Unknown,
+  });
+});

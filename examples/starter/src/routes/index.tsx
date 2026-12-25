@@ -8,7 +8,7 @@ function Home() {
   const { today, url } = Route.useLoaderData();
   return (
     <h1>
-      {today} {url}
+      Version two: {today} {url}
     </h1>
   );
 }

@@ -20,9 +20,11 @@ export interface Bindings {
   readonly EMAIL?: SendEmail;
   readonly SITE: Fetcher;
   /** The main address of the site, such as "https://millstreet.example". */
-  readonly SITE_URL: string;
+  readonly SITE_ADDRESS: string;
   /** The site and the Runtime both have it, and nobody else. */
   readonly PAKSHI_SECRET: string;
+  /** Signs what lasts, such as sessions. A deployment makes it once and never changes it. */
+  readonly PAKSHI_KEY: string;
   /** For whoever deploys. */
   readonly DEPLOY_TOKEN: string;
   /** Pakshi's version, with a hash of this Worker's code. */

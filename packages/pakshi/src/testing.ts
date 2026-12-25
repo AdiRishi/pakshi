@@ -1,4 +1,4 @@
-import { runtimeWorker, startLocalRuntime } from "@repo/local";
+import { runtimeWorker, startLocalRuntime } from "@pakshi/cli/local";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
 import { partsOfSite, type AnySite } from "./define-site.ts";

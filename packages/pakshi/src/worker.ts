@@ -18,6 +18,8 @@ export interface SiteBindings {
   readonly PAKSHI: { readonly fetch: (request: Request) => Promise<Response> };
   /** The site and the Runtime both have it, and nobody else. */
   readonly PAKSHI_SECRET: string;
+  /** Which version of this Worker runs. Local development has none. */
+  readonly VERSION?: { readonly id: string };
 }
 
 interface SiteWorker {
@@ -73,9 +75,17 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       );
       const visit = { ...context, visitor, questions };
       const response = await runIn(visit, () => handler.fetch(request));
-      return rememberGuest(visit, response);
+      return nameVersion(request, env, rememberGuest(visit, response));
     },
   };
+}
+
+/** Cloudflare can answer from another version than a deployment asks for, so it asks who answered. */
+function nameVersion(request: Request, { VERSION }: SiteBindings, response: Response) {
+  if (!VERSION || !request.headers.has("Pakshi-Which-Version")) return response;
+  const named = new Response(response.body, response);
+  named.headers.set("Pakshi-Version", VERSION.id);
+  return named;
 }
 
 function findText(env: SiteBindings, name: string) {

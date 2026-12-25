@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
+import { workerCompatibility, type OutgoingEmail, type SiteDefinition } from "@repo/definition";
 import {
   Miniflare,
   Response as WorkerResponse,
@@ -59,7 +59,6 @@ async function toWorker(response: Response) {
 }
 
 const door = "pakshi-door";
-const compatibilityDate = "2026-12-01";
 
 const text = (value: string) => ({ type: "text" as const, value });
 const oneFile = (contents: string) => ({
@@ -74,8 +73,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const token = randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
     name: localRuntimeName,
-    compatibilityDate,
-    compatibilityFlags: ["nodejs_compat"],
+    ...workerCompatibility,
     manifest: oneFile(worker),
     env: {
       DB: { type: "d1", id: "site" },
@@ -85,7 +83,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         type: "fetcher",
         handler: async (request) => toWorker(await site(await fromWorker(request))),
       },
-      SITE_URL: text(address),
+      SITE_ADDRESS: text(address),
       PAKSHI_SECRET: text(secret),
       DEPLOY_TOKEN: text(token),
       PAKSHI_VERSION: text("local"),
@@ -112,7 +110,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         // Only a binding reaches the site's side of the Runtime, and Node has none.
         config: {
           name: door,
-          compatibilityDate,
+          ...workerCompatibility,
           manifest: oneFile(
             "export default { fetch: (request, env) => env.PAKSHI.fetch(request) }",
           ),

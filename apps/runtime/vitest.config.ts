@@ -10,7 +10,8 @@ export default workerTests({
     images: { binding: "IMAGES" },
     bindings: {
       PAKSHI_SECRET: "shared",
-      SITE_URL: "https://site.example",
+      PAKSHI_KEY: "a key for tests that is long enough",
+      SITE_ADDRESS: "https://site.example",
       DEPLOY_TOKEN: "deployer",
       PAKSHI_VERSION: "test",
       SIMULATED: "true",

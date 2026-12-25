@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { workerCompatibility } from "@repo/definition";
 import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 
 import { runtimeWorker } from "./bundled-runtime.ts";
@@ -86,8 +87,7 @@ export function pakshi(): PluginOption {
           ...worker,
           name: "pakshi-site",
           entrypoint: entry,
-          compatibilityDate: "2026-12-01",
-          compatibilityFlags: ["nodejs_compat"],
+          ...workerCompatibility,
           env: {
             ASSETS: { type: "assets" },
             PAKSHI: { type: "worker", worker: localRuntimeName, exportName: "SiteApi" },

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
+import { workerCompatibility } from "@repo/definition";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 
 const secret = randomBytes(32).toString("hex");
@@ -33,8 +34,7 @@ export async function describeBuild(output: string) {
       {
         config: {
           name: "site",
-          compatibilityDate: "2026-12-01",
-          compatibilityFlags: ["nodejs_compat"],
+          ...workerCompatibility,
           manifest: { mainModule: "index.js", modules },
           env: {
             PAKSHI_SECRET: { type: "text", value: secret },

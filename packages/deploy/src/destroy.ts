@@ -1,0 +1,60 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { deleteQueue, releaseQueue } from "./cloudflare/queues.ts";
+import { deleteBucket, deleteDatabase } from "./cloudflare/storage.ts";
+import { deleteWorker } from "./cloudflare/workers.ts";
+import { type FoundSite, lookAtSite } from "./site/look.ts";
+
+export class NothingToDestroy extends Schema.TaggedError<
+  NothingToDestroy,
+  { readonly brand: unique symbol }
+>("@repo/deploy/NothingToDestroy")("NothingToDestroy", { site: Schema.String }) {
+  override get message() {
+    return `This account has no Pakshi site called "${this.site}". Nothing was deleted. Check the name and the account in pakshi.json.`;
+  }
+}
+
+/** What `destroySite` would delete, in words. Without a Worker that has Pakshi's tag, nothing is. */
+export const findOwned = Effect.fn("findOwned")(function* (name: string) {
+  const state = yield* lookAtSite(name);
+  const ours = (worker: FoundSite["site"]) => (worker?.ours ? worker : null);
+  const site = ours(state.site);
+  const runtime = ours(state.runtime);
+  if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
+  const { names, database, bucket, jobs, deadJobs } = state;
+  return {
+    ...state,
+    site,
+    runtime,
+    words: [
+      ...(database === null ? [] : [`the database ${names.database}`]),
+      ...(bucket === null ? [] : [`the bucket ${names.bucket} with its files`]),
+      ...[runtime, site].flatMap((worker) => (worker ? [`the Worker ${worker.name}`] : [])),
+      ...[jobs, deadJobs].flatMap((queue) => (queue ? [`the queue ${queue.queue_name}`] : [])),
+    ],
+  };
+});
+
+/**
+ * Deletes a site with its data. Repeating an interrupted one finishes it, because the site's Worker
+ * goes last, and its tag says that the rest is Pakshi's.
+ */
+export const destroySite = Effect.fn("destroySite")(function* ({
+  names,
+  site,
+  runtime,
+  database,
+  bucket,
+  jobs,
+  deadJobs,
+}: Effect.Success<ReturnType<typeof findOwned>>) {
+  if (database !== null) yield* deleteDatabase(names.database, database);
+  if (bucket !== null) yield* deleteBucket(names.bucket);
+  const queues = [jobs, deadJobs].flatMap((queue) => queue ?? []);
+  // A Worker that reads a queue can't be deleted, and neither can a queue that a Worker writes to.
+  yield* Effect.forEach(queues, releaseQueue, { discard: true });
+  if (runtime) yield* deleteWorker(runtime.name);
+  yield* Effect.forEach(queues, deleteQueue, { discard: true });
+  if (site) yield* deleteWorker(site.name);
+});

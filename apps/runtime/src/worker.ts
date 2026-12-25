@@ -12,6 +12,7 @@ import { runBatch, runClock } from "./background.ts";
 import { bindings, type Bindings } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { deployRoutes } from "./routes/deploy.ts";
+import { releaseRoute } from "./routes/release.ts";
 import { simulationRoutes } from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
 import { context, type Services } from "./services.ts";
@@ -22,7 +23,10 @@ const shared = Layer.succeedContext(context);
 const options = { disableLogger: true };
 // Three routers, so that nobody reaches from one address what belongs to another.
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(shared)), options);
-const pages = HttpRouter.toWebHandler(fileRoutes.pipe(Layer.provideMerge(shared)), options);
+const pages = HttpRouter.toWebHandler(
+  Layer.mergeAll(fileRoutes, releaseRoute).pipe(Layer.provideMerge(shared)),
+  options,
+);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(deployRoutes, simulationRoutes) : deployRoutes).pipe(
     Layer.provideMerge(shared),

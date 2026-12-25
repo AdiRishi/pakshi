@@ -13,14 +13,14 @@ import { bindings, settingValues } from "./bindings.ts";
 import { delivery } from "./delivery.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { DB, FILES, IMAGES, JOBS, SITE, SITE_URL, PAKSHI_SECRET } = bindings;
+const { DB, FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, PAKSHI_SECRET } = bindings;
 
 const kernel = Layer.mergeAll(
   Settings.layer(settingValues),
   Site.layer({
     send: (request) => SITE.fetch(request),
     secret: PAKSHI_SECRET,
-    address: SITE_URL,
+    address: SITE_ADDRESS,
   }),
   Events.layer.pipe(Layer.provideMerge(Jobs.layer(JOBS ?? simulatedQueue(DB)))),
 ).pipe(Layer.provideMerge(Database.layer(DB)));

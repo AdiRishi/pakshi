@@ -31,7 +31,9 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
   const { project, installed } = copy;
 
   expect(await namedPackages(installed)).toEqual([
+    "@pakshi/cli",
     "@tanstack/react-router",
+    "@tanstack/start-storage-context",
     "node:async_hooks",
     "node:crypto",
     "react",

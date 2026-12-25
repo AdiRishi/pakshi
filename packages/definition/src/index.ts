@@ -7,6 +7,7 @@ export type {
   SiteDefinition,
   Where,
 } from "./site.ts";
+export { workerCompatibility } from "./workers.ts";
 export {
   collectionName,
   decimalsOf,
