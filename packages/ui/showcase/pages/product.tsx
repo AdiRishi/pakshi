@@ -10,7 +10,6 @@ import {
   NumberField,
   Page,
   PickSeveralField,
-  Saving,
   Section,
   TextField,
   useForm,
@@ -110,68 +109,65 @@ export function ProductPage() {
           },
         ],
       ]}
+      saving={{ done: "Product saved" }}
+      aside={
+        <Form form={sale}>
+          <Fields title="Price and stock">
+            <FieldRow>
+              <MoneyField label="Price" currency="INR" {...sale.field("price")} />
+              <MoneyField label="Price before" currency="INR" {...sale.field("before")} />
+            </FieldRow>
+            <NumberField label="In stock" hasSteps min={0} {...sale.field("stock")} />
+            <ChecksField
+              label="Sold in"
+              choices={[
+                { value: "IN", label: "India" },
+                { value: "GB", label: "United Kingdom" },
+                { value: "MU", label: "Mauritius" },
+              ]}
+              {...sale.field("markets")}
+            />
+          </Fields>
+        </Form>
+      }
     >
-      <Saving done="Product saved">
-        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <Form form={about}>
-            <TextField label="Name" maxLength={120} {...about.field("title")} />
-            <LongTextField label="Description" maxLength={2000} {...about.field("text")} />
-            <MediaField
-              label="Pictures"
-              upload={upload}
-              library={findMedia}
-              accept="image/*"
-              max={12}
-              {...about.field("pictures")}
-            />
-            <PickSeveralField
-              label="Tags"
-              search={search}
-              onCreate={async (label) => {
-                await wait(300);
-                return { value: label.toLowerCase(), label };
-              }}
-              {...about.field("tags")}
-            />
-            <TextField
-              label="Address"
-              hint="Type “saree” to see what happens when the server refuses."
-              {...about.field("address")}
-            />
-          </Form>
-          <Form form={sale}>
-            <Fields title="Price and stock">
-              <FieldRow>
-                <MoneyField label="Price" currency="INR" {...sale.field("price")} />
-                <MoneyField label="Price before" currency="INR" {...sale.field("before")} />
-              </FieldRow>
-              <NumberField label="In stock" hasSteps min={0} {...sale.field("stock")} />
-              <ChecksField
-                label="Sold in"
-                choices={[
-                  { value: "IN", label: "India" },
-                  { value: "GB", label: "United Kingdom" },
-                  { value: "MU", label: "Mauritius" },
-                ]}
-                {...sale.field("markets")}
-              />
-            </Fields>
-          </Form>
-        </div>
-      </Saving>
-      <div className="mt-8">
-        <Section
-          title="A colleague saves meanwhile"
-          description="Change the name above, and then press this."
-          action={{
-            label: "Let them save",
-            onAction: () =>
-              setDetails({ ...details, title: "Bagru kurta, long", text: "Printed by hand." }),
+      <Form form={about}>
+        <TextField label="Name" maxLength={120} {...about.field("title")} />
+        <LongTextField label="Description" maxLength={2000} {...about.field("text")} />
+        <MediaField
+          label="Pictures"
+          upload={upload}
+          library={findMedia}
+          accept="image/*"
+          max={12}
+          {...about.field("pictures")}
+        />
+        <PickSeveralField
+          label="Tags"
+          search={search}
+          onCreate={async (label) => {
+            await wait(300);
+            return { value: label.toLowerCase(), label };
           }}
-        >
-          {null}
-        </Section>
-      </div>
+          {...about.field("tags")}
+        />
+        <TextField
+          label="Address"
+          hint="Type “saree” to see what happens when the server refuses."
+          {...about.field("address")}
+        />
+      </Form>
+      <Section
+        title="A colleague saves meanwhile"
+        description="Change the name above, and then press this."
+        action={{
+          label: "Let them save",
+          onAction: () =>
+            setDetails({ ...details, title: "Bagru kurta, long", text: "Printed by hand." }),
+        }}
+      >
+        {null}
+      </Section>
     </Page>
   );
 }

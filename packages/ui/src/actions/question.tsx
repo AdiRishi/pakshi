@@ -5,7 +5,7 @@ import {
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-  createAlertDialogController,
+  createConfirm,
 } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
 import { useState } from "react";
@@ -13,27 +13,22 @@ import { useState } from "react";
 import { useUi, type UiSettings } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
 import { toError } from "../app/to-error.ts";
-import { isDestructive, type DoAction, type NeedsPerson, type Question } from "./action.ts";
+import { isDestructive, type DoAction, type Question } from "./action.ts";
 
-/** A question that an agent may answer too, such as whether to leave a page. */
-type PlainQuestion = Omit<Question, "kind">;
+/** Something that needs a person, or whether to leave what somebody typed. There is no third kind. */
+type Asked =
+  | { readonly asks: Question; readonly run: DoAction["onAction"] }
+  | { readonly asks: "leave" };
 
-interface Asked extends PlainQuestion {
-  readonly kind?: NeedsPerson["kind"];
-  readonly run?: () => void | Promise<void>;
-}
+/** Questions that come at the same time wait for each other. */
+const confirm = createConfirm<Asked>();
 
-const controller = createAlertDialogController<Asked>();
-
-/** Whether somebody agrees. */
-export async function ask(question: PlainQuestion) {
-  const { returnValue } = await controller.open({ payload: question });
-  return returnValue === "confirm";
-}
+/** Whether somebody leaves a page, or closes a form, and loses what they typed there. */
+export const askToLeave = () => confirm({ asks: "leave" });
 
 /** Asks, runs it if somebody agrees, and ends when the question has gone. */
 export async function askAndRun(asks: Question, run: DoAction["onAction"]) {
-  await controller.open({ payload: { ...asks, run } });
+  await confirm({ asks, run });
 }
 
 /** Runs an action. One with a question is done when the question shows. */
@@ -54,56 +49,71 @@ export async function runAction(
 
 /** Shows the questions of the whole app. `UiProvider` has it. */
 export function Questions() {
-  const { texts, explain } = useUi();
+  const { texts } = useUi();
   const [problem, setProblem] = useState<string>();
-
-  async function agree({ run }: Asked) {
-    setProblem(undefined);
-    try {
-      await run?.();
-    } catch (thrown) {
-      const error = toError(thrown);
-      setProblem(explain(error));
-      // Keeps the question open, so that somebody can try again.
-      throw error;
-    }
-  }
-
   return (
     <AlertDialog
-      controller={controller}
+      controller={confirm.controller}
       pendingAnnouncement={texts.working}
       onOpenChange={() => setProblem(undefined)}
     >
       <AlertDialogBackdrop />
       <AlertDialogContent<Asked>>
         {({ payload }) =>
-          payload && (
-            <>
-              <div className="grid gap-2">
-                <AlertDialogTitle>{payload.question}</AlertDialogTitle>
-                <AlertDialogDescription>{payload.consequence}</AlertDialogDescription>
-              </div>
-              {problem !== undefined && (
-                <p role="alert" className="text-destructive">
-                  {problem}
-                </p>
-              )}
-              <div className="flex flex-wrap justify-end gap-2">
-                <AlertDialogClose>{texts.cancel}</AlertDialogClose>
-                <AlertDialogClose
-                  value="confirm"
-                  data-variant={isDestructive(payload.kind) ? "destructive" : "solid"}
-                  data-agent-confirm={payload.kind && payload.consequence}
-                  action={() => agree(payload)}
-                >
-                  {payload.confirm}
-                </AlertDialogClose>
-              </div>
-            </>
-          )
+          payload && <Ask asked={payload} problem={problem} onProblem={setProblem} />
         }
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+interface AskProps {
+  asked: Asked;
+  problem: string | undefined;
+  onProblem: (problem: string | undefined) => void;
+}
+
+function Ask({ asked, problem, onProblem }: AskProps) {
+  const { texts, explain } = useUi();
+  const isLeaving = asked.asks === "leave";
+  const { question, consequence, confirm: agree } = isLeaving ? texts.leave : asked.asks;
+  const kind = isLeaving ? undefined : asked.asks.kind;
+
+  async function run() {
+    onProblem(undefined);
+    if (!("run" in asked)) return;
+    try {
+      await asked.run();
+    } catch (thrown) {
+      const error = toError(thrown);
+      onProblem(explain(error));
+      // Keeps the question open, so that somebody can try again.
+      throw error;
+    }
+  }
+
+  return (
+    <>
+      <div className="grid gap-2">
+        <AlertDialogTitle>{question}</AlertDialogTitle>
+        <AlertDialogDescription>{consequence}</AlertDialogDescription>
+      </div>
+      {problem !== undefined && (
+        <p role="alert" className="text-destructive">
+          {problem}
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <AlertDialogClose>{texts.cancel}</AlertDialogClose>
+        <AlertDialogClose
+          value="confirm"
+          data-variant={isDestructive(kind) ? "destructive" : "solid"}
+          data-agent-confirm={kind && consequence}
+          action={run}
+        >
+          {agree}
+        </AlertDialogClose>
+      </div>
+    </>
   );
 }

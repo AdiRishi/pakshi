@@ -1,5 +1,5 @@
 import { FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSaving } from "./saving.tsx";
 import { findUnreadable } from "./unreadable.tsx";
@@ -7,16 +7,31 @@ import type { FormHandle } from "./use-form.ts";
 
 interface FormProps {
   form: FormHandle;
-  /** For a form with a button of its own. A form on a page is saved with everything else there. */
-  onSubmit?: (form: FormHandle) => void;
   children: ReactNode;
 }
 
-/** The fields of a form. On a page it stands in `Saving`, and `FormDialog` has one itself. */
-export function Form({ form, onSubmit, children }: FormProps) {
+/** The fields of a form on a page. The `Page` around it saves it with everything else there. */
+export function Form({ form, children }: FormProps) {
+  const { report, forget, saveAll } = useSaving();
+  const { id } = form;
+  useEffect(() => () => forget(id), [forget, id]);
+  return (
+    <FormElement form={form} onForm={report} onSubmit={saveAll}>
+      {children}
+    </FormElement>
+  );
+}
+
+interface FormElementProps extends FormProps {
+  /** Hears of every change, with a check that also knows what the fields can't read. */
+  onForm?: (form: FormHandle) => void;
+  onSubmit: (form: FormHandle) => void;
+}
+
+/** A form for whoever has a button for it, such as `FormDialog`. */
+export function FormElement({ form, onForm, onSubmit, children }: FormElementProps) {
   const element = useRef<HTMLFormElement>(null);
-  const saving = useSaving();
-  const { report, forget } = (onSubmit ? null : saving) ?? {};
+  const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
 
   const complete = useMemo<FormHandle>(
@@ -25,14 +40,14 @@ export function Form({ form, onSubmit, children }: FormProps) {
       check() {
         const isRight = form.check();
         const unreadable = findUnreadable(element.current);
+        if (unreadable) setHasTried(true);
         if (isRight) unreadable?.focus();
         return isRight && !unreadable;
       },
     }),
     [form],
   );
-  useEffect(() => report?.(complete), [report, complete]);
-  useEffect(() => () => forget?.(id), [forget, id]);
+  useEffect(() => onForm?.(complete), [onForm, complete]);
   useEffect(() => {
     if (refusals) element.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [refusals]);
@@ -43,13 +58,13 @@ export function Form({ form, onSubmit, children }: FormProps) {
       id={id}
       tabIndex={-1}
       noValidate
+      data-tried={hasTried || undefined}
       className="grid gap-5 outline-none"
       onSubmit={(event) => {
         event.preventDefault();
         // A form in a dialog lies in the form that opened it, as React sees it.
         event.stopPropagation();
-        if (onSubmit) onSubmit(complete);
-        else saving?.saveAll();
+        onSubmit(complete);
       }}
     >
       {children}

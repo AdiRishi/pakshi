@@ -14,6 +14,7 @@ import {
   Section,
   SelectField,
   Timeline,
+  TextLink,
   toast,
   useForm,
   useUi,
@@ -23,7 +24,7 @@ import { useState } from "react";
 
 import { now, stateNames, stateTones, type Order } from "../data/orders.ts";
 import { changeOrders, readOrder, wait } from "../data/server.ts";
-import { PageLink } from "../link.tsx";
+import { MailLink, PageLink } from "../link.tsx";
 
 export function OrderPage({ id }: { id: string }) {
   const [order, setOrder] = useState(() => readOrder(id));
@@ -91,9 +92,9 @@ function Shown({ order, onChange }: { order: Order; onChange: () => void }) {
               {order.city}
             </address>
             <div className="flex items-center justify-between gap-2">
-              <a href={`mailto:${order.email}`} className="min-w-0 truncate">
-                {order.email}
-              </a>
+              <span className="min-w-0 truncate">
+                <TextLink link={<MailLink to={order.email} />}>{order.email}</TextLink>
+              </span>
               <CopyButton text={order.email} label="Copy the email address" />
             </div>
           </Section>
@@ -270,6 +271,7 @@ function Delivery({ order, ...popup }: PopupProps) {
       <AddressField
         label="Deliver to"
         {...form.field("address")}
+        isRequired
         mistakeAt={(part) => form.mistakeAt(`address.${part}`)}
       />
     </FormDialog>

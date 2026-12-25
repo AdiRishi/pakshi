@@ -14,7 +14,7 @@ import {
   type SavedView,
 } from "@repo/ui";
 import { Printer, Send } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { deliveries, methods, stateNames, stateTones, type Order } from "../data/orders.ts";
 import { changeOrders, countStates, idsOf, listOrders, readOrder } from "../data/server.ts";
@@ -48,13 +48,13 @@ export function OrdersPage() {
   const [printed, setPrinted] = useState<readonly string[]>([]);
 
   const question = useMemo(() => ({ view, cursor }), [view, cursor]);
-  const read = useCallback(
-    () =>
-      listOrders(question.view, question.cursor).then((next) =>
-        setAnswer({ ...next, of: question }),
-      ),
-    [question],
-  );
+  // Answers can come in another order than their questions, and only the newest one counts.
+  const newest = useRef(question);
+  const read = useCallback(async () => {
+    newest.current = question;
+    const next = await listOrders(question.view, question.cursor);
+    if (newest.current === question) setAnswer({ ...next, of: question });
+  }, [question]);
   useEffect(() => {
     read().catch(reportError);
   }, [read]);
@@ -198,7 +198,7 @@ export function OrdersPage() {
       />
       {printed.length > 0 && (
         <Printout onDone={() => setPrinted([])}>
-          {printed.slice(0, 50).map((id) => {
+          {printed.map((id) => {
             const order = readOrder(id);
             return (
               order && (

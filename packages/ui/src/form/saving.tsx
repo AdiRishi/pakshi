@@ -24,11 +24,18 @@ interface SavingScope {
 }
 
 const SavingContext = createContext<SavingScope | null>(null);
-export const useSaving = () => use(SavingContext);
 
-interface SavingProps {
+/** The page around a form, which stores it. */
+export function useSaving() {
+  const saving = use(SavingContext);
+  if (!saving) throw new Error("Nothing saves this Form. Put it in a Page, or use FormDialog.");
+  return saving;
+}
+
+/** How a page saves its forms. A page without this saves them too. */
+export interface SavingOptions {
   /** Says that everything is stored, such as "Product saved". */
-  done: string;
+  done?: string;
   /** For something new, which can be saved before anybody changed anything. */
   isNew?: boolean;
   /** For a page whose changes everybody sees at once. */
@@ -37,11 +44,11 @@ interface SavingProps {
   onSaved?: () => void;
   /** So that the app's router can ask before somebody leaves. */
   onHasChanges?: (hasChanges: boolean) => void;
-  children: ReactNode;
 }
 
 /**
- * One button for a page, however many forms it has. It shows the mistakes of all of them before it
+ * One button for everything in a page, however many forms it has and wherever they stand. `Page` has
+ * it, so that no form can stand outside of it. It shows the mistakes of all of them before it
  * sends anything. Then it sends them in their order, and stops at the first that is refused.
  */
 export function Saving({
@@ -51,13 +58,14 @@ export function Saving({
   onSaved,
   onHasChanges,
   children,
-}: SavingProps) {
+}: SavingOptions & { children: ReactNode }) {
   const { texts } = useUi();
   const [forms, setForms] = useState<ReadonlyMap<string, FormHandle>>(new Map());
   const bar = useRef<HTMLFormElement>(null);
   const all = useMemo(() => [...forms.values()], [forms]);
   const hasChanges = all.some((form) => form.hasChanges);
-  const isBusy = all.some((form) => form.isSaving);
+  // Also between two forms, when neither of them is being sent.
+  const [isBusy, setIsBusy] = useState(false);
   const problem = all.find((form) => form.problem !== undefined)?.problem;
 
   const report = useCallback(
@@ -79,13 +87,18 @@ export function Saving({
       const waiting = all.filter((form) => isNew || form.hasChanges);
       if (!waiting.length || isBusy) return;
       if (waiting.map((form) => form.check()).includes(false)) return;
-      for (const form of waiting) if (!(await form.send())) return;
-      toast.success(done);
+      setIsBusy(true);
+      try {
+        for (const form of waiting) if (!(await form.send())) return;
+      } finally {
+        setIsBusy(false);
+      }
+      toast.success(done ?? texts.form.saved);
       goBackToForm();
       onSaved?.();
     };
     inBackground(send());
-  }, [all, isNew, isBusy, done, onSaved, goBackToForm]);
+  }, [all, isNew, isBusy, done, texts, onSaved, goBackToForm]);
 
   function saveFromKeyboard() {
     // A field for a date reads what somebody typed when they leave it.
@@ -96,7 +109,8 @@ export function Saving({
     }
     setTimeout(() => bar.current?.requestSubmit());
   }
-  useShortcut("mod+s", saveFromKeyboard, { allowInInput: true });
+  const hasBar = hasChanges || (isNew && all.length > 0);
+  useShortcut(hasBar ? "mod+s" : null, saveFromKeyboard, { allowInInput: true });
   useEffect(() => onHasChanges?.(hasChanges), [onHasChanges, hasChanges]);
   useEffect(() => {
     if (!hasChanges) return undefined;
@@ -109,7 +123,7 @@ export function Saving({
   return (
     <SavingContext value={scope}>
       {children}
-      {(hasChanges || isNew) && (
+      {hasBar && (
         <form
           ref={bar}
           aria-label={texts.form.saveBar}

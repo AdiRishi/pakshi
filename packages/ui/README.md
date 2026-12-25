@@ -27,6 +27,7 @@ ui-sdk lets an agent in the browser read a page and press its buttons. An agent 
 
 - An `Action` that does one of these has `asks`: a question, what happens, and what the button says. `Button`, `ActionMenu`, the table, the board and the command palette all ask first. Only a person can press the button that agrees.
 - A form that does one of these has `needsPerson`. Its button carries the same mark.
+- `askToLeave` asks before somebody loses what they typed. There is no other question without a mark.
 - No button looks red without one of them, because the colour comes from `kind`.
 
 The sentence that the agent stops at is the one that the person reads. The components can't know that a plain `onAction` deletes something, so whoever writes one still has to give it `asks`. The server checks who may do what in any case, because the mark is only on the page.
@@ -42,19 +43,21 @@ const form = useForm({
   save: (values) => updateProduct(values),
 });
 
-<Saving done="Product saved">
+<Page title="Bagru kurta" aside={<Form form={sale}>…</Form>}>
   <Form form={form}>
     <TextField label="Title" {...form.field("title")} />
   </Form>
-</Saving>;
+</Page>;
 ```
 
-- `Saving` is the one button of a page. It shows the mistakes of all forms in it before it sends the first one.
-- `FormDialog` is a form over the page or beside it.
+- `Page` saves every `Form` in it with one button, also those in its narrow column. It shows the mistakes of all of them before it sends the first one. A `Form` outside of a `Page` is an error.
+- `FormDialog` is a form over the page or beside it. However somebody closes it, they are asked before they lose what they typed.
+- Nothing that somebody typed is cut or changed in silence. A text that is too long, or a number that is too large, says so and stops the form.
 - `save` gives back `{ mistakes: { title: "…" } }` if the server refuses, and each mistake stands at its field.
 
 ## Rules for components
 
+- Whatever a person can press, an agent finds by its name. So a link is a `TextLink` and never a plain `<a>`, and a button is a `Button`.
 - Every word that a component says itself is in `src/texts`, in English and in French. ui-sdk has English words of its own, such as "Previous month". Give each one another text here.
 - Colours come from the tokens in `src/tokens.css`. There is no second palette.
 - Tailwind is for layout. `src/parts.css` has the looks that ui-sdk's theme lacks.

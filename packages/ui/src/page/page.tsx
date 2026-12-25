@@ -1,11 +1,12 @@
-import { renderElement } from "@ui-sdk/react/primitive";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { Action, LinkAction } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
 import { ActionMenu } from "../actions/menu.tsx";
+import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "../app/context.ts";
+import { Saving, type SavingOptions } from "../form/saving.tsx";
 
 interface PageProps {
   title: string;
@@ -30,10 +31,15 @@ interface PageProps {
   tabs?: ReactNode;
   /** A narrow column for what somebody looks up while they work in the other one. */
   aside?: ReactNode;
+  /** How its forms are saved, if there is more to say than that they are. */
+  saving?: SavingOptions;
   children: ReactNode;
 }
 
-/** A list, a record or a form: what it is, what to do with it, and what is in it. */
+/**
+ * A list, a record or a form: what it is, what to do with it, and what is in it. Every `Form` in it,
+ * also in the narrow column, is saved with one button, which comes when somebody changes something.
+ */
 export function Page({
   title,
   back,
@@ -45,68 +51,65 @@ export function Page({
   beside,
   tabs,
   aside,
+  saving,
   children,
 }: PageProps) {
   const { texts } = useUi();
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pt-5 pb-16 has-data-save-bar:pb-0 md:px-8 md:pt-7">
-      <title>{title}</title>
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          {back &&
-            renderElement(
-              "a",
-              {
-                className:
-                  "text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1 no-underline",
-                children: (
-                  <>
-                    <ArrowLeft aria-hidden className="size-3.5 rtl:-scale-x-100" />
-                    {back.label}
-                  </>
-                ),
-              },
-              back.link,
+      <Saving {...saving}>
+        <title>{title}</title>
+        <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            {back && (
+              <PlainLink
+                link={back.link}
+                className="text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1"
+              >
+                <ArrowLeft aria-hidden className="size-3.5 rtl:-scale-x-100" />
+                {back.label}
+              </PlainLink>
             )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="text-xl wrap-anywhere">{title}</h1>
-            {state}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="text-xl wrap-anywhere">{title}</h1>
+              {state}
+            </div>
+            {facts !== undefined && <div className="text-muted-foreground mt-1">{facts}</div>}
           </div>
-          {facts !== undefined && <div className="text-muted-foreground mt-1">{facts}</div>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          {beside?.previous && (
-            <Button
-              {...beside.previous}
-              isIconOnly
-              variant="quiet"
-              icon={<ChevronLeft aria-hidden className="rtl:-scale-x-100" />}
-            />
-          )}
-          {beside?.next && (
-            <Button
-              {...beside.next}
-              isIconOnly
-              variant="quiet"
-              icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
-            />
-          )}
-          <ActionMenu label={texts.moreActions} groups={more} />
-          {actions.map((action) => (
-            <Button key={action.label} {...action} />
-          ))}
-          {mainAction && <Button {...mainAction} variant="solid" />}
-        </div>
-      </header>
-      {tabs}
-      {aside === undefined ? (
-        children
-      ) : (
-        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="grid min-w-0 gap-8">{children}</div>
-          <aside className="lg:border-border grid gap-8 lg:border-s lg:ps-8">{aside}</aside>
-        </div>
-      )}
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            {beside?.previous && (
+              <Button
+                {...beside.previous}
+                isIconOnly
+                variant="quiet"
+                icon={<ChevronLeft aria-hidden className="rtl:-scale-x-100" />}
+              />
+            )}
+            {beside?.next && (
+              <Button
+                {...beside.next}
+                isIconOnly
+                variant="quiet"
+                icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
+              />
+            )}
+            <ActionMenu label={texts.moreActions} groups={more} />
+            {actions.map((action) => (
+              <Button key={action.label} {...action} />
+            ))}
+            {mainAction && <Button {...mainAction} variant="solid" />}
+          </div>
+        </header>
+        {tabs}
+        {aside === undefined ? (
+          children
+        ) : (
+          <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
+            <div className="grid min-w-0 gap-8">{children}</div>
+            <aside className="lg:border-border grid gap-8 lg:border-s lg:ps-8">{aside}</aside>
+          </div>
+        )}
+      </Saving>
     </div>
   );
 }
@@ -181,17 +184,13 @@ interface PageTabsProps {
 export const PageTabs = ({ label, links }: PageTabsProps) => (
   <nav aria-label={label} className="border-border mb-6 flex gap-5 overflow-x-auto border-b">
     {links.map((tab) => (
-      <Fragment key={tab.label}>
-        {renderElement(
-          "a",
-          {
-            className:
-              "text-muted-foreground hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground -mb-px border-b-2 border-transparent py-2 font-medium whitespace-nowrap no-underline",
-            children: tab.label,
-          },
-          tab.link,
-        )}
-      </Fragment>
+      <PlainLink
+        key={tab.label}
+        link={tab.link}
+        className="text-muted-foreground hover:text-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground -mb-px border-b-2 border-transparent py-2 font-medium whitespace-nowrap"
+      >
+        {tab.label}
+      </PlainLink>
     ))}
   </nav>
 );

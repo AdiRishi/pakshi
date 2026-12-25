@@ -11,3 +11,9 @@ export const PageLink = ({
     {children}
   </a>
 );
+
+export const MailLink = ({ to, children, ...props }: { to: string } & ComponentProps<"a">) => (
+  <a href={`mailto:${to}`} {...props}>
+    {children}
+  </a>
+);
