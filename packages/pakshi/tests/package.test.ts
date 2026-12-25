@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -56,6 +56,9 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
     "node:crypto",
     "react",
   ]);
+  const declarations = (await readdir(installed)).filter((file) => file.endsWith(".d.ts"));
+  const texts = declarations.map((file) => readFile(join(installed, file), "utf8"));
+  expect((await Promise.all(texts)).join("\n")).not.toContain("~effect/");
 
   const compilerOptions = {
     strict: true,
