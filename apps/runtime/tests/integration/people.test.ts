@@ -73,8 +73,7 @@ it("shows people to a helper, and leaves giving access to those who handle money
     values: { topic: "Breathing", accountId },
   });
   await hana.call("accounts.delete", { id: accountId });
-  await expect(
-    hana.call("records.open", { collection: "lessons", id: "first" }),
-  ).rejects.toMatchObject({ code: "not_found" });
+  const { record } = await hana.call("records.open", { collection: "lessons", id: "first" });
+  expect(record.deletedAt).not.toBeNull();
   expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toHaveLength(1);
 });

@@ -52,7 +52,7 @@ function Records({ collection }: { collection: Collection }) {
           {items.length > 0 && (
             <ExportButton input={{ collection: name, show, ...listingOf(view) }} />
           )}
-          {collection.can.create && !collection.owned && (
+          {collection.can.create && (
             <Link
               to="/records/$collection/new"
               params={{ collection: name }}

@@ -1,6 +1,6 @@
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Ellipsis, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,6 +16,7 @@ import { useExplain } from "../errors.ts";
 import { ShowAll } from "../fields/show.tsx";
 import { formatMoment } from "../format/dates.ts";
 import { Page } from "../layout/page.tsx";
+import { nameOfPerson } from "../people/data.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
 import { recordQuery, refreshRecords } from "./data.ts";
@@ -134,7 +135,15 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
               {record.account && (
                 <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)]">
                   <dt className="text-muted">{t("records.account")}</dt>
-                  <dd>{[record.account.name, record.account.email].filter(Boolean).join(", ")}</dd>
+                  <dd>
+                    <Link
+                      to="/people/$id"
+                      params={{ id: record.account.id }}
+                      className="text-accent decoration-accent/40 wrap-anywhere underline underline-offset-4"
+                    >
+                      {nameOfPerson(record.account)}
+                    </Link>
+                  </dd>
                 </dl>
               )}
               <Related collection={collection.name} id={record.id} />

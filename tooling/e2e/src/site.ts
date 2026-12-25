@@ -6,6 +6,11 @@ export const site = defineSite({
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
   email: { from: "office@millstreet.example" },
+  accounts: {
+    join: "anyone",
+    signInWith: ["email"],
+    fields: { phone: field.text({ format: "phone", optional: true }) },
+  },
   data: {
     homepage: single({
       path: "/",
@@ -84,6 +89,15 @@ export const site = defineSite({
         visitId: field.reference({ to: "visits", label: "Family", optional: true }),
       },
       indexes: ["clubId", "visitId"],
+    }),
+    absences: records({
+      owned: true,
+      fields: {
+        child: field.text(),
+        day: field.date(),
+        reason: field.text({ multiline: true, optional: true }),
+      },
+      indexes: ["day"],
     }),
     enquiries: form({
       label: "Enquiries",

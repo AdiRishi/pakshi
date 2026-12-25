@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ask } from "../api.ts";
 import { nameOf, useDescribe } from "../fields/describe.ts";
 import { formatRecent } from "../format/dates.ts";
+import type { Where } from "../listing/view.ts";
 import { useClock, useSite, type Collection } from "../shell/site.ts";
 
 /** The records elsewhere that point at this one, such as the bookings of a class. */
@@ -16,12 +17,10 @@ export function Related({ collection, id }: { collection: string; id: string }) 
       Object.entries(other.fields).flatMap(([name, field]) =>
         field.kind === "reference" && field.to === collection && other.filters.includes(name)
           ? [
-              <PointingHere
+              <RecordsWhere
                 key={`${other.name} ${name}`}
-                other={other}
-                field={name}
-                isMany={field.many === true}
-                id={id}
+                collection={other}
+                where={{ [name]: field.many ? { has: id } : id }}
               />,
             ]
           : [],
@@ -31,24 +30,19 @@ export function Related({ collection, id }: { collection: string; id: string }) 
 
 const most = 10;
 
-function PointingHere({
-  other,
-  field,
-  isMany,
-  id,
-}: {
-  other: Collection;
-  field: string;
-  isMany: boolean;
-  id: string;
-}) {
+interface RecordsWhereProps {
+  collection: Collection;
+  where: Where;
+}
+
+/** The newest records that fit, on the page of what they belong to. Nothing if there are none. */
+export function RecordsWhere({ collection, where }: RecordsWhereProps) {
   const { t } = useTranslation();
   const clock = useClock();
   const describe = useDescribe();
-  const where = { [field]: isMany ? { has: id } : id };
   const { data } = useQuery(
     ask("records.list", {
-      collection: other.name,
+      collection: collection.name,
       show: "all",
       search: null,
       where,
@@ -58,17 +52,19 @@ function PointingHere({
     }),
   );
   if (!data?.items.length) return null;
-  const form = other.made === "form";
-  const more = other.columns.filter((name) => name !== field && other.fields[name]).slice(0, 3);
+  const form = collection.made === "form";
+  const more = collection.columns
+    .filter((name) => !(name in where) && collection.fields[name])
+    .slice(0, 3);
   return (
     <section className="mt-10">
       <div className="mb-2 flex items-baseline justify-between gap-4">
-        <h2 className="text-lg">{other.label}</h2>
+        <h2 className="text-lg">{collection.label}</h2>
         {data.nextCursor && (
           <Link
             {...(form
-              ? { to: "/messages/$form", params: { form: other.name } }
-              : { to: "/records/$collection", params: { collection: other.name } })}
+              ? { to: "/messages/$form", params: { form: collection.name } }
+              : { to: "/records/$collection", params: { collection: collection.name } })}
             search={{ where }}
             className="underline underline-offset-4"
           >
@@ -81,17 +77,17 @@ function PointingHere({
           <li key={record.id}>
             <Link
               {...(form
-                ? { to: "/messages/$form/$id", params: { form: other.name, id: record.id } }
+                ? { to: "/messages/$form/$id", params: { form: collection.name, id: record.id } }
                 : {
                     to: "/records/$collection/$id",
-                    params: { collection: other.name, id: record.id },
+                    params: { collection: collection.name, id: record.id },
                   })}
               className="hover:bg-wash flex flex-wrap items-baseline gap-x-4 gap-y-1 px-2 py-3"
             >
               <span className="font-medium">{record.title || t("fields.untitled")}</span>
               <span className="text-muted flex min-w-0 flex-1 flex-wrap gap-x-4">
                 {more.map((name) => {
-                  const definition = other.fields[name];
+                  const definition = collection.fields[name];
                   const text = definition && describe(definition, record.values[name], data.titles);
                   return (
                     text &&

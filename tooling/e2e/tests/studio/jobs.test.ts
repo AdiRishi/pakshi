@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { it } from "vitest";
 
 import {
+  addPerson,
   advanceTo,
   emails,
   openBrowser,
@@ -160,6 +161,37 @@ it("confirms a booking on one of the days that the family offered", async () => 
   await expect(page.getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
   await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirm a day" })).toBeHidden();
+});
+
+it("looks a family up, gives them access and notes an absence for them", async () => {
+  await addPerson({ email: "ines@example.com", name: "Ines Moreau", phone: "+44 20 7946 0000" });
+  await addPerson({ email: "tom@example.com", name: "Tom Baker" });
+  const page = await openStudio();
+  await page.getByRole("link", { name: "People" }).click();
+  await page.getByRole("textbox", { name: "Search People" }).fill("moreau");
+  await expect(page.getByRole("link", { name: "Tom Baker" })).toBeHidden();
+  await page.getByRole("link", { name: "Ines Moreau" }).click();
+  await expect(page.getByRole("link", { name: "+44 20 7946 0000" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Give access" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Part of the website").selectOption("After-school clubs");
+  await dialog.getByRole("radio", { name: /^Everything in/u }).click();
+  await dialog.getByRole("button", { name: "Give access" }).click();
+  await expect(page.getByText("Everything in After-school clubs")).toBeVisible();
+  await page.getByRole("button", { name: /^End access/u }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "End access" }).click();
+  await expect(page.getByText("Nothing beyond what everybody can open.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Absences" }).click();
+  await page.getByRole("link", { name: "New", exact: true }).click();
+  await page.getByRole("combobox", { name: /Belongs to/u }).click();
+  await page.getByRole("option", { name: /Ines Moreau/u }).click();
+  await page.getByLabel("Child").fill("Léa");
+  await page.getByLabel("Day").fill("2027-03-01");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("link", { name: "Ines Moreau" }).click();
+  await expect(page.getByRole("link", { name: /Léa/u })).toBeVisible();
 });
 
 it("answers a message with the person's own email program", async () => {

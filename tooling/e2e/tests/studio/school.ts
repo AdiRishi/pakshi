@@ -114,3 +114,13 @@ export async function sendEnquiry(values: { name: string; email: string; message
   });
   if (!response.ok) throw new Error(await response.text());
 }
+
+/** A family signs up on the website. */
+export async function addPerson(person: { email: string; name: string; phone?: string }) {
+  const visitor = { session: null, guest: null, preview: null, address: null };
+  const message = { call: "accounts.add", input: { person }, visitor, extension: null, run: null };
+  const response = await runtime.ask(
+    new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }),
+  );
+  if (!response.ok) throw new Error(await response.text());
+}

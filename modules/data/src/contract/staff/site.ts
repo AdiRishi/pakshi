@@ -69,6 +69,8 @@ export const siteCalls = [
         Schema.Struct({
           /** What the site keeps about each person besides a name and an email address. */
           fields: FieldsSchema,
+          /** The collections that `access.give` can open something in. */
+          opens: Schema.Array(Schema.Struct({ collection: Schema.String, label: Schema.String })),
         }),
       ),
       reports: Schema.Array(

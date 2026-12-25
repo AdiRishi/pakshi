@@ -3,6 +3,7 @@ import { createRouter } from "@tanstack/react-router";
 import { contentRoute } from "./content/routes.tsx";
 import { meRoute } from "./me/routes.ts";
 import { messagesRoute } from "./messages/routes.ts";
+import { peopleRoute } from "./people/routes.ts";
 import { recordsRoute } from "./records/routes.ts";
 import { reportsRoute } from "./reports/routes.ts";
 import { settingsRoute } from "./settings/routes.ts";
@@ -21,6 +22,7 @@ const routeTree = rootRoute.addChildren([
     contentRoute,
     recordsRoute,
     messagesRoute,
+    peopleRoute,
     reportsRoute,
     teamRoute,
     settingsRoute,

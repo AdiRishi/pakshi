@@ -20,6 +20,8 @@ import { FieldList } from "../fields/edit.tsx";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import type { Values } from "../fields/values.ts";
 import { Page } from "../layout/page.tsx";
+import type { Chosen } from "../people/choose-one.tsx";
+import { ChoosePerson } from "../people/choose-person.tsx";
 import { Clashes } from "../saving/clashes.tsx";
 import { clashesOf, isSame, unsaved } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
@@ -87,6 +89,8 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
   const [id] = useState(() => record?.id ?? crypto.randomUUID());
   const [base, setBase] = useState(record);
   const [edits, setEdits] = useState<Values>({});
+  const [owner, setOwner] = useState<Chosen>();
+  const needsOwner = collection.owned && !record;
   const [tries, setTries] = useState(0);
   const [clash, setClash] = useState<{ theirs: SavedRecord; keys: readonly string[] }>();
   const [start] = useState(() => startingValues(collection));
@@ -148,7 +152,13 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
       onDone(base);
       return;
     }
-    save.mutate(base ? mine : { ...unsaved(start, {}), ...mine }, {
+    if (needsOwner && !owner) {
+      flushSync(() => setTries((now) => now + 1));
+      focusProblem(form.current);
+      return;
+    }
+    const added = { ...unsaved(start, {}), ...mine, ...(owner && { accountId: owner.id }) };
+    save.mutate(base ? mine : added, {
       onError: () => {
         flushSync(() => setTries((now) => now + 1));
         focusProblem(form.current);
@@ -180,6 +190,13 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
           theirs={clash.theirs.values}
           titles={titles}
           onChoose={choose}
+        />
+      )}
+      {needsOwner && (
+        <ChoosePerson
+          chosen={owner}
+          onChoose={setOwner}
+          error={tries && !owner ? t("fields.required") : undefined}
         />
       )}
       <EditingProvider value={editing}>

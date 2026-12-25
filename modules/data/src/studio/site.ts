@@ -45,7 +45,18 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         })),
       };
     }),
-    accounts: has("records") && accounts ? { fields: accounts.fields } : null,
+    accounts:
+      has("records") && accounts
+        ? {
+            fields: accounts.fields,
+            opens: [...all.values()]
+              .filter((one) => !["single", "form"].includes(one.definition.made))
+              .map(({ name: collection, definition }) => ({
+                collection,
+                label: labelOf(collection, definition),
+              })),
+          }
+        : null,
     reports: has("records")
       ? handlers.reports.map((report) => ({
           name: report.name,
