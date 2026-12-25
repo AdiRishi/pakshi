@@ -1,4 +1,9 @@
-import { wireMoney, type FieldDefinition, type Fields as FieldDefinitions } from "@repo/definition";
+import {
+  type Area,
+  wireMoney,
+  type FieldDefinition,
+  type Fields as FieldDefinitions,
+} from "@repo/definition";
 
 import type { Problem } from "../advice.ts";
 import type { Without } from "./client-types.ts";
@@ -97,6 +102,12 @@ interface Common<O extends boolean, P extends boolean, R extends boolean> {
    * or `optional: true` where somebody can add a record or an account without it.
    */
   readOnly?: R;
+  /**
+   * For a field of an account that gives somebody power on your pages, such as a role: only staff with
+   * this may change it. "team" is for owners. It holds for your buttons too, and the person can't
+   * change it either, as with `readOnly`.
+   */
+  changeNeeds?: Area;
   /**
    * For what visitors may not see until your code says so, such as a paid video. Reads leave the
    * field out until you pass `withPrivate: true`.

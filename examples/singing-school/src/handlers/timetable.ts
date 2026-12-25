@@ -45,6 +45,7 @@ export const sendCallLinks = site.workflow("call-links", {
 
 site.action("classes", "call-off", {
   label: "Call off one day",
+  needs: "refunds",
   confirm: "Everybody who booked gets an email, and the money or the free place back.",
   input: {
     day: field.date({ label: "Which day?" }),
@@ -76,6 +77,7 @@ site.action("classes", "call-off", {
 
 site.action("lessons", "cancel", {
   label: "Cancel and give the money back",
+  needs: "refunds",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
   async run({ record: { id, starts, timeZone, accountId, paymentId }, input: { why } }) {
     const account = await site.accounts.get(accountId);

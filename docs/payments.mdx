@@ -244,7 +244,7 @@ const sorry = (id: string) =>
   site.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
 ```
 
-`refund(payment.id)` gives back one payment, deletes the records that it created, and ends the access that it gave. That also works for a payment of zero, such as a free place: no money moves, and the place is free again. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own.
+`refund(payment.id)` gives back one payment, deletes the records that it created, and ends the access that it gave. That also works for a payment of zero, such as a free place: no money moves, and the place is free again. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own. In a button, only [staff who may give money back](./studio.mdx#who-may-press-a-button) get through this line.
 
 `payment.refunded` is sent each time. `removed` has the records, and `payment.refunded` the amount, which is `null` if there was nothing to give back. Pakshi itself emails the buyer when money goes back, so leave that out of your own email.
 
@@ -262,6 +262,7 @@ const nothing = money(0, "GBP");
 
 site.report("months", {
   label: "Money by month",
+  needs: "money",
   columns: {
     month: field.text(),
     arrived: field.money({ currency: "GBP" }),

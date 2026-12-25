@@ -1,4 +1,5 @@
 import type { ExecutionContext } from "@cloudflare/workers-types";
+import type { StaffRights } from "@repo/definition";
 import { Call, type Release, type Staff, type Visitor } from "@repo/kernel";
 import { findRelease } from "@repo/kernel/host";
 import * as Context from "effect/Context";
@@ -23,6 +24,7 @@ export class Host extends Context.Service<
 interface Caller {
   readonly visitor?: Visitor | null;
   readonly staff?: Staff | null;
+  readonly pressedBy?: StaffRights | null;
   readonly extension?: string | null;
   readonly files?: readonly File[];
   readonly run?: string | null;
@@ -51,6 +53,7 @@ export const calling = <A, E, R>(
   {
     visitor = null,
     staff = null,
+    pressedBy = null,
     extension = null,
     files = [],
     run = null,
@@ -67,6 +70,7 @@ export const calling = <A, E, R>(
       // Nobody is signed in to a preview, whatever cookies somebody sends there.
       visitor: visitor && onlyReads ? { ...visitor, session: null, preview: null } : visitor,
       staff,
+      pressedBy,
       extension,
       files,
       run,

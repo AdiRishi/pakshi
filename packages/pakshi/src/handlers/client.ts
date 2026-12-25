@@ -1,4 +1,4 @@
-import { sha256, type Json } from "@repo/definition";
+import { type Area, type Permission, sha256, type Json } from "@repo/definition";
 import { checkSchedule } from "@repo/definition/check";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
@@ -25,12 +25,14 @@ export interface WrittenAction {
   readonly when?: ValueObject;
   readonly confirm?: string;
   readonly dealsWithIt?: boolean;
+  readonly needs?: Permission;
   readonly input?: Fields;
   readonly run: (call: ValueObject) => Awaitable<string | void>;
 }
 export interface WrittenReport {
   readonly label: string;
   readonly help?: string;
+  readonly needs?: Area;
   readonly columns: Fields;
   readonly rows: () => Awaitable<readonly ValueObject[]>;
 }
@@ -75,7 +77,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     },
 
     action(collection: string, name: string, options: WrittenAction) {
-      const { label, when, confirm, dealsWithIt, input, run } = options;
+      const { label, when, confirm, dealsWithIt, needs, input, run } = options;
       const { fullName } = collectionOf(scope, collection);
       registry.add("action", `${collection}.${name}`, extension, async (call): Promise<Json> => {
         try {
@@ -92,11 +94,12 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         input: fieldDefinitions(input, extension),
         ...(confirm !== undefined && { confirm }),
         ...(dealsWithIt && { dealsWithIt }),
+        ...(needs && { needs }),
         ...(when && { when: encodeFilter(collection, when) }),
       });
     },
 
-    report(name: string, { label, help, columns, rows }: WrittenReport) {
+    report(name: string, { label, help, needs, columns, rows }: WrittenReport) {
       const fields = fieldDefinitions(columns, extension);
       registry.add("report", name, extension, async () =>
         (await rows()).map((row) => encodeInput(name, fields, row)),
@@ -106,6 +109,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         label,
         columns: fields,
         ...(help !== undefined && { help }),
+        ...(needs && { needs }),
       });
     },
 
@@ -130,6 +134,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
             workflow,
             input: encodeInput(name, fields, values, { fillIn: true }),
             origin: context.origin,
+            pressedBy: context.pressedBy,
           };
           // All workflows of a site share one list of IDs, and Cloudflare refuses some texts.
           const run = await sha256(JSON.stringify([workflow, id]));

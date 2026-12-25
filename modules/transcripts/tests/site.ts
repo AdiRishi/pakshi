@@ -51,6 +51,8 @@ const editor: Staff = {
   name: "Mira",
   email: "mira@archive.example",
   areas: ["content"],
+  hasAuthenticator: false,
+  passedSecondStep: false,
   language: "en",
 };
 

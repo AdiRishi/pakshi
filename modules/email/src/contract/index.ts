@@ -13,6 +13,7 @@ export const EmailCalls = calls(
       replyTo: Schema.NullOr(Schema.String),
       unsubscribe: Schema.NullOr(Schema.String),
       once: Schema.NullOr(Schema.NonEmptyString),
+      secret: Schema.Boolean,
     },
     output: Schema.Void,
   }),

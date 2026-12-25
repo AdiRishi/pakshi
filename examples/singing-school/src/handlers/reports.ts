@@ -32,6 +32,7 @@ site.job("first-of-the-month", {
 site.report("months", {
   label: "Month by month",
   help: "Members who came and went, and the money, for the last twelve months.",
+  needs: "money",
   columns: {
     month: field.text(),
     came: field.number({ label: "Members came" }),

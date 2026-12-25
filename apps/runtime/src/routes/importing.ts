@@ -17,6 +17,8 @@ const staff: Staff = {
   name: "Import",
   email: "",
   areas: ["content"],
+  hasAuthenticator: false,
+  passedSecondStep: false,
   language: "en",
 };
 

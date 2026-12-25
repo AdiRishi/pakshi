@@ -1,19 +1,23 @@
-import { isOfShop, labelOf, shopCurrency } from "@repo/definition";
+import { type Area, isOfShop, labelOf, shopCurrency } from "@repo/definition";
 import { Call, Site } from "@repo/kernel";
+import { needsOf, type StaffNeeds } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 
-import { actionsOn } from "../actions/actions.ts";
+import { actionsOn, areaOfReport } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, isForContent, isForRecords } from "./find.ts";
 
+/** For a button that asks for nothing more than its page does. */
+const own: StaffNeeds = { area: "own" };
+
 /** Everything that Studio needs to know about the site to draw its menu and its screens. */
 export const openStudio = Effect.fn("studio.open")(function* () {
   const { staff, release } = yield* Call;
   const { name, timeZone, languages, handlers, accounts, payments, shop } = release.definition;
-  const has = (area: "content" | "records" | "money") => staff?.areas.includes(area) === true;
+  const has = (area: Area | "own") => area === "own" || staff?.areas.includes(area) === true;
   const all = yield* (yield* Collections).all;
   const theirs = [...all.values()].filter(
     (collection) =>
@@ -42,12 +46,12 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         filters: filtersFor(collection),
         waiting: definition.waiting ?? null,
         can: allowed(collection),
-        actions: actionsOn(collection, handlers).map((action) => ({
-          name: action.name,
-          label: action.label,
-          confirm: action.confirm ?? null,
-          input: action.input,
-        })),
+        actions: actionsOn(collection, handlers).flatMap(
+          ({ name, label, confirm = null, needs, input }) => {
+            const { area, secondStep = false } = needs ? needsOf(needs) : own;
+            return has(area) ? [{ name, label, confirm, needsCode: secondStep, input }] : [];
+          },
+        ),
       };
     }),
     accounts:
@@ -67,13 +71,17 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         : null,
     payments: has("money") && payments !== undefined,
     shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,
-    reports: has("records")
-      ? handlers.reports.map((report) => ({
-          name: report.name,
-          label: report.label,
-          help: report.help ?? null,
-          columns: report.columns,
-        }))
-      : [],
+    reports: handlers.reports.flatMap((report) =>
+      has(areaOfReport(report))
+        ? [
+            {
+              name: report.name,
+              label: report.label,
+              help: report.help ?? null,
+              columns: report.columns,
+            },
+          ]
+        : [],
+    ),
   };
 });

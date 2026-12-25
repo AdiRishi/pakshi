@@ -1,6 +1,7 @@
 import type { Fields } from "../fields/fields.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
+import type { Area, Permission } from "./permissions.ts";
 
 export interface CapacityRule {
   /** What the site calls it, in `left("bus")` and in a refusal. */
@@ -52,12 +53,16 @@ export interface Handlers {
     readonly when?: Where;
     /** On a form: what the visitor sent counts as dealt with once the button has worked. */
     readonly dealsWithIt?: boolean;
+    /** What staff need on top of what opens the page with the button. */
+    readonly needs?: Permission;
     readonly input: Fields;
   }[];
   readonly reports: readonly {
     readonly name: string;
     readonly label: string;
     readonly help?: string;
+    /** Who sees it. Without it, whoever sees records. */
+    readonly needs?: Area;
     readonly columns: Fields;
   }[];
   readonly workflows: readonly { readonly name: string; readonly input: Fields }[];

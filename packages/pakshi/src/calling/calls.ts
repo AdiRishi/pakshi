@@ -39,7 +39,14 @@ export function callerOf(extension: string | null, signInPath: string): Ask {
     const context = currentContext();
     const answer = await send(
       context,
-      { call, input, visitor: context.visitor, extension, run: context.run },
+      {
+        call,
+        input,
+        visitor: context.visitor,
+        extension,
+        run: context.run,
+        pressedBy: context.pressedBy,
+      },
       files,
     );
     if ("refused" in answer) {

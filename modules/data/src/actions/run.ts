@@ -1,6 +1,7 @@
 import { handlerName, ownerOf } from "@repo/definition";
 import { plainWords } from "@repo/fields";
-import { Call, Database, Refusal, Site, staffRefusal, type Words } from "@repo/kernel";
+import { Call, checkRights, Database, Refusal, Site, staffRefusal, type Words } from "@repo/kernel";
+import { needsOf } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -38,6 +39,8 @@ const run = Effect.fnUntraced(function* (
       en: "This button isn't there any more.",
       fr: "Ce bouton n'existe plus.",
     });
+
+  if (action.needs) yield* checkRights(staff, needsOf(action.needs));
 
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";

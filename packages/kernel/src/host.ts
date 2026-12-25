@@ -16,7 +16,7 @@ export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { waitForExport } from "./database/wait-for-export.ts";
 export { SiteLayer, siteModule } from "./events.ts";
 export { deliver, retryDelay, type Delivery } from "./jobs/deliver.ts";
-export type { JobMessage, JobQueue } from "./jobs/jobs.ts";
+export { JobMessage, type JobQueue } from "./jobs/jobs.ts";
 export { limitsModule } from "./limits/limits.ts";
 export { tick } from "./jobs/schedules.ts";
 export { jobMigrations, jobsModule } from "./jobs/tables.ts";

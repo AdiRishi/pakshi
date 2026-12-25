@@ -1,3 +1,4 @@
+import type { Json, StaffRights } from "@repo/definition";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -7,7 +8,15 @@ const studio = siteOf({
   accounts: {
     join: "anyone",
     signInWith: ["email"],
-    fields: { level: { kind: "number", private: true, optional: true } },
+    fields: {
+      level: { kind: "number", private: true, optional: true },
+      role: {
+        kind: "select",
+        options: ["Member", "Leader"],
+        default: "Member",
+        changeNeeds: "team",
+      },
+    },
   },
   collections: {
     courses: { made: "content", fields: { title: { kind: "text" } } },
@@ -17,18 +26,15 @@ const studio = siteOf({
 
 /** The site's own code makes an account, as an import would. */
 async function addPerson(person: { email: string; name: string; level: number }) {
-  const visitor = { session: null, guest: null, preview: null, address: null };
-  const message = {
-    call: "accounts.add",
-    input: { person, invite: false },
-    visitor,
-    extension: null,
-    run: null,
-  };
-  const answer = await exports
+  const answer = await askAsSite("accounts.add", { person, invite: false }, null);
+  return (await answer.json<{ ok: { id: string } }>()).ok.id;
+}
+
+async function askAsSite(call: string, input: Json, pressedBy: StaffRights | null) {
+  const message = { call, input, visitor: null, extension: null, run: null, pressedBy };
+  return exports
     .default({ props: { door: "site", release: 1 } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
-  return (await answer.json<{ ok: { id: string } }>()).ok.id;
 }
 
 it("shows people to a helper, and leaves giving access to those who handle money", async () => {
@@ -82,4 +88,30 @@ it("shows people to a helper, and leaves giving access to those who handle money
   const { record } = await hana.call("records.open", { collection: "lessons", id: "first" });
   expect(record.deletedAt).not.toBeNull();
   expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toHaveLength(1);
+});
+
+it("lets only the staff that a field names change it, also through a button of the site", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const hana = await openAsColleague(olga, "Hana", "helper");
+  const id = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
+  const change = async (staff: typeof olga, values: Record<string, Json>) => {
+    const { version } = await staff.call("accounts.open", { id });
+    return staff.call("accounts.change", { id, version, values });
+  };
+
+  const refused = { code: "not_allowed", message: expect.stringContaining('"Role"') };
+  await expect(change(hana, { role: "Leader" })).rejects.toMatchObject(refused);
+  const person = { email: "hana@home.example", role: "Leader" };
+  await expect(hana.call("accounts.create", { person, invite: false })).rejects.toMatchObject(
+    refused,
+  );
+  const helper = { areas: ["records"], hasAuthenticator: false, passedSecondStep: false } as const;
+  const answer = await askAsSite("accounts.update", { id, changes: { role: "Leader" } }, helper);
+  expect(await answer.json()).toMatchObject({ refused });
+
+  // What stays as it is holds nobody up.
+  expect(await change(hana, { level: 4, role: "Member" })).toMatchObject({ values: { level: 4 } });
+  expect(await change(olga, { role: "Leader" })).toMatchObject({ values: { role: "Leader" } });
+  expect(await change(hana, { level: 5 })).toMatchObject({ values: { role: "Leader" } });
 });

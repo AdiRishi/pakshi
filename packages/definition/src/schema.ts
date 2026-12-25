@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import type { FieldDefinition, Fields } from "./fields/fields.ts";
 import { acceptedFormats, refuseFormat } from "./site/format.ts";
+import { areas, permissions } from "./site/permissions.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
 import type { OutgoingEmail } from "./wire/email.ts";
 import type { SitePaymentProvider } from "./wire/payment-provider.ts";
@@ -13,6 +14,13 @@ const Names = Schema.Array(Name);
 const Path = Schema.String.check(Schema.isStartingWith("/"));
 const Where = Schema.Record(Schema.String, Schema.Json);
 
+export const AreaSchema = Schema.Literals(areas);
+export const StaffRightsSchema = Schema.Struct({
+  areas: Schema.Array(AreaSchema),
+  hasAuthenticator: Schema.Boolean,
+  passedSecondStep: Schema.Boolean,
+});
+
 const label = { label: optional(Schema.String) };
 const common = {
   ...label,
@@ -20,6 +28,7 @@ const common = {
   optional: optional(Schema.Boolean),
   private: optional(Schema.Boolean),
   readOnly: optional(Schema.Boolean),
+  changeNeeds: optional(AreaSchema),
 };
 const translated = { translated: optional(Schema.Boolean) };
 
@@ -122,6 +131,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       confirm: optional(Schema.String),
       when: optional(Where),
       dealsWithIt: optional(Schema.Boolean),
+      needs: optional(Schema.Literals(permissions)),
       input: FieldsSchema,
     }),
   ),
@@ -130,6 +140,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       name: Name,
       label: Schema.String,
       help: optional(Schema.String),
+      needs: optional(AreaSchema),
       columns: FieldsSchema,
     }),
   ),

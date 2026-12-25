@@ -1,9 +1,8 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { SiteDefinition, StaffRights } from "@repo/definition";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 import type { TextLanguage } from "../words.ts";
-import type { Area } from "./contract.ts";
 
 /** One version of a site's definition. Two can answer at once while a deployment switches. */
 export interface Release {
@@ -22,12 +21,10 @@ export interface Visitor {
   readonly address: string | null;
 }
 
-export interface Staff {
+export interface Staff extends StaffRights {
   readonly id: string;
   readonly name: string;
   readonly email: string;
-  /** What their role lets them do. */
-  readonly areas: readonly Area[];
   /** The one that they use Studio in. */
   readonly language: TextLanguage;
 }
@@ -45,6 +42,8 @@ export class Call extends Context.Service<
     readonly visitor: Visitor | null;
     /** `null` unless somebody clicked it in Studio. */
     readonly staff: Staff | null;
+    /** What the member of staff may do whose button runs the site's code that asks. */
+    readonly pressedBy: StaffRights | null;
     /**
      * Names the event or the job that this is a part of. It stays the same when that runs again
      * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.

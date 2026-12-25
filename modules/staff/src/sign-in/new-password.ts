@@ -46,7 +46,11 @@ const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
   // Three an hour. Somebody who asks for more already has a link that works, so this keeps nobody
   // out, and it keeps a stranger from filling their inbox.
   if (!(yield* mayAsk({ name: ["staff", "password link", email], most: 3, minutes: 60 }))) return;
-  const { url } = yield* addPasswordLink(origin, member.value.id, emailedPasswordLinkLasts);
+  const { url, expiresAt } = yield* addPasswordLink(
+    origin,
+    member.value.id,
+    emailedPasswordLinkLasts,
+  );
   yield* (yield* Email).sendToStaff({
     to: email,
     texts: {
@@ -60,6 +64,7 @@ const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
       },
     },
     otherwise: language,
+    secret: { until: expiresAt },
   });
 });
 

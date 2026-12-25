@@ -1,5 +1,4 @@
-import { staffRefusal, type Staff, type TextLanguage } from "@repo/kernel";
-import type { StaffNeeds } from "@repo/kernel/contract";
+import type { Staff, TextLanguage } from "@repo/kernel";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
@@ -47,41 +46,17 @@ export const readMember = Effect.gen(function* () {
   });
 });
 
-/** Refuses a call that this member may not make. */
-export const checkAccess = (
-  { role, hasAuthenticator, passedSecondStep }: Member["Service"],
-  { area, secondStep }: StaffNeeds,
-) => {
-  if (area !== "own" && !areasOf[role].includes(area))
-    return staffRefusal("not_allowed", {
-      en: "Your role doesn't include this. An owner of the site can change it.",
-      fr: "Votre rôle ne le permet pas. Un propriétaire du site peut le changer.",
-    });
-  if (secondStep && !passedSecondStep)
-    return staffRefusal(
-      "second_step",
-      hasAuthenticator
-        ? {
-            en: "Sign in again with a code from your authenticator app.",
-            fr: "Reconnectez-vous avec un code de votre application d'authentification.",
-          }
-        : {
-            en: "Connect an authenticator app in your settings first.",
-            fr: "Reliez d'abord une application d'authentification dans vos réglages.",
-          },
-    );
-  return Effect.void;
-};
-
 /** The same person, as the other modules know them. */
 export const staffOf = (
-  { id, name, email, role }: Member["Service"],
+  { id, name, email, role, hasAuthenticator, passedSecondStep }: Member["Service"],
   language: TextLanguage,
 ): Staff => ({
   id,
   name,
   email,
   areas: areasOf[role],
+  hasAuthenticator,
+  passedSecondStep,
   language,
 });
 

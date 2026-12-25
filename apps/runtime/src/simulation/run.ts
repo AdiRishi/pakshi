@@ -1,6 +1,6 @@
 import { jobRetries } from "@repo/definition";
 import { Database } from "@repo/kernel";
-import { retryDelay, type JobMessage } from "@repo/kernel/host";
+import { JobMessage, retryDelay } from "@repo/kernel/host";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,14 +10,9 @@ import { runClock, runJob } from "../background.ts";
 import { Host } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "./clock.ts";
 
-const Message: Schema.Codec<JobMessage> = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  payload: Schema.Json,
-});
 const Queued = Schema.Struct({
   id: Schema.Int,
-  message: Schema.fromJsonString(Message),
+  message: Schema.fromJsonString(JobMessage),
   attempts: Schema.Int,
 });
 

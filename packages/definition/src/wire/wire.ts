@@ -1,3 +1,5 @@
+import type { StaffRights } from "../site/permissions.ts";
+
 /**
  * How values cross between the site and the Runtime. Both sides speak JSON, and what JSON can't say
  * is an object with one key that starts with `$`.
@@ -90,12 +92,16 @@ export interface CallMessage {
   readonly extension: string | null;
   /** The `run` of the handler that asks, or `null` for a visitor. */
   readonly run: string | null;
+  /** The `pressedBy` of the handler that asks, or `null` for a visitor. */
+  readonly pressedBy: StaffRights | null;
 }
 
 export interface WireRefusal {
   readonly _tag: "Refusal";
   readonly code: string;
   readonly message: string;
+  /** For staff. Without them, `message` is for everybody. */
+  readonly words?: { readonly en: string; readonly fr: string };
   readonly fix?: string;
   readonly collection?: string;
   /** The `name` of the rule in `capacity` that is full. */
@@ -124,6 +130,11 @@ export interface HandleMessage {
   readonly input: Json;
   /** Names one event or job, and stays the same when it runs again. `null` for anything else. */
   readonly run: string | null;
+  /**
+   * What the member of staff may do whose click this comes from. It comes back with everything that
+   * the handler asks for, also from a workflow that it starts. `null` if nobody clicked.
+   */
+  readonly pressedBy: StaffRights | null;
 }
 export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
 

@@ -16,6 +16,7 @@ site.on("payment.paid", async ({ payment, created }) => {
 
 site.action("bookings", "cancel", {
   label: "Cancel and give the money back",
+  needs: "refunds",
   confirm: "Their place goes to someone else.",
   async run({ record }) {
     await site.payments.refund({ bookings: record.id });

@@ -41,12 +41,15 @@ const Collection = Schema.Struct({
     /** Staff can ask questions of their own in this form. */
     changeQuestions: Schema.Boolean,
   }),
+  /** Those that this person may press. */
   actions: Schema.Array(
     Schema.Struct({
       name: Schema.String,
       label: Schema.String,
       /** What they must agree to first. */
       confirm: Schema.NullOr(Schema.String),
+      /** It gives money back, so they must have signed in with a code. */
+      needsCode: Schema.Boolean,
       /** What they fill in first. */
       input: FieldsSchema,
     }),
@@ -88,6 +91,7 @@ export const siteCalls = [
       shop: Schema.NullOr(
         Schema.Struct({ currency: Schema.String, deliverTo: Schema.Array(Schema.String) }),
       ),
+      /** Those that this person may see. */
       reports: Schema.Array(
         Schema.Struct({
           name: Schema.String,

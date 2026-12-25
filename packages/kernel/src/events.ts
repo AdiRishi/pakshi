@@ -14,6 +14,7 @@ import type { Schedule } from "./jobs/schedules.ts";
 import type { Module } from "./module.ts";
 import { Refusal } from "./refusal.ts";
 import { Site } from "./site.ts";
+import type { Words } from "./words.ts";
 
 const runHandler = call("site.run", {
   input: { handler: Schema.String, input: Schema.Json },
@@ -78,6 +79,12 @@ const separate = (listed: string) => {
     : { extension: first, name: second };
 };
 
+/** Whoever reads it may be somebody else than the person whom it was for. */
+const toldToThem = ({ en, fr }: Words): Words => ({
+  en: `Whoever pressed the button was refused: "${en}"`,
+  fr: `La personne qui a appuyé sur le bouton a reçu un refus : « ${fr} »`,
+});
+
 const schedulesOf = ({ timeZone, handlers }: SiteDefinition) =>
   handlers.jobs.map(({ name: listed, cron }): Schedule => {
     const { extension, name } = separate(listed);
@@ -129,13 +136,19 @@ export const SiteLayer = Layer.mergeAll(
     Effect.gen(function* () {
       const jobs = yield* Jobs;
       return {
-        "workflows.failed": Effect.fnUntraced(function* ({ workflow, id, from, error }) {
+        "workflows.failed": Effect.fnUntraced(function* ({ workflow, id, from, error, refusal }) {
           const { extension, name } = separate(workflow);
+          const wasNotAllowed = ["not_allowed", "second_step"].includes(refusal?.code ?? "");
           yield* jobs
             .giveUp(
               runHandler,
               { handler: handlerName("workflow", name, extension), input: { id, from } },
-              { key: id, error },
+              {
+                key: id,
+                error,
+                words: refusal && (wasNotAllowed ? toldToThem(refusal.words) : refusal.words),
+                canRunAgain: !wasNotAllowed,
+              },
             )
             .pipe(Effect.orDie);
         }),

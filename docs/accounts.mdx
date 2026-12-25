@@ -27,7 +27,7 @@ export const site = defineSite({
     join: "anyone",
     fields: {
       voice: field.select({ options: ["Soprano", "Alto", "Tenor", "Bass"] }),
-      leader: field.boolean({ readOnly: true }),
+      leader: field.boolean({ changeNeeds: "team" }),
     },
   },
 });
@@ -64,7 +64,7 @@ export const addAbsence = createServerFn({ method: "POST" })
     throw redirect({ to: "/" });
   });
 
-/** For the leader of the choir, who is a visitor with a flag that only staff and code can set. */
+/** For the leader of the choir, who is a visitor with a flag that only owners and code can set. */
 export const listAll = createServerFn().handler(async () => {
   const { leader } = await site.accounts.require();
   if (!leader) throw redirect({ to: "/" });
@@ -167,7 +167,7 @@ The parcels belong to the partner, so they stay when one of its people deletes t
 
 ## Helpers who may see only a part
 
-Staff in Studio see [everything that their role opens](./studio.mdx#what-staff-have-already). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a `readOnly` flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
+Staff in Studio see [everything that their role opens](./studio.mdx#what-staff-have-already). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
 
 ## Only people who were invited
 
@@ -186,7 +186,8 @@ If the person has an account already, `add` returns it unchanged and sends nothi
 ## Rules that cost people time
 
 - **The sign-in page asks for every required account field** that isn't `readOnly`. Ask for little, because each question loses people.
-- **Use `readOnly` for what a visitor must not decide,** such as a role. Staff change it in Studio, and your code with `site.accounts.update(id, { leader: true })`. Every member of staff who sees records can do that, [also a Helper](./studio.mdx#what-staff-have-already). It needs a default or `optional: true` if anyone can join.
+- **Use `readOnly` for what a visitor must not decide,** such as the partner that they belong to. Staff change it in Studio, and your code with `site.accounts.update(id, changes)`. It needs a default or `optional: true` if anyone can join.
+- **Use `changeNeeds: "team"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `readOnly` alone, every member of staff who sees accounts can change it, [also a Helper](./studio.mdx#what-staff-have-already), who could then give themselves the role. `"money"` leaves it to owners and managers. The rule holds for your buttons too: `site.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
 - **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
@@ -213,6 +214,7 @@ await plain.data.notes.mine.list();
 | --- | --- |
 | `accounts needs email, for sign-in codes` | Add `email: { from }`. |
 | `A handler has no visitor. Use site.accounts.get(accountId).` | Take the ID from the event or the record. |
+| `Your role can't change "Leader"` | The field has `changeNeeds`. An owner changes it. |
 | `A new account has no leader yet, and visitors can't set it` | Give the field a default or `optional: true`. |
 | `An invitation is an email, and this site doesn't send any` | Add `email: { from }`, or leave out `invite`. Nobody was added. |
 | `not_found` from `update` | The account was deleted. |

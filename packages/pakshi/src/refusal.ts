@@ -14,8 +14,12 @@ export type RefusalCode =
   | "not_found"
   /** Something else still points at it. */
   | "in_use"
-  /** From `site.rateLimit`. */
+  /** From `site.rateLimit`, and from an email with `secret` that can't be sent just now. */
   | "too_many"
+  /** Only in a button: whoever pressed it may not do this in Studio either. */
+  | "not_allowed"
+  /** Only in a button: whoever pressed it has to sign in with a code from their phone first. */
+  | "second_step"
   /** The site is online, and nobody can pay yet. `pakshi deploy` says which keys are missing. */
   | "cannot_pay";
 

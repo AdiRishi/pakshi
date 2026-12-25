@@ -18,10 +18,23 @@ export interface Email {
      */
     unsubscribe?: string;
     once?: string;
+    /**
+     * For what only the reader may know, such as a code of your own. If the email fails, staff then see
+     * who didn't get it and not what it says, and they can't send it again. Pakshi does the same
+     * with its own codes and links. Refusals: "too_many", if it can't be sent just now.
+     */
+    secret?: boolean;
   }): Promise<void>;
 }
 
 export const emailClient = ({ ask }: Scope): Email => ({
-  send: async ({ to, subject, text, replyTo = null, unsubscribe = null, once = null }) =>
-    ask("email.send", { to, subject, text, replyTo, unsubscribe, once }),
+  send: async ({
+    to,
+    subject,
+    text,
+    replyTo = null,
+    unsubscribe = null,
+    once = null,
+    secret = false,
+  }) => ask("email.send", { to, subject, text, replyTo, unsubscribe, once, secret }),
 });

@@ -1,3 +1,4 @@
+import type { Area, Permission } from "@repo/definition";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
 import * as Rpc from "effect/rpc/Rpc";
@@ -13,16 +14,19 @@ export class InCall extends RpcMiddleware.Service<InCall, { provides: Call }>()(
   "@repo/kernel/InCall",
 ) {}
 
-/** The parts of Studio's work. A role is a list of them. */
-export type Area = "content" | "records" | "money" | "team" | "settings";
-
 /** What a member of staff needs before a call runs for them. */
 export interface StaffNeeds {
   /** `own` is for what only concerns the person who asks, and every role has it. */
   readonly area: Area | "own";
-  /** They must have signed in with a code as well. Every call that gives money back says so. */
+  /** They must have signed in with a code as well. */
   readonly secondStep?: true;
 }
+
+/** For every call that gives money back, and for a button of the site that does. */
+export const givesMoneyBack = { area: "money", secondStep: true } as const;
+
+export const needsOf = (permission: Permission): StaffNeeds =>
+  permission === "refunds" ? givesMoneyBack : { area: permission };
 
 const Needs = Context.Service<StaffNeeds>("@repo/kernel/StaffNeeds");
 
@@ -38,7 +42,8 @@ export const isReading = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
 
 /**
  * One thing that the site, a member of staff or the queue can ask a module for. A call for staff
- * says in `staff` what it needs, and one of the site that changes nothing says `reads`.
+ * says in `staff` what it needs. One of the site says it too if a button in Studio may only do it for
+ * some of them. One of the site that changes nothing says `reads`.
  */
 export const call = <
   const Tag extends `${string}.${string}`,

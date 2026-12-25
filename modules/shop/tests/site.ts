@@ -172,6 +172,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         name: "Mira",
         email: "mira@loom.example",
         areas: ["content", "records", "money"],
+        hasAuthenticator: false,
+        passedSecondStep: false,
         language: "en",
       },
     },

@@ -94,6 +94,7 @@ export const invite = Effect.fn("staff.invite")(function* (input: {
       },
       // Colleagues mostly speak the same one.
       otherwise: language,
+      secret: { until: link.expiresAt },
     });
   return { ...link, emailed };
 });

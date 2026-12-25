@@ -39,7 +39,7 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
     // These two never reach the site's code. The visitor goes to the page for it.
     "signed_out",
     "preview",
-    // Only staff get these two, before a call runs.
+    // For staff, and for the site's code while it does what a button of theirs asks.
     "not_allowed",
     "second_step",
   ]),

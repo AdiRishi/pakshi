@@ -1,5 +1,5 @@
+import type { Area } from "@repo/definition";
 import type { Call, Refusal, TextLanguage } from "@repo/kernel";
-import type { Area } from "@repo/kernel/contract";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -18,6 +18,13 @@ interface Sending {
    * module, as in "payments:receipt:<id>".
    */
   readonly once?: string | undefined;
+  /**
+   * Whether it holds what only its reader may know: a code, or a link that lets them in without a
+   * password. Its subject and its text are then nowhere in the database, so neither staff nor a backup
+   * have them, and nobody can send it again. `until` is when it stops working, in milliseconds since
+   * 1970, and after that Pakshi stops trying. `null` if it doesn't.
+   */
+  readonly secret: false | { readonly until: number | null };
 }
 
 export interface NewEmail extends Sending, EmailText {

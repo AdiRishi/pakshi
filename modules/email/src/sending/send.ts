@@ -10,14 +10,29 @@ import { Email, type NewEmail, type StaffEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
 
+const notNow = new Refusal({
+  code: "too_many",
+  message: "The email could not be sent just now. Try again in a minute.",
+  words: {
+    en: "The email could not be sent just now. Try again in a minute.",
+    fr: "L'e-mail n'a pas pu partir à l'instant. Réessayez dans une minute.",
+  },
+});
+
 const make = Effect.gen(function* () {
   const { sql, batch } = yield* Database;
   const jobs = yield* Jobs;
   const staff = yield* StaffAddresses;
 
-  /** Fails the batch that it is in if the email was sent before. */
-  const claim = (key: string, forgetAt: number | null): Statement<object> =>
-    sql`INSERT INTO email_once (key, forget_at) VALUES (${key}, ${forgetAt})`;
+  /** Names an email that is sent a single time, or gives `null` for one that isn't a repeat of any. */
+  const nameOf = Effect.fnUntraced(function* (asked: NewEmail | StaffEmail) {
+    if (asked.once !== undefined) return { key: `once:${asked.once}`, forgetAt: null };
+    const { run } = yield* Call;
+    if (run === null) return null;
+    // The whole email, because one run can send several to the same person.
+    const same = yield* hash(JSON.stringify(asked));
+    return { key: `run:${run}:${same}`, forgetAt: (yield* Clock.currentTimeMillis) + remember };
+  });
 
   const checkSite = Effect.gen(function* () {
     if (!(yield* Call).release.definition.email)
@@ -29,34 +44,51 @@ const make = Effect.gen(function* () {
   });
 
   /** Saves what goes to each person, all of it or nothing. */
-  const save = Effect.fnUntraced(function* (
-    asked: NewEmail | StaffEmail,
-    letters: readonly CheckedEmail[],
-  ) {
-    if (!letters.length)
-      return yield* Effect.logWarning("Nobody of the staff gets emails, so this one has no reader");
-    const { run } = yield* Call;
-    const now = yield* Clock.currentTimeMillis;
-    const statements: Statement<object>[] = [];
-    if (asked.once !== undefined) statements.push(claim(`once:${asked.once}`, null));
-    else if (run !== null) {
-      // The whole email, because one run can send several to the same person.
-      const same = yield* hash(JSON.stringify(asked));
-      statements.push(
-        sql`DELETE FROM email_once WHERE forget_at < ${now}`,
-        claim(`run:${run}:${same}`, now + remember),
+  const save = Effect.fnUntraced(
+    function* (asked: NewEmail | StaffEmail, letters: readonly CheckedEmail[]) {
+      const { secret } = asked;
+      if (!letters.length)
+        return yield* Effect.logWarning(
+          "Nobody of the staff gets emails, so this one has no reader",
+        );
+      const name = yield* nameOf(asked);
+      const claims: readonly Statement<object>[] = name
+        ? [
+            sql`DELETE FROM email_once WHERE forget_at < ${yield* Clock.currentTimeMillis}`,
+            sql`INSERT INTO email_once (key, forget_at) VALUES (${name.key}, ${name.forgetAt})`,
+          ]
+        : [];
+      // One job for each person, so that one bad address doesn't hold up the others.
+      const deliveries = letters.map((letter) => ({
+        id: crypto.randomUUID(),
+        until: secret ? secret.until : null,
+        ...letter,
+      }));
+      if (!secret)
+        return yield* batch([
+          ...claims,
+          ...(yield* Effect.forEach(deliveries, (one) => jobs.save(deliverJob, one))),
+        ]);
+      if (claims.length) yield* batch(claims);
+      yield* Effect.forEach(deliveries, (one) =>
+        jobs.sendSecret(deliverJob, one, { to: one.to }),
+      ).pipe(
+        // Else the next try would take it for sent.
+        Effect.tapError(() =>
+          name ? sql`DELETE FROM email_once WHERE key = ${name.key}` : Effect.void,
+        ),
       );
-    }
-    // One job for each person, so that one bad address doesn't hold up the others.
-    for (const letter of letters)
-      statements.push(yield* jobs.save(deliverJob, { id: crypto.randomUUID(), ...letter }));
-    yield* batch(statements).pipe(
-      Effect.catchTag("RuleBroken", (broken) =>
-        broken.rule === "email_once.key" ? Effect.void : Effect.die(broken),
-      ),
-      Effect.orDie,
-    );
-  });
+    },
+    Effect.catchTags({
+      RuleBroken: (broken) => (broken.rule === "email_once.key" ? Effect.void : Effect.die(broken)),
+      // Nothing keeps a secret email for later, so whoever caused it has to try again.
+      QueueFailed: (failed) =>
+        Effect.logError("A secret email didn't get into the queue", failed).pipe(
+          Effect.andThen(notNow),
+        ),
+      SqlError: Effect.die,
+    }),
+  );
 
   return Email.of({
     send: Effect.fn("Email.send")(function* (email) {

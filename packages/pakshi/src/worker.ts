@@ -57,6 +57,7 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
   guestIsUsed: false,
   hasNoScripts: false,
   run: null,
+  pressedBy: null,
 });
 
 /** Joins a site with its pages and with the Runtime. */
@@ -66,11 +67,11 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
 
   async function handle(request: Request, context: Context): Promise<HandleAnswer> {
     // SAFETY: It had the secret, so it's the Runtime, which sends only this.
-    const { handler: name, input, run } = (await request.json()) as HandleMessage;
+    const { handler: name, input, run, pressedBy } = (await request.json()) as HandleMessage;
     try {
       return {
         // SAFETY: Every handler gets an object.
-        ok: await runIn({ ...context, run }, () =>
+        ok: await runIn({ ...context, run, pressedBy }, () =>
           registry.run(name, decode(input) as ValueObject),
         ),
       };
@@ -128,7 +129,8 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
 
     /** Cloudflare Workflows calls it, through the class that the build adds to the site's Worker. */
     runWorkflow(event: RunEvent, step: CloudflareStep, env: SiteBindings) {
-      const context = { ...contextOf(env, event.payload.origin), run: event.instanceId };
+      const { origin, pressedBy } = event.payload;
+      const context = { ...contextOf(env, origin), run: event.instanceId, pressedBy };
       return runWorkflow(registry, event, step, context, ask);
     },
   };

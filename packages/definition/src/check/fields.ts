@@ -25,6 +25,9 @@ export function checkFields(
         ...checkField(place, field, fields, collections, made),
         ...checkLanguagesOf(place, field, languages, made, where),
         ...(where ? checkNested(place, field, where) : []),
+        ...("changeNeeds" in field && !(name === "accounts" && made === null)
+          ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
+          : []),
         ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
         ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
         ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),

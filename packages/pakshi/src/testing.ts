@@ -240,6 +240,7 @@ export async function startTestSite<S extends AnySite>(
       guestIsUsed: false,
       hasNoScripts: false,
       run: null,
+      pressedBy: null,
     };
     const work = async () =>
       runWithStartContext(

@@ -1,3 +1,4 @@
+import { AreaSchema } from "@repo/definition/schema";
 import { call, calls } from "@repo/kernel/contract";
 import * as Schema from "effect/Schema";
 
@@ -72,7 +73,7 @@ export const StaffCalls = calls(
       email: Schema.String,
       role: Role,
       /** What Studio's menu can offer them. */
-      areas: Schema.Array(Schema.Literals(["content", "records", "money", "team", "settings"])),
+      areas: Schema.Array(AreaSchema),
       getsEmails: Schema.Boolean,
       /** The one that they want Studio in. `null` until they have chosen. */
       language: Schema.NullOr(Language),

@@ -19,6 +19,7 @@ const tellOwners = Effect.fnUntraced(function* (email: string, isMember: boolean
     (owner) =>
       sendToStaff({
         to: owner.email,
+        secret: false,
         texts: {
           en: {
             subject: `Somebody made a link into the Studio of ${name}`,

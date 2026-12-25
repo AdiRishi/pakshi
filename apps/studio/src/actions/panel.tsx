@@ -15,6 +15,8 @@ import { nameOf, type Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { daysIn, isBlank, type Values } from "../fields/values.ts";
+import { SecondStep } from "../money/second-step.tsx";
+import { useMe } from "../shell/me.ts";
 import { useSite, type Action, type Collection } from "../shell/site.ts";
 
 interface ActionsProps {
@@ -39,16 +41,19 @@ export function Actions({ available, collection, ...props }: ActionsProps) {
   const [open, setOpen] = useState<string>();
   const actions = collection.actions.filter(({ name }) => available.includes(name));
   const current = actions.find(({ name }) => name === open);
-  if (current)
-    return (
+  if (current) {
+    const close = () => setOpen(undefined);
+    const form = (
       <ActionForm
         key={current.name}
         {...props}
         collection={collection}
         action={current}
-        onClose={() => setOpen(undefined)}
+        onClose={close}
       />
     );
+    return current.needsCode ? <SecondStep onClose={close}>{form}</SecondStep> : form;
+  }
   return (
     <div className="flex flex-wrap gap-2 lg:flex-col">
       {actions.map((action, index) => (
@@ -96,7 +101,11 @@ function ActionButton({
   const { action } = props;
   const run = useRun(props);
   const explain = useExplain();
-  const asks = action.confirm !== null || Object.keys(action.input).length > 0;
+  const { passedSecondStep } = useMe();
+  const asks =
+    action.confirm !== null ||
+    Object.keys(action.input).length > 0 ||
+    (action.needsCode && !passedSecondStep);
   return (
     <>
       <Button

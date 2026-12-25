@@ -48,7 +48,7 @@ export const startAttempt = Effect.fnUntraced(function* (email: string | null, r
   const save = sql`INSERT INTO accounts_sign_ins (id, email, code, return_to, expires_at)
     VALUES (${yield* hash(secret)}, ${email}, ${email === null ? null : yield* hash(secret, code)},
       ${returnTo}, ${expires})`;
-  return { secret, code, save, cookie: keepAttempt(secret) };
+  return { secret, code, expires, save, cookie: keepAttempt(secret) };
 });
 
 /** Starts one that needs no code, for the browser that brings the secret. */

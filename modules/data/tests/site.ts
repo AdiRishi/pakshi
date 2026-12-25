@@ -165,6 +165,8 @@ export async function openSite(first: SiteDefinition) {
         name: "Asha",
         email: "asha@example.com",
         areas: ["content", "records"],
+        hasAuthenticator: false,
+        passedSecondStep: false,
         language: "en",
       },
     },

@@ -35,6 +35,8 @@ const editor = {
   name: "Edda",
   email: "edda@school.example",
   areas: ["records"],
+  hasAuthenticator: false,
+  passedSecondStep: false,
   language: "en",
 } as const;
 
@@ -53,6 +55,7 @@ interface Asks {
   readonly replyTo?: string;
   readonly unsubscribe?: string;
   readonly once?: string;
+  readonly secret?: boolean;
 }
 
 /** Starts the module, and the list of problems that staff see. */
@@ -66,7 +69,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
-  const { queue, during, ask, asking, deliver } = await openModules({
+  const { queue, during, ask, asking, deliver, rows } = await openModules({
     definition,
     modules: [
       { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
@@ -95,13 +98,22 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       { to, subject = "Hello", text = "See you soon.", ...more }: Asks,
       from: { run?: string; extension?: string } = {},
     ) => {
-      const input = { to, subject, text, replyTo: null, unsubscribe: null, once: null, ...more };
+      const nothing = { replyTo: null, unsubscribe: null, once: null, secret: false };
+      const input = { to, subject, text, ...nothing, ...more };
       return ask("email.send", input, from);
     },
     /** What Studio's first page shows an editor. */
     problems: () => askAttention("attention.list", {}, { staff: editor }),
     /** The button "Try again" beside it. */
     runAgain: (ids: readonly string[]) => ask("jobs.run_again", { ids }, { staff: editor }),
+    dismiss: (ids: readonly string[]) => ask("jobs.dismiss", { ids }, { staff: editor }),
+    /** What a backup of the module and of the jobs would have. */
+    everythingStored: async () =>
+      JSON.stringify([
+        await rows("SELECT * FROM pakshi_jobs_saved"),
+        await rows("SELECT * FROM pakshi_jobs_failed"),
+        await rows("SELECT * FROM email_once"),
+      ]),
     /** Runs one job. `false` means that the queue will bring it again. */
     deliver,
     deliverAll,

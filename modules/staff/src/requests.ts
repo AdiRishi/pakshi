@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import { Call, Refusal, staffRefusal } from "@repo/kernel";
+import { Call, checkRights, Refusal, staffRefusal } from "@repo/kernel";
 import {
   answering,
   dispatcherOf,
@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 
 import { Browser, Browsers } from "./browser/browser.ts";
 import { SignInCalls } from "./contract/index.ts";
-import { checkAccess, Member, readMember, staffOf } from "./team/member.ts";
+import { Member, readMember, staffOf } from "./team/member.ts";
 
 const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
 
@@ -110,12 +110,11 @@ export const answerStaff = (groups: readonly AnyCalls[]) => {
   );
 
   const run = Effect.fnUntraced(function* (tag: string, input: Json, files: readonly File[]) {
-    const member = yield* Member;
-    const { language } = yield* Browser;
+    const staff = staffOf(yield* Member, (yield* Browser).language);
     const needed = needs.get(tag);
-    if (needed) yield* checkAccess(member, needed);
+    if (needed) yield* checkRights(staff, needed);
     return yield* answer(tag, input).pipe(
-      Effect.provideService(Call, { ...(yield* Call), files, staff: staffOf(member, language) }),
+      Effect.provideService(Call, { ...(yield* Call), files, staff }),
     );
   });
 

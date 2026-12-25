@@ -70,8 +70,8 @@ const refusals = new Map<string, (to: string) => Words>([
 /** Pakshi Cloud says this too, for the emails of one project. */
 const dailyLimit = "E_DAILY_LIMIT_EXCEEDED";
 const enoughForToday = {
-  en: "The site has sent as many emails as it may in one day. Try this one again tomorrow.",
-  fr: "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Réessayez demain.",
+  en: "The site has sent as many emails as it may in one day. It can send again tomorrow.",
+  fr: "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Il pourra de nouveau en envoyer demain.",
 };
 
 const refused = (why: string) => `Cloudflare refused the email (${why}).`;

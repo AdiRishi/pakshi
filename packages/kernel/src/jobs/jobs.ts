@@ -11,13 +11,22 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
+import type { Words } from "../words.ts";
 
 /** A job on its way. It can arrive twice, so every job must allow that. */
 export interface JobMessage {
   readonly id: string;
   readonly name: string;
   readonly payload: Json;
+  /** For a secret payload: what the database keeps in its place if the job fails. */
+  readonly shown?: Json;
 }
+export const JobMessage: Schema.Codec<JobMessage> = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  payload: Schema.Json,
+  shown: Schema.optionalKey(Schema.Json),
+});
 
 export interface JobQueue {
   readonly sendBatch: (
@@ -49,6 +58,15 @@ export class Jobs extends Context.Service<
       payload: Payload,
     ) => Effect.Effect<void, QueueFailed>;
     /**
+     * Sends one whose payload nobody else may read, such as a code for signing in. It is never in the
+     * database, so staff see `shown` if it fails, and nobody can start it again.
+     */
+    readonly sendSecret: <Payload>(
+      job: JobWith<Payload>,
+      payload: Payload,
+      shown: Json,
+    ) => Effect.Effect<void, QueueFailed>;
+    /**
      * Gives you a statement for the batch that makes the change, so that both are saved or neither
      * is. The job goes to the queue after the answer, or at `at`.
      */
@@ -57,11 +75,19 @@ export class Jobs extends Context.Service<
       payload: Payload,
       timing?: Timing,
     ) => Effect.Effect<Statement<object>, never, Call>;
-    /** Lets staff see work that failed somewhere else. The job runs once they start it again. */
+    /**
+     * Lets staff see work that failed somewhere else, with the reason in words if there is one. The
+     * job runs once they start it again.
+     */
     readonly giveUp: <Payload>(
       job: JobWith<Payload>,
       payload: Payload,
-      reason: { readonly key: string; readonly error: string },
+      reason: {
+        readonly key: string;
+        readonly error: string;
+        readonly words: Words | null;
+        readonly canRunAgain: boolean;
+      },
     ) => Effect.Effect<void, SqlError>;
     /**
      * For the batch that saves a job again under the same key, because somebody wants another try.
@@ -156,6 +182,11 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
         { id: crypto.randomUUID(), name: job._tag, payload: yield* encode(job, payload) },
       ]);
     }),
+    sendSecret: Effect.fnUntraced(function* (job, payload, shown) {
+      yield* enqueue([
+        { id: crypto.randomUUID(), name: job._tag, payload: yield* encode(job, payload), shown },
+      ]);
+    }),
     save: Effect.fnUntraced(function* (job, payload, { key, at } = {}) {
       const revision = crypto.randomUUID();
       const id = key === undefined ? crypto.randomUUID() : idOf(job, key);
@@ -167,12 +198,14 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
           revision = excluded.revision`;
     }),
-    giveUp: Effect.fnUntraced(function* (job, payload, { key, error }) {
+    giveUp: Effect.fnUntraced(function* (job, payload, { key, error, words, canRunAgain }) {
       const value = JSON.stringify(yield* encode(job, payload));
       yield* sql`INSERT INTO pakshi_jobs_failed
-        (id, name, payload, status, attempts, error, failed_at) VALUES (${idOf(job, key)},
-          ${job._tag}, ${value}, 'failed', 1, ${error}, ${yield* Clock.currentTimeMillis})
-        ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, status = excluded.status,
+        (id, name, payload, can_run_again, status, attempts, error, words, failed_at)
+        VALUES (${idOf(job, key)}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
+          ${error}, ${words && JSON.stringify(words)}, ${yield* Clock.currentTimeMillis})
+        ON CONFLICT (id) DO UPDATE SET payload = excluded.payload,
+          can_run_again = excluded.can_run_again, status = excluded.status,
           error = excluded.error, words = excluded.words, failed_at = excluded.failed_at`;
     }),
     forgetFailure: (job, { key }) =>

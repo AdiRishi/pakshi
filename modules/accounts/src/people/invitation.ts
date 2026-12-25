@@ -59,6 +59,8 @@ export const emailInvitation = Effect.fnUntraced(function* (email: string) {
   const language = chooseLanguage("", languages).texts;
   yield* (yield* Email).send({
     to: email,
+    // The link only leads to the sign-in page.
+    secret: false,
     ...words({ site: name, email, link, byEmail })[language],
   });
 });

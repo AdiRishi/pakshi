@@ -122,6 +122,39 @@ it.each([
   expect(`${done.url.protocol}//${done.url.host}`).toBe("https://school.example");
 });
 
+it("keeps the code of an email that failed out of the database", async () => {
+  for (const refusesEmails of ["E_DAILY_LIMIT_EXCEEDED", "E_RECIPIENT_SUPPRESSED"]) {
+    const site = await openSite({ refusesEmails });
+    const browser = site.browser();
+    const email = `${refusesEmails.toLowerCase()}@home.example`;
+    await browser.submit(await browser.open("/pakshi/sign-in"), "/pakshi/sign-in", { email });
+    await site.settle();
+    const [failed] = await site.rows(
+      `SELECT * FROM pakshi_jobs_failed WHERE payload LIKE '%${email}%'`,
+    );
+    expect(failed?.payload).toBe(JSON.stringify({ to: email }));
+  }
+});
+
+it("says so when a code can't go out just now, and sends one a moment later", async () => {
+  let isFull = true;
+  const site = await openSite({
+    beforeSending: () => {
+      if (isFull) throw new Error("The queue is full.");
+    },
+  });
+  const browser = site.browser();
+  const email = "asha@home.example";
+  const page = await browser.submit(await browser.open("/pakshi/sign-in"), "/pakshi/sign-in", {
+    email,
+  });
+  expect(page.status).toBe(503);
+  expect(page.html).toContain("Try again in a minute.");
+  isFull = false;
+  await browser.submit(page, "/pakshi/sign-in", { email });
+  expect(await site.codeFor(email)).toMatch(/\d{4} \d{4}/u);
+});
+
 it("refuses a form that another site sends", async () => {
   const site = await openSite();
   const browser = site.browser();

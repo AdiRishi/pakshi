@@ -1,5 +1,6 @@
 import type { Json, SiteDefinition } from "@repo/definition";
 import {
+  cloudflareDelivery,
   emailLayer,
   emailModule,
   simulatedDelivery,
@@ -95,9 +96,14 @@ function browserAt(address: string, answer: (request: Request) => Promise<Respon
 
 export const tokenOf = (url: string) => new URL(url).hash.slice(1);
 
+/** A mail service that takes nothing today. */
+const refuse = () => {
+  throw Object.assign(new Error("No."), { code: "E_DAILY_LIMIT_EXCEEDED" });
+};
+
 /** A new site whose owner has signed in at `owner@birds.example`. */
-export async function openStudio({ sendsEmails = true } = {}) {
-  const { context, run, during, serve, settle } = await openModules({
+export async function openStudio({ sendsEmails = true, losesEmails = false } = {}) {
+  const { context, run, during, serve, settle, rows } = await openModules({
     definition: sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site,
     modules: [
       { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
@@ -109,8 +115,14 @@ export async function openStudio({ sendsEmails = true } = {}) {
       staffLayer({ db: env.DB, secret: Redacted.make("a secret that the site and Pakshi share") }),
     ).pipe(
       Layer.provideMerge(emailLayer),
-      Layer.provideMerge(Layer.mergeAll(simulatedDelivery, staffAddressesServiceLayer)),
+      Layer.provideMerge(
+        Layer.merge(
+          losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
+          staffAddressesServiceLayer,
+        ),
+      ),
     ),
+    ...(losesEmails && { onFailedJob: () => undefined }),
   });
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(
@@ -130,6 +142,8 @@ export async function openStudio({ sendsEmails = true } = {}) {
     owner,
     linkFor,
     openBrowser,
+    settle,
+    rows,
     emails: async () => {
       await settle();
       return run(simulatedEmails(0));

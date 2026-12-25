@@ -33,6 +33,8 @@ export interface Context {
   hasNoScripts: boolean;
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
   readonly run: string | null;
+  /** What the member of staff may do whose button started this. `null` if there is none. */
+  readonly pressedBy: CallMessage["pressedBy"];
 }
 
 const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();

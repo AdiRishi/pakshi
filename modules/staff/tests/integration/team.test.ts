@@ -43,6 +43,18 @@ it("opens an invitation again after a reload, and accepts it once", async () => 
   expect(answers).toContainEqual(refused("not_found"));
 });
 
+it("keeps the links of emails that failed out of the database", async () => {
+  const { owner, openBrowser, settle, rows } = await openStudio({ losesEmails: true });
+  await owner.get("staff.invite", { email: "mira@birds.example", role: "editor" });
+  await openBrowser().signIn("sign_in.forgot_password", { email: "owner@birds.example" });
+  await settle();
+  const failed = await rows("SELECT payload FROM pakshi_jobs_failed ORDER BY payload");
+  expect(failed.map(({ payload }) => payload)).toEqual([
+    '{"to":"mira@birds.example"}',
+    '{"to":"owner@birds.example"}',
+  ]);
+});
+
 it("forgets an invitation after seven days", async () => {
   const { owner, openBrowser } = await openStudio();
   const { url } = await owner.get<{ url: string }>("staff.invite", {

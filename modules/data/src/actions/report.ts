@@ -1,6 +1,6 @@
 import { handlerName } from "@repo/definition";
 import { encode, refuseProblems } from "@repo/fields";
-import { Call, staffRefusal, Site } from "@repo/kernel";
+import { Call, checkRights, staffRefusal, Site } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -10,7 +10,7 @@ import { columnsOf, sheetName, wordsIn } from "../studio/sheets/columns.ts";
 import { toCsv } from "../studio/sheets/csv.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titlesOf } from "../titles/title.ts";
-import { plainName } from "./actions.ts";
+import { areaOfReport, plainName } from "./actions.ts";
 import { showFields } from "./fill-in.ts";
 
 const mostShown = 1000;
@@ -18,13 +18,15 @@ const readRows = Schema.decodeUnknownEffect(Schema.Array(Schema.JsonObject));
 
 /** Asks the site for the rows of one of its reports, the first of them with `most`. */
 const askForRows = Effect.fnUntraced(function* (name: string, most = Infinity) {
-  const { handlers } = (yield* Call).release.definition;
+  const { staff, release } = yield* Call;
+  const { handlers } = release.definition;
   const report = handlers.reports.find((one) => one.name === name);
-  if (!report)
+  if (!report || !staff)
     return yield* staffRefusal("not_found", {
       en: "This report isn't there any more.",
       fr: "Ce rapport n'existe plus.",
     });
+  yield* checkRights(staff, { area: areaOfReport(report) });
   const extension = name.includes("|") ? (name.split("|")[0] ?? null) : null;
   const all = yield* (yield* Site)
     .run(handlerName("report", plainName(name), extension), {})
