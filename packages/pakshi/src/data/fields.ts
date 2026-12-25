@@ -83,39 +83,52 @@ interface Common<O extends boolean, P extends boolean, R extends boolean> {
   private?: P;
 }
 type Has<D> = [D] extends [never] ? false : true;
+/** Whether each language has its own value, and the default of a text as it was written. */
+interface InLanguages<T extends boolean, D = never> {
+  readonly translated: T;
+  readonly startsAs: D;
+}
 
 interface FieldFunctions {
   text<
     O extends boolean = false,
     P extends boolean = false,
     R extends boolean = false,
-    D extends string = never,
+    T extends boolean = false,
+    const D extends string | { readonly [language: string]: string } = never,
   >(
     options?: Common<O, P, R> & {
-      default?: D;
+      /** What it says until somebody changes it. For a field that is `translated`, write one for each language: `{ en: "Welcome", fr: "Bienvenue" }`. */
+      default?: D &
+        (D extends string
+          ? unknown
+          : T extends true
+            ? unknown
+            : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
       multiline?: boolean;
       format?: "email" | "url" | "phone";
       maxLength?: number;
       /** Each language has its own text. */
-      translated?: boolean;
+      translated?: T;
     },
-  ): Field<"text", string, string, O, Has<D>, P, R>;
+  ): Field<"text", string, string, O, Has<D>, P, R> & InLanguages<T, D>;
 
   /** The readable part of an address, such as `raag-yaman`. No two entries can share one. */
-  slug(options: {
+  slug<T extends boolean = false>(options: {
     from: string;
     label?: string;
-    translated?: boolean;
-  }): Field<"slug", string, string, false, true, false>;
+    translated?: T;
+  }): Field<"slug", string, string, false, true, false> & InLanguages<T>;
 
   richText<
     O extends boolean = false,
     P extends boolean = false,
     R extends boolean = false,
     const B extends Record<string, Fields> = {},
+    T extends boolean = false,
   >(
     options?: Common<O, P, R> & {
-      translated?: boolean;
+      translated?: T;
       /** Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`. `<RichText>` asks how to show each. */
       blocks?: B & {
         readonly [K in keyof B]: {
@@ -135,7 +148,7 @@ interface FieldFunctions {
     false,
     P,
     R
-  > & { readonly blocks: B };
+  > & { readonly blocks: B } & InLanguages<T>;
 
   /** A whole number, unless you set `decimals`. `min` and `max` hold when people save at once, too. */
   number<
@@ -215,14 +228,15 @@ interface FieldFunctions {
     P extends boolean = false,
     R extends boolean = false,
     const V extends string = never,
+    T extends boolean = false,
   >(
     options?: Common<O, P, R> & {
       from?: V;
-      /** Each language has its own subtitles. */ translated?: boolean;
+      /** Each language has its own subtitles. */ translated?: T;
     },
   ): Field<"transcript", TranscriptValue, TranscriptValue | File, O, false, P, R> & {
     readonly from: V;
-  };
+  } & InLanguages<T>;
 
   /** Points at an entry of another collection. Name it like `courseId`, and `include` adds `course`. */
   reference<

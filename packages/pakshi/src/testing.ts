@@ -3,6 +3,7 @@ import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
+import type { Differs } from "./data/client-types.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
 import type { New } from "./data/field-values.ts";
@@ -27,9 +28,13 @@ type WrittenByStaff<S> = {
   [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "content" | "single" } ? N : never;
 }[keyof DataOf<S>] &
   string;
-type LanguageOption<S> = DefinitionOf<S>["languages"] extends readonly [string]
+type LanguageOption<S, N extends keyof DataOf<S>> = DefinitionOf<S>["languages"] extends readonly [
+  string,
+]
   ? []
-  : [options: { language: DefinitionOf<S>["languages"][number] }];
+  : Differs<DataOf<S>[N]> extends true
+    ? [options: { language: DefinitionOf<S>["languages"][number] }]
+    : [options?: { language?: DefinitionOf<S>["languages"][number] }];
 
 /** What `site.accounts.add` takes. */
 type PersonOf<S> = S extends { readonly accounts: { add(person: infer P): Promise<Account> } }
@@ -43,7 +48,7 @@ export interface TestSite<S extends AnySite> {
   publish<N extends WrittenByStaff<S>>(
     collection: N,
     values: New<FieldsIn<DataOf<S>[N]>>,
-    ...options: LanguageOption<S>
+    ...options: LanguageOption<S, N>
   ): Promise<{ id: string }>;
   /** Presses a button in Studio, and returns what it says. */
   press(
@@ -184,7 +189,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
   return {
     async publish(collection, values, ...options) {
       const { made, fields = {} } = definition.collections[collection] ?? {};
-      const [{ language } = { language: firstLanguage }] = options;
+      const [{ language = firstLanguage } = {}] = options;
       const files: File[] = [];
       const id = made === "single" ? collection : crypto.randomUUID();
       const entry = { collection, id };

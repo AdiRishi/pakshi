@@ -45,11 +45,17 @@ type With<C, All, I extends keyof All, P extends boolean, L, Whole extends boole
 
 /** A site with several languages must say which one. */
 type InLanguage<L> = { language: L };
+/** Whether the languages of a collection differ. A single in which nothing is translated is the same in all of them. */
+export type Differs<C> = C extends { readonly made: "single"; readonly fields: infer F }
+  ? true extends { [K in keyof F]: F[K] extends { translated: true } ? true : false }[keyof F]
+    ? true
+    : false
+  : true;
 type Args<Needs, L, O> = Needs extends true
   ? [options: O & InLanguage<L>]
   : [
       options?: O & {
-        /** For the content that `include` brings. The default is the site's first language. */ language?: L;
+        /** For the content that `include` brings, and for `url`. The default is the site's first language. */ language?: L;
       },
     ];
 
@@ -96,7 +102,7 @@ interface ContentClient<C, F extends Fields, All, L, Needs> extends Reads<C, All
 
 interface SingleClient<C, All, L, Needs> {
   readonly [reads]?: { readonly of: C; readonly language: L };
-  /** Before staff first publish it, you get the defaults. It throws if a required field has none, and names the field. */
+  /** Before staff first publish it, you get the defaults. It throws if a required field has none, and names the field. Published in one language, it has the fields that aren't translated in every language. */
   get<I extends keyof All = never, P extends boolean = false>(
     ...options: Args<Needs, L, One<I, P>>
   ): Promise<With<C, All, I, P, L>>;
@@ -151,7 +157,12 @@ export type DataClient<D extends Collections, Account, L, Needs> = {
     ? M extends "content"
       ? ContentClient<D[N], F, Included<D, D[N], Account, L>, L, Needs>
       : M extends "single"
-        ? SingleClient<D[N], Included<D, D[N], Account, L>, L, Needs>
+        ? SingleClient<
+            D[N],
+            Included<D, D[N], Account, L>,
+            L,
+            Needs extends true ? Differs<D[N]> : false
+          >
         : RecordsClient<D[N], F, O, Included<D, D[N], Account, L>, L>
     : never;
 };

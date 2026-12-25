@@ -1,4 +1,4 @@
-import type { Fields } from "@repo/definition";
+import { isTranslated, type Fields } from "@repo/definition";
 import { keyOf, type Stored, textOf, toSlug } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,6 @@ import type { Statement } from "effect/sql/Statement";
 
 import { refuseIf } from "../refusals.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
-import { isTranslated } from "./values-in.ts";
 
 /**
  * An address that an entry gets when it is published. One for all languages takes the slug in each

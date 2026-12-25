@@ -19,8 +19,8 @@ export const inTheWay = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const { languages } = (yield* Call).release.definition;
-  const [first] = values.values();
-  const stored = withoutHidden(collection, first ?? {});
+  const [[language, first] = [languages[0], {}]] = values;
+  const stored = withoutHidden(collection, first, language);
   const read = (name: string): Json => {
     const field = collection.fields.get(name)?.field;
     return field ? storedOr(name, field, stored) : null;

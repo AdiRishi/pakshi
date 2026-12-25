@@ -397,3 +397,24 @@ for (const found of await koz.search.find("shoes")) {
 is<Same<NonNullable<Awaited<ReturnType<typeof koz.shop.products.get>>>["url"], string>>();
 look((await koz.data.talks.get("id", { withPrivate: true }))!.words.lines);
 look((await koz.data.links.get("id"))!.url);
+
+// Only what is translated needs a language.
+const wedding = defineSite({
+  name: "x",
+  timeZone: "Europe/Warsaw",
+  languages: ["en", "pl"],
+  data: {
+    settings: single({ fields: { replyUntil: field.date() } }),
+    home: single({
+      fields: {
+        title: field.text({ translated: true, default: { en: "Welcome", pl: "Witamy" } }),
+      },
+    }),
+  },
+});
+is<Same<Awaited<ReturnType<typeof wedding.data.settings.get>>["replyUntil"], string>>();
+look(await wedding.data.settings.get());
+is<Same<RecordOf<typeof wedding.data.home>["title"], string>>();
+look(await wedding.data.home.get({ language: "pl" }));
+// @ts-expect-error The title is another one in each language.
+look(await wedding.data.home.get());

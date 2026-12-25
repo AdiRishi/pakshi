@@ -149,6 +149,7 @@ defineSite({ ...basics, data: {}, accounts: { join: "anyone", signinPage: "/in" 
 // @ts-expect-error
 defineSite({ ...basics, data: {}, payments: { currencies: { GBP: "paypal" } } });
 look(single);
+const twoLanguages = { ...basics, languages: ["en", "pl"] } as const;
 
 // 37 to 45: new in draft 2
 import { site as cookery } from "../sites/cookery/src/site";
@@ -830,3 +831,14 @@ defineSite({
   // @ts-expect-error
   search: { prices: ["note"] },
 });
+// 154. A default that forgets a language
+defineSite({
+  ...twoLanguages,
+  data: {
+    // @ts-expect-error
+    home: single({ fields: { title: field.text({ translated: true, default: { en: "Hello" } }) } }),
+  },
+});
+// 155. A default for each language, on a field that is the same in all of them
+// @ts-expect-error
+field.text({ default: { en: "Hello", pl: "Cześć" } });

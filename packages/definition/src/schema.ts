@@ -35,7 +35,7 @@ const Field = Schema.Union([
   kind("text", {
     ...common,
     ...translated,
-    default: optional(Schema.String),
+    default: optional(Schema.Union([Schema.String, Schema.Record(Name, Schema.String)])),
     multiline: optional(Schema.Boolean),
     format: optional(Schema.Literals(["email", "url", "phone"])),
     maxLength: optional(Schema.Int),

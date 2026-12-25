@@ -14,7 +14,8 @@ export type Fields = { readonly [name: string]: FieldDefinition };
 export type FieldDefinition =
   | (Common & {
       readonly kind: "text";
-      readonly default?: string;
+      /** One text, or one for each language of a field that is `translated`. */
+      readonly default?: string | { readonly [language: string]: string };
       readonly multiline?: boolean;
       readonly format?: "email" | "url" | "phone";
       readonly maxLength?: number;

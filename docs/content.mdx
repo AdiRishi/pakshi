@@ -172,7 +172,9 @@ export const Sections = ({ sections }: Pick<Page, "sections">) =>
 
 ## Several languages
 
-List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`. Every read of content then needs a `language`, and brings what is published in it.
+List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`. Every read of `content()` then needs a `language`, and brings what is published in it.
+
+A field without `translated` has one value for all languages. When staff change it in one language, it changes in all of them.
 
 ```ts
 const languages = ["en", "fr"] as const;
@@ -182,6 +184,13 @@ const bilingual = defineSite({
   timeZone: "Indian/Mauritius",
   languages,
   data: {
+    home: single({
+      fields: {
+        welcome: field.text({ translated: true, default: { en: "Welcome", fr: "Bienvenue" } }),
+        photo: field.image({ optional: true }),
+      },
+    }),
+    hours: single({ fields: { opens: field.text({ default: "09:00" }) } }),
     articles: content({
       path: "/$language/news/$slug",
       fields: {
@@ -193,11 +202,37 @@ const bilingual = defineSite({
   },
 });
 
-const readArticle = (language: (typeof languages)[number], slug: string) =>
+type Language = (typeof languages)[number];
+
+const readArticle = (language: Language, slug: string) =>
   bilingual.data.articles.get({ slug }, { language });
+const readHome = (language: Language) => bilingual.data.home.get({ language });
+// Nothing in it is translated, so it needs no language.
+const readHours = () => bilingual.data.hours.get();
+
+/** The French articles, in this language where they are translated. */
+async function listForEveryone(language: Language) {
+  const { items: originals } = await bilingual.data.articles.list({ language: "fr", limit: 20 });
+  const ids = originals.map(({ id }) => id);
+  const { items: translations } = await bilingual.data.articles.list({
+    language,
+    where: { id: { in: ids } },
+  });
+  return originals.map(
+    (original) => translations.find(({ id }) => id === original.id) ?? original,
+  );
+}
 ```
 
 A route is then called `src/routes/$language.news.$slug.tsx`. Check `params.language` with `z.enum(languages)` in the server function. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
+
+A `single()` that is published in one language has its untranslated fields in every language. Its translated fields have their defaults in a language that isn't published yet. The `default` of a translated text can be one text, or one for each language.
+
+### Show the original where there is no translation
+
+`list` leaves out what isn't published in the language. To show the French articles to English readers too, read them in French, read their translations by ID, and take the translation where there is one, as `listForEveryone` does above.
+
+Each entry has the `url` of its own language, so the link of an untranslated article leads to the French page.
 
 ## Limit what staff can plan
 

@@ -1,5 +1,5 @@
-import { wireDate } from "@repo/definition";
-import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
+import { fieldsIn, wireDate } from "@repo/definition";
+import { decode, describeImage, filesIn, findFiles, textOf } from "@repo/fields";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,7 +24,7 @@ export const present = Effect.fnUntraced(function* (
 ) {
   const { definition } = collection;
   const { languages } = (yield* Call).release.definition;
-  const fields = fieldsOf(definition);
+  const all = fieldsOf(definition);
   const isPrivate = !isContent(definition);
   const entries = rows.map((row) => ({
     row,
@@ -33,12 +33,14 @@ export const present = Effect.fnUntraced(function* (
   }));
   const fileOf = yield* findFiles(
     entries.flatMap(({ stored, seo }) => [
-      ...filesIn(fields, stored, isPrivate),
+      ...filesIn(all, stored, isPrivate),
       ...(seo.image ? [{ id: seo.image[0], private: false }] : []),
     ]),
   );
 
   return entries.map(({ row, stored, seo }): Row => {
+    const language = textOf(row.language);
+    const fields = isPrivate ? all : fieldsIn(all, language);
     const values = decode(fields, stored, { ...shown, fileOf }, isPrivate);
     if (!isContent(definition))
       return {
@@ -51,18 +53,18 @@ export const present = Effect.fnUntraced(function* (
         ...values,
       };
 
-    const all = parseAddresses(row.languages ?? "[]");
+    const addresses = parseAddresses(row.languages ?? "[]");
     const published = languages
-      .map((one) => all.find(([language]) => language === one))
+      .map((one) => addresses.find(([other]) => other === one))
       .filter((found) => found !== undefined);
     const entry = {
       id: row.id ?? "",
       publishedAt: wireDate(new Date(Number(row.published_at))),
-      languages: published.map(([language]) => language),
+      languages: published.map(([one]) => one),
       ...values,
     };
     if (definition.path === undefined) return entry;
-    const address: PublishedIn = all.find(([language]) => language === row.language) ?? [""];
+    const address: PublishedIn = addresses.find(([one]) => one === language) ?? [language];
     const open = decode(fields, stored, { withPrivate: false, whole: false, fileOf });
     const image = seo.image && fileOf({ id: seo.image[0], private: false });
     const written = {

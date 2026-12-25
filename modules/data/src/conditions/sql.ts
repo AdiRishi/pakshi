@@ -1,5 +1,5 @@
 import type { Where } from "@repo/definition";
-import { fallbackOf, isOptional, type Scalar } from "@repo/fields";
+import { fallbackOf, isOptional, textOf, type Scalar } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
 import { storedValue, type Collection, type StoredField } from "../schema/layout.ts";
@@ -27,6 +27,12 @@ function withFallback(stored: StoredField, alias: string) {
   if (field.kind === "slug") return `coalesce(${value}, ${alias}.id)`;
   const fallback = isOptional(field) ? undefined : fallbackOf(field);
   if (fallback === undefined) return value;
+  if (field.kind === "text" && Predicate.isObject(fallback)) {
+    const texts = Object.entries(fallback).map(
+      ([language, text]) => `WHEN ${literal(language)} THEN ${literal(textOf(text))}`,
+    );
+    return `coalesce(${value}, CASE ${alias}.language ${texts.join(" ")} END)`;
+  }
   const isScalar = Predicate.isString(fallback) || Predicate.isNumber(fallback);
   return `coalesce(${value}, ${literal(isScalar ? fallback : JSON.stringify(fallback))})`;
 }

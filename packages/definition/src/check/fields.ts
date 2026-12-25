@@ -1,5 +1,6 @@
 import type { FieldDefinition, Fields } from "../fields.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site.ts";
+import { isTranslated } from "../translated.ts";
 
 /**
  * Checks the fields of a collection, or with `made: null` those that a site adds to its accounts and
@@ -8,7 +9,7 @@ import type { CollectionDefinition, SiteDefinition } from "../site.ts";
 export function checkFields(
   name: string,
   all: Fields,
-  { collections }: Pick<SiteDefinition, "collections">,
+  { collections, languages }: Pick<SiteDefinition, "collections" | "languages">,
   made: CollectionDefinition["made"] | null,
 ) {
   const visit = (fields: Fields, path: string, nested: boolean): string[] =>
@@ -16,6 +17,7 @@ export function checkFields(
       const place = `${path}.${key}`;
       return [
         ...checkField(place, field, fields, collections, made),
+        ...checkLanguagesOf(place, field, languages, made, nested),
         ...(nested
           ? checkNested(place, field, made === null ? "outside a collection" : "inside a list")
           : []),
@@ -40,10 +42,6 @@ function checkField(
   const isContent = made === "content" || made === "single";
   const names = Object.keys(collections);
   const problems = [];
-  if ("translated" in field && field.translated && !isContent && made !== null)
-    problems.push(
-      `${place} is translated, and only content and single have languages. Remove translated.`,
-    );
   switch (field.kind) {
     case "reference":
       if (!Object.hasOwn(collections, field.to))
@@ -75,6 +73,43 @@ function checkField(
     default:
   }
   return problems;
+}
+
+function checkLanguagesOf(
+  place: string,
+  field: FieldDefinition,
+  languages: SiteDefinition["languages"],
+  made: CollectionDefinition["made"] | null,
+  nested: boolean,
+) {
+  if (isTranslated(field)) {
+    if (made !== "content" && made !== "single")
+      return [
+        `${place} is translated, and only content and single have languages. Remove translated.`,
+      ];
+    if (nested)
+      return [
+        `${place} is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.`,
+      ];
+  }
+  if (field.kind !== "text" || !(field.default instanceof Object)) return [];
+  const given = Object.keys(field.default);
+  if (!isTranslated(field))
+    return [
+      `${place} has a default for each language, but one value for all of them. Add translated: true, or give it one text.`,
+    ];
+  const missing = languages.filter((language) => !given.includes(language));
+  const unknown = given.filter((language) => !languages.includes(language));
+  return [
+    ...(missing.length
+      ? [`The default of ${place} has no text for ${missing.join(" and ")}. Add it.`]
+      : []),
+    ...(unknown.length
+      ? [
+          `The default of ${place} has a text for ${unknown.join(" and ")}, which isn't in languages. The site has ${languages.join(", ")}.`,
+        ]
+      : []),
+  ];
 }
 
 function checkNested(place: string, field: FieldDefinition, where: string) {

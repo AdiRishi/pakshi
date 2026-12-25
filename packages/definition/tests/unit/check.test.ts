@@ -56,6 +56,29 @@ it.each<[string, SiteDefinition, string]>([
     `bookings.parts.roomId points at "rooms", but there is no collection "rooms". The site has bookings.`,
   ],
   [
+    "a default that forgets a language",
+    siteOf(
+      {
+        front: {
+          made: "single",
+          fields: { title: { ...text, translated: true, default: { en: "Hi" } } },
+        },
+      },
+      { languages: ["en", "fr"] },
+    ),
+    "The default of front.title has no text for fr. Add it.",
+  ],
+  [
+    "a translated text inside a list",
+    siteOf({
+      front: {
+        made: "single",
+        fields: { rows: { kind: "list", fields: { title: { ...text, translated: true } } } },
+      },
+    }),
+    "front.rows.title is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.",
+  ],
+  [
     "a path without its slug",
     siteOf({ classes: { ...classes, path: "/classes/$name" } }),
     "The path of classes has $name, but classes has no slug with that name. Use $slug, or change the path.",
