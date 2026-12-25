@@ -7,7 +7,7 @@ import type { Cart } from "../contract/index.ts";
 import type { CodeProblem } from "../rules/codes.ts";
 import { totalsOf } from "../rules/totals.ts";
 import { writingIn } from "../site.ts";
-import { codeOf, type CartLine, type CartNow } from "./read.ts";
+import { buyable, codeOf, type CartLine, type CartNow } from "./read.ts";
 import { cartWords } from "./words.ts";
 
 /** What to tell the buyer about a line that they can't have as it is, or `null`. */
@@ -42,11 +42,14 @@ export const explainCode = Effect.fnUntraced(function* (
   }
 });
 
-/** The cart as the site gets it. It has what the buyer asked for, also if there is less of it. */
+/**
+ * The cart as the site gets it. Its lines are what the buyer asked for, also if there is less of it.
+ * The code and the total count only what can be bought, as the checkout does.
+ */
 export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: string) {
   const { currency, lines } = cart;
   const writing = yield* writingIn(language);
-  const things = lines.map(({ offered, quantity }) => ({ price: offered?.price ?? 0, quantity }));
+  const things = buyable(cart);
   const { name, takes, problem } = yield* codeOf(cart, things);
   const { goods, discount } = totalsOf(things, takes, null);
   return {

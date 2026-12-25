@@ -67,6 +67,29 @@ it("tells the buyer what is wrong instead of failing", async () => {
   await expect(asha.add(jumper.id)).rejects.toMatchObject({ code: "not_found" });
 });
 
+it("adds up only what can be bought, as the checkout does", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1], M: [5000, 0] } });
+  await addCode(shop, { code: "TEN", takes: { percent: 10 }, least: pounds(1800) });
+  await addCode(shop, { code: "MORE", takes: { percent: 10 }, least: pounds(1900) });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.add(jumper.ids["M"] ?? "");
+  expect(await asha.useCode("more")).toMatchObject({
+    discount: null,
+    codeProblem: "This code is for orders of £19.00 or more.",
+    total: pounds(1800),
+  });
+  expect(await asha.useCode("ten")).toMatchObject({
+    count: 4,
+    discount: { amount: pounds(180) },
+    codeProblem: null,
+    total: pounds(1620),
+  });
+  expect((await asha.get(await asha.checkout())).text).toContain("Before delivery £16.20");
+});
+
 it("forgets a cart after a month, with everything that says whose it was", async () => {
   const shop = await openShop();
   await addDeliveries(shop);

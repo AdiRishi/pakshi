@@ -67,6 +67,12 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
 export type CartNow = Effect.Success<ReturnType<typeof readCart>>;
 export type CartLine = CartNow["lines"][number];
 
+/** What can be bought of a cart now: as many of each thing as there are. */
+export const buyable = ({ lines }: Pick<CartNow, "lines">) =>
+  lines.flatMap(({ offered, given, note }) =>
+    offered && given > 0 ? [{ ...offered, quantity: given, note }] : [],
+  );
+
 /** The code of a cart, with what is wrong with it for things of this price. */
 export const codeOf = Effect.fnUntraced(function* (
   { code: name, currency, order }: Pick<CartNow, "code" | "currency" | "order">,

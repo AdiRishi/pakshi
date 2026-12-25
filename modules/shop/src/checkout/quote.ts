@@ -1,7 +1,7 @@
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { codeOf, readCart, type CartNow } from "../cart/read.ts";
+import { buyable, codeOf, readCart, type CartNow } from "../cart/read.ts";
 import type { OrderRow } from "../orders/rows.ts";
 import { totalsOf } from "../rules/totals.ts";
 import { shopOfSite } from "../site.ts";
@@ -39,9 +39,7 @@ export const quoteFor = Effect.fnUntraced(function* (
   const [first] = (yield* Call).release.definition.languages;
   // Another order may have been started in another tab, and this one doesn't stand in its own way.
   const cart = { ...(yield* readCart(owner, language)), order: id };
-  const things = cart.lines.flatMap(({ offered, given, note }) =>
-    offered && given > 0 ? [{ ...offered, quantity: given, note }] : [],
-  );
+  const things = buyable(cart);
   const code = yield* codeOf(cart, things);
   const ways = (yield* listDeliveries(currency)).filter((way) => goesTo(way, country));
   return {
