@@ -64,7 +64,7 @@ export const readRichText = (value: Json | undefined) => readTextValue(value)?.$
 const readLinkValue = reader(z.object({ $link: z.object({ token: z.string(), url: z.string() }) }));
 export const readPrivateLink = (value: Json | undefined) => readLinkValue(value)?.$link;
 
-const Lines = z.array(z.object({ at: z.number(), text: z.string() }));
+const Lines = z.array(z.object({ at: z.number(), end: z.number(), text: z.string() }));
 export type Line = z.infer<typeof Lines>[number];
 const readTranscriptValue = reader(z.object({ $transcript: z.object({ lines: Lines }) }));
 const readLinesValue = reader(z.object({ $lines: Lines }));

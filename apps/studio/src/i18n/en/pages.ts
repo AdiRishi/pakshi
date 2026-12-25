@@ -209,6 +209,8 @@ export const pages = {
     replaceHelp: "What is there now goes away, with everything that somebody corrected in it.",
     readLines: "Read and correct",
     closeLines: "Close",
+    linesHelp:
+      "After a correction, a subtitle file that somebody uploaded has its words and times, but no italics, no line breaks and no names of speakers.",
     lineAt: "What is said at {{time}}",
     stopped: "“{{name}}” was stopped on its way",
     stoppedHelp: "Choose the same file again, and it goes on where it stopped.",

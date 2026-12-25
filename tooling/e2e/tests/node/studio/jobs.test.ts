@@ -119,8 +119,8 @@ it("corrects a line of the subtitles of a film", async () => {
     .toMatchObject({
       $transcript: {
         lines: [
-          { at: 1, text: "Welcome to" },
-          { at: 3, text: "our school" },
+          { at: 1, end: 3, text: "Welcome to" },
+          { at: 3, end: 5, text: "our school" },
         ],
       },
     });

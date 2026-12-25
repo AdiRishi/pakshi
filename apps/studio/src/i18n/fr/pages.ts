@@ -215,6 +215,8 @@ export const pages: typeof english = {
     replaceHelp: "Le texte actuel disparaît, avec tout ce que quelqu'un y a corrigé.",
     readLines: "Relire et corriger",
     closeLines: "Fermer",
+    linesHelp:
+      "Après une correction, un fichier de sous-titres envoyé garde ses mots et ses temps, mais perd l'italique, les retours à la ligne et les noms des personnes qui parlent.",
     lineAt: "Ce qui est dit à {{time}}",
     stopped: "L'envoi de « {{name}} » s'est arrêté",
     stoppedHelp: "Choisissez à nouveau le même fichier, et l'envoi reprend là où il s'est arrêté.",

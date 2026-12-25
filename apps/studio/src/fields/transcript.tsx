@@ -1,3 +1,4 @@
+import type { Json } from "@repo/definition";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Upload } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { useEditing } from "./editing.ts";
 import { Drop } from "./files.tsx";
 import { Group } from "./group.tsx";
 import { useUpload } from "./use-upload.ts";
-import { type Line, readFile, readTranscript, textOfLines } from "./values.ts";
+import { isBlank, type Line, readFile, readTranscript, textOfLines } from "./values.ts";
 
 /** Such as "4:05", or "1:04:05" after an hour. */
 function clockOf(seconds: number) {
@@ -46,7 +47,7 @@ function Lines({
       ),
     );
   return (
-    <ol className="bg-wash grid max-h-96 gap-1 overflow-y-auto rounded-xl p-2">
+    <ol className="bg-wash mt-2 grid max-h-96 gap-1 overflow-y-auto rounded-xl p-2">
       {lines.map(({ at, text }, index) => (
         <li
           key={index}
@@ -61,7 +62,7 @@ function Lines({
             rows={1}
             dir="auto"
             onChange={({ target }) => write(index, target.value)}
-            className="focus:bg-raised focus:ring-accent field-sizing-content min-w-0 flex-1 resize-none rounded-lg px-2 py-1 text-base focus:ring-2 focus:outline-none"
+            className="focus:bg-raised focus:ring-accent field-sizing-content min-w-0 flex-1 resize-none rounded-lg px-2 py-1 text-base focus:ring-2 focus:outline-none focus:ring-inset"
           />
         </li>
       ))}
@@ -72,12 +73,13 @@ function Lines({
 interface FromRecordingProps {
   /** The ID of the file that somebody speaks in. */
   recording: string;
-  lines: readonly Line[] | undefined;
+  /** What the field has now. */
+  value: Json | undefined;
   onUse: (lines: readonly Line[]) => void;
 }
 
 /** Lets Pakshi write the transcript, and puts it into the entry only when somebody says so. */
-function FromRecording({ recording, lines, onUse }: FromRecordingProps) {
+function FromRecording({ recording, value, onUse }: FromRecordingProps) {
   const { t, i18n } = useTranslation();
   const explain = useExplain();
   const client = useQueryClient();
@@ -134,7 +136,7 @@ function FromRecording({ recording, lines, onUse }: FromRecordingProps) {
       </Notice>
     );
   if (!heard.lines.length) return <Notice>{t("files.heardNothing")}</Notice>;
-  if (!lines)
+  if (isBlank(value))
     return (
       <Notice
         tone="attention"
@@ -147,7 +149,8 @@ function FromRecording({ recording, lines, onUse }: FromRecordingProps) {
         {t("files.heard")}
       </Notice>
     );
-  if (textOfLines(lines) === textOfLines(heard.lines)) return null;
+  // The Runtime hasn't read a subtitle file that somebody has just uploaded.
+  if (textOfLines(readTranscript(value) ?? []) === textOfLines(heard.lines)) return null;
   return (
     <div>
       <Button icon={<AudioLines aria-hidden />} onClick={() => setIsAsking(true)}>
@@ -199,21 +202,33 @@ export function TranscriptField({ beside, ...props }: EditPropsBeside<"transcrip
           hint={t("files.subtitlesHelp")}
           icon={<Upload aria-hidden />}
           upload={upload}
-          remove={
-            lines && (
-              <Button variant="quiet" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
-                {t(isOpen ? "files.closeLines" : "files.readLines")}
-              </Button>
-            )
-          }
         >
-          {lines && isOpen ? <Lines lines={lines} onChange={onChange} /> : words}
+          {words && (
+            <>
+              {/* Before the lines, so that nobody has to go through all of them to close them. */}
+              {lines && (
+                <Button aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+                  {t(isOpen ? "files.closeLines" : "files.readLines")}
+                </Button>
+              )}
+              <div className="mt-2">
+                {lines && isOpen ? (
+                  <>
+                    <p className="text-muted text-sm text-pretty">{t("files.linesHelp")}</p>
+                    <Lines lines={lines} onChange={onChange} />
+                  </>
+                ) : (
+                  words
+                )}
+              </div>
+            </>
+          )}
         </Drop>
         {recording && (
           <FromRecording
             key={recording.id}
             recording={recording.id}
-            lines={lines}
+            value={value}
             onUse={(heard) => {
               onChange(valueOf(heard));
               setIsOpen(true);
