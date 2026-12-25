@@ -33,4 +33,12 @@ The entrance is `{ kind: "script", script: "razorpay", options }`. The page load
 4. Charge the mandate. Does the bank's warning arrive, and does the notice about the payment carry `notes.pakshi_charge`?
 5. Let a debit fail, and cancel a mandate in the UPI app. Compare the reasons with the lists in [src/mandates.ts](src/mandates.ts).
 6. Read a payment's refunds after a lost dispute. The code expects that Razorpay may list it as a refund too, and counts it once.
-7. Send a wrong key. The answer should be 401.
+7. Send a wrong key. The answer should be 401, and the code relies on that status.
+8. Does `POST /orders` accept `unique_receipt`? Only the page about errors names it, and the reference for orders doesn't.
+9. Ask for two charges of one order at the same moment. The code relies on Razorpay to refuse the second.
+10. Cancel a mandate after the bank has warned the buyer. Does the debit fail? If it doesn't, the money arrives and Pakshi gives it back.
+11. Does the form work under Pakshi's content policy, which allows styles only with a nonce?
+12. Which status, `code` and `reason` come for a question that is still in progress, and for a repeated refund? The code takes 409 for the first, and looks for the refund after a refusal.
+13. Refund when the balance is too low.
+14. Put back a real backup of a site with a subscription, and let the renewal fall due. The buyer must be charged once.
+15. Deploy, and roll back, while a buyer is on the provider's page. The payment must arrive all the same.

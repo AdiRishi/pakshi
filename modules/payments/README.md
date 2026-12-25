@@ -5,11 +5,28 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 ## How it works
 
 - **Rules first.** `src/rules` has every decision about money as a plain function: what a change of plan costs, what a refund gives back, when a renewal is tried again. They know no database and no provider.
-- **One batch for each change.** `src/settling/arrive.ts` builds everything that happens when money arrives as one batch: the books, the records, access, the older plans, the event and the receipt. A batch starts with a check that the rows it was worked out from haven't changed. If they have, `again` works it out anew.
+- **One batch for each change.** `src/settling/arrive.ts` builds everything that happens when money arrives as one batch: the books, the records, access, the older plans, the event and the receipt. A `Change` in `src/books/change.ts` is a part of a batch, with its checks and its writes. `Books.save` runs all checks first, so it stops if a row that it was worked out from has changed. `again` then works it out anew.
 - **Providers answer questions.** A notice, a buyer who comes back and the clock all call `settle`, which asks the provider and acts on the answer. Running it twice changes nothing.
 - **Names instead of memory.** `src/books/names.ts` makes the name of each checkout, charge and refund from what it is for. The same question after a crash or a restore gets the same answer.
 - **The books.** `payments_holdings` says which payment has which money, and whose card it came from. Credit from an older plan moves there, so a refund finds its way back to the right card. For each paid attempt, what the provider keeps equals its holdings and the refunds that are still on their way.
-- **The hourly comparison.** `src/notices/compare.ts` asks each provider what was paid since the last comparison. After a restore that time is as old as the backup, so it finds everything that the database forgot. No card is charged before it has run.
+- **The hourly comparison.** `src/notices/compare.ts` asks each provider what was paid since the last comparison. After a restore that time is as old as the backup, so it finds everything that the database forgot. Before a card is charged or a payment page opens, Pakshi makes this comparison if the database was put back since the last one, by the mark in `pakshi_restores`.
+
+## States
+
+| Row          | States                                                                                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Payment      | `open` until somebody pays. `waiting` is the first payment of a plan that starts later. Then `processing`, and `paid` or `closed`. A payment that failed is `open` again with `failed_at`, or `closed` if it held a place. |
+| Subscription | `waiting` for an older plan to end, `active`, and `ended` or `replaced`. `renews` says whether it was stopped.                                                                                                             |
+| Attempt      | What was asked of a provider. `src/rules/attempts.ts` says what each state means, and which ones can still bring money. `look_at` only says when Pakshi looks next.                                                        |
+| Refund       | Its `kind` says who gave the money back, and `why` says it in a sentence for staff.                                                                                                                                        |
+
+`src/books/rows.ts` lists every reason why something closed or ended, and the tables check them. `src/books/tables.ts` says what each table is for.
+
+## Words
+
+- An **agreement** is what a buyer allows their bank to pay later. A **deal** is what they said yes to for a plan: which time it pays for, and which older plans stop.
+- A **refund** is money that Pakshi gives back. What a provider reports, such as a dispute, was **taken back**.
+- A **note** goes into the story that staff read. **News** goes to the site's code and the buyer. An **alert** stays in front of staff until somebody solves it.
 
 ## Folders
 
@@ -40,6 +57,10 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 ## Good to know
 
 - An amount or a currency that differs from what was asked is never accepted. Staff see it.
+- Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
+- A dispute about a part of a payment ends nothing. Staff see it and decide.
+- A buyer who stops a plan before the next period begins gets the money for it back, also when the bank was asked already.
+- The secret that Stripe signs its notices with stays out of backups. Pakshi makes a new one when a release goes live, and when it compares the books after a restore.
 - If the keys of a provider belong to another merchant account, sales that were opened on the old one wait, and staff are told to set the old keys again. Cards that the old account keeps aren't charged, and those buyers get a link.
 - After a restore, somebody's money can be for a sale that the database never heard of. Staff see it with the buyer's address, and nothing is charged to that buyer without their approval.
 - A cancellation that a restore forgot can't be found again, because no provider knows of it.

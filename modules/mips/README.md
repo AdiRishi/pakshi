@@ -18,7 +18,7 @@ The entrance is `{ kind: "frame", url }`. mIPS's HTML also has a script that sen
 
 ## What to know
 
-- **Notices.** They are encrypted, and only mIPS can open them. `readNotice` asks mIPS, so it can be `ProviderUnclear`. Keep the message then and read it again later. Anybody can send such a message, so limit how many Pakshi accepts.
+- **Notices.** They are encrypted, and only mIPS can open them. `readNotice` asks mIPS, so it can be `ProviderUnclear`. Keep the message then and read it again later. Anybody can send such a message, so Pakshi reads only 60 a minute from one network.
 - **Renewals.** The buyer pays each one through a link. mIPS's documentation has fields for a membership and for charging on demand, but nobody has tried them.
 - **Refunds.** Staff make them in mIPS's back office, and mIPS doesn't tell anybody. The plugin for WooCommerce sends `refund_order` for the tax invoice. It isn't known whether that returns money too.
 - **Closing.** `close` asks mIPS to cancel the order and then looks. If the order is still open, the answer is `abandoned` for four more days.
@@ -33,3 +33,8 @@ The entrance is `{ kind: "frame", url }`. mIPS's HTML also has a script that sen
 5. Does the frame work without mIPS's script?
 6. Does a wrong password give 401, or a text about authentication?
 7. Does `refund_order` send money back?
+8. Can somebody pay an order days later through its link?
+9. Does mIPS send a notice again if Pakshi answers with an error?
+10. Is the amount in an answer `19.99` or `1999`?
+11. Put back a real backup of a site with a subscription, and let the renewal fall due. The buyer must be charged once.
+12. Deploy, and roll back, while a buyer is on the provider's page. The payment must arrive all the same.
