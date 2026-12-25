@@ -43,6 +43,8 @@ export type Standing =
   | { readonly state: "processing" }
   | {
       readonly state: "paid";
+      /** What the provider has, and not what it was asked for. `settle` compares the two. */
+      readonly amount: Amount;
       readonly at: Date;
       /** What a refund needs. */
       readonly reference: string;

@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { type RazorpayApi, refused } from "./api.ts";
-import { mostWithoutBuyer } from "./currencies.ts";
+import { mostWithoutBuyer, ours } from "./currencies.ts";
 import { type mandates, meaningOf, partsOf, troubleWith } from "./mandates.ts";
 import { type Order, Payment } from "./objects.ts";
 import type { orders } from "./orders.ts";
@@ -35,6 +35,7 @@ export function charges(
     if (paid)
       return {
         state: "paid",
+        amount: ours(known.amount, known.currency),
         at: new Date(paid.created_at * 1000),
         reference: paid.id,
         method,
@@ -99,7 +100,7 @@ export function charges(
         );
     }),
     lookCharge: Effect.fn("Razorpay.lookCharge")(function* (charge: Charge) {
-      const known = yield* order.find(charge.id, charge.amount);
+      const known = yield* order.find(charge.id);
       return known && (yield* standingOf(charge, known));
     }),
     forget: Effect.fn("Razorpay.forget")((method: SavedMethod) => mandate.end(method)),

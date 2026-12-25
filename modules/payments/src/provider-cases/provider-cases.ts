@@ -131,13 +131,16 @@ export function providerCases(
     }
   });
 
-  it("never accepts another amount than the one it asked for", async () => {
+  it("says the amount that the company has, and not the one that it was asked for", async () => {
     const { provider, company, connection } = start();
     const checkout = checkoutOf(currency);
     await connection.run(provider.open(checkout));
     company.pay(checkout.id);
     const less = { ...checkout, amount: { minor: 1900, currency } };
-    expect(await connection.fail(provider.look(less))).toMatchObject({ _tag: "ProviderUnclear" });
+    expect(await connection.run(provider.look(less))).toMatchObject({
+      state: "paid",
+      amount: checkout.amount,
+    });
   });
 
   it("charges a saved card once, also if the first answer is lost", async ({ skip }) => {

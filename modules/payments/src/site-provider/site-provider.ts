@@ -2,7 +2,7 @@ import {
   wireDate,
   type Amount,
   type ChargeAnswer,
-  type CheckoutAnswer,
+  type MoneyAnswer,
   type Json,
   type ProviderQuestion,
   type RefundAnswer,
@@ -17,6 +17,7 @@ import { accountNamed } from "../provider-tools/account.ts";
 import { patience } from "../provider-tools/ask.ts";
 import { forStaff } from "../provider-tools/for-staff.ts";
 import {
+  type Charge,
   type ChargeStanding,
   type Checkout,
   NoticeForged,
@@ -25,7 +26,6 @@ import {
   ProviderUnclear,
   type Reason,
   type RefundStanding,
-  type SavedMethod,
   type Standing,
 } from "../provider/index.ts";
 import * as Answers from "./answers.ts";
@@ -46,8 +46,8 @@ interface Options {
 
 /**
  * Lets the engine work with a provider by another author. The author only says what the company
- * says. What our own providers have to think of is here: that an amount is the one that was asked
- * for, that a no is believed only if the company doesn't have the payment, and whether it's the key.
+ * says. What our own providers have to think of is here: that a no is believed only if the company
+ * doesn't have the payment, that a refund is as large as it should be, and whether it's the key.
  */
 export function siteProvider({ about, secrets, run }: Options): PaymentProvider {
   const { title, renewals, refunds, notices, least, testKeys } = about;
@@ -98,38 +98,24 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
     ask({ ask: "check", about: null }, Answers.RefusalOrNothing),
   ).pipe(Effect.flatMap((answer) => (answer ? unclear(answer.refused, true) : Effect.void)));
 
-  /** Money that isn't what was asked for is never accepted. */
-  const asAsked = <Checked>(asked: Amount, has: Amount, answer: Checked) =>
-    has.minor === asked.minor && has.currency === asked.currency
-      ? Effect.succeed(answer)
-      : unclear(`It has ${moneyText(has, "en")} here, and not ${moneyText(asked, "en")}.`);
-
   const reasonOf = (because: Reason["because"], words: string | null | undefined): Reason => ({
     because,
     said: words == null ? null : said(words),
   });
 
-  type Kept = Extract<CheckoutAnswer | ChargeAnswer, { state: "processing" | "paid" | "failed" }>;
-  const standingOf = Effect.fnUntraced(function* (asked: Amount, answer: Kept) {
+  const standingOf = (answer: MoneyAnswer) => {
     switch (answer.state) {
       case "processing":
-        return { state: "processing" } as const;
+        return answer;
       case "failed":
         return {
           state: "failed",
           reason: reasonOf(answer.because == null ? "nobody_paid" : "declined", answer.because),
         } as const;
-      case "paid": {
-        const { at, reference, method = null } = answer;
-        return yield* asAsked(asked, answer.amount, {
-          state: "paid",
-          at,
-          reference,
-          method,
-        } as const);
-      }
+      case "paid":
+        return { ...answer, method: answer.method ?? null };
     }
-  });
+  };
 
   const written = (checkout: Checkout) => ({
     ...checkout,
@@ -141,30 +127,25 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
   ): Effect.fn.Return<Standing | null, ProviderUnclear> {
     const answer = yield* ask({ ask: "look", about: written(checkout) }, Answers.KnownCheckout);
     if (!answer || answer.state === "open") return answer;
-    const standing = yield* standingOf(checkout.amount, answer);
+    const standing = standingOf(answer);
     return standing.state === "paid" && !checkout.agreement
       ? { ...standing, method: null }
       : standing;
   });
 
-  const chargeStandingOf = (
-    { amount, method }: { readonly amount: Amount; readonly method: SavedMethod },
-    answer: ChargeAnswer,
-  ): Effect.Effect<ChargeStanding, ProviderUnclear> => {
-    if (answer.state === "needs_buyer") return Effect.succeed(answer);
+  const chargeStandingOf = ({ method }: Charge, answer: ChargeAnswer): ChargeStanding => {
+    if (answer.state === "needs_buyer") return answer;
     if (answer.state === "revoked")
-      return Effect.succeed({
-        state: "revoked",
-        reason: reasonOf("agreement_over", answer.because),
-      });
-    return Effect.map(standingOf(amount, answer), (standing) =>
-      standing.state === "paid" ? { ...standing, method: standing.method ?? method } : standing,
-    );
+      return { state: "revoked", reason: reasonOf("agreement_over", answer.because) };
+    const standing = standingOf(answer);
+    return standing.state === "paid"
+      ? { ...standing, method: standing.method ?? method }
+      : standing;
   };
   const lookCharge: PaymentProvider["lookCharge"] = Effect.fn("SiteProvider.lookCharge")(
     function* (charge) {
       const answer = yield* ask({ ask: "lookCharge", about: charge }, Answers.KnownCharge);
-      return answer && (yield* chargeStandingOf(charge, answer));
+      return answer && chargeStandingOf(charge, answer);
     },
   );
 
@@ -173,8 +154,12 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
     answer: RefundAnswer,
   ): Effect.Effect<RefundStanding, ProviderUnclear> => {
     if (answer.state === "processing") return Effect.succeed(answer);
-    if (answer.state === "done")
-      return asAsked(asked, answer.amount, { state: "done", at: answer.at });
+    if (answer.state === "done") {
+      const { amount, at } = answer;
+      return amount.minor === asked.minor && amount.currency === asked.currency
+        ? Effect.succeed({ state: "done", at })
+        : unclear(`It gave back ${moneyText(amount, "en")}, and not ${moneyText(asked, "en")}.`);
+    }
     return Effect.succeed({
       state: "failed",
       reason: reasonOf("refund_returned", answer.because),
@@ -233,7 +218,7 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
 
     charge: Effect.fn("SiteProvider.charge")(function* (charge) {
       const answer = yield* ask({ ask: "charge", about: charge }, Answers.AskedCharge);
-      if (!("refused" in answer)) return yield* chargeStandingOf(charge, answer);
+      if (!("refused" in answer)) return chargeStandingOf(charge, answer);
       return (yield* lookCharge(charge)) ?? (yield* refused(answer.refused));
     }),
     lookCharge,

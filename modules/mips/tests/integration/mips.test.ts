@@ -68,6 +68,7 @@ it("keeps looking for money if mIPS doesn't cancel the order", async () => {
   mips.pay(checkout.id);
   expect(await run(provider.look(checkout))).toEqual({
     state: "paid",
+    amount: checkout.amount,
     // mIPS writes the time in Mauritius.
     at: new Date("2026-12-25T09:58:00Z"),
     reference: mips.orders[0]?.id_order,
@@ -75,15 +76,16 @@ it("keeps looking for money if mIPS doesn't cancel the order", async () => {
   });
 });
 
-it("understands an amount in cents, and believes no other amount", async () => {
-  const { mips, run, fail } = start();
+it("understands an amount in cents", async () => {
+  const { mips, run } = start();
   mips.quirks.minorAmounts = true;
   const checkout = checkoutOf("MUR");
   await run(provider.open(checkout));
   mips.pay(checkout.id);
-  expect(await run(provider.look(checkout))).toMatchObject({ state: "paid" });
-  const dearer = { ...checkout, amount: { minor: 9000, currency: "MUR" } };
-  expect(await fail(provider.look(dearer))).toMatchObject({ _tag: "ProviderUnclear" });
+  expect(await run(provider.look(checkout))).toMatchObject({
+    state: "paid",
+    amount: checkout.amount,
+  });
 });
 
 it("opens a notice in each form that mIPS may send it", async () => {

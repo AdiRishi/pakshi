@@ -114,6 +114,7 @@ it("charges once, and waits while the bank warns the buyer", async () => {
   Object.assign(debit, { status: "captured", captured: true });
   expect(await run(provider.lookCharge(charge))).toEqual({
     state: "paid",
+    amount: charge.amount,
     at: now,
     reference: debit.id,
     method,

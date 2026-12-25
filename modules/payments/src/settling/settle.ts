@@ -9,6 +9,7 @@ import { dealOf, type Attempt, type Payment, type UnusableReason } from "../book
 import type { Alert } from "../books/story.ts";
 import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
+import { moneyText } from "../money-text.ts";
 import {
   type ChargeStanding,
   type PaymentProvider,
@@ -85,7 +86,7 @@ export const settle = (id: string, { scheduled = false }: { readonly scheduled?:
       }
       if (standing.success === null || standing.success.state === "open")
         return yield* waitForBuyer(provider.success, attempt, scheduled);
-      return yield* record(attempt, standing.success);
+      return yield* accept(provider.success, attempt, standing.success);
     }),
   );
 
@@ -150,10 +151,23 @@ export const close = Effect.fnUntraced(function* (provider: PaymentProvider, att
       message: `${provider.name} didn't close its page.`,
       keyRefused: false,
     });
-  return yield* record(attempt, standing.success);
+  return yield* accept(provider, attempt, standing.success);
 });
 
 type Answer = Exclude<Standing | ChargeStanding, { state: "open" }>;
+
+/** Money that isn't what was asked for counts for nothing. Staff hear of it. */
+const accept = ({ name }: PaymentProvider, attempt: Attempt, answer: Answer) => {
+  const { amount: minor, currency } = attempt;
+  if (answer.state !== "paid") return record(attempt, answer);
+  const has = answer.amount;
+  if (has.minor === minor && has.currency === currency) return record(attempt, answer);
+  const [here, asked] = [has, { minor, currency }].map((one) => moneyText(one, "en"));
+  return waitForAnswer(attempt, {
+    message: `${name} has ${here} here, and not ${asked}.`,
+    keyRefused: false,
+  });
+};
 
 const record = Effect.fnUntraced(function* (attempt: Attempt, answer: Answer) {
   const { save, payments, solved } = yield* Books;

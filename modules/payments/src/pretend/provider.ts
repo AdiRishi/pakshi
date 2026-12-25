@@ -15,7 +15,7 @@ import {
   type History,
   type PaymentProvider,
   ProviderRefused,
-  ProviderUnclear,
+  type ProviderUnclear,
   type RefundStanding,
   type Standing,
 } from "../provider/index.ts";
@@ -39,7 +39,8 @@ function standingOf(checkout: Bank.Checkout, now: number): Standing {
     if (arrivesAt > now) return { state: "processing" };
     if (bounces) return { state: "failed", reason: { because: "declined", said: null } };
     const method = saves ? { reference: `card-of-${id}`, label: "Pretend 4242" } : null;
-    return { state: "paid", at: new Date(paidAt), reference: `checkout/${id}`, method };
+    const amount = { minor: checkout.minor, currency: checkout.currency };
+    return { state: "paid", amount, at: new Date(paidAt), reference: `checkout/${id}`, method };
   }
   return closed || expiresAt <= now
     ? { state: "failed", reason: { because: "nobody_paid", said: null } }
@@ -55,7 +56,14 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   if (outcome === "declined")
     return { state: "failed", reason: { because: "declined", said: null } };
   const saved = { reference: method, label: "Pretend 4242" };
-  return { state: "paid", at: new Date(madeAt), reference: `charge/${id}`, method: saved };
+  const amount = { minor: charge.minor, currency: charge.currency };
+  return {
+    state: "paid",
+    amount,
+    at: new Date(madeAt),
+    reference: `charge/${id}`,
+    method: saved,
+  };
 }
 
 const refundStandingOf = ({ at, fails }: Bank.Refund): RefundStanding =>
@@ -103,13 +111,8 @@ export function pretendProvider({
           : Effect.fail(new ProviderRefused({ message: reasonIn(text) ?? "It said no." })),
     );
 
-  const look = Effect.fn("Pretend.look")(function* ({ id, amount }: Checkout) {
+  const look = Effect.fn("Pretend.look")(function* ({ id }: Checkout) {
     const found = yield* get(`checkouts/${id}`, Schema.NullOr(Bank.Checkout));
-    if (found && (found.minor !== amount.minor || found.currency !== amount.currency))
-      return yield* new ProviderUnclear({
-        message: "The pretend bank has this checkout with another amount.",
-        keyRefused: false,
-      });
     return found && standingOf(found, yield* Clock.currentTimeMillis);
   });
 

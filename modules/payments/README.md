@@ -60,7 +60,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 
 ## Good to know
 
-- An amount or a currency that differs from what was asked is never accepted. Staff see it.
+- An amount or a currency that differs from what was asked is never accepted. A provider says what it has, and `settle` compares. Staff see it.
 - `first_price` counts only for somebody who has no plan that the new one takes over from. The credit for unused time is never more than the usual price, so a fee for joining stays paid.
 - Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
 - A dispute about a part of a payment ends nothing. Staff see it and decide.
