@@ -4,7 +4,7 @@ import { Progress } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import { buildSite } from "../build.ts";
-import { upload } from "../cloud/deploy.ts";
+import { pack, upload } from "../cloud/deploy.ts";
 import type { CloudProject } from "../cloud/site.ts";
 import { day } from "../day.ts";
 import type { Answer } from "../output.ts";
@@ -15,7 +15,10 @@ const put = Effect.fnUntraced(function* (project: CloudProject, prebuilt: boolea
   // Before the build, which takes long.
   const { live } = yield* cloud.project.status({ params });
   if (!live) return yield* new Refused({ reason: nothingToPreview(name) });
-  const build = yield* upload(project, yield* buildSite({ again: !prebuilt }));
+  const build = yield* upload(
+    project,
+    yield* Effect.flatMap(buildSite({ again: !prebuilt }), pack),
+  );
   yield* (yield* Progress)("Putting the preview at its address, which can take a minute");
   const { address, until, problem } = yield* cloud.project.preview({ params, payload: { build } });
   const answer: Answer = {

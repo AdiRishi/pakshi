@@ -23,6 +23,7 @@ export { whenLiveOf } from "./when-live.ts";
 export {
   addRelease,
   findRelease,
+  keepReleases,
   activateRelease,
   releaseMigrations,
   releasesModule,

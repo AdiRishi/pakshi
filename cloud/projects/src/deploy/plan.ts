@@ -8,6 +8,7 @@ import { findDatabases, type Project } from "../platform.ts";
 import { listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { lookAt, refuseUsedName } from "./look.ts";
+import { openRuntime } from "./runtime-client.ts";
 
 /**
  * What a deployment of a build would do, in words, without changing or keeping anything. It doesn't
@@ -30,6 +31,12 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
   const missing = filesMissing(manifest, files).length;
   const isLive = site?.build === build && site.runtime === version;
+  const leftBehind =
+    liveRuntime && !isLive
+      ? yield* (yield* openRuntime(project))(liveRuntime, { live: true }).leftBehind(
+          manifest.definition,
+        )
+      : { values: [], keptUntil: 0 };
   return {
     /** The release that visitors get now, or `null`. */
     live: site?.release ?? null,
@@ -54,5 +61,6 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
     required,
     /** The companies with which nobody could pay yet, each with the names of the missing keys. */
     payments,
+    leftBehind,
   };
 });

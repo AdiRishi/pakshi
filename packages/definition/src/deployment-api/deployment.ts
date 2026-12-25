@@ -4,6 +4,7 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
 import { SiteDefinitionSchema } from "../schema.ts";
+import type { LeftBehind } from "../site/left-behind.ts";
 import { strictly } from "../strictly.ts";
 import { AlsoFor, OnlyDeployer } from "./access.ts";
 import { deployPath, staffCallPath, staffUploadPath } from "./paths.ts";
@@ -13,6 +14,14 @@ export const LeftWebhook = Schema.Struct({
   provider: Schema.String,
   account: Schema.String,
   url: Schema.String,
+});
+
+/** What a release would leave behind. Pakshi Cloud passes it on. */
+export const LeftBehindSchema: Schema.Codec<LeftBehind> = Schema.Struct({
+  values: Schema.Array(
+    Schema.Struct({ place: Schema.String, entries: Schema.Int, isInside: Schema.Boolean }),
+  ),
+  keptUntil: Schema.Int,
 });
 
 const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
@@ -27,6 +36,11 @@ const deployment = HttpApiGroup.make("deployment")
         /** `null` before the first release is live. */
         live: Schema.NullOr(Schema.Int),
       }),
+    }),
+    /** Which saved values of the live release a definition doesn't use. It changes nothing. */
+    HttpApiEndpoint.post("leftBehind", "/left-behind", {
+      payload: SiteDefinitionSchema,
+      success: LeftBehindSchema,
     }),
     /** Makes the database fit a definition and stores it. The live release goes on as before. */
     HttpApiEndpoint.post("prepare", "/prepare", {

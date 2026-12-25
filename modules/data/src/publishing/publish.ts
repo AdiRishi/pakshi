@@ -203,7 +203,7 @@ const showEntry = Effect.fnUntraced(function* (
     ]),
   );
   const languages = [...values.keys()];
-  const { live, changed, rewritten } = yield* compareWithLive(draft, entry.live, languages);
+  const { live, changed, rewritten } = yield* compareWithLive(draft, entry, languages);
 
   const rows = [...values].map(([language, stored]) => {
     const { columns, more } = divide(collection.fields.values(), stored);

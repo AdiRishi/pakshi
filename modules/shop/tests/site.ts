@@ -5,6 +5,7 @@ import { dataLayer, dataModule } from "@repo/data/runtime";
 import {
   productsCollection,
   shopCollections,
+  type Fields,
   type Json,
   type SiteDefinition,
   type WireMoney,
@@ -128,6 +129,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       readPart: () => Effect.undefined,
       use: () => [],
       forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
+      forgetUnnamed: () =>
+        Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
       erase: () => Effect.succeed([]),
       usersOf: () => Effect.succeed([]),
       describe: () => Effect.succeed(new Map()),
@@ -248,6 +251,14 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         .then(({ results }) => results);
       await settle();
       return { id, revision: row?.revision ?? null };
+    },
+    /** Puts a release online whose products have other fields of the site's own. */
+    changeFields: async (fields: Fields) => {
+      const next = { ...shop, fields };
+      const changed = { ...definition, shop: next, collections: shopCollections(next, "GBP") };
+      await site.release(changed);
+      await during(shopModule.whenLive?.(changed) ?? Effect.void);
+      await settle();
     },
     unpublishProduct: async (id: string) => {
       await during(unpublish({ collection: productsCollection, id, languages: ["en-GB"] }));

@@ -94,6 +94,8 @@ async function openFolder(cloud: string, redirect: string) {
     folder,
     computer,
     write,
+    writeDefinition: (site: SiteDefinition) =>
+      write(`${build}/definition.json`, JSON.stringify(site)),
     /** Changes what the home page says. */
     writePage: (page: string) => write(`${build}/workers/default/bundle/index.js`, page),
     pakshi,
@@ -154,18 +156,23 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   onTestFinished(() => browser.close());
   const { person, page } = await invite(browser, cloud, "walks");
   const site = await openFolder(address, redirect);
-  const { computer, folder, write, writePage, pakshi } = site;
+  const { computer, folder, write, writeDefinition, writePage, pakshi } = site;
   const terminal = await connect(person, site);
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   await writePage("Up the hill");
+  await writeDefinition({ ...definition, collections: { notes: { made: "records", fields: {} } } });
   const first = await pakshi("deploy", "--prebuilt");
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
   expect(first.answer).toMatch(/https:\/\/walks\.studio\.example\/studio\//u);
   expect(first.steps).toContain("Uploading");
   expect(first.answer).toMatch(
     /Its source is saved\.[\s\S]+These stay on this computer: \.dev\.vars/u,
+  );
+  await writeDefinition(definition);
+  await expect(pakshi("deploy", "--prebuilt")).rejects.toThrow(
+    /notes, in 1 entry[\s\S]+`npx pakshi deploy --prebuilt --confirm walks`/u,
   );
   // As a window does when somebody comes back to it.
   const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));

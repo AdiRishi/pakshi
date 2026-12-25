@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
+import type { FieldDefinition, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { adviceForMissing, isNothingInSql, keyOf, needsValue } from "@repo/fields";
 import { Database, Refusal, releasesThatWereLive } from "@repo/kernel";
@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { SiteCollections } from "./collections.ts";
+import { contentsIn, type Objects } from "./contents.ts";
 import { isContent, type Collection } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
@@ -79,69 +80,28 @@ function missingValues(collection: Collection): Obstacle[] {
       `${name}.${path} is required, but ${entries} of ${name} ${entries === "1 entry" ? "has" : "have"} no value for it. ${adviceForMissing(field)}`,
   });
 
-  /** Looks into an item of a list or a block, which is JSON. */
-  const inside = (fields: Fields, path: string, source: string, item: string, tests: string[]) =>
-    Object.entries(fields).flatMap(([key, field]): Obstacle[] => {
-      const stored = literal(`$."${keyOf(key, field)}"`);
-      const place = `${path}.${key}`;
-      return [
-        ...(needsValue(field)
-          ? [
-              missing(place, field, source, [
-                ...tests,
-                isNothingInSql(field, `(${item} ->> ${stored})`),
-              ]),
-            ]
-          : []),
-        ...itemsOf(field, place, source, [item, stored], tests),
-      ];
-    });
-  const itemsOf = (
-    field: FieldDefinition,
-    path: string,
-    source: string,
-    /** Some JSON, and the path of this field in it. */
-    [json, stored]: readonly [string, string],
-    tests: string[],
-  ): Obstacle[] => {
-    const row = `i${path.split(".").length}`;
-    const items = `${source}, json_each(${json}, ${stored}) ${row}`;
-    switch (field.kind) {
-      case "list":
-        // SQLite gives one row without a value for a list that is `null`.
-        return inside(field.fields, path, items, `${row}.value`, [
-          ...tests,
-          `${row}.value IS NOT NULL`,
-        ]);
-      case "blocks":
-        return Object.entries(field.types).flatMap(([type, fields]) =>
-          inside(fields, `${path}.${type}`, items, `${row}.value`, [
-            ...tests,
-            `${row}.value ->> '$.type' = ${literal(type)}`,
-          ]),
-        );
-      case "richText": {
-        // A block can be anywhere in the document, such as in a quote.
-        const nodes = `${source}, json_tree(${json}, ${stored}) ${row}`;
-        const attribute = (name: string) => `${json} -> (${row}.path || '.attrs.${name}')`;
-        return Object.entries(field.blocks ?? {}).flatMap(([block, fields]) =>
-          inside(fields, `${path}.${block}`, nodes, `(${attribute("values")})`, [
-            ...tests,
-            `${row}.key = 'type' AND ${row}.atom = 'block'`,
-            `${attribute("block")} = ${literal(JSON.stringify(block))}`,
-          ]),
-        );
-      }
-      default:
-        return [];
-    }
-  };
+  /** Looks into what is inside a list or a text, which is JSON. */
+  const inside = (field: FieldDefinition, path: string, objects: Objects, key: string) =>
+    contentsIn(field, objects, key).flatMap(({ type, fields, objects: inner }): Obstacle[] =>
+      Object.entries(fields).flatMap(([name, own]) => {
+        const place = [path, ...(type === null ? [] : [type]), name].join(".");
+        const stored = keyOf(name, own);
+        const value = `(${inner.item} ->> ${literal(`$."${stored}"`)})`;
+        return [
+          ...(needsValue(own)
+            ? [missing(place, own, inner.source, [...inner.tests, isNothingInSql(own, value)])]
+            : []),
+          ...inside(own, place, inner, stored),
+        ];
+      }),
+    );
 
+  const saved: Objects = { source: from, item: "e.more", tests: [], depth: 0 };
   return [...collection.fields.values()].flatMap(({ name: field, field: options, key }) => [
     ...(needsValue(options) && !definition.showIf?.[field]
       ? [missing(field, options, from, [isNothingInSql(options, valueOf(collection, field, "e"))])]
       : []),
-    ...itemsOf(options, field, from, ["e.more", literal(`$."${key}"`)], []),
+    ...inside(options, field, saved, key),
   ]);
 }
 

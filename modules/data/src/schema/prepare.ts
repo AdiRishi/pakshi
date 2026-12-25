@@ -57,9 +57,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     (table, key) => known.get(`${table} ${key}`) ?? added.get(`${table} ${key}`) ?? "nowhere",
   );
   const keys = [...wanted.values()].flatMap(({ table, fields }) =>
-    [...fields.values()]
-      .filter(({ field }) => columnTypeOf(field) !== null)
-      .map(({ key, place }) => [table, key, place]),
+    [...fields.values()].map(({ key, place }) => [table, key, place]),
   );
   const list = JSON.stringify(keys);
   const isKnown = ({ table }: Collection, { key }: StoredField) => known.has(`${table} ${key}`);

@@ -1,5 +1,12 @@
 import { NotNow, type ProjectStatus, Refused } from "@repo/cloud-contract";
-import { BuildManifest, packBuild, Progress, secretWarnings, type SiteBuild } from "@repo/deploy";
+import {
+  BuildManifest,
+  describeLeftBehind,
+  packBuild,
+  Progress,
+  secretWarnings,
+  type SiteBuild,
+} from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -7,6 +14,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Schema from "effect/Schema";
 
+import { confirmLeftBehind } from "../confirm.ts";
 import type { Answer } from "../output.ts";
 import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
@@ -16,7 +24,8 @@ import { waitUntilLive } from "./wait.ts";
 
 const notArrived = new NotNow({ reason: "Some files didn't arrive. Run the command again." });
 
-const pack = Effect.fnUntraced(function* (site: SiteBuild) {
+/** A build as Pakshi Cloud takes it. */
+export const pack = Effect.fnUntraced(function* (site: SiteBuild) {
   const { manifest: packed, files } = packBuild(site);
   // Something that is wrong here is wrong in the site, and not in an answer of Pakshi Cloud.
   const manifest = yield* Schema.decodeEffect(BuildManifest)(packed).pipe(
@@ -28,9 +37,8 @@ const pack = Effect.fnUntraced(function* (site: SiteBuild) {
 /** Sends the files that the platform doesn't have yet, and gives the ID of the build. */
 export const upload = Effect.fnUntraced(function* (
   { cloud, params }: CloudProject,
-  site: SiteBuild,
+  { manifest, files }: Effect.Success<ReturnType<typeof pack>>,
 ) {
-  const { manifest, files } = yield* pack(site);
   const offer = cloud.project.offer({ params, payload: { manifest } });
   const { build, missing } = yield* offer;
   if (!missing.length) return build;
@@ -110,11 +118,17 @@ function describeSource(
 export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   project: CloudProject,
   buildSite: Effect.Effect<SiteBuild, E, R>,
+  given: { readonly confirm: string | null; readonly prebuilt: boolean },
 ) {
   const { cloud, params, name } = project;
   // Before the build, which takes long, so that a wrong name or an old login shows at once.
   const before = yield* cloud.project.status({ params });
-  const site = yield* buildSite;
+  const site = yield* Effect.flatMap(buildSite, pack);
+  const { leftBehind } = yield* cloud.project.plan({
+    params,
+    payload: { manifest: site.manifest },
+  });
+  yield* confirmLeftBehind(given, name, describeLeftBehind(leftBehind));
   const started = yield* Clock.currentTimeMillis;
   const build = yield* upload(project, site);
   yield* (yield* Progress)("Saving the source");
@@ -142,18 +156,20 @@ export const planOnCloud = Effect.fnUntraced(function* <E, R>(
   // Before the build, as for a deployment.
   yield* cloud.project.status({ params });
   const { manifest } = yield* pack(yield* buildSite);
-  const { live, steps, required, payments } = yield* cloud.project.plan({
+  const { live, steps, required, payments, leftBehind } = yield* cloud.project.plan({
     params,
     payload: { manifest },
   });
   const warnings = secretWarnings({ required, payments });
+  const left = describeLeftBehind(leftBehind);
   const text = steps.length
     ? `A deployment of ${name} would:\n${steps.map((step) => `- ${step}`).join("\n")}`
     : `Release ${live} of ${name} is live, and a deployment would change nothing.`;
   return {
-    text: [text, ...warnings].join("\n\n"),
+    text: [text, ...(left === null ? [] : [left]), ...warnings].join("\n\n"),
     data: {
       steps,
+      leftBehind: leftBehind?.values.map((value) => ({ ...value })) ?? null,
       warnings,
       missingSecrets: [...required, ...payments.flatMap(({ keys }) => keys)],
     },

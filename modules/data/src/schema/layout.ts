@@ -1,5 +1,5 @@
 import type { CollectionDefinition, FieldDefinition, Fields } from "@repo/definition";
-import { holdsMany, keyOf, nameInSql } from "@repo/fields";
+import { holdsMany, keyOf, nameFromSql, nameInSql } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
 
@@ -34,6 +34,12 @@ export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>
 
 export const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
   `${isContent(definition) ? "content" : "records"}_${nameInSql(name)}`;
+
+/** The way back, also for a collection that no release has any more. */
+export function collectionOf(table: string) {
+  const [kind = ""] = table.split("_", 1);
+  return { name: nameFromSql(table.slice(kind.length + 1)), isContent: kind === "content" };
+}
 
 /** The type of the column, or `null` for a value that nobody filters by. */
 export function columnTypeOf(field: FieldDefinition) {

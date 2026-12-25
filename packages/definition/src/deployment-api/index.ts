@@ -4,6 +4,7 @@ export {
   AboutRuntime,
   type BackupRules,
   DeploymentApi,
+  LeftBehindSchema,
   LeftWebhook,
   Migrations,
 } from "./deployment.ts";

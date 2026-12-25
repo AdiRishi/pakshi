@@ -52,7 +52,15 @@ export class Files extends Context.Service<
     /** These are gone, with all of their parts: owners whose ID starts with theirs and a `/`. */
     readonly forget: (collection: string, ids: readonly string[]) => Statement<object>;
     /**
-     * The same for the owners that `ids` selects in this batch, and their files are gone with it,
+     * For a batch that takes values away from many owners: they let go of every file that isn't
+     * named any more in the text that they have now.
+     */
+    readonly forgetUnnamed: (
+      collection: string,
+      owners: Statement<{ readonly owner: string; readonly names: string }>,
+    ) => Statement<object>;
+    /**
+     * The same as `forget` for the owners that `ids` selects in this batch, and their files are gone with it,
      * unless something else uses them. The bucket follows a moment later.
      */
     readonly erase: (

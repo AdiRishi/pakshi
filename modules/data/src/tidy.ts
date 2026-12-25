@@ -1,10 +1,11 @@
-import { nameFromSql } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Database, forgetOldReleases } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { eachForItself } from "./each-for-itself.ts";
 import { dropUnused } from "./schema/drop-unused.ts";
+import { collectionOf } from "./schema/layout.ts";
 import { identifier } from "./schema/text.ts";
 
 const keepDeleted = 30 * 86_400_000;
@@ -27,7 +28,7 @@ const forgetRecords = Effect.fnUntraced(function* (table: string, now: number) {
     `UPDATE ${place} SET deleted_at = held_until WHERE held_until <= ? AND deleted_at IS NULL`,
     [now],
   );
-  const collection = nameFromSql(table.slice("records_".length));
+  const collection = collectionOf(table).name;
   for (;;) {
     const old = yield* sql.unsafe<{ id: string }>(
       `SELECT id FROM ${place} WHERE deleted_at < ? ORDER BY deleted_at LIMIT ${atOnce}`,
@@ -63,13 +64,19 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
   }
 });
 
-/** Forgets what was deleted 30 days ago, with its files, and what no release needs any more. */
+/**
+ * Forgets what was deleted 30 days ago, with its files, and what no release needs any more. What
+ * fails doesn't stop the rest, and at the end the job fails with it, so that owners see it.
+ */
 export const tidy = Effect.fn("data.tidy")(function* () {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  for (const table of yield* recordTables) yield* forgetRecords(table, now);
-  yield* forgetEntries(now);
-  yield* sql`DELETE FROM pakshi_previews WHERE ends_at < ${now}`;
-  yield* forgetOldReleases;
-  yield* dropUnused();
+  const tables = yield* recordTables;
+  yield* eachForItself([
+    ...tables.map((table) => forgetRecords(table, now)),
+    forgetEntries(now),
+    sql`DELETE FROM pakshi_previews WHERE ends_at < ${now}`,
+    forgetOldReleases,
+    dropUnused(),
+  ]);
 });

@@ -34,6 +34,8 @@ export const migrations: Migrations = [
        number, so whoever finishes the change before doesn't cross it off. */
     `CREATE TABLE shop_changed (
       number INTEGER PRIMARY KEY AUTOINCREMENT, product TEXT NOT NULL UNIQUE) STRICT`,
+    /* Which texts the terms were last written from. */
+    `CREATE TABLE shop_terms_made_for (what TEXT NOT NULL) STRICT`,
 
     /* "owner" is the ID of an account, or else of a guest. "order_id" is the order that is being
        made of it. */

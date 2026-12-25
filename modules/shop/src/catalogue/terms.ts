@@ -1,8 +1,8 @@
 import { Published, PublishedChanges, shownItems } from "@repo/data";
 import type { Row } from "@repo/data/contract";
-import { productsCollection, type Fields } from "@repo/definition";
+import { productsCollection, type Fields, type SiteDefinition } from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
-import { textOf } from "@repo/fields";
+import { keyOf, textOf } from "@repo/fields";
 import { Call, Database, Jobs } from "@repo/kernel";
 import { call } from "@repo/kernel/contract";
 import { wordsOf } from "@repo/search";
@@ -83,6 +83,30 @@ const describe = Effect.fnUntraced(function* (row: Row, language: string) {
 
 export const writeTerms = Effect.fn("shop.writeTerms")(function* () {
   while (yield* again(writeSome));
+});
+
+/** Puts every product on the list if a release finds them by other texts, or by none. */
+export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: SiteDefinition) {
+  const { sql, batch } = yield* Database;
+  const own = shortTexts(shop?.fields ?? {}).flatMap((name) => {
+    const field = shop?.fields[name];
+    return field ? [keyOf(name, field)] : [];
+  });
+  const madeFor = JSON.stringify(shop ? [languages, own] : null);
+  const [made] = yield* sql<{ what: string }>`SELECT what FROM shop_terms_made_for`;
+  if (made?.what === madeFor) return;
+  const renewed = shop
+    ? [
+        sql`INSERT OR REPLACE INTO shop_changed (product)
+          SELECT id FROM (${yield* (yield* Published).names(productsCollection)})`,
+        yield* (yield* Jobs).save(termsJob, {}, { key: "changes" }),
+      ]
+    : [sql`DELETE FROM shop_terms`];
+  yield* batch([
+    ...renewed,
+    sql`DELETE FROM shop_terms_made_for`,
+    sql`INSERT INTO shop_terms_made_for VALUES (${madeFor})`,
+  ]);
 });
 
 /** Whether there may be more. */

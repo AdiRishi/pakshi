@@ -12,6 +12,11 @@ const prebuilt = Flag.Boolean("prebuilt").pipe(
   Flag.withDefault(false),
   Flag.withDescription("Use the last build instead of building the site now"),
 );
+const confirm = Flag.String("confirm").pipe(
+  Flag.optional,
+  Flag.map(Option.getOrNull),
+  Flag.withDescription("The site's name, to go on without a question"),
+);
 const deploy = Command.make(
   "deploy",
   {
@@ -20,6 +25,7 @@ const deploy = Command.make(
       Flag.withDescription("Say what would change, and change nothing"),
     ),
     prebuilt,
+    confirm,
   },
   answerWith(() => import("./commands/deploy.ts").then(({ deploy }) => deploy)),
 ).pipe(Command.withDescription("Build the site and put it online"));
@@ -235,12 +241,6 @@ const importEntries = Command.make(
   answerWith(() => import("./commands/import.ts").then(({ importEntries }) => importEntries)),
 ).pipe(
   Command.withDescription("Bring content from files and records from a spreadsheet into the site"),
-);
-
-const confirm = Flag.String("confirm").pipe(
-  Flag.optional,
-  Flag.map(Option.getOrNull),
-  Flag.withDescription("The site's name, to go on without a question"),
 );
 
 const folder = Argument.String("folder").pipe(

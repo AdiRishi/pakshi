@@ -181,7 +181,7 @@ interface ToStore {
   readonly id: string;
   readonly draft: Draft;
   /** The entry that this changes. A new one has none. */
-  readonly before?: Pick<Entry, "revision" | "live"> | undefined;
+  readonly before?: Pick<Entry, "revision" | "draft" | "live"> | undefined;
 }
 
 /** Replaces some drafts, all or none, and gives them this revision. */
@@ -199,6 +199,9 @@ export const storeDrafts = Effect.fnUntraced(function* (
   const { name } = collection;
   const by = staff?.name ?? null;
   const next = crypto.randomUUID();
+  /** Somebody can take a language offline meanwhile, which doesn't change the revision. */
+  const ofThoseLive = (live: string) => sql`(SELECT json_group_object(l.key,
+    json(${live} -> ('$."' || l.key || '"'))) FROM json_each(pakshi_entries.live) l)`;
   const save = Effect.fnUntraced(function* ({ id, draft, before }: ToStore) {
     const text = writeDraft(draft);
     const summary = yield* summaryOf(collection, draft);
@@ -210,11 +213,11 @@ export const storeDrafts = Effect.fnUntraced(function* (
           VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by})`,
         ...use,
       ];
-    const { changed, rewritten } = yield* compareWithLive(draft, before.live);
+    const { live, changed, rewritten } = yield* compareWithLive(draft, before);
     return [
       isUnchanged({ collection: name, id }, before.revision),
       sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
-        changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
+        live = ${ofThoseLive(live)}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
         updated_at = ${now}, updated_by = ${by}
         WHERE collection = ${name} AND id = ${id}`,
       ...use,

@@ -1,0 +1,79 @@
+import type { Fields, Json, SiteDefinition } from "@repo/definition";
+import { env, exports } from "cloudflare:workers";
+import { expect, it } from "vitest";
+
+import { advanceTo, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { openDeployer } from "./deployer.ts";
+
+const optional = true;
+const siteWith = (own: Fields, accounts: SiteDefinition["accounts"]) =>
+  siteOf({
+    collections: {
+      pages: { made: "content", fields: { title: { kind: "text" }, ...own } },
+      visits: { made: "records", fields: { name: { kind: "text" }, ...own } },
+    },
+    ...(accounts && { accounts }),
+  });
+
+const askWithFile = async (call: string, input: Json, name: string) => {
+  const body = new FormData();
+  const asker = { visitor: null, extension: null, run: null, pressedBy: null };
+  body.set("call", JSON.stringify({ call, input, ...asker }));
+  body.set("0", new File([name], `${name}.txt`, { type: "text/plain" }));
+  const site = exports.default({ props: { door: "site", release: 1 } });
+  return (await site.fetch(new Request("https://runtime/call", { method: "POST", body }))).json();
+};
+const day = 86_400_000;
+
+it("says what a release leaves behind, and deletes it with its files after 30 days", async () => {
+  const { post } = await openDeployer();
+  const next = siteWith({}, undefined);
+  const leftBehind = async () => (await post("/deploy/left-behind", JSON.stringify(next))).json();
+  expect(await leftBehind()).toMatchObject({ values: [] });
+
+  const scan = { kind: "file", optional } as const;
+  const phone = { kind: "text", optional } as const;
+  await openSite(
+    siteWith({ scan }, { join: "anyone", signInWith: ["email"], fields: { phone, scan } }),
+  );
+  const file = { $file: 0 };
+  const person = { email: "asha@home.example", phone: "123 456", scan: file };
+  expect(await askWithFile("accounts.add", { person, invite: false }, "passport")).toMatchObject({
+    ok: { phone: "123 456" },
+  });
+  const visit = { name: "Asha", scan: file };
+  const change = { change: "create", collection: "visits", mine: false, id: "a", values: visit };
+  expect(await askWithFile("data.write", { changes: [change] }, "letter")).toMatchObject({
+    ok: [{ name: "Asha" }],
+  });
+  const olga = await openAsOwner();
+  const page = { collection: "pages", id: "about" };
+  const draft = { ...page, language: "en", seo: null, revision: null };
+  const { revision } = await olga.call(
+    "content.save_draft",
+    { ...draft, values: { title: "About", scan: file } },
+    [new File(["plan"], "plan.txt", { type: "text/plain" })],
+  );
+  await olga.call("content.publish", { ...page, languages: ["en"], revision });
+
+  expect(await leftBehind()).toMatchObject({
+    values: [
+      { place: "pages.scan", entries: 1, isInside: false },
+      { place: "visits.scan", entries: 1, isInside: false },
+      { place: "accounts.phone", entries: 1, isInside: false },
+      { place: "accounts.scan", entries: 1, isInside: false },
+    ],
+  });
+  await openSite(next);
+  const files = async () => (await env.DB.prepare("SELECT name FROM files").all()).results;
+  await advanceTo(Date.now() + 29 * day);
+  expect(await files()).toHaveLength(3);
+  await advanceTo(Date.now() + 33 * day);
+  expect(await files()).toEqual([]);
+  expect(await env.DB.prepare("SELECT fields FROM accounts").first()).toEqual({ fields: "{}" });
+  // Her session has ended meanwhile.
+  const ravi = await openAsOwner("Ravi");
+  expect(await ravi.call("content.open", page)).toMatchObject({
+    languages: [{ values: { title: "About" } }],
+  });
+});

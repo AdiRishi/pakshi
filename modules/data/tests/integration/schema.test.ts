@@ -1,8 +1,17 @@
-import type { CollectionDefinition, FieldDefinition, Fields, Json } from "@repo/definition";
+import type {
+  CollectionDefinition,
+  FieldDefinition,
+  Fields,
+  Json,
+  SiteDefinition,
+} from "@repo/definition";
 import { Refusal } from "@repo/kernel";
+import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
+import { saveDraft } from "../../src/index.ts";
+import { dataModule } from "../../src/runtime.ts";
 import { dropUnused } from "../../src/schema/drop-unused.ts";
 import { randomFrom } from "../random.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
@@ -470,6 +479,47 @@ it("counts what is missing in lists and blocks, and nothing in those that nobody
       "stories.body.talk.by is required, but 1 entry of stories has no value for it.",
     ].join("\n"),
   );
+});
+
+it("counts the entries with values that the next release doesn't use, also in lists and drafts", async () => {
+  const at: FieldDefinition = { kind: "time", optional };
+  const guests = (fields: Fields): FieldDefinition => ({ kind: "list", optional, fields });
+  const live = siteOf({
+    stays: collection("records", {
+      name: text,
+      price: { kind: "number", optional },
+      guests: guests({ name: text, at }),
+    }),
+    offers: collection("records", { name: text }),
+    pages: collection("content", { title: text, lead: { kind: "text", optional } }),
+  });
+  const site = await openSite(live);
+  await site.create("stays", { name: "a", price: 3, guests: [{ name: "Asha", at: "18:30" }] });
+  await site.create("stays", { name: "b", price: 4, guests: [{ name: "Tom" }] });
+  await site.create("stays", { name: "c" });
+  const gone = await site.create("stays", { name: "d", price: 5 });
+  await site.delete("stays", gone.id);
+  await site.create("offers", { name: "a" });
+  const draft = { collection: "pages", id: "one", language: null, seo: {}, revision: null };
+  await site.during(saveDraft({ ...draft, values: { lead: "Never published" } }));
+
+  const leftBy = (collections: SiteDefinition["collections"]) =>
+    site.during(dataModule.leavesBehind?.(live, siteOf(collections)) ?? Effect.succeed([]));
+  expect(await leftBy(live.collections)).toEqual([]);
+  const found = await leftBy({
+    stays: collection("records", {
+      name: text,
+      price: { kind: "money", currency: "GBP", optional },
+      guests: guests({ called: { ...text, renamedFrom: "name" } }),
+    }),
+    pages: collection("content", { title: text, intro: { kind: "text", optional } }),
+  });
+  expect(found.toSorted((one, other) => (one.place < other.place ? -1 : 1))).toEqual([
+    { place: "offers", entries: 1, isInside: false },
+    { place: "pages.lead", entries: 1, isInside: false },
+    { place: "stays.guests.at", entries: 1, isInside: true },
+    { place: "stays.price", entries: 2, isInside: false },
+  ]);
 });
 
 it("keeps a release and its values for 30 days after visitors last saw it", async () => {

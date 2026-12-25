@@ -29,6 +29,7 @@ import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
 import { Published } from "./reading/published.ts";
 import { Collections } from "./schema/collections.ts";
+import { leavesBehind } from "./schema/left-behind.ts";
 import { prepare } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
 import { dataAttention, explainDataJob } from "./studio/attention.ts";
@@ -49,6 +50,7 @@ export const dataModule: Module<Database | Collections> = {
   staff: DataStaffCalls,
   jobs: DataJobs,
   prepare,
+  leavesBehind,
   attention: dataAttention,
   explainJob: explainDataJob,
   schedules: ({ timeZone }) => [

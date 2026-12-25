@@ -1,4 +1,4 @@
-import { refuseFormat } from "@repo/definition";
+import { type LeftBehind, refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
@@ -34,6 +34,8 @@ export interface Plan extends Deployment {
   /** `null` to upload the site, or its live release if nothing changed. */
   readonly unchanged: { readonly release: number; readonly activate: boolean } | null;
   readonly secrets: MissingSecrets;
+  /** Saved values that the release doesn't use, or `null` if the live Runtime can't say. */
+  readonly leftBehind: LeftBehind | null;
 }
 
 const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(worker.live) : []);
@@ -73,10 +75,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const release = site?.label?.release;
   // A new Runtime can need new tables, and it only makes them for a new release.
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
-  const status =
-    same && runtime?.live
-      ? yield* (yield* openRuntime(runtime, database))(runtime.live).status
+  const client =
+    runtime?.live && database !== null
+      ? (yield* openRuntime(runtime, database))(runtime.live)
       : null;
+  const status = same && client ? yield* client.status : null;
 
   const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
   const plan: Plan = {
@@ -103,6 +106,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       site: namesIn(site),
       runtime: namesIn(runtime),
     }),
+    // Before the first release is live, the Runtime is only a placeholder.
+    leftBehind:
+      client && site?.label && !status
+        ? yield* client.leftBehind(build.definition)
+        : { values: [], keptUntil: 0 },
   };
   return plan;
 });

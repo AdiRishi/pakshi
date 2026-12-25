@@ -154,4 +154,8 @@ it("finds products by category and by the words that people type", async () => {
 
   await shop.unpublishProduct(id);
   expect(await listOf(shop, { search: "moor" })).toEqual(["Moor socks"]);
+
+  await shop.changeFields({});
+  expect(await listOf(shop, { search: "olga" })).toEqual([]);
+  expect(await listOf(shop, { search: "moor" })).toEqual(["Moor socks"]);
 });

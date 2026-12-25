@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { AccountsCalls, AccountsStaffCalls } from "./contract/index.ts";
+import { dropUnused } from "./fields/left-behind.ts";
 import type { AccountDeletion } from "./hooks.ts";
 import { changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { updateAccount } from "./people/change.ts";
@@ -23,7 +24,8 @@ import {
 import { tidy } from "./tidy.ts";
 
 export const tidyJob = call("accounts.tidy", { input: {}, output: Schema.Void });
-export const AccountsJobs = calls(tidyJob);
+export const dropUnusedJob = call("accounts.drop_unused", { input: {}, output: Schema.Void });
+export const AccountsJobs = calls(tidyJob, dropUnusedJob);
 
 type Services = Database | Files | Events | AccountDeletion | Email | Site;
 
@@ -73,5 +75,6 @@ export const accountsStaffLayer = AccountsStaffCalls.toLayer(
 export const accountsJobsLayer = AccountsJobs.toLayer(
   Effect.map(Effect.context<Database>(), (services) => ({
     "accounts.tidy": () => tidy.pipe(Effect.orDie, Effect.provideContext(services)),
+    "accounts.drop_unused": () => dropUnused.pipe(Effect.orDie, Effect.provideContext(services)),
   })),
 );
