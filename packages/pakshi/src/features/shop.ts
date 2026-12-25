@@ -8,7 +8,7 @@ import type { SiteDefinition, Language, Several } from "../definition/site-defin
 import { currentContext } from "../runtime/context.ts";
 import { languageOf, type Scope } from "../scope.ts";
 
-type ProductFields<S extends SiteDefinition> = S["shop"] extends {
+export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
   fields: infer F extends Fields;
 }
   ? F
@@ -131,6 +131,8 @@ export interface ProductQuery {
 
 export function shopClient(scope: Scope) {
   const { ask } = scope;
+  /** The language of the cart is that of the page. */
+  const here = () => ({ page: currentContext().page });
   return {
     products: {
       get: async (idOrSlug: { readonly slug: string } | string, options: ProductQuery = {}) =>
@@ -154,15 +156,15 @@ export function shopClient(scope: Scope) {
         }),
     },
     cart: {
-      get: async () => ask<Cart>("shop.cart.get", {}),
+      get: async () => ask<Cart>("shop.cart.get", here()),
       add: async (
         variantId: string,
         quantity = 1,
         { note = null }: { note?: string | null } = {},
-      ) => ask<Cart>("shop.cart.add", { variantId, quantity, note }),
+      ) => ask<Cart>("shop.cart.add", { ...here(), variantId, quantity, note }),
       set: async (lineId: string, quantity: number) =>
-        ask<Cart>("shop.cart.set", { lineId, quantity }),
-      applyCode: async (code: string) => ask<Cart>("shop.cart.applyCode", { code }),
+        ask<Cart>("shop.cart.set", { ...here(), lineId, quantity }),
+      applyCode: async (code: string) => ask<Cart>("shop.cart.applyCode", { ...here(), code }),
     },
     checkout: async ({ returnTo }: { returnTo: string }) =>
       ask<{ readonly url: string }>("shop.checkout", {

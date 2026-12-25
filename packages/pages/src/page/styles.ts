@@ -45,7 +45,7 @@ form{margin:0}
 form+form{margin-top:.75rem}
 .field{margin:0 0 1.25rem;padding:0;border:0;min-width:0}
 .field>label,legend{display:block;margin:0 0 .375rem;padding:0;font-weight:600}
-.field>label span,legend span{font-weight:400;color:var(--muted)}
+.field>label:not(.check) span,legend span{font-weight:400;color:var(--muted)}
 input:not([type=checkbox],[type=radio],[type=file]),select,textarea{display:block;width:100%;min-height:3rem;padding:.625rem .75rem;border:1px solid var(--edge);border-radius:.5rem;background:var(--background);color:var(--text);font:inherit}
 select{appearance:none;padding-right:2.5rem;background-image:linear-gradient(45deg,transparent 50%,var(--text) 50%),linear-gradient(135deg,var(--text) 50%,transparent 50%);background-position:calc(100% - 1.25rem) 52%,calc(100% - .875rem) 52%;background-size:.375rem .375rem;background-repeat:no-repeat}
 textarea{min-height:7rem;resize:vertical}

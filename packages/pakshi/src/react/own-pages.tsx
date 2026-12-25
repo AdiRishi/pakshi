@@ -26,6 +26,24 @@ export function Account(): ReactNode {
 }
 
 /**
+ * Pakshi's page for the address and the delivery of an order, for a page of your own. Give the path
+ * of yours in `pages: { checkout: "/checkout" }`. `site.shop.checkout` then leads there. The payment
+ * follows in the same place, unless it has a page of your own too.
+ */
+export function Checkout(): ReactNode {
+  const order = useLocation({
+    select: ({ searchStr }) => new URLSearchParams(searchStr).get("checkout") ?? "",
+  });
+  return (
+    <PageFrame
+      src={`/pakshi/checkout/${encodeURIComponent(order)}`}
+      title="Your order"
+      room="60rem"
+    />
+  );
+}
+
+/**
  * Pakshi's payment page, for a page of your own. Give the path of yours in
  * `pages: { payment: "/pay" }`. The `url` of a payment then leads there, and visitors go on to the
  * page that the payment names when they have paid.
