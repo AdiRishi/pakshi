@@ -1,9 +1,9 @@
+import { imageWidths, type ImageWidth } from "@repo/definition";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { imageWidths, type ImageWidth } from "../widths.ts";
 import { cleanPicture, readPicture } from "./image.ts";
 
 /** Cloudflare Images made no copy, for example because the plan's limit for the month is reached. */

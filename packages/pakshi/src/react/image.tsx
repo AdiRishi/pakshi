@@ -1,9 +1,7 @@
+import { imageWidths } from "@repo/definition";
 import type { ReactNode } from "react";
 
 import type { ImageValue } from "../data/values.ts";
-
-/** The widths that the Runtime makes smaller copies in. */
-const widths = [320, 640, 1280, 1920, 2560];
 
 /** Shows a picture from Pakshi in the size that the screen needs. */
 export function Image({
@@ -17,7 +15,7 @@ export function Image({
   priority?: boolean;
   className?: string;
 }): ReactNode {
-  const smaller = widths
+  const smaller = imageWidths
     .filter((copy) => copy < width)
     .map((copy) => `${inWidth(url, copy)} ${copy}w`);
   return (
