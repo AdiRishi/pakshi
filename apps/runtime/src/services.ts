@@ -12,6 +12,13 @@ import { dataLayer, Accounts as DataAccounts, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { Colours } from "@repo/pages";
+import {
+  accountHooks as paymentHooks,
+  afterDeletingLayer,
+  paymentsLayer,
+  type PaymentsServices,
+  SiteAddress,
+} from "@repo/payments/runtime";
 import { Database, Events, Jobs, Settings, Site } from "@repo/runtime";
 import { SiteJobsLayer } from "@repo/runtime/host";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
@@ -24,9 +31,11 @@ import * as Scope from "effect/Scope";
 
 import { bindings, settingValues } from "./bindings.ts";
 import { delivery } from "./delivery.ts";
+import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { DB, FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, PAKSHI_KEY, PAKSHI_SECRET } = bindings;
+const { DB, FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, SIMULATED } = bindings;
+const { PAKSHI_KEY, PAKSHI_SECRET } = bindings;
 const key = Redacted.make(PAKSHI_KEY);
 
 const kernel = Layer.mergeAll(
@@ -54,20 +63,38 @@ const accountsForData = Layer.effect(
 
 /** What the modules do when somebody signs in, looks at their account or deletes it. */
 const accountHooks = Layer.mergeAll(
-  Layer.succeed(GuestMoves, { move: () => Effect.succeed([]) }),
-  Layer.succeed(AccountSections, { show: () => Effect.succeed([]) }),
+  Layer.effect(
+    GuestMoves,
+    Effect.map(Effect.context<PaymentsServices>(), (context) => ({
+      move: (guest, accountId) =>
+        Effect.provideContext(paymentHooks.move(guest, accountId), context),
+    })),
+  ),
+  Layer.effect(
+    AccountSections,
+    Effect.map(Effect.context<PaymentsServices>(), (context) => ({
+      show: (accountId, visit) =>
+        paymentHooks.show(accountId, visit).pipe(Effect.orDie, Effect.provideContext(context)),
+    })),
+  ),
   Layer.effect(
     AccountDeletion,
     Effect.gen(function* () {
       const { forget } = yield* Access;
       const { deleteAllOf } = yield* Records;
+      const context = yield* Effect.context<PaymentsServices>();
       return AccountDeletion.of({
-        prepare: (accountId) =>
-          deleteAllOf(accountId).pipe(
+        prepare: Effect.fnUntraced(function* (accountId) {
+          // Subscriptions end first, or the deletion of their records would end them another way.
+          const payments = yield* paymentHooks
+            .deleted(accountId)
+            .pipe(Effect.provideContext(context));
+          const records = yield* deleteAllOf(accountId).pipe(
             // Nothing can stop these deletions, so a refusal is a mistake in the data module.
             Effect.catchTag("Refusal", Effect.die),
-            Effect.map((records) => [...records, ...forget(accountId)]),
-          ),
+          );
+          return [...payments, ...records, ...forget(accountId)];
+        }),
       });
     }),
   ),
@@ -78,9 +105,17 @@ const services = Layer.mergeAll(
   SiteJobsLayer,
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
+  paymentsLayer,
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
+  Layer.provideMerge(
+    Layer.mergeAll(
+      afterDeletingLayer,
+      providers(Boolean(SIMULATED)),
+      Layer.succeed(SiteAddress, new URL(SITE_ADDRESS)),
+    ),
+  ),
   Layer.provideMerge(accountsForData),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(

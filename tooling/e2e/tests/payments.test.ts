@@ -1,0 +1,88 @@
+import { content, defineSite, field, money, records } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+
+const site = defineSite({
+  name: "A choir",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@choir.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    songs: content({ fields: { title: field.text() } }),
+    evenings: records({ fields: { title: field.text(), places: field.number({ min: 0 }) } }),
+    bookings: records({
+      fields: { eveningId: field.reference({ to: "evenings" }), name: field.text() },
+      capacity: { max: { eveningId: "places" } },
+    }),
+  },
+});
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("sells the last place once, and frees it again with a refund", async () => {
+  const guest = await local.visitor();
+  const evening = await guest.run(async () =>
+    site.data.evenings.create({ title: "Evensong", places: 1 }),
+  );
+  const book = async (name: string) =>
+    (await local.visitor()).run(async () =>
+      site.payments.start({
+        title: "Evensong",
+        amount: money(12.5, "GBP"),
+        returnTo: "/thanks",
+        buyer: { email: `${name}@home.example` },
+        creates: { bookings: { eveningId: evening.id, name } },
+      }),
+    );
+  const asha = await book("asha");
+  await expect(book("ravi")).rejects.toMatchObject({ code: "full" });
+  expect(await local.pay(asha.url, "declined")).toEqual({ returnedTo: "/" });
+  expect(await local.pay(asha.url)).toEqual({ returnedTo: "/thanks" });
+  expect((await local.emails()).at(-1)).toMatchObject({
+    to: "asha@home.example",
+    subject: "Your receipt: Evensong",
+  });
+
+  await guest.run(async () => {
+    const [booking] = (await site.data.bookings.list()).items;
+    expect(booking).toMatchObject({ name: "asha", paymentId: asha.id });
+    expect(await site.payments.list({ bookings: booking?.id ?? "" })).toMatchObject([
+      { status: "paid", buyer: null, amount: { minor: 1250 } },
+    ]);
+    expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(0);
+  });
+  await local.refund(asha.id);
+  await guest.run(async () => {
+    expect((await site.data.bookings.list()).items).toEqual([]);
+    expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(1);
+  });
+});
+
+it("renews a membership, and ends it a week after the card fails", async () => {
+  const ravi = await local.visitor({ email: "ravi@choir.example" });
+  const { url } = await ravi.run(async () =>
+    site.payments.start({
+      title: "Membership",
+      amount: money(8, "GBP"),
+      every: "month",
+      opens: { songs: "all" },
+      returnTo: "/songs",
+    }),
+  );
+  const mayOpen = () => ravi.run(async () => site.access.has("songs", "all"));
+  await local.pay(url);
+  expect(await mayOpen()).toBe(true);
+  await local.advance("40 days");
+  expect(await mayOpen()).toBe(true);
+  const [plan] = await ravi.run(async () => site.payments.subscriptions());
+  expect(plan).toMatchObject({ title: "Membership", renewal: "automatic" });
+
+  local.declineRenewals();
+  await local.advance("25 days");
+  expect(await mayOpen()).toBe(true);
+  await local.advance("5 days");
+  expect(await mayOpen()).toBe(false);
+  expect((await local.emails()).at(-1)).toMatchObject({ subject: '"Membership" has ended' });
+});

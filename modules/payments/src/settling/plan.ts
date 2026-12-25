@@ -9,7 +9,7 @@ import { nameFor, newSecret } from "../books/names.ts";
 import { buyerOf, plansOf } from "../books/plans.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
 import type { SavedMethod } from "../provider/index.ts";
-import { hoursToCharge, periodOf, stepOf } from "../renewing/calendar.ts";
+import { hoursToCharge, periodOf, periodUntilReplaced, stepOf } from "../renewing/calendar.ts";
 import { take, totalOf } from "../rules/money.ts";
 import { decide } from "../rules/plans.ts";
 
@@ -216,7 +216,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     statements.push(
       ...(stopsNow
         ? yield* access.end(reason, "not_renewed")
-        : yield* access.change(reason, periodOf({ ...old, renews: false }))),
+        : yield* access.change(reason, periodUntilReplaced(old))),
     );
   }
   // A plan that waited for the same ones never starts.

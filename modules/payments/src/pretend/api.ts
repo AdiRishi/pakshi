@@ -9,9 +9,9 @@ export const address = "https://bank.invalid/";
 export const secret = "pretend";
 const day = 86_400_000;
 
-const { id, minor, currency, title, returnUrl, expiresAt, saves } = Checkout.fields;
+const { id, minor, currency, title, returnUrl, email, expiresAt, saves } = Checkout.fields;
 const NewCheckout = Schema.fromJsonString(
-  Schema.Struct({ id, minor, currency, title, returnUrl, expiresAt, saves }),
+  Schema.Struct({ id, minor, currency, title, returnUrl, email, expiresAt, saves }),
 );
 const NewCharge = Schema.fromJsonString(
   Schema.Struct({ id, minor, currency, method: Charge.fields.method }),

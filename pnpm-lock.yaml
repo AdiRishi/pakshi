@@ -392,15 +392,27 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
+      '@repo/mips':
+        specifier: workspace:*
+        version: link:../../modules/mips
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
+      '@repo/payments':
+        specifier: workspace:*
+        version: link:../../modules/payments
+      '@repo/razorpay':
+        specifier: workspace:*
+        version: link:../../modules/razorpay
       '@repo/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
       '@repo/staff':
         specifier: workspace:*
         version: link:../../modules/staff
+      '@repo/stripe':
+        specifier: workspace:*
+        version: link:../../modules/stripe
       effect:
         specifier: 4.2.1
         version: 4.2.1

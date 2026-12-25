@@ -193,7 +193,6 @@ export async function openSite({ definition: site = definition }: Options = {}) 
       return Providers.of({
         get: (name) => Effect.succeed(provider(name === "by_link")),
         connect: () => Effect.void,
-        settings: () => [],
       });
     }),
   );
@@ -269,20 +268,28 @@ export async function openSite({ definition: site = definition }: Options = {}) 
   );
   const staffCalls = dispatcherOf(module.staff ? [module.staff] : []);
 
+  /** Jobs that ended with something nobody expected. */
+  const failures: string[] = [];
+  /** The queue brings these again. */
+  const unfinished: JobMessage[] = [];
   /** Runs everything that the queue has, and what that adds. */
   const drain = async () => {
+    queue.push(...unfinished.splice(0));
     for (let message = queue.shift(); message; message = queue.shift()) {
       if (message.name === "site.run") {
         const { handler, input } = readHeard(message.payload);
         events.push({ name: handler.replace("event:", ""), event: input });
         continue;
       }
-      const finished = await during(deliver({ message, attempts: 1, dead: false }, jobs.run));
-      if (!finished) failures.push(message.name);
+      const finished = await during(deliver({ message, attempts: 1, dead: false }, jobs.run)).catch(
+        () => false,
+      );
+      if (finished) continue;
+      unfinished.push(message);
+      if (life.isOver) return;
+      failures.push(message.name);
     }
   };
-  /** Jobs that ended with something nobody expected. */
-  const failures: string[] = [];
   const sendDue = async () => {
     await during(Effect.flatMap(Jobs, ({ sweep }) => sweep));
     await drain();
@@ -369,6 +376,37 @@ export async function openSite({ definition: site = definition }: Options = {}) 
     hourly,
     settleDown: sendDue,
     fetchPage,
+    /** Copies the site's database, and gives back what puts the copy in its place. */
+    backUp: async () => {
+      const { results: tables } = await env.DB.prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'table'
+          AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'
+          AND name <> 'pretend_bank'`,
+      ).all<{ name: string }>();
+      const saved = await Promise.all(
+        tables.map(async ({ name }) => ({
+          name,
+          rows: (await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results,
+        })),
+      );
+      return async () => {
+        queue.length = 0;
+        const statements = saved.flatMap(({ name, rows }) => [
+          env.DB.prepare(`DELETE FROM "${name}"`),
+          ...rows.map((row) =>
+            env.DB.prepare(
+              `INSERT INTO "${name}" (${Object.keys(row)
+                .map((column) => `"${column}"`)
+                .join(", ")})
+                VALUES (${Object.keys(row)
+                  .map(() => "?")
+                  .join(", ")})`,
+            ).bind(...Object.values(row)),
+          ),
+        ]);
+        await env.DB.batch(statements);
+      };
+    },
     rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
   };
 }

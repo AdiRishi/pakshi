@@ -1,5 +1,6 @@
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
 import { isOurs, nameFor } from "../books/names.ts";
@@ -9,14 +10,13 @@ import { offerFor } from "../page/offer.ts";
 import type { History, PaymentProvider } from "../provider/index.ts";
 import { Providers, SiteAddress } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
-import { nextPaymentOf } from "../renewing/act.ts";
+import { nextPaymentOf } from "../renewing/next-payment.ts";
+import { saveSubscription } from "../settling/plan.ts";
 import { settle } from "../settling/settle.ts";
 
 const hour = 3_600_000;
 /** Something that began before the last comparison can have been paid after it. */
 const overlap = 24 * hour;
-/** The clock compares every hour. After this long, the database may be an older one. */
-const lateAfter = 2 * hour;
 /** No payment needs more tries than this at one provider. */
 const mostTries = 12;
 
@@ -31,17 +31,35 @@ const providerNames = Effect.map(Call, ({ release }) => [
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
-  for (const name of yield* providerNames) yield* compare(name);
+  const { askStaff, solved } = yield* Books;
+  for (const name of yield* providerNames)
+    yield* compare(name).pipe(
+      Effect.andThen(solved(`keys:${name}`)),
+      Effect.catchTag("ProviderUnclear", (error) =>
+        // Its time stays as it was, so the next run looks at everything since then.
+        Effect.andThen(
+          Effect.logWarning("Pakshi couldn't compare its books with a provider", error),
+          error.keyRefused ? askStaff(`keys:${name}`, {}, error.message) : Effect.void,
+        ),
+      ),
+    );
 });
 
-/** For a page that is about to take money. Mostly the clock has compared a moment ago. */
-export const compareWhatIsLate = Effect.gen(function* () {
+/**
+ * For whoever is about to take money. The clock compares every hour, so a much older comparison means
+ * that the database may be a restored one. `true` if it had to compare.
+ */
+export const compareWhatIsLate = Effect.fnUntraced(function* (olderThan: number) {
   const { sql, now } = yield* Books;
+  let compared = false;
   for (const name of yield* providerNames) {
     const [row] = yield* sql<{ until: number }>`SELECT min(until) AS until
       FROM payments_compared WHERE provider = ${name} HAVING count(*) > 0`;
-    if (row && row.until < now - lateAfter) yield* compare(name);
+    if (!row || row.until >= now - olderThan) continue;
+    yield* compare(name);
+    compared = true;
   }
+  return compared;
 });
 
 const compare = Effect.fnUntraced(function* (name: string) {
@@ -62,7 +80,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
       if (missing.length === left.length) break;
       left = missing;
     }
-    for (const one of left) yield* tellStaff(provider, one);
+    for (const one of left) yield* again(tellStaff(provider, one));
     for (const reference of takenBack) {
       const [attempt] = yield* (yield* Books).attempts(sql`reference = ${reference}`);
       if (attempt) yield* compareTakenBack(attempt);
@@ -217,11 +235,36 @@ const writeDownAgain = Effect.fnUntraced(function* (
   ]);
 });
 
-const tellStaff = Effect.fnUntraced(function* (provider: PaymentProvider, { id, amount }: Paid) {
-  const { askStaff } = yield* Books;
-  yield* askStaff(
-    `unknown:${id}`,
-    {},
-    `Somebody paid ${moneyText(amount, "en")} with ${provider.name}, and this database doesn't know what for. That happens after a restore. Look for pakshi ${id} there. Give the money back, or give them what they bought.`,
-  );
+/**
+ * Nobody can know what this was for. It may have been another plan, so nothing is charged to this
+ * buyer any more without their approval.
+ */
+const tellStaff = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  { id, amount, email }: Paid,
+) {
+  const books = yield* Books;
+  const { sql, batch, askStaff, tell, unchanged } = books;
+  const about = `unknown:${id}`;
+  if ((yield* sql`SELECT 1 FROM payments_attention WHERE about = ${about}`).length) return;
+  const plans = yield* books.subscriptions(sql`state IN ('active', 'waiting') AND renews = 1
+    AND needs_buyer = 0 AND lower(buyer_email) = ${email?.toLowerCase() ?? null}`);
+  const statements: Statement<object>[] = [];
+  for (const one of plans)
+    statements.push(
+      unchanged("payments_subscriptions", one),
+      ...(yield* saveSubscription(books, one, { needsBuyer: true })),
+      tell(
+        { subscription: one.id },
+        "The buyer paid for something that this database doesn't know, so they approve the next payment themselves.",
+      ),
+    );
+  yield* batch([
+    ...statements,
+    askStaff(
+      about,
+      {},
+      `${email ?? "Somebody"} paid ${moneyText(amount, "en")} with ${provider.name}, and this database doesn't know what for. That happens after a restore. Look for ${id} there. Give the money back, or give them what they bought.`,
+    ),
+  ]);
 });

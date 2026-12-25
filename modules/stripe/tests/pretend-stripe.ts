@@ -112,7 +112,12 @@ export class PretendStripe implements PretendCompany {
       );
     const all =
       kind === "checkout"
-        ? this.sessions.map((session) => ({ ...session, form: undefined, payment: undefined }))
+        ? this.sessions.map((session) => ({
+            ...session,
+            customer_details: { email: session.form.get("customer_email") ?? null },
+            form: undefined,
+            payment: undefined,
+          }))
         : kind === "payment_intents"
           ? of(this.intents, "customer")
           : kind === "refunds"

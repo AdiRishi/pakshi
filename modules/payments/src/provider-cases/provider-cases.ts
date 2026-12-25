@@ -138,8 +138,9 @@ export function providerCases(
     await connection.run(provider.open(checkoutOf(currency)));
     const { reference } = await connection.run(provider.open(paid));
     company.pay(paid.id);
-    expect(await connection.run(provider.history(now))).toEqual({
-      paid: [{ about: "checkout", id: paid.id, reference, amount: paid.amount }],
+    const { email } = paid.buyer;
+    expect(await connection.run(provider.history(now))).toMatchObject({
+      paid: [{ about: "checkout", id: paid.id, reference, amount: paid.amount, email }],
       takenBack: [],
     });
   });

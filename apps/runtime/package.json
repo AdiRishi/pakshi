@@ -18,9 +18,13 @@
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/mips": "workspace:*",
     "@repo/pages": "workspace:*",
+    "@repo/payments": "workspace:*",
+    "@repo/razorpay": "workspace:*",
     "@repo/runtime": "workspace:*",
     "@repo/staff": "workspace:*",
+    "@repo/stripe": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

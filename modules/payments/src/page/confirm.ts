@@ -22,6 +22,8 @@ const pageStaysFor = 35 * minute;
 const holdAfter = 5 * minute;
 /** An amount holds for as long as the page that shows it can reasonably be open. */
 const offerHolds = 60 * minute;
+/** A little more than the hour in which the clock compares the books. */
+const comparedWithin = 70 * minute;
 
 export interface Confirmation {
   readonly at: number;
@@ -47,8 +49,13 @@ export type Confirmed =
 
 /** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
 export const confirm = Effect.fnUntraced(function* (id: string, answer: Confirmation) {
-  yield* compareWhatIsLate;
-  return yield* again(agree(id, answer)).pipe(
+  return yield* compareWhatIsLate(comparedWithin).pipe(
+    Effect.andThen(again(agree(id, answer))),
+    Effect.catchTag("ProviderUnclear", (error) =>
+      Effect.as(Effect.logWarning("Nobody can pay at the moment", error), {
+        next: "try_later",
+      } as const),
+    ),
     Effect.catchTag("RuleBroken", (error) =>
       refusalOf(error) ? Effect.succeed<Confirmed>({ next: "gone" }) : Effect.die(error),
     ),

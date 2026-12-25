@@ -168,8 +168,14 @@ async function membership() {
   assert.deepEqual(
     paid.filter(({ id }) => id === checkout.id || id === charge.id),
     [
-      { about: "checkout", id: checkout.id, reference: first.reference, amount: checkout.amount },
-      { about: "charge", id: charge.id, reference: null, amount: charge.amount },
+      {
+        about: "checkout",
+        id: checkout.id,
+        reference: first.reference,
+        amount: checkout.amount,
+        email: checkout.buyer.email,
+      },
+      { about: "charge", id: charge.id, reference: null, amount: charge.amount, email: null },
     ],
   );
   say("what happened since this began", "both payments, and that some money went back");

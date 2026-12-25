@@ -61,6 +61,8 @@ export const calling = <A, E, R>(
       // This work can leave some of its own, such as an email that it saves.
       while (later.length) yield* Effect.all(later.splice(0), { discard: true, concurrency: 4 });
     });
-    if (later.length) context.waitUntil(Effect.runPromiseWith(services)(inTime(runLater)));
+    // A test looks at the result at once, so nothing may still be on its way.
+    if (bindings.SIMULATED) yield* runLater;
+    else if (later.length) context.waitUntil(Effect.runPromiseWith(services)(inTime(runLater)));
     return result;
   }).pipe(inTime);

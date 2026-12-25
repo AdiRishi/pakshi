@@ -118,13 +118,14 @@ export function pretendProvider({
       : { kind: "automatic", most: null, savesForNothing: true, takesHours: () => 0 },
     refunds: true,
     open: Effect.fn("Pretend.open")(function* (checkout: Checkout) {
-      const { id, amount, lines, returnUrl, expiresAt, agreement } = checkout;
+      const { id, amount, lines, buyer, returnUrl, expiresAt, agreement } = checkout;
       const body = {
         id,
         minor: amount.minor,
         currency: amount.currency,
         title: lines.map(({ title }) => title).join(", "),
         returnUrl,
+        email: buyer.email,
         expiresAt: expiresAt.getTime(),
         saves: agreement !== null,
       };
@@ -178,16 +179,18 @@ export function pretendProvider({
       const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
       const from = since.getTime();
       const paid: History["paid"] = [
-        ...checkouts.flatMap(({ id, minor, currency, madeAt, paidAt }) =>
-          paidAt !== null && madeAt >= from
-            ? [{ about: "checkout", id, reference: null, amount: { minor, currency } } as const]
-            : [],
-        ),
-        ...charges.flatMap(({ id, minor, currency, madeAt, outcome }) =>
-          outcome === "paid" && madeAt >= from
-            ? [{ about: "charge", id, reference: null, amount: { minor, currency } } as const]
-            : [],
-        ),
+        ...checkouts.flatMap(({ id, minor, currency, email, madeAt, paidAt }) => {
+          const amount = { minor, currency };
+          return paidAt !== null && madeAt >= from
+            ? [{ about: "checkout", id, reference: null, amount, email } as const]
+            : [];
+        }),
+        ...charges.flatMap(({ id, minor, currency, madeAt, outcome }) => {
+          const amount = { minor, currency };
+          return outcome === "paid" && madeAt >= from
+            ? [{ about: "charge", id, reference: null, amount, email: null } as const]
+            : [];
+        }),
       ];
       const back = refunds.filter(({ at, fails }) => at >= from && !fails);
       return { paid, takenBack: [...new Set(back.map(({ payment }) => payment))] };

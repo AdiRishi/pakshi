@@ -4,20 +4,22 @@ import type { Statement } from "effect/sql/Statement";
 
 import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
-import { nameFor, newSecret } from "../books/names.ts";
-import { recordOf, type Payment, type Subscription } from "../books/rows.ts";
+import { nameFor } from "../books/names.ts";
+import type { Payment, Subscription } from "../books/rows.ts";
+import { compareWhatIsLate } from "../notices/compare.ts";
 import type { Charge } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
-import { endOf, next } from "../rules/periods.ts";
-import { afterReminder, graceDays } from "../rules/renewals.ts";
+import { afterReminder } from "../rules/renewals.ts";
 import { deliver } from "../settling/arrive.ts";
 import { reasonFor, saveSubscription } from "../settling/plan.ts";
 import { close, settle } from "../settling/settle.ts";
 import { hoursToCharge, periodOf, stepOf } from "./calendar.ts";
+import { nextPaymentOf } from "./next-payment.ts";
 import { endNow, finish } from "./over.ts";
 
 const hour = 3_600_000;
-const day = 24 * hour;
+/** How old the last comparison with the provider may be when a card is charged. */
+const beforeCharging = 5 * 60_000;
 
 /** Does what is due for a subscription: charge it, send a link, start it or end it. */
 export const actOnSubscription = (id: string) =>
@@ -33,6 +35,9 @@ export const actOnSubscription = (id: string) =>
       if (yield* isChanging(books, one)) return yield* postpone(books, one, books.now + hour);
       switch (step.what) {
         case "charge":
+          // After a restore, the provider may know that this period is paid.
+          if (yield* compareWhatIsLate(beforeCharging))
+            return yield* postpone(books, one, books.now);
           return yield* charge(books, one);
         case "remind":
           return yield* remind(books, one);
@@ -57,67 +62,6 @@ const isChanging = Effect.fnUntraced(function* (books: Books, one: Subscription)
   if (one.changing === null) return false;
   const attempt = yield* books.attempt(one.changing);
   return attempt !== null && attempt.lookAt !== null && attempt.state !== "late";
-});
-
-/** The payment for the period that comes next. Its name says which one, also after a restore. */
-export const nextPaymentOf = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  if (one.nextPayment !== null) {
-    const known = yield* books.payment(one.nextPayment);
-    if (known) return { payment: known, isNew: false };
-  }
-  const calendar = { from: one.countedFrom, periods: one.periods };
-  // Pakshi didn't run for so long that they had nothing from it, so they don't pay for that time.
-  const wasAway = one.failures === 0 && books.now > one.paidUntil + graceDays * day;
-  const coming = wasAway ? { from: books.now, periods: 1 } : next(calendar);
-  const record = recordOf(one);
-  const payment: Payment = {
-    id: yield* nameFor("payment", one.id, one.countedFrom, one.periods + 1),
-    purchase: null,
-    extension: one.extension,
-    secret: newSecret(),
-    title: one.title,
-    price: one.price,
-    amount: one.price,
-    currency: one.currency,
-    credit: 0,
-    terms: 0,
-    refunded: 0,
-    creates: [],
-    heldUntil: null,
-    opens: one.opens,
-    opensUntil: null,
-    every: one.every,
-    forCollection: record?.collection ?? null,
-    forId: record?.id ?? null,
-    once: null,
-    buyerName: one.buyerName,
-    buyerEmail: one.buyerEmail,
-    accountId: one.accountId,
-    guest: one.guest,
-    metadata: one.metadata,
-    returnTo: one.returnTo,
-    cameFrom: "/",
-    language: one.language,
-    state: "open",
-    failedAt: null,
-    closedBecause: null,
-    subscriptionId: one.id,
-    renewal: true,
-    deal: {
-      starts: wasAway ? books.now : one.paidUntil,
-      until: endOf(coming, one.every, books.timeZone),
-      calendar: coming,
-      waits: false,
-      due: one.price,
-      stops: [],
-      cancels: [],
-    },
-    paidBy: null,
-    createdAt: books.now,
-    paidAt: null,
-    version: 0,
-  };
-  return { payment, isNew: true };
 });
 
 const charge = Effect.fnUntraced(function* (books: Books, one: Subscription) {
@@ -245,7 +189,12 @@ export const replace = Effect.fnUntraced(function* (books: Books, one: Subscript
 
 const end = Effect.fnUntraced(function* (books: Books, one: Subscription) {
   const { batch, now } = books;
-  if (one.replacedBy !== null) return yield* batch(yield* replace(books, one));
+  if (one.replacedBy !== null) {
+    const next = yield* books.subscription(one.replacedBy);
+    // One batch ends this one and starts the next, so that nobody is without access in between.
+    if (next?.state === "waiting" && next.startsAt <= now) return yield* start(books, next);
+    return yield* batch(yield* replace(books, one));
+  }
   const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
   // The bank may still say yes, so nothing ends before it has answered.
   if (payment?.state === "processing") return yield* postpone(books, one, now + hour);

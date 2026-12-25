@@ -65,7 +65,7 @@ const write = Effect.fnUntraced(function* (visit: Visit, page: Page) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${page.title} | ${name}</title>
-${page.refreshAfter !== undefined && html`<meta http-equiv="refresh" content="${page.refreshAfter}">`}
+${page.refreshAfter !== undefined && html`<meta http-equiv="refresh" content="${page.refreshAfter}" />`}
 ${framed && run(followSite)}
 <style nonce="${nonce}">${new Html(styles)}</style>
 </head>

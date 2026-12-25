@@ -20,6 +20,12 @@ export interface TestSite<S extends AnySite> {
   visitor(person?: PersonOf<S>): Promise<TestVisitor>;
   /** Everything the site sent, oldest first. */
   emails(): Promise<readonly { to: string; subject: string; text: string }[]>;
+  /** What the buyer does on the payment page. It returns when the handlers have run. */
+  pay(url: string, outcome?: "paid" | "declined" | "cancelled"): Promise<{ returnedTo: string }>;
+  /** Gives all of a payment back, as `site.payments.refund(id)` does. */
+  refund(paymentId: string): Promise<void>;
+  /** The simulated bank refuses renewals from now on. */
+  declineRenewals(): void;
   /** Moves the clock, and runs the jobs, renewals and publications that fall due on the way. */
   advance(time: `${number} ${"minutes" | "hours" | "days"}` | Date): Promise<void>;
   stop(): Promise<void>;
@@ -65,6 +71,8 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
   const bindings = { ...secrets, PAKSHI: { fetch: runtime.ask }, PAKSHI_SECRET: secret };
   await runtime.use(definition);
   let ahead = 0;
+  /** The bank has heard what a test told it. */
+  let bank = Promise.resolve();
 
   const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
     const context = {
@@ -123,7 +131,16 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
       };
     },
     emails: runtime.emails,
+    async pay(url, outcome = "paid") {
+      await bank;
+      return runtime.pay(url, outcome);
+    },
+    refund: runtime.refund,
+    declineRenewals() {
+      bank = runtime.declineRenewals();
+    },
     async advance(time) {
+      await bank;
       const now = Date.now() + ahead;
       const [amount = "0", unit = "days"] = time instanceof Date ? [] : time.split(" ");
       // SAFETY: The type of `time` only lets these units in.

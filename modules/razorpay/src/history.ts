@@ -45,7 +45,7 @@ export const history = (api: RazorpayApi) =>
       const id = checkout ?? charge;
       if (status !== "paid" || id === undefined) return [];
       const about = checkout === undefined ? "charge" : "checkout";
-      return [{ about, id, reference: null, amount: ours(amount, currency) }];
+      return [{ about, id, reference: null, amount: ours(amount, currency), email: null }];
     });
     const takenBack = [...refunds, ...disputes].map(({ payment_id: id }) => id);
     return { paid, takenBack: [...new Set(takenBack)] };

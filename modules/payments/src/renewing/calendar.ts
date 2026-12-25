@@ -40,6 +40,15 @@ export const periodOf = (one: Pick<Subscription, "paidUntil" | "renews">): Perio
   closesAt: new Date(one.renews ? one.paidUntil + graceDays * day : one.paidUntil),
   closesAs: one.renews ? "payment_failed" : "not_renewed",
 });
+/**
+ * The clock ends this access when the next plan takes its place, and it can be late. So it stays open
+ * for longer, and nobody loses access between two plans.
+ */
+export const periodUntilReplaced = ({ paidUntil }: Pick<Subscription, "paidUntil">): Period => ({
+  until: new Date(paidUntil),
+  closesAt: new Date(paidUntil + graceDays * day),
+  closesAs: "not_renewed",
+});
 /** While a charge is on its way, nobody knows yet when access ends. */
 export const periodWhileCharging = (
   { paidUntil }: Pick<Subscription, "paidUntil">,

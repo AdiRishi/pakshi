@@ -42,6 +42,15 @@ export interface LocalRuntime {
   readonly emails: () => Promise<readonly OutgoingEmail[]>;
   /** Signs in to the site's own account, and gives the value of the session's cookie. */
   readonly signIn: (accountId: string) => Promise<string>;
+  /** Does what a buyer does on the payment page, and says where they come back to. */
+  readonly pay: (
+    url: string,
+    outcome: "paid" | "declined" | "cancelled",
+  ) => Promise<{ returnedTo: string }>;
+  /** Gives all of a payment back. */
+  readonly refund: (payment: string) => Promise<void>;
+  /** The simulated bank refuses renewals from now on. */
+  readonly declineRenewals: () => Promise<void>;
   /** Runs the jobs that are due. */
   readonly settle: () => Promise<void>;
   /** Moves the clock, and runs what falls due on the way. */
@@ -177,6 +186,19 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     },
     emails: async () => JSON.parse(await send("GET", "/simulation/emails")),
     signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
+    async pay(address, outcome) {
+      const answer = await post("/simulation/pay", JSON.stringify({ url: address, outcome }));
+      // What a request leaves for later has begun by now, so this finds it.
+      await post("/simulation/settle");
+      return JSON.parse(answer);
+    },
+    async refund(payment) {
+      await post("/simulation/refund", JSON.stringify({ payment }));
+      await post("/simulation/settle");
+    },
+    async declineRenewals() {
+      await post("/simulation/decline-renewals");
+    },
     async settle() {
       await post("/simulation/settle");
     },

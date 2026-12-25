@@ -12,6 +12,7 @@ export const Checkout = Schema.Struct({
   currency: Schema.String,
   title: Schema.String,
   returnUrl: Schema.String,
+  email: Schema.NullOr(Schema.String),
   expiresAt: Schema.Int,
   /** Keeps the card for later. */
   saves: Schema.Boolean,

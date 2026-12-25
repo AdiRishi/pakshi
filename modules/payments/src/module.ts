@@ -45,7 +45,7 @@ import { start } from "./starting/start.ts";
 const PaymentsJobs = calls(actJob, sweepJob, compareJob);
 
 /** Stops a release that would leave subscriptions without anybody who can charge them. */
-const prepare = Effect.fn("payments.prepare")(function* ({ payments }: SiteDefinition) {
+const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition) {
   const { sql } = yield* Database;
   const kept = Object.keys(payments?.currencies ?? {});
   const [renewing] = yield* sql<{ currency: string; count: number }>`
@@ -62,13 +62,13 @@ const prepare = Effect.fn("payments.prepare")(function* ({ payments }: SiteDefin
 });
 
 /** Where a provider sends its notices. */
-export const noticesPath = (provider: string) => `/pakshi/webhooks/${provider}`;
+const noticesPath = (provider: string) => `/pakshi/webhooks/${provider}`;
 
-const connectProviders = Effect.fn("payments.connect")(function* ({ payments }: SiteDefinition) {
+const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
   const { connect } = yield* Providers;
-  const site = yield* SiteAddress;
-  for (const name of new Set(Object.values(payments?.currencies ?? {})))
-    yield* connect(name, new URL(noticesPath(name), site)).pipe(
+  const address = yield* SiteAddress;
+  for (const name of namesIn(site))
+    yield* connect(name, new URL(noticesPath(name), address)).pipe(
       Effect.catchTags({
         ProviderRefused: ({ message }) => Effect.fail(new Refusal({ code: "invalid", message })),
         // The job tries again.
@@ -78,20 +78,34 @@ const connectProviders = Effect.fn("payments.connect")(function* ({ payments }: 
     );
 });
 
-/** `settingsOf` says which settings a provider needs, because the providers are other modules. */
+const namesIn = ({ payments }: SiteDefinition) => [
+  ...new Set(Object.values(payments?.currencies ?? {})),
+];
+
+/**
+ * `settingsOf` says which settings a provider needs, because the providers are other modules. `null`
+ * is one that doesn't exist.
+ */
 export const paymentsModule = (
-  settingsOf: (provider: string) => readonly string[],
+  settingsOf: (provider: string) => readonly string[] | null,
 ): Module<Database | Providers | SiteAddress> => ({
   id: "payments",
   migrations,
   calls: PaymentsCalls,
   staff: PaymentsStaffCalls,
   jobs: PaymentsJobs,
-  prepare,
+  prepare: Effect.fn("payments.prepare")(function* (site) {
+    const unknown = namesIn(site).find((name) => settingsOf(name) === null);
+    if (unknown !== undefined)
+      return yield* new Refusal({
+        code: "invalid",
+        message: `payments.currencies names "${unknown}", and Pakshi can't collect money with that.`,
+        fix: "Use stripe, razorpay or mips.",
+      });
+    yield* checkRenewals(site);
+  }),
   whenLive: connectProviders,
-  settings: ({ payments }) => [
-    ...new Set(Object.values(payments?.currencies ?? {}).flatMap(settingsOf)),
-  ],
+  settings: (site) => namesIn(site).flatMap((name) => settingsOf(name) ?? []),
   schedules: ({ payments }) =>
     payments
       ? [

@@ -53,6 +53,9 @@ export const ListedSession = Schema.Struct({
   status: CheckoutSession.fields.status,
   amount_total: CheckoutSession.fields.amount_total,
   currency: CheckoutSession.fields.currency,
+  customer_details: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ email: Schema.NullOr(Schema.String) })),
+  ),
   metadata: Names,
 });
 

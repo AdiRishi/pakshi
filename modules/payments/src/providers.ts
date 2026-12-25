@@ -24,8 +24,6 @@ export class Providers extends Context.Service<
       name: string,
       notices: URL,
     ) => Effect.Effect<void, ProviderRefused | ProviderUnclear | SqlError>;
-    /** The settings that a provider can't work without. */
-    readonly settings: (name: string) => readonly string[];
   }
 >()("@repo/payments/Providers") {}
 
