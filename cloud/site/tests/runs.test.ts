@@ -35,6 +35,24 @@ it("brings a site back after a suspension, also if what was wanted is refused", 
   });
 });
 
+it("tells the operator when a site can't come back after a suspension", async () => {
+  const mona = await invite("mona");
+  const build = await mona.deploy("one");
+  await local.press("projects", "suspend", mona.projectId);
+  const works = globalThis.fetch;
+  onTestFinished(() => void vi.stubGlobal("fetch", works));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+    new Request(input).url.includes(build)
+      ? new Response(null, { status: 404 })
+      : works(input, init),
+  );
+  await local.press("projects", "bring-back", mona.projectId);
+
+  expect(await mona.status()).toMatchObject({ live: null, working: null });
+  const project = await mona.visitor.run(() => site.data.projects.get(mona.projectId));
+  expect(project?.trouble).toContain("no longer has the build");
+});
+
 it("starts a run again that died, and tells the operator what the platform failed at", async () => {
   const nina = await invite("nina");
   const build = await nina.deploy("one");

@@ -33,6 +33,14 @@ async function save({ projectId, run }: Run, changes: ChangesOf<typeof site.data
 /** One that has to wait means nothing. After so many, some ten minutes, something is wrong that doesn't pass. */
 const patience = 5;
 
+/** For a site that was live and can't come back. Nothing is, until somebody deploys again. */
+const gone = {
+  wantedBuildId: null,
+  wantedRuntime: null,
+  liveBuildId: null,
+  liveRuntime: null,
+} as const;
+
 const noRun = { run: null, step: null, trouble: null } as const;
 
 type Live = Pick<RecordOf<typeof site.data.projects>, "liveBuildId" | "liveRuntime">;
@@ -71,7 +79,11 @@ async function goBack(run: Run, project: OpenProject, reason: string) {
   };
   const wasLive = live.liveBuildId === wantedBuild.id && live.liveRuntime === wantedRuntime;
   if (live.liveBuildId === null || wasLive) {
-    await save(run, { ...changes, ...noRun, trouble: wasLive && !online ? reason : null });
+    await save(run, {
+      ...changes,
+      ...noRun,
+      ...(wasLive && !online && { ...gone, trouble: reason }),
+    });
     return { status: "done" } as const;
   }
   await save(run, { ...changes, step: "Going back to what was live", progressAt: site.now() });
