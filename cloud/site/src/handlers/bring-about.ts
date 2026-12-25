@@ -14,7 +14,7 @@ export const bringAbout = site.workflow("bring-about", {
   input: { projectId: field.text(), run: field.text() },
   async run({ input, step }) {
     for (let round = 1; round <= mostRounds; round += 1) {
-      if (await step.do(`converge ${round}`, () => converge(input))) return;
+      if (await step.do(`converge ${round}`, () => converge(input, round))) return;
       await step.sleep(`wait ${round}`, "1 minute");
     }
   },

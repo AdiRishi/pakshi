@@ -12,6 +12,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Redacted from "effect/Redacted";
+import * as Scheduler from "effect/Scheduler";
 import type * as Schema from "effect/Schema";
 
 import { BucketKeys } from "./account/bucket.ts";
@@ -69,10 +70,16 @@ export function openCloud(settings: CloudSettings) {
           id: bucketKeys.id,
           secret: Redacted.make(bucketKeys.secret),
         }),
+        // One isolate answers many requests, and work for one must never wait in the queue of another.
+        Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
         settings.clock ? Layer.succeed(Clock.Clock, settings.clock) : Layer.empty,
         FetchHttpClient.layer.pipe(
           Layer.provideMerge(
-            Layer.succeed(FetchHttpClient.Fetch, settings.fetch ?? globalThis.fetch),
+            Layer.succeed(
+              FetchHttpClient.Fetch,
+              // Looked up for each request, because this lives longer than what a test puts there.
+              settings.fetch ?? ((input, init) => globalThis.fetch(input, init)),
+            ),
           ),
         ),
       ),

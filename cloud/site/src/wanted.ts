@@ -1,20 +1,17 @@
 import { Refused } from "@repo/cloud-contract";
 
 import { bringAbout } from "./handlers/bring-about";
+import { limitTo } from "./platform";
 import type { Project } from "./projects";
 import { site } from "./site";
 
 /**
- * Writes down what is wanted for a project, and starts a run that brings it about. The run before
- * it stops by itself, because the record doesn't name it any more.
+ * Starts a run that brings about what the record wants. The run before it stops by itself, because
+ * the record doesn't name it any more.
  */
-async function want(
+async function start(
   projectId: string,
-  changes: {
-    readonly wantedBuildId?: string;
-    readonly runtime?: string;
-    readonly suspended?: boolean;
-  },
+  changes: Parameters<typeof site.data.projects.update>[1] = {},
 ) {
   const run = crypto.randomUUID();
   await site.data.projects.update(projectId, {
@@ -22,8 +19,6 @@ async function want(
     run,
     step: null,
     progressAt: site.now(),
-    trouble: null,
-    refusedBuildId: null,
   });
   try {
     await bringAbout.start({ projectId, run }, { id: run });
@@ -34,12 +29,23 @@ async function want(
 }
 
 /** For a project whose run has died. It wants the same as before. */
-export const runAgain = (projectId: string) => want(projectId, {});
+export const runAgain = (projectId: string) => start(projectId);
+
+/** Writes down what is wanted for a project from now on. */
+const want = (
+  projectId: string,
+  changes: {
+    readonly wantedBuildId?: string;
+    readonly runtime?: string;
+    readonly suspended?: boolean;
+  },
+) => start(projectId, { ...changes, trouble: null, refusedBuildId: null });
 
 export const suspend = (projectId: string) => want(projectId, { suspended: true });
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
 
-async function openUnlessSuspended({ id, name }: Project) {
+async function openToChange({ id, name }: Project) {
+  await limitTo(30, "deploy", id);
   const project = await site.data.projects.get(id, { include: { liveBuild: true } });
   if (project?.suspended !== false)
     throw new Refused({
@@ -50,7 +56,7 @@ async function openUnlessSuspended({ id, name }: Project) {
 
 /** Puts a build online that `offerBuild` has taken. */
 export async function deploy(project: Project, hash: string, accountId: string) {
-  await openUnlessSuspended(project);
+  await openToChange(project);
   const { id } = await site.data.builds.upsert(
     { projectId: project.id, hash },
     { deployedBy: accountId, deployedAt: site.now(), problem: null },
@@ -61,7 +67,7 @@ export async function deploy(project: Project, hash: string, accountId: string) 
 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
 export async function rollBack(project: Project, release: number | null) {
-  const { liveBuild: live } = await openUnlessSuspended(project);
+  const { liveBuild: live } = await openToChange(project);
   if (!live)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,

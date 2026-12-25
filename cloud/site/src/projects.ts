@@ -3,7 +3,7 @@ import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { type RecordOf, refused } from "pakshi";
 
 import { listOrganizations } from "./people";
-import { addressesOf, foundIn, openPlatform } from "./platform";
+import { addressesOf, foundIn, limitTo, openPlatform } from "./platform";
 import { site } from "./site";
 
 export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name">;
@@ -17,8 +17,9 @@ const isTaken = (name: string) =>
 export async function addProject(organizationId: string, name: string) {
   const reason = refuseProjectName(name);
   if (reason !== null) throw new Refused({ reason });
+  await limitTo(20, "new-project", organizationId);
   // After a restore of this site, Cloudflare knows names that aren't in its records.
-  if (await openPlatform().isNameTaken(name)) throw isTaken(name);
+  if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
   try {
     return await site.data.projects.create({ organizationId, name });
   } catch (error) {
@@ -88,12 +89,14 @@ export async function offerBuild(
   project: Project,
   manifest: Parameters<ReturnType<typeof openPlatform>["offerBuild"]>[1],
 ) {
+  await limitTo(120, "offer", project.id);
   const { build, missing } = foundIn(await openPlatform().offerBuild(project, manifest));
   return { build, missing };
 }
 
 /** For whoever becomes an owner in the project's Studio. */
 export async function linkForOwner(project: Project, email: string) {
+  await limitTo(20, "owner-link", project.id);
   const { url, expiresAt } = foundIn(await openPlatform().linkForOwner(project, email));
   return { url, expiresAt: new Date(expiresAt) };
 }

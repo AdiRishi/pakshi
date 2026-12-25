@@ -35,20 +35,30 @@ async function save(
   }
 }
 
+/** One that has to wait means nothing. After so many, something is wrong that doesn't pass. */
+const patience = 10;
+
 const noRun = { run: null, step: null, trouble: null } as const;
 
-/** Brings a project to what its record wants. `false` if there is more to do in a minute. */
-export async function converge(run: Run) {
+/**
+ * Brings a project to what its record wants. `false` if there is more to do in a minute, which is
+ * the next `round`.
+ */
+export async function converge(run: Run, round: number) {
   const project = await openRun(run);
   if (!project) return true;
   const { wantedBuild } = project;
   try {
     const outcome = await openPlatform().converge(project, {
       wanted: () => readWanted(run),
-      report: (step) => save(run, { step, progressAt: site.now(), trouble: null }),
+      report: (step) => save(run, { step, progressAt: site.now() }),
     });
     if (outcome.status === "later") {
-      await save(run, { step: outcome.reason, progressAt: site.now() });
+      await save(run, {
+        step: outcome.reason,
+        progressAt: site.now(),
+        ...(round >= patience && { trouble: outcome.reason }),
+      });
       return false;
     }
     if (outcome.status === "refused") {

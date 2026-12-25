@@ -1,4 +1,4 @@
-import { NoProject, Refused } from "@repo/cloud-contract";
+import { NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { notFound, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -62,7 +62,7 @@ export const createProject = createServerFn({ method: "POST" })
     try {
       await addProject(own.id, data.name);
     } catch (error) {
-      if (error instanceof Refused) return error.reason;
+      if (error instanceof Refused || error instanceof NotNow) return error.reason;
       throw error;
     }
     throw redirect({ to: "/projects/$name", params: data });
