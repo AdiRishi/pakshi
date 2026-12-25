@@ -1,9 +1,10 @@
+import { holdsMany } from "@repo/fields";
 import type { Stored } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import { withoutHidden } from "../conditions/hidden.ts";
 import { valueOf } from "../conditions/sql.ts";
-import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 
 /** A row of a collection's table, as D1 returns it. */

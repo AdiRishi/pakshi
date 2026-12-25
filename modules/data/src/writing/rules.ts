@@ -1,5 +1,6 @@
 import { labelOf } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
+import { holdsMany } from "@repo/fields";
 import { Refusal, type Words } from "@repo/runtime";
 import * as Predicate from "effect/Predicate";
 
@@ -7,7 +8,7 @@ import { overfull, takesNothing } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import type { SiteCollections } from "../schema/collections.ts";
-import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { pointsInto } from "../titles/references.ts";
 import { usedInside, type cascade } from "./deleting.ts";

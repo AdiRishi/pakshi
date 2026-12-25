@@ -1,7 +1,8 @@
 import type { CapacityRule } from "@repo/definition";
+import { holdsMany } from "@repo/fields";
 
 import { valueOf } from "../conditions/sql.ts";
-import { holdsMany, isContent, type Collection } from "./layout.ts";
+import { isContent, type Collection } from "./layout.ts";
 import { identifier } from "./text.ts";
 
 export interface Index {

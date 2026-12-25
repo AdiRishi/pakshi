@@ -116,6 +116,10 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
   }
 }
 
+/** Whether it holds a list of IDs or options, which is kept as JSON. */
+export const holdsMany = (field: FieldDefinition) =>
+  (field.kind === "select" || field.kind === "reference") && field.many === true;
+
 /** Fields without `optional` in their options can never be empty. */
 export const isOptional = (field: FieldDefinition) =>
   "optional" in field && field.optional === true;
