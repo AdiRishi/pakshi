@@ -67,6 +67,7 @@ const login = HttpApiGroup.make("login").add(
 const account = HttpApiGroup.make("account")
   .add(
     HttpApiEndpoint.delete("logout", "/login"),
+    HttpApiEndpoint.get("me", "/me", { success: Schema.Struct({ email: Schema.String }) }),
     HttpApiEndpoint.get("projects", "/projects", {
       success: Schema.Array(Schema.Struct({ name: Schema.String })),
     }),

@@ -108,6 +108,16 @@ export async function listComputers() {
   return items.filter(({ usedAt }) => !isOver(usedAt));
 }
 
+/** The visitor ends the login of one of their own computers. */
+export async function disconnect(id: string) {
+  try {
+    await site.data.logins.mine.delete(id, { forever: true });
+  } catch (error) {
+    // It has ended in another way.
+    if (!refused(error, "not_found")) throw error;
+  }
+}
+
 export async function forgetOldLogins() {
   const now = site.now();
   const unused = { usedAt: { lt: new Date(now.getTime() - LOGIN_DAYS * day) } };

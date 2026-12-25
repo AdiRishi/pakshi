@@ -1,16 +1,32 @@
 # Pakshi Cloud
 
-Pakshi Cloud hosts sites for people without a Cloudflare account of their own. This folder has the half that runs projects. The Cloud site, with accounts, organizations and the API for the CLI, comes later and uses it.
+Pakshi Cloud hosts sites for people without a Cloudflare account of their own. People use the Cloud site and the `pakshi` command. The rest of this folder runs their projects.
 
 | Workspace        | One sentence                                                                        |
 | ---------------- | ----------------------------------------------------------------------------------- |
+| `cloud/site`     | Where people sign in, make projects and see them. It deploys them. A Pakshi site.   |
 | `cloud/edge`     | The Worker between visitors and projects, and between the two Workers of a project. |
 | `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds.            |
-| `cloud/contract` | The rule for project names.                                                         |
+| `cloud/contract` | What the `pakshi` command asks the Cloud site, and the rule for project names.      |
 | `cloud/infra`    | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                  |
 | `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
 
 A project has the same two Workers as a site in its owner's account, with its own database and bucket, and with its own search database and index once its site has a search. What the Workers are bound to comes from `packages/deploy/src/site/bindings.ts` for both kinds of hosting. A binding that the two make in different ways has to be given for both, or neither compiles. Its scripts have the project's name in four dispatch namespaces: the live site and Runtime, and a candidate of each that nobody visits. The data and the stored builds have the project's ID. An ID is random, so nobody gets it twice. A deleted project leaves its name behind as used, because jobs and runs of workflows that carry it can arrive for months.
+
+## How the Cloud site works
+
+**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes.
+
+**Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for admins. `openProjectFor` in `src/people.ts` checks it for all calls and for the pages, and reads the membership each time.
+
+| Role      | May do                                                               |
+| --------- | -------------------------------------------------------------------- |
+| Developer | See the projects of the organization, deploy them and roll them back |
+| Admin     | The same, make projects, and make links to become an owner in Studio |
+
+**How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
+
+**What the operator does in Studio.** Under "People", they invite somebody, who then gets an organization of their own. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
 
 ## What the Cloud site calls
 
@@ -161,6 +177,27 @@ Then make the keys for R2's S3 API in Cloudflare's dashboard, under R2 and "Mana
 If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. First enable Cloudflare for SaaS there, under SSL/TLS and "Custom Hostnames", which asks for a way to pay. The stack then sets the fallback origin and a route `*/*` to the edge, so nothing else can be in that zone. The API token of the Cloud site needs "SSL and Certificates: Edit" for the zone.
 
 A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
+
+## Put the Cloud site online
+
+It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
+
+1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says.
+2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line.
+
+| Secret                                   | Value                                                                                    |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `INSTALLATION`                           | `Installation` in `cloud/projects/src/platform.ts`                                       |
+| `CLOUDFLARE_ACCOUNT`, `CLOUDFLARE_TOKEN` | The account of the projects, and a token that may edit Workers, D1, R2, KV and Vectorize |
+| `MASTER_SECRET`                          | 32 random bytes. Every project's own secrets follow from it, so it can never change      |
+| `BUILDS_KEY_ID`, `BUILDS_KEY_SECRET`     | `bucketKeys` from above                                                                  |
+| `RUNTIME_VERSION`                        | What `pnpm --filter @repo/cloud-site publish-runtime` prints. It needs the secrets above |
+
+3. Run `npx pakshi deploy`, and `npx pakshi domain add` for its domain. The command looks for it at `https://cloud.arishi.dev`, or where `PAKSHI_CLOUD` says.
+
+For a new version of Pakshi, publish its Runtime and set `RUNTIME_VERSION` again. A project gets it with its next deployment.
+
+To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names in `cloud/site/.dev.vars`. Its tests use a fake account instead, which `cloud/projects/tests/serve.ts` starts.
 
 ## Prove a change
 

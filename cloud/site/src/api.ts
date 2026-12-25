@@ -76,6 +76,7 @@ const login = HttpApiBuilder.group(CloudApi, "login", (calls) =>
 const account = HttpApiBuilder.group(CloudApi, "account", (calls) =>
   calls
     .handle("logout", () => Effect.flatMap(CurrentLogin, ({ id }) => answer(() => endLogin(id))))
+    .handle("me", () => Effect.map(CurrentLogin, ({ account: { email } }) => ({ email })))
     .handle("projects", () =>
       Effect.flatMap(CurrentLogin, ({ account }) => answer(() => listProjects(account.id))),
     ),

@@ -9,7 +9,10 @@ export const site = defineSite({
   languages: ["en"],
   email: { from: "Pakshi Cloud <cloud@mail.arishi.dev>" },
   accounts: { join: "invited" },
-  pages: { account: "/account", afterSignIn: "/projects" },
+  pages: {
+    afterSignIn: "/projects",
+    look: { accent: "#006b51", font: "/fonts/schibsted-grotesk.woff2" },
+  },
   secrets: [
     // What the stack of cloud/infra printed, as JSON.
     "INSTALLATION",

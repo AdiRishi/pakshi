@@ -415,6 +415,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@repo/cloud-contract':
+        specifier: workspace:*
+        version: link:../../cloud/contract
       '@repo/data':
         specifier: workspace:*
         version: link:../../modules/data
@@ -937,9 +940,15 @@ importers:
         specifier: 'catalog:'
         version: 4.6.6
     devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
       '@pakshi/cli':
         specifier: workspace:*
         version: link:../../apps/cli
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -2052,6 +2061,12 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.1
+      '@repo/cloud-projects':
+        specifier: workspace:*
+        version: link:../../cloud/projects
+      '@repo/cloud-site':
+        specifier: workspace:*
+        version: link:../../cloud/site
       '@repo/local':
         specifier: workspace:*
         version: link:../../packages/local
