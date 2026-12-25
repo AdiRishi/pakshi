@@ -2,6 +2,7 @@ import { openCloud } from "@repo/cloud-projects";
 
 import { account, bucketKeys, findInstallation, token } from "./account.ts";
 import { openFront } from "./front.ts";
+import { foundBy } from "./scenarios/scenario.ts";
 
 /** Deletes what a proof left behind that stopped halfway. The stack of `cloud/infra` stays. */
 const front = await openFront("clean", []);
@@ -13,7 +14,7 @@ const cloud = openCloud({
   bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
   fetch: front.passOn,
 });
-const { unknown } = await cloud.reconcile([]);
+const { unknown } = foundBy(await cloud.reconcile([]));
 const isData = /^(?:database|bucket|search database|search index|domain)$/u;
 const names = new Map(
   unknown.flatMap(({ kind, name, owner }) =>
@@ -29,5 +30,5 @@ await Promise.all(
     ),
   ),
 );
-console.log("Left:", (await cloud.reconcile([])).unknown);
+console.log("Left:", foundBy(await cloud.reconcile([])).unknown);
 await front.close();

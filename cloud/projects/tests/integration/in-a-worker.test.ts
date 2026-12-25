@@ -16,5 +16,5 @@ it("works in a Worker, where the Cloud site has it", async () => {
         ? new Response(null, { status: 404 })
         : Response.json({ success: true, errors: [], result: { script: null } }),
   });
-  expect(await cloud.isNameTaken("walks")).toBe(false);
+  expect(await cloud.isNameTaken("walks")).toEqual({ status: "done", isTaken: false });
 });

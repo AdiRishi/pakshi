@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { buildOf, openWalks } from "./project.ts";
+import { buildOf, foundBy, openWalks } from "./project.ts";
 
 const hostname = "www.walks.example";
 const key = `domain:${hostname}`;
@@ -10,8 +10,7 @@ it("connects a customer's domain once its owner has proven that it is theirs", a
   const { cloud, project, account } = walks;
   await walks.deploy(buildOf("one"));
 
-  const asked = await cloud.setDomain(project, hostname);
-  if (asked.status !== "done") throw new Error(asked.reason);
+  const asked = foundBy(await cloud.setDomain(project, hostname));
   expect(asked).toMatchObject({ state: "unproven" });
   const { proof, address } = asked.records;
   expect(proof).toMatchObject({ type: "TXT", name: "_pakshi.www.walks.example" });

@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -88,8 +89,19 @@ const unreadable = (doing: string, status: number) =>
     detail: `Its answer (HTTP ${status}) isn't one that this version of Pakshi can read.`,
   });
 
-/** Such as `"default";r=1199;t=1`: the name of a limit, and how many requests are left. */
-const rateLimit = /^"([^"]+)";r=(\d+)/u;
+/**
+ * Such as `"default";r=1199;t=30`: the name of a limit, how many requests are left, and in how many
+ * seconds there are more.
+ */
+const rateLimit = /^"([^"]+)";r=(\d+);t=(\d+)/u;
+
+/**
+ * How many requests stay for others who use the same sign-in. Whoever goes over Cloudflare's limit
+ * waits for five minutes, with all of them.
+ */
+export const RequestsForOthers = Context.Reference<number>("@repo/deploy/RequestsForOthers", {
+  defaultValue: () => 0,
+});
 
 /** Tries again what can work a moment later. */
 export const patient = (client: HttpClient.HttpClient) =>
@@ -113,11 +125,6 @@ export class Cloudflare extends Context.Service<
     readonly list: <A>(request: ApiCall<readonly A[]>) => Effect.Effect<A[], CloudflareFailure>;
     /** Reads something that isn't JSON. */
     readonly download: (request: ApiRequest) => Effect.Effect<Uint8Array, CloudflareFailure>;
-    /**
-     * How many requests Cloudflare still takes, by the limit that is nearest. Whoever goes over it
-     * waits for five minutes, with everything else that uses this sign-in.
-     */
-    readonly requestsLeft: Effect.Effect<number>;
   }
 >()("@repo/deploy/Cloudflare") {
   static readonly layer = Layer.effect(
@@ -126,10 +133,19 @@ export class Cloudflare extends Context.Service<
       const credentials = yield* Credentials;
       const client = patient(yield* HttpClient.HttpClient);
 
-      const left = new Map<string, number>();
+      const forOthers = yield* RequestsForOthers;
+      const limits = new Map<string, { readonly left: number; readonly until: number }>();
 
       const send = Effect.fnUntraced(function* (request: ApiRequest) {
-        const { method, path, query, body } = request;
+        const { doing, method, path, query, body } = request;
+        const now = yield* Clock.currentTimeMillis;
+        if ([...limits.values()].some(({ left, until }) => left < forOthers && now < until))
+          return yield* new CloudflareError({
+            doing,
+            status: 429,
+            codes: [],
+            detail: "It takes only a few more requests for some minutes, and others need those.",
+          });
         const token = request.token ?? (yield* credentials.token);
         const base = HttpClientRequest.make(method)(origin + path).pipe(
           HttpClientRequest.bearerToken(token),
@@ -142,8 +158,9 @@ export class Cloudflare extends Context.Service<
           return HttpClientRequest.bodyJsonUnsafe(base, body);
         };
         const response = yield* client.execute(withBody());
-        const [, limit, remaining] = rateLimit.exec(response.headers["ratelimit"] ?? "") ?? [];
-        if (limit !== undefined) left.set(limit, Number(remaining));
+        const [, limit, left, seconds] = rateLimit.exec(response.headers["ratelimit"] ?? "") ?? [];
+        if (limit !== undefined)
+          limits.set(limit, { left: Number(left), until: now + Number(seconds) * 1000 });
         return response;
       });
       const orUnanswered = ({ doing }: ApiRequest) =>
@@ -199,7 +216,6 @@ export class Cloudflare extends Context.Service<
         call: (request) => Effect.map(ask(request), ({ found }) => found),
         list,
         download,
-        requestsLeft: Effect.sync(() => Math.min(Infinity, ...left.values())),
       });
     }),
   );

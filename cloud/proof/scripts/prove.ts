@@ -10,6 +10,7 @@ import { useTheEdge } from "./scenarios/edge.ts";
 import { runInAWorker } from "./scenarios/in-a-worker.ts";
 import { comeBack } from "./scenarios/offline.ts";
 import { useEverything } from "./scenarios/parity.ts";
+import { foundBy } from "./scenarios/scenario.ts";
 import { stopEverywhere } from "./scenarios/stop.ts";
 import { uploadWrongly } from "./scenarios/uploads.ts";
 
@@ -72,5 +73,5 @@ await Promise.all(
     .filter(([name]) => !chosen.length || chosen.includes(name))
     .map(([name, scenario]) => prove(name, scenario)),
 );
-console.log("\nLeft in Cloudflare:", (await anyone.cloud.reconcile([])).unknown);
+console.log("\nLeft in Cloudflare:", foundBy(await anyone.cloud.reconcile([])).unknown);
 await front.close();

@@ -1,7 +1,7 @@
 import { setTimeout } from "node:timers/promises";
 
 import { sendVisitors } from "../visitors.ts";
-import { online, type Tools } from "./scenario.ts";
+import { foundBy, online, type Tools } from "./scenario.ts";
 
 /** Two projects are deployed, and one is changed while people read and book. */
 export async function changeWhilePeopleVisit({ editions, runtimes, open, say }: Tools) {
@@ -40,6 +40,6 @@ export async function changeWhilePeopleVisit({ editions, runtimes, open, say }: 
   } finally {
     say("What the visitors got", await stop());
   }
-  say("The secret is still there", (await cloud.listSecrets(project)).site);
+  say("The secret is still there", foundBy(await cloud.listSecrets(project)).site);
   say("Songs has no booking of walks", await songs.bookings());
 }

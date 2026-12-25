@@ -1,8 +1,6 @@
-import { Cloudflare, Progress } from "@repo/deploy/shared";
+import { Progress } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-
-import { Later } from "../outcome.ts";
 
 export const Wanted = Schema.Union([
   Schema.Struct({
@@ -31,19 +29,13 @@ export class WantsOther extends Schema.TaggedError<WantsOther, { readonly brand:
   "@repo/cloud-projects/WantsOther",
 )("WantsOther", {}) {}
 
-/** Below this a run stops, because other projects need the same requests. */
-const enoughRequests = 100;
-
-/** Before each step it asks whether the step is still wanted, and whether Cloudflare has room. */
+/** Before each step it asks whether the step is still wanted. */
 export const stepsFor =
   (want: Wanted, askWanted: Effect.Effect<Wanted | null>) =>
   <A, E, R>(words: string, work: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const now = yield* askWanted;
       if (now === null || !isSame(now, want)) return yield* new WantsOther();
-      const { requestsLeft } = yield* Cloudflare;
-      if ((yield* requestsLeft) < enoughRequests)
-        return yield* new Later({ reason: "Cloudflare takes no more requests for some minutes." });
       yield* (yield* Progress)(words);
       return yield* work;
     });

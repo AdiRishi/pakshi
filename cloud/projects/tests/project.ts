@@ -80,8 +80,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
 
   /** Uploads what is missing, and says what was. */
   async function upload({ manifest, files }: Build) {
-    const offer = await cloud.offerBuild(project, JSON.parse(JSON.stringify(manifest)));
-    if (offer.status !== "done") throw new Error(offer.reason);
+    const offer = foundBy(await cloud.offerBuild(project, JSON.parse(JSON.stringify(manifest))));
     for (const { hash } of offer.missing)
       account.putObject(`projects/${id}/files/${hash}`, new Uint8Array(files.get(hash) ?? []));
     return { build: offer.build, missing: offer.missing };
@@ -153,6 +152,12 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     /** The release that Studio and jobs follow. */
     activated: () => [...account.databases.values()][0]?.live,
   };
+}
+
+/** What a method found, if nothing kept it from that. */
+export function foundBy<Found>(outcome: Outcome<Found>) {
+  if (outcome.status !== "done") throw new Error(outcome.reason);
+  return outcome;
 }
 
 export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

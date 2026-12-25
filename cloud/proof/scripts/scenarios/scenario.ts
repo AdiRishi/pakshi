@@ -1,4 +1,4 @@
-import type { Installation, Wanted } from "@repo/cloud-projects";
+import type { Installation, Outcome, Wanted } from "@repo/cloud-projects";
 
 import type { buildRuntime, buildSite } from "../builds.ts";
 import type { OpenProject } from "../project.ts";
@@ -14,6 +14,12 @@ export interface Tools {
   /** A project of this scenario, which is deleted at the end. */
   readonly open: (name: string) => OpenProject;
   readonly say: (what: string, ...details: readonly unknown[]) => void;
+}
+
+/** What a method found, if nothing kept it from that. */
+export function foundBy<Found>(outcome: Outcome<Found>) {
+  if (outcome.status !== "done") throw new Error(outcome.reason);
+  return outcome;
 }
 
 export const online = (

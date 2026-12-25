@@ -4,7 +4,7 @@ import { createStaffClient } from "@repo/staff-client";
 
 import { openHostname, prefix, query, withDomain } from "../account.ts";
 import type { OpenProject } from "../project.ts";
-import { online, type Tools, until } from "./scenario.ts";
+import { foundBy, online, type Tools, until } from "./scenario.ts";
 
 const secrets = {
   STRIPE_ACCOUNT: "acct_proof",
@@ -195,5 +195,5 @@ export async function useEverything({ installation, editions, runtimes, open, sa
     await query(database, "SELECT body FROM payments_notices"),
   );
   say("Deleting a secret", await cloud.deleteSecret(record, "STRIPE_WEBHOOK_SECRET"));
-  say("The others stay", (await cloud.listSecrets(record)).runtime.length);
+  say("The others stay", foundBy(await cloud.listSecrets(record)).runtime.length);
 }

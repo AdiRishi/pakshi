@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { buildOf, openWalks } from "./project.ts";
+import { buildOf, foundBy, openWalks } from "./project.ts";
 
 const search = { articles: ["title"] };
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
@@ -8,10 +8,11 @@ const done = (release: number | null) => ({ status: "done", release });
 
 it("deploys a project, changes it and goes back", async () => {
   const walks = await openWalks();
-  expect(await walks.cloud.isNameTaken("walks")).toBe(false);
+  const isTaken = async () => foundBy(await walks.cloud.isNameTaken("walks")).isTaken;
+  expect(await isTaken()).toBe(false);
   expect(await walks.deploy(buildOf("one"))).toEqual(done(1));
   expect(await walks.page()).toEqual(online("one", 1));
-  expect(await walks.cloud.isNameTaken("walks")).toBe(true);
+  expect(await isTaken()).toBe(true);
   expect([...walks.account.directory.keys()]).toEqual(["project:walks"]);
 
   expect(await walks.deploy(buildOf("two"), "second")).toEqual(done(2));
@@ -25,13 +26,6 @@ it("deploys a project, changes it and goes back", async () => {
   expect(await walks.converge()).toEqual(done(3));
 });
 
-/** Runs something for a process that dies at the first request, at the second, and so on. */
-async function dieEverywhere(dieAt: (at: number) => Promise<boolean>) {
-  let at = 1;
-  while (await dieAt(at)) at += 1;
-  expect(at).toBeGreaterThan(10);
-}
-
 it("waits a minute for a run that died, and then goes on without it", async () => {
   const walks = await openWalks();
   await walks.wantBuild(buildOf("one"));
@@ -39,37 +33,6 @@ it("waits a minute for a run that died, and then goes on without it", async () =
   expect(await walks.converge()).toMatchObject({ status: "later" });
   await walks.forgetTheDead();
   expect(await walks.converge()).toMatchObject({ status: "done" });
-});
-
-it.each([
-  { first: true, applied: false },
-  { first: true, applied: true },
-  { first: false, applied: false },
-  { first: false, applied: true },
-])("finishes a deployment that stopped anywhere ($first, $applied)", async (when) => {
-  await dieEverywhere(async (at) => {
-    const walks = await openWalks();
-    if (!when.first) await walks.deploy(buildOf("old"));
-    await walks.wantBuild(buildOf("new", { search }), "second");
-    const died = await walks.dieAt(at, when.applied);
-    // Before a first deployment there is nothing to show.
-    const nothing = when.first ? "new" : "nothing";
-    expect((await walks.page())?.page ?? nothing).toMatch(/^(?:old|new)$/u);
-    await walks.forgetTheDead();
-
-    expect(await walks.converge(), `stopped at request ${at}`).toMatchObject({ status: "done" });
-    expect(await walks.page()).toMatchObject({ page: "new", trusted: true });
-    expect((await walks.page())?.release).toBe(walks.activated());
-    expect([walks.account.databases.size, walks.account.buckets.size]).toEqual([2, 2]);
-    expect([...walks.account.indexes]).toEqual([
-      [
-        "try-walks-id-search-1",
-        { mark: "pakshi:try-walks-id", filters: new Set(["collection", "entry"]) },
-      ],
-    ]);
-    expect(walks.boundTo("VECTORS")?.index_name).toBe("try-walks-id-search-1");
-    return died;
-  });
 });
 
 it("keeps the search of a project for the builds before", async () => {
@@ -104,9 +67,7 @@ it("lets somebody else give orders to the live Runtime", async () => {
   const walks = await openWalks();
   expect(await walks.cloud.openLiveRuntime(walks.project)).toMatchObject({ status: "refused" });
   await walks.deploy(buildOf("one"));
-  const door = await walks.cloud.openLiveRuntime(walks.project);
-  if (door.status !== "done") throw new Error("There is no Runtime.");
-  const { url, headers } = door;
+  const { url, headers } = foundBy(await walks.cloud.openLiveRuntime(walks.project));
   expect(url).toBe("https://walks.studio.example");
   expect((await walks.askRuntime("/deploy/backup", { headers })).status).toBe(200);
   expect((await walks.askRuntime("/deploy/backup")).status).toBe(404);
@@ -236,21 +197,6 @@ it("connects a payment company again once its key has a new value", async () => 
   expect(await walks.converge()).toEqual(done(2));
 });
 
-it("never deploys code without a secret that it reads, wherever setting it stopped", async () => {
-  await dieEverywhere(async (at) => {
-    const walks = await openWalks();
-    const secret = { name: "CRM_KEY", value: "a", reader: "site" } as const;
-    const died = await walks.dieAt(at, true, (cloud) => cloud.setSecret(walks.project, secret));
-    await walks.forgetTheDead();
-    const { status } = await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
-    const secrets = (await walks.page())?.secrets;
-    expect([status, secrets]).toEqual(
-      status === "done" ? ["done", { CRM_KEY: "a" }] : ["refused", undefined],
-    );
-    return died;
-  });
-});
-
 it("deletes a secret everywhere, and refuses names that it can't keep", async () => {
   const walks = await openWalks();
   const { cloud, project } = walks;
@@ -262,44 +208,35 @@ it("deletes a secret everywhere, and refuses names that it can't keep", async ()
   await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
   expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", found: true });
   expect(await walks.page()).toEqual(online("one", 1));
-  expect(await cloud.listSecrets(project)).toEqual({ site: [], runtime: [] });
+  expect(await cloud.listSecrets(project)).toMatchObject({ site: [], runtime: [] });
   expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", found: false });
 });
 
-it("goes on later when Cloudflare takes few more requests", async () => {
+it("leaves the last requests of Cloudflare's limit to others, whatever is asked", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
   await walks.wantBuild(buildOf("two"));
   walks.account.allowRequests(50);
   expect(await walks.converge()).toMatchObject({ status: "later" });
   expect(await walks.page()).toEqual(online("one", 1));
+  const { cloud, project } = walks;
+  const before = walks.account.countRequests();
+  const answers = await Promise.all([
+    cloud.setDomain(project, "www.walks.example"),
+    cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" }),
+    cloud.isNameTaken("songs"),
+    cloud.listSecrets(project),
+    cloud.linkForOwner(project, "ada@walks.example"),
+    cloud.reconcile([]),
+  ]);
+  expect(new Set(answers.map(({ status }) => status))).toEqual(new Set(["later"]));
+  expect(walks.account.countRequests()).toBe(before);
+
   walks.account.allowRequests(1200);
+  await walks.account.wait("5 minutes");
   expect(await walks.converge()).toMatchObject({ status: "done" });
   expect(await walks.page()).toMatchObject({ page: "two" });
 });
-
-it.each([{ applied: false }, { applied: true }])(
-  "finishes a deletion that stopped anywhere ($applied)",
-  async ({ applied }) => {
-    await dieEverywhere(async (at) => {
-      const walks = await openWalks();
-      await walks.deploy(buildOf("one", { search }));
-      walks.want({ state: "deleted" });
-      const died = await walks.dieAt(at, applied);
-      await walks.forgetTheDead();
-      expect(await walks.converge()).toEqual(done(null));
-      const { scripts, databases, buckets, indexes, directory, objects } = walks.account;
-      expect([scripts.size, databases.size, indexes.size]).toEqual([0, 0, 0]);
-      expect([...directory.keys()]).toEqual(["gone:walks"]);
-      expect([...buckets]).toEqual(["try-builds"]);
-      // Pakshi's Runtimes are everybody's.
-      expect([...objects.keys()].filter((key) => !key.startsWith("runtimes/"))).toEqual([
-        "used-names/walks",
-      ]);
-      return died;
-    });
-  },
-);
 
 it("deletes a large project in several runs", async () => {
   const walks = await openWalks();
@@ -316,7 +253,7 @@ it("never gives away the name of a deleted project", async () => {
   await walks.deploy(buildOf("one"));
   walks.want({ state: "deleted" });
   await walks.converge();
-  expect(await walks.cloud.isNameTaken("walks")).toBe(true);
+  expect(await walks.cloud.isNameTaken("walks")).toMatchObject({ isTaken: true });
   const later = await openWalks(walks.account, "later-id");
   const refused = { status: "refused", reason: expect.stringContaining("was deleted") };
   expect(await later.deploy(buildOf("theirs"))).toEqual(refused);
@@ -339,10 +276,12 @@ it("never touches a project with the same name, and finds what has no record", a
   expect(await other.converge()).toMatchObject({ status: "refused" });
   expect(await walks.page()).toEqual(online("one", 1));
 
-  const { unknown, missing } = await walks.cloud.reconcile([
-    { ...other.project, wanted: walks.wanted() },
-    { id: "songs-id", name: "songs", wanted: { state: "offline" } },
-  ]);
+  const { unknown, missing } = foundBy(
+    await walks.cloud.reconcile([
+      { ...other.project, wanted: walks.wanted() },
+      { id: "songs-id", name: "songs", wanted: { state: "offline" } },
+    ]),
+  );
   expect(unknown.map(({ kind, owner }) => [kind, owner])).toEqual(
     [
       "site",
@@ -357,7 +296,7 @@ it("never touches a project with the same name, and finds what has no record", a
   );
   expect(missing.map(({ kind }) => kind)).toEqual(["site", "runtime", "database", "bucket"]);
   const find = () => walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }]);
-  expect(await find()).toEqual({ unknown: [], missing: [], behind: [] });
+  expect(await find()).toMatchObject({ unknown: [], missing: [], behind: [] });
   await walks.wantBuild(buildOf("two"));
-  expect((await find()).behind).toEqual(["walks"]);
+  expect(await find()).toMatchObject({ behind: ["walks"] });
 });

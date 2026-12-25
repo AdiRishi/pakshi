@@ -14,7 +14,7 @@ A project has the same two Workers as a site in its owner's account, with its ow
 
 ## What the Cloud site calls
 
-Everything goes through `openCloud` in `@repo/cloud-projects`. It returns promises, so that a site can use it without Effect.
+Everything goes through `openCloud` in `@repo/cloud-projects`. It returns promises, so that a site can use it without Effect. Open it once and keep it, because it remembers what is left of Cloudflare's limit.
 
 ```ts
 const cloud = openCloud({ installation, account, token, masterSecret, bucketKeys });
@@ -22,7 +22,7 @@ const cloud = openCloud({ installation, account, token, masterSecret, bucketKeys
 
 `installation` is what the stack prints. `bucketKeys` are the keys from [Run an installation](#run-an-installation).
 
-A method that can be refused gives one of these. It rejects if the platform itself fails.
+Every method gives one of these, except `publishRuntime`, which gives nothing. A method rejects if the platform itself fails.
 
 | `status`  | What to do                                                        |
 | --------- | ----------------------------------------------------------------- |
@@ -90,7 +90,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
-- `isNameTaken` asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
+- `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
 - `reconcile(projects)` lists what Cloudflare has without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
 

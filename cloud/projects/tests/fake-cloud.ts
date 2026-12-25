@@ -383,7 +383,7 @@ export function fakeCloud() {
     }
     apiRequests += 1;
     const response = await api(request, url);
-    response.headers.set("Ratelimit", `"default";r=${requestsLeft};t=1`);
+    response.headers.set("Ratelimit", `"default";r=${requestsLeft};t=300`);
     return response;
   };
 

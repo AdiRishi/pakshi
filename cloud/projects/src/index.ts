@@ -1,8 +1,16 @@
-import { Account, Cloudflare, Credentials, Progress, type RuntimeBuild } from "@repo/deploy/shared";
+import {
+  Account,
+  Cloudflare,
+  Credentials,
+  Progress,
+  RequestsForOthers,
+  type RuntimeBuild,
+} from "@repo/deploy/shared";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Redacted from "effect/Redacted";
 import type * as Schema from "effect/Schema";
 
@@ -40,15 +48,20 @@ export interface CloudSettings {
   readonly clock?: Clock.Clock;
 }
 
+/** All projects share 1,200 requests in five minutes, and somebody has to be able to mend things. */
+const requestsForOthers = 100;
+
 /**
- * A method that can be refused gives an `Outcome`. Every method rejects if the platform itself
- * fails, which nobody but its operator can change.
+ * Every method that asks Cloudflare's API gives an `Outcome`, and rejects only if the platform itself
+ * fails, which nobody but its operator can change. What is left of Cloudflare's limit is remembered
+ * between the calls, so keep what this returns.
  */
 export function openCloud(settings: CloudSettings) {
   const { installation, account, token, masterSecret, bucketKeys } = settings;
   const layer = Cloudflare.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
+        Layer.succeed(RequestsForOthers, requestsForOthers),
         Layer.succeed(Platform, { ...installation, masterSecret: Redacted.make(masterSecret) }),
         Layer.succeed(Account, { id: account }),
         Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(token)) }),
@@ -65,14 +78,13 @@ export function openCloud(settings: CloudSettings) {
       ),
     ),
   );
-  const run = <A, E>(work: Effect.Effect<A, E, Layer.Success<typeof layer>>) =>
-    Effect.runPromise(Effect.provide(work, layer));
+  const runtime = ManagedRuntime.make(layer);
   const answer = <
     Found extends object,
     E extends { readonly _tag: string; readonly message: string },
   >(
     work: Effect.Effect<Found, E, Layer.Success<typeof layer>>,
-  ) => run(outcomeOf(work));
+  ) => runtime.runPromise(outcomeOf(work));
 
   return {
     /** See `converge.ts`. `wanted` reads the project's record, and `report` hears each step. */
@@ -93,12 +105,13 @@ export function openCloud(settings: CloudSettings) {
       ),
     /** See `offer.ts`. */
     offerBuild: (project: Project, manifest: Schema.Json) => answer(offerBuild(project, manifest)),
-    isNameTaken: (name: string) => run(isNameTaken(name)),
+    isNameTaken: (name: string) =>
+      answer(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
     setSecret: (
       project: Project,
       secret: { readonly name: string; readonly value: string; readonly reader: SecretReader },
     ) => answer(setSecret(project, { ...secret, value: Redacted.make(secret.value) })),
-    listSecrets: (project: Project) => run(listSecrets(project)),
+    listSecrets: (project: Project) => answer(listSecrets(project)),
     deleteSecret: (project: Project, name: string) => answer(deleteSecret(project, name)),
     /** See `domains.ts`. This one changes nothing and asks nobody. */
     domainRecords: (project: Project, hostname: string) =>
@@ -110,8 +123,9 @@ export function openCloud(settings: CloudSettings) {
     linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
     reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
-      run(reconcile(projects)),
-    publishRuntime: (runtime: RuntimeBuild) => run(publishRuntime(runtime)),
+      answer(reconcile(projects)),
+    /** Asks only R2, and rejects if that fails. */
+    publishRuntime: (build: RuntimeBuild) => runtime.runPromise(publishRuntime(build)),
   };
 }
 export type Cloud = ReturnType<typeof openCloud>;

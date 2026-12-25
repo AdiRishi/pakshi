@@ -7,7 +7,14 @@ export { fingerprint } from "./build/fingerprint.ts";
 export { type RuntimeBuild, runtimeCompatibility } from "./build/runtime-build.ts";
 export { Account } from "./cloudflare/account.ts";
 export { uploadAssets } from "./cloudflare/assets.ts";
-export { type ApiCall, call, Cloudflare, orNull, patient } from "./cloudflare/client.ts";
+export {
+  type ApiCall,
+  call,
+  Cloudflare,
+  orNull,
+  patient,
+  RequestsForOthers,
+} from "./cloudflare/client.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 // Cloud's own functions can fail with all of these, so TypeScript has to find them by name.
 export {
