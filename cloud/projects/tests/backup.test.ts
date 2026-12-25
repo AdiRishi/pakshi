@@ -11,14 +11,14 @@ import {
   openBackup,
   type SiteToBackUp,
 } from "@repo/deploy";
-import { buildOf as ownBuildOf, openShop } from "@repo/deploy/testing/shop";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import { expect, it, onTestFinished } from "vitest";
 
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { openOwnSite } from "./own-site.ts";
+import { buildOf, foundBy, openWalks, siteOf } from "./project.ts";
 import { dieEverywhere } from "./stopping.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
@@ -119,8 +119,8 @@ const databaseOf = (
 };
 
 it("moves a site from its owner's account to Pakshi Cloud and back", async () => {
-  const shop = openShop();
-  const build = ownBuildOf("shop");
+  const shop = openOwnSite("shop");
+  const build = siteOf("shop");
   await shop.deploy(build);
   const sql = databaseOf(shop.account, "shop-data");
   fillShop(sql, shop.account.files, 2500, build.definition);
@@ -146,15 +146,15 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
     .run(walks.activated() ?? 0, JSON.stringify(build.definition));
   const back = await openFolder();
   expect((await copy(walks, back)).missingFiles).toEqual(["files/lost"]);
-  const second = openShop(shop.account, "second");
+  const second = openOwnSite("second", shop.account);
   await second.restore(back, build);
   expect(contentOf(databaseOf(shop.account, "second-data"))).toBe(contentOf(hosted));
   expect(await second.page()).toMatchObject({ page: "shop", trusted: true });
 });
 
 it.each([false, true])("goes on with a restore that stopped anywhere (%s)", async (applied) => {
-  const shop = openShop();
-  const build = ownBuildOf("shop");
+  const shop = openOwnSite("shop");
+  const build = siteOf("shop");
   await shop.deploy(build);
   const sql = databaseOf(shop.account, "shop-data");
   fillShop(sql, shop.account.files, 5, build.definition);
@@ -182,8 +182,8 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
 });
 
 it("never puts a backup into a project that has other data", async () => {
-  const shop = openShop();
-  const build = ownBuildOf("shop");
+  const shop = openOwnSite("shop");
+  const build = siteOf("shop");
   await shop.deploy(build);
   fillShop(databaseOf(shop.account, "shop-data"), shop.account.files, 5, build.definition);
   const folder = await openFolder();
@@ -201,7 +201,7 @@ it("never puts a backup into a project that has other data", async () => {
 });
 
 it("takes the records back once, also after a try that stopped anywhere", async () => {
-  const definition = ownBuildOf("shop").definition;
+  const definition = siteOf("shop").definition;
   const at = new Date("2026-12-25T09:00Z");
   const times = await dieEverywhere(async (request) => {
     const walks = await openWalks();
@@ -246,7 +246,7 @@ it("goes on until today's records are back after a rewind that failed", async ()
   const { account, project } = walks;
   const sql = databaseOf(account, "try-walks-id");
   const [database] = account.databases.values();
-  fillShop(sql, account.files, 5, ownBuildOf("shop").definition);
+  fillShop(sql, account.files, 5, siteOf("shop").definition);
   const at = new Date("2026-12-25T09:00Z");
   database?.past.push({ at: at.getTime(), content: sql.serialize() });
   doBusiness(sql, 1);

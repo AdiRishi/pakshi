@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
-import { packBuild, runtimeBuildOf } from "@repo/deploy";
+import { packBuild, runtimeBuildOf, type SiteBuild } from "@repo/deploy";
 import { accountId, dyingConnection, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 
@@ -20,13 +20,13 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-/** A build whose home page says `page`, with scripts that have the page's name in their own. */
-export function buildOf(
+/** A site whose home page says `page`, with scripts that have the page's name in their own. */
+export function siteOf(
   page: string,
   change: Partial<SiteDefinition> = {},
   { flags = ["nodejs_compat"], scripts = 1 } = {},
-) {
-  return packBuild({
+): SiteBuild {
+  return {
     definition: { ...definition, ...change },
     fingerprint: page,
     main: "index.js",
@@ -41,10 +41,17 @@ export function buildOf(
     assets: Array.from({ length: scripts }, (_, index) => {
       const name = index ? `${page}-${index}` : page;
       const bytes = Buffer.from(`the script of ${name}`);
-      return { path: `/assets/${name}.js`, hash: "", size: bytes.byteLength, bytes };
+      return {
+        path: `/assets/${name}.js`,
+        hash: createHash("sha256").update(bytes).digest("hex").slice(0, 32),
+        size: bytes.byteLength,
+        bytes,
+      };
     }),
-  });
+  };
 }
+/** The same as the platform gets it. */
+export const buildOf = (...site: Parameters<typeof siteOf>) => packBuild(siteOf(...site));
 type Build = ReturnType<typeof buildOf>;
 
 const Page = Schema.Struct({
@@ -53,6 +60,10 @@ const Page = Schema.Struct({
   secrets: Schema.Record(Schema.String, Schema.String),
   trusted: Schema.Boolean,
 });
+
+/** What a home page says, or `null` if there is none. */
+export const readPage = async (response: Response) =>
+  response.ok ? Schema.decodeUnknownSync(Page)(await response.json()) : null;
 
 export const runtimeOf = (note: string) =>
   runtimeBuildOf("1.0.0", runtimeCode(note), [
@@ -157,10 +168,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     /** By then, nobody waits any more for a run that died. */
     forgetTheDead: () => account.wait("61 seconds"),
     /** The home page, or `null` if there is none. */
-    async page() {
-      const response = account.visit(name);
-      return response.ok ? Schema.decodeUnknownSync(Page)(await response.json()) : null;
-    },
+    page: async () => readPage(account.visit(name)),
     /** Asks the project's Runtime at its own address. */
     askRuntime: (path: string, init?: RequestInit) =>
       account.fetch(`https://${name}.studio.example${path}`, init),
