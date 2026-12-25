@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./contract": "./dist/contract.js"
+    "./names": "./dist/names.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

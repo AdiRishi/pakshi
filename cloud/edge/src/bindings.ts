@@ -1,8 +1,8 @@
 import type { Json } from "@repo/definition";
 import type { WorkflowStep } from "cloudflare:workers";
 
-import type { EmailCount } from "./email.ts";
 import type { ProjectMessage } from "./jobs.ts";
+import type { Usage } from "./usage.ts";
 import type { ProjectRun } from "./workflows.ts";
 
 export interface Bindings {
@@ -15,11 +15,9 @@ export interface Bindings {
   /** Read and written with `directory`. */
   readonly DIRECTORY: KVNamespace;
   readonly JOBS: Queue<ProjectMessage>;
-  /** How often one project may give something to a queue or a workflow. */
-  readonly STARTS: RateLimit;
   readonly WORKFLOWS: Workflow<ProjectRun>;
   readonly EMAIL: SendEmail;
-  readonly EMAIL_COUNTS: DurableObjectNamespace<EmailCount>;
+  readonly USAGE: DurableObjectNamespace<Usage>;
   /** Projects are at `<name>.<domain>`. */
   readonly SITES_DOMAIN: string;
   /** Their staff are at `<name>.<domain>`, on another domain than any site. */

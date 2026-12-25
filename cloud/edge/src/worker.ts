@@ -4,8 +4,9 @@ import { deliverAll, type ProjectMessage } from "./jobs.ts";
 import { visit } from "./visitors.ts";
 
 export { ToCandidate, ToRuntime, ToSite } from "./between.ts";
-export { Email, EmailCount } from "./email.ts";
+export { Email } from "./email.ts";
 export { JobQueue } from "./jobs.ts";
+export { Usage } from "./usage.ts";
 export { ProjectWorkflow, Workflows } from "./workflows.ts";
 
 /** Stands between visitors and projects, and between the two Workers of a project. */

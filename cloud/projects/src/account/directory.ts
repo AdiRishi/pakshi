@@ -1,4 +1,4 @@
-import { directory } from "@repo/cloud-edge/contract";
+import { directory } from "@repo/cloud-edge/names";
 import { Account, call, Cloudflare } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

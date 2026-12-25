@@ -23,8 +23,10 @@ export interface ProjectProps {
 
 /** The keys of the KV namespace. */
 export const directory = {
-  /** For the clock. The value means nothing. */
+  /** For the clock, while the site is online. The value means nothing. */
   project: (name: string) => `project:${name}`,
+  /** The project of this name was deleted, and nobody gets the name again. */
+  gone: (name: string) => `gone:${name}`,
   /** For visitors. The value is the name of the project. */
   domain: (hostname: string) => `domain:${hostname}`,
 };

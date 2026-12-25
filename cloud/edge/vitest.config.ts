@@ -6,6 +6,8 @@ export default workerTests({
     compatibilityDate: "2026-12-01",
     compatibilityFlags: ["nodejs_compat"],
     kvNamespaces: ["DIRECTORY"],
-    durableObjects: { EMAIL_COUNTS: { className: "EmailCount", useSQLite: true } },
+    durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
+    queueProducers: { JOBS: "jobs" },
+    workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },
   },
 });

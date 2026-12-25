@@ -1,5 +1,5 @@
 import type { Bindings } from "./bindings.ts";
-import { directory } from "./contract.ts";
+import { directory } from "./names.ts";
 
 /** Cloudflare takes so many messages at once. */
 const batchSize = 100;

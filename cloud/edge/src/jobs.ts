@@ -2,8 +2,10 @@ import { deadQueueEnding, type JobDelivery, type JobOutcome, type Json } from "@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
-import type { ProjectProps } from "./contract.ts";
-import { checkRate, isMissing, runtimeOf } from "./projects.ts";
+import { jobsAMinute, jobSeconds } from "./limits.ts";
+import type { ProjectProps } from "./names.ts";
+import { isMissing, runtimeOf } from "./project-workers.ts";
+import { type Counting, usageOf } from "./usage.ts";
 
 /** One queue serves all projects. */
 export interface ProjectMessage {
@@ -16,29 +18,33 @@ export interface ProjectMessage {
 export class JobQueue extends WorkerEntrypoint<Bindings, ProjectProps> {
   async sendBatch(messages: readonly { readonly body: Json }[]) {
     const { project } = this.ctx.props;
-    await checkRate(this.env, project, "jobs");
+    const limit = { most: jobsAMinute, seconds: 60 };
+    if (!(await usageOf(this.env, project).take("jobs", messages.length, limit)))
+      throw new Error(`${project} has sent its ${jobsAMinute} jobs for this minute.`);
     await this.env.JOBS.sendBatch(messages.map(({ body: job }) => ({ body: { project, job } })));
   }
 }
 
-/** A job that takes longer comes again, so that a project can't hold up the others for 15 minutes. */
-const deadline = 5 * 60_000;
+type Delivery = Pick<Bindings, "RUNTIMES"> & Counting;
 
-type Runtimes = Pick<Bindings, "RUNTIMES">;
-
-async function ask(env: Runtimes, project: string, path: string, body?: JobDelivery) {
+async function ask(env: Delivery, project: string, path: string, body?: JobDelivery) {
   const response = await runtimeOf(env.RUNTIMES, project, { door: "platform" }).fetch(
     `https://runtime${path}`,
-    { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(deadline) },
+    { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(jobSeconds * 1000) },
   );
   if (!response.ok) throw new Error(`The Runtime answered ${response.status}.`);
   return response;
 }
 
-async function deliver(message: Message<ProjectMessage>, dead: boolean, env: Runtimes) {
-  const { body, attempts } = message;
+async function deliver(message: Message<ProjectMessage>, dead: boolean, env: Delivery) {
+  const { id, body, attempts } = message;
   const { project, job } = body;
+  const usage = usageOf(env, project);
+  // The clock and a job that the queue has given up only write into the project's database.
+  const isWork = job !== null && !dead;
   try {
+    if (isWork && !(await usage.startJob(id)))
+      return message.retry({ delaySeconds: 60 * attempts });
     if (job === null) {
       await ask(env, project, "/clock");
       return message.ack();
@@ -55,11 +61,14 @@ async function deliver(message: Message<ProjectMessage>, dead: boolean, env: Run
     // The clock comes again in a minute by itself.
     if (job === null) message.ack();
     else message.retry();
+  } finally {
+    // Without it, the job counts until its time is over.
+    if (isWork) await usage.endJob(id).catch(console.error);
   }
 }
 
 /** Each message succeeds or fails alone, so no project can make the queue repeat another's work. */
-export async function deliverAll({ queue, messages }: MessageBatch<ProjectMessage>, env: Runtimes) {
+export async function deliverAll({ queue, messages }: MessageBatch<ProjectMessage>, env: Delivery) {
   const dead = queue.endsWith(deadQueueEnding);
   await Promise.all(messages.map((message) => deliver(message, dead, env)));
 }

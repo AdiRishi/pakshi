@@ -1,8 +1,8 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
-import type { ProjectProps } from "./contract.ts";
-import { runtimeOf, siteOf } from "./projects.ts";
+import type { ProjectProps } from "./names.ts";
+import { runtimeOf, siteOf } from "./project-workers.ts";
 
 // A Worker in a dispatch namespace can't be bound to another one there, so the two Workers of a
 // project reach each other through these.

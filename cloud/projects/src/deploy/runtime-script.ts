@@ -1,4 +1,4 @@
-import { entrypoints } from "@repo/cloud-edge/contract";
+import { entrypoints } from "@repo/cloud-edge/names";
 import { filesToKeep, fingerprint, runtimeBindings, uploadAssets } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 

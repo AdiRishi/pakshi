@@ -1,8 +1,8 @@
 import { refuseProjectName } from "@repo/cloud-contract";
 
 import type { Bindings } from "./bindings.ts";
-import { candidateHeaderName, directory } from "./contract.ts";
-import { isMissing, runtimeOf, siteOf } from "./projects.ts";
+import { candidateHeaderName, directory } from "./names.ts";
+import { isMissing, runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
   Bindings,
@@ -27,7 +27,14 @@ function projectIn(domain: string, hostname: string) {
 }
 
 async function askSite(request: Request, { SITES }: Addresses, project: string | null) {
-  return project === null ? null : siteOf(SITES, project).fetch(request);
+  if (project === null) return null;
+  try {
+    return await siteOf(SITES, project).fetch(request);
+  } catch (error) {
+    if (error instanceof Error && isMissing(error)) return null;
+    // It is the customer's mistake, and their logs have it. Those of the edge are for the platform.
+    return new Response("This site has a problem. Try again later.", { status: 500 });
+  }
 }
 
 /** Finds the Worker for an address, or gives `null`. */

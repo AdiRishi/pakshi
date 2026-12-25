@@ -1,4 +1,4 @@
-import { candidateHeaderName } from "@repo/cloud-edge/contract";
+import { candidateHeaderName } from "@repo/cloud-edge/names";
 import { deploymentCalls, openKey, runtimeAsker } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 

@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 
-import { entrypoints } from "@repo/cloud-edge/contract";
+import { entrypoints } from "@repo/cloud-edge/names";
 import {
   type BuildManifest,
   filesToKeep,

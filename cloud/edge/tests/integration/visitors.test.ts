@@ -30,6 +30,17 @@ it("finds the Worker for an address", async () => {
   expect(await open("https://walks.studio.example/", testing)).toBe("Studio");
 });
 
+it("answers for a site that stops, without a failure of its own", async () => {
+  const stops = () => {
+    throw new Error("It is broken.");
+  };
+  const answer = await visit(new Request<unknown, {}>("https://walks.sites.example/"), {
+    ...edge,
+    SITES: fakeNamespace({ walks: stops }),
+  });
+  expect(answer.status).toBe(500);
+});
+
 it.each([
   "https://nobody.sites.example/",
   "https://a.walks.sites.example/",
