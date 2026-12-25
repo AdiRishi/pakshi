@@ -8,6 +8,7 @@ import { nameFor } from "../books/names.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
 import { buyerOf, runningPlansOf } from "../books/running-plans.ts";
 import type { SavedMethod } from "../provider/index.ts";
+import { giveBack } from "../refunding/give-back.ts";
 import { take, totalOf } from "../rules/money.ts";
 import { decide } from "../rules/taking-over.ts";
 import { NotAsAgreed } from "../settling/not-as-agreed.ts";
@@ -195,6 +196,8 @@ export const beginPlan = Effect.fnUntraced(function* (
           nextAt: null,
         }),
         yield* closeNextPayment(waiting),
+        waiting.lastPayment !== null &&
+          (yield* giveBack(waiting.lastPayment, "Another plan took its place before it began.")),
       ),
     );
   const cancelled = yield* subscriptions.find(sql`${sql.in("id", [...deal.cancels, ""])}

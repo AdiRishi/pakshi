@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import type { ChargeStanding, SavedMethod } from "../../src/provider/index.ts";
 import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
-import { day, money, openSite, type TestSite } from "../site.ts";
+import { day, minute, money, openSite, type TestSite } from "../site.ts";
 
 /** Both books say the same, only so many refunds were made, and staff have nothing to look at. */
 const booksAgree = async (site: TestSite, refunds = 0) => {
@@ -30,6 +30,10 @@ const charged = async (site: TestSite) =>
 const warnsFirst = {
   renewals: { kind: "automatic", most: null, savesForNothing: false, takesHours: () => 37 },
 } as const;
+
+/** The link to pay in the last email. */
+const linkIn = (site: TestSite) =>
+  /https:\S+\/pakshi\/pay\/\w+/u.exec(site.emails.at(-1)?.text ?? "")?.[0] ?? "";
 
 it("renews every month until the buyer stops it, and tells about each payment", async () => {
   const site = await openSite();
@@ -680,6 +684,28 @@ it("takes the time that is left of a plan off the first charge of one that start
   await booksAgree(site);
 });
 
+it("keeps older plans open until the next one starts, also if that is paid before", async () => {
+  const site = await openSite({ bankIs: warnsFirst });
+  const asha = await agreeToBoth(site);
+  await site.advanceTo(at("2027-04-07T10:00"));
+  const link = linkIn(site);
+  expect((await asha.get(link)).text).toContain("To pay now");
+  await asha.payAt(link);
+  await site.advanceTo(at("2027-04-10T07:00"));
+  expect(await site.has("asha", "workshops")).toBe(true);
+  expect(await site.has("asha", "courses")).toBe(true);
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(await site.has("asha", "workshops")).toBe(true);
+  expect(await site.has("asha", "courses")).toBe(true);
+  expect(await asha.plans()).toMatchObject([
+    { title: "Both", paidUntil: { $date: "2027-04-25T08:00:00.000Z" } },
+  ]);
+  const [, , both = 0] = await charged(site);
+  expect(both).toBeGreaterThan(1155);
+  expect(both).toBeLessThan(1170);
+  await booksAgree(site);
+});
+
 it("leaves the time that is left of a plan alone if the later one is never paid", async () => {
   const site = await openSite();
   const asha = await agreeToBoth(site);
@@ -795,6 +821,21 @@ it("asks for the money again if it had gone back before the buyer kept the plan"
   await site.advanceTo(at("2027-04-20T09:00"));
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   expect(await charged(site)).toEqual([1200, 1200, 1200]);
+  await booksAgree(site, 1);
+});
+
+it("gives back a plan that was paid ahead when another one takes its place before it starts", async () => {
+  const site = await openSite({ bankIs: warnsFirst });
+  const asha = browserOf(site, "asha");
+  await asha.buy(gold);
+  await asha.payAt((await asha.start(silver)).url);
+  await site.advanceTo(at("2027-04-07T10:00"));
+  await asha.payAt(linkIn(site));
+  expect(await charged(site)).toEqual([3000, 1200]);
+  await asha.payAt((await asha.start(gold)).url);
+  await site.advance(minute);
+  expect(await asha.plans()).toMatchObject([{ title: "Gold" }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
   await booksAgree(site, 1);
 });
 

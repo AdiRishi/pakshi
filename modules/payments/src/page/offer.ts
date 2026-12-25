@@ -69,10 +69,11 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
       ? ({ kind: "done" } as const)
       : ({ kind: "offer", offer: once } as const);
   }
-  // The next period of a plan that they have.
+  // The next period of a plan that they have, or the first one of a plan that they agreed to.
   if (payment.subscriptionId !== null) {
-    const { deal } = payment;
-    if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
+    if (!payment.deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
+    // Whoever pays it here pays now, also if the plan starts later.
+    const deal = { ...payment.deal, waits: false };
     const after = { at: deal.until, amount: payment.price };
     return { kind: "offer", offer: { ...once, deal, after } } as const;
   }

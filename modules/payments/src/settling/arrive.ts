@@ -17,7 +17,7 @@ import {
 import { actAt } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
-import { changeAccess, endAccess } from "../renewing/access.ts";
+import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -175,18 +175,9 @@ const renew = Effect.fnUntraced(function* (
       ),
     ),
   ];
-  // Those whose time was longer than that of the plan they waited for stop now that it is paid.
+  // The rest of their time has paid for this, so the clock ends them when this starts.
   for (const { old } of credits)
-    if (old)
-      changes.push(
-        together(
-          yield* saveSubscription(old, {
-            state: "replaced",
-            endedAt: yield* Clock.currentTimeMillis,
-          }),
-          yield* endAccess(old, "not_renewed"),
-        ),
-      );
+    if (old) changes.push(yield* saveSubscription(old, { paidUntil: deal.starts }));
   return together(
     changes,
     one.state === "active" && (yield* changeAccess(one, periodOf({ ...one, ...paid }))),
