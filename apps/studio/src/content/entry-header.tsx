@@ -21,6 +21,7 @@ import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
 import { BackLink } from "../layout/page.tsx";
 import { useSite, type Collection } from "../shell/site.ts";
+import { additionsTo } from "../shop/products/additions.tsx";
 import { DeleteEntry } from "./delete-entry.tsx";
 import { languagesToOffer, type Standing } from "./online.ts";
 import { PublishPanel } from "./publish-panel.tsx";
@@ -65,6 +66,7 @@ export function EntryHeader({
   const { name, label, made, path } = collection;
 
   const preview = usePreview(draft, entry, language);
+  const { Actions } = additionsTo(name);
   const published = state?.published.map((one) => one.language) ?? [];
   const isOnline = published.length > 0;
   const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
@@ -185,6 +187,7 @@ export function EntryHeader({
                     {t("versions.title")}
                   </MenuItem>
                 )}
+                {state && <Actions id={entry.id} save={() => draft.save({ isForced: true })} />}
                 {isOnline && (
                   <MenuItem onClick={() => setOpen("offline")}>
                     <EyeOff aria-hidden />

@@ -22,6 +22,8 @@ interface NewProduct {
     readonly was?: Money;
     /** How many there are. Without it, this never runs out. */
     readonly stock?: number;
+    /** The picture of just this one. */
+    readonly image?: File;
   }[];
   readonly images?: readonly File[];
   /** Pakshi makes the ones that aren't there yet. */
@@ -120,13 +122,14 @@ export function shopAsStaff({ definition, publish, staff, settle }: Studio) {
     }: NewProduct & ValueObject) {
       const categoryIds: string[] = [];
       for (const title of titles) categoryIds.push(await categoryOf(title));
-      const made = variants.map(({ options = {}, price, was, stock = null }) => ({
+      const made = variants.map(({ options = {}, price, was, stock = null, image }) => ({
         stock,
         item: {
           id: crypto.randomUUID(),
           options: Object.entries(options).map(([name, value]) => ({ name, value })),
           price,
           was: was ?? null,
+          image: image ?? null,
         },
       }));
       const { id } = await publish(productsCollection, {

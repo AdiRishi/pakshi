@@ -46,14 +46,28 @@ function standingOf(payment: Payment): PaymentLine["standing"] {
   }
 }
 
+/** What went back of the payments whose IDs this finds. */
+export const sumRefunded = Effect.fnUntraced(function* (ids: Statement<object>) {
+  const { sql } = yield* Books;
+  const [row] = yield* sql<{ minor: number }>`SELECT coalesce(sum(refunded), 0) AS minor
+    FROM payments WHERE id IN (${ids})`;
+  return row?.minor ?? 0;
+});
+
+/** Those of these payments of which some money is still on its way back. */
+export const stillGoingBack = Effect.fnUntraced(function* (payments: readonly string[]) {
+  const { sql } = yield* Books;
+  const rows = yield* sql<{ source: string }>`SELECT source FROM payments_refunds
+    WHERE ${sql.in("source", [...payments, ""])} AND state <> 'done'`;
+  return new Set(rows.map(({ source }) => source));
+});
+
 export const paymentLines = Effect.fnUntraced(function* (payments: readonly Payment[]) {
   const { sql } = yield* Books;
   const tests = yield* sql<{ id: string }>`SELECT id FROM payments
     WHERE ${sql.in("id", [...payments.map(({ id }) => id), ""])} AND ${yield* isTestPayment}`;
   const isTest = new Set(tests.map(({ id }) => id));
-  const unfinished = yield* sql<{ source: string }>`SELECT source FROM payments_refunds
-    WHERE ${sql.in("source", [...payments.map(({ id }) => id), ""])} AND state <> 'done'`;
-  const isOnItsWay = new Set(unfinished.map(({ source }) => source));
+  const goingBack = yield* stillGoingBack(payments.map(({ id }) => id));
   return yield* Effect.forEach(payments, (payment) =>
     Effect.gen(function* () {
       const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
@@ -62,7 +76,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         title,
         amount: wireMoney(amount, currency),
         refunded: refunded > 0 ? wireMoney(refunded, currency) : null,
-        isBack: refunded > 0 && !isOnItsWay.has(id),
+        isBack: refunded > 0 && !goingBack.has(id),
         standing: standingOf(payment),
         buyer: { name: buyerName, email: buyerEmail },
         at: payment.paidAt ?? payment.createdAt,

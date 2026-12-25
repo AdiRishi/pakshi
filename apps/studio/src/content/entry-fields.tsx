@@ -1,9 +1,11 @@
 import { hiddenFields } from "@repo/definition";
+import { Suspense } from "react";
 
 import type { Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import type { Values } from "../fields/values.ts";
 import type { Collection } from "../shell/site.ts";
+import { additionsTo } from "../shop/products/additions.tsx";
 import { keyFor, shared, type Draft, type Opened } from "./draft.ts";
 import { OtherLanguage } from "./other-language.tsx";
 
@@ -15,6 +17,7 @@ export const valuesIn = (fields: Collection["fields"], all: Values, language: st
 
 interface EntryFieldsProps {
   collection: Collection;
+  id: string;
   draft: Draft;
   /** Of all languages, with what somebody wrote since. */
   all: Values;
@@ -26,7 +29,8 @@ interface EntryFieldsProps {
 }
 
 export function EntryFields({
-  collection: { fields, showIf },
+  collection: { name: collection, fields, showIf },
+  id,
   draft,
   all,
   language,
@@ -52,7 +56,17 @@ export function EntryFields({
         // Another language is another text, so nothing of a field may stay. What all languages share
         // stays as it is, with a file that is on its way.
         const key = keyFor(fields, name, language);
-        const input = (
+        const Special = additionsTo(collection).fields[name];
+        const input = Special ? (
+          <Suspense>
+            <Special
+              {...{ id, values, name, field }}
+              path={name}
+              value={values[name]}
+              onChange={(change) => draft.change(key, change)}
+            />
+          </Suspense>
+        ) : (
           <FieldList
             fields={{ [name]: field }}
             values={{ ...values, ...current }}

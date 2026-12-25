@@ -16,6 +16,7 @@ import { ListPage } from "../listing/list-page.tsx";
 import { Table, useFieldColumns } from "../listing/table.tsx";
 import type { ListView } from "../listing/view.ts";
 import { useClock, useSite, type Collection } from "../shell/site.ts";
+import { additionsTo } from "../shop/products/additions.tsx";
 import { deletedQuery, entriesQuery, refreshLists } from "./data.ts";
 import { EntryMark } from "./state.tsx";
 
@@ -53,6 +54,7 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
     titles,
     2,
   );
+  const added = additionsTo(name).useColumns(items);
   return (
     <ListPage
       title={label}
@@ -101,6 +103,7 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
             isSortable: false,
             cell: (row) => <EntryMark state={row} />,
           },
+          ...added,
           ...columns,
           {
             name: "updatedAt",

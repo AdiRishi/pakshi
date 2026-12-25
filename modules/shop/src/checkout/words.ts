@@ -10,7 +10,7 @@ const en = {
   discount: (code: string) => `Discount ${code}`,
   beforeDelivery: "Before delivery",
   email: "Email address",
-  emailHelp: "For your receipt, and to tell you when your order is sent.",
+  emailHelp: "For your receipt, and to tell you when your order is on its way or ready.",
   emailWrong: "Write an email address, such as asha@example.com.",
   name: "Name",
   phone: "Phone number",
@@ -49,6 +49,9 @@ const en = {
   lostWhy: "Open this page in the browser where you filled your cart, or start again there.",
   sent: (number: string) => `Your order ${number} is on its way`,
   sentWhy: (name: string, number: string) => `Hello ${name}, we have sent your order ${number}.`,
+  ready: (number: string) => `Your order ${number} is ready`,
+  readyWhy: (name: string, number: string) =>
+    `Hello ${name}, your order ${number} is ready. You can come for it.`,
   sentTo: "It goes to:",
   track: (url: string) => `See where it is:\n${url}`,
 };
@@ -63,7 +66,7 @@ const fr: typeof en = {
   discount: (code) => `Réduction ${code}`,
   beforeDelivery: "Avant la livraison",
   email: "Adresse e-mail",
-  emailHelp: "Pour votre reçu, et pour vous prévenir quand la commande est envoyée.",
+  emailHelp: "Pour votre reçu, et pour vous prévenir quand la commande est en route ou prête.",
   emailWrong: "Indiquez une adresse e-mail, comme asha@example.com.",
   name: "Nom",
   phone: "Numéro de téléphone",
@@ -101,6 +104,9 @@ const fr: typeof en = {
     "Ouvrez cette page dans le navigateur où vous avez rempli votre panier, ou recommencez-y.",
   sent: (number) => `Votre commande ${number} est en route`,
   sentWhy: (name, number) => `Bonjour ${name}, nous avons envoyé votre commande ${number}.`,
+  ready: (number) => `Votre commande ${number} est prête`,
+  readyWhy: (name, number) =>
+    `Bonjour ${name}, votre commande ${number} est prête. Vous pouvez venir la chercher.`,
   sentTo: "Elle est envoyée à :",
   track: (url) => `Suivre la livraison :\n${url}`,
 };

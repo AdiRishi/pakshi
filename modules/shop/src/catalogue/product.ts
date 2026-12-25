@@ -27,6 +27,7 @@ const ProductRow = Schema.Struct({
       price: WireMoney,
       was: Schema.NullOr(WireMoney),
       sku: Text,
+      image: Schema.Json,
     }),
   ),
 });
@@ -86,6 +87,7 @@ export const presentProducts = Effect.fnUntraced(function* (
           options: optionsOf(variant),
           price: variant.price,
           was: variant.was,
+          image: variant.image,
           inStock: fits(free(variant.id)),
         })),
       } satisfies Product;
@@ -131,7 +133,7 @@ export const offeredBy = Effect.fnUntraced(function* (
           variant: variant.id,
           title,
           options: optionsOf(variant),
-          image: images[0]?.image ?? null,
+          image: variant.image ?? images[0]?.image ?? null,
           sku: variant.sku,
           price: variant.price.$money[0],
         },

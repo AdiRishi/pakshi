@@ -35,6 +35,12 @@ const once = Schema.NonEmptyString;
 const Stock = Schema.Struct({
   product: Schema.String,
   variant: Schema.String,
+  /** Of the product and the variant, as visitors see them now. Empty for one that isn't on sale. */
+  title: Schema.String,
+  options: Options,
+  isOnSale: Schema.Boolean,
+  /** Whether staff have ever said how many there are. Until then nobody can buy it. */
+  isCounted: Schema.Boolean,
   /** How many can be sold. `null` for something that nobody counts and that never runs out. */
   stock: Schema.NullOr(Schema.Int),
   /** How many of these are kept for people who are paying now. */
@@ -73,24 +79,29 @@ const Delivery = Schema.Struct({
   freeFrom: Schema.NullOr(WireMoney),
 });
 
-/** `paid` waits to be sent or collected. */
-const OrderStatus = Order.fields.status;
-const OrderLine = Schema.Struct({
+/**
+ * `paid` waits for staff to pack it. `ready` is packed and waits for the buyer to come, and the site
+ * still sees it as `paid`.
+ */
+const OrderStatus = Schema.Literals(["paid", "ready", "sent", "collected", "cancelled"]);
+/** Some things in a sentence, such as "Moor jumper, S × 2". */
+const Named = Schema.Struct({ title: Schema.String, options: Options, quantity: Schema.Int });
+const ListedOrder = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
   status: OrderStatus,
   buyer: Order.fields.buyer,
-  /** How many things are in it. */
-  count: Schema.Int,
+  /** What is in it, without what came back. */
+  things: Schema.Array(Named),
   total: WireMoney,
-  /** What went back so far. */
+  /** What Pakshi or the bank gave back, or is about to. */
   refunded: Schema.NullOr(WireMoney),
   /** What the way of delivery was called. */
   delivery: Schema.String,
   collects: Schema.Boolean,
   paidAt: Time,
 });
-export type OrderLine = typeof OrderLine.Type;
+export type ListedOrder = typeof ListedOrder.Type;
 
 /** Some of the things of one line of an order. */
 const Things = Schema.Array(
@@ -144,11 +155,6 @@ export const ShopStaffCalls = calls(
         Schema.Struct({
           ...Stock.fields,
           stock: Schema.Int,
-          /** Whether staff have ever said how many there are. */
-          isCounted: Schema.Boolean,
-          /** Of the product, in the first language of the site. */
-          title: Schema.String,
-          options: Options,
         }),
       ),
       nextCursor: Cursor,
@@ -187,7 +193,14 @@ export const ShopStaffCalls = calls(
   call("shop.codes", {
     input: { search: Schema.String, cursor: Cursor },
     output: Schema.Struct({
-      items: Schema.Array(Schema.Struct({ ...Code.fields, used: Schema.Int })),
+      items: Schema.Array(
+        Schema.Struct({
+          ...Code.fields,
+          /** How many orders have it. With a limit, whoever is paying with it now counts too. */
+          used: Schema.Int,
+          standing: Schema.Literals(["works", "not_yet", "over", "used_up"]),
+        }),
+      ),
       nextCursor: Cursor,
     }),
     staff: money,
@@ -210,7 +223,7 @@ export const ShopStaffCalls = calls(
     staff: money,
   }),
 
-  /** Orders that somebody paid, the newest first. */
+  /** Orders that somebody paid, the newest first. Those that wait come with the oldest first. */
   call("shop.orders", {
     input: {
       status: Schema.NullOr(OrderStatus),
@@ -218,7 +231,7 @@ export const ShopStaffCalls = calls(
       search: Schema.String,
       cursor: Cursor,
     },
-    output: Schema.Struct({ items: Schema.Array(OrderLine), nextCursor: Cursor }),
+    output: Schema.Struct({ items: Schema.Array(ListedOrder), nextCursor: Cursor }),
     staff: records,
   }),
   /** How many orders there are in each state. 100 means that many or more. */
@@ -228,6 +241,7 @@ export const ShopStaffCalls = calls(
       /** As in `shop.awaited_orders`. */
       processing: Schema.Int,
       paid: Schema.Int,
+      ready: Schema.Int,
       sent: Schema.Int,
       collected: Schema.Int,
       cancelled: Schema.Int,
@@ -250,13 +264,7 @@ export const ShopStaffCalls = calls(
         at: Time,
         payment: Schema.String,
         things: Schema.Array(
-          Schema.Struct({
-            product: Schema.String,
-            variant: Schema.String,
-            title: Schema.String,
-            options: Options,
-            quantity: Schema.Int,
-          }),
+          Schema.Struct({ product: Schema.String, variant: Schema.String, ...Named.fields }),
         ),
       }),
     ),
@@ -265,7 +273,9 @@ export const ShopStaffCalls = calls(
   call("shop.order", {
     input: { id: Schema.String },
     output: Schema.Struct({
-      ...OrderLine.fields,
+      ...ListedOrder.fields,
+      /** The one that the buyer reads, such as "en-GB". */
+      language: Schema.String,
       phone: Text,
       address: Order.fields.address,
       accountId: Text,
@@ -282,6 +292,8 @@ export const ShopStaffCalls = calls(
           quantity: Schema.Int,
           /** How many came back. */
           returned: Schema.Int,
+          /** How many the buyer still has, or waits for. */
+          left: Schema.Int,
           /** For one of them, before a discount. */
           price: WireMoney,
           /** What the buyer paid for all of them. */
@@ -292,11 +304,22 @@ export const ShopStaffCalls = calls(
       deliveryPrice: WireMoney,
       /** What `total` includes, or `null` if the site has no tax. */
       tax: Schema.NullOr(WireMoney),
+      /** Also of an order that waits again, because it wasn't sent after all. */
       trackingUrl: Text,
+      /** When the buyer last got an email that it is ready or was sent. The next one is another. */
+      toldAt: Schema.NullOr(Time),
+      readyAt: Schema.NullOr(Time),
+      /** Or when the buyer collected it. */
       sentAt: Schema.NullOr(Time),
       cancelledAt: Schema.NullOr(Time),
       /** The payment in `money.payment`, with its refunds. */
       payment: Schema.String,
+      /** Whether all of `refunded` has arrived. */
+      isBack: Schema.Boolean,
+      /** Why some of it hasn't, such as a bank that refused it, in sentences for staff. */
+      refundProblems: Schema.Array(Schema.String),
+      /** Which of the things that are left `shop.take_back` takes. `some` is all but the last. */
+      canComeBack: Schema.Literals(["none", "some", "all"]),
       /** What came back, the oldest first. */
       returns: Schema.Array(
         Schema.Struct({
@@ -310,7 +333,28 @@ export const ShopStaffCalls = calls(
     }),
     staff: records,
   }),
-  /** The buyer gets an email. `condition` if the order doesn't wait to be sent any more. */
+  /** What goes into some parcels, and to whom, in the order that you ask for them. */
+  call("shop.slips", {
+    input: { orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)) },
+    output: Schema.Array(
+      Schema.Struct({
+        number: Schema.String,
+        name: Schema.String,
+        address: Order.fields.address,
+        delivery: Schema.String,
+        /** The one that the buyer reads, such as "en-GB". */
+        language: Schema.String,
+        paidAt: Time,
+        /** Without what came back. */
+        things: Schema.Array(Schema.Struct({ ...Named.fields, sku: Text, note: Text })),
+      }),
+    ),
+    staff: records,
+  }),
+  /**
+   * The buyer gets an email. All steps of an order are refused with `condition` if a colleague was
+   * faster, so that the step doesn't fit any more.
+   */
   call("shop.mark_sent", {
     input: { id: Schema.String, trackingUrl: Text },
     output: Schema.Null,
@@ -322,9 +366,16 @@ export const ShopStaffCalls = calls(
     output: Schema.Null,
     staff: records,
   }),
-  /** It wasn't sent or collected after all, so it waits again. The buyer hears nothing. */
-  call("shop.mark_not_sent", {
-    input: { id: Schema.String },
+  /**
+   * It isn't ready, or wasn't sent or collected after all, so it is where it was before that. The
+   * buyer hears nothing, and the tracking link stays for the next time.
+   */
+  call("shop.step_back", {
+    input: {
+      id: Schema.String,
+      /** The status that the person saw. */
+      from: Schema.Literals(["ready", "sent", "collected"]),
+    },
     output: Schema.Null,
     staff: records,
   }),
@@ -343,7 +394,13 @@ export const ShopStaffCalls = calls(
     output: Schema.Null,
     staff: records,
   }),
-  /** For an order that the buyer comes for. */
+  /** For an order that the buyer comes for. They get an email that says where and when. */
+  call("shop.mark_ready", {
+    input: { id: Schema.String },
+    output: Schema.Null,
+    staff: records,
+  }),
+  /** The buyer came for it. It doesn't have to be marked as ready first. */
   call("shop.mark_collected", {
     input: { id: Schema.String },
     output: Schema.Null,
@@ -378,6 +435,26 @@ export const ShopStaffCalls = calls(
     input: { id: Schema.String },
     output: Schema.Null,
     staff: givesMoneyBack,
+  }),
+  /**
+   * What an owner asks each week, about the orders that were paid in a time. Cancelled ones don't
+   * count.
+   */
+  call("shop.sales", {
+    input: { from: Time, until: Time },
+    output: Schema.Struct({
+      orders: Schema.Int,
+      /** What the buyers paid, with the delivery. */
+      total: WireMoney,
+      delivery: WireMoney,
+      /** What went back of it since. */
+      refunded: WireMoney,
+      /** What sold best, without what came back. At most 50. */
+      things: Schema.Array(
+        Schema.Struct({ variant: Schema.String, ...Named.fields, total: WireMoney }),
+      ),
+    }),
+    staff: records,
   }),
   /**
    * A file for Excel with the orders that were paid in a time, up to 10,000. More are refused with

@@ -18,11 +18,13 @@ Sells goods with sizes, stock, discount codes and delivery, and keeps the orders
 - When the money arrives, the same check runs again in the same batch. An order's own things count at any time, because late money can come after they were kept. If the goods are gone, the engine gives everything back.
 - A discount code works the same way. Whoever goes on to pay with it has it until `pays_until`, and `refuseUsedUp` looks at the limit in the batch that delivers.
 - A variant belongs to one product. The batch that publishes a product takes its variants, and stops if another product has one.
-- Staff change the stock by the difference between what they saw and what they typed, so a sale in between is never lost.
+- Staff change the stock by the difference between what they saw and what they typed, so a sale in between is never lost. The page must show the number of now when they start to type, so Studio asks again every 30 seconds.
 
 ## States of an order
 
 `open` while the buyer decides, `processing` while the bank takes its time, then `paid`, `sent` or `collected`, or `cancelled`. `closed` was never paid. The site and staff see an order from `paid` on.
+
+Each step of staff names the status that it fits, and the batch stops if the order has another one by then. A step back keeps `tracking_url` for staff, and the site sees it only for an order that was sent. `told_at` is when the buyer last heard of a step, so Studio says so before they hear of it again.
 
 An order gets its number when the buyer goes on to pay. So there is a gap for each one that nobody paid. `shop_last_number` never goes back, and it jumps 10,000 ahead after a backup was put back, because buyers may have the numbers in between.
 
@@ -31,6 +33,7 @@ An order gets its number when the buyer goes on to pay. So there is a gap for ea
 - **Things** are what is in a cart or an order, and the **subtotal** is what they cost before the discount and the delivery.
 - **Goods** is what the payment engine calls an order.
 - Staff **take back** some things of an order, with the money or without. They **cancel** a whole order.
+- What was **refunded** is what Pakshi or the bank gave back, or is about to. `isBack` says whether all of it has arrived, and `refundProblems` why not. Somebody who can't see payments reads it at the order.
 
 ## What D1 reads
 
@@ -58,7 +61,9 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 - The search and the categories follow a few seconds after somebody publishes, through the job `shop.write_terms`. The list of all products and the product itself are right at once.
 - The names of options, such as "Size" and "S", are the same in every language.
 - A shop sells in the first currency of `payments.currencies`.
-- A buyer who collects an order gets no email when it is ready. The way of delivery says where and when.
+- `ready_at` is only for staff: the order is packed, and the buyer has an email with the place and the times of the delivery. The site still sees it as `paid`.
+- Orders that wait come with the oldest first, and all other lists of orders with the newest first.
+- D1 adds up the sales of a time. `shop.export_orders` has all of its orders in memory, so it takes 10,000 at most.
 - `shop.tidy` deletes carts that nobody touched for 30 days, and the orders and payments that nobody made of them.
 - `src/pretend.ts` fills in the page for `pakshi/testing`.
 - An account makes one order at a time. If a guest signs in to an account that has an open order, the guest's order keeps its goods only while they pay for it.
@@ -66,13 +71,13 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 
 ## Folders
 
-| Folder      | What it does                                                               |
-| ----------- | -------------------------------------------------------------------------- |
-| `contract`  | The calls of the site and of staff                                         |
-| `rules`     | Totals, codes and shares, without I/O                                      |
-| `catalogue` | Products as the site sees them, how they are found, and the stock          |
-| `cart`      | The cart and its code, and what signing in does to it                      |
-| `finding`   | The search by words, and the pages of a list                               |
-| `checkout`  | The page for the address and the delivery, and the way to the payment      |
-| `orders`    | Orders, what their payment does to them, and the email that they were sent |
-| `staff`     | Everything that staff do                                                   |
+| Folder      | What it does                                                          |
+| ----------- | --------------------------------------------------------------------- |
+| `contract`  | The calls of the site and of staff                                    |
+| `rules`     | Totals, codes and shares, without I/O                                 |
+| `catalogue` | Products as the site sees them, how they are found, and the stock     |
+| `cart`      | The cart and its code, and what signing in does to it                 |
+| `finding`   | The search by words, and the pages of a list                          |
+| `checkout`  | The page for the address and the delivery, and the way to the payment |
+| `orders`    | Orders, what their payment does to them, and the emails about them    |
+| `staff`     | Everything that staff do                                              |

@@ -112,8 +112,12 @@ export async function sendEnquiry(values: { name: string; email: string; message
 }
 
 /** What the site's code asks the Runtime for. */
-async function call(call: string, input: Json, session: string | null = null): Promise<Json> {
-  const visitor = { session, guest: null, preview: null, address: null };
+async function call(
+  call: string,
+  input: Json,
+  who: { readonly session?: string; readonly guest?: string } = {},
+): Promise<Json> {
+  const visitor = { session: null, guest: null, preview: null, address: null, ...who };
   const message = { call, input, visitor, extension: null, run: null };
   const response = await runtime.ask(
     new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }),
@@ -127,24 +131,74 @@ async function call(call: string, input: Json, session: string | null = null): P
 export const addPerson = (person: { email: string; name: string; phone?: string }) =>
   call("accounts.add", { person, invite: false });
 
-/** Staff publish a club that families can choose. */
-export async function addClub() {
+async function publish(
+  collection: string,
+  languages: readonly string[],
+  values: Readonly<Record<string, Json>>,
+) {
   const id = crypto.randomUUID();
   const { revision } = await staff.call("content.save_draft", {
-    collection: "clubs",
+    collection,
     id,
     language: "en-GB",
-    values: { name: "Pottery", day: "Tuesday", teacher: "Mira", places: 20 },
+    values,
     seo: null,
     revision: null,
   });
-  await staff.call("content.publish", {
-    collection: "clubs",
-    id,
-    languages: ["en-GB", "fr"],
-    revision,
-  });
+  await staff.call("content.publish", { collection, id, languages, revision });
   return id;
+}
+
+/** Staff publish a club that families can choose. */
+export const addClub = () =>
+  publish("clubs", ["en-GB", "fr"], {
+    name: "Pottery",
+    day: "Tuesday",
+    teacher: "Mira",
+    places: 20,
+  });
+
+/** Staff sell a jumper of the school in two sizes, by post. It gives the IDs of the sizes. */
+export async function addJumper(title: string, stock: number) {
+  const [small, medium] = [crypto.randomUUID(), crypto.randomUUID()];
+  const product = await publish("shop/products", ["en-GB"], {
+    title,
+    variants: [
+      [small, "S"],
+      [medium, "M"],
+    ].map(([id = "", value = ""]) => ({
+      id,
+      options: [{ name: "Size", value }],
+      price: { $money: [1800, "GBP"] },
+    })),
+  });
+  await staff.call("shop.change_stock", {
+    once: crypto.randomUUID(),
+    changes: [small, medium].map((variant) => ({ product, variant, from: 0, to: stock })),
+  });
+  await staff.call("shop.save_delivery", {
+    id: "post",
+    name: { "en-GB": "Royal Mail" },
+    help: {},
+    countries: ["GB"],
+    collects: false,
+    price: { $money: [395, "GBP"] },
+    freeFrom: null,
+  });
+  return { product, small, medium };
+}
+
+/** Somebody orders one of each of these by post and pays. The simulated buyer is always the same. */
+export async function order(variants: readonly string[]) {
+  const guest = crypto.randomUUID();
+  const ask = (name: string, input: Json) => call(name, input, { guest });
+  for (const variantId of variants)
+    await ask("shop.cart.add", { language: "en-GB", variantId, quantity: 1, note: null });
+  const { url } = z
+    .object({ url: z.string() })
+    .parse(await ask("shop.checkout", { language: "en-GB", returnTo: "/", cameFrom: "/" }));
+  await runtime.pay(url, "paid");
+  await runtime.settle();
 }
 
 interface Sale {
@@ -180,7 +234,7 @@ export async function startSale({ amount, currency = "GBP", account, ...sale }: 
       amount: { $money: [amount, currency] },
       ...sale,
     },
-    account === undefined ? null : await runtime.signIn(account),
+    account === undefined ? {} : { session: await runtime.signIn(account) },
   );
   return readStarted(answer);
 }

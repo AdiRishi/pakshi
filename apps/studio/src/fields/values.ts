@@ -55,6 +55,8 @@ export function readMoment(value: Json | undefined) {
 
 const readMoneyValue = reader(z.object({ $money: z.tuple([z.number(), z.string()]) }));
 export const readMoney = (value: Json | undefined) => readMoneyValue(value)?.$money;
+/** The same for an input, where nothing is `null`. */
+export const readAmount = (value: Json | undefined) => readMoneyValue(value) ?? null;
 
 const readTextValue = reader(z.object({ $text: z.object({ document: Json, plain: z.string() }) }));
 export const readRichText = (value: Json | undefined) => readTextValue(value)?.$text;

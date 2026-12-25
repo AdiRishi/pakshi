@@ -3,6 +3,7 @@ import { initReactI18next, useTranslation } from "react-i18next";
 import * as z from "zod/mini";
 
 import type { pages } from "./en/pages.ts";
+import type { shop } from "./en/shop.ts";
 import type { start } from "./en/start.ts";
 
 declare module "i18next" {
@@ -11,7 +12,7 @@ declare module "i18next" {
     resources: {
       /** For the parts that load at once, which have nothing else. */
       start: typeof start;
-      studio: typeof start & typeof pages;
+      studio: typeof start & typeof pages & typeof shop;
     };
   }
 }
@@ -37,8 +38,14 @@ const startTexts = {
   fr: async () => (await import("./fr/start.ts")).start,
 };
 const pageTexts = {
-  en: async () => (await import("./en/pages.ts")).pages,
-  fr: async () => (await import("./fr/pages.ts")).pages,
+  en: async () => ({
+    ...(await import("./en/pages.ts")).pages,
+    ...(await import("./en/shop.ts")).shop,
+  }),
+  fr: async () => ({
+    ...(await import("./fr/pages.ts")).pages,
+    ...(await import("./fr/shop.ts")).shop,
+  }),
 };
 
 async function load(language: Language) {

@@ -17,11 +17,13 @@ const tabClass =
 /** A phone has room for the start and two more, and what comes in every day goes first. */
 function chooseTabs(items: readonly ShownItem[]) {
   const [start, ...rest] = items;
-  const daily = rest.filter(({ group }) => group === "daily");
+  const daily = rest.filter(({ group }) => group === "daily" || group === "shop");
   const waiting = daily.filter((item) => item.useWaiting);
   const others = rest.filter((item) => !waiting.includes(item) && item.group !== "manage");
-  // Records that wait for staff come before those that nobody has to do anything with.
-  const lead = waiting.filter(({ link }) => link.to === "/records/$collection");
+  // Orders and records that wait for staff come before those that nobody has to do anything with.
+  const lead = waiting.filter(
+    ({ link }) => link.to === "/shop/orders" || link.to === "/records/$collection",
+  );
   const first = [...lead, ...daily.filter((item) => !item.useWaiting), ...others];
   return [
     ...(start ? [start] : []),

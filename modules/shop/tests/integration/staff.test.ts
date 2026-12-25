@@ -1,8 +1,8 @@
 import { productsCollection } from "@repo/definition";
 import { expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
-import { openShop, pounds } from "../site.ts";
+import { addCode, addDeliveries, addProduct, aWhile, browserOf, stockOf } from "../buyer.ts";
+import { day, openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -83,9 +83,14 @@ it("lets staff correct what they sent, and send it again", async () => {
   expect(shop.emails.at(-1)?.text).toContain("https://post.example/AB1");
 
   expect(await toSend()).toBe(0);
-  await shop.staff("shop.mark_not_sent", { id });
+  await shop.staff("shop.step_back", { id, from: "sent" });
   expect(await toSend()).toBe(1);
+  // Staff find the link again, and the buyer doesn't see it before it is true.
   expect(await asha.order(id)).toMatchObject({ status: "paid", trackingUrl: null });
+  expect(await shop.staff("shop.order", { id })).toMatchObject({
+    trackingUrl: "https://post.example/AB1",
+    toldAt: expect.any(Number),
+  });
   await expect(
     shop.staff("shop.correct_sent", { id, trackingUrl: null, tellBuyer: true }),
   ).rejects.toMatchObject({ code: "condition" });
@@ -148,8 +153,117 @@ it("shows staff whose money is on its way, and how many orders there are", async
   expect(await shop.staff("shop.count_orders", {})).toEqual({
     processing: 1,
     paid: 1,
+    ready: 0,
     sent: 0,
     collected: 0,
     cancelled: 0,
+  });
+});
+
+it("tells a buyer when and where to collect their order, and takes it off the list to pack", async () => {
+  const { shop, asha, jumper, subjects } = await sellOne();
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.buy({ delivery: "collect" });
+  const numbers = async (status: "paid" | "ready") =>
+    (await shop.staff("shop.orders", { status, search: "", cursor: null })).items.map(
+      ({ number }) => number,
+    );
+  expect(await numbers("paid")).toEqual(["1001", "1002"]);
+  await shop.staff("shop.mark_ready", { id });
+  await expect(shop.staff("shop.mark_ready", { id })).rejects.toMatchObject({ code: "condition" });
+  expect([await numbers("paid"), await numbers("ready")]).toEqual([["1001"], ["1002"]]);
+  expect((await subjects()).slice(2)).toEqual(["asha@home.example: Your order 1002 is ready"]);
+  expect(shop.emails.at(-1)?.text).toContain("Collect it in Hebden\nTwo to three days.");
+  // The site only knows that it is paid.
+  expect(await asha.order(id)).toMatchObject({ status: "paid" });
+
+  await shop.staff("shop.mark_collected", { id });
+  const stepBack = (from: "collected" | "ready") => shop.staff("shop.step_back", { id, from });
+  await stepBack("collected");
+  // A second click on the same button doesn't go back one step more.
+  await expect(stepBack("collected")).rejects.toMatchObject({ code: "condition" });
+  expect(await numbers("ready")).toEqual(["1002"]);
+  await stepBack("ready");
+  expect(await numbers("paid")).toEqual(["1001", "1002"]);
+});
+
+it("tells staff at the order that the bank refused to give its money back", async () => {
+  const { shop, id } = await sellOne();
+  await shop.bankAnswersRefunds("refused");
+  await shop.staff("shop.cancel_order", { id });
+  await shop.settle();
+  const order = () => shop.staff("shop.order", { id });
+  expect(await order()).toMatchObject({
+    status: "cancelled",
+    refunded: pounds(2195),
+    isBack: false,
+    refundProblems: [expect.stringMatching(/^£21\.95 couldn't go back\..* Pakshi tries again\.$/u)],
+  });
+  await shop.bankAnswersRefunds("done");
+  await shop.advance(aWhile * 2);
+  expect(await order()).toMatchObject({
+    refunded: pounds(2195),
+    isBack: true,
+    refundProblems: [],
+  });
+});
+
+it("prints what is left of each order, with the address that it goes to", async () => {
+  const { shop, asha, jumper, id } = await sellOne();
+  await asha.add(jumper.ids["S"] ?? "", 2, "Wrap it, please");
+  const second = await asha.buy({ delivery: "collect" });
+  const [line] = (await shop.staff("shop.order", { id: second })).lines;
+  await shop.staff("shop.take_back", {
+    id: second,
+    once: "one-is-torn",
+    things: [{ line: line?.id ?? "", quantity: 1, restock: false }],
+  });
+  expect(await shop.staff("shop.slips", { orders: [second, id] })).toMatchObject([
+    {
+      number: "1002",
+      name: "Asha Verma",
+      address: null,
+      delivery: "Collect it in Hebden",
+      things: [{ title: "Moor jumper", quantity: 1, note: "Wrap it, please" }],
+    },
+    { number: "1001", address: { city: "Leeds" }, things: [{ quantity: 1, note: null }] },
+  ]);
+});
+
+it("adds up what was sold in a time, without what was cancelled or came back", async () => {
+  const { shop, jumper, asha } = await sellOne();
+  const { ids } = await addProduct(shop, { title: "Scarf", sizes: { "": [3000, 9] } });
+  await asha.add(ids[""] ?? "", 3);
+  await asha.add(jumper.ids["S"] ?? "");
+  // The two lines share a pound off, so a third of the scarves isn't a whole number of pence.
+  await addCode(shop, { code: "POUND", takes: { amount: pounds(100) } });
+  await asha.useCode("POUND");
+  const second = await asha.buy(post);
+  await asha.add(jumper.ids["S"] ?? "");
+  await shop.staff("shop.cancel_order", { id: await asha.buy(post) });
+  const [scarves] = (await shop.staff("shop.order", { id: second })).lines;
+  await shop.staff("shop.take_back_and_refund", {
+    id: second,
+    once: "one",
+    things: [{ line: scarves?.id ?? "", quantity: 1, restock: true }],
+    amount: pounds(3000),
+  });
+  const until = shop.now() + 1;
+  expect(await shop.staff("shop.sales", { from: until - day, until })).toEqual({
+    orders: 2,
+    // Delivery is free for the second one.
+    total: pounds(12_895),
+    delivery: pounds(395),
+    refunded: pounds(3000),
+    things: [
+      { variant: ids[""], title: "Scarf", options: {}, quantity: 2, total: pounds(5945) },
+      {
+        variant: jumper.ids["S"],
+        title: "Moor jumper",
+        options: { Size: "S" },
+        quantity: 2,
+        total: pounds(3583),
+      },
+    ],
   });
 });

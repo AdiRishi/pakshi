@@ -10,6 +10,7 @@ import { reportsRoute } from "./reports/routes.ts";
 import { settingsRoute } from "./settings/routes.ts";
 import { Crash } from "./shell/crash.tsx";
 import { elsewhereRoute, rootRoute, shellRoute } from "./shell/route.ts";
+import { shopRoute } from "./shop/routes.ts";
 import { invitationRoute, newPasswordRoute } from "./sign-in/routes.ts";
 import { teamRoute } from "./team/routes.ts";
 import { todayRoute } from "./today/routes.ts";
@@ -21,6 +22,7 @@ const routeTree = rootRoute.addChildren([
   shellRoute.addChildren([
     todayRoute,
     contentRoute,
+    shopRoute,
     recordsRoute,
     messagesRoute,
     moneyRoute,

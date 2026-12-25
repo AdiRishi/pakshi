@@ -257,8 +257,8 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
         triesAgain
           ? { en: "Pakshi tries again.", fr: "Pakshi réessaie." }
           : {
-              en: "Give it back another way, for example by bank transfer, and then say here that it's done.",
-              fr: "Remboursez autrement, par exemple par virement, puis indiquez ici que c'est fait.",
+              en: "Give it back another way, for example by bank transfer, and then say at the payment that it's done.",
+              fr: "Remboursez autrement, par exemple par virement, puis indiquez-le sur la page du paiement.",
             },
       );
     },
@@ -285,8 +285,8 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
               fr: `Ceci a été payé sur votre ancien compte chez ${provider}, ${account}.`,
             },
         {
-          en: `Sign in there and give ${en} back. Then say here that it's done.`,
-          fr: `Connectez-vous-y et remboursez ${fr}. Indiquez ensuite ici que c'est fait.`,
+          en: `Sign in there and give ${en} back. Then say at the payment that it's done.`,
+          fr: `Connectez-vous-y et remboursez ${fr}. Indiquez-le ensuite sur la page du paiement.`,
         },
       );
     },

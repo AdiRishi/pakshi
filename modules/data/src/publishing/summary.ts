@@ -1,4 +1,4 @@
-import type { FieldDefinition, Json } from "@repo/definition";
+import { isGallery, type FieldDefinition, type Json } from "@repo/definition";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -14,6 +14,7 @@ export const isForRecordings = (field: FieldDefinition) =>
 /** What a list can show. Longer texts and lists stay in the draft, which can be large. */
 export const fitsInList = (field: FieldDefinition) =>
   field.kind === "image" ||
+  isGallery(field) ||
   isForRecordings(field) ||
   (columnTypeOf(field) !== null &&
     field.kind !== "privateLink" &&

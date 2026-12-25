@@ -5,7 +5,7 @@ import { wordsOf } from "@repo/search/words";
 import * as Effect from "effect/Effect";
 
 import type { ShopInput } from "../contract/index.ts";
-import { after, pageOf } from "../finding/pages.ts";
+import { older, pageOf } from "../finding/pages.ts";
 import { havingAll } from "../finding/terms.ts";
 import { shopOfSite } from "../site.ts";
 import { findCategory } from "./categories.ts";
@@ -84,7 +84,7 @@ const findByWords = Effect.fnUntraced(function* (
   const found = yield* sql<{ product: string; published_at: number }>`
     SELECT t.product, t.published_at FROM shop_terms t
     WHERE t.language = ${language} AND t.term = ${among} AND ${where}
-      AND ${after(sql, cursor, { time: "t.published_at", id: "t.product" })}
+      AND ${older(sql, cursor, { time: "t.published_at", id: "t.product" })}
     ORDER BY ${sql.literal(isShort ? "+" : "")}t.published_at DESC, t.product DESC
     LIMIT ${limit + 1}`;
   const { items, nextCursor } = pageOf(
