@@ -10,6 +10,8 @@ import * as Schema from "effect/Schema";
 import type { Answer } from "../output.ts";
 import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
+import { saveSource } from "./source/save.ts";
+import { whatStaysHere } from "./source/stays-here.ts";
 import { waitUntilLive } from "./wait.ts";
 
 const notArrived = new NotNow({ reason: "Some files didn't arrive. Run the command again." });
@@ -82,6 +84,24 @@ export const describeLive = Effect.fnUntraced(function* (
   };
 });
 
+/** What somebody reads about the source, once in every detail and later in a few words. */
+function describeSource(
+  { commit, problem }: Effect.Success<ReturnType<typeof saveSource>>,
+  { name, isFirst }: { readonly name: string; readonly isFirst: boolean },
+) {
+  if (commit === null)
+    return {
+      short: "Its source isn't saved.",
+      texts: [
+        `Pakshi Cloud has no copy of the source of this release. ${problem} The site is online all the same, and the next deployment tries again.`,
+      ],
+    };
+  const texts = [
+    `The source is on Pakshi Cloud for every developer of ${name}. On another computer, \`npx @pakshi/cli pull ${name}\` gets it. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names. The list is also in node_modules/pakshi/docs/deploy.md.`,
+  ];
+  return { short: "Its source is saved.", texts: isFirst ? texts : [] };
+}
+
 export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   project: CloudProject,
   buildSite: Effect.Effect<SiteBuild, E, R>,
@@ -92,12 +112,19 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   const site = yield* buildSite;
   const started = yield* Clock.currentTimeMillis;
   const build = yield* upload(project, site);
-  yield* cloud.project.deploy({ params, payload: { build } });
+  yield* (yield* Progress)("Saving the source");
+  const source = yield* saveSource(project, build);
+  const { commit } = source;
+  yield* cloud.project.deploy({ params, payload: { build, ...(commit !== null && { commit }) } });
   const { release, ...after } = yield* waitUntilLive(project, build);
   const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
   const { texts, data } = yield* describeLive(project, before, after, release);
+  const { short, texts: about } = describeSource(source, { name, isFirst: before.live === null });
   const text = data.changed
-    ? `Release ${release} is live at ${after.address} after ${seconds.toFixed(1)} seconds.`
-    : `Nothing has changed. Release ${release} of ${name} is live at ${after.address}.`;
-  return { text: [text, ...texts].join("\n\n"), data: { ...data, seconds } } satisfies Answer;
+    ? `Release ${release} is live at ${after.address} after ${seconds.toFixed(1)} seconds. ${short}`
+    : `Nothing has changed. Release ${release} of ${name} is live at ${after.address}. ${short}`;
+  return {
+    text: [text, ...texts, ...about].join("\n\n"),
+    data: { ...data, seconds, commit, sourceProblem: source.problem },
+  } satisfies Answer;
 });

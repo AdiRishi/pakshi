@@ -24,6 +24,7 @@ const origin = "https://api.cloudflare.com/client/v4";
 /** What the API token needs, in the words of Cloudflare's dashboard. */
 export type Permission =
   | "Account Settings: Read"
+  | "Artifacts: Edit"
   | "D1: Edit"
   | "Email Sending: Read"
   | "Queues: Edit"

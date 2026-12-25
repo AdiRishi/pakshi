@@ -15,6 +15,7 @@ import { findDeleted, useUpName } from "../claims.ts";
 import { removeAllDomains } from "../domains.ts";
 import { Later } from "../outcome.ts";
 import { findDatabases, namesOf, Platform, type Project } from "../platform.ts";
+import { deleteSource } from "../source.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import { uploadPlaceholder } from "./placeholder.ts";
 import { findPreview, removePreview } from "./preview.ts";
@@ -117,6 +118,7 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
   }
   if ((yield* findBucket(names.bucket)) !== null)
     yield* step("Deleting the files", orLater(deleteBucket(names.bucket, patience)));
+  yield* step("Deleting the source", deleteSource(project));
   yield* step("Deleting the builds", orLater(deleteFiles(builds, folderOf(project), patience)));
   return webhooks;
 });

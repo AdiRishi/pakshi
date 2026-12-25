@@ -47,6 +47,13 @@ export async function endKey(projectId: string, id: string) {
   await dropPreview(projectId);
 }
 
+/** Ends those of a project whose maker isn't an admin of it any more. */
+export async function endKeysLeftIn(project: Project) {
+  for (const { id, madeBy } of await listKeys(project.id))
+    if ((await findRole(madeBy, project)) !== "admin")
+      await site.data.deployKeys.delete(id, { forever: true });
+}
+
 /**
  * For somebody who may not be an admin any more. Whoever becomes one again gets none of their old
  * keys back.

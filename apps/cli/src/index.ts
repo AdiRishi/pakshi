@@ -54,6 +54,26 @@ const rollback = Command.make(
   answerWith(() => import("./commands/rollback.ts").then(({ rollback }) => rollback)),
 ).pipe(Command.withDescription("Go back to an earlier release. Data stays as it is"));
 
+const pull = Command.make(
+  "pull",
+  {
+    project: Argument.String("project").pipe(
+      Argument.withDescription("The name of the project on Pakshi Cloud"),
+    ),
+    folder: Argument.String("folder").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("The new folder. Without it, it has the name of the project"),
+    ),
+    release: Flag.Int("release").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("The number of the release. Without it, the live one"),
+    ),
+  },
+  answerWith(() => import("./commands/pull.ts").then(({ pull }) => pull)),
+).pipe(Command.withDescription("Get the source of a site on Pakshi Cloud, to go on with it here"));
+
 const status = Command.make(
   "status",
   {},
@@ -253,6 +273,23 @@ const rewind = Command.make(
   answerWith(() => import("./commands/rewind.ts").then(({ rewind }) => rewind)),
 ).pipe(Command.withDescription("Take the records back to an earlier time, up to 30 days ago"));
 
+const transfer = Command.make(
+  "transfer",
+  {
+    email: Argument.String("email").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription("Who gets the project. Only they can use the link"),
+    ),
+    cancel: Flag.Boolean("cancel").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Take the offer back"),
+    ),
+    confirm,
+  },
+  answerWith(() => import("./commands/transfer.ts").then(({ transfer }) => transfer)),
+).pipe(Command.withDescription("Offer a project on Pakshi Cloud to somebody else"));
+
 const destroy = Command.make(
   "destroy",
   { confirm },
@@ -271,6 +308,7 @@ Command.make("pakshi").pipe(
     deploy,
     preview,
     rollback,
+    pull,
     status,
     owner,
     signIn,
@@ -280,6 +318,7 @@ Command.make("pakshi").pipe(
     backup,
     restore,
     rewind,
+    transfer,
     destroy,
     login,
     logout,

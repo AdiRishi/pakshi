@@ -6,6 +6,7 @@ import { limitTo } from "./platform";
 import { previewIsOver } from "./previews";
 import { findBuild, isFull, openToChange, type Project } from "./projects";
 import { site } from "./site";
+import { noOffer } from "./transfer";
 
 /**
  * Starts a run that brings about what the record wants from now on. The run before it stops by
@@ -51,7 +52,13 @@ export async function deleteProject({ id }: Project, accountId: string) {
   if (project?.dataGoesAt) return project.dataGoesAt;
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
-  await start(id, { dataGoesAt, deletedBy: accountId, trouble: null, ...previewIsOver() });
+  await start(id, {
+    dataGoesAt,
+    deletedBy: accountId,
+    trouble: null,
+    ...noOffer,
+    ...previewIsOver(),
+  });
   return dataGoesAt;
 }
 
@@ -97,12 +104,18 @@ export const wantBuild = (projectId: string, buildId: string) =>
   want(projectId, { wantedBuildId: buildId, wantedRuntime: site.secrets.RUNTIME_VERSION });
 
 /** Puts a build online that `offerBuild` has taken. */
-export async function deploy(project: Project, hash: string, { accountId, deployKey }: Deployer) {
+export async function deploy(
+  project: Project,
+  { build: hash, commit }: { readonly build: string; readonly commit?: string },
+  { accountId, deployKey }: Deployer,
+) {
   const { liveBuildId } = await openToChange(project);
   await limitDeployments(project);
   const build = await findBuild(project, hash);
   await site.data.builds.update(build.id, {
     problem: null,
+    // It keeps its first one. Otherwise a deploy key could rename the source of the live release.
+    ...(commit !== undefined && build.commit === null && { commit }),
     // Whoever deploys the live build again changes nothing about it.
     ...(build.id !== liveBuildId && { deployedBy: accountId, deployKey, deployedAt: site.now() }),
   });
@@ -137,5 +150,10 @@ export async function rollBack(project: Project, release: number | null) {
     });
   }
   await want(project.id, { wantedBuildId: target.id, wantedRuntime: liveRuntime });
-  return { build: target.hash, release: target.release, from: live.release };
+  return {
+    build: target.hash,
+    release: target.release,
+    from: live.release,
+    hasSource: target.commit !== null,
+  };
 }

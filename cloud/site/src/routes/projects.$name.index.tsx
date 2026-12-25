@@ -40,6 +40,7 @@ function Status() {
     suspended,
     dataGoesAt,
     deletedBy,
+    offer,
     live,
     working,
     refused,
@@ -96,6 +97,16 @@ function Status() {
         )}
       </div>
 
+      {offer && (
+        <p className="mt-8">
+          <strong className="break-all">{offer.to}</strong> can take this project over until{" "}
+          {offer.until}.{" "}
+          <Link to="/projects/$name/hand-over" params={{ name }} className="link">
+            See the offer
+          </Link>
+        </p>
+      )}
+
       {preview && !isOffline && (
         <Preview
           {...preview}
@@ -122,6 +133,19 @@ function Status() {
 
       {isNew && <FirstDeployment name={name} />}
 
+      {live?.hasSource && !isOffline && (
+        <section className="mt-12 max-w-md">
+          <h2>Go on with this site on another computer</h2>
+          <p className="text-muted mt-1">
+            Its source is saved with each deployment, without secrets. This gets that of release{" "}
+            {live.release}.
+          </p>
+          <div className="mt-4">
+            <Command>{`npx @pakshi/cli pull ${name}`}</Command>
+          </div>
+        </section>
+      )}
+
       {earlier.length > 0 && !isOffline && (
         <section className="mt-12">
           <h2>Earlier releases</h2>
@@ -145,7 +169,12 @@ function Status() {
         </section>
       )}
       {isAdmin && !dataGoesAt && (
-        <p className="border-line mt-14 border-t pt-4">
+        <p className="border-line mt-14 flex flex-wrap gap-x-6 gap-y-2 border-t pt-4">
+          {!suspended && (
+            <Link to="/projects/$name/hand-over" params={{ name }} className="link">
+              Hand over this project
+            </Link>
+          )}
           <Link to="/projects/$name/delete" params={{ name }} className="link text-danger">
             Delete this project
           </Link>

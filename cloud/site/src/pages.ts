@@ -11,6 +11,7 @@ import { sitesDomain } from "./platform";
 import { endPreview } from "./previews";
 import { listProjects, addProject, readStatus } from "./projects";
 import { site } from "./site";
+import { findOffer, takeAddress } from "./transfer";
 import { deploy } from "./wanted";
 import { say } from "./words";
 
@@ -88,10 +89,20 @@ export const openProject = createServerFn()
   .validator(z.object({ name: z.string() }))
   .handler(async ({ data }) => {
     const { project } = await orNotFound(openForVisitor(data.name));
-    const status = await readStatus(project);
+    const isAdmin = project.role === "admin";
+    const [status, offer] = await Promise.all([
+      readStatus(project),
+      isAdmin ? findOffer(project) : null,
+    ]);
     return {
       ...status,
-      isAdmin: project.role === "admin",
+      isAdmin,
+      /** Who can take the project over now. */
+      offer: offer && {
+        to: offer.to.email,
+        until: say(offer.until),
+        url: takeAddress(project.name),
+      },
       dataGoesAt: status.dataGoesAt && say(status.dataGoesAt),
       deletedBy:
         project.deletedBy === null
@@ -117,7 +128,7 @@ export const publishPreview = createServerFn({ method: "POST" })
   .handler(({ data: { name, build } }) =>
     problemOf(async () => {
       const { account, project } = await openForVisitor(name);
-      await deploy(project, build, { accountId: account.id, deployKey: null });
+      await deploy(project, { build }, { accountId: account.id, deployKey: null });
     }),
   );
 

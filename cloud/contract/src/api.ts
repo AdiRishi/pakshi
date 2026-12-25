@@ -4,10 +4,19 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
-import { FromCommand, OnlyPeople, OnProject, params, projectPath, WithLogin } from "./access.ts";
+import {
+  apiPath,
+  FromCommand,
+  OnlyPeople,
+  OnProject,
+  params,
+  projectPath,
+  WithLogin,
+} from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
-import { deletion, domains, secrets } from "./settings.ts";
+import { deletion, domains, secrets, transfer } from "./settings.ts";
+import { Commit, source } from "./source.ts";
 
 export const ProjectStatus = Schema.Struct({
   name: Schema.String,
@@ -21,7 +30,13 @@ export const ProjectStatus = Schema.Struct({
   dataGoesAt: Schema.NullOr(Schema.Date),
   /** What visitors get, or got before it was suspended. `null` before the first deployment. */
   live: Schema.NullOr(
-    Schema.Struct({ release: Schema.Int, build: Schema.String, since: Schema.Date }),
+    Schema.Struct({
+      release: Schema.Int,
+      build: Schema.String,
+      since: Schema.Date,
+      /** Whether `pakshi pull` can get what it was built from. */
+      hasSource: Schema.Boolean,
+    }),
   ),
   /** What happens now, in words for a person. `null` when the project is as somebody wanted it. */
   working: Schema.NullOr(Schema.String),
@@ -85,7 +100,11 @@ const project = HttpApiGroup.make("project")
     /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
       params,
-      payload: Schema.Struct({ build: BuildId }),
+      payload: Schema.Struct({
+        build: BuildId,
+        /** What it was built from, unless that couldn't be saved. */
+        commit: Schema.optionalKey(Commit),
+      }),
       error: Refused,
     }).annotate(NeedsRole, "deployer"),
     /** The same for an earlier build: that of a release, or the one before the live one. */
@@ -93,7 +112,12 @@ const project = HttpApiGroup.make("project")
       params,
       payload: Schema.Struct({ release: Schema.NullOr(Schema.Int) }),
       /** `from` is the release that was live, also while a newer one was on its way. */
-      success: Schema.Struct({ build: BuildId, release: Schema.Int, from: Schema.Int }),
+      success: Schema.Struct({
+        build: BuildId,
+        release: Schema.Int,
+        from: Schema.Int,
+        hasSource: Schema.Boolean,
+      }),
       error: Refused,
     }).annotate(NeedsRole, "deployer"),
     /**
@@ -129,6 +153,6 @@ const project = HttpApiGroup.make("project")
 
 /** Everything that the `pakshi` command asks the Cloud site. */
 export const CloudApi = HttpApi.make("pakshi-cloud")
-  .add(login, account, project, secrets, domains, deletion)
+  .add(login, account, project, source, secrets, domains, transfer, deletion)
   .middleware(FromCommand)
-  .prefix("/api");
+  .prefix(apiPath);

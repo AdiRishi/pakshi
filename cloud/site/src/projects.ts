@@ -49,8 +49,9 @@ export async function listProjects(accountId: string) {
     where: { accountId },
     include: { project: true },
   });
-  for await (const { project } of alone)
-    if (project && !known.has(project.id)) projects.push(project);
+  for await (const { project, organizationId } of alone)
+    if (project?.organizationId === organizationId && !known.has(project.id))
+      projects.push(project);
   return projects;
 }
 
@@ -86,7 +87,12 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
     dataGoesAt: project.dataGoesAt,
     live:
       live?.release && live.liveAt
-        ? { release: live.release, build: live.hash, since: live.liveAt }
+        ? {
+            release: live.release,
+            build: live.hash,
+            since: live.liveAt,
+            hasSource: live.commit !== null,
+          }
         : null,
     working: project.run === null ? null : (project.step ?? "Waiting to start"),
     refused: refusedBuild?.problem

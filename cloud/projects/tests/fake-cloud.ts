@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { quickClock } from "./clock.ts";
+import { fakeArtifacts } from "./fake-artifacts.ts";
 import { installation } from "./installation.ts";
 
 const Metadata = Schema.fromJsonString(
@@ -72,6 +73,7 @@ const refuse = (status: number, code: number, message: string) =>
 export function fakeCloud() {
   const account = fakeAccount();
   const clock = quickClock();
+  const artifacts = fakeArtifacts();
   account.buckets.add(installation.builds);
   /** By namespace, a slash and name. */
   const scripts = new Map<string, FakeScript>();
@@ -95,6 +97,7 @@ export function fakeCloud() {
   let apiRequests = 0;
   let deletesAtOnce = true;
   let areRuntimesSilent = false;
+  let mayUseArtifacts = true;
 
   async function putScript(key: string, request: Request) {
     const form = await request.formData();
@@ -284,6 +287,11 @@ export function fakeCloud() {
     const inDirectory = `storage/kv/namespaces/${installation.directory}/`;
     if (path.startsWith(inDirectory))
       return directoryApi(request, path.slice(inDirectory.length), url);
+    const inArtifacts = `artifacts/namespaces/${installation.prefix}/`;
+    if (path.startsWith(inArtifacts))
+      return mayUseArtifacts
+        ? artifacts.api(request, path.slice(inArtifacts.length))
+        : refuse(403, 10000, "Authentication error");
     const hostname = /custom_hostnames\/?(.*)$/u.exec(path);
     if (hostname) return hostnamesApi(request, hostname[1], url);
     if (path === "workers/assets/upload") {
@@ -391,6 +399,8 @@ export function fakeCloud() {
     if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
     if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
     if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) return bucketApi(request, url);
+    if (url.hostname === `${accountId}.artifacts.cloudflare.net`)
+      return artifacts.git(request, url);
     if (url.hostname === "cloudflare-dns.com") {
       const text = texts.get(url.searchParams.get("name") ?? "");
       return Response.json({
@@ -417,6 +427,9 @@ export function fakeCloud() {
     databases: account.databases,
     buckets: account.buckets,
     indexes: account.indexes,
+    /** The IDs of the projects whose source is there. */
+    sources: artifacts.names,
+    stop: artifacts.stop,
     /** What a visitor gets. */
     visit,
     /** Lets time pass for whoever waits. */
@@ -430,6 +443,8 @@ export function fakeCloud() {
     },
     /** How often Cloudflare's API was asked. R2's S3 API doesn't count. */
     countRequests: () => apiRequests,
+    /** The token has no permission for Artifacts any more. */
+    forbidArtifacts: () => void (mayUseArtifacts = false),
     /** No Runtime answers any more. */
     silenceRuntimes: () => void (areRuntimesSilent = true),
     /** Cloudflare deletes the files of a large folder after its answer. */
