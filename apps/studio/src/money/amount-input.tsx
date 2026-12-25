@@ -14,7 +14,7 @@ interface AmountInputProps extends FieldProps {
   currency: string;
   value: Amount;
   onChange: (amount: Amount) => void;
-  /** Somebody has tried to save. */
+  /** Whether somebody has tried to save, in a form with a button. */
   tried?: boolean;
   readOnly?: boolean;
   /** Its name in a table, where the head is the label. Enter goes to the next one below. */
@@ -26,7 +26,7 @@ export function AmountInput({
   currency,
   value,
   onChange,
-  tried = false,
+  tried,
   readOnly,
   column,
   ...field

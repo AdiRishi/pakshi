@@ -9,8 +9,11 @@ interface Decimal {
   write: (units: number) => string;
   /** Gets `null` for an empty text, and undefined for one that is no number. */
   onRead: (units: number | null | undefined) => void;
-  /** Somebody has tried to save, so it also says what is wrong while they are typing. */
-  tried: boolean;
+  /**
+   * Whether somebody has tried to save, in a form with a button. What is wrong shows only then,
+   * because a line that appears when they leave the input moves the button away under their click.
+   */
+  tried?: boolean | undefined;
 }
 
 /**
@@ -25,7 +28,7 @@ export function useDecimal({ value, decimals, write, onRead, tried }: Decimal) {
     text.trim() === "" ? null : readDecimal(text.replaceAll(/\p{Sc}/gu, ""), decimals)?.units;
   const units = typed === undefined ? undefined : read(typed);
   const isOwn = typed !== undefined && (units ?? undefined) === value;
-  const isWrong = isOwn && units === undefined && (tried || !isTyping);
+  const isWrong = isOwn && units === undefined && (tried ?? !isTyping);
   return {
     problem: isWrong ? t(decimals ? "fields.notDecimal" : "fields.notWhole") : undefined,
     input: {

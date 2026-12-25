@@ -240,7 +240,6 @@ function NumberEdit(props: EditProps<"number">) {
     decimals,
     write: (units) => String(units / 10 ** decimals),
     onRead: (units) => props.onChange(units == null ? null : units / 10 ** decimals),
-    tried: false,
   });
   return (
     <Field {...frame} error={problem}>
