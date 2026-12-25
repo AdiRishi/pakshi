@@ -54,6 +54,20 @@ it("sends a visitor who isn't signed in to the sign-in page, and back to where t
   );
 });
 
+it("leads the browser out of the site's own pages, to one of Pakshi's", async () => {
+  const answers = new Map([
+    ["/pay", { href: "/pakshi/pay/1", statusCode: 307, isSerializedRedirect: true }],
+    ["/thanks", { href: "/thanks", statusCode: 307, isSerializedRedirect: true }],
+  ]);
+  const { open } = openSite(makeSite(), {
+    pages: async ({ url }) => Response.json(answers.get(new URL(url).pathname)),
+  });
+  const call = async (path: string) =>
+    (await open(path, { method: "POST", headers: { "x-tsr-serverfn": "true" } })).json();
+  expect(await call("/pay")).toMatchObject({ href: "/pakshi/pay/1", reloadDocument: true });
+  expect(await call("/thanks")).toEqual(answers.get("/thanks"));
+});
+
 it("gives a new browser a cookie only once the Runtime keeps something for it", async () => {
   const site = makeSite();
   const read = () => site.data.notes.count();
