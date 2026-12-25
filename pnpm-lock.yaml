@@ -830,6 +830,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -2073,12 +2076,18 @@ importers:
       '@repo/cloud-site':
         specifier: workspace:*
         version: link:../../cloud/site
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
       '@repo/local':
         specifier: workspace:*
         version: link:../../packages/local
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
