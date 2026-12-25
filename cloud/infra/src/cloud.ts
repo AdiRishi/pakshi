@@ -41,7 +41,10 @@ const createHolders = (prefix: string) =>
       siteCandidates: yield* namespace("SiteCandidates", "site-candidates"),
       runtimeCandidates: yield* namespace("RuntimeCandidates", "runtime-candidates"),
       directory: yield* Cloudflare.KV.Namespace("Directory", { title: `${prefix}-directory` }),
-      builds: yield* Cloudflare.R2.Bucket("Builds", { name: `${prefix}-builds` }),
+      builds: yield* Cloudflare.R2.Bucket("Builds", {
+        name: `${prefix}-builds`,
+        forceDestroy: !(yield* isProduction),
+      }),
     };
   });
 
