@@ -18,6 +18,7 @@ import { bindings, type Bindings } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { backupRoutes } from "./routes/backup.ts";
 import { deployRoutes } from "./routes/deploy.ts";
+import { platformRoutes } from "./routes/platform.ts";
 import { releaseRoute } from "./routes/release.ts";
 import { simulationRoutes } from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
@@ -40,7 +41,7 @@ const logFailures = HttpRouter.middleware(
   { global: true },
 );
 const base = Layer.mergeAll(shared, logFailures);
-// Three routers, so that nobody reaches from one address what belongs to another.
+// One router for each door, so that nobody reaches through one what belongs to another.
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
 const pages = HttpRouter.toWebHandler(
   Layer.mergeAll(
@@ -53,6 +54,7 @@ const pages = HttpRouter.toWebHandler(
   ).pipe(Layer.provideMerge(base)),
   options,
 );
+const platform = HttpRouter.toWebHandler(platformRoutes.pipe(Layer.provideMerge(base)), options);
 const always = Layer.mergeAll(deployRoutes, backupRoutes, staffRoutes, studioRoutes);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
@@ -78,34 +80,40 @@ const showFileToStaff = Effect.fnUntraced(function* (
 });
 
 /**
- * What the site's binding reaches: the calls of its code, and everything under `/pakshi/` that a
- * visitor asks for. Its `props` name the release that the site was built as.
+ * Who asks. Cloudflare only lets the one who deploys a binding set its `props`, so nobody gets
+ * through a door from outside.
  */
-export class SiteApi extends WorkerEntrypoint<Bindings, { readonly release?: number }> {
-  override fetch(request: Request) {
-    const host = Context.make(Host, {
-      context: this.ctx,
-      release: this.ctx.props.release ?? null,
-    });
-    if (new URL(request.url).pathname === "/call") return calls.handler(request, host);
-    return Effect.runPromiseWith(Context.merge(context, host))(
-      calling({ visitor: readVisitor(request) }, showPage(request, host)),
-    );
-  }
-}
+type Door =
+  | {
+      /** The calls of the site's code, and everything under `/pakshi/` that a visitor asks for. */
+      readonly door: "site";
+      /** The release that the site was built as. Local development has none, and gets the live one. */
+      readonly release?: number;
+    }
+  /** Pakshi Cloud, which has one queue and one clock for all projects. */
+  | { readonly door: "platform" }
+  /** The Runtime's own address, where staff work and a deployment reaches it. */
+  | { readonly door?: undefined };
 
-/** The Runtime's own address, where staff work and a deployment reaches it. */
-export default class Runtime extends WorkerEntrypoint<Bindings> {
-  #host() {
-    return Context.make(Host, { context: this.ctx, release: null });
+export default class Runtime extends WorkerEntrypoint<Bindings, Door> {
+  #host(release: number | null = null) {
+    return Context.make(Host, { context: this.ctx, release });
   }
 
-  #run<A, E>(work: Effect.Effect<A, E, Services | Host>) {
-    return Effect.runPromiseWith(Context.merge(context, this.#host()))(work);
+  #run<A, E>(work: Effect.Effect<A, E, Services | Host>, host = this.#host()) {
+    return Effect.runPromiseWith(Context.merge(context, host))(work);
   }
 
   override fetch(request: Request) {
-    if (new URL(request.url).pathname.startsWith("/pakshi/files/"))
+    const { props } = this.ctx;
+    const { pathname } = new URL(request.url);
+    if (props.door === "site") {
+      const host = this.#host(props.release);
+      if (pathname === "/call") return calls.handler(request, host);
+      return this.#run(calling({ visitor: readVisitor(request) }, showPage(request, host)), host);
+    }
+    if (props.door === "platform") return platform.handler(request, this.#host());
+    if (pathname.startsWith("/pakshi/files/"))
       return this.#run(showFileToStaff(request, this.#host()));
     return own.handler(request, this.#host());
   }

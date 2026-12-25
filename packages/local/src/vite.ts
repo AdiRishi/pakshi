@@ -109,7 +109,7 @@ export function pakshi(): PluginOption {
           ...workerCompatibility,
           env: {
             ASSETS: { type: "assets" },
-            PAKSHI: { type: "worker", worker: runtimeName, exportName: "SiteApi" },
+            PAKSHI: { type: "worker", worker: runtimeName, props: { door: "site" } },
             ...(!isBuild && {
               PAKSHI_SECRET: text(secret),
               WORKFLOWS: {

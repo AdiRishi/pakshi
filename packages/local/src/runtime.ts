@@ -112,7 +112,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
           manifest: oneFile(
             "export default { fetch: (request, env) => env.PAKSHI.fetch(request) }",
           ),
-          env: { PAKSHI: { type: "worker", worker: name, exportName: "SiteApi" } },
+          env: { PAKSHI: { type: "worker", worker: name, props: { door: "site" } } },
         },
       },
     ],

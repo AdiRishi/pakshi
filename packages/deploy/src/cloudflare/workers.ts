@@ -55,7 +55,7 @@ export type NewBinding =
       readonly name: string;
       readonly service: string;
       readonly entrypoint?: string;
-      readonly props?: { readonly release: number };
+      readonly props?: { readonly [name: string]: string | number };
     }
   | { readonly type: "d1"; readonly name: string; readonly id: string }
   | { readonly type: "r2_bucket"; readonly name: string; readonly bucket_name: string }

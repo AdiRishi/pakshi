@@ -33,8 +33,8 @@ const shopRules = {
 
 /** What the tests upload as the Runtime. */
 export const runtimeCode = (note: string) =>
-  Buffer.from(`export class SiteApi {} export default { fetch() {}, queue() {} } // ${note}`);
-export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class SiteApi");
+  Buffer.from(`export default class Runtime { fetch() {} queue() {} } // ${note}`);
+export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
 function isAllowed({ sql }: FakeDatabase, hash: string) {
   const table = sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_deployers'").get();

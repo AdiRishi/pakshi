@@ -32,9 +32,12 @@ it("keeps the live release until the next one is activated", async () => {
   expect(await live()).toEqual({ version: "test", live: 2 });
 });
 
-const asSite = (request: Request) => exports.SiteApi({ props: { release: 1 } }).fetch(request);
+const asSite = (request: Request) =>
+  exports.default({ props: { door: "site", release: 1 } }).fetch(request);
+const asPlatform = (request: Request) =>
+  exports.default({ props: { door: "platform" } }).fetch(request);
 
-it("answers each address with its own routes only", async () => {
+it("lets nobody through a door who only knows the address", async () => {
   await deploy();
   const call = () =>
     new Request("https://runtime/call", {
@@ -47,6 +50,10 @@ it("answers each address with its own routes only", async () => {
   expect(await (await asSite(file())).text()).toBe("There is no such file.");
   expect(await (await exports.default.fetch(file())).text()).not.toBe("There is no such file.");
   expect((await asSite(new Request("https://runtime/deploy/status"))).status).toBe(404);
+  const clock = () => new Request("https://runtime/clock", { method: "POST" });
+  expect((await asPlatform(clock())).status).toBe(204);
+  expect((await asSite(clock())).status).toBe(404);
+  expect((await exports.default.fetch(clock())).status).toBe(404);
 });
 
 it("takes orders only from somebody who can write into the database, and not for long", async () => {

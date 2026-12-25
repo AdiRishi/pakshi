@@ -37,6 +37,8 @@ export {
   type HandleAnswer,
   type HandleMessage,
   type HandlerKind,
+  type JobDelivery,
+  type JobOutcome,
   type Json,
   type PrivateLink,
   type RichText,
