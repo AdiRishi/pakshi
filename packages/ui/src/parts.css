@@ -10,6 +10,25 @@ a[data-slot="button"] {
   text-decoration: none;
 }
 
+/* A link that only borrows the behaviour, so that an agent finds it. */
+[data-slot="button"][data-variant="plain"] {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  user-select: auto;
+
+  &:hover:not([data-disabled]) {
+    background: none;
+  }
+}
+
 /* The button that opens the command palette looks like the field that comes after it. */
 [data-slot="dialog-trigger"][data-variant="search"] {
   justify-content: flex-start;
@@ -32,6 +51,8 @@ a[data-slot="button"] {
 
 /* The label keeps its words for screen readers, which say themselves that a field is required. */
 [data-slot="field-label"][data-needed]::after {
+  content: " *";
+  /* Without an answer for what to read, older browsers read the star. */
   content: " *" / "";
   color: var(--ui-muted-foreground);
 }
@@ -147,13 +168,17 @@ a[data-slot="button"] {
       outline-offset: -4px;
     }
   }
-  [data-count]::after {
-    content: attr(data-count);
+  [data-count] {
     margin-inline-start: 0.375rem;
     color: var(--ui-muted-foreground);
     font-variant-numeric: tabular-nums;
     font-weight: 400;
   }
+}
+
+/* A number that belongs to a name, and isn't a part of it. */
+[data-count]::after {
+  content: attr(data-count);
 }
 
 [data-slot="timeline"] {

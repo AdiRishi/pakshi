@@ -22,7 +22,7 @@ const paid: SavedView = {
 
 /** The orders of a shop that has 240, with a page of four on the screen. */
 function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
-  const [views, setViews] = useState([all, paid]);
+  const [views, setViews] = useState<SavedView[]>([{ ...all, canChange: true }, paid]);
   const [view, setView] = useState<ListView>(() => openView(all));
   const { cursor, pages } = useCursorPages(view);
   return (
@@ -52,6 +52,10 @@ function Orders({ onSelected }: { onSelected?: (selected: Selected) => void }) {
           const saved = { id: "mine", name, view: shown };
           setViews([...views, saved]);
           return Promise.resolve(saved);
+        }}
+        onDeleteView={(id) => {
+          setViews(views.filter((one) => one.id !== id));
+          return Promise.resolve();
         }}
         bulkActions={(selected) => [{ label: "Send", onAction: () => onSelected?.(selected) }]}
         pages={pages("after-d")}
@@ -121,4 +125,12 @@ test("another view starts at its first page", async () => {
   expect(askedFor().cursor).toBe("after-d");
   await open("Paid");
   expect(askedFor().cursor).toBeNull();
+});
+
+test("a view that is deleted gives way to another one, also if it was the first", async () => {
+  show(<Orders />);
+  await press("Actions for the view All");
+  await press("Delete this view");
+  await press("Delete it");
+  expect(askedFor().view.id).toBe("paid");
 });

@@ -3,6 +3,7 @@ import {
   createRovingFocus,
   createTransfer,
   definePrimitive,
+  elements,
   spatialMove,
   type TransferDraft,
   type TransferLists,
@@ -78,6 +79,11 @@ export const board = definePrimitive({
       roving,
       transfer,
       items,
+      openCard(id: string) {
+        const card = elements(context, "card").find(({ key }) => key === id);
+        if (!card) throw new Error(`Not on this board: ${id}`);
+        card.el.querySelector("a")?.click();
+      },
       isCarrying: () => context.store.get().moving !== null,
       /** For an agent, with the name of the column that people see. */
       moveCard(id: string, column: string) {
@@ -129,5 +135,5 @@ export const board = definePrimitive({
       },
     }),
   }),
-  agent: { actions: ["moveCard"], items: (api) => api.items() },
+  agent: { actions: ["moveCard", "openCard"], items: (api) => api.items() },
 });

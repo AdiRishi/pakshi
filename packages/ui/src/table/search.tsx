@@ -2,6 +2,8 @@ import { Input } from "@ui-sdk/react/input";
 import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { useEffect, useRef, useState } from "react";
 
+import { useLatest } from "../app/use-latest.ts";
+
 interface SearchProps {
   hint: string;
   value: string;
@@ -14,11 +16,12 @@ export function Search({ hint, value, onChange }: SearchProps) {
   const text = draft.of === value ? draft.text : value;
   const input = useRef<HTMLInputElement>(null);
   useShortcut("/", () => input.current?.focus());
+  const { read } = useLatest(onChange);
   useEffect(() => {
     if (text === value) return undefined;
-    const timer = setTimeout(() => onChange(text), 250);
+    const timer = setTimeout(() => read()(text), 250);
     return () => clearTimeout(timer);
-  });
+  }, [text, value, read]);
   return (
     <Input
       ref={input}

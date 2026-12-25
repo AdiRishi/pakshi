@@ -40,7 +40,7 @@ export function Views({
   });
   const open = views.find(({ id }) => id === view.id);
   const isChanged = isViewChanged(view, open);
-  const first = views[0];
+  const next = views.find(({ id }) => id !== view.id);
   return (
     <div className="border-border flex items-end gap-2 border-b print:hidden">
       <SegmentedControl
@@ -85,7 +85,7 @@ export function Views({
                       label: texts.table.deleteView,
                       onAction: async () => {
                         await onDeleteView(open.id);
-                        if (first) onView(openView(first));
+                        if (next) onView(openView(next));
                       },
                       asks: {
                         kind: "delete",

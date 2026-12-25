@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { useWidth } from "../app/use-width.ts";
 import type { ChartPoint, ChartProps } from "./points.ts";
-import { ticksUpTo } from "./scale.ts";
+import { ticksAround } from "./scale.ts";
 
 const height = 200;
 const top = 8;
@@ -17,13 +17,12 @@ export function Plot({
 }: ChartProps & { formatShort: (value: number) => string }) {
   const { ref, width } = useWidth();
   const [at, setAt] = useState<number | null>(null);
-  const ticks = ticksUpTo(
-    Math.max(0, ...points.flatMap(({ value, before = 0 }) => [value, before])),
-  );
+  const ticks = ticksAround(points.flatMap(({ value, before = 0 }) => [value, before]));
+  const lowest = ticks[0] ?? 0;
   const highest = ticks.at(-1) ?? 1;
   const last = points.length - 1;
   const x = (index: number) => 4 + (last > 0 ? (index / last) * (width - 8) : (width - 8) / 2);
-  const y = (value: number) => top + (1 - value / highest) * (height - top - 1);
+  const y = (value: number) => top + ((highest - value) / (highest - lowest)) * (height - top - 1);
   const path = (read: (point: ChartPoint) => number | undefined) =>
     points
       .flatMap((point, index) => {
@@ -60,9 +59,14 @@ export function Plot({
           role="img"
           aria-label={title}
           className="block touch-pan-y"
-          onPointerMove={({ nativeEvent }) =>
-            setAt(Math.max(0, Math.min(last, Math.round((nativeEvent.offsetX / width) * last))))
-          }
+          onPointerMove={({ clientX, currentTarget }) => {
+            // Browsers disagree about `offsetX` over a line in the drawing.
+            const { left } = currentTarget.getBoundingClientRect();
+            const part = (clientX - left) / width;
+            if (last >= 0 && width > 0) {
+              setAt(Math.max(0, Math.min(last, Math.round(part * last))));
+            }
+          }}
           onPointerLeave={() => setAt(null)}
         >
           {ticks.map((tick) => (

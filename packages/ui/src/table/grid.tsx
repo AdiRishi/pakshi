@@ -1,3 +1,4 @@
+import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { renderElement, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -184,13 +185,14 @@ function Heading({ column: { name, label, isNumber, isSortable }, sort, onSort }
   return (
     <th scope="col" aria-sort={direction} data-number={isNumber || undefined}>
       {isSortable ? (
-        <button
+        <BaseButton
           type="button"
+          data-variant="plain"
           onClick={() => onSort({ by: name, isDescending: isSorted && !sort.isDescending })}
         >
           {label}
           <Arrow aria-hidden />
-        </button>
+        </BaseButton>
       ) : (
         label
       )}

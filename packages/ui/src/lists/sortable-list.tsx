@@ -106,7 +106,7 @@ export function SortableList<Item>({
                     <GripVertical aria-hidden />
                   </ActionMenu>
                 </Handle>
-                <div className="min-w-0 flex-1">{children(item)}</div>
+                <div className="min-w-0 flex-1 wrap-anywhere">{children(item)}</div>
               </Item>
             )
           );

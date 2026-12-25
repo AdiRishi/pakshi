@@ -7,7 +7,7 @@ interface BarsProps {
 
 /** Things side by side by their size, in the order that they come in. */
 export function Bars({ title, items, format }: BarsProps) {
-  const highest = Math.max(1, ...items.map(({ value }) => value));
+  const highest = Math.max(0, ...items.map(({ value }) => value)) || 1;
   return (
     <figure className="m-0 grid content-start gap-3">
       <figcaption>
@@ -23,7 +23,7 @@ export function Bars({ title, items, format }: BarsProps) {
             <span aria-hidden className="bg-muted h-2">
               <span
                 className="bg-foreground block h-full"
-                style={{ width: `${(value / highest) * 100}%` }}
+                style={{ width: `${(Math.max(0, value) / highest) * 100}%` }}
               />
             </span>
           </li>

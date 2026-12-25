@@ -5,10 +5,16 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@ui-sdk/react/drawer";
-import { renderElement } from "@ui-sdk/react/primitive";
 import { Menu } from "lucide-react";
-import { Fragment, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
+import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "./context.ts";
 
 export interface Place {
@@ -51,12 +57,12 @@ export function Shell({ brand, search, menu, account, children }: ShellProps) {
   );
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14.5rem_minmax(0,1fr)] print:block">
-      <a
-        href="#content"
+      <PlainLink
+        link={<SkipLink />}
         className="bg-background sr-only z-50 p-3 focus:not-sr-only focus:absolute focus:start-2 focus:top-2"
       >
         {texts.shell.skip}
-      </a>
+      </PlainLink>
       <header className="border-border sticky top-0 hidden h-dvh flex-col gap-4 overflow-y-auto border-e p-3 md:flex print:hidden">
         <div className="px-2 pt-1 font-semibold">{brand}</div>
         {isWide && search}
@@ -92,6 +98,12 @@ export function Shell({ brand, search, menu, account, children }: ShellProps) {
   );
 }
 
+const SkipLink = ({ children, ...props }: ComponentProps<"a">) => (
+  <a href="#content" {...props}>
+    {children}
+  </a>
+);
+
 function Places({ menu }: Pick<ShellProps, "menu">) {
   const { language, texts } = useUi();
   return (
@@ -102,27 +114,21 @@ function Places({ menu }: Pick<ShellProps, "menu">) {
             <h2 className="text-muted-foreground px-2 pb-1 text-xs font-normal">{title}</h2>
           )}
           {places.map(({ label, link, icon, count }) => (
-            <Fragment key={label}>
-              {renderElement(
-                "a",
-                {
-                  className:
-                    "hover:bg-muted aria-[current=page]:bg-muted flex min-h-8 items-center gap-2 px-2 no-underline aria-[current=page]:font-semibold pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0",
-                  children: (
-                    <>
-                      {icon}
-                      <span className="min-w-0 flex-1 truncate">{label}</span>
-                      {count !== undefined && count > 0 && (
-                        <span className="text-muted-foreground font-normal tabular-nums">
-                          {count.toLocaleString(language)}
-                        </span>
-                      )}
-                    </>
-                  ),
-                },
-                link,
+            <PlainLink
+              key={label}
+              link={link}
+              className="hover:bg-muted aria-[current=page]:bg-muted flex min-h-8 items-center gap-2 px-2 aria-[current=page]:font-semibold pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0"
+            >
+              {icon}
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              {/* An agent finds a place by its name alone, so the number isn't in the text. */}
+              {count !== undefined && count > 0 && (
+                <span
+                  data-count={count.toLocaleString(language)}
+                  className="text-muted-foreground font-normal tabular-nums"
+                />
               )}
-            </Fragment>
+            </PlainLink>
           ))}
         </div>
       ))}

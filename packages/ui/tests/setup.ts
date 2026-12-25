@@ -1,3 +1,4 @@
+import { toast } from "@repo/ui";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
@@ -15,6 +16,11 @@ Object.assign(Element.prototype, {
   checkVisibility: () => true,
   getClientRects: () => [],
 });
+// jsdom lays nothing out, so everything is as wide as a page.
+Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+  get: () => 1200,
+  configurable: true,
+});
 Object.assign(document, { elementFromPoint: () => null, elementsFromPoint: () => [] });
 Object.assign(globalThis, {
   ResizeObserver: class {
@@ -30,4 +36,7 @@ document.head.append(
   }),
 );
 
-afterEach(cleanup);
+afterEach(() => {
+  toast.dismiss();
+  cleanup();
+});

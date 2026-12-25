@@ -14,11 +14,21 @@ interface ColumnsProps {
 /** Which columns show, and in which order. */
 export function Columns({ all, shown, onChange }: ColumnsProps) {
   const { texts } = useUi();
+  const visible = shown.flatMap((name) => all.find((column) => column.name === name) ?? []);
   const hidden = all.filter(({ name }) => !shown.includes(name));
-  const inOrder = [
-    ...shown.flatMap((name) => all.find((column) => column.name === name) ?? []),
-    ...hidden,
-  ];
+  const check = ({ name, label }: ColumnsProps["all"][number]) => (
+    <label data-slot="label">
+      <Checkbox
+        checked={shown.includes(name)}
+        onCheckedChange={(isShown) =>
+          onChange(isShown ? [...shown, name] : shown.filter((one) => one !== name))
+        }
+      >
+        <CheckboxIndicator />
+      </Checkbox>
+      {label}
+    </label>
+  );
   return (
     <Popover presentation="auto">
       <PopoverTrigger data-variant="quiet" aria-label={texts.table.columns}>
@@ -28,27 +38,25 @@ export function Columns({ all, shown, onChange }: ColumnsProps) {
         <PopoverTitle>{texts.table.columns}</PopoverTitle>
         <SortableList
           label={texts.table.columns}
-          items={inOrder}
+          items={visible}
           valueOf={({ name }) => name}
           labelOf={({ label }) => label}
-          onOrder={(columns) =>
-            onChange(columns.map(({ name }) => name).filter((name) => shown.includes(name)))
-          }
+          onOrder={(columns) => onChange(columns.map(({ name }) => name))}
         >
-          {({ name, label }) => (
-            <label data-slot="label">
-              <Checkbox
-                checked={shown.includes(name)}
-                onCheckedChange={(isShown) =>
-                  onChange(isShown ? [...shown, name] : shown.filter((one) => one !== name))
-                }
-              >
-                <CheckboxIndicator />
-              </Checkbox>
-              {label}
-            </label>
-          )}
+          {check}
         </SortableList>
+        {hidden.length > 0 && (
+          <section aria-label={texts.table.hiddenColumns} className="grid gap-1">
+            <h3 className="text-muted-foreground text-xs font-normal">
+              {texts.table.hiddenColumns}
+            </h3>
+            <ul className="m-0 grid list-none gap-2 p-0">
+              {hidden.map((column) => (
+                <li key={column.name}>{check(column)}</li>
+              ))}
+            </ul>
+          </section>
+        )}
       </PopoverContent>
     </Popover>
   );
