@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 
 import { createStaffClient } from "@repo/staff-client";
 
-import { openHostname, prefix, query, withDomain } from "../account.ts";
+import { openHostname, prefix, withDomain } from "../account.ts";
 import type { OpenProject } from "../project.ts";
 import { foundBy, online, type Tools, until } from "./scenario.ts";
 
@@ -188,10 +188,9 @@ export async function useEverything({ installation, editions, runtimes, open, sa
   const old = await project.openStudio("/studio/assets/first.js");
   say("The scripts of the Studio before", old.status);
 
-  const database = `${installation.prefix}-${record.id}`;
   say(
     "The mIPS notices that the Runtime kept, as they came",
-    await query(database, "SELECT body FROM payments_notices"),
+    await project.query("SELECT body FROM payments_notices"),
   );
   say("Deleting a secret", await cloud.deleteSecret(record, "STRIPE_WEBHOOK_SECRET"));
   say("The others stay", foundBy(await cloud.listSecrets(record)).runtime.length);

@@ -5,6 +5,7 @@ import { breakStart, buildRuntime, buildSite } from "./builds.ts";
 import { openFront } from "./front.ts";
 import { type OpenProject, openProject } from "./project.ts";
 import { changeWhilePeopleVisit } from "./scenarios/change.ts";
+import { moveData } from "./scenarios/data.ts";
 import { proveDomain } from "./scenarios/domain.ts";
 import { useTheEdge } from "./scenarios/edge.ts";
 import { runInAWorker } from "./scenarios/in-a-worker.ts";
@@ -17,6 +18,7 @@ import { useTheBucket } from "./scenarios/uploads.ts";
 
 const scenarios = {
   change: changeWhilePeopleVisit,
+  data: moveData,
   domain: proveDomain,
   edge: useTheEdge,
   offline: comeBack,
