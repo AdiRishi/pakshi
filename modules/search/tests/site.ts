@@ -57,6 +57,7 @@ export const siteOf = (
   collections: { readonly [name: string]: Fields },
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
+  format: 1,
   name: "An archive",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
