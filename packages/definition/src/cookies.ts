@@ -1,6 +1,6 @@
 /**
  * `session` is who signed in, `guest` a browser, `sign-in` somebody who is signing in now, and
- * `preview` a browser that sees a draft.
+ * `preview` a member of staff who looks at a draft.
  */
 export type VisitorCookie = "session" | "guest" | "sign-in" | "preview";
 

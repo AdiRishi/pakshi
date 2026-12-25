@@ -1,78 +1,46 @@
-import { isPlainLocalhost, visitorCookieName } from "@repo/definition";
-import { Database } from "@repo/runtime";
+import { goOn, html, pageRoutes, show, type Visit } from "@repo/pages";
+import type { Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
-import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServerRequest from "effect/http/HttpServerRequest";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { Collections } from "../schema/collections.ts";
+import type { Collections } from "../schema/collections.ts";
 import { endPreview, openPreview, previewLasts } from "./previews.ts";
 
-/**
- * One cookie for a tab of its own, and one for the page beside Studio's editor. Studio is another
- * site, so a browser refuses the first one there. It keeps the second for Studio alone, and visits
- * to the site itself don't see it.
- */
-function cookiesFor(address: URL, value: string, milliseconds: number) {
-  const cookie = [
-    `${visitorCookieName("preview", address)}=${value}`,
-    `Max-Age=${milliseconds / 1000}`,
-    "Path=/",
-    "HttpOnly",
-  ].join("; ");
-  return [
-    `${cookie}; SameSite=Lax${isPlainLocalhost(address) ? "" : "; Secure"}`,
-    `${cookie}; SameSite=None; Secure; Partitioned`,
-  ];
-}
+const words = {
+  en: {
+    title: "This preview is over",
+    why: "Its link works once, in one browser. Open the preview from Studio again.",
+  },
+  fr: {
+    title: "Cet aperçu est terminé",
+    why: "Son lien fonctionne une fois, dans un seul navigateur. Rouvrez l'aperçu depuis Studio.",
+  },
+};
 
-const goTo = (path: string, cookies: readonly string[]) =>
-  HttpServerResponse.raw(
-    new Response(null, {
-      status: 303,
-      headers: [
-        ["Location", path],
-        ...cookies.map((cookie): [string, string] => ["Set-Cookie", cookie]),
-        ["Cache-Control", "no-store"],
-        ["Referrer-Policy", "no-referrer"],
-      ],
-    }),
-  );
+/** Studio's editor shows the page in a frame, and a browser refuses the first of these there. */
+const keep = (value: string | null) => {
+  const cookie = { kept: "preview", value, seconds: previewLasts / 1000 } as const;
+  return [cookie, { ...cookie, inFrame: true }];
+};
 
-const addressOf = Effect.map(HttpServerRequest.HttpServerRequest, HttpServerRequest.toWeb).pipe(
-  Effect.flatMap(Effect.orDie),
-);
+const open = Effect.fnUntraced(function* (visit: Visit) {
+  const link = visit.url.pathname.split("/").at(-1) ?? "";
+  const opened = yield* openPreview(link);
+  if (opened) return yield* goOn(visit, opened.path, keep(opened.browser));
+  const { title, why } = words[visit.language.texts];
+  const body = html`<h1>${title}</h1>
+    <p class="lead">${why}</p>`;
+  return yield* show(visit, { title, status: 410, body });
+});
+
+const end = Effect.fnUntraced(function* (visit: Visit) {
+  yield* endPreview;
+  const from = URL.parse(visit.headers.get("Referer") ?? "");
+  const page = from?.origin === visit.url.origin ? from.pathname + from.search : "/";
+  return yield* goOn(visit, page, keep(null));
+});
 
 /** The links of `content.preview`, on the site's own domain. */
-export const previewRoutes = HttpRouter.use(
-  Effect.fnUntraced(function* (router) {
-    const services = yield* Effect.context<Database | Collections>();
-    yield* router.add(
-      "GET",
-      "/pakshi/preview/end",
-      Effect.gen(function* () {
-        const { url, headers } = yield* addressOf;
-        yield* endPreview;
-        const from = headers.get("Referer");
-        const page = from && URL.canParse(from) ? new URL(from) : undefined;
-        const isOwn = page?.origin === new URL(url).origin;
-        return goTo(isOwn ? page.pathname + page.search : "/", cookiesFor(new URL(url), "", 0));
-      }).pipe(Effect.orDie, Effect.provideContext(services)),
-    );
-    yield* router.add(
-      "GET",
-      "/pakshi/preview/:link",
-      Effect.gen(function* () {
-        const { url } = yield* addressOf;
-        const { link = "" } = yield* HttpRouter.params;
-        const opened = yield* openPreview(link);
-        if (opened)
-          return goTo(opened.path, cookiesFor(new URL(url), opened.browser, previewLasts));
-        return HttpServerResponse.text(
-          "This link works once, in one browser. Open the preview from Studio again.",
-          { status: 410, headers: { "Cache-Control": "no-store" } },
-        );
-      }).pipe(Effect.orDie, Effect.provideContext(services)),
-    );
-  }),
-);
+export const previewRoutes = pageRoutes<Database | Collections>([
+  { method: "GET", path: "/pakshi/preview/end", answer: (visit) => Effect.orDie(end(visit)) },
+  { method: "GET", path: "/pakshi/preview/:link", answer: (visit) => Effect.orDie(open(visit)) },
+]);

@@ -1,12 +1,16 @@
-import { decimalsOf, type FieldDefinition, type Fields, type Json } from "@repo/definition";
+import {
+  decimalsOf,
+  formInputs,
+  type FieldDefinition,
+  type Fields,
+  type Json,
+} from "@repo/definition";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { inside, problemAt } from "../values/problems.ts";
 
-/** The inputs that `<Form>` adds by itself. No field can have such a name. */
-export const own = { trap: "pakshi.website", opened: "pakshi.opened", waited: "pakshi.waited" };
 export const answerPrefix = "answers.";
 
 const single = (form: FormData, name: string) => {
@@ -84,7 +88,7 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
 
 /** An input with a name that nothing reads would lose what somebody wrote in it. */
 export function unknownInputs(form: FormData, known: readonly string[]) {
-  const names = new Set([...known, ...Object.values(own)]);
+  const names = new Set([...known, ...Object.values(formInputs)]);
   return [...new Set(form.keys())]
     .filter((name) => !names.has(name))
     .map((name) => problemAt(inside([], name, {}), { is: "other", what: "isn't in this form." }));

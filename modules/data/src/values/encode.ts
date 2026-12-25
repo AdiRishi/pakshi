@@ -116,6 +116,15 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Row) 
   const problems: Problem[] = [];
   const named: NamedFile[] = [];
 
+  /** The ID of the new file. If it was refused, the caller hears about it with the other mistakes. */
+  const saveAt = (place: Place, upload: number, accepted: Accepts) =>
+    saveUpload(upload, accepted).pipe(
+      Effect.catchTag("Refusal", ({ message: why, fix }) => {
+        problems.push(problemAt(place, { is: "refused file", why, fix }));
+        return Effect.succeed("");
+      }),
+    );
+
   const encodeFields = Effect.fnUntraced(function* (
     fields: Fields,
     values: Row,
@@ -183,14 +192,14 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Row) 
       case "blocks":
         return yield* encodeItems(field, value, place);
       case "image": {
-        if (upload) return [yield* saveUpload(upload.$file, anImage), ""];
+        if (upload) return [yield* saveAt(place, upload.$file, anImage), ""];
         const image = Option.getOrUndefined(readImage(value))?.$image;
         if (!image) return undefined;
         named.push({ id: image.id, accepts: anImage, place });
         return [image.id, image.alt ?? ""];
       }
       case "file": {
-        if (upload) return yield* saveUpload(upload.$file, accepts(field));
+        if (upload) return yield* saveAt(place, upload.$file, accepts(field));
         const file = Option.getOrUndefined(readFile(value))?.$stored;
         if (!file) return undefined;
         named.push({ id: file.id, accepts: accepts(field), place });

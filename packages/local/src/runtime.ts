@@ -48,6 +48,8 @@ export interface LocalRuntime {
   readonly settle: () => Promise<void>;
   /** Moves the clock, and runs what falls due on the way. */
   readonly advanceTo: (time: Date) => Promise<void>;
+  /** Asks what Studio asks, as the developer who is signed in there. */
+  readonly askAsStaff: (path: string, init: RequestInit) => Promise<Response>;
   readonly stop: () => Promise<void>;
 }
 
@@ -161,9 +163,19 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   };
   const post = (path: string, body?: string) => send("POST", path, body);
 
+  const studio = new URL("/simulation/studio", url).href;
+  let signedIn: Promise<string> | undefined;
+  const signInAsStaff = async () => {
+    const response = await fetch(studio, { redirect: "manual" });
+    return response.headers
+      .getSetCookie()
+      .map((cookie) => cookie.split(";")[0])
+      .join("; ");
+  };
+
   return {
     url,
-    studio: new URL("/simulation/studio", url).href,
+    studio,
     secret,
     async ask(request) {
       const { method, url: address, headers } = request;
@@ -188,6 +200,11 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     },
     async advanceTo(time) {
       await post("/simulation/advance", JSON.stringify({ to: time.getTime() }));
+    },
+    async askAsStaff(path, init) {
+      signedIn ??= signInAsStaff();
+      const headers = { Origin: new URL(url).origin, Cookie: await signedIn };
+      return fetch(new URL(path, url), { ...init, headers });
     },
     stop: () => miniflare.dispose(),
   };

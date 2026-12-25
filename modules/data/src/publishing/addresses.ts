@@ -8,7 +8,7 @@ import { fieldsOf, keyOf, type Collection } from "../schema/layout.ts";
 import type { Stored } from "../values/encode.ts";
 import { textOf } from "../values/scalars.ts";
 import { toSlug } from "../values/slugs.ts";
-import { isTranslated } from "./draft.ts";
+import { isTranslated } from "./values-in.ts";
 
 /** An address that an entry gets when it is published. */
 interface Address {

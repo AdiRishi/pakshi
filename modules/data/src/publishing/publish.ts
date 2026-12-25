@@ -24,9 +24,7 @@ import {
   filesOfDraft,
   findContent,
   findEntry,
-  isTranslated,
   unchanged,
-  valuesIn,
   writeDraft,
   type Draft,
   type Entry,
@@ -34,6 +32,8 @@ import {
 } from "./draft.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { tellSite } from "./tell-site.ts";
+import { isTranslated, valuesIn } from "./values-in.ts";
+import { whoHasIt } from "./who-has-it.ts";
 
 export interface ToPublish extends EntryName {
   /** The languages that go out now. What all languages share changes in the others as well. */
@@ -80,8 +80,10 @@ export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
   const attempt = publishValues(collection, input, entry, values);
   return yield* attempt.pipe(
     // Somebody took the slug that Pakshi was about to give, so it makes another.
-    Effect.retry({ times: 3, while: (error) => error._tag === "SlugTaken" }),
-    Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
+    Effect.retry({ times: 3, while: (error) => error._tag === "SlugTaken" && error.isMade }),
+    Effect.catchTag("SlugTaken", ({ refusal, addresses }) =>
+      Effect.flatMap(whoHasIt(input, addresses, refusal), Effect.fail),
+    ),
     Effect.catchTag("Refusal", (refusal) =>
       refusal.code === "full"
         ? Effect.flatMap(inTheWay(collection, input.id, values, refusal), Effect.fail)
@@ -92,7 +94,14 @@ export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
 
 class SlugTaken extends Schema.TaggedError<SlugTaken, { readonly brand: unique symbol }>(
   "@repo/data/SlugTaken",
-)("SlugTaken", { refusal: Refusal }) {}
+)("SlugTaken", {
+  refusal: Refusal,
+  /** Pakshi made the slug, so it can make another. */
+  isMade: Schema.Boolean,
+  addresses: Schema.Array(
+    Schema.Struct({ field: Schema.String, language: Schema.String, slug: Schema.String }),
+  ),
+}) {}
 
 const publishValues = Effect.fnUntraced(function* (
   collection: Collection,
@@ -176,8 +185,12 @@ const publishValues = Effect.fnUntraced(function* (
   yield* batch(statements).pipe(
     Effect.catchTag("RuleBroken", orRefuse),
     Effect.catchTag("Refusal", (refusal): Effect.Effect<never, Refusal | SlugTaken> =>
-      refusal.code === "duplicate" && addresses.some(({ isMade }) => isMade)
-        ? new SlugTaken({ refusal })
+      refusal.code === "duplicate"
+        ? new SlugTaken({
+            refusal,
+            addresses,
+            isMade: addresses.some(({ isMade }) => isMade),
+          })
         : Effect.fail(refusal),
     ),
   );

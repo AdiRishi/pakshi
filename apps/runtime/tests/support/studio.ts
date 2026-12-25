@@ -1,0 +1,101 @@
+import type { Json, SiteDefinition } from "@repo/definition";
+import { createStaffClient } from "@repo/staff-client";
+import type { Role } from "@repo/staff/contract";
+import { exports } from "cloudflare:workers";
+
+import { openDeployer } from "../integration/deployer.ts";
+
+export const studioAddress = "https://studio.example";
+const siteAddress = "https://site.example";
+
+const asDeployer = async () => openDeployer(studioAddress);
+export const deploy = async <Answer>(path: string, body: SiteDefinition | Json) =>
+  (await (await asDeployer()).post(path, JSON.stringify(body))).json<Answer>();
+
+/** Runs the jobs and emails that wait. */
+export const settle = async () => {
+  await (await asDeployer()).post("/simulation/settle", "{}");
+};
+export const advanceTo = async (time: number) => {
+  await (await asDeployer()).post("/simulation/advance", JSON.stringify({ to: time }));
+};
+export async function readEmails() {
+  const response = await (await asDeployer()).get("/simulation/emails");
+  return response.json<{ to: string; replyTo: string | null; subject: string; text: string }[]>();
+}
+
+export const siteOf = (options: Partial<SiteDefinition>): SiteDefinition => ({
+  name: "A site",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  collections: {},
+  pages: {},
+  email: { from: "hello@site.example" },
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+  ...options,
+});
+
+export async function openSite(definition: SiteDefinition) {
+  const { release } = await deploy<{ release: number }>("/deploy/prepare", definition);
+  await deploy("/deploy/activate", { release });
+}
+
+/** What a browser asks on the site's own domain. The site passes it on. */
+export const onSite = (path: string, init?: RequestInit) =>
+  exports.SiteApi({ props: {} }).fetch(new Request(siteAddress + path, init));
+
+/** A browser that keeps its cookies, with Studio open. */
+export function openStudio() {
+  let cookies: string[] = [];
+  const get = (path: string, from = studioAddress) =>
+    exports.default.fetch(
+      new Request(from + path, { headers: { Cookie: cookies.join("; ") }, redirect: "manual" }),
+    );
+  const keep = (response: Response) => {
+    cookies = [
+      ...cookies,
+      ...response.headers.getSetCookie().map((cookie) => cookie.split(";")[0] ?? ""),
+    ];
+    return response;
+  };
+  const send = async (path: string, init: RequestInit) =>
+    keep(
+      await exports.default.fetch(
+        new Request(studioAddress + path, {
+          ...init,
+          headers: { Origin: studioAddress, Cookie: cookies.join("; ") },
+        }),
+      ),
+    );
+  return { ...createStaffClient(send), get, keep, send };
+}
+export type Studio = ReturnType<typeof openStudio>;
+
+async function join(url: string, name: string) {
+  const studio = openStudio();
+  await studio.signIn("sign_in.accept_invitation", {
+    token: new URL(url).hash.slice(1),
+    name,
+    password: "correct horse battery",
+    getsEmails: true,
+  });
+  return studio;
+}
+
+/** Opens Studio as the first owner. */
+export async function openAsOwner(name = "Olga") {
+  const email = `${name.toLowerCase()}@site.example`;
+  const { url } = await deploy<{ url: string }>("/deploy/owner", { email });
+  return join(url, name);
+}
+
+/** Opens Studio as a colleague with this role, in a browser of their own. */
+export async function openAsColleague(owner: Studio, name: string, role: Role) {
+  const email = `${name.toLowerCase()}@site.example`;
+  const { url } = await owner.call("staff.invite", { email, role });
+  return join(url, name);
+}
+
+/** Every list of Studio starts like this. */
+export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };

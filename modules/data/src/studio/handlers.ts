@@ -18,6 +18,7 @@ import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { startPreview } from "../previews/previews.ts";
 import { freeAddress } from "../publishing/free-address.ts";
 import type { Collections } from "../schema/collections.ts";
+import { plainMessage } from "../values/plain-words.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
@@ -49,20 +50,16 @@ import { openStudio } from "./site.ts";
 type Services = Database | Files | Accounts | Collections | Events | Jobs | Site;
 
 /** The same refusal in the words of whoever clicked, without what the site's developer can do. */
-const inPlainWords = ({ code, message, collection, fields, problems }: Refusal) =>
-  new Refusal({
+const inPlainWords = (refusal: Refusal) => {
+  const { code, collection, fields, problems } = refusal;
+  return new Refusal({
     code,
-    message: problems?.length
-      ? problems
-          .map((one) =>
-            one.language === undefined ? one.message : `${one.language}: ${one.message}`,
-          )
-          .join("\n")
-      : message,
+    message: plainMessage(refusal),
     ...(collection === undefined ? undefined : { collection }),
     ...(fields === undefined ? undefined : { fields }),
     ...(problems === undefined ? undefined : { problems }),
   });
+};
 
 export const staffHandlers = DataStaffCalls.toLayer(
   Effect.gen(function* () {

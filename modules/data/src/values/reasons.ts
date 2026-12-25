@@ -1,4 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
+import type { TextLanguage } from "@repo/pages";
 import * as Context from "effect/Context";
 
 import { describeValue } from "./scalars.ts";
@@ -15,17 +16,15 @@ export type Reason =
   | { readonly is: "too few"; readonly least: number; readonly has: number }
   | { readonly is: "too many"; readonly most: number; readonly has: number }
   | { readonly is: "another kind"; readonly field: FieldDefinition }
+  /** `why` is a whole sentence, such as "This image is damaged." */
+  | { readonly is: "refused file"; readonly why: string; readonly fix: string | undefined }
   /** Something that only staff or the site's code can cause. */
   | { readonly is: "other"; readonly what: string };
 
-/** The languages in which Pakshi speaks to visitors. */
-export type Speech = "en" | "fr";
 /** The one for whoever reads the problems of this call. Staff read English. */
-export const SpokenLanguage = Context.Reference<Speech>("@repo/data/SpokenLanguage", {
+export const SpokenLanguage = Context.Reference<TextLanguage>("@repo/data/SpokenLanguage", {
   defaultValue: () => "en",
 });
-export const speechFor = (language: string): Speech =>
-  language.toLowerCase().startsWith("fr") ? "fr" : "en";
 
 /** For whoever wrote the code. It follows the name of the field. */
 export function forDeveloper(reason: Reason): string {
@@ -40,6 +39,8 @@ export function forDeveloper(reason: Reason): string {
       return `can't be "${reason.chosen}". Choose from ${reason.options.join(", ")}.`;
     case "another kind":
       return `needs ${describeValue(reason.field)}.`;
+    case "refused file":
+      return `was refused. ${reason.why}${reason.fix === undefined ? "" : ` ${reason.fix}`}`;
     default:
       return inEnglish(reason);
   }
@@ -67,6 +68,8 @@ function inEnglish(reason: Reason): string {
       return `has room for ${reason.most}, and has ${reason.has}.`;
     case "another kind":
       return `needs ${kindInEnglish(reason.field)}.`;
+    case "refused file":
+      return `needs another file. ${reason.why}`;
     case "other":
       return reason.what;
   }
@@ -113,6 +116,8 @@ function inFrench(reason: Reason): string {
       return `${reason.most} au maximum. Il y en a ${reason.has}.`;
     case "another kind":
       return `Indiquez ${kindInFrench(reason.field)}.`;
+    case "refused file":
+      return "Choisissez un autre fichier. Pour une photo, un JPEG de moins de 20 Mo convient.";
     case "other":
       return reason.what;
   }
@@ -137,5 +142,5 @@ function kindInFrench(field: FieldDefinition) {
 }
 
 /** For whoever filled it in, with the name that they see on the page. */
-export const forPeople = (label: string, reason: Reason, speech: Speech) =>
-  speech === "fr" ? `${label} : ${inFrench(reason)}` : `${label} ${inEnglish(reason)}`;
+export const forPeople = (label: string, reason: Reason, language: TextLanguage) =>
+  language === "fr" ? `${label} : ${inFrench(reason)}` : `${label} ${inEnglish(reason)}`;

@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { orRefuse } from "../refusals.ts";
+import { plainMessage } from "../values/plain-words.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 import { finished, publish, type ToPublish } from "./publish.ts";
 
@@ -74,7 +75,7 @@ export const publishDue = Effect.fnUntraced(function* ({
         ? // Somebody saved the draft at this very moment. The queue brings the job again.
           Effect.die(refusal)
         : sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL,
-            publish_problem = ${refusal.message}
+            publish_problem = ${plainMessage(refusal)}
             WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
     ),
   );

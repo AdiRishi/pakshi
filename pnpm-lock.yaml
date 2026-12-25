@@ -718,6 +718,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../files
+      '@repo/pages':
+        specifier: workspace:*
+        version: link:../../packages/pages
       '@repo/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -1008,6 +1011,9 @@ importers:
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
+      '@repo/staff-client':
+        specifier: workspace:*
+        version: link:../staff-client
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -1108,6 +1114,9 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.66.1
+      '@repo/staff-client':
+        specifier: workspace:*
+        version: link:../../packages/staff-client
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config

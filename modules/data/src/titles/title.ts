@@ -6,6 +6,7 @@ import { valueOf } from "../conditions/sql.ts";
 import { draftsOf } from "../publishing/summary.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { columnTypeOf, holdsMany, isContent, type Collection } from "../schema/layout.ts";
+import { literal } from "../schema/text.ts";
 import { asText } from "../values/as-text.ts";
 import type { Reference } from "./references.ts";
 
@@ -27,7 +28,12 @@ export function titleField({ fields }: Collection) {
 /** Selects what `titleFrom` reads. `alias` is a row of the collection. */
 export function titleColumn(collection: Collection, alias: string) {
   const field = titleField(collection);
-  return field ? valueOf(collection, field.name, alias) : "NULL";
+  if (!field) return "NULL";
+  const title = valueOf(collection, field.name, alias);
+  if (!collection.isDrafts) return title;
+  // Staff still know it by its name in another language.
+  return `coalesce(${title}, (SELECT value ->> ${literal(`$."${field.key}"`)} AS title
+    FROM json_each(${alias}.anywhere) WHERE title IS NOT NULL LIMIT 1))`;
 }
 
 /** Turns a value of that column into words. */

@@ -17,6 +17,7 @@
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/pages": "workspace:*",
     "@repo/runtime": "workspace:*",
     "effect": "catalog:"
   },

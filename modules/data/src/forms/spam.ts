@@ -1,8 +1,8 @@
+import { formInputs } from "@repo/definition";
 import { Call, Limits, networkOf } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { own } from "./read-form.ts";
 import type { FormText } from "./texts.ts";
 
 /** Nobody reads and fills in a form in less. */
@@ -20,9 +20,9 @@ const isFromElsewhere = ({ headers, url }: Request) => {
  * time at which the server made the page, and a program that skips the page has neither.
  */
 function waited(form: FormData, now: number) {
-  const measured = form.get(own.waited);
+  const measured = form.get(formInputs.waited);
   if (measured !== null) return Number(measured);
-  const opened = Number(form.get(own.opened) ?? NaN);
+  const opened = Number(form.get(formInputs.opened) ?? NaN);
   return now - opened;
 }
 
@@ -36,7 +36,7 @@ export const findSpam = Effect.fnUntraced(function* (
 ): Effect.fn.Return<FormText | null, never, Call> {
   if (isFromElsewhere(request)) return "elsewhere";
   // People don't see this input. A program fills in whatever it finds.
-  if (form.get(own.trap)) return "trap";
+  if (form.get(formInputs.trap)) return "trap";
   const time = waited(form, yield* Clock.currentTimeMillis);
   return time >= leastMilliseconds ? null : "tooFast";
 });

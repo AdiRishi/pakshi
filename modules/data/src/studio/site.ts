@@ -2,9 +2,9 @@ import { labelOf } from "@repo/definition";
 import { Call, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { actionsOn, plainName } from "../actions/actions.ts";
+import { actionsOn } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
-import { fieldsOf, type Collection } from "../schema/layout.ts";
+import { fieldsOf } from "../schema/layout.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, isForContent, isForRecords } from "./find.ts";
 
@@ -24,7 +24,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     address: (yield* Site).address,
     timeZone,
     languages,
-    collections: theirs.map((collection: Collection) => {
+    collections: theirs.map((collection) => {
       const { definition } = collection;
       return {
         name: collection.name,
@@ -37,20 +37,20 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         columns: columnsFor(collection),
         filters: filtersFor(collection),
         can: allowed(collection),
-        actions: actionsOn(collection, handlers).map(({ label, confirm, input, ...action }) => ({
+        actions: actionsOn(collection, handlers).map((action) => ({
           name: action.name,
-          label,
-          confirm: confirm ?? null,
-          input,
+          label: action.label,
+          confirm: action.confirm ?? null,
+          input: action.input,
         })),
       };
     }),
     reports: has("records")
-      ? handlers.reports.map(({ label, help, columns, ...report }) => ({
+      ? handlers.reports.map((report) => ({
           name: report.name,
-          label: label || plainName(report.name),
-          help: help ?? null,
-          columns,
+          label: report.label,
+          help: report.help ?? null,
+          columns: report.columns,
         }))
       : [],
   };

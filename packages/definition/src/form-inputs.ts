@@ -1,0 +1,12 @@
+/**
+ * What `<Form>` adds to the inputs of the site, to tell people from programs. No field can have such
+ * a name.
+ */
+export const formInputs = {
+  /** Nobody sees it, so only a program writes something in it. */
+  trap: "pakshi.website",
+  /** Milliseconds since 1970 when the server made the page. */
+  opened: "pakshi.opened",
+  /** Milliseconds that the page was open, which only a browser with JavaScript can say. */
+  waited: "pakshi.waited",
+};

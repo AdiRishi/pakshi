@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 
 import { columnTypeOf, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import { valuesIn, type Draft } from "./draft.ts";
+import { type Draft } from "./draft.ts";
+import { valuesIn } from "./values-in.ts";
 
 /** What a list can show. Longer texts and lists stay in the draft, which can be large. */
 export const fitsInList = (field: FieldDefinition) =>
@@ -35,7 +36,10 @@ const system = {
   publishedAt: "published_at",
 };
 
-/** The drafts of a collection in one language, to read them like what is published. */
+/**
+ * The drafts of a collection in one language, to read them like what is published. `anywhere` has the
+ * values in every language, for an entry that nobody has translated yet.
+ */
 export function draftsOf(collection: Collection, language: string, isDeleted = false): Collection {
   const { name, table, fields } = collection;
   return {
@@ -43,10 +47,11 @@ export function draftsOf(collection: Collection, language: string, isDeleted = f
     source: `(SELECT n.id, n.revision, n.changed, n.publish_at, n.publish_languages,
         n.publish_problem, n.updated_at, n.updated_by, n.deleted_at,
         (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
-        coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more
+        coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere
       FROM pakshi_entries n WHERE n.collection = ${literal(name)}
         AND n.deleted_at IS ${isDeleted ? "NOT NULL" : "NULL"})`,
     fields: new Map([...fields].map(([field, stored]) => [field, { ...stored, place: "more" }])),
     system: new Map(Object.entries(system)),
+    isDrafts: true,
   };
 }

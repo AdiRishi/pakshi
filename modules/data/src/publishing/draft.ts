@@ -1,4 +1,3 @@
-import type { FieldDefinition, Json } from "@repo/definition";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -12,11 +11,12 @@ import { chooseLanguage } from "../reading/scope.ts";
 import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, keyOf, type Collection } from "../schema/layout.ts";
-import { filesIn, storedOr } from "../values/decode.ts";
+import { filesIn } from "../values/decode.ts";
 import { encode, type Stored } from "../values/encode.ts";
 import { refuseProblems } from "../values/problems.ts";
 import { compareWithLive, Live } from "./changed.ts";
 import { summaryOf } from "./summary.ts";
+import { isTranslated } from "./values-in.ts";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
 
@@ -98,29 +98,6 @@ export const unchanged = Effect.map(
         [collection, id, revision],
       ),
 );
-
-export const isTranslated = (field: FieldDefinition) =>
-  "translated" in field && field.translated === true;
-
-/**
- * The values of an entry in one language. A field that became translated has its old value in the
- * first language, and one that no longer is keeps the text of the first language.
- */
-export function valuesIn(
-  { definition }: Collection,
-  { shared, languages }: Draft,
-  language: string,
-  first: string,
-): Stored {
-  const values = Object.entries(fieldsOf(definition)).map(([name, field]): [string, Json] => {
-    const key = keyOf(name, field);
-    const value = isTranslated(field)
-      ? (languages[language]?.[key] ?? (language === first ? shared[key] : undefined))
-      : (shared[key] ?? languages[first]?.[key]);
-    return [key, value ?? storedOr(name, field, {})];
-  });
-  return Object.fromEntries(values);
-}
 
 /** The files that a draft or a version names, in any language. */
 export const filesOfDraft = ({ definition }: Collection, { shared, languages, seo }: Draft) => {
