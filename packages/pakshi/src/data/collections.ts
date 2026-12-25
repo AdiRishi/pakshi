@@ -177,7 +177,7 @@ export function records<
       : Q extends CapacityRule
         ? CapacityProblems<F, Q>
         : never);
-  /** Fields that you filter or sort by. `pakshi dev` tells you when one is missing. */
+  /** Fields that you filter or sort by, and lists of fields that you use together. Without one, a large collection gets slow. */
   indexes?: readonly (
     | Scalar<F>
     | OwnedName<O>

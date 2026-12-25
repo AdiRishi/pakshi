@@ -1,0 +1,228 @@
+---
+title: "Shop"
+description: "Sell goods with stock, sizes, delivery, discount codes and a basket."
+---
+
+Use the shop for goods in a basket. For a course, a ticket or a booking, [`payments.start`](./payments.mdx) is simpler.
+
+Staff add products, sizes, stock, delivery prices and discount codes in Studio. You make the pages.
+
+```ts title="src/site.ts"
+import { defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Moor & Loom",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@moorandloom.example" },
+  data: { home: single({ path: "/", fields: { headline: field.text({ default: "Moor & Loom" }) } }) },
+  payments: { currencies: { GBP: "stripe" }, tax: { name: "VAT", percent: 20, number: "GB123456789" } },
+  shop: {
+    path: "/products/$slug",
+    deliverTo: ["GB", "IE"],
+    fields: { care: field.text({ optional: true, label: "Care instructions" }) },
+  },
+});
+```
+
+```ts title="src/shop.ts"
+import { notFound, redirect } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { site } from "./site";
+
+export const openHome = createServerFn().handler(async () => {
+  const [{ headline }, { items }] = await Promise.all([
+    site.data.home.get(),
+    site.shop.products.list({ limit: 24 }),
+  ]);
+  return { headline, products: items };
+});
+
+export const openProduct = createServerFn()
+  .validator(z.object({ slug: z.string() }))
+  .handler(async ({ data }) => {
+    const product = await site.shop.products.get({ slug: data.slug });
+    if (!product) throw notFound();
+    return product;
+  });
+
+export const openCart = createServerFn().handler(() => site.shop.cart.get());
+
+export const addToCart = createServerFn({ method: "POST" })
+  .validator(z.object({ variantId: z.string() }))
+  .handler(async ({ data }) => {
+    await site.shop.cart.add(data.variantId);
+    throw redirect({ to: "/cart" });
+  });
+
+export const setQuantity = createServerFn({ method: "POST" })
+  .validator(z.object({ lineId: z.string(), quantity: z.number().int().min(0) }))
+  .handler(({ data }) => site.shop.cart.set(data.lineId, data.quantity));
+
+export const applyCode = createServerFn({ method: "POST" })
+  .validator(z.object({ code: z.string() }))
+  .handler(({ data }) => site.shop.cart.applyCode(data.code));
+
+export const checkout = createServerFn({ method: "POST" }).handler(async () => {
+  const { url } = await site.shop.checkout({ returnTo: "/order" });
+  throw redirect({ href: url });
+});
+
+export const openOrder = createServerFn()
+  .validator(z.object({ order: z.string() }))
+  .handler(async ({ data }) => {
+    const order = await site.shop.orders.get(data.order);
+    if (!order) throw notFound();
+    return { number: order.number };
+  });
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Image } from "pakshi/react";
+
+import { openHome } from "../shop";
+
+export const Route = createFileRoute("/")({ loader: () => openHome(), component: Home });
+
+function Home() {
+  const { headline, products } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{headline}</h1>
+      {products.map(({ id, slug, title, from, images: [image] }) => (
+        <Link key={id} to="/products/$slug" params={{ slug }}>
+          {image && <Image image={image} sizes="20rem" />}
+          {title}, from {from.text}
+        </Link>
+      ))}
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/products.$slug.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { Image, RichText, seoHead } from "pakshi/react";
+
+import { addToCart, openProduct } from "../shop";
+
+export const Route = createFileRoute("/products/$slug")({
+  loader: ({ params }) => openProduct({ data: params }),
+  head: ({ loaderData }) => seoHead(loaderData?.seo),
+  component: ProductPage,
+});
+
+function ProductPage() {
+  const { title, images, description, care, variants } = Route.useLoaderData();
+  const add = useServerFn(addToCart);
+  return (
+    <main>
+      <h1>{title}</h1>
+      {images.map((image) => (
+        <Image key={image.url} image={image} />
+      ))}
+      <RichText value={description} />
+      {care && <p>{care}</p>}
+      {variants.map(({ id, options, price, inStock }) => (
+        <button key={id} disabled={!inStock} onClick={() => add({ data: { variantId: id } })}>
+          {Object.values(options).join(", ")} {inStock ? price.text : "Sold out"}
+        </button>
+      ))}
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/cart.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+
+import { applyCode, checkout, openCart, setQuantity } from "../shop";
+
+export const Route = createFileRoute("/cart")({ loader: () => openCart(), component: CartPage });
+
+function CartPage() {
+  const loaded = Route.useLoaderData();
+  const [cart, setCart] = useState(loaded);
+  const pay = useServerFn(checkout);
+  if (!cart.count) return <p>Your basket is empty.</p>;
+  return (
+    <main>
+      {cart.lines.map(({ id, title, options, quantity, total, problem }) => (
+        <p key={id}>
+          {title} {Object.values(options).join(", ")}, {quantity}, {total.text}
+          <button onClick={async () => setCart(await setQuantity({ data: { lineId: id, quantity: 0 } }))}>
+            Remove
+          </button>
+          {problem && <strong>{problem}</strong>}
+        </p>
+      ))}
+      <form action={async (form) => setCart(await applyCode({ data: { code: String(form.get("code")) } }))}>
+        <input name="code" aria-label="Discount code" />
+        <button>Use code</button> {cart.codeProblem}
+      </form>
+      {cart.discount && <p>Discount: {cart.discount.amount.text}</p>}
+      <p>{cart.total.text}, and delivery</p>
+      <button onClick={() => pay()}>Check out</button>
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/order.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
+import { openOrder } from "../shop";
+
+export const Route = createFileRoute("/order")({
+  validateSearch: z.object({ order: z.string() }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => openOrder({ data: deps }),
+  component: () => <h1>Thank you. Your order is number {Route.useLoaderData().number}.</h1>,
+});
+```
+
+Pakshi's own pages ask for the address and the delivery, and take the payment. Pakshi keeps the stock right, sends the receipt, and tells the buyer when staff mark the order as sent.
+
+## Do something when an order is paid
+
+```ts title="src/handlers/orders.ts"
+import { site } from "../site";
+
+site.on("order.paid", async ({ order }) => {
+  const gifts = order.lines.filter(({ note }) => note);
+  if (!gifts.length) return;
+  await site.email.send({
+    to: "staff",
+    subject: `Order ${order.number} has a wish`,
+    text: gifts.map(({ title, note }) => `${title}: ${note}`).join("\n"),
+  });
+});
+```
+
+`cart.add(variantId, 1, { note: "Happy birthday" })` keeps a wish for one line. `order.cancelled` comes when staff cancel an order.
+
+## Rules that cost people time
+
+- **Products aren't in `data`.** They are in `site.shop.products`, and `fields` adds details of your own to each.
+- **A buyer chooses a variant,** such as the size S. A product without sizes has one variant with no `options`.
+- **Cart methods don't throw** when something is sold out. They return the cart with a `problem` on the line, or a `codeProblem`. Show both.
+- **Stock is held at the checkout,** not when something goes into the basket.
+- **Prices include the tax.** Delivery is added at the checkout.
+- **A shop order sends `order.paid`,** and never `payment.paid`.
+- **`orders.get` finds only the visitor's own order,** also for a guest who comes back from the payment. `orders.mine()` lists those of an account.
+- **`products.list({ category, search })`** filters. It brings 25 products unless you pass a `limit`.
+
+## What Pakshi refuses
+
+| Message | What to do |
+| --- | --- |
+| `shop needs payments` | Add `payments: { currencies: { GBP: "stripe" } }`. |
+| `Add shop: { deliverTo: ["GB"] } to defineSite` | The shop is off. |
+| `The path of shop needs $slug` | Write it as in `"/products/$slug"`. |

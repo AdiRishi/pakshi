@@ -1,0 +1,233 @@
+---
+title: "Content that staff write"
+description: "Articles, team pages, recipes and the homepage, with drafts, references, page sections and languages."
+---
+
+Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it.
+
+- `content()` is for many entries of one kind: articles, courses, events.
+- `single()` is for something that exists once: the homepage, the opening hours, the prices.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Le Phare",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  data: {
+    front: single({
+      path: "/",
+      fields: {
+        headline: field.text({ default: "Le Phare" }),
+        leadId: field.reference({ to: "articles", optional: true }),
+      },
+    }),
+    articles: content({
+      path: "/news/$slug",
+      fields: {
+        title: field.text({ maxLength: 120 }),
+        slug: field.slug({ from: "title" }),
+        photo: field.image(),
+        kind: field.select({ options: ["News", "Opinion"], default: "News" }),
+        opinionBy: field.text({ optional: true }),
+        authorIds: field.reference({ to: "authors", many: true }),
+        body: field.richText({
+          blocks: { quote: { words: field.text({ multiline: true }), who: field.text() } },
+        }),
+      },
+      // Staff are asked for this only when the article is an opinion.
+      showIf: { opinionBy: { kind: "Opinion" } },
+      indexes: ["kind"],
+    }),
+    authors: content({ fields: { name: field.text(), portrait: field.image({ optional: true }) } }),
+    pages: content({
+      path: "/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        sections: field.blocks({
+          types: {
+            text: { body: field.richText() },
+            prices: { rows: field.list({ fields: { what: field.text(), price: field.text() } }) },
+          },
+        }),
+      },
+    }),
+  },
+});
+```
+
+```ts title="src/news.ts"
+import { notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { site } from "./site";
+
+export const openFront = createServerFn().handler(async () => {
+  const front = await site.data.front.get({ include: { lead: true } });
+  const { items } = await site.data.articles.list({
+    where: { kind: "News" },
+    orderBy: { publishedAt: "desc" },
+    limit: 10,
+  });
+  return { front, articles: items };
+});
+
+export const openArticle = createServerFn()
+  .validator(z.object({ slug: z.string() }))
+  .handler(async ({ data }) => {
+    const article = await site.data.articles.get({ slug: data.slug }, { include: { authors: true } });
+    if (!article) throw notFound();
+    return article;
+  });
+```
+
+```tsx title="src/routes/news.$slug.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Image, RichText, seoHead } from "pakshi/react";
+
+import { openArticle } from "../news";
+
+export const Route = createFileRoute("/news/$slug")({
+  loader: ({ params }) => openArticle({ data: params }),
+  head: ({ loaderData }) => seoHead(loaderData?.seo),
+  component: ArticlePage,
+});
+
+function ArticlePage() {
+  const { title, photo, authors, opinionBy, body } = Route.useLoaderData();
+  return (
+    <article>
+      <h1>{title}</h1>
+      <p>{opinionBy ?? authors.map(({ name }) => name).join(", ")}</p>
+      <Image image={photo} priority />
+      <RichText
+        value={body}
+        blocks={{
+          quote: ({ words, who }) => (
+            <blockquote>
+              {words} <cite>{who}</cite>
+            </blockquote>
+          ),
+        }}
+      />
+    </article>
+  );
+}
+```
+
+## What you get without code
+
+Staff have drafts, a preview on the real page, scheduling, withdrawing, a history of versions, and pictures with a description.
+
+The preview needs `path`, which says which page shows an entry. Your page reads the draft there without knowing it, in that one browser. Writes and payments are refused during a preview.
+
+When staff change the address of a published entry, the old address leads to the new one, and `get({ slug })` finds the entry by both.
+
+## Rules that cost people time
+
+- **A new site has no content.** A `single()` gives its defaults until staff publish it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Text, numbers, booleans and selects can have a default. Pictures, dates, money, lists and formatted text can't.
+- **A field is required unless you say `optional: true`.** An empty optional field reads as `null`.
+- **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
+- **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
+- **Filter by the entry's own fields.** To filter by something about a referenced entry, read that one first and filter by its ID.
+- **Formatted text isn't a string,** and only Studio can write it. Show it with `<RichText>`, or use `body.plain` for an email or a feed.
+- **Something that code changes isn't content,** such as a counter of views or the stock. Keep it in [records](./records.mdx) that point at the entry.
+
+## Pages that staff build out of sections
+
+| Field | For |
+| --- | --- |
+| `field.list({ fields })` | Items of one shape that staff add and drag, such as lessons or opening hours. A list can hold another list. |
+| `field.blocks({ types })` | Sections of different shapes, for a page that staff put together. |
+| `field.richText({ blocks })` | A quote or a video between two paragraphs. |
+
+Each item has an `id` that stays the same when staff move it, so a record can point at it. `type` says which kind of section it is:
+
+```tsx title="src/sections.tsx"
+import type { RecordOf } from "pakshi";
+import { RichText } from "pakshi/react";
+
+import type { site } from "./site";
+
+type Page = RecordOf<typeof site.data.pages>;
+
+export const Sections = ({ sections }: Pick<Page, "sections">) =>
+  sections.map((section) =>
+    section.type === "text" ? (
+      <RichText key={section.id} value={section.body} />
+    ) : (
+      <ul key={section.id}>
+        {section.rows.map(({ id, what, price }) => (
+          <li key={id}>
+            {what}: {price}
+          </li>
+        ))}
+      </ul>
+    ),
+  );
+```
+
+## Several languages
+
+List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`. Every read of content then needs a `language`, and brings what is published in it.
+
+```ts
+const languages = ["en", "fr"] as const;
+
+const bilingual = defineSite({
+  name: "Le Phare",
+  timeZone: "Indian/Mauritius",
+  languages,
+  data: {
+    articles: content({
+      path: "/$language/news/$slug",
+      fields: {
+        title: field.text({ translated: true }),
+        slug: field.slug({ from: "title", translated: true }),
+        photo: field.image(),
+      },
+    }),
+  },
+});
+
+const readArticle = (language: (typeof languages)[number], slug: string) =>
+  bilingual.data.articles.get({ slug }, { language });
+```
+
+A route is then called `src/routes/$language.news.$slug.tsx`. Check `params.language` with `z.enum(languages)` in the server function. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
+
+## Limit what staff can plan
+
+`content()` takes the same [`capacity`](./records.mdx#limits) as records. Studio refuses to publish what doesn't fit, and names what is in the way. This hall shows one film at a time, and films online don't need it:
+
+```ts
+content({
+  fields: {
+    film: field.text(),
+    starts: field.datetime(),
+    ends: field.datetime(),
+    place: field.select({ options: ["Hall", "Online"] }),
+  },
+  capacity: { max: 1, during: ["starts", "ends"], when: { place: "Hall" } },
+});
+```
+
+## What Pakshi refuses
+
+```ts
+await site.data.articles.create({ title: "Storm" });
+// Error: Only staff write content, in Studio.
+```
+
+If your code or a visitor writes it, use [`records()`](./records.mdx) or [`form()`](./forms.mdx).
+
+| Message | What to do |
+| --- | --- |
+| `Nobody has published front yet, and photo has no default` | Publish it in Studio, or give the field a `default` or `optional: true`. |
+| `Property 'language' is missing` | Pass `{ language }` to the read. |
+| `Call this field authorId` | Rename the field, because a reference holds an ID. |
+| `opinionBy reads as null while it's hidden, so it must be optional` | Give the field in `showIf` `optional: true`. |
+| `Property 'notes' does not exist` | The field is `private`. [Ask for it with `withPrivate`](./access.mdx#show-private-fields). |

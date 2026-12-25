@@ -1,0 +1,277 @@
+---
+title: "Payments"
+description: "Sell a place in a class or access to a course, take deposits and donations, send bills and give money back."
+---
+
+`site.payments.start` sells one thing at the price that you pass, and returns a `url`. Send the visitor there. Pakshi shows the payment page, sends the receipt, and tells your code when the money is there.
+
+This cookery school sells places in a class. No class takes more people than its places.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Mill Street Cookery School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@millstreet.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" }, tax: { name: "VAT", percent: 20, number: "GB123456789" } },
+  data: {
+    classes: content({
+      path: "/classes/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        starts: field.datetime(),
+        price: field.money({ currency: "GBP" }),
+        places: field.number({ min: 1, default: 8 }),
+      },
+    }),
+    bookings: records({
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        email: field.text({ format: "email" }),
+        people: field.number({ min: 1, max: 4 }),
+        link: field.privateLink({ path: "/bookings/$token" }),
+      },
+      capacity: { max: { classId: "places" }, counts: "people" },
+    }),
+    waiting: records({
+      fields: {
+        classId: field.reference({ to: "classes", whenDeleted: "delete" }),
+        email: field.text({ format: "email" }),
+        told: field.boolean({ readOnly: true }),
+      },
+      unique: [["classId", "email"]],
+      indexes: [["classId", "createdAt"]],
+    }),
+    courses: content({
+      path: "/courses/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        price: field.money({ currency: "GBP" }),
+        video: field.file({ private: true }),
+      },
+    }),
+  },
+});
+```
+
+```ts title="src/booking.ts"
+import { notFound, redirect } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { money, refused } from "pakshi";
+import { z } from "zod";
+
+import { site } from "./site";
+
+export const listClasses = createServerFn().handler(async () => {
+  const { items } = await site.data.classes.list({
+    where: { starts: { gt: site.now() } },
+    orderBy: { starts: "asc" },
+  });
+  return Promise.all(
+    items.map(async ({ id, title, price }) => ({
+      id,
+      title,
+      price: price.text,
+      left: await site.data.bookings.left({ classId: id }),
+    })),
+  );
+});
+
+const booking = z.object({ classId: z.string(), email: z.email().toLowerCase(), people: z.number().int().min(1).max(4) });
+
+export const bookClass = createServerFn({ method: "POST" })
+  .validator(booking)
+  .handler(async ({ data }) => {
+    const cookery = await site.data.classes.get(data.classId);
+    if (!cookery || cookery.starts <= site.now()) throw notFound();
+    let url;
+    try {
+      ({ url } = await site.payments.start({
+        title: cookery.title,
+        amount: money.times(cookery.price, data.people),
+        creates: { bookings: data },
+        buyer: { email: data.email },
+        returnTo: "/booked",
+      }));
+    } catch (error) {
+      if (refused(error, "full")) return "There aren't enough places left.";
+      throw error;
+    }
+    throw redirect({ href: url });
+  });
+```
+
+```ts title="src/handlers/bookings.ts"
+import { site } from "../site";
+
+site.on("payment.paid", async ({ created }) => {
+  for (const { classId, email, link } of created.bookings) {
+    const cookery = await site.data.classes.get(classId);
+    await site.email.send({
+      to: email,
+      subject: `See you at ${cookery?.title ?? "your class"}`,
+      text: `See or cancel your booking here: ${link.url}`,
+    });
+  }
+});
+```
+
+`creates` checks the [limit](./records.mdx#limits) and holds the places while the visitor pays, for about half an hour. The booking exists when the money is there. If they don't pay, the places are free again. No read shows a booking that isn't paid, and `left` counts the held places.
+
+On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cost-people-time).
+
+## What you can sell
+
+| You sell | Pass |
+| --- | --- |
+| A booking, a ticket, an entry in a list | `creates: { bookings: { ... } }` |
+| Access to a course or a film | `opens: { courses: course.id }`, and `until` if it ends |
+| Something that renews | [`every: "month"`](./subscriptions.mdx) |
+| A bill for a record that exists | `for: { bookings: booking.id }` and `once: "rest"` |
+| Nothing, for a donation | only `title`, `amount` and `returnTo`, as below |
+| Goods from a basket | [the shop](./shop.mdx) |
+
+`creates` and `opens` can be in one sale. With `opens`, the buyer needs an account:
+
+```ts
+async function buyCourse(slug: string) {
+  await site.accounts.require();
+  const course = await site.data.courses.get({ slug });
+  if (!course) return null;
+  return site.payments.start({
+    title: course.title,
+    amount: course.price,
+    opens: { courses: course.id },
+    returnTo: `/courses/${slug}`,
+  });
+}
+```
+
+If they own the course already, `url` is `returnTo`, and nothing is charged. To show a private field after the sale, see [Access](./access.mdx).
+
+The visitor chooses the amount of a donation, so check it yourself:
+
+```ts
+import { z } from "zod";
+
+const donation = z.object({ pounds: z.number().min(1).max(10_000).multipleOf(0.01), monthly: z.boolean() });
+
+async function donate(input: z.infer<typeof donation>) {
+  const { pounds, monthly } = donation.parse(input);
+  return site.payments.start({
+    title: monthly ? "Monthly donation" : "Donation",
+    amount: money(pounds, "GBP"),
+    ...(monthly && { every: "month" }),
+    returnTo: "/thank-you",
+    metadata: { kind: "donation" },
+  });
+}
+```
+
+Pakshi's page asks for the email address. `metadata` comes back in every event about the payment.
+
+## A waiting list
+
+People join it with `site.data.waiting.create`. When somebody cancels, tell the first one:
+
+```ts title="src/handlers/waiting.ts"
+import { site } from "../site";
+
+site.on("payment.refunded", async ({ removed }) => {
+  for (const { classId } of removed.bookings) {
+    const { items } = await site.data.waiting.list({
+      where: { classId, told: false },
+      orderBy: { createdAt: "asc" },
+      limit: 1,
+    });
+    const cookery = await site.data.classes.get(classId);
+    for (const { id, email } of items) {
+      if (!cookery) continue;
+      await site.email.send({
+        to: email,
+        subject: `A place is free in ${cookery.title}`,
+        text: `Whoever books first gets it: ${cookery.url}`,
+        once: `waiting:${id}`,
+      });
+      await site.data.waiting.update(id, { told: true });
+    }
+  }
+});
+```
+
+## A deposit now, the rest later
+
+The deposit `creates` the record. The rest is a bill `for` it. Its `url` works in an email for as long as the record is there, and starting the bill again keeps the `url`.
+
+```ts
+async function askForTheRest(bookingId: string) {
+  const found = await site.data.bookings.get(bookingId);
+  if (!found) return;
+  const { url } = await site.payments.start({
+    title: "The rest for your class",
+    amount: money(30, "GBP"),
+    for: { bookings: found.id },
+    once: "rest",
+    buyer: { email: found.email },
+    returnTo: "/paid",
+  });
+  await site.email.send({ to: found.email, subject: "The rest", text: `Please pay here: ${url}` });
+}
+```
+
+`once` is the name of the bill within the record. For bills that can come again, such as repairs, give each its own name, such as the date or `crypto.randomUUID()`. `payments.list({ bookings: id })` shows what was paid for a record, and `payments.bills({ bookings: id })` what is still open. In `payment.paid`, `payment.for` and `payment.once` say which bill it was.
+
+## Give money back
+
+```ts
+const pounds = (amount: number) => money(amount, "GBP");
+
+/** Cancels the booking and gives back all that was paid for it. The places are free at once. */
+const cancel = (id: string) => site.payments.refund({ bookings: id });
+
+/** Cancels it and gives back ten pounds. */
+const cancelLate = (id: string) =>
+  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: false });
+
+/** Gives back ten pounds, and they still come. */
+const sorry = (id: string) =>
+  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
+```
+
+`refund(payment.id)` gives back one payment, and ends the access that it gave. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own.
+
+## Rules that cost people time
+
+- **The page in `returnTo` isn't proof.** Somebody can open it by hand, and a bank transfer can be on its way for days. Do what follows from a payment in `payment.paid`, and ask `site.access`.
+- **Read the price on the server.** Take it from the entry or work it out there, never from what the browser sends.
+- **Show `price.text`.** `price.minor` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
+- **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
+- **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link) or `mine`.
+- **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
+- **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.
+
+## Providers
+
+| Provider | Currencies | State |
+| --- | --- | --- |
+| `"stripe"` | Those that your Stripe account takes | Works with Stripe's test mode |
+| `"razorpay"` | INR | Built from Razorpay's documentation, never tried with a real account |
+| `"mips"` | MUR, and EUR, GBP, USD and ZAR if mIPS approved them | Built from mIPS's documentation, never tried with a real account |
+
+One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. In development and in tests, payments are simulated and need no keys. [Deploy](./deploy.mdx#payments) lists the keys for the live site. Before the owner takes real money, make one small sale and refund it.
+
+## Refusals
+
+| Code or message | What to do |
+| --- | --- |
+| `full` | Say that no place is left, and offer another day or a waiting list. |
+| `duplicate` | A `unique` rule has it already, or somebody is paying for it. Say so. |
+| `invalid` | Read `error.message`. It names an empty list, a wrong currency, or a refund of more than is left. |
+| `Type 'number' is not assignable to type 'Money'` | Write `money(25, "GBP")`. |
+| `Type 'Money<"INR">' is not assignable to type 'Money<"GBP">'` | Name the currency in `payments`. |
+| `payments needs email, for receipts` | Add `email: { from }`. |

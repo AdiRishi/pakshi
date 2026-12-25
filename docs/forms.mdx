@@ -1,0 +1,97 @@
+---
+title: "Forms"
+description: "A contact form, a sign-up or feedback, with the answers in Studio and an email to staff."
+---
+
+Visitors write a `form()` from a page. The answers are in Studio, where staff read and answer them.
+
+```ts title="src/site.ts"
+import { defineSite, field, form } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Dental",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@harbour.example" },
+  data: {
+    enquiries: form({
+      label: "Enquiries",
+      fields: {
+        name: field.text(),
+        email: field.text({ format: "email" }),
+        message: field.text({ multiline: true, maxLength: 2000 }),
+        xray: field.file({ optional: true, types: ["application/pdf", "image/jpeg"], maxMb: 10 }),
+      },
+      staffQuestions: true,
+      notify: "staff",
+    }),
+  },
+});
+```
+
+```tsx title="src/routes/contact.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Form } from "pakshi/react";
+
+export const Route = createFileRoute("/contact")({ component: Contact });
+
+function Contact() {
+  return (
+    <Form to="enquiries" button={<button>Send</button>} thanks={<p>Thank you. We answer within a day.</p>}>
+      {({ errors }) => (
+        <>
+          <label>
+            Your name <input name="name" autoComplete="name" required />
+          </label>
+          <label>
+            Your email <input name="email" type="email" autoComplete="email" required /> {errors["email"]}
+          </label>
+          <label>
+            Your question <textarea name="message" required maxLength={2000} />
+          </label>
+          <label>
+            An X-ray, if you have one <input name="xray" type="file" accept="application/pdf,image/jpeg" />
+          </label>
+        </>
+      )}
+    </Form>
+  );
+}
+```
+
+The form works without JavaScript, and Pakshi stops spam. `errors` has one sentence for each field that is wrong.
+
+## React to a form
+
+```ts title="src/handlers/enquiries.ts"
+import { site } from "../site";
+
+site.on("form.submitted", async ({ record }) => {
+  await site.email.send({
+    to: record.email,
+    subject: "We have your question",
+    text: "Thank you. A dentist reads it today and writes to you.",
+  });
+});
+```
+
+If the site has several forms, `collection` says which one it was, and TypeScript then knows the fields of `record`.
+
+## Rules that cost people time
+
+- **Name each input after its field.** An input with another name stops the form, so that nothing a visitor wrote is lost. A required field without an input stops it too.
+- **`notify` is only for an email about each answer.** `"staff"` reaches the staff who asked for these emails in Studio. A list of addresses, as in `["desk@harbour.example"]`, always gets them. Both need `email` in the definition. A reply goes to the visitor, if a field has `format: "email"`.
+- **With `staffQuestions: true`, staff add questions in Studio** without a developer. `<Form>` shows them between your inputs and the button, and `record.answers` has the answers as pairs of `question` and `answer`.
+- **A form isn't for everything that visitors send.** Use a server function that writes [records](./records.mdx) if the page needs to look something up first, if there is a limit, or if the visitor should see it again later.
+- **`<Form>` has no design.** It takes `className` and the other attributes of a `<form>`.
+
+Your code can read and change the answers like [records](./records.mdx), for example in a [button in Studio](./studio.mdx) that marks one as answered.
+
+## What Pakshi refuses
+
+| Message | What to do |
+| --- | --- |
+| `notify sends an email. Add email` | Add `email: { from }` to the definition. |
+| `There is no collection "enquiry" in data` | `to` in `<Form>` is the name of the collection. |
+| An input `isn't in this form` | Give it the name of a field, or remove its `name`. |
+| The visitor sees "This couldn't be sent. Please try again." | The browser couldn't reach the site. What they typed is still there. |
