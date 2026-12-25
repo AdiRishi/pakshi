@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { readObject, writeObject } from "./account/bucket.ts";
 import * as Scripts from "./account/scripts.ts";
 import { folderOf } from "./builds/store.ts";
-import { claimName, lookAt, scriptsOf } from "./deploy/look.ts";
+import { findOwnTags, refuseUsedName, scriptsOf } from "./deploy/look.ts";
 import { uploadPlaceholder } from "./deploy/placeholder.ts";
 import { holding } from "./lease.ts";
 import { Refused } from "./outcome.ts";
@@ -64,7 +64,7 @@ export const setSecret = Effect.fn("setSecret")(function* (
     ),
   );
   const set = Effect.gen(function* () {
-    yield* claimName(project, yield* lookAt(project));
+    yield* refuseUsedName(project, yield* findOwnTags(project));
     if (reader === "runtime") yield* noteChange(project);
     for (const script of (yield* holdersOf(project))[reader]) {
       if ((yield* Scripts.findTags(script)) === null) yield* uploadPlaceholder(project, script);
@@ -86,7 +86,7 @@ export const listSecrets = Effect.fn("listSecrets")(function* (project: Project)
 });
 
 const deleteEverywhere = Effect.fnUntraced(function* (project: Project, name: string) {
-  yield* lookAt(project);
+  yield* findOwnTags(project);
   const known = yield* listSecrets(project);
   const holders = yield* holdersOf(project);
   let found = false;

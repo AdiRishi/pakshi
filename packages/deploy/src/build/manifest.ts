@@ -11,7 +11,7 @@ const StoredFile = Schema.Struct({
   hash: Hash,
   size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
-export type StoredFile = typeof StoredFile.Type;
+type StoredFile = typeof StoredFile.Type;
 
 /** In an upload it is the name of a part. The part with the bindings is called "metadata". */
 const ModuleName = Schema.String.check(
@@ -29,8 +29,10 @@ export const BuildManifest = Schema.Struct({
   modules: Schema.Array(
     Schema.Struct({ name: ModuleName, type: Schema.String, ...StoredFile.fields }),
   ),
-  /** The files for browsers. A path starts with a slash. */
-  assets: Schema.Array(Schema.Struct({ path: Schema.String, ...StoredFile.fields })),
+  /** The files for browsers. */
+  assets: Schema.Array(
+    Schema.Struct({ path: Schema.String.check(Schema.isStartingWith("/")), ...StoredFile.fields }),
+  ),
 });
 export type BuildManifest = typeof BuildManifest.Type;
 

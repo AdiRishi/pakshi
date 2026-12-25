@@ -15,7 +15,7 @@ import {
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
 
 /** What a project's Runtime is bound to, and the label of a Runtime that has all of it. */
-export const runtimeSettings = Effect.fnUntraced(function* (
+export const runtimeSettingsOf = Effect.fnUntraced(function* (
   project: Project,
   {
     version,
@@ -68,7 +68,7 @@ export const runtimeSettings = Effect.fnUntraced(function* (
   return { bindings: bindingsOf(runtimeVersionOf(label)), label };
 });
 
-export type RuntimeSettings = Effect.Success<ReturnType<typeof runtimeSettings>>;
+export type RuntimeSettings = Effect.Success<ReturnType<typeof runtimeSettingsOf>>;
 
 /** What the Runtime calls itself. A deployment's requests name the one that must answer. */
 export const runtimeVersionOf = ({ runtime, settings }: RuntimeLabel) => `${runtime}-${settings}`;

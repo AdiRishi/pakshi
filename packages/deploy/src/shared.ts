@@ -2,7 +2,7 @@
  * What Pakshi Cloud has in common with a deployment into the owner's account. It runs in a Worker, so
  * nothing here may need files or DNS, as `index.ts` does.
  */
-export { BuildManifest, filesOf, type StoredFile } from "./build/manifest.ts";
+export { BuildManifest, filesOf } from "./build/manifest.ts";
 export { fingerprint } from "./build/fingerprint.ts";
 export { type RuntimeBuild, runtimeCompatibility } from "./build/runtime-build.ts";
 export { Account } from "./cloudflare/account.ts";

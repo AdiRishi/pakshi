@@ -1,9 +1,4 @@
-import {
-  createDatabase,
-  findDatabase,
-  findMissingSecrets,
-  waitEverywhere,
-} from "@repo/deploy/shared";
+import { createDatabase, findMissingSecrets, waitEverywhere } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { startClock } from "../account/directory.ts";
@@ -11,14 +6,14 @@ import { readRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { hasDomain } from "../claims.ts";
 import { Later, Refused } from "../outcome.ts";
-import { namesOf, type Project, siteAddress } from "../platform.ts";
+import { findDatabases, namesOf, type Project, siteAddress } from "../platform.ts";
 import { lastChange, listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { deployRelease } from "./deploy-release.ts";
-import { claimName, type Found, lookAt } from "./look.ts";
+import { type Found, lookAt, refuseUsedName } from "./look.ts";
 import { openRuntime } from "./runtime-client.ts";
-import { runtimeSettings } from "./runtime-script.ts";
-import { siteSettings } from "./site-script.ts";
+import { runtimeSettingsOf } from "./runtime-script.ts";
+import { siteSettingsOf } from "./site-script.ts";
 import type { Step, WantedOnline } from "./step.ts";
 
 /**
@@ -37,7 +32,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   step: Step,
   atFirst: Found,
 ) {
-  yield* claimName(project, atFirst);
+  yield* refuseUsedName(project, atFirst.tags);
   // Links in emails lead there, with which people sign in.
   if (want.domain !== null && !(yield* hasDomain(project, want.domain)))
     return yield* new Refused({
@@ -55,27 +50,25 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
   yield* checkBuild(project, manifest, runtime, atFirst.site, required);
   const names = yield* namesOf(project);
-  const [known, knownSearch] = yield* Effect.all(
-    [findDatabase(names.database), findDatabase(names.searchDatabase)],
-    { concurrency: "unbounded" },
-  );
-  const database = known ?? (yield* step("Creating the database", createDatabase(names.database)));
+  const known = yield* findDatabases(project);
+  const database =
+    known.database ?? (yield* step("Creating the database", createDatabase(names.database)));
   // A project keeps its search, because an earlier build can come back.
   const searchDatabase =
-    knownSearch ??
+    known.searchDatabase ??
     (manifest.definition.search
       ? yield* step("Creating the search", createDatabase(names.searchDatabase))
       : null);
-  const settings = yield* runtimeSettings(project, {
+  const runtimeSettings = yield* runtimeSettingsOf(project, {
     version: runtime.version,
     database,
     searchDatabase,
     domain: want.domain,
     secretsChange,
   });
-  const siteWants = yield* siteSettings(project, manifest);
+  const siteSettings = yield* siteSettingsOf(project, manifest);
   const open = yield* openRuntime(project, database);
-  const live = open(settings.label, { live: true });
+  const live = open(runtimeSettings.label, { live: true });
 
   let found = atFirst;
   for (let round = 0; round <= mostRounds; round += 1) {
@@ -83,8 +76,8 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     const isDeployed =
       site?.build === want.build &&
       site.runtime === want.runtime &&
-      site.settings === siteWants.settings &&
-      found.runtime?.settings === settings.label.settings;
+      site.settings === siteSettings.settings &&
+      found.runtime?.settings === runtimeSettings.label.settings;
     if (!site || !isDeployed)
       yield* deployRelease(
         {
@@ -92,8 +85,8 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
           want,
           manifest,
           runtime,
-          settings,
-          siteSettings: siteWants,
+          runtimeSettings,
+          siteSettings,
           hasSearch: searchDatabase !== null,
           open,
           step,

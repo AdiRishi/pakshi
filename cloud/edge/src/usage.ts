@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { Bindings } from "./bindings.ts";
 import { jobSeconds, jobsAtOnce, openWorkflows } from "./limits.ts";
 
-export interface Limit {
+interface Limit {
   readonly most: number;
   readonly seconds: number;
 }
@@ -22,11 +22,15 @@ const ended: ReadonlySet<InstanceStatus["status"]> = new Set(["complete", "error
  * Cloudflare's own rate limits count for each of its locations, and one call at a time.
  */
 export class Usage extends DurableObject<Bindings> {
-  /** The object lives on after `deleteAll`, so the tables are made where they are used. */
+  #hasTables = false;
+
+  /** The object lives on after `deleteAll`, so the tables are made when somebody needs them. */
   get #sql() {
     const { sql } = this.ctx.storage;
-    sql.exec(`CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY);
-      CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, until INTEGER NOT NULL)`);
+    if (!this.#hasTables)
+      sql.exec(`CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, until INTEGER NOT NULL)`);
+    this.#hasTables = true;
     return sql;
   }
 
@@ -110,7 +114,10 @@ export class Usage extends DurableObject<Bindings> {
       if (until <= now) storage.kv.delete(what);
     if (this.#count("runs")) await this.#forgetEndedRuns();
     if (this.#count("runs") || [...storage.kv.list()].length) await this.#tidyLater();
-    else await storage.deleteAll();
+    else {
+      this.#hasTables = false;
+      await storage.deleteAll();
+    }
   }
 }
 

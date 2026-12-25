@@ -23,7 +23,7 @@ export const versionOf = ({ release, build }: Pick<SiteLabel, "release" | "build
   `${release}-${build}`;
 
 /** What a project's site is bound to, and a hash of it that a script with all of it has. */
-export const siteSettings = Effect.fnUntraced(function* (
+export const siteSettingsOf = Effect.fnUntraced(function* (
   project: Project,
   { definition }: BuildManifest,
 ) {
@@ -45,7 +45,7 @@ export const siteSettings = Effect.fnUntraced(function* (
     });
   return { bindingsOf, settings: fingerprint([JSON.stringify(bindingsOf(0, ""))]) };
 });
-export type SiteSettings = Effect.Success<ReturnType<typeof siteSettings>>;
+export type SiteSettings = Effect.Success<ReturnType<typeof siteSettingsOf>>;
 
 /** Everything of the site's script except its files for browsers. The candidate has the same. */
 export const siteScript = Effect.fnUntraced(function* (

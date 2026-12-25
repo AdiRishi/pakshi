@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
 import { embedding } from "@repo/definition";
+import { listDatabases } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -79,6 +80,14 @@ export const namesOf = ({ id }: Project) =>
       mark: markStart + data,
     };
   });
+/** The IDs of the project's databases. One request finds both, because their names start alike. */
+export const findDatabases = Effect.fn("findDatabases")(function* (project: Project) {
+  const names = yield* namesOf(project);
+  const found = yield* listDatabases(names.database);
+  const idOf = (name: string) => found.find((database) => database.name === name)?.uuid ?? null;
+  return { database: idOf(names.database), searchDatabase: idOf(names.searchDatabase) };
+});
+
 /** The start of `database` and `bucket` in a mark. */
 export const nameInMark = (mark: string) =>
   mark.startsWith(markStart) ? mark.slice(markStart.length) : null;

@@ -1,4 +1,4 @@
-import { CloudflareError } from "@repo/deploy/shared";
+import { CloudflareError, DefinitionRefused, NoAnswer, SecretsMissing } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -27,28 +27,24 @@ export type Outcome<Found = unknown> =
   /** It can't be done, and nothing changed for visitors. `reason` is for whoever asked. */
   | { readonly status: "refused"; readonly reason: string };
 
-/** Such as `Refused` and `Later`, and those of a deployment that `@repo/deploy` knows. */
-const refusals = ["Refused", "DefinitionRefused", "SecretsMissing"];
-const passing = ["Later", "NoAnswer"];
+const isRefusal = (error: { readonly message: string }) =>
+  error instanceof Refused || error instanceof DefinitionRefused || error instanceof SecretsMissing;
 
-/** Cloudflare didn't answer, had enough, or had a problem of its own. */
-const isPassing = (error: { readonly _tag: string }) =>
-  passing.includes(error._tag) ||
+const isPassing = (error: { readonly message: string }) =>
+  error instanceof Later ||
+  error instanceof NoAnswer ||
+  // It didn't answer, had enough, or had a problem of its own.
   (error instanceof CloudflareError &&
     (error.status === 0 || error.status === 429 || error.status >= 500));
 
 /** Puts the answer in the form that every call has. What is left fails, and only we can mend it. */
-export const outcomeOf = <
-  Found extends object,
-  E extends { readonly _tag: string; readonly message: string },
-  R,
->(
+export const outcomeOf = <Found extends object, E extends { readonly message: string }, R>(
   work: Effect.Effect<Found, E, R>,
 ) =>
   work.pipe(
     Effect.map((found): Outcome<Found> => ({ status: "done", ...found })),
     Effect.catchIf(
-      (error) => refusals.includes(error._tag) || isPassing(error),
+      (error) => isRefusal(error) || isPassing(error),
       (error) =>
         Effect.succeed<Outcome<Found>>({
           status: isPassing(error) ? "later" : "refused",

@@ -4,7 +4,6 @@ import {
   deleteFiles,
   deleteVectors,
   findBucket,
-  findDatabase,
   findVectors,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
@@ -15,7 +14,7 @@ import { folderOf } from "../builds/store.ts";
 import { findDeleted, useUpName } from "../claims.ts";
 import { removeAllDomains } from "../domains.ts";
 import { Later } from "../outcome.ts";
-import { namesOf, Platform, type Project } from "../platform.ts";
+import { findDatabases, namesOf, Platform, type Project } from "../platform.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import { uploadPlaceholder } from "./placeholder.ts";
 import { openRuntime } from "./runtime-client.ts";
@@ -47,7 +46,7 @@ const orLater = <E, R>(deletion: Effect.Effect<boolean, E, R>) =>
 /** Lets the Runtime delete its webhooks. `null` if it can't say whether there are any. */
 const disconnect = Effect.fnUntraced(function* (project: Project, { runtime }: Found) {
   if (!runtime) return [];
-  const database = yield* findDatabase((yield* namesOf(project)).database);
+  const { database } = yield* findDatabases(project);
   if (database === null) return null;
   const open = yield* openRuntime(project, database);
   return yield* open(runtime, { live: true }).disconnect.pipe(
@@ -94,10 +93,9 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
       discard: true,
     }),
   );
-  const database = yield* findDatabase(names.database);
+  const { database, searchDatabase } = yield* findDatabases(project);
   if (database !== null)
     yield* step("Deleting the database", deleteDatabase(names.database, database));
-  const searchDatabase = yield* findDatabase(names.searchDatabase);
   if (searchDatabase !== null) {
     yield* step(
       "Deleting the search",

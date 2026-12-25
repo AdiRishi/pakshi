@@ -20,12 +20,12 @@ import { type SiteSettings, siteScript, uploadFiles } from "./site-script.ts";
 import type { Step, WantedOnline } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
 
-export interface Deployment {
+interface Deployment {
   readonly project: Project;
   readonly want: WantedOnline;
   readonly manifest: BuildManifest;
   readonly runtime: StoredRuntime;
-  readonly settings: RuntimeSettings;
+  readonly runtimeSettings: RuntimeSettings;
   readonly siteSettings: SiteSettings;
   readonly hasSearch: boolean;
   readonly open: OpenRuntime;
@@ -48,15 +48,15 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, manifest, runtime, settings, open, step } = deployment;
-  const live = open(settings.label, { live: true });
-  if (found.runtime?.settings === settings.label.settings)
+  const { project, manifest, runtime, runtimeSettings, open, step } = deployment;
+  const live = open(runtimeSettings.label, { live: true });
+  if (found.runtime?.settings === runtimeSettings.label.settings)
     return yield* step("Preparing the database", live.prepare(manifest.definition));
   yield* claimStorage(deployment);
   const scripts = yield* scriptsOf(project);
-  const upload = yield* readyToUpload(runtime, settings, found.runtime);
+  const upload = yield* readyToUpload(runtime, runtimeSettings, found.runtime);
   yield* step("Uploading Pakshi's Runtime", upload(scripts.runtimeCandidate));
-  const candidate = open(settings.label, { live: false });
+  const candidate = open(runtimeSettings.label, { live: false });
   const release = yield* step("Preparing the database", candidate.prepare(manifest.definition));
   yield* step("Starting Pakshi's Runtime", upload(scripts.runtime));
   // The site is tested with it next, so it has to be there.
@@ -93,7 +93,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, want, manifest, settings, siteSettings, open, step } = deployment;
+  const { project, want, manifest, runtimeSettings, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
   const before = yield* findBuildBefore(deployment, found);
   const [release, candidateFiles] = yield* Effect.all(
@@ -127,7 +127,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     Effect.all(
       [
         uploadFiles(project, scripts.site, manifest, before),
-        testCandidate(open(settings.label, { live: true }), scripts.siteCandidate, label),
+        testCandidate(open(runtimeSettings.label, { live: true }), scripts.siteCandidate, label),
       ],
       { concurrency: "unbounded" },
     ),

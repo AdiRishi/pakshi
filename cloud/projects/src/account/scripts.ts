@@ -21,7 +21,7 @@ export interface Script {
 export const pathOf = ({ namespace, name }: Script) =>
   `/workers/dispatch/namespaces/${namespace}/scripts/${name}`;
 
-export interface NewModule {
+interface NewModule {
   readonly name: string;
   readonly type: string;
   readonly bytes: Uint8Array;

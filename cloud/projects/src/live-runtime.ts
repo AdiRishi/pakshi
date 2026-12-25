@@ -1,15 +1,15 @@
-import { findDatabase, openKey, orderHeaders } from "@repo/deploy/shared";
+import { openKey, orderHeaders } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { lookAt } from "./deploy/look.ts";
 import { openRuntime } from "./deploy/runtime-client.ts";
 import { runtimeVersionOf } from "./deploy/runtime-script.ts";
 import { Refused } from "./outcome.ts";
-import { namesOf, type Project, studioAddress } from "./platform.ts";
+import { findDatabases, type Project, studioAddress } from "./platform.ts";
 
 const findLiveRuntime = Effect.fnUntraced(function* (project: Project) {
   const { runtime } = yield* lookAt(project);
-  const database = yield* findDatabase((yield* namesOf(project)).database);
+  const { database } = yield* findDatabases(project);
   if (!runtime || database === null)
     return yield* new Refused({ reason: "Deploy the site first. It has no Studio before that." });
   return { label: runtime, database };

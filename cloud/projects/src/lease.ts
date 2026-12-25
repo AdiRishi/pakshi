@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { deleteObject, readObject, replaceObject } from "./account/bucket.ts";
+import { readObject, replaceObject } from "./account/bucket.ts";
 import { folderOf } from "./builds/store.ts";
 import { Later } from "./outcome.ts";
 import type { Project } from "./platform.ts";
@@ -17,24 +17,32 @@ const renewed = "15 seconds";
 /** A renewal that takes longer could come after somebody else has taken it. */
 const patience = "30 seconds";
 
-/** `false` if somebody else has it. R2 lets only one of two writers replace the same object. */
-const claim = Effect.fnUntraced(function* (key: string, holder: string) {
+/** `false` if somebody was faster. R2 lets only one of two writers replace the same object. */
+const write = (key: string, lease: typeof Lease.Type, etag: string | null) =>
+  Effect.flatMap(Effect.orDie(Schema.encodeEffect(Lease)(lease)), (text) =>
+    replaceObject(key, new TextEncoder().encode(text), etag),
+  );
+const read = Effect.fnUntraced(function* (key: string) {
   const found = yield* readObject(key);
-  const now = yield* Clock.currentTimeMillis;
-  if (found) {
-    const lease = yield* Effect.orDie(
-      Schema.decodeEffect(Lease)(new TextDecoder().decode(found.bytes)),
-    );
-    if (lease.holder !== holder && lease.until > now) return false;
-  }
-  const text = JSON.stringify({ holder, until: now + lasts });
-  return yield* replaceObject(key, new TextEncoder().encode(text), found?.etag ?? null);
+  if (!found) return null;
+  const lease = yield* Effect.orDie(
+    Schema.decodeEffect(Lease)(new TextDecoder().decode(found.bytes)),
+  );
+  return { ...lease, etag: found.etag };
 });
 
-/** Whoever holds it has renewed it a moment ago, so nobody can have taken it in between. */
+/** `false` if somebody else has it. */
+const claim = Effect.fnUntraced(function* (key: string, holder: string) {
+  const found = yield* read(key);
+  const now = yield* Clock.currentTimeMillis;
+  if (found && found.holder !== holder && found.until > now) return false;
+  return yield* write(key, { holder, until: now + lasts }, found?.etag ?? null);
+});
+
+/** After a renewal that came too late, somebody else can have it, and then it stays as it is. */
 const giveBack = Effect.fnUntraced(function* (key: string, holder: string) {
-  const found = yield* readObject(key);
-  if (new TextDecoder().decode(found?.bytes).includes(holder)) yield* deleteObject(key);
+  const found = yield* read(key);
+  if (found?.holder === holder) yield* write(key, { holder, until: 0 }, found.etag);
 });
 
 /**

@@ -79,10 +79,7 @@ export function openCloud(settings: CloudSettings) {
     ),
   );
   const runtime = ManagedRuntime.make(layer);
-  const answer = <
-    Found extends object,
-    E extends { readonly _tag: string; readonly message: string },
-  >(
+  const answer = <Found extends object, E extends { readonly message: string }>(
     work: Effect.Effect<Found, E, Layer.Success<typeof layer>>,
   ) => runtime.runPromise(outcomeOf(work));
 
