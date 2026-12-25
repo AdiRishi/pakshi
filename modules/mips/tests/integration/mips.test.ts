@@ -92,10 +92,10 @@ it("opens a notice in each form that mIPS may send it", async () => {
   const { body } = await mips.notice(id);
   const text = new URLSearchParams(body).get("crypted_callback") ?? "";
   const read = (form: string) => run(provider.readNotice({ headers: new Headers(), body: form }));
-  expect(await read(JSON.stringify({ crypted_callback: text }))).toEqual({ about: "checkout", id });
+  expect(await read(JSON.stringify({ crypted_callback: text }))).toEqual({ id });
   // Some senders leave the signs of base64 as they are.
   expect(text).toContain("+");
-  expect(await read(`crypted_callback=${text}`)).toEqual({ about: "checkout", id });
+  expect(await read(`crypted_callback=${text}`)).toEqual({ id });
   const foreign = mips.encrypted("INV-00011");
   expect(await read(JSON.stringify({ crypted_callback: foreign }))).toBeNull();
 });

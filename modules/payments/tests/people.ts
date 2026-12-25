@@ -174,7 +174,7 @@ export async function checkBooks(site: TestSite) {
 /** Sends a notice as the pretend bank does, and says how Pakshi answered. */
 export async function notify(
   site: TestSite,
-  notice: { readonly about: string; readonly id: string },
+  notice: { readonly id: string },
   { provider = "pretend", signedWith = "pretend" } = {},
 ) {
   const body = JSON.stringify(notice);

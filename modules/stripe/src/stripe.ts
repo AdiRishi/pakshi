@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 import { stripeApi } from "./api.ts";
 import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
-import { currencies, least } from "./currencies.ts";
+import { least } from "./currencies.ts";
 import { webhooks } from "./endpoint.ts";
 import { history } from "./history.ts";
 import { readNotice } from "./notices.ts";
@@ -20,7 +20,6 @@ export function make(settings: StripeSettings): PaymentProvider & { readonly web
   return {
     name: "Stripe",
     account: accountOf(settings.STRIPE_ACCOUNT, settings.STRIPE_SECRET_KEY),
-    currencies,
     least,
     renewals: {
       kind: "automatic",

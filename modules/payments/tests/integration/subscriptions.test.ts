@@ -203,8 +203,7 @@ it("counts a declined renewal once when the bank sends its notice about it too",
   await site.bank.feel({ charges: "declined" });
   for (const date of ["10", "11", "13", "15"]) {
     await site.advanceTo(at(`2027-04-${date}T09:00`));
-    for (const { id } of await site.bank.charges())
-      expect(await notify(site, { about: "charge", id })).toBe(200);
+    for (const { id } of await site.bank.charges()) expect(await notify(site, { id })).toBe(200);
     await site.settleDown();
   }
   expect(await site.bank.charges()).toHaveLength(4);
@@ -229,7 +228,7 @@ it("counts a charge once that the bank tries again by itself", async () => {
   );
   const hears = async (next: ChargeStanding) => {
     standing = next;
-    await notify(site, { about: "charge", id: String(id) });
+    await notify(site, { id: String(id) });
     await site.settleDown();
   };
   await hears({ state: "processing" });
@@ -252,7 +251,7 @@ it("leaves a charge alone when an old notice about the one before it arrives", a
   const [first] = await site.bank.charges();
   await site.bank.feel({ charges: "paid", chargeDays: 9 });
   await site.advanceTo(at("2027-04-11T09:00"));
-  await notify(site, { about: "charge", id: first?.id ?? "" });
+  await notify(site, { id: first?.id ?? "" });
   // The bank answers after the week in which an unpaid plan goes on.
   await site.advanceTo(at("2027-04-18T09:00"));
   expect(await site.has("asha", "videos")).toBe(true);
@@ -939,7 +938,7 @@ it("gives back a change of plan if the old one was renewed while the buyer paid"
   // The money for Silver arrives before that for Gold.
   site.sleepUntil(at("2027-04-09T19:05"));
   const [renewal] = await site.bank.charges();
-  await notify(site, { about: "charge", id: renewal?.id ?? "" });
+  await notify(site, { id: renewal?.id ?? "" });
   await site.settleDown();
   await site.bank.pay(checkout);
   await site.advanceTo(at("2027-04-20T09:00"));

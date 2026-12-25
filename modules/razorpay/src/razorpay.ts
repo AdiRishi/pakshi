@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { razorpayApi } from "./api.ts";
 import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
-import { currencies, least, mostWithoutBuyer } from "./currencies.ts";
+import { least, mostWithoutBuyer } from "./currencies.ts";
 import { history } from "./history.ts";
 import { mandates } from "./mandates.ts";
 import { readNotice } from "./notices.ts";
@@ -21,7 +21,6 @@ export function make(settings: RazorpaySettings): PaymentProvider {
   return {
     name: "Razorpay",
     account: accountOf(settings.RAZORPAY_ACCOUNT, settings.RAZORPAY_KEY_ID).replace("acc_", ""),
-    currencies,
     least,
     renewals: {
       kind: "automatic",

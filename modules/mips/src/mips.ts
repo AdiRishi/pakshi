@@ -18,7 +18,6 @@ export function make(settings: MipsSettings): PaymentProvider {
   return {
     name: "mIPS",
     account: `${Redacted.value(settings.MIPS_MERCHANT_ID)}/${Redacted.value(settings.MIPS_ENTITY_ID)}`,
-    currencies,
     least: () => least,
     renewals: { kind: "by_link" },
     refunds: false,

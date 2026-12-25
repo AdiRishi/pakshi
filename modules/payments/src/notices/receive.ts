@@ -64,14 +64,22 @@ export const noticeRoute = HttpRouter.add(
 const lookBecause = Effect.fnUntraced(function* (notice: Notice) {
   const { sql, save, attempts, refunds } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  if (notice.about === "payment") {
+  if ("reference" in notice) {
     const [attempt] = yield* attempts.find(sql`reference = ${notice.reference}`);
     if (attempt) yield* save(together(yield* actAt("taken_back", attempt.id)));
     return;
   }
-  if (notice.about === "refund") {
-    const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
-    if (!refund) return;
+  const attempt = yield* attempts.one(notice.id);
+  if (attempt)
+    return yield* save(
+      together(
+        // The provider can know more than Pakshi did when it gave this one up.
+        attempt.state === "failed" && attempts.update(attempt.id, { state: "late", lookAt: now }),
+        yield* actAt("attempt", attempt.id),
+      ),
+    );
+  const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
+  if (refund)
     return yield* save(
       together(
         // A bank can send money back after the provider has called the refund done.
@@ -79,18 +87,8 @@ const lookBecause = Effect.fnUntraced(function* (notice: Notice) {
         yield* actAt("refund", refund.id),
       ),
     );
-  }
-  const attempt = yield* attempts.one(notice.id);
-  if (attempt)
-    yield* save(
-      together(
-        // The provider can know more than Pakshi did when it gave this one up.
-        attempt.state === "failed" && attempts.update(attempt.id, { state: "late", lookAt: now }),
-        yield* actAt("attempt", attempt.id),
-      ),
-    );
-  // The database is older than this payment.
-  else if (yield* isOurs(notice.id))
+  // The database is older than this.
+  if (yield* isOurs(notice.id))
     yield* save(together(yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })));
 });
 

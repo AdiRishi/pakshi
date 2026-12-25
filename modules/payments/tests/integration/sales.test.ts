@@ -284,12 +284,12 @@ it("reads notices from the provider, and nothing from anybody else", async () =>
   const { id, url } = await guest.start({ ...place, email });
   const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
   await site.bank.pay(checkout);
-  const about = { about: "checkout", id: checkout };
-  expect(await notify(site, about, { signedWith: "guessed" })).toBe(400);
-  expect(await notify(site, about, { provider: "stripe" })).toBe(404);
+  const notice = { id: checkout };
+  expect(await notify(site, notice, { signedWith: "guessed" })).toBe(400);
+  expect(await notify(site, notice, { provider: "stripe" })).toBe(404);
   await site.settleDown();
   expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
-  for (let time = 0; time < 3; time += 1) expect(await notify(site, about)).toBe(200);
+  for (let time = 0; time < 3; time += 1) expect(await notify(site, notice)).toBe(200);
   await site.settleDown();
   expect(await guest.payment(id)).toMatchObject({ status: "paid" });
   expect(site.events).toHaveLength(1);
@@ -442,7 +442,7 @@ it("looks again when the bank reports money for a page that Pakshi had given up"
   const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
   await site.advance(3 * day);
   await site.bank.pay(checkout);
-  expect(await notify(site, { about: "checkout", id: checkout })).toBe(200);
+  expect(await notify(site, { id: checkout })).toBe(200);
   await site.settleDown();
   expect(await guest.payment(id)).toMatchObject({ status: "paid" });
   await booksAgree(site);
@@ -453,6 +453,6 @@ it("opens only so many messages that anybody could have sent", async () => {
   const site = await openSite({ bankIs: { asksToReadNotices: true } });
   const answers: number[] = [];
   for (let sent = 0; sent < 61; sent += 1)
-    answers.push(await notify(site, { about: "checkout", id: "x" }, { signedWith: "guessed" }));
+    answers.push(await notify(site, { id: "x" }, { signedWith: "guessed" }));
   expect(answers.slice(-2)).toEqual([400, 429]);
 });

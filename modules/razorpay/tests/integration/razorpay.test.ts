@@ -225,20 +225,17 @@ it("reads who a notice is about", async () => {
   const { run } = new Connection(new PretendRazorpay());
   const about = async (payload: Payload) => run(provider.readNotice(await signed(payload)));
   const payment = { entity: { id: "pay_1", notes: { pakshi_charge: "c1" } } };
-  expect(await about({ payment })).toEqual({ about: "charge", id: "c1" });
+  expect(await about({ payment })).toEqual({ id: "c1" });
   const refund = (notes: Record<string, string> | never[]) => ({
     entity: { id: "rfnd_1", payment_id: "pay_1", notes },
   });
   expect(await about({ payment, refund: refund({ pakshi_refund: "r1" }) })).toEqual({
-    about: "refund",
     id: "r1",
   });
   expect(await about({ payment, refund: refund([]) })).toEqual({
-    about: "payment",
     reference: "pay_1",
   });
   expect(await about({ payment, dispute: { entity: { payment_id: "pay_1" } } })).toEqual({
-    about: "payment",
     reference: "pay_1",
   });
   expect(await about({ order: { entity: { id: "order_1", notes: [] } } })).toBeNull();

@@ -159,13 +159,11 @@ it("reads who a notice is about, and doesn't take an old one again", async () =>
   const provider = withKey(key);
   const { run, fail } = new Connection(new PretendStripe());
   const about = async (object: Notified) => run(provider.readNotice(await signed(object)));
-  expect(await about({ metadata: { pakshi_charge: "c1" } })).toEqual({ about: "charge", id: "c1" });
+  expect(await about({ metadata: { pakshi_charge: "c1" } })).toEqual({ id: "c1" });
   expect(await about({ metadata: { pakshi_refund: "r1" }, payment_intent: "pi_1" })).toEqual({
-    about: "refund",
     id: "r1",
   });
   expect(await about({ metadata: {}, payment_intent: "pi_1" })).toEqual({
-    about: "payment",
     reference: "pi_1",
   });
   expect(await about({ id: "cus_1" })).toBeNull();

@@ -50,11 +50,8 @@ export const readNotice = Effect.fnUntraced(function* (
   const event = Option.getOrNull(decodeEvent(body));
   if (!event) return null;
   const { metadata, payment_intent: reference } = event.data.object;
-  const checkout = metadata?.["pakshi_checkout"];
-  if (checkout !== undefined) return { about: "checkout", id: checkout };
-  const charge = metadata?.["pakshi_charge"];
-  if (charge !== undefined) return { about: "charge", id: charge };
-  const refund = metadata?.["pakshi_refund"];
-  if (refund !== undefined) return { about: "refund", id: refund };
-  return reference ? { about: "payment", reference } : null;
+  const id =
+    metadata?.["pakshi_checkout"] ?? metadata?.["pakshi_charge"] ?? metadata?.["pakshi_refund"];
+  if (id !== undefined) return { id };
+  return reference ? { reference } : null;
 });

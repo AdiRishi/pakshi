@@ -118,7 +118,6 @@ export function providerCases(
     company.pay(checkout.id);
     const { headers, body } = await company.notice(checkout.id);
     expect(await connection.run(provider.readNotice({ headers, body }))).toEqual({
-      about: "checkout",
       id: checkout.id,
     });
     const changed = body.replace(/[a-z0-9](?=[^a-z0-9]*$)/iu, (sign) => (sign === "0" ? "1" : "0"));
@@ -140,7 +139,7 @@ export function providerCases(
     company.pay(paid.id);
     const { email } = paid.buyer;
     expect(await connection.run(provider.history(now))).toMatchObject({
-      paid: [{ about: "checkout", id: paid.id, reference, amount: paid.amount, email }],
+      paid: [{ id: paid.id, reference, amount: paid.amount, email }],
       takenBack: [],
     });
   });

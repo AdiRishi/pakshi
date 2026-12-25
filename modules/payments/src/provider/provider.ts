@@ -133,7 +133,6 @@ export interface TakenBack {
 export interface History {
   /** Checkouts and charges with a name of ours that somebody paid, or whose money is on its way. */
   readonly paid: readonly {
-    readonly about: "checkout" | "charge";
     readonly id: string;
     /** As in `Opened`. */
     readonly reference: string | null;
@@ -149,9 +148,10 @@ export interface History {
  * A reason to look again. It never says what happened, because anybody can repeat an old message.
  */
 export type Notice =
-  | { readonly about: "checkout" | "charge" | "refund"; readonly id: string }
-  /** By the provider's own reference, when the message has nothing else. */
-  | { readonly about: "payment"; readonly reference: string };
+  /** Of a checkout, a charge or a refund. No two of them have the same name. */
+  | { readonly id: string }
+  /** `Standing.reference`, when the message has nothing else. */
+  | { readonly reference: string };
 
 /** Where a provider sends its notices, as Pakshi told it. */
 export interface Webhook {
@@ -184,7 +184,6 @@ export interface PaymentProvider {
   readonly name: string;
   /** The account with the provider. Pakshi notes it with each payment, because a key can change. */
   readonly account: string;
-  readonly currencies: readonly string[];
   /** Less than this can't be charged. */
   readonly least: (currency: string) => number;
   /**

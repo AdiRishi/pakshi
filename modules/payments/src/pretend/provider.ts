@@ -26,10 +26,7 @@ const lateMillis = 86_400_000;
 const Refusal = Schema.fromJsonString(Schema.Struct({ message: Schema.String }));
 const reasonIn = (text: string) =>
   Option.getOrNull(Option.map(Schema.decodeOption(Refusal)(text), ({ message }) => message));
-const Notice = Schema.Struct({
-  about: Schema.Literals(["checkout", "charge", "refund"]),
-  id: Schema.String,
-});
+const Notice = Schema.Struct({ id: Schema.String });
 const AllCheckouts = Schema.Struct({
   checkouts: Schema.Array(Bank.Checkout),
   charges: Schema.Array(Bank.Charge),
@@ -114,7 +111,6 @@ export function pretendProvider({
   return {
     name: "Pretend",
     account: pretendAccount,
-    currencies: Intl.supportedValuesOf("currency"),
     least: () => 30,
     renewals: byLink
       ? { kind: "by_link" }
@@ -186,14 +182,12 @@ export function pretendProvider({
       const paid: History["paid"] = [
         ...checkouts.flatMap(({ id, minor, currency, email, madeAt, paidAt }) => {
           const amount = { minor, currency };
-          return paidAt !== null && madeAt >= from
-            ? [{ about: "checkout", id, reference: null, amount, email } as const]
-            : [];
+          return paidAt !== null && madeAt >= from ? [{ id, reference: null, amount, email }] : [];
         }),
         ...charges.flatMap(({ id, minor, currency, madeAt, outcome }) => {
           const amount = { minor, currency };
           return outcome === "paid" && madeAt >= from
-            ? [{ about: "charge", id, reference: null, amount, email: null } as const]
+            ? [{ id, reference: null, amount, email: null }]
             : [];
         }),
       ];

@@ -232,7 +232,7 @@ it("gives money back again after the buyer's bank returned it", async () => {
   await refund(site, id);
   const [first] = await site.bank.refunds();
   await site.bank.returnRefund(first?.id ?? "");
-  expect(await notify(site, { about: "refund", id: first?.id ?? "" })).toBe(200);
+  expect(await notify(site, { id: first?.id ?? "" })).toBe(200);
   await site.settleDown();
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("Pakshi tries again") },
