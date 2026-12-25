@@ -47,7 +47,10 @@ function sender(from: string, site: string) {
 }
 
 /** What the queue brings. */
-export type SavedEmail = Pick<OutgoingEmail, "id" | "to" | "replyTo" | "unsubscribe" | "subject" | "text">;
+export type SavedEmail = Pick<
+  OutgoingEmail,
+  "id" | "to" | "replyTo" | "unsubscribe" | "subject" | "text"
+>;
 
 /** Puts the site's name on an email and makes the HTML version. */
 export function composeEmail(
