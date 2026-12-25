@@ -54,6 +54,24 @@ export function readSubtitles(text: string): readonly Line[] {
     });
 }
 
+/** Nobody knows when a line ends, so it stays until the next one, but not through a long silence. */
+const longestSeconds = 8;
+
+const clock = (seconds: number) => new Date(seconds * 1000).toISOString().slice(11, 23);
+
+/** Writes lines as WebVTT. It has a whole day at most. */
+export const writeSubtitles = (lines: readonly Line[]) =>
+  [
+    "WEBVTT",
+    ...lines.map(({ at, text }, index) => {
+      const next = lines[index + 1]?.at ?? Infinity;
+      // An empty row would end it.
+      const row = text.trim().replaceAll(/\s+/gu, " ");
+      const escaped = row.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      return `${clock(at)} --> ${clock(Math.min(next, at + longestSeconds))}\n${escaped}`;
+    }),
+  ].join("\n\n");
+
 /** Browsers only show .vtt, and the two formats differ in little else than the commas. */
 export const toWebVtt = (text: string) =>
   text.startsWith("WEBVTT")

@@ -2,14 +2,14 @@ import { expect, it } from "vitest";
 
 import { collection, openSite, siteOf } from "../site.ts";
 
-const linesOf = async (file: File) => {
+const linesOf = async (words: File | { readonly at: number; readonly text: string }[]) => {
   const site = await openSite(
     siteOf({ talks: collection("records", { words: { kind: "transcript" } }) }),
   );
   const { id } = await site.create(
     "talks",
-    { words: { $file: 0 } },
-    { files: [file], visitor: null },
+    { words: words instanceof File ? { $file: 0 } : { $lines: words } },
+    { files: words instanceof File ? [words] : [], visitor: null },
   );
   const talk = await site.get("talks", String(id));
   return talk?.words;
@@ -46,5 +46,21 @@ it("reads the accents of a file from an old Windows program", async () => {
   const bytes = Uint8Array.from(srt, (letter) => letter.charCodeAt(0));
   expect(await linesOf(new File([bytes], "talk.srt"))).toMatchObject({
     $transcript: { lines: [{ at: 3723.5, text: "L'été commence" }] },
+  });
+});
+
+it("makes subtitles of the lines that staff corrected", async () => {
+  const lines = [
+    { at: 0.5, text: "Tom & Asha: 3 < 4" },
+    { at: 3723.25, text: "Good\n\nnight" },
+    { at: 3730, text: "  " },
+  ];
+  expect(await linesOf(lines)).toMatchObject({
+    $transcript: {
+      lines: [
+        { at: 0.5, text: "Tom & Asha: 3 < 4" },
+        { at: 3723.25, text: "Good night" },
+      ],
+    },
   });
 });
