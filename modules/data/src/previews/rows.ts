@@ -38,7 +38,7 @@ export const rowsOfDraft = Effect.fnUntraced(function* (
   );
   const now = yield* Clock.currentTimeMillis;
   return [...values].map(([language, stored]): PreviewRow => {
-    const shown = withSlugs(collection, id, stored, language, addresses);
+    const shown = withSlugs(id, stored, language, addresses);
     const { columns, more } = divide(collection.fields.values(), shown);
     return {
       ...Object.fromEntries(columns),

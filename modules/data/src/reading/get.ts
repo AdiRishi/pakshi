@@ -87,11 +87,11 @@ export const keyCondition = Effect.fnUntraced(function* (
     // Every address that the entry ever had is there, so an old link still finds it.
     return {
       text: `e.id = coalesce(${ofDraft}(SELECT entry FROM pakshi_addresses WHERE collection = ?
-        AND field = ? AND language IN ('', ?) AND slug = ?), ?)`,
+        AND key = ? AND language IN ('', ?) AND slug = ?), ?)`,
       values: [
         ...(collection.isPreview ? [inLanguage, ...known] : []),
         name,
-        first,
+        collection.fields.get(first)?.key ?? "",
         inLanguage,
         ...known,
         ...known,

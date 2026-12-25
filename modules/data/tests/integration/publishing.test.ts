@@ -542,6 +542,34 @@ it("keeps every address when a slug gets languages of its own, or loses them", a
   expect(await late.read("en")).toMatchObject({ slug: "equipe-2" });
 });
 
+it("finds an entry by its old address, and its draft, after its fields got other names", async () => {
+  const pages = (fields: Fields, path: string) =>
+    siteOf({ pages: collection("content", fields, { path }) });
+  const studio = await openStudio(
+    pages({ title: text, slug: { kind: "slug", from: "title" } }, "/$slug"),
+  );
+  const about = studio.entry("pages", "about");
+  await about.save({ title: "About" });
+  await about.publish();
+  await about.save({ title: "About us" });
+
+  await studio.release(
+    pages(
+      {
+        headline: { ...text, renamedFrom: "title" },
+        address: { kind: "slug", from: "headline", renamedFrom: "slug" },
+      },
+      "/$address",
+    ),
+  );
+  expect(await studio.get("pages", { address: "about" })).toMatchObject({ headline: "About" });
+  await about.publish();
+  expect(await studio.get("pages", { address: "about" })).toMatchObject({ headline: "About us" });
+  const other = studio.entry("pages", "other");
+  await other.save({ headline: "Other", address: "about" });
+  await expect(other.publish()).rejects.toMatchObject({ code: "duplicate" });
+});
+
 it("publishes a draft that names something deleted, if the reference is cleared", async () => {
   const to = (many: boolean) =>
     ({ kind: "reference", to: "people", many, optional: true, whenDeleted: "clear" }) as const;

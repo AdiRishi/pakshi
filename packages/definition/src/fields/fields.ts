@@ -1,9 +1,13 @@
 import type { Area } from "../site/permissions.ts";
 import type { WireMoney } from "../wire/wire.ts";
 
-/** What every field can say about itself. */
-interface Common {
+interface Named {
   readonly label?: string;
+  /** The name that the field had when it was new. Its values are kept under that one. */
+  readonly renamedFrom?: string;
+}
+/** What every field can say about itself. */
+interface Common extends Named {
   readonly help?: string;
   readonly optional?: boolean;
   readonly private?: boolean;
@@ -27,12 +31,11 @@ export type FieldDefinition =
       readonly maxLength?: number;
       readonly translated?: boolean;
     })
-  | {
+  | (Named & {
       readonly kind: "slug";
       readonly from: string;
-      readonly label?: string;
       readonly translated?: boolean;
-    }
+    })
   | (Common & {
       readonly kind: "richText";
       readonly translated?: boolean;
@@ -83,7 +86,7 @@ export type FieldDefinition =
       readonly max?: number;
       readonly whenDeleted?: "refuse" | "delete" | "clear";
     })
-  | { readonly kind: "privateLink"; readonly path: string; readonly label?: string }
+  | (Named & { readonly kind: "privateLink"; readonly path: string })
   | (Common & {
       readonly kind: "list";
       readonly fields: Fields;
@@ -97,3 +100,6 @@ export type FieldDefinition =
     });
 
 export type FieldKind = FieldDefinition["kind"];
+
+/** The name under which the values of a field are kept, which stays when the field is renamed. */
+export const storedName = (name: string, { renamedFrom = name }: FieldDefinition) => renamedFrom;

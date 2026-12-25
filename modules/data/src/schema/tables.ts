@@ -36,12 +36,12 @@ export const dataMigrations: Migrations = [
       title TEXT NOT NULL, draft TEXT NOT NULL, languages TEXT NOT NULL,
       made_at INTEGER NOT NULL, made_by TEXT, published_at INTEGER,
       UNIQUE (collection, entry, number)) STRICT`,
-    /* Every address that an entry ever had. The newest one is its address now. The language is
-       empty for a slug that all languages share. */
+    /* Every address that an entry ever had. The newest one is its address now. "key" is what the slug
+       is kept under, and the language is empty for one that all languages share. */
     `CREATE TABLE pakshi_addresses (
-      collection TEXT NOT NULL, field TEXT NOT NULL, language TEXT NOT NULL, slug TEXT NOT NULL,
+      collection TEXT NOT NULL, key TEXT NOT NULL, language TEXT NOT NULL, slug TEXT NOT NULL,
       entry TEXT NOT NULL, since INTEGER NOT NULL,
-      PRIMARY KEY (collection, field, language, slug)) STRICT`,
+      PRIMARY KEY (collection, key, language, slug)) STRICT`,
     `CREATE INDEX pakshi_addresses_entry ON pakshi_addresses (collection, entry)`,
 
     /* What staff ask in a form, below the fields that the site has there. */
@@ -92,6 +92,6 @@ export const dataMigrations: Migrations = [
     `CREATE INDEX pakshi_entries_planned ON pakshi_entries (collection, updated_at, id)
       WHERE deleted_at IS NULL AND publish_at IS NOT NULL`,
     /* Finds who has an address in any language. */
-    `CREATE INDEX pakshi_addresses_slug ON pakshi_addresses (collection, field, slug)`,
+    `CREATE INDEX pakshi_addresses_slug ON pakshi_addresses (collection, key, slug)`,
   ],
 ];

@@ -1,4 +1,4 @@
-import type { FieldDefinition } from "@repo/definition";
+import { storedName, type FieldDefinition } from "@repo/definition";
 
 /** SQLite doesn't tell `courseId` from `courseid`, so capitals are written as `_`. */
 export const nameInSql = (name: string) =>
@@ -25,8 +25,8 @@ function contentsOf(field: FieldDefinition) {
 }
 
 /**
- * What a value is kept under: the name of its field and what it holds, such as `price:money:gbp`. A
+ * What a value is kept under: the first name of its field and what it holds, such as `price:money:gbp`. A
  * field that changes its kind so gets another place, instead of a value that it can't read.
  */
 export const keyOf = (name: string, field: FieldDefinition) =>
-  `${nameInSql(name)}:${contentsOf(field)}`;
+  `${nameInSql(storedName(name, field))}:${contentsOf(field)}`;

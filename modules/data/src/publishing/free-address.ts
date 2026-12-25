@@ -2,6 +2,7 @@ import { Database, staffRefusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { orRefuse, refuseIf } from "../refusals.ts";
+import type { Collection } from "../schema/layout.ts";
 import { findContent, findEntry, type EntryName } from "./draft.ts";
 
 export interface AddressName extends EntryName {
@@ -12,11 +13,20 @@ export interface AddressName extends EntryName {
 }
 
 /** Every address that an entry has or had, the newest first. The first of each field is its own. */
-export const listAddresses = Effect.fnUntraced(function* ({ collection, id }: EntryName) {
+export const listAddresses = Effect.fnUntraced(function* (
+  { name, fields }: Collection,
+  id: string,
+) {
   const { sql } = yield* Database;
-  const rows = yield* sql<{ field: string; language: string; slug: string }>`
-    SELECT field, language, slug FROM pakshi_addresses
-    WHERE collection = ${collection} AND entry = ${id} ORDER BY since DESC`;
+  const saved = yield* sql<{ key: string; language: string; slug: string }>`
+    SELECT key, language, slug FROM pakshi_addresses
+    WHERE collection = ${name} AND entry = ${id} ORDER BY since DESC`;
+  const names = new Map([...fields.values()].map(({ key, name: field }) => [key, field]));
+  // An earlier release may have had a slug that this one doesn't.
+  const rows = saved.flatMap(({ key, ...row }) => {
+    const field = names.get(key);
+    return field === undefined ? [] : [{ field, ...row }];
+  });
   return rows.map(({ field, language, slug }, index) => ({
     field,
     language: language || null,
@@ -31,9 +41,10 @@ export const listAddresses = Effect.fnUntraced(function* ({ collection, id }: En
 export const freeAddress = Effect.fn("data.freeAddress")(function* (address: AddressName) {
   const { batch, sql } = yield* Database;
   const refuse = yield* refuseIf;
-  const { name } = yield* findContent(address.collection);
+  const { name, fields } = yield* findContent(address.collection);
   yield* findEntry(address);
   const { id, field, slug } = address;
+  const key = fields.get(field)?.key ?? "";
   const language = address.language ?? "";
   yield* batch([
     refuse(
@@ -46,12 +57,12 @@ export const freeAddress = Effect.fn("data.freeAddress")(function* (address: Add
         { collection: name, fields: [field] },
       ),
       `SELECT 1 WHERE ? = (SELECT slug FROM pakshi_addresses
-        WHERE collection = ? AND entry = ? AND field = ? AND language = ?
+        WHERE collection = ? AND entry = ? AND key = ? AND language = ?
         ORDER BY since DESC LIMIT 1)`,
-      [slug, name, id, field, language],
+      [slug, name, id, key, language],
     ),
     sql`DELETE FROM pakshi_addresses WHERE collection = ${name} AND entry = ${id}
-      AND field = ${field} AND language = ${language} AND slug = ${slug}`,
+      AND key = ${key} AND language = ${language} AND slug = ${slug}`,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
   return null;
 });

@@ -61,6 +61,13 @@ it.each<[string, SiteDefinition, string]>([
     "shirts.size has changeNeeds, and only a field of accounts can. Remove it.",
   ],
   [
+    "a new field with the name that another one had",
+    siteOf({
+      shirts: records({ cost: { ...text, renamedFrom: "price" }, price: { kind: "number" } }),
+    }),
+    'shirts.cost and shirts.price would share the values of "price". Choose another name for the new one of them.',
+  ],
+  [
     "a choice that is there twice",
     siteOf({ shirts: records({ size: { kind: "select", options: ["S", "M", "S"] } }) }),
     'shirts.size has the option "S" twice. Remove one of them.',

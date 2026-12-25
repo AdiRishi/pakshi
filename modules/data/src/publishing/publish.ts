@@ -118,6 +118,7 @@ class SlugTaken extends Schema.TaggedError<SlugTaken, { readonly brand: unique s
     Schema.Struct({
       entry: Schema.String,
       field: Schema.String,
+      key: Schema.String,
       language: Schema.String,
       slug: Schema.String,
     }),
@@ -198,7 +199,7 @@ const showEntry = Effect.fnUntraced(function* (
   const values = new Map(
     [...finishedValues].map(([language, stored]) => [
       language,
-      withSlugs(collection, id, stored, language, addresses),
+      withSlugs(id, stored, language, addresses),
     ]),
   );
   const languages = [...values.keys()];

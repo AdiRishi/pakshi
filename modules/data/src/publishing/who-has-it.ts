@@ -15,7 +15,7 @@ export const findOwners = Effect.fnUntraced(function* (
   return yield* sql<{ wantedBy: string; entry: string; slug: string }>`
     SELECT w.value ->> 'entry' AS "wantedBy", a.entry, a.slug
     FROM json_each(${JSON.stringify(addresses)}) w CROSS JOIN pakshi_addresses a
-    ON a.collection = ${collection} AND a.field = w.value ->> 'field'
+    ON a.collection = ${collection} AND a.key = w.value ->> 'key'
       AND a.slug = w.value ->> 'slug' AND a.entry <> w.value ->> 'entry'
       AND (a.language = w.value ->> 'language' OR '' IN (a.language, w.value ->> 'language'))`;
 });

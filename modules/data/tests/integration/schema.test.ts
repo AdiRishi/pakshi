@@ -307,6 +307,83 @@ it("keeps values in a table that has no room for another column", async () => {
   ]);
 });
 
+it("keeps the values of renamed fields, while the release before goes on and after it comes back", async () => {
+  const stays = (fields: Fields, [room, day, code]: readonly [string, string, string]) =>
+    siteOf({
+      rooms: collection("records", { name: text }),
+      stays: collection("records", fields, {
+        capacity: [{ max: 1, per: [room, day] }],
+        unique: [[code]],
+      }),
+    });
+  const site = await openSite(
+    stays(
+      {
+        roomId: { kind: "reference", to: "rooms" },
+        day: { kind: "date" },
+        code: text,
+        guests: { kind: "list", fields: { called: text } },
+        meals: { kind: "blocks", optional, types: { dinner: { at: { kind: "time" } } } },
+      },
+      ["roomId", "day", "code"],
+    ),
+  );
+  const { id: room } = await site.create("rooms", { name: "Attic" });
+  const old = { roomId: room, code: "a", day: "2027-01-01", guests: [{ called: "Asha" }] };
+  await site.create("stays", { ...old, meals: [{ type: "dinner", at: "18:30" }] });
+
+  const next = await site.prepareRelease(
+    stays(
+      {
+        placeId: { kind: "reference", to: "rooms", renamedFrom: "roomId" },
+        night: { kind: "date", renamedFrom: "day" },
+        reference: { ...text, renamedFrom: "code" },
+        people: {
+          kind: "list",
+          renamedFrom: "guests",
+          fields: { name: { ...text, renamedFrom: "called" } },
+        },
+        food: {
+          kind: "blocks",
+          optional,
+          renamedFrom: "meals",
+          types: { dinner: { from: { kind: "time", renamedFrom: "at" } } },
+        },
+      },
+      ["placeId", "night", "reference"],
+    ),
+  );
+  await site.create("stays", { ...old, code: "b", day: "2027-01-02" });
+  await site.activate(next);
+
+  const { items } = await site.list("stays", { orderBy: [["night", "asc"]] });
+  expect(items).toMatchObject([
+    {
+      placeId: room,
+      night: "2027-01-01",
+      reference: "a",
+      people: [{ name: "Asha" }],
+      food: [{ type: "dinner", from: "18:30" }],
+    },
+    { night: "2027-01-02", reference: "b", food: null },
+  ]);
+  const third = { placeId: room, night: "2027-01-03", reference: "c", people: [{ name: "Tom" }] };
+  await expect(site.create("stays", { ...third, night: "2027-01-02" })).rejects.toMatchObject({
+    code: "full",
+  });
+  await expect(site.create("stays", { ...third, reference: "b" })).rejects.toMatchObject({
+    code: "duplicate",
+  });
+  await site.create("stays", third);
+  await expect(site.delete("rooms", room)).rejects.toMatchObject({ code: "in_use" });
+
+  await site.activate(1);
+  expect(await site.get("stays", { code: "c" })).toMatchObject({
+    roomId: room,
+    guests: [{ called: "Tom" }],
+  });
+});
+
 it("says what to do before anything changes", async () => {
   const guests = (fields: Fields): FieldDefinition => ({ kind: "list", optional, fields });
   const fields: Fields = { name: text, guests: guests({ name: text }) };
