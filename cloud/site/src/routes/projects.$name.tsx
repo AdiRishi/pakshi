@@ -26,7 +26,7 @@ function Project() {
       <h1 className="break-words">{name}</h1>
       <nav
         aria-label={name}
-        className="border-line mt-4 -mb-px flex flex-wrap gap-x-4 border-b text-[0.95rem] font-medium sm:gap-x-6 sm:text-[1.0625rem]"
+        className="border-line mt-4 -mb-px flex flex-wrap gap-x-3 border-b text-[0.95rem] font-medium sm:gap-x-6 sm:text-[1.0625rem]"
       >
         {parts.map(({ to, words }) => (
           <Link
