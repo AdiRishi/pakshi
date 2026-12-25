@@ -222,6 +222,8 @@ export const Attempt = Schema.Struct({
   looks: Schema.Int,
   createdAt: Time,
   paidAt: Maybe,
+  /** When it last failed. Money can still come after that. */
+  failedAt: Maybe,
 });
 export type Attempt = typeof Attempt.Type;
 
@@ -254,7 +256,10 @@ type Given<Row, Defaults extends keyof Row> = Omit<Row, Defaults> & Partial<Pick
 
 /** A question to a provider that nobody has asked yet. */
 export const newAttempt = (
-  attempt: Given<Attempt, "state" | "theirs" | "reference" | "expiresAt" | "looks" | "paidAt">,
+  attempt: Given<
+    Attempt,
+    "state" | "theirs" | "reference" | "expiresAt" | "looks" | "paidAt" | "failedAt"
+  >,
 ): Attempt => ({
   state: "asked",
   theirs: null,
@@ -262,6 +267,7 @@ export const newAttempt = (
   expiresAt: null,
   looks: 0,
   paidAt: null,
+  failedAt: null,
   ...attempt,
 });
 

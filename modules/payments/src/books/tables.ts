@@ -74,7 +74,7 @@ export const migrations: Migrations = [
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),
       theirs TEXT, reference TEXT,
       expires_at INTEGER, look_at INTEGER, looks INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL, paid_at INTEGER,
+      created_at INTEGER NOT NULL, paid_at INTEGER, failed_at INTEGER,
       CHECK ((state IN ('paid', 'failed')) = (look_at IS NULL))) STRICT`,
     `CREATE INDEX payments_attempts_of ON payments_attempts (payment_id)`,
     `CREATE INDEX payments_attempts_paid ON payments_attempts (paid_at) WHERE state = 'paid'`,

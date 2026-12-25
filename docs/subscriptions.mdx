@@ -229,7 +229,7 @@ With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 
 | What happens | What it means |
 | --- | --- |
-| The buyer cancels | `renewal` is `"off"`. Everything stays open until `paidUntil`, and they can change their mind until then. `subscription.cancelled` is sent. |
+| The buyer cancels | `renewal` is `"off"`. Everything stays open until `paidUntil`, and they can change their mind until then. If their bank was asked for the next payment already, that money goes back. `subscription.cancelled` is sent. |
 | A card fails | `lastPaymentFailed` is `true`. Pakshi asks for another card and tries again for seven days. Access stays open. `subscription.payment_failed` is sent. |
 | It is over | At `paidUntil` after a cancellation, seven days after a failed payment, or at once after a refund. Access ends, a record from `creates` is deleted, and `subscription.ended` is sent. |
 

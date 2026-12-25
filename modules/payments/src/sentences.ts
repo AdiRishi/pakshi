@@ -56,6 +56,7 @@ const arrivedBut = (because: UnusableReason): Words => ({
 
 const reasons = {
   nobody_paid: { en: "Nobody paid.", fr: "Personne n'a payé." },
+  not_needed: { en: "It was no longer needed.", fr: "Ce n'était plus nécessaire." },
   declined: { en: "The bank didn't pay.", fr: "La banque n'a pas payé." },
   needs_buyer: {
     en: "The bank wants the buyer to approve it.",

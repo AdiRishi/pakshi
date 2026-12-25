@@ -5,6 +5,8 @@ export const Reason = Schema.Struct({
   because: Schema.Literals([
     /** The time to pay is over. */
     "nobody_paid",
+    /** What it should pay for ended before the provider heard of it. */
+    "not_needed",
     /** The buyer's bank said no. */
     "declined",
     /** The bank wants the buyer to approve it. */

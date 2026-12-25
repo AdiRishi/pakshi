@@ -31,6 +31,15 @@ export type Purchaser =
   | { readonly email: string };
 
 /**
+ * Whether something belongs to whoever asks. The cookie of a browser can be from somebody who used it
+ * before, so it says nothing about a person who is signed in.
+ */
+export const isTheirs = (
+  row: { readonly accountId: string | null; readonly guest: string | null },
+  { accountId, guest }: { readonly accountId: string | null; readonly guest: string | null },
+) => (accountId === null ? guest !== null && row.guest === guest : row.accountId === accountId);
+
+/**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody
  * can say who buys. A record has one open subscription, and one open bill for each name, whoever
  * pays. For a gift the title and the amount are part of the thing.

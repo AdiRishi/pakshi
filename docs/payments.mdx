@@ -313,6 +313,7 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 - **Read the price on the server.** Take it from the entry or work it out there, never from what the browser sends.
 - **Show `price.text`.** `price.minor` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
+- **Somebody who is signed in finds only what their account paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest paid moves to their account when they sign in with the same email address.
 - **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link) or `mine`.
 - **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
 - **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.

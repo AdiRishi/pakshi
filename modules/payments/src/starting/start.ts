@@ -72,7 +72,8 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
   if (sale.every === null) return null;
-  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for);
+  const now = yield* Clock.currentTimeMillis;
+  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for, now);
   const decision = decide(
     {
       opens: sale.opens,
@@ -85,7 +86,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
       creates: sale.creates.length > 0,
     },
     plans,
-    { now: yield* Clock.currentTimeMillis, timeZone: yield* siteTimeZone, owns, least: 0 },
+    { now, timeZone: yield* siteTimeZone, owns, least: 0 },
   );
   if (decision.kind === "owned" && !decision.stops.length) return { payment: crypto.randomUUID() };
   if (decision.kind !== "same") return null;
@@ -104,23 +105,28 @@ const open = Effect.fnUntraced(function* (
   const names = (sale.for ? [null] : purchasersOf(buyer)).flatMap(
     (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
   );
-  const known = names.length
+  const found = names.length
     ? yield* payments.find(sql`${sql.in("purchase", names)}
         AND state IN ('open', 'processing', 'waiting', 'paid')`)
     : [];
+  // What their browser started before is theirs only if it moved to their account.
+  const known =
+    sale.for === null && buyer.accountId !== null
+      ? found.filter((payment) => payment.accountId === buyer.accountId)
+      : found;
   const settled = known.find((payment) => answersAgain(payment, sale));
   if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled.id) };
 
-  const found = known.find(({ state }) => state === "open") ?? null;
+  const opened = known.find(({ state }) => state === "open") ?? null;
   const isSameBuyer =
     !buyer.emailIsGiven ||
-    found?.buyerEmail == null ||
-    found.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
-  const kept = found && isSameBuyer ? found : null;
-  if (found) {
-    const isChanged = !isSameBuyer || !hasSameTerms(found, sale) || (yield* Call).files.length > 0;
-    if (isChanged && (yield* closePages(found)))
-      return { id: found.id, url: yield* returnUrl(input.returnTo, found.id) };
+    opened?.buyerEmail == null ||
+    opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
+  const kept = opened && isSameBuyer ? opened : null;
+  if (opened) {
+    const isChanged = !isSameBuyer || !hasSameTerms(opened, sale) || (yield* Call).files.length > 0;
+    if (isChanged && (yield* closePages(opened)))
+      return { id: opened.id, url: yield* returnUrl(input.returnTo, opened.id) };
   }
 
   const latest = kept ? yield* payments.one(kept.id) : null;
@@ -135,7 +141,7 @@ const open = Effect.fnUntraced(function* (
       });
   const { version: _, ...terms } = row;
   const change = together(
-    found && !latest && payments.change(found, { state: "closed", closedBecause: "other_buyer" }),
+    opened && !latest && payments.change(opened, { state: "closed", closedBecause: "other_buyer" }),
     latest
       ? payments.change(latest, terms)
       : [
@@ -218,7 +224,7 @@ const nextTerms = (
   buyerName: buyer.name ?? known.buyerName,
   buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
   accountId: buyer.accountId ?? known.accountId,
-  guest: known.guest ?? buyer.guest,
+  guest: known.guest ?? (buyer.accountId === null ? buyer.guest : null),
   metadata,
   returnTo,
   cameFrom,

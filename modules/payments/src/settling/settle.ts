@@ -18,7 +18,7 @@ import { Providers } from "../providers.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { periodWhileCharging } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
-import { isWatched } from "../rules/attempts.ts";
+import { isExpected, isWatched } from "../rules/attempts.ts";
 import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
@@ -31,13 +31,21 @@ const lookAfter = (looks: number) => looksAfter[looks] ?? 4 * 60 * minute;
 /** After this many looks without an answer, staff hear of it. */
 const patience = 5;
 
-/** Asks how it stands. A charge that the provider never heard of is made now, under its name. */
+/**
+ * Asks how it stands. A charge that the provider never heard of is made now, under its name, if its
+ * payment still waits for it.
+ */
 const look = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: Attempt) {
   if (attempt.kind !== "charge") return yield* provider.look(checkoutOf(attempt));
   const charge = chargeOf(attempt);
   const known = yield* provider.lookCharge(charge);
   if (known) return known;
-  if (attempt.state === "asked") return yield* provider.charge(charge);
+  if (attempt.state === "asked") {
+    const payment = yield* (yield* Books).payments.one(attempt.paymentId);
+    return payment && isExpected(payment, attempt)
+      ? yield* provider.charge(charge)
+      : ({ state: "failed", reason: { because: "not_needed", said: null } } as const);
+  }
   return yield* new ProviderUnclear({
     message: `${provider.name} no longer finds this charge.`,
     keyRefused: false,
