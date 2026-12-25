@@ -139,14 +139,18 @@ it("refunds once, and lists what went back from the dashboard and through the ba
   const created = now.getTime() / 1000;
   const more = { payment_intent: payment, amount: 300, currency: "gbp", created };
   stripe.refunds.push({ ...more, id: "re_dashboard", status: "succeeded", metadata: {} });
-  for (const status of ["needs_response", "won", "warning_needs_response"])
+  for (const status of ["needs_response", "won", "lost", "warning_needs_response"])
     stripe.disputes.push({ ...more, id: `du_${status}`, status });
   const taken = await run(provider.takenBack(payment));
-  expect(new Set(taken.map(({ id, why, amount }) => [id, why, amount.minor]))).toEqual(
+  expect(
+    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minor, decided])),
+  ).toEqual(
     new Set([
-      [refund.id, "refund", 500],
-      ["re_dashboard", "refund", 300],
-      ["du_needs_response", "dispute", 300],
+      [refund.id, "refund", 500, null],
+      ["re_dashboard", "refund", 300, null],
+      ["du_needs_response", "dispute", 300, null],
+      ["du_won", "dispute", 300, "won"],
+      ["du_lost", "dispute", 300, "lost"],
     ]),
   );
 });

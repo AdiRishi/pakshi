@@ -165,6 +165,35 @@ it("treats a dispute as a refund whose money is gone already", async () => {
   await booksAgree(site);
 });
 
+it.each([
+  ["won", "The bank decided for you, and you have £10.00 again."],
+  ["lost", "The bank decided for the buyer, who keeps £10.00."],
+] as const)("says how a dispute ended, and asks nobody any more (%s)", async (decided, words) => {
+  const site = await openSite();
+  const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
+  const [paid] = await site.bank.payments();
+  await site.bank.takeBack(paid?.reference ?? "", "dispute", 1000);
+  await site.advance(day / 12);
+  expect(await site.staff("money.alerts", {})).toHaveLength(1);
+
+  // Weeks later, and the notice about it never arrives.
+  await site.advance(40 * day);
+  const [dispute] = await site.bank.refunds();
+  await site.bank.decide(dispute?.id ?? "", decided);
+  await site.advance(day / 12);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    refunds: [{ why: expect.stringContaining(words) }],
+    story: [
+      { words: expect.stringContaining("wants to pay") },
+      { words: "The money arrived." },
+      { words: expect.stringContaining("asked their bank") },
+      { words: "It was cancelled." },
+      { words: expect.stringContaining(words) },
+    ],
+  });
+});
+
 it("writes down what staff give back in the provider's dashboard", async () => {
   const site = await openSite();
   const { guest, rest } = await bookStay(site);

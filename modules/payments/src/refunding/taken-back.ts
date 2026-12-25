@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import { newRefund, type Attempt, type Cause, type Payment } from "../books/rows.ts";
+import { newRefund, type Attempt, type Cause, type Payment, type Refund } from "../books/rows.ts";
 import type { TakenBack } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { planReturn, planTaken } from "../rules/returns.ts";
@@ -22,6 +22,34 @@ export const compareTakenBack = Effect.fnUntraced(function* (attempt: Attempt) {
   for (const taken of all) yield* again(writeDown(attempt, taken, provider.name));
 });
 
+const disputeAlert = (id: string) => `dispute:${id}`;
+
+/** A bank takes weeks for this, and an appeal can change what it said. */
+const writeDecision = Effect.fnUntraced(function* (
+  { id, paymentId, cause }: Refund,
+  { decided }: TakenBack,
+) {
+  if (cause._tag !== "dispute" || decided === null || cause.decided === decided) return;
+  const { sql, save, changedIf, refunds, note, solved } = yield* Books;
+  yield* save(
+    together(
+      {
+        checks: [
+          changedIf(sql`SELECT 1 FROM payments_refunds
+            WHERE id = ${id} AND cause ->> 'decided' IS NOT ${cause.decided}`),
+        ],
+        writes: [],
+      },
+      refunds.update(id, { cause: { ...cause, decided } }),
+      yield* note(
+        { payment: paymentId },
+        { _tag: "dispute_decided", amount: cause.amount, decided },
+      ),
+      yield* solved(disputeAlert(id)),
+    ),
+  );
+});
+
 const writeDown = Effect.fnUntraced(function* (
   attempt: Attempt,
   taken: TakenBack,
@@ -31,13 +59,15 @@ const writeDown = Effect.fnUntraced(function* (
   const [known] = yield* refunds.find(
     sql`attempt_id = ${attempt.id} AND (id = ${taken.id} OR name = ${taken.id})`,
   );
+  if (known) return yield* writeDecision(known, taken);
   const payment = yield* payments.one(attempt.paymentId);
-  if (known || !payment) return;
+  // The owner has the money of a dispute that they won.
+  if (!payment || taken.decided === "won") return;
 
   const { minor, currency } = taken.amount;
   const isDispute = taken.why === "dispute";
   const cause: Cause = isDispute
-    ? { _tag: "dispute", amount: taken.amount }
+    ? { _tag: "dispute", amount: taken.amount, decided: taken.decided }
     : { _tag: "dashboard", amount: taken.amount, provider };
   const row = refunds.insert(
     newRefund({
@@ -95,8 +125,9 @@ const writeDown = Effect.fnUntraced(function* (
           WHERE payment_id = ${one.payment} AND source = ${payment.id}`,
       ),
       isDispute &&
+        taken.decided === null &&
         (yield* alertStaff(
-          `dispute:${taken.id}`,
+          disputeAlert(taken.id),
           { payment: payment.id },
           { _tag: "dispute", amount: taken.amount, keeps: !isOver },
         )),

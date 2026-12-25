@@ -196,6 +196,7 @@ it("refunds once, and counts a lost dispute once", async () => {
   razorpay.disputes.push(
     { ...more, id: "disp_lost", payment_id: payment, amount: 20_000, status: "lost" },
     { ...more, id: "disp_open", payment_id: payment, amount: 7000, status: "open" },
+    { ...more, id: "disp_won", payment_id: payment, amount: 5000, status: "won" },
     {
       ...more,
       id: "disp_taken",
@@ -208,11 +209,14 @@ it("refunds once, and counts a lost dispute once", async () => {
   const written = { ...more, id: "rfnd_lost", amount: 20_000, status: "processed", notes: [] };
   razorpay.refunds.push(written);
   const taken = await run(provider.takenBack(payment));
-  expect(new Set(taken.map(({ id, why, amount }) => [id, why, amount.minor]))).toEqual(
+  expect(
+    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minor, decided])),
+  ).toEqual(
     new Set([
-      [refund.id, "refund", 10_000],
-      ["rfnd_lost", "refund", 20_000],
-      ["disp_taken", "dispute", 3000],
+      [refund.id, "refund", 10_000, null],
+      ["rfnd_lost", "refund", 20_000, null],
+      ["disp_won", "dispute", 5000, "won"],
+      ["disp_taken", "dispute", 3000, null],
     ]),
   );
 });

@@ -86,7 +86,7 @@ export function refunds(api: RazorpayApi) {
       const processed = sentBack.filter(({ status }) => status === "processed");
       const taken = disputes.filter(
         (dispute) =>
-          deducted(dispute) > 0 &&
+          (deducted(dispute) > 0 || dispute.status === "won") &&
           // Razorpay can write a lost dispute down as a refund too, and it took the money once:
           // https://razorpay.com/docs/payments/refunds/auto-refunds#identify-auto-refunds
           !processed.some(
@@ -101,15 +101,21 @@ export function refunds(api: RazorpayApi) {
         why: TakenBack["why"],
         units: number,
         { currency, created_at }: { readonly currency: string; readonly created_at: number },
+        decided: TakenBack["decided"] = null,
       ): TakenBack => ({
         id,
         why,
+        decided,
         amount: ours(units, currency),
         at: new Date(created_at * 1000),
       });
       return [
         ...processed.map((one) => entry(ourName(one) ?? one.id, "refund", one.amount, one)),
-        ...taken.map((one) => entry(one.id, "dispute", deducted(one), one)),
+        ...taken.map((one) => {
+          const { id, status, amount } = one;
+          const isDecided = status === "won" || status === "lost";
+          return entry(id, "dispute", deducted(one) || amount, one, isDecided ? status : null);
+        }),
       ];
     }),
   };

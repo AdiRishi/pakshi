@@ -1,6 +1,6 @@
 import type { TextLanguage, Words } from "@repo/runtime";
 
-import { Cause, type EndedReason, type UnusableReason } from "./books/rows.ts";
+import { Cause, type Decision, type EndedReason, type UnusableReason } from "./books/rows.ts";
 import { Alert, Note } from "./books/story.ts";
 import { dateText, moneyText } from "./money-text.ts";
 import type { Amount, Reason } from "./provider/index.ts";
@@ -92,6 +92,20 @@ const endings = {
   removed: { en: "It ended.", fr: "Terminé." },
 } satisfies Record<EndedReason, Words>;
 
+const decisionWords = (amount: Amount, decided: typeof Decision.Type): Words => {
+  const { en, fr } = sum(amount);
+  return {
+    won: {
+      en: `The bank decided for you, and you have ${en} again. Pakshi still counts it as given back, and what ended because of it stays ended.`,
+      fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. Pour Pakshi, cette somme reste remboursée, et ce qui a pris fin à cause d'elle reste terminé.`,
+    },
+    lost: {
+      en: `The bank decided for the buyer, who keeps ${en}.`,
+      fr: `La banque a donné raison à l'acheteur, qui garde ${fr}.`,
+    },
+  }[decided];
+};
+
 /** Why money went back. */
 export const causeWords = Cause.match({
   site: () => ({ en: "The website asked for it.", fr: "Le site l'a demandé." }),
@@ -100,12 +114,15 @@ export const causeWords = Cause.match({
     fr: `Demandé par ${name} dans Studio.`,
   }),
   unusable: ({ because }) => arrivedBut(because),
-  dispute: ({ amount }) => {
+  dispute: ({ amount, decided }) => {
     const { en, fr } = sum(amount);
-    return {
-      en: `The buyer asked their bank for ${en}, and the bank took it.`,
-      fr: `L'acheteur a réclamé ${fr} à sa banque, et la banque a repris l'argent.`,
-    };
+    return together(
+      {
+        en: `The buyer asked their bank for ${en}, and the bank took it.`,
+        fr: `L'acheteur a réclamé ${fr} à sa banque, et la banque a repris l'argent.`,
+      },
+      decided && decisionWords(amount, decided),
+    );
   },
   dashboard: ({ amount, provider }) => {
     const { en, fr } = sum(amount);
@@ -152,6 +169,7 @@ export const noteWords = Note.match({
     fr: `Remboursé à la main par ${staff}.`,
   }),
   taken_back: ({ cause }) => causeWords(cause),
+  dispute_decided: ({ amount, decided }) => decisionWords(amount, decided),
   cancelled: ({ cause }) =>
     together(
       { en: "It was cancelled.", fr: "Annulé." },
@@ -217,7 +235,7 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
   Alert.match(alert, {
     dispute: ({ amount, keeps }) =>
       together(
-        causeWords({ _tag: "dispute", amount }),
+        causeWords({ _tag: "dispute", amount, decided: null }),
         keeps ? { en: "They keep what they bought.", fr: "L'achat reste valable." } : null,
         {
           en: "You can object at your payment provider.",
