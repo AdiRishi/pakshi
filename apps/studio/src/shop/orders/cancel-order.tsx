@@ -8,7 +8,7 @@ import { useExplain } from "../../errors.ts";
 import { SecondStep } from "../../money/second-step.tsx";
 import { useMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
-import { useThings } from "../words.ts";
+import { useThings } from "../things.ts";
 import { leftIn } from "./parts.ts";
 import { useStep } from "./use-step.ts";
 

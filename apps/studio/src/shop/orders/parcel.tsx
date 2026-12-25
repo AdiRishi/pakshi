@@ -1,10 +1,10 @@
+import { nameOfThing } from "@repo/definition";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Checkbox } from "../../components/checkbox.tsx";
 import { Section } from "../../layout/page.tsx";
 import type { Order } from "../data.ts";
-import { nameOfThing } from "../words.ts";
 import { leftIn } from "./parts.ts";
 import { PrintSlips } from "./print-slips.tsx";
 

@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition";
+import { nameOfThing, wireMoney } from "@repo/definition";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +18,7 @@ import { SecondStep } from "../../money/second-step.tsx";
 import { useMoney } from "../../money/words.ts";
 import { useMe } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
-import { countOf, nameOfThing, useThings } from "../words.ts";
+import { useThings } from "../things.ts";
 import { leftIn } from "./parts.ts";
 import { useStep } from "./use-step.ts";
 
@@ -63,7 +63,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const amount = wireMoney(minor, currency);
   const isTooMuch = minor > most;
   const isAmountFine = !pays || (minor > 0 && !isTooMuch);
-  const isAll = countOf(chosen) === countOf(lines.map(({ left }) => ({ quantity: left })));
+  const isAll = lines.every(({ id: line, left }) => counts.get(line) === left);
 
   const done = () => {
     toasts.add({

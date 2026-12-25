@@ -1,3 +1,4 @@
+import { addressLines, describeThing } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Call } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
@@ -7,7 +8,6 @@ import * as Schema from "effect/Schema";
 import { inLanguage, listDeliveries } from "../checkout/deliveries.ts";
 import { checkoutWords } from "../checkout/words.ts";
 import { writingIn } from "../site.ts";
-import { addressLines, describeThing } from "./describe.ts";
 import { linesOf, orderById, stillTheirs, type OrderRow } from "./rows.ts";
 
 const About = Schema.Literals(["sent", "ready"]);

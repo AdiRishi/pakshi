@@ -240,6 +240,6 @@ it("lets staff find an order and take all of them away in a file", async () => {
   });
   expect(name).toBe("orders-2027-03-10-to-2027-03-10.csv");
   expect(csv.split("\r\n")[1]).toBe(
-    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, LS1 1AA Leeds, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.5,0,3.95,54.45,9.08,0,GBP',
+    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.5,0,3.95,54.45,9.08,0,GBP',
   );
 });

@@ -5,7 +5,6 @@ import * as z from "zod/mini";
 
 import { ask } from "../../api.ts";
 import { Segments } from "../../components/choices.tsx";
-import { Mark } from "../../components/mark.tsx";
 import { Empty, Notice } from "../../components/states.tsx";
 import { linkClass } from "../../fields/show.tsx";
 import { formatRecent } from "../../format/dates.ts";
@@ -17,7 +16,8 @@ import { useMe } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type OrderLine } from "../data.ts";
-import { statusTones, useThings } from "../words.ts";
+import { useThings } from "../things.ts";
+import { OrderMark } from "./order-mark.tsx";
 import { PrintSlips } from "./print-slips.tsx";
 import { OrderTabs } from "./tabs.tsx";
 
@@ -52,7 +52,7 @@ function Orders() {
     name: "status",
     label: t("payments.state"),
     isSortable: false,
-    cell: ({ status }) => <Mark tone={statusTones[status]}>{t(`orders.status.${status}`)}</Mark>,
+    cell: ({ status }) => <OrderMark status={status} />,
   };
   return (
     <ListPage

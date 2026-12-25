@@ -5,8 +5,8 @@ import { FormDialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/field.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
+import { useCountryName } from "../countries.ts";
 import type { Order } from "../data.ts";
-import { useCountryName } from "../words.ts";
 import { useStep } from "./use-step.ts";
 
 /** Corrects who gets an order that hasn't left yet, and where. */

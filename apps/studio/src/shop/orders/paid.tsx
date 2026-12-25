@@ -1,9 +1,9 @@
+import { nameOfThing } from "@repo/definition";
 import { useTranslation } from "react-i18next";
 
 import { Section } from "../../layout/page.tsx";
 import { useMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
-import { nameOfThing } from "../words.ts";
 
 const rowClass = "flex items-baseline justify-between gap-6";
 

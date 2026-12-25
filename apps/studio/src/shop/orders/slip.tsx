@@ -1,11 +1,10 @@
-import { dayOf, dayText, localeFor } from "@repo/definition";
+import { addressLines, nameOfThing, dayOf, dayText, localeFor } from "@repo/definition";
 import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
-import { nameOfThing } from "../words.ts";
-import { addressLines, leftIn } from "./parts.ts";
+import { leftIn } from "./parts.ts";
 
 /** The slip goes to the buyer, so it is in the language of their order. */
 const words = {
@@ -36,7 +35,6 @@ function Slip({ order }: { order: Order }) {
   const { name: shop, timeZone, languages } = useSite();
   const { number, buyer, address, delivery, language, paidAt } = order;
   const say = words[language.startsWith("fr") ? "fr" : "en"];
-  const countries = new Intl.DisplayNames([language], { type: "region" });
   return (
     <article lang={language} className="break-after-page last:break-after-auto">
       <header className="flex justify-between gap-8 border-b pb-4">
@@ -49,14 +47,13 @@ function Slip({ order }: { order: Order }) {
         </p>
       </header>
       <address className="my-10 text-lg leading-relaxed not-italic">
-        {[
-          buyer.name,
-          ...(address ? addressLines(address, (one) => countries.of(one) ?? one) : [delivery]),
-        ].map((line, index) => (
-          <span key={index} className="block">
-            {line}
-          </span>
-        ))}
+        {[buyer.name, ...(address ? addressLines(address, language) : [delivery])].map(
+          (line, index) => (
+            <span key={index} className="block">
+              {line}
+            </span>
+          ),
+        )}
       </address>
       <table className="w-full border-collapse">
         <tbody>

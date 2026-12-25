@@ -1,4 +1,4 @@
-import { productsCollection } from "@repo/definition";
+import { nameOfThing, productsCollection } from "@repo/definition";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -14,7 +14,6 @@ import type { ListView } from "../../listing/view.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useSite } from "../../shell/site.ts";
 import { lowStockQuery, type Stock } from "../data.ts";
-import { nameOfThing } from "../words.ts";
 import { CountRow } from "./count-row.tsx";
 import { SaveBar } from "./save-bar.tsx";
 import { useCounting, type Counting } from "./use-counting.ts";

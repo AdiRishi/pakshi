@@ -10,8 +10,8 @@ import { TextField } from "../../components/field.tsx";
 import { useExplain } from "../../errors.ts";
 import { Group } from "../../fields/group.tsx";
 import { useSite, useSiteLanguageName, type Site } from "../../shell/site.ts";
+import { useCountryName } from "../countries.ts";
 import type { Delivery } from "../data.ts";
-import { useCountryName } from "../words.ts";
 import { AmountField, useAmountTyped } from "./amount-field.tsx";
 import { useSaving } from "./use-saving.ts";
 

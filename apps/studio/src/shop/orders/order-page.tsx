@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 
 import { ask } from "../../api.ts";
 import { buttonClass } from "../../components/button.tsx";
-import { Mark } from "../../components/mark.tsx";
 import { Loading, LoadFailed } from "../../components/states.tsx";
 import { formatMoment } from "../../format/dates.ts";
 import { Page } from "../../layout/page.tsx";
@@ -14,11 +13,11 @@ import { useMoney } from "../../money/words.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
 import { ordersQuery, type Order } from "../data.ts";
-import { statusTones } from "../words.ts";
 import { Buyer } from "./buyer.tsx";
 import { Corrections } from "./corrections.tsx";
 import { History } from "./history.tsx";
 import { NextStep } from "./next-step.tsx";
+import { OrderMark } from "./order-mark.tsx";
 import { Paid } from "./paid.tsx";
 import { Parcel } from "./parcel.tsx";
 
@@ -55,7 +54,7 @@ function OneOrder({ order }: { order: Order }) {
       back={{ to: { to: "/shop/orders" }, label: t("menu.orders") }}
       note={
         <span className="flex flex-wrap gap-x-5 gap-y-1">
-          <Mark tone={statusTones[status]}>{t(`orders.status.${status}`)}</Mark>
+          <OrderMark status={status} />
           <span>{`${buyer.name}, ${money(total)}, ${formatMoment(paidAt, clock)}`}</span>
         </span>
       }

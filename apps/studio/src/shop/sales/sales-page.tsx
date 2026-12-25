@@ -1,4 +1,4 @@
-import { dayText, type WireMoney } from "@repo/definition";
+import { nameOfThing, dayText, type WireMoney } from "@repo/definition";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -14,7 +14,6 @@ import { useMoney } from "../../money/words.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
 import { OrderTabs } from "../orders/tabs.tsx";
-import { nameOfThing } from "../words.ts";
 import { periodOf, times } from "./times.ts";
 
 const route = getRouteApi("/studio/shop/sales");

@@ -1,10 +1,9 @@
 import { toCsv, type Cell } from "@repo/data";
-import { decimalsOf, wireMoney } from "@repo/definition";
+import { addressLines, decimalsOf, describeThing, wireMoney } from "@repo/definition";
 import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../contract/staff.ts";
-import { addressLines, describeThing } from "../orders/describe.ts";
 import { findOrders, isPlaced, linesOf } from "../orders/rows.ts";
 import { paidFor } from "../rules/totals.ts";
 import { shopOfSite } from "../site.ts";

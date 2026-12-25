@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Story } from "../../money/story.tsx";
 import { useMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
-import { useThings } from "../words.ts";
+import { useThings } from "../things.ts";
 
 /** What happened to an order, the oldest first. */
 export function History({ order }: { order: Order }) {

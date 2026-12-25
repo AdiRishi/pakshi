@@ -10,8 +10,8 @@ import { Page } from "../../layout/page.tsx";
 import { useMoney } from "../../money/words.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useSite, type Site } from "../../shell/site.ts";
+import { useCountryName } from "../countries.ts";
 import type { Delivery } from "../data.ts";
-import { useCountryName } from "../words.ts";
 import { DeliveryForm } from "./delivery-form.tsx";
 import { PriceTabs } from "./tabs.tsx";
 

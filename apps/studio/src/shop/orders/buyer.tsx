@@ -1,3 +1,4 @@
+import { addressLines } from "@repo/definition";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
@@ -8,18 +9,15 @@ import { CopyIcon } from "../../components/copy-button.tsx";
 import { linkClass } from "../../fields/show.tsx";
 import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
-import { useCountryName } from "../words.ts";
 import { ChangeBuyer } from "./change-buyer.tsx";
-import { addressLines } from "./parts.ts";
 
 /** Who gets it and where, to write on the parcel. */
 export function Buyer({ order }: { order: Order }) {
-  const { t } = useTranslation();
-  const countryName = useCountryName();
+  const { t, i18n } = useTranslation();
   const { accounts } = useSite();
   const [isChanging, setIsChanging] = useState(false);
   const { buyer, address, phone, delivery, accountId, status } = order;
-  const lines = [buyer.name, ...(address ? addressLines(address, countryName) : [])];
+  const lines = [buyer.name, ...(address ? addressLines(address, i18n.language) : [])];
   return (
     <section aria-label={t("orders.who")} className="bg-wash grid gap-3 rounded-xl p-4">
       <div className="flex items-start justify-between gap-2">

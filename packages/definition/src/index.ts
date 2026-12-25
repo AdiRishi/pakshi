@@ -37,6 +37,7 @@ export {
   paymentCompanies,
   requiredSecrets,
 } from "./owner-keys.ts";
+export { addressLines, describeThing, nameOfThing } from "./parcel.ts";
 export { hiddenFields, startOf } from "./show-if.ts";
 export type {
   CapacityRule,
