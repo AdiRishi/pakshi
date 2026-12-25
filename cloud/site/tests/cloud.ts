@@ -18,6 +18,7 @@ type Page = "one" | "two" | "broken" | "shop";
 
 const { address, domains, runtime, secrets } = inject("cloud");
 passOn({ to: address, domains });
+keepLastTime();
 
 export const local = await startTestSite(site, { secrets });
 afterAll(() => local.stop());
@@ -33,6 +34,25 @@ await operator.run(() =>
     newestFormat: 1,
   }),
 );
+
+/**
+ * All test files share one bucket, and each has a clock of its own. In the one object with the time of
+ * the Cloud site, another file's time would look like a restore, or hide one.
+ */
+function keepLastTime() {
+  const { fetch } = globalThis;
+  let last: ArrayBuffer | null = null;
+  globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (!request.url.endsWith("/cloud-site.json")) return fetch(request);
+    const headers = { ETag: '"last"' };
+    if (request.method === "PUT") {
+      last = await request.arrayBuffer();
+      return new Response(null, { headers });
+    }
+    return last ? new Response(last, { headers }) : new Response(null, { status: 404 });
+  };
+}
 
 /** Does something else right before the next request to an address with these letters. */
 export function before(address: string, work: () => Promise<void>) {
