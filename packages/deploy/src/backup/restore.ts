@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 
+import { restoringTable } from "@repo/definition";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -14,7 +15,7 @@ import { lookAtLiveSite } from "../site/finding/look.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
 import { type Backup, type BackupFolder, openFolder, readBackup } from "./folder.ts";
-import { type AskDatabase, progressTable, readProgress } from "./progress.ts";
+import { type AskDatabase, readProgress } from "./progress.ts";
 import type { Migrations } from "./rules.ts";
 import {
   insertRows,
@@ -87,8 +88,8 @@ function* stepsOf(statements: Iterable<DatabaseStatement>) {
 
 const createTables = (schema: readonly SchemaItem[], id: string): readonly DatabaseStatement[] => [
   ...[...tableStatements(schema), ...otherStatements(schema, "index")].map((sql) => ({ sql })),
-  { sql: `CREATE TABLE ${progressTable} (id TEXT NOT NULL, step INTEGER NOT NULL)` },
-  { sql: `INSERT INTO ${progressTable} VALUES (?, 0)`, params: [id] },
+  { sql: `CREATE TABLE ${restoringTable} (id TEXT NOT NULL, step INTEGER NOT NULL)` },
+  { sql: `INSERT INTO ${restoringTable} VALUES (?, 0)`, params: [id] },
 ];
 
 const loadDatabase = Effect.fnUntraced(function* <E, R>(
@@ -116,7 +117,7 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
     if (step <= (progress ?? 0)) continue;
     if (step % 10 === 0) yield* report(`Saving the records, ${(bytes / 1e6).toFixed(1)} MB so far`);
     // If the answer gets lost, the same rows come again and are ignored.
-    yield* ask([...statements, { sql: `UPDATE ${progressTable} SET step = ?`, params: [step] }]);
+    yield* ask([...statements, { sql: `UPDATE ${restoringTable} SET step = ?`, params: [step] }]);
   }
   const now = yield* Clock.currentTimeMillis;
   yield* ask([
@@ -124,7 +125,7 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
       sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
     })),
     { sql: `UPDATE pakshi_restores SET restored_at = ? WHERE id = ?`, params: [now, id] },
-    { sql: `DROP TABLE IF EXISTS ${progressTable}` },
+    { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
   ]);
 });
 
@@ -159,7 +160,7 @@ const checkVersion = Effect.fnUntraced(function* (
   );
   if (isNewer)
     return yield* new RestoreRefused({
-      reason: `The backup is from a newer version of Pakshi, ${backup.runtime}. Install that version or a later one.`,
+      reason: `The backup is from a newer version of Pakshi, ${backup.runtime}, than this site would get. Update \`@pakshi/cli\`. On Pakshi Cloud, wait until it has that version.`,
     });
 });
 

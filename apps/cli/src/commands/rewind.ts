@@ -56,14 +56,9 @@ const answerFor = ({
 
 export const rewind = ({ time, confirm }: Input) =>
   withSiteOrProject(
-    Effect.fnUntraced(function* ({ name, account }) {
+    Effect.fnUntraced(function* ({ name }) {
       const at = yield* readTime({ name, time, confirm });
-      const { database, wayBack } = yield* rewindSite(name, at);
-      return answerFor({
-        name,
-        at,
-        undo: `CLOUDFLARE_ACCOUNT_ID=${account} npx cf d1 time-travel restore ${database} --bookmark ${wayBack} --force`,
-      });
+      return answerFor({ name, at, ...(yield* rewindSite(name, at)) });
     }),
     Effect.fnUntraced(function* (project) {
       const { name } = project;

@@ -150,3 +150,33 @@ it("brings today's records back if the older ones can't fit the site", async () 
   await expect(shop.rewind(shop.at)).rejects.toThrow("strype");
   expect(contentOf(shop.sql)).toBe(today);
 });
+
+it("says how to bring today's records back if it can't do that itself", async () => {
+  const shop = await openRewindableShop({ payments: { currencies: { GBP: "strype" } } });
+  const { past } = findDatabase(shop.account, "shop");
+  // D1 loses the state from before as soon as the database is taken back.
+  shop.account.meanwhile(() => {
+    if (contentOf(shop.sql) === shop.before) past.length = 1;
+  });
+  await expect(shop.rewind(shop.at)).rejects.toThrow(
+    /strype[\s\S]+npx cf d1 time-travel restore \S+ --bookmark 1 --force/u,
+  );
+});
+
+it("puts no site online with half of a backup", async () => {
+  const folder = await openFolder();
+  const shop = await openBusyShop(5);
+  await shop.backUp(folder);
+  const account = fakeAccount();
+  const second = openShop(account, "second");
+  const build = buildOf("copy");
+  const isHalf = () =>
+    [...account.databases.values()].some(({ sql }) =>
+      sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_restoring'").get(),
+    );
+  for (let at = 1; !isHalf(); at += 1) await second.dieAt(at, true, { restoreFrom: folder, build });
+  await expect(second.deploy(build)).rejects.toThrow("restore into this site hasn't finished");
+  expect(await second.page()).toBeNull();
+  await second.restore(folder, build);
+  expect(contentOf(databaseOf(account, "second"))).toBe(contentOf(shop.sql));
+});

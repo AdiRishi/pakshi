@@ -5,7 +5,7 @@ import type { CloudProject } from "./site.ts";
 import { patiently } from "./wait.ts";
 
 /** What `openToBackUp` in `@repo/deploy` gives for a site in its owner's account. */
-export const openToBackUp = Effect.fnUntraced(function* ({
+export const openProjectToBackUp = Effect.fnUntraced(function* ({
   name,
   site,
   cloud,

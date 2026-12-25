@@ -1,3 +1,4 @@
+import { restoringTable } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 
@@ -9,9 +10,6 @@ import { readSchemaSql } from "./tables.ts";
 export type AskDatabase<E, R> = (
   statements: readonly DatabaseStatement[],
 ) => Effect.Effect<readonly (readonly (readonly Schema.Json[])[])[], E, R>;
-
-/** How much of a restore has reached the live database. It is there only while one runs. */
-export const progressTable = "pakshi_restoring";
 
 /**
  * How far the live database is with this backup: the number of the last step, or "whole". `null` for
@@ -25,8 +23,8 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
   const tables = found.flatMap(([type, name]) => (type === "table" ? [name] : []));
   // The command itself makes this one, to prove who it is.
   if (tables.every((name) => name === "pakshi_deployers")) return null;
-  if (tables.includes(progressTable)) {
-    const [[row] = []] = yield* ask([{ sql: `SELECT id, step FROM ${progressTable}` }]);
+  if (tables.includes(restoringTable)) {
+    const [[row] = []] = yield* ask([{ sql: `SELECT id, step FROM ${restoringTable}` }]);
     if (row?.[0] === backup) return Number(row[1]);
     return yield* new RestoreRefused({
       reason:

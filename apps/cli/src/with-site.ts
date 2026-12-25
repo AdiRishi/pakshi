@@ -1,4 +1,5 @@
 import { Account, Cloudflare, Progress } from "@repo/deploy";
+import type { KnownError } from "@repo/deploy";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -6,7 +7,6 @@ import type { HttpClient } from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 
 import { type CloudProject, openForProject, talkingToCloud } from "./cloud/site.ts";
-import type { KnownError } from "./output.ts";
 import { type OwnSite, readProject } from "./project.ts";
 import { SignInLayer } from "./sign-in.ts";
 

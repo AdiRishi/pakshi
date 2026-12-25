@@ -111,16 +111,15 @@ export const findBookmark = Effect.fn("findBookmark")((database: string, at: Dat
   ),
 );
 
-/** Takes the whole database back, and returns the way to the state that it had until now. */
+/** Takes the whole database back, or forward again, to a state that `findBookmark` has named. */
 export const travelTo = Effect.fn("travelTo")(function* (database: string, bookmark: string) {
   const { id } = yield* Account;
-  const { previous_bookmark } = yield* call({
+  yield* call({
     doing: "take the database back",
     permission: "D1: Edit",
     method: "POST",
     path: `/accounts/${id}/d1/database/${database}/time_travel/restore`,
     query: { bookmark },
-    answer: Schema.Struct({ previous_bookmark: Schema.String }),
+    answer: Schema.Unknown,
   });
-  return previous_bookmark;
 });

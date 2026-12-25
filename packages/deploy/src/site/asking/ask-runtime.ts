@@ -1,6 +1,5 @@
 import {
   deployerKeyMinutes,
-  type DeployerPurpose,
   newDeployerKey,
   type SiteDefinition,
   versionHeaderName,
@@ -36,8 +35,8 @@ const Candidate = Schema.Struct({
   text: Schema.String,
 });
 
-const makeKey = Effect.fnUntraced(function* (database: string, purpose: DeployerPurpose) {
-  const { key, statements } = yield* Effect.promise(() => newDeployerKey(purpose));
+const makeKey = Effect.fnUntraced(function* (database: string) {
+  const { key, statements } = yield* Effect.promise(newDeployerKey);
   yield* askDatabase(
     database,
     statements.map((sql) => ({ sql })),
@@ -46,8 +45,8 @@ const makeKey = Effect.fnUntraced(function* (database: string, purpose: Deployer
 });
 
 /** A key for the deployment API of a site's Runtime. The command writes it into the site's database. */
-export const openKey = (database: string, purpose: DeployerPurpose = "everything") =>
-  Effect.cachedWithTTL(makeKey(database, purpose), `${deployerKeyMinutes} minutes`);
+export const openKey = (database: string) =>
+  Effect.cachedWithTTL(makeKey(database), `${deployerKeyMinutes} minutes`);
 
 /** The headers with which one version of a Runtime takes orders. Any other version says 404. */
 export const orderHeaders = (key: Redacted.Redacted, version: string) => ({

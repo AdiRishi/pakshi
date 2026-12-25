@@ -1,3 +1,4 @@
+import { createDeployers } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -27,6 +28,8 @@ export const releaseMigrations: Migrations = [
     `CREATE TABLE pakshi_restores (
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT`,
   ],
+  // On Pakshi Cloud nothing else makes it, and the rule for a backup names it.
+  [createDeployers],
 ];
 
 export const releasesModule: Module = {

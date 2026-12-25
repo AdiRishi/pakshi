@@ -1,38 +1,59 @@
-import { newSecret, sha256 } from "../values/secrets.ts";
+import { hmac, newSecret, sha256 } from "../values/secrets.ts";
 
 /**
- * Who may deploy. A command makes a key and writes its hash into the site's database, which needs
- * write access to the owner's Cloudflare account. The Runtime then takes orders from whoever has the
- * key, for 15 minutes. The database's own clock counts them.
+ * Who may give orders to a Runtime, for 15 minutes. In an owner's account, that is whoever can write
+ * into the site's database: a command makes a key and writes its hash there. On Pakshi Cloud, a
+ * restore lets an admin write into the database, so a row there proves nothing. The platform signs its
+ * keys with the project's own secret instead.
  */
 
 export const hashDeployerKey = sha256;
 
-/**
- * What a key opens. On Pakshi Cloud, somebody who may import but not make owners of Studio gets a key
- * that is only for that.
- */
+/** What a key opens. On Pakshi Cloud, a command gets one that is only for what it does. */
 export type DeployerPurpose = "everything" | "import" | "backup" | "restore";
 
+const secondsValid = 900;
+
+/** The first key comes before the Runtime has made any table. */
+export const createDeployers = `CREATE TABLE IF NOT EXISTS pakshi_deployers (
+  key_hash TEXT PRIMARY KEY, ends_at INTEGER NOT NULL) STRICT`;
+
 /** A new key, and the statements that make it valid. */
-export async function newDeployerKey(purpose: DeployerPurpose = "everything") {
-  // The purpose is a part of what is hashed, so nobody can change it.
-  const key = `${purpose}.${newSecret()}`;
+export async function newDeployerKey() {
+  const key = `everything.${newSecret()}`;
   const statements = [
-    `CREATE TABLE IF NOT EXISTS pakshi_deployers (
-      key_hash TEXT PRIMARY KEY, ends_at INTEGER NOT NULL) STRICT`,
+    createDeployers,
     `DELETE FROM pakshi_deployers WHERE ends_at <= unixepoch()`,
-    `INSERT INTO pakshi_deployers VALUES ('${await hashDeployerKey(key)}', unixepoch() + 900)`,
+    `INSERT INTO pakshi_deployers
+      VALUES ('${await hashDeployerKey(key)}', unixepoch() + ${secondsValid})`,
   ];
   return { key, statements };
 }
 
-export const isKeyFor = (key: string, purposes: readonly DeployerPurpose[]) =>
-  purposes.some((purpose) => key.startsWith(`${purpose}.`));
-
 /** Finds a row if the key with this hash is valid. */
 export const findDeployer =
   "SELECT 1 FROM pakshi_deployers WHERE key_hash = ? AND ends_at > unixepoch()";
+
+const signatureOf = (secret: string, content: string) => hmac(secret, `deployer ${content}`);
+
+/** A key that `isSignedKeyFor` accepts with the same secret. `now` is in milliseconds. */
+export async function signDeployerKey(secret: string, purpose: DeployerPurpose, now: number) {
+  const content = `${purpose}.${Math.floor(now / 1000) + secondsValid}`;
+  return `${content}.${await signatureOf(secret, content)}`;
+}
+
+/** Whether the platform has signed a key for one of these purposes, and it is still valid. */
+export async function isSignedKeyFor(
+  key: string,
+  purposes: readonly DeployerPurpose[],
+  { secret, now }: { readonly secret: string; readonly now: number },
+) {
+  const [purpose = "", endsAt = "", signature = ""] = key.split(".");
+  if (!purposes.some((one) => one === purpose) || Number(endsAt) * 1000 <= now) return false;
+  // Two hashes of it are compared, so that the time it takes says nothing about the right one.
+  const right = await signatureOf(secret, `${purpose}.${endsAt}`);
+  return (await sha256(signature)) === (await sha256(right));
+}
 
 /** After this many minutes a command that still runs makes another key. */
 export const deployerKeyMinutes = 10;

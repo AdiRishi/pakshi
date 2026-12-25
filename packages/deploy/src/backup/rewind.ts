@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { askDatabase, readAs, travelTo } from "../cloudflare/database.ts";
 import { Progress } from "../progress.ts";
+import { type KnownError, NotTakenBack } from "./errors.ts";
 import type { AboutRuntime } from "./rules.ts";
 import { quoted } from "./tables.ts";
 
@@ -25,18 +26,27 @@ interface RuntimeToRewind<E, R> {
 
 /**
  * Takes a database back to a state that D1 still has. The site's code stays, so the older database
- * has to learn the releases that came later. If that fails, the records of today come back.
+ * has to learn the releases that came later. If that fails, today's records come back. It fails with
+ * `NotTakenBack` if they didn't, and then somebody has to go to `wayBack` again.
  */
-export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E, R, E2, R2>(
+export const rewindDatabase = Effect.fn("rewindDatabase")(function* <
+  E extends KnownError,
+  R,
+  E2 extends KnownError,
+  R2,
+>(
   database: string,
   {
     at,
     bookmark,
+    wayBack,
     openRuntime,
   }: {
     readonly at: Date;
     /** The state of the database at that time, from `findBookmark`. */
     readonly bookmark: string;
+    /** Its state now, from `currentBookmark`. */
+    readonly wayBack: string;
     /** With a new key each time, because the key from before isn't in the older database. */
     readonly openRuntime: Effect.Effect<RuntimeToRewind<E, R>, E2, R2>;
   },
@@ -46,12 +56,11 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E, R, E2, R
     { sql: `SELECT number, definition, prepared_at, live_at FROM pakshi_releases ORDER BY number` },
   ]);
   const releases = yield* readReleases(before);
-
   const report = yield* Progress;
-  yield* report("Taking the database back");
-  const wayBack = yield* travelTo(database, bookmark);
 
-  const fit = Effect.gen(function* () {
+  const work = Effect.gen(function* () {
+    yield* report("Taking the database back");
+    yield* travelTo(database, bookmark);
     yield* report("Making it fit the site's releases");
     const { prepare } = yield* openRuntime;
     const [rows] = yield* askDatabase(database, [{ sql: `SELECT number FROM pakshi_releases` }]);
@@ -75,6 +84,15 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E, R, E2, R
       },
     ]);
   });
-  yield* fit.pipe(Effect.onError(() => Effect.ignore(travelTo(database, wayBack))));
-  return { wayBack };
+  const goBack = travelTo(database, wayBack);
+  yield* work.pipe(
+    Effect.onInterrupt(() => Effect.ignore(goBack)),
+    // Also if the first request failed, because only its answer can have been lost.
+    Effect.catch((error) =>
+      Effect.matchEffect(goBack, {
+        onSuccess: () => Effect.fail(error),
+        onFailure: () => Effect.fail(new NotTakenBack({ reason: error.message })),
+      }),
+    ),
+  );
 });

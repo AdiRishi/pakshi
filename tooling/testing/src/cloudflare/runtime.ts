@@ -2,8 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 
 import {
   acceptedFormats,
+  createDeployers,
+  type DeployerPurpose,
   findDeployer,
   hashDeployerKey,
+  isSignedKeyFor,
+  restoringTable,
   type SiteDefinition,
   versionHeaderName,
 } from "@repo/definition";
@@ -41,9 +45,31 @@ export const runtimeCode = (note: string) =>
   Buffer.from(`export default class Runtime { fetch() {} queue() {} } // ${note}`);
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
-function isAllowed({ sql }: FakeDatabase, hash: string) {
-  const table = sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_deployers'").get();
-  return table !== undefined && sql.prepare(findDeployer).get(hash) !== undefined;
+/** The purposes of the keys that open each address, beside those for everything. */
+const alsoFor = (method: string, pathname: string): readonly DeployerPurpose[] => {
+  if (pathname === "/deploy/backup") return ["backup", "restore"];
+  if (pathname === "/deploy/files/known") return ["restore"];
+  if (pathname === "/deploy/file") return [method === "GET" ? "backup" : "restore"];
+  return [];
+};
+
+const hasTable = ({ sql }: FakeDatabase, name: string) =>
+  sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(name) !== undefined;
+
+async function isAllowed(version: FakeVersion, database: FakeDatabase, request: Request) {
+  if (request.headers.get(versionHeaderName) !== version.id) return false;
+  const key = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
+  // Only Pakshi Cloud binds a candidate.
+  if (bindingOf(version, "CANDIDATE"))
+    return isSignedKeyFor(
+      key,
+      ["everything", ...alsoFor(request.method, new URL(request.url).pathname)],
+      { secret: bindingOf(version, "PAKSHI_KEY")?.text ?? "", now: 0 },
+    );
+  return (
+    hasTable(database, "pakshi_deployers") &&
+    database.sql.prepare(findDeployer).get(await hashDeployerKey(key)) !== undefined
+  );
 }
 
 /** The deployment API of the Runtime Worker, with one rule of a payments module. */
@@ -54,9 +80,7 @@ export async function fakeRuntime(
   files: Map<string, Uint8Array>,
 ) {
   if (!database) return new Response("The database is gone.", { status: 500 });
-  const key = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
-  const hash = await hashDeployerKey(key);
-  if (request.headers.get(versionHeaderName) !== version.id || !isAllowed(database, hash))
+  if (!(await isAllowed(version, database, request)))
     return new Response("Not found", { status: 404 });
   const own = bindingOf(version, "PAKSHI_VERSION")?.text ?? null;
   const refuse = (refused: string) => Response.json({ refused }, { status: 422 });
@@ -83,6 +107,8 @@ export async function fakeRuntime(
     case "/deploy/status":
       return Response.json({ version: own, accepts: acceptedFormats, live: database.live });
     case "/deploy/prepare": {
+      if (hasTable(database, restoringTable))
+        return refuse("A restore into this site hasn't finished, so not all of its data is there.");
       const definition = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(
         await request.json(),
       );
@@ -90,6 +116,7 @@ export async function fakeRuntime(
         return refuse(
           'payments.currencies names "strype", and Pakshi can\'t collect money with that.',
         );
+      database.sql.exec(createDeployers);
       database.preparedBy = own;
       return Response.json({ release: database.releases.push(definition) });
     }

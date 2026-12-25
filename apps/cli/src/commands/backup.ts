@@ -1,10 +1,17 @@
-import { backUp, openToBackUp, pauseOf, Progress, type SiteToBackUp } from "@repo/deploy";
+import {
+  backUp,
+  openToBackUp,
+  pauseOf,
+  Progress,
+  type KnownError,
+  type SiteToBackUp,
+} from "@repo/deploy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import { openToBackUp as openProject } from "../cloud/backup.ts";
+import { openProjectToBackUp } from "../cloud/backup.ts";
 import { confirmWith } from "../confirm.ts";
-import type { Answer, KnownError } from "../output.ts";
+import type { Answer } from "../output.ts";
 import { withSiteOrProject } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
 
@@ -51,5 +58,5 @@ const copy = Effect.fnUntraced(function* <E extends KnownError, R>(
 export const backup = (input: Input) =>
   withSiteOrProject(
     ({ name }) => Effect.flatMap(openToBackUp(name), (site) => copy(site, input)),
-    (project) => Effect.flatMap(openProject(project), (site) => copy(site, input)),
+    (project) => Effect.flatMap(openProjectToBackUp(project), (site) => copy(site, input)),
   );

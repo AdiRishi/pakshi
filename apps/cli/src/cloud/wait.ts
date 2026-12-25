@@ -1,9 +1,9 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 import { Progress } from "@repo/deploy";
+import type { KnownError } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
-import type { KnownError } from "../output.ts";
 import type { CloudProject } from "./site.ts";
 
 /**

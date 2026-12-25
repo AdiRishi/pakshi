@@ -1,3 +1,4 @@
+import type { KnownError } from "@repo/deploy";
 import { Flag, GlobalFlag } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -15,12 +16,6 @@ export const AsJson = GlobalFlag.Setting("json")({
 export interface Answer {
   readonly text: string;
   readonly data: Schema.Json;
-}
-
-/** Every error of a command says in its message what happened and what to do. */
-export interface KnownError {
-  readonly _tag: string;
-  readonly message: string;
 }
 
 /** Prints the answer of a command, or its error. The code of a command is loaded when it runs. */
