@@ -81,8 +81,11 @@ export async function develop(server: ViteDevServer, options: Options) {
     // Vite shows the error itself while the site can't start.
     if (!response.ok) return;
     const definition: SiteDefinition = JSON.parse(text);
+    if (text !== development.definition) await makeLive(definition, text);
     sayWhichAreMissing(definition.secrets);
-    if (text === development.definition) return;
+  }
+
+  async function makeLive(definition: SiteDefinition, text: string) {
     const { runtime } = development;
     await runtime.use(definition);
     if (!development.definition) development.emailsSeen = (await runtime.emails()).length;

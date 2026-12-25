@@ -120,7 +120,7 @@ export function pakshi(): PluginOption {
           ...workerCompatibility,
           env: {
             ASSETS: { type: "assets" },
-            PAKSHI: { type: "worker", worker: runtimeName, props: { door: "site" } },
+            PAKSHI: { type: "worker", worker: runtimeName },
             // A deployment has values of its own, and none of these may get into a build.
             ...(!isBuild && {
               ...Object.fromEntries([...secrets].map(([name, value]) => [name, text(value)])),
