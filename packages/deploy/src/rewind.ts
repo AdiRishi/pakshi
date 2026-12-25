@@ -31,5 +31,5 @@ export const rewindSite = Effect.fn("rewindSite")(function* (name: string, at: D
       Effect.fail(new RewindStopped({ reason: message, undo })),
     ),
   );
-  return { at, undo };
+  return undo;
 });

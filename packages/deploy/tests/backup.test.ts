@@ -147,7 +147,7 @@ it("goes back to earlier records, and keeps the releases that came since", async
 
 it("refuses a time that Cloudflare has no records from", async () => {
   const { rewind, at } = await openRewindableShop({});
-  await expect(rewind(new Date(at.getTime() - 60_000))).rejects.toThrow("has no records from");
+  await expect(rewind(new Date(at.getTime() - 60_000))).rejects.toThrow("no records from");
 });
 
 it("brings today's records back if the older ones can't fit the site", async () => {

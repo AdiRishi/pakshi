@@ -53,9 +53,9 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
   const report = yield* Progress;
 
   const work = Effect.gen(function* () {
-    yield* report("Taking the database back");
+    yield* report("Taking the records back to the earlier time");
     yield* goTo(bookmark);
-    yield* report("Making it fit the site's releases");
+    yield* report("Bringing them up to date with the site");
     const [rows] = yield* askDatabase([{ sql: `SELECT number FROM pakshi_releases` }]);
     const known = (yield* readNumbers(rows)).flat();
     const later = releases.filter(([number]) => !known.includes(number));
