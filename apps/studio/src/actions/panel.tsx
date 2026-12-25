@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import { startOf } from "@repo/definition";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
@@ -10,7 +10,8 @@ import { focusProblem } from "../components/dialog.tsx";
 import { Alert } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
-import type { Titles } from "../fields/describe.ts";
+import { applyChange } from "../fields/change.ts";
+import { nameOf, type Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { daysIn, isBlank, type Values } from "../fields/values.ts";
@@ -70,18 +71,14 @@ function useRun({ collection, area, id, language, action, onDone }: OneAction) {
   const { t } = useTranslation();
   const { languages } = useSite();
   return useMutation({
-    mutationFn: ({ input, files }: { input: Values; files: readonly File[] }) =>
-      api.call(
-        `${area}.run_action`,
-        {
-          collection: collection.name,
-          id,
-          action: action.name,
-          language: language ?? languages[0],
-          input,
-        },
-        files,
-      ),
+    mutationFn: (input: Values) =>
+      api.call(`${area}.run_action`, {
+        collection: collection.name,
+        id,
+        action: action.name,
+        language: language ?? languages[0],
+        input,
+      }),
     onSuccess: async ({ message }) => {
       await onDone();
       toasts.add({ title: message ?? t("actions.done", { action: action.label }) });
@@ -105,7 +102,7 @@ function ActionButton({
       <Button
         variant={isFirst ? "primary" : "secondary"}
         pending={run.isPending}
-        onClick={() => (asks ? onOpen() : run.mutate({ input: {}, files: [] }))}
+        onClick={() => (asks ? onOpen() : run.mutate({}))}
       >
         {action.label}
       </Button>
@@ -121,13 +118,8 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
   const explain = useExplain();
   const run = useRun(props);
   const form = useRef<HTMLFormElement>(null);
-  const files = useRef<File[]>([]);
   const [values, setValues] = useState<Values>(() =>
-    Object.fromEntries(
-      Object.entries(action.input).flatMap(([name, field]): [string, Json][] =>
-        "default" in field && field.default !== undefined ? [[name, field.default]] : [],
-      ),
-    ),
+    Object.fromEntries(Object.entries(action.input).map(([name, field]) => [name, startOf(field)])),
   );
   const [tries, setTries] = useState(0);
   const missing = Object.entries(action.input).filter(
@@ -142,14 +134,16 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
     titles,
     problems: tries
       ? new Map([
-          ...missing.map(([field]) => [field, { field, path: field, message: "" }] as const),
+          ...missing.map(([name, field]) => {
+            const problem = { field: name, path: name, label: nameOf(name, field) };
+            return [name, { ...problem, message: t("fields.required") }] as const;
+          }),
           ...byPath(refused),
         ])
       : new Map(),
     tries,
     readOnly: false,
     days: daysIn(collection.fields, about),
-    attach: (file) => files.current.push(file) - 1,
   };
 
   function submit(event: SubmitEvent) {
@@ -157,7 +151,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
     if (run.isPending) return;
     flushSync(() => setTries(tries + 1));
     if (missing.length) focusProblem(form.current);
-    else run.mutate({ input: values, files: files.current }, { onSuccess: onClose });
+    else run.mutate(values, { onSuccess: onClose });
   }
 
   return (
@@ -177,7 +171,9 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
         <FieldList
           fields={action.input}
           values={values}
-          onChange={(name, value) => setValues((now) => ({ ...now, [name]: value }))}
+          onChange={(name, change) =>
+            setValues((now) => ({ ...now, [name]: applyChange(change, now[name]) }))
+          }
         />
       </EditingProvider>
       <div className="flex flex-wrap gap-2">

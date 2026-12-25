@@ -2,6 +2,7 @@ import type { Fields, Json } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 
 import type { api, Answer, Question } from "../api.ts";
+import { applyChange, type Change } from "../fields/change.ts";
 import type { Values } from "../fields/values.ts";
 import { clashesOf, isSame, unsaved } from "../saving/merge.ts";
 
@@ -78,7 +79,8 @@ export class Draft {
   #now: Snapshot;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<boolean> | undefined;
-  #files: File[] = [];
+  /** Sent without an answer. The Runtime may have saved it, so it can come back from there. */
+  #inDoubt: Values[] = [];
 
   constructor(options: Options, opened: Opened | null) {
     this.#options = options;
@@ -110,11 +112,10 @@ export class Draft {
     return Object.keys(unsaved(written, saved)).length > 0;
   }
 
-  /** Keeps a file that travels with the next save, and gives its number. */
-  readonly attach = (file: File) => this.#files.push(file) - 1;
-
-  readonly change = (key: string, value: Json) => {
-    this.#set({ edits: { ...this.#now.edits, [key]: value } });
+  readonly change = (key: string, change: Change) => {
+    const { saved, edits } = this.#now;
+    const value = applyChange(change, key in edits ? edits[key] : saved[key]);
+    this.#set({ edits: { ...edits, [key]: value } });
     if (this.#now.clash) return;
     this.#saveIn(pause);
   };
@@ -126,39 +127,43 @@ export class Draft {
     }, milliseconds);
   }
 
-  /** Saves everything that isn't saved yet. `false` if something is in the way. */
+  /**
+   * Saves everything that isn't saved yet, also what somebody writes while it does. `false` if
+   * something is in the way.
+   */
   readonly save = async ({ isForced = false } = {}): Promise<boolean> => {
     clearTimeout(this.#timer);
-    if (this.#saving) await this.#saving;
-    if (this.#now.clash) return false;
-    // A page that nobody has saved yet can be published as it is.
-    if (!this.isUnsaved && (this.#now.state !== null || !isForced)) return true;
-    this.#saving = this.#send();
-    try {
-      return await this.#saving;
-    } finally {
-      this.#saving = undefined;
+    for (;;) {
+      if (!this.#saving) {
+        if (this.#now.clash) return false;
+        // A page that nobody has saved yet can be published as it is.
+        if (!this.isUnsaved && (this.#now.state !== null || !isForced)) return true;
+        this.#saving = this.#send().finally(() => {
+          this.#saving = undefined;
+        });
+      }
+      if (!(await this.#saving)) return false;
     }
   };
 
   async #send(): Promise<boolean> {
     const edits = unsaved(this.#now.edits, this.#now.saved);
+    const { collection, id, client } = this.#options;
     this.#set({ isSaving: true, error: null });
     try {
       for (const input of this.#plan(edits)) {
-        const { state } = this.#now;
-        const { collection, id, client } = this.#options;
-        const next = await client.call(
-          "content.save_draft",
-          { collection, id, revision: state?.revision ?? null, ...input.question },
-          this.#files,
-        );
-        this.#accept(input.edits, next);
+        const revision = this.#now.state?.revision ?? null;
+        this.#inDoubt.push(input.edits);
+        const question = { collection, id, revision, ...input.question };
+        this.#accept(input.edits, await client.call("content.save_draft", question));
       }
       this.#set({ isSaving: false });
       return true;
     } catch (error) {
-      if (error instanceof StaffRefusal && error.code === "condition") return this.#meet();
+      const code = error instanceof StaffRefusal ? error.code : undefined;
+      // The Runtime has a new entry already if the answer to its first save got lost.
+      if (code === "condition" || (code === "duplicate" && this.#now.state === null))
+        return this.#meet();
       this.#set({
         isSaving: false,
         error: error instanceof Error ? error : new Error(String(error)),
@@ -199,6 +204,7 @@ export class Draft {
   /** What was sent is saved now. What somebody wrote meanwhile isn't. */
   #accept(sent: Values, state: EntryState) {
     const { saved, edits } = this.#now;
+    this.#inDoubt = [];
     const still = Object.entries(edits).filter(
       ([key, value]) => !(key in sent) || !isSame(value, sent[key]),
     );
@@ -206,7 +212,7 @@ export class Draft {
     this.#options.onSaved(state);
   }
 
-  /** A colleague was quicker. Reads their version, and saves again if both can be kept. */
+  /** The Runtime has another version. Reads it, and saves again if both can be kept. */
   async #meet(): Promise<boolean> {
     const { client, collection, id } = this.#options;
     try {
@@ -227,13 +233,20 @@ export class Draft {
   };
 
   #take(opened: Opened) {
-    const { state } = this.#now;
-    if (opened.state?.revision === state?.revision) return;
+    const { state, saved, edits, clash } = this.#now;
+    const theirs = flatten(this.#options.fields, opened);
+    // The same version, perhaps with new addresses for its files.
+    if (opened.state && opened.state.revision === state?.revision) {
+      this.#set({ saved: theirs });
+      return;
+    }
     // It was read before the last save, so it isn't newer.
     if (state && opened.state && opened.state.updatedAt < state.updatedAt) return;
-    const { saved, edits } = this.#now;
-    const theirs = flatten(this.#options.fields, opened);
-    const keys = clashesOf(saved, unsaved(edits, saved), theirs);
+    const isOwn = (key: string) => this.#inDoubt.some((sent) => isSame(sent[key], theirs[key]));
+    const open = (clash?.keys ?? []).filter((key) => !isSame(theirs[key], edits[key]));
+    const found = clashesOf(saved, unsaved(edits, saved), theirs).filter((key) => !isOwn(key));
+    const keys = [...new Set([...open, ...found])];
+    this.#inDoubt = [];
     this.#set({
       saved: theirs,
       edits: unsaved(edits, theirs),

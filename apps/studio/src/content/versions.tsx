@@ -17,13 +17,14 @@ interface VersionsProps {
   onClose: () => void;
 }
 
-/** Each time that it went online, with a way back. */
+/** Each time that it went online, and each draft that an earlier version replaced, with a way back. */
 export function Versions({ entry, pending, isChanged, onRestore, onClose }: VersionsProps) {
   const { t } = useTranslation();
   const clock = useClock();
   const { languages } = useSite();
   const nameOf = useSiteLanguageName();
   const versions = useQuery({ ...ask("content.versions", entry), staleTime: 0 });
+  const online = versions.data?.find(({ isPublished }) => isPublished)?.number;
   return (
     <Dialog open title={t("versions.title")} description={t("versions.help")} onClose={onClose}>
       {versions.isPending && <Loading rows={3} />}
@@ -32,20 +33,26 @@ export function Versions({ entry, pending, isChanged, onRestore, onClose }: Vers
       )}
       {versions.data?.length === 0 && <p className="mt-5">{t("versions.none")}</p>}
       <ol className="divide-line mt-4 divide-y">
-        {versions.data?.map((version, index) => (
+        {versions.data?.map((version) => (
           <li key={version.number} className="flex items-center gap-4 py-3">
             <div className="min-w-0 flex-1">
-              <p className="font-medium">{formatMoment(version.publishedAt, clock)}</p>
+              <p className="font-medium wrap-anywhere">{version.title || t("fields.untitled")}</p>
               <p className="text-muted text-sm">
-                {[
-                  version.publishedBy ?? t("versions.byItself"),
-                  languages.length > 1 && version.languages.map(nameOf).join(", "),
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
+                {version.isPublished
+                  ? t("versions.online", {
+                      when: formatMoment(version.at, clock),
+                      by: version.by ?? t("versions.byItself"),
+                    })
+                  : t("versions.draft", {
+                      when: formatMoment(version.at, clock),
+                      by: version.by ?? "",
+                    })}
               </p>
+              {languages.length > 1 && version.isPublished && (
+                <p className="text-muted text-sm">{version.languages.map(nameOf).join(", ")}</p>
+              )}
             </div>
-            {index === 0 && !isChanged ? (
+            {version.number === online && !isChanged ? (
               <span className="text-muted">{t("versions.newest")}</span>
             ) : (
               <Button
@@ -53,7 +60,7 @@ export function Versions({ entry, pending, isChanged, onRestore, onClose }: Vers
                 disabled={pending !== undefined}
                 onClick={() => onRestore(version.number)}
               >
-                {t(index === 0 ? "versions.undo" : "versions.restore")}
+                {t(version.number === online ? "versions.undo" : "versions.restore")}
               </Button>
             )}
           </li>

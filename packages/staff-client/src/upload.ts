@@ -6,6 +6,8 @@ type Uploaded = Output<StaffCall, "files.finish_upload">;
 export interface UploadOptions {
   /** From the field that the file is for. */
   readonly accepts: Input<StaffCall, "files.start_upload">["accepts"];
+  /** Gets the ID that `files.cancel_upload` takes. */
+  readonly onStart?: (id: string) => void;
   /** Gets a number from 0 to 1 after each part. */
   readonly onProgress?: (share: number) => void;
   readonly signal?: AbortSignal;
@@ -50,7 +52,7 @@ async function persist(send: () => Promise<void>, signal: AbortSignal | undefine
  */
 export async function uploadInParts(
   file: File,
-  { accepts, onProgress, signal }: UploadOptions,
+  { accepts, onStart, onProgress, signal }: UploadOptions,
   { start, sendPart, finish }: Steps,
 ): Promise<Uploaded> {
   const { id, partBytes, arrived } = await start({
@@ -60,6 +62,7 @@ export async function uploadInParts(
     modified: file.lastModified,
     accepts,
   });
+  onStart?.(id);
   const count = Math.ceil(file.size / partBytes);
   let sent = arrived.length;
   onProgress?.(sent / count);

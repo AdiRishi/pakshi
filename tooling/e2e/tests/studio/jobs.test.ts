@@ -27,6 +27,12 @@ function tomorrowAt(time: string) {
   return `${day}T${time}`;
 }
 
+/** What the Runtime has of a page that there is only one of. */
+async function draftOf(name: string) {
+  const { languages } = await staff.call("content.open", { collection: name, id: name });
+  return languages[0]?.values;
+}
+
 it("changes the headline of the homepage", async () => {
   const page = await openStudio();
   await page.getByRole("link", { name: "Homepage" }).first().click();
@@ -37,6 +43,54 @@ it("changes the headline of the homepage", async () => {
   expect(await visit("/")).toContain("Come and see our school");
 });
 
+it("keeps each page apart when somebody goes from one to another and back", async () => {
+  const page = await openStudio();
+  const open = (name: string) => page.getByRole("link", { name }).first().click();
+  await open("Homepage");
+  await expect(page.getByLabel("Headline")).toBeVisible();
+  await open("About us");
+  await page.getByLabel("Motto").fill("Everybody learns");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await open("Homepage");
+  await page.getByLabel("Headline").fill("Our door is open");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await draftOf("homepage")).toMatchObject({ headline: "Our door is open" });
+  expect(await draftOf("about")).toMatchObject({ motto: "Everybody learns" });
+});
+
+it("keeps what somebody writes while a film is on its way", async () => {
+  const page = await openStudio();
+  await page.getByRole("link", { name: "About us" }).first().click();
+  const add = async (part: string) => {
+    await page.getByRole("button", { name: "Add a section" }).click();
+    await page.getByRole("menuitem", { name: part }).click();
+  };
+  await add("Words");
+  await add("Film");
+  const arrived = Promise.withResolvers<undefined>();
+  await page.route("**/staff/uploads/**", async (route) => {
+    await arrived.promise;
+    await route.continue();
+  });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "open day.mp4",
+    mimeType: "video/mp4",
+    buffer: Buffer.alloc(2_000),
+  });
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await page.getByLabel("Text").fill("We planted a hedge.");
+  arrived.resolve(undefined);
+  await expect(page.getByRole("link", { name: "open day.mp4" })).toBeVisible();
+  await expect(page.getByLabel("Text")).toHaveValue("We planted a hedge.");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  expect(await draftOf("about")).toMatchObject({
+    sections: [
+      { type: "words", text: "We planted a hedge." },
+      { type: "film", video: { $stored: { name: "open day.mp4" } } },
+    ],
+  });
+});
+
 it("plans an article with a picture for tomorrow at six, on a phone", async () => {
   const page = await openStudio(phone);
   await page.getByRole("button", { name: "Menu" }).click();
@@ -44,13 +98,17 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   await page.getByRole("link", { name: "New", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("The pond has frogs again");
 
-  await page.getByRole("button", { name: "Plan" }).click();
+  const openPlan = async () => {
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Plan" }).click();
+  };
+  await openPlan();
   const plan = page.getByRole("dialog");
   await plan.getByLabel("Day and time").fill(tomorrowAt("06:00"));
   await plan.getByRole("button", { name: /^Publish/u }).click();
   // It says what is missing, and where.
   await expect(page.getByText("2 things are missing")).toBeVisible();
-  await expect(page.getByText("This is still missing.")).toHaveCount(2);
+  await expect(page.getByText("Please fill this in.")).toHaveCount(2);
 
   await page.setInputFiles("input[type=file] >> nth=0", {
     name: "frog.png",
@@ -59,10 +117,16 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   });
   await page.getByLabel("What the picture shows").fill("A frog on a stone");
   await page.getByRole("textbox", { name: "Body" }).fill("Year 2 counted eleven of them.");
-  await page.getByRole("button", { name: "Plan" }).click();
+  await openPlan();
   await plan.getByLabel("Day and time").fill(tomorrowAt("06:00"));
   await plan.getByRole("button", { name: /^Publish/u }).click();
   await expect(page.getByText(/This goes online in English: Tomorrow, 06:00/u)).toBeVisible();
+
+  // French has the longer words, and nothing may be outside the screen.
+  await page.evaluate(() => localStorage.setItem("pakshi.studio.language", "fr"));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Publier", exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
 
   expect(await visit("/")).not.toContain("frogs");
   await advanceTo(new Date(Date.now() + 2 * 86_400_000));

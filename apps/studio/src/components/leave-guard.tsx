@@ -1,6 +1,7 @@
 import { useBlocker } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
+import { isUploading, useIsUploading } from "../uploads.ts";
 import { Button } from "./button.tsx";
 import { Dialog, DialogActions } from "./dialog.tsx";
 
@@ -11,11 +12,13 @@ interface LeaveGuardProps {
   warns: boolean;
 }
 
+/** Asks before somebody leaves something behind: what isn't saved, or a file on its way. */
 export function LeaveGuard({ isUnsaved, warns }: LeaveGuardProps) {
   const { t } = useTranslation();
+  const isSending = useIsUploading();
   const { status, proceed, reset } = useBlocker({
-    shouldBlockFn: isUnsaved,
-    enableBeforeUnload: () => warns,
+    shouldBlockFn: async () => isUploading() || isUnsaved(),
+    enableBeforeUnload: () => warns || isUploading(),
     withResolver: true,
   });
   return (
@@ -23,8 +26,8 @@ export function LeaveGuard({ isUnsaved, warns }: LeaveGuardProps) {
       open={status === "blocked"}
       modal="alert"
       onClose={() => reset?.()}
-      title={t("saving.leaveTitle")}
-      description={t("saving.leaveHelp")}
+      title={t(isSending ? "files.leaveTitle" : "saving.leaveTitle")}
+      description={t(isSending ? "files.leaveHelp" : "saving.leaveHelp")}
     >
       <DialogActions>
         <Button onClick={() => proceed?.()}>{t("saving.leave")}</Button>

@@ -7,9 +7,23 @@ import {
   type Tag,
 } from "@repo/staff-client";
 import { queryOptions } from "@tanstack/react-query";
-import type { TFunction } from "i18next";
+import i18next, { type TFunction } from "i18next";
 
-export const api = createStaffClient();
+const listeners = new Set<(refusal: StaffRefusal) => void>();
+/** Hears about every call that the Runtime refused, whoever asked. */
+export function onRefusal(listener: (refusal: StaffRefusal) => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export const api = createStaffClient({
+  language: () => i18next.language,
+  onRefusal: (refusal) => {
+    for (const listener of listeners) listener(refusal);
+  },
+});
 
 export type Call = Tag<StaffCall>;
 export type Answer<Name extends Call> = Output<StaffCall, Name>;
@@ -33,24 +47,6 @@ export const meQuery = queryOptions({
 });
 export type Me = Answer<"staff.me">;
 
-const codes = [
-  "condition",
-  "duplicate",
-  "full",
-  "in_use",
-  "not_allowed",
-  "not_found",
-  "out_of_range",
-  "second_step",
-  "signed_out",
-  "too_many",
-  "invalid",
-] as const satisfies readonly StaffRefusal["code"][];
-
-/** What went wrong, for the person who asked. The Runtime writes its own sentences in English. */
-export function describeError(t: TFunction, language: string, error: Error) {
-  if (!(error instanceof StaffRefusal)) return t("error.connection");
-  if (language === "en") return error.message;
-  const code = codes.find((known) => known === error.code);
-  return code ? t(`refused.${code}`) : t("error.server");
-}
+/** What went wrong, for the person who asked. The Runtime says why it refused something. */
+export const describeError = (t: TFunction, error: Error) =>
+  error instanceof StaffRefusal ? error.message : t("error.connection");

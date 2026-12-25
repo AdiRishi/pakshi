@@ -1,21 +1,25 @@
 import { StaffRefusal } from "@repo/staff-client";
-import {
-  MutationCache,
-  onlineManager,
-  QueryCache,
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { meQuery } from "./api.ts";
+import { meQuery, onRefusal } from "./api.ts";
 import { ToastProvider } from "./components/toasts.tsx";
 import { createStudioRouter } from "./router.tsx";
 
 export function App() {
   const [client] = useState(createClient);
   const [router] = useState(createStudioRouter);
+  useEffect(
+    () =>
+      onRefusal(({ code }) => {
+        if (code === "signed_out") client.setQueryData(meQuery.queryKey, null);
+        // An owner changed their role, so the menu has to change too.
+        if (code === "not_allowed")
+          client.invalidateQueries({ queryKey: meQuery.queryKey }).catch(reportError);
+      }),
+    [client],
+  );
   return (
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -25,17 +29,8 @@ export function App() {
   );
 }
 
-function createClient(): QueryClient {
-  const onError = (error: Error) => {
-    if (!(error instanceof StaffRefusal)) return;
-    if (error.code === "signed_out") client.setQueryData(meQuery.queryKey, null);
-    // An owner changed their role, so the menu has to change too.
-    if (error.code === "not_allowed")
-      client.invalidateQueries({ queryKey: meQuery.queryKey }).catch(reportError);
-  };
-  const client = new QueryClient({
-    queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+const createClient = () =>
+  new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 10_000,
@@ -49,5 +44,3 @@ function createClient(): QueryClient {
       mutations: { networkMode: "always" },
     },
   });
-  return client;
-}

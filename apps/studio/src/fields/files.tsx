@@ -1,7 +1,7 @@
-import type { StoredImage } from "@repo/definition";
+import type { Json, StoredImage } from "@repo/definition";
 import clsx from "clsx";
 import { FileText, ImagePlus, Trash2, Upload } from "lucide-react";
-import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
@@ -13,7 +13,7 @@ import { useFrame, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
 import { useUpload } from "./use-upload.ts";
-import { readFile, readImage, readTranscript, readUpload } from "./values.ts";
+import { readFile, readImage, readTranscript } from "./values.ts";
 
 interface DropProps {
   /** For the file picker of the device, such as "image/*". */
@@ -21,7 +21,7 @@ interface DropProps {
   action: string;
   hint: string;
   icon: ReactNode;
-  upload: Pick<ReturnType<typeof useUpload>, "share" | "error" | "send" | "stop">;
+  upload: Pick<ReturnType<typeof useUpload>, "share" | "error" | "send" | "cancel">;
   /** What is there already. The button then replaces it. */
   children?: ReactNode;
   /** Takes away what is there. */
@@ -34,7 +34,7 @@ export function Drop({ accept, action, hint, icon, upload, children, remove }: D
   const explain = useExplain();
   const input = useRef<HTMLInputElement>(null);
   const [isOver, setIsOver] = useState(false);
-  const { share, error, send, stop } = upload;
+  const { share, error, send, cancel } = upload;
 
   function drop(event: DragEvent) {
     event.preventDefault();
@@ -77,7 +77,7 @@ export function Drop({ accept, action, hint, icon, upload, children, remove }: D
             <span className="w-11 text-right">
               {share.toLocaleString(i18n.language, { style: "percent" })}
             </span>
-            <Button variant="quiet" onClick={stop}>
+            <Button variant="quiet" onClick={cancel}>
               {t("common.cancel")}
             </Button>
           </div>
@@ -113,11 +113,18 @@ export function Picture({
 }: {
   image: StoredImage | undefined;
   readOnly: boolean;
-  onChange: (image: StoredImage | null) => void;
+  /** Gets how to make the picture from the one that is there by then. */
+  onChange: (change: (now: StoredImage | undefined) => StoredImage | null) => void;
 }) {
   const { t } = useTranslation();
   const upload = useUpload({ image: true, types: null, maxMb: null }, (file) =>
-    onChange({ id: file.id, url: file.url, width: file.width, height: file.height, alt: "" }),
+    onChange(() => ({
+      id: file.id,
+      url: file.url,
+      width: file.width,
+      height: file.height,
+      alt: "",
+    })),
   );
   if (!image && readOnly) return <p className="text-muted">{t("fields.nothing")}</p>;
   return (
@@ -130,7 +137,11 @@ export function Picture({
           icon={<ImagePlus aria-hidden />}
           upload={upload}
           remove={
-            <Button variant="quiet" icon={<Trash2 aria-hidden />} onClick={() => onChange(null)}>
+            <Button
+              variant="quiet"
+              icon={<Trash2 aria-hidden />}
+              onClick={() => onChange(() => null)}
+            >
               {t("files.removePicture")}
             </Button>
           }
@@ -153,12 +164,20 @@ export function Picture({
           help={t("files.altHelp")}
           value={image.alt}
           readOnly={readOnly}
-          onChange={({ target }) => onChange({ ...image, alt: target.value })}
+          onChange={({ target }) => onChange((now) => (now ? { ...now, alt: target.value } : null))}
         />
       )}
     </div>
   );
 }
+
+/** The same change for the value of a field. */
+export const changeImage =
+  (change: (now: StoredImage | undefined) => StoredImage | null) =>
+  (now: Json | undefined): Json => {
+    const image = change(readImage(now));
+    return image && { $image: { ...image } };
+  };
 
 export function ImageField(props: EditProps<"image">) {
   const { readOnly } = useEditing();
@@ -167,7 +186,7 @@ export function ImageField(props: EditProps<"image">) {
       <Picture
         image={readImage(props.value)}
         readOnly={readOnly}
-        onChange={(image) => props.onChange(image && { $image: { ...image } })}
+        onChange={(change) => props.onChange(changeImage(change))}
       />
     </Group>
   );
@@ -220,45 +239,35 @@ export function FileField(props: EditProps<"file">) {
   );
 }
 
-/** Subtitles are read when they are saved, so the file goes along with the other values. */
+/** The Runtime reads the words out of the file when it is saved. */
 export function TranscriptField(props: EditProps<"transcript">) {
   const { t } = useTranslation();
-  const { readOnly, attach } = useEditing();
-  const [name, setName] = useState("");
-  const id = useId();
-  const input = useRef<HTMLInputElement>(null);
+  const { readOnly } = useEditing();
   const transcript = readTranscript(props.value);
-  const isWaiting = readUpload(props.value) !== undefined;
+  const file = readFile(props.value);
+  const upload = useUpload(
+    { image: false, types: null, maxMb: 5 },
+    ({ id, url, name, type, bytes }) => props.onChange({ $stored: { id, url, name, type, bytes } }),
+  );
+  const shown = transcript ? transcript.plain : file?.name;
+  const words = shown !== undefined && (
+    <p className="bg-wash line-clamp-4 rounded-xl px-4 py-3">{shown}</p>
+  );
   return (
     <Group {...useFrame(props)}>
-      {isWaiting && <p className="mb-2">{name}</p>}
-      {transcript && (
-        <p id={id} className="bg-wash mb-2 line-clamp-4 rounded-xl px-4 py-3">
-          {transcript.plain}
-        </p>
+      {readOnly ? (
+        words
+      ) : (
+        <Drop
+          accept=".vtt,.srt"
+          action={t(words ? "files.otherFile" : "files.chooseSubtitles")}
+          hint={t("files.subtitlesHelp")}
+          icon={<Upload aria-hidden />}
+          upload={upload}
+        >
+          {words}
+        </Drop>
       )}
-      {!readOnly && (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button icon={<Upload aria-hidden />} onClick={() => input.current?.click()}>
-            {t(transcript || isWaiting ? "files.otherFile" : "files.chooseSubtitles")}
-          </Button>
-          <p className="text-muted text-sm">{t("files.subtitlesHelp")}</p>
-        </div>
-      )}
-      <input
-        ref={input}
-        type="file"
-        accept=".vtt,.srt"
-        tabIndex={-1}
-        aria-hidden
-        className="hidden"
-        onChange={({ target }) => {
-          const [file] = target.files ?? [];
-          if (!file) return;
-          setName(file.name);
-          props.onChange({ $file: attach(file) });
-        }}
-      />
     </Group>
   );
 }

@@ -1,5 +1,5 @@
 import type { Fields, Json } from "@repo/definition";
-import { StaffRefusal } from "@repo/staff-client";
+import { StaffCallFailed, StaffRefusal } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import { Draft, type EntryState, type Opened } from "../../src/content/draft.ts";
@@ -15,23 +15,26 @@ const picture = (id: string, url: string): Json => ({
 
 type Entry = { [name: string]: Json };
 
-/** An entry in the Runtime, which a colleague can change as well. */
-function openEntry(first: { shared: Entry; en: Entry; fr: Entry }) {
-  let number = 1;
+/** An entry in the Runtime, which a colleague can change as well. A new one isn't there yet. */
+function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = false } = {}) {
+  let number = isNew ? 0 : 1;
+  let savedBy = "Olga";
+  let loses = false;
   let { shared, en, fr } = first;
   const sent: Entry[] = [];
-  const state = (by: string): EntryState => ({
+  const state = (): EntryState => ({
     revision: String(number),
     published: [],
     changed: [],
+    rewritten: [],
     scheduled: null,
     problem: null,
     updatedAt: number,
-    updatedBy: by,
+    updatedBy: savedBy,
   });
   const seo = { title: null, description: null, image: null };
   const read = (): Opened => ({
-    state: state("Olga"),
+    state: state(),
     languages: [
       { language: "en", values: { ...shared, ...en }, seo, seoFromEntry: seo },
       { language: "fr", values: { ...shared, ...fr }, seo, seoFromEntry: seo },
@@ -40,7 +43,8 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }) {
     actions: [],
     titles: [],
   });
-  const save = (language: string, values: Entry) => {
+  const save = (language: string, values: Entry, by = "Olga") => {
+    savedBy = by;
     const { title, ...rest } = values;
     number += 1;
     shared = { ...shared, ...rest };
@@ -52,11 +56,16 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }) {
   const answers = {
     "content.open": read,
     "content.save_draft": (input: { language: string; values: Entry; revision: string | null }) => {
-      if (input.revision !== String(number))
-        throw new StaffRefusal({ _tag: "Refusal", code: "condition", message: "Changed." });
+      const refuse = (code: "condition" | "duplicate") =>
+        new StaffRefusal({ _tag: "Refusal", code, message: "It is there already." });
+      if (input.revision === null && number > 0) throw refuse("duplicate");
+      if (input.revision !== null && input.revision !== String(number)) throw refuse("condition");
       sent.push({ language: input.language, ...input.values });
-      save(input.language, input.values);
-      return state("Mira");
+      save(input.language, input.values, "Mira");
+      const isLost = loses;
+      loses = false;
+      if (isLost) throw new StaffCallFailed("Pakshi didn't answer.");
+      return state();
     },
   };
   const draft = new Draft(
@@ -72,13 +81,17 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }) {
       firstLanguage: "en",
       onSaved: () => {},
     },
-    read(),
+    isNew ? null : read(),
   );
   return {
     draft,
     sent,
     read,
-    colleagueSaves: save,
+    colleagueSaves: (language: string, values: Entry) => save(language, values),
+    /** The Runtime saves the next one, and the connection drops before it says so. */
+    loseNextAnswer: () => {
+      loses = true;
+    },
     now: () => ({ shared, en, fr }),
   };
 }
@@ -145,4 +158,46 @@ it("ignores an answer from before the last save that arrives after it", async ()
   await draft.save();
   draft.receive(early);
   expect(draft.read()).toMatchObject({ saved: { "en/title": "Gardening for all" }, clash: null });
+});
+
+it("goes on with a new entry when the answer to its first save got lost", async () => {
+  const { draft, loseNextAnswer, now } = openEntry({ shared: {}, en: {}, fr: {} }, { isNew: true });
+  loseNextAnswer();
+  draft.change("en/title", "My long");
+  expect(await draft.save()).toBe(false);
+  draft.change("en/title", "My long article");
+  expect(await draft.save()).toBe(true);
+  expect(now().en).toEqual({ title: "My long article" });
+});
+
+it("never asks somebody about their own text", async () => {
+  const { draft, loseNextAnswer, now } = openEntry(start);
+  loseNextAnswer();
+  draft.change("en/title", "Gardening f");
+  await draft.save();
+  draft.change("en/title", "Gardening for all");
+  expect(await draft.save()).toBe(true);
+  expect(now().en).toEqual({ title: "Gardening for all" });
+});
+
+it("keeps asking until somebody has chosen, whatever the colleague does next", async () => {
+  const { draft, colleagueSaves, read, now } = openEntry(start);
+  colleagueSaves("en", { title: "Our garden" });
+  draft.change("en/title", "Gardening for all");
+  await draft.save();
+  colleagueSaves("en", { price: 40 });
+  draft.receive(read());
+  expect(draft.read().clash?.keys).toEqual(["en/title"]);
+  expect(await draft.save()).toBe(false);
+  expect(now().en).toEqual({ title: "Our garden" });
+});
+
+it("only says that everything is saved when it is", async () => {
+  const { draft, now } = openEntry(start);
+  draft.change("en/title", "Gardening f");
+  const first = draft.save();
+  draft.change("en/title", "Gardening for all");
+  expect(await first).toBe(true);
+  expect(draft.isUnsaved).toBe(false);
+  expect(now().en).toEqual({ title: "Gardening for all" });
 });

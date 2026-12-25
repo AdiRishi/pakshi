@@ -59,7 +59,6 @@ export const readPrivateLink = (value: Json | undefined) => readLinkValue(value)
 const readTranscriptValue = reader(z.object({ $transcript: z.object({ plain: z.string() }) }));
 export const readTranscript = (value: Json | undefined) => readTranscriptValue(value)?.$transcript;
 
-export const readUpload = reader(z.object({ $file: z.number() }));
 export const readText = reader(z.string());
 export const readNumber = reader(z.number());
 export const readBoolean = reader(z.boolean());

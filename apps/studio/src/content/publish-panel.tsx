@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
@@ -12,33 +12,46 @@ import { formatMoment } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { useSiteLanguageName, useClock, useSite } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
+import type { Standing } from "./online.ts";
 import type { Step } from "./use-publish.ts";
 
 interface PublishPanelProps {
   kind: "publish" | "schedule";
-  trigger: ComponentProps<typeof Popover.Trigger>["render"];
+  /** The button that opens it. */
+  trigger?: ComponentProps<typeof Popover.Trigger>["render"];
+  /** Where it stands, if something other than a button of its own has opened it. */
+  anchor?: RefObject<HTMLElement | null>;
+  onClose?: () => void;
   state: EntryState | null;
-  /** The language that somebody is writing in. */
-  language: string;
+  /** Ticked before somebody chooses. */
+  languages: readonly string[];
+  /** Whether a question about languages makes sense. */
+  asksLanguages: boolean;
+  standingOf: (language: string) => Standing;
   pending: boolean;
   onStep: (step: Step, onDone: () => void) => void;
 }
 
 /** Asks what the button can't know: which languages, and when. */
-export function PublishPanel(props: PublishPanelProps) {
-  const [open, setOpen] = useState(false);
+export function PublishPanel({ trigger, anchor, onClose, ...props }: PublishPanelProps) {
+  const [open, setOpen] = useState(!trigger);
+  const close = () => {
+    setOpen(false);
+    onClose?.();
+  };
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger render={props.trigger} />
+    <Popover.Root open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      {trigger && <Popover.Trigger render={trigger} />}
       <Popover.Portal>
         <Popover.Positioner
+          anchor={anchor}
           align="end"
           sideOffset={6}
           collisionPadding={12}
           className="z-50 outline-none"
         >
           <Popover.Popup className={`${popupClass} w-84 max-w-(--available-width) p-5`}>
-            <Questions {...props} onClose={() => setOpen(false)} />
+            <Questions {...props} onClose={close} />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -49,23 +62,20 @@ export function PublishPanel(props: PublishPanelProps) {
 function Questions({
   kind,
   state,
-  language,
+  languages: offered,
+  asksLanguages,
+  standingOf,
   pending,
   onStep,
   onClose,
-}: PublishPanelProps & { onClose: () => void }) {
+}: Omit<PublishPanelProps, "trigger" | "anchor"> & { onClose: () => void }) {
   const { t } = useTranslation();
   const { languages: all } = useSite();
   const clock = useClock();
   const now = useNow();
   const nameOf = useSiteLanguageName();
   const [languages, setLanguages] = useState<readonly string[]>(() =>
-    state?.scheduled && kind === "schedule"
-      ? state.scheduled.languages
-      : all.filter(
-          (one) =>
-            one === language || state?.published.some((published) => published.language === one),
-        ),
+    state?.scheduled && kind === "schedule" ? state.scheduled.languages : offered,
   );
   const [when, setWhen] = useState(() =>
     state?.scheduled
@@ -110,13 +120,14 @@ function Questions({
           )}
         </Field>
       )}
-      {all.length > 1 && (
+      {asksLanguages && (
         <fieldset className="grid gap-2.5">
           <legend className="mb-2 font-medium">{t("content.languages")}</legend>
           {all.map((one) => (
             <Checkbox
               key={one}
               label={nameOf(one)}
+              help={t(`content.state.${standingOf(one)}`)}
               checked={languages.includes(one)}
               invalid={tried && !languages.length}
               onChange={(isOn) =>

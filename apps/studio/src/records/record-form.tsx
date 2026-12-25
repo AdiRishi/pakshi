@@ -1,8 +1,9 @@
+import { startOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { getRouteApi } from "@tanstack/react-router";
-import { useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -13,6 +14,7 @@ import { LeaveGuard } from "../components/leave-guard.tsx";
 import { Alert } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
+import { applyChange } from "../fields/change.ts";
 import { nameOf, type Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
@@ -66,6 +68,14 @@ interface RecordFormProps {
   onDone: (record?: SavedRecord) => void;
 }
 
+/** What the fields of a new record have. The site itself fills in what nobody may change. */
+const startingValues = ({ fields }: Collection): Values =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]) =>
+      "readOnly" in field && field.readOnly ? [] : [[name, startOf(field)] as const],
+    ),
+  );
+
 /** Fills in a record. It is saved when somebody says so, because others act on it at once. */
 export function RecordForm({ collection, record, titles, onDone }: RecordFormProps) {
   const { t } = useTranslation();
@@ -73,27 +83,28 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
   const client = useQueryClient();
   const explain = useExplain();
   const form = useRef<HTMLFormElement>(null);
-  const files = useRef<File[]>([]);
   // The ID stays the same when somebody presses twice, so that nothing is saved twice.
   const [id] = useState(() => record?.id ?? crypto.randomUUID());
   const [base, setBase] = useState(record);
   const [edits, setEdits] = useState<Values>({});
   const [tries, setTries] = useState(0);
   const [clash, setClash] = useState<{ theirs: SavedRecord; keys: readonly string[] }>();
-  const saved = base?.values ?? {};
+  const [start] = useState(() => startingValues(collection));
+  const saved = base?.values ?? start;
   const mine = unsaved(edits, saved);
+  // A file can arrive long after this page was drawn.
+  const latest = useRef(saved);
+  useEffect(() => {
+    latest.current = saved;
+  }, [saved]);
 
   const save = useMutation({
     mutationFn: async (values: Values): Promise<SavedRecord | undefined> => {
       const { name } = collection;
-      if (!base) return api.call("records.create", { collection: name, id, values }, files.current);
+      if (!base) return api.call("records.create", { collection: name, id, values });
       const change = { collection: name, id, values };
       try {
-        return await api.call(
-          "records.change",
-          { ...change, version: base.version },
-          files.current,
-        );
+        return await api.call("records.change", { ...change, version: base.version });
       } catch (error) {
         if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
         const { record: theirs } = await client.query({
@@ -106,7 +117,7 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
           setClash({ theirs, keys });
           return undefined;
         }
-        return api.call("records.change", { ...change, version: theirs.version }, files.current);
+        return api.call("records.change", { ...change, version: theirs.version });
       }
     },
     onSuccess: async (record) => {
@@ -118,7 +129,7 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
   });
 
   const problems = problemsOf(save.error, ({ field }) =>
-    isSame(edits[field], save.variables?.[field]),
+    isSame(edits[field] ?? saved[field], save.variables?.[field]),
   );
   const editing: Editing = {
     collection: collection.name,
@@ -128,7 +139,6 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
     problems: byPath(problems),
     tries,
     readOnly: false,
-    attach: (file) => files.current.push(file) - 1,
   };
 
   function submit(event: SubmitEvent) {
@@ -138,7 +148,7 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
       onDone(base);
       return;
     }
-    save.mutate(base ? mine : edits, {
+    save.mutate(base ? mine : { ...unsaved(start, {}), ...mine }, {
       onError: () => {
         flushSync(() => setTries((now) => now + 1));
         focusProblem(form.current);
@@ -176,7 +186,13 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
         <FieldList
           fields={collection.fields}
           values={{ ...saved, ...edits }}
-          onChange={(name, value) => setEdits((now) => ({ ...now, [name]: value }))}
+          onChange={(name, change) => {
+            const before = latest.current[name];
+            setEdits((now) => ({
+              ...now,
+              [name]: applyChange(change, name in now ? now[name] : before),
+            }));
+          }}
         />
       </EditingProvider>
       <div className="bg-paper border-line sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t py-3 lg:bottom-0">

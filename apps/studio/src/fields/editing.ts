@@ -1,10 +1,7 @@
-import type { Json } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import { createContext, use } from "react";
-import { useTranslation } from "react-i18next";
 
 import type { Titles } from "./describe.ts";
-import { isBlank } from "./values.ts";
 
 export type Problem = StaffRefusal["problems"][number];
 
@@ -23,8 +20,6 @@ export interface Editing {
   readonly readOnly: boolean;
   /** Days that somebody may want to choose, because they are in the record that this is about. */
   readonly days?: readonly string[];
-  /** Keeps a file that travels with the next save, and gives its number for `{ $file }`. */
-  readonly attach: (file: File) => number;
 }
 
 const Place = createContext<Editing | undefined>(undefined);
@@ -37,13 +32,7 @@ export function useEditing() {
 }
 
 /** The sentence below a field, if it stops somebody from finishing. */
-export function useProblem(path: string, value: Json | undefined) {
-  const { t, i18n } = useTranslation();
-  const problem = useEditing().problems.get(path);
-  if (!problem) return undefined;
-  if (isBlank(value)) return t("fields.required");
-  return i18n.language === "en" ? problem.message : t("fields.wrong");
-}
+export const useProblem = (path: string) => useEditing().problems.get(path)?.message;
 
 export const problemsBelow = (problems: Editing["problems"], path: string) =>
   [...problems.keys()].some((place) => place === path || place.startsWith(`${path}.`));

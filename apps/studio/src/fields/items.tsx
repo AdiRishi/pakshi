@@ -1,4 +1,4 @@
-import { labelOf, type Fields, type Json } from "@repo/definition";
+import { labelOf, startOf, type Fields, type Json } from "@repo/definition";
 import { CircleAlert, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,19 +7,16 @@ import { Button } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import { SortableList, SortableRow } from "../components/sortable.tsx";
 import { toasts } from "../components/toasts.tsx";
+import { applyChange } from "./change.ts";
 import { useDescribe } from "./describe.ts";
 import { FieldList, useFrame, type EditProps } from "./edit.tsx";
 import { problemsBelow, useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
 import { readItems, readText, type Item, type Values } from "./values.ts";
 
-/** The values that a new item starts with. */
-const startOf = (fields: Fields): Values =>
-  Object.fromEntries(
-    Object.entries(fields).flatMap(([name, field]): [string, Json][] =>
-      "default" in field && field.default !== undefined ? [[name, field.default]] : [],
-    ),
-  );
+/** Another item can have changed since this page was drawn, so each change starts from the list as it is. */
+const changeItems = (change: (items: readonly Item[]) => readonly Item[]) => (now?: Json) =>
+  change(readItems(now));
 
 /** A list of items of one kind, or the blocks that a page is built from. */
 export function ItemsField(props: EditProps<"list" | "blocks">) {
@@ -61,7 +58,9 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
 
   function add(fields: Fields, extra: Values = {}) {
     const id = crypto.randomUUID();
-    onChange([...items, { ...startOf(fields), ...extra, id }]);
+    const values = Object.entries(fields).map(([name, one]) => [name, startOf(one)] as const);
+    const item = { ...Object.fromEntries(values), ...extra, id };
+    onChange(changeItems((now) => [...now, item]));
     setOpen(new Set([...open, id]));
     // Its first field is there once React has drawn it.
     requestAnimationFrame(() =>
@@ -72,18 +71,34 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
     );
   }
 
-  function remove(item: Item) {
-    onChange(items.filter(({ id }) => id !== item.id));
+  function remove(item: Item, index: number) {
+    onChange(changeItems((now) => now.filter(({ id }) => id !== item.id)));
     toasts.add({
       title: t("fields.removed", { item: nameOf(item) }),
-      actionProps: { children: t("common.undo"), onClick: () => onChange(items) },
+      actionProps: {
+        children: t("common.undo"),
+        onClick: () => onChange(changeItems((now) => now.toSpliced(index, 0, item))),
+      },
     });
+  }
+
+  function move(ids: readonly string[]) {
+    onChange(
+      changeItems((now) =>
+        now.toSorted((one, other) => ids.indexOf(one.id) - ids.indexOf(other.id)),
+      ),
+    );
   }
 
   const isFull = field.kind === "list" && field.max !== undefined && items.length >= field.max;
   return (
     <Group {...frame}>
-      <SortableList items={items} nameOf={nameOf} disabled={readOnly} onChange={onChange}>
+      <SortableList
+        items={items}
+        nameOf={nameOf}
+        disabled={readOnly}
+        onChange={(moved) => move(moved.map(({ id }) => id))}
+      >
         {(item, index) => (
           <SortableRow
             key={item.id}
@@ -117,13 +132,19 @@ export function ItemsField(props: EditProps<"list" | "blocks">) {
                     prefix={`${path}.${index + 1}.`}
                     onChange={(name, next) =>
                       onChange(
-                        items.map((one) => (one.id === item.id ? { ...one, [name]: next } : one)),
+                        changeItems((now) =>
+                          now.map((one) =>
+                            one.id === item.id
+                              ? { ...one, [name]: applyChange(next, one[name]) }
+                              : one,
+                          ),
+                        ),
                       )
                     }
                   />
                   {!readOnly && (
                     <div className="mt-5">
-                      <Button icon={<Trash2 aria-hidden />} onClick={() => remove(item)}>
+                      <Button icon={<Trash2 aria-hidden />} onClick={() => remove(item, index)}>
                         {t("fields.remove")}
                       </Button>
                     </div>

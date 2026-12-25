@@ -6,12 +6,12 @@ import { Button } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
 import type { Problem } from "../fields/editing.ts";
 import { useSiteLanguageName, useSite } from "../shell/site.ts";
-import type { EntryState } from "./draft.ts";
+import type { Standing } from "./online.ts";
 
 interface LanguagesProps {
   value: string;
   compared: string | undefined;
-  state: EntryState | null;
+  standingOf: (language: string) => Standing;
   problems: readonly Problem[];
   onChange: (language: string) => void;
   onCompare: (language: string | undefined) => void;
@@ -21,7 +21,7 @@ interface LanguagesProps {
 export function Languages({
   value,
   compared,
-  state,
+  standingOf,
   problems,
   onChange,
   onCompare,
@@ -41,7 +41,7 @@ export function Languages({
     <div className="border-line mb-7 flex flex-wrap items-end justify-between gap-x-4 border-b">
       <fieldset aria-label={t("languages.write")} className="flex flex-wrap gap-x-5">
         {languages.map((language) => {
-          const isOnline = state?.published.some((one) => one.language === language) ?? false;
+          const standing = standingOf(language);
           const isWrong = problems.some((problem) => problem.language === language);
           return (
             <button
@@ -57,20 +57,16 @@ export function Languages({
                   "size-2 rounded-full",
                   isWrong
                     ? "bg-danger"
-                    : isOnline
-                      ? "bg-accent"
-                      : "ring-control ring-[1.5px] ring-inset",
+                    : {
+                        published: "bg-accent",
+                        changed: "bg-beak",
+                        draft: "ring-control ring-[1.5px] ring-inset",
+                      }[standing],
                 )}
               />
               {nameOf(language)}
               <span className="sr-only">
-                {t(
-                  isWrong
-                    ? "languages.unfinished"
-                    : isOnline
-                      ? "content.state.published"
-                      : "content.state.draft",
-                )}
+                {t(isWrong ? "languages.unfinished" : `content.state.${standing}`)}
               </span>
             </button>
           );

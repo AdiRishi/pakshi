@@ -48,11 +48,15 @@ interface Options {
   readonly send?: Fetch;
   /** The one for sentences of the Runtime: "en" or "fr". */
   readonly language?: () => string;
+  /** Hears about each refusal of a call by somebody who has signed in, such as `signed_out`. */
+  readonly onRefusal?: (refusal: StaffRefusal) => void;
 }
+const signInPath = "/staff/sign-in";
 
 export function createStaffClient({
   send = (path, init) => fetch(path, init),
   language = () => "en",
+  onRefusal,
 }: Options = {}): StaffClient {
   async function ask<Value>(path: string, init: RequestInit) {
     let answer: Answer<Value>;
@@ -66,7 +70,11 @@ export function createStaffClient({
       });
     }
     if ("ok" in answer) return answer.ok;
-    if ("refused" in answer) throw new StaffRefusal(answer.refused);
+    if ("refused" in answer) {
+      const refusal = new StaffRefusal(answer.refused);
+      if (path !== signInPath) onRefusal?.(refusal);
+      throw refusal;
+    }
     throw new StaffCallFailed(answer.failed);
   }
 
@@ -88,6 +96,6 @@ export function createStaffClient({
           }),
         finish: (id) => call("files.finish_upload", { id }),
       }),
-    signIn: (call, input) => post("/staff/sign-in", JSON.stringify({ call, input })),
+    signIn: (call, input) => post(signInPath, JSON.stringify({ call, input })),
   };
 }

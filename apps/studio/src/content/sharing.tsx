@@ -12,7 +12,8 @@ interface SharingProps {
   seo: Seo;
   /** What people see where staff wrote nothing. */
   fallback: Seo;
-  onChange: (seo: Seo) => void;
+  /** Gets how to make it from what is there by then. */
+  onChange: (change: (now: Seo) => Seo) => void;
   readOnly: boolean;
 }
 
@@ -27,7 +28,7 @@ export function Sharing({ seo, fallback, onChange, readOnly }: SharingProps) {
   const image = readImage(seo.image ?? fallback.image ?? null);
   const title = seo.title ?? fallback.title ?? "";
   const description = seo.description ?? fallback.description ?? "";
-  const set = (change: Partial<Seo>) => onChange({ ...seo, ...change });
+  const set = (change: Partial<Seo>) => onChange((now) => ({ ...now, ...change }));
   return (
     <section aria-labelledby={heading} className="border-line mt-12 border-t pt-8">
       <h2 id={heading} className="text-lg">
@@ -73,7 +74,12 @@ export function Sharing({ seo, fallback, onChange, readOnly }: SharingProps) {
             <Picture
               image={readImage(seo.image)}
               readOnly={readOnly}
-              onChange={(next) => set({ image: next && { $image: { ...next } } })}
+              onChange={(change) =>
+                onChange((now) => {
+                  const image = change(readImage(now.image));
+                  return { ...now, image: image && { $image: { ...image } } };
+                })
+              }
             />
           </div>
         </div>

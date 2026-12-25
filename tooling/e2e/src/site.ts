@@ -21,6 +21,18 @@ export const site = defineSite({
         }),
       },
     }),
+    about: single({
+      label: "About us",
+      fields: {
+        motto: field.text({ optional: true }),
+        sections: field.blocks({
+          types: {
+            words: { text: field.text({ multiline: true }) },
+            film: { video: field.file({ types: ["video/mp4"] }), caption: field.text() },
+          },
+        }),
+      },
+    }),
     articles: content({
       label: "News",
       path: "/news/$slug",
@@ -47,6 +59,7 @@ export const site = defineSite({
         day: field.select({ options: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] }),
         teacher: field.text(),
         places: field.number({ min: 1 }),
+        price: field.money({ currency: "GBP", optional: true }),
       },
     }),
     visits: records({

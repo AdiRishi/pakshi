@@ -39,9 +39,10 @@ import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../components/button.tsx";
 import { TextField } from "../components/field.tsx";
 import { Menu, MenuItem, popupClass } from "../components/menu.tsx";
+import { applyChange } from "./change.ts";
 import { FieldList, useFrame, type EditProps } from "./edit.tsx";
 import { EditingProvider, useEditing } from "./editing.ts";
-import { Picture } from "./files.tsx";
+import { changeImage, Picture } from "./files.tsx";
 import { Group } from "./group.tsx";
 import { completeAddress, isSafeAddress } from "./links.ts";
 import { readImage, readObject, readRichText, readText } from "./values.ts";
@@ -504,6 +505,17 @@ function PartFrame({
   );
 }
 
+/** From what the text has by then, because an upload in the same part can take minutes. */
+function changeAttribute(
+  { editor, getPos, node, updateAttributes }: NodeViewProps,
+  name: string,
+  change: (now: Json | undefined) => Json,
+) {
+  const at = getPos();
+  const now = (at === undefined ? undefined : editor.state.doc.nodeAt(at)) ?? node;
+  updateAttributes({ [name]: change(now.attrs[name]) });
+}
+
 function PictureView(view: NodeViewProps) {
   const { t } = useTranslation();
   const { readOnly } = useEditing();
@@ -512,7 +524,7 @@ function PictureView(view: NodeViewProps) {
       <Picture
         image={readImage(view.node.attrs.image)}
         readOnly={readOnly}
-        onChange={(image) => view.updateAttributes({ image: image && { $image: { ...image } } })}
+        onChange={(change) => changeAttribute(view, "image", changeImage(change))}
       />
     </PartFrame>
   );
@@ -538,8 +550,11 @@ function BlockView(view: NodeViewProps) {
           <FieldList
             fields={parts[name] ?? {}}
             values={values}
-            onChange={(field, value) =>
-              view.updateAttributes({ values: { ...values, [field]: value } })
+            onChange={(field, change) =>
+              changeAttribute(view, "values", (now) => {
+                const current = readObject(now) ?? {};
+                return { ...current, [field]: applyChange(change, current[field]) };
+              })
             }
           />
         </EditingProvider>

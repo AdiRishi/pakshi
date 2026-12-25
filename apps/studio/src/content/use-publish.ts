@@ -72,5 +72,7 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
   });
 }
 
+export type Steps = ReturnType<typeof useSteps>;
+
 /** The error to show. A problem with saving has its own place on the page. */
 export const stepError = (error: Error | null) => (error instanceof NotSaved ? null : error);

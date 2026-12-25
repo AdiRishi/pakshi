@@ -19,7 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
 import { ChevronDown, GripVertical } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 const vertical: Modifier = ({ transform }) => ({ ...transform, x: 0 });
@@ -97,6 +97,9 @@ export function SortableRow({ id, name, summary, disabled, action, panel }: Sort
   const { t } = useTranslation();
   const sortable = useSortable({ id, disabled });
   const panelId = `${id}-panel`;
+  // Closing it must not stop a file that is on its way in there.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (panel?.isOpen && !wasOpen) setWasOpen(true);
   return (
     <li
       ref={sortable.setNodeRef}
@@ -152,8 +155,8 @@ export function SortableRow({ id, name, summary, disabled, action, panel }: Sort
         )}
         {action && <div className="flex items-center pr-1">{action}</div>}
       </div>
-      {panel?.isOpen && (
-        <div id={panelId} className="px-4 pt-2 pb-5 sm:pl-10">
+      {panel && wasOpen && (
+        <div id={panelId} hidden={!panel.isOpen} className="px-4 pt-2 pb-5 sm:pl-10">
           {panel.children}
         </div>
       )}
