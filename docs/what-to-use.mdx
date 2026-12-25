@@ -26,7 +26,7 @@ Decide this first for everything that the site stores.
 | Move the articles of an old website, with their pictures and addresses | [`pakshi import`](./import.mdx) |
 | Staff write now, and it goes online later | Built in. [What you get without code](./content.mdx#what-you-get-without-code) |
 | Staff build a page out of sections | [`field.blocks`](./content.mdx#pages-that-staff-build-out-of-sections) |
-| Lessons in modules, or opening hours: items that staff add and drag | [`field.list`](./content.mdx#pages-that-staff-build-out-of-sections) |
+| Lessons in modules, or opening hours: items that staff add and drag | [`field.list`](./content.mdx#pages-that-staff-build-out-of-sections), with `field.time` for the hours |
 | A site in several languages | [`languages` and `translated`](./content.mdx#several-languages) |
 | A title and a picture for Google and WhatsApp, a sitemap | [`seoHead`](./pages.mdx#titles-addresses-and-search-engines) |
 | Pictures, PDFs and videos | [Files and pictures](./files.mdx) |
@@ -44,6 +44,7 @@ Decide this first for everything that the site stores.
 | A waiting list | [Records, and `payment.refunded`](./payments.mdx#a-waiting-list) |
 | Book a time with somebody, such as 45 minutes with a teacher | [`capacity` with `during`](./records.mdx#limits), and [`site.at`](./pages.mdx#rules-that-cost-people-time) for the time |
 | Something is open only until a day, such as replies or a sale | Compare with [`site.today()`](./pages.mdx#rules-that-cost-people-time) |
+| Something that comes back every week, such as a class on Tuesdays at 18:30 | [`field.time`, and `capacity` for each day](./records.mdx#something-that-comes-back-every-week) |
 | Staff must not plan two things in one room | [`capacity` on `content()`](./content.mdx#limit-what-staff-can-plan) |
 | Somebody without an account sees, changes or cancels their booking, or answers an invitation | [`field.privateLink`](./records.mdx#give-somebody-without-an-account-a-link) |
 | Move a booking, or cancel it for a visitor | [A button in Studio](./studio.mdx#add-a-button) |

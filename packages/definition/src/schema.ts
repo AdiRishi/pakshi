@@ -53,6 +53,7 @@ const Field = Schema.Union([
   kind("boolean", { ...common, default: optional(Schema.Boolean) }),
   kind("date", common),
   kind("datetime", common),
+  kind("time", { ...common, default: optional(Schema.String) }),
   kind("select", {
     ...common,
     options: Names,

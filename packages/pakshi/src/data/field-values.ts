@@ -80,6 +80,7 @@ type Test<V> = V | { readonly not: V } | { readonly in: readonly V[] };
 export type Filter<X> =
   X extends Field<infer K, infer V, any, infer O, any, any>
     ? | (K extends "text" | "slug" | "date" ? Test<string> | Ordered<string> | Contains : never)
+      | (K extends "time" ? Test<string> | Ordered<string> : never)
       | (K extends "number" ? Test<number> | Ordered<number> : never)
       | (K extends "datetime" ? Ordered<Date> : never)
       | (K extends "money" ? Ordered<V> : never)
@@ -101,6 +102,7 @@ type Filterable =
   | "text"
   | "slug"
   | "date"
+  | "time"
   | "number"
   | "datetime"
   | "boolean"

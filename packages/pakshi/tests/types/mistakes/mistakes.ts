@@ -866,3 +866,6 @@ records({
   // @ts-expect-error
   capacity: { max: 2, per: ["accountId", "month"] },
 });
+// 159. A default that isn't a time
+// @ts-expect-error
+field.time({ default: "6.30pm" });

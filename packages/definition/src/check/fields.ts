@@ -1,5 +1,6 @@
 import type { FieldDefinition, Fields } from "../fields.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site.ts";
+import { isTimeOfDay } from "../time-of-day.ts";
 import { isTranslated } from "../translated.ts";
 
 /**
@@ -60,6 +61,12 @@ function checkField(
       if (field.from !== undefined && siblings[field.from]?.kind !== "file")
         problems.push(
           `${place} is made from "${field.from}", which isn't a file field beside it. Name one in from.`,
+        );
+      break;
+    case "time":
+      if (field.default !== undefined && !isTimeOfDay(field.default))
+        problems.push(
+          `The default of ${place} is "${field.default}", which isn't a time of day. Write it as in "09:00" or "18:30".`,
         );
       break;
     case "privateLink":

@@ -47,6 +47,8 @@ export type FieldDefinition =
   | (Common & { readonly kind: "boolean"; readonly default?: boolean })
   | (Common & { readonly kind: "date" })
   | (Common & { readonly kind: "datetime" })
+  /** A time of day, such as "18:30". */
+  | (Common & { readonly kind: "time"; readonly default?: string })
   | (Common & {
       readonly kind: "select";
       readonly options: readonly string[];

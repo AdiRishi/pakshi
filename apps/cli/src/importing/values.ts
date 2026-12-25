@@ -1,4 +1,10 @@
-import { decimalsOf, type FieldDefinition, type Fields, type Json } from "@repo/definition";
+import {
+  decimalsOf,
+  isTimeOfDay,
+  type FieldDefinition,
+  type Fields,
+  type Json,
+} from "@repo/definition";
 import { momentOf } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -112,6 +118,10 @@ function convertValue(
       return Predicate.isString(value) && /^\d{4}-\d{2}-\d{2}$/u.test(value)
         ? value
         : needs('a day, such as "2019-05-04"');
+    case "time":
+      return Predicate.isString(value) && isTimeOfDay(value)
+        ? value
+        : needs('a time of day, such as "18:30"');
     case "datetime": {
       const time = Predicate.isString(value) ? readTime(value, timeZone) : undefined;
       return time === undefined

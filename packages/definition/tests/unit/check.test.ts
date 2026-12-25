@@ -69,6 +69,11 @@ it.each<[string, SiteDefinition, string]>([
     "The default of front.title has no text for fr. Add it.",
   ],
   [
+    "a default that no clock shows",
+    siteOf({ hours: { made: "single", fields: { opens: { kind: "time", default: "9:00" } } } }),
+    `The default of hours.opens is "9:00", which isn't a time of day. Write it as in "09:00" or "18:30".`,
+  ],
+  [
     "a translated text inside a list",
     siteOf({
       front: {

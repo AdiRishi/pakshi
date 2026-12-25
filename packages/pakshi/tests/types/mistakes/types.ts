@@ -452,3 +452,23 @@ look(await reception.data.guests.left("bus"));
 look(await reception.data.guests.left("tables", { tableId: "x" }));
 look(await reception.data.guests.left({ tableId: "x" }));
 look(await reception.data.free.left({ accountId: "a", month: "2027-01" }));
+
+// A time of day compares like a date, and two of them are a period.
+const weekly = defineSite({
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  data: {
+    classes: records({
+      fields: {
+        weekday: field.select({ options: ["Tuesday", "Thursday"] }),
+        starts: field.time({ default: "09:00" }),
+        ends: field.time(),
+      },
+      capacity: { max: 1, per: ["weekday"], during: ["starts", "ends"] },
+    }),
+  },
+});
+await weekly.data.classes.create({ weekday: "Tuesday", ends: "10:30" });
+const evening = await weekly.data.classes.list({ where: { starts: { gte: "18:00" } } });
+look(evening.items.map(({ starts }) => weekly.at("2027-06-01", starts)));

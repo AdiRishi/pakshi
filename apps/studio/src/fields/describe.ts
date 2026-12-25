@@ -2,7 +2,7 @@ import { decimalsOf, labelOf, type FieldDefinition, type Json } from "@repo/defi
 import { useTranslation } from "react-i18next";
 
 import type { Answer } from "../api.ts";
-import { formatDay, formatMoment } from "../format/dates.ts";
+import { formatDay, formatMoment, formatTimeOfDay } from "../format/dates.ts";
 import { useClock } from "../shell/site.ts";
 import {
   isBlank,
@@ -53,6 +53,8 @@ export function useDescribe() {
         return t(readBoolean(value) ? "common.yes" : "common.no");
       case "date":
         return formatDay(readText(value) ?? "", locale);
+      case "time":
+        return formatTimeOfDay(readText(value) ?? "", locale);
       case "datetime": {
         const time = readMoment(value);
         return time === undefined ? "" : formatMoment(time, clock);

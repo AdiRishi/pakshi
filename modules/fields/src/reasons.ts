@@ -123,6 +123,8 @@ function wordsForKind(field: FieldDefinition): Words {
       };
     case "date":
       return { en: "Choose a date.", fr: "Choisissez une date." };
+    case "time":
+      return { en: "Write a time, such as 18:30.", fr: "Écrivez une heure, comme 18:30." };
     case "datetime":
       return {
         en: "Choose another time. The clocks skip this one.",

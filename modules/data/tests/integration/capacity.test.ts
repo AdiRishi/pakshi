@@ -288,6 +288,29 @@ it("says which of several rules is full, and what is left by one of them", async
   });
 });
 
+it("keeps a weekly hall to one class at a time, by the time of day", async () => {
+  const time: FieldDefinition = { kind: "time" };
+  const site = await openSite(
+    siteOf({
+      classes: collection(
+        "records",
+        { weekday: text, starts: time, ends: time },
+        { capacity: [{ max: 1, per: ["weekday"], during: ["starts", "ends"] }] },
+      ),
+    }),
+  );
+  const add = (weekday: string, starts: string, ends: string) =>
+    site.create("classes", { weekday, starts, ends });
+  await add("Tuesday", "09:30", "10:30");
+  await add("Tuesday", "10:30", "11:30");
+  await add("Thursday", "10:00", "11:00");
+  await expect(add("Tuesday", "10:00", "11:00")).rejects.toMatchObject({ code: "full" });
+  await expect(add("Tuesday", "6.30pm", "19:30")).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["starts"],
+  });
+});
+
 it("limits what each account may have", async () => {
   const site = await openSite(
     siteOf({

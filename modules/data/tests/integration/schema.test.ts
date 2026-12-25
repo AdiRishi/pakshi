@@ -29,6 +29,7 @@ const kinds: { readonly field: FieldDefinition; readonly value: () => Json }[] =
     field: { kind: "datetime" },
     value: () => ({ $date: `2027-01-0${1 + random.below(5)}T00:00:00.000Z` }),
   },
+  { field: { kind: "time" }, value: () => `1${random.below(5)}:30` },
   {
     field: { kind: "select", many: true, options: ["a", "b"] },
     value: () => random.pick([["a"], ["a", "b"], []]),

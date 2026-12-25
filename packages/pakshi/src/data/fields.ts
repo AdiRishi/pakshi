@@ -186,6 +186,16 @@ interface FieldFunctions {
     options?: Common<O, P, R>,
   ): Field<"datetime", Date, Date, O, false, P, R>;
 
+  /** A time of day, such as "18:30", for a weekly class or opening hours. `site.at(day, time)` gives the moment on one day. */
+  time<
+    O extends boolean = false,
+    P extends boolean = false,
+    R extends boolean = false,
+    D extends `${number}:${number}` = never,
+  >(
+    options?: Common<O, P, R> & { default?: D },
+  ): Field<"time", string, string, O, Has<D>, P, R>;
+
   /** One of the options, or several with `many: true`. Staff see the options as you write them. */
   select<
     const T extends string,
@@ -299,6 +309,7 @@ export const field: FieldFunctions = {
   boolean: kind("boolean"),
   date: kind("date"),
   datetime: kind("datetime"),
+  time: kind("time"),
   select: kind("select"),
   image: kind("image"),
   file: kind("file"),

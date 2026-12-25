@@ -38,15 +38,9 @@ type RuleProblems<F extends Fields, Q extends CapacityRule, O> = {
   readonly during?: Q["during"] extends readonly [infer A, infer B]
     ? [A] extends [B]
       ? Problem<"during needs two different fields: when it starts and when it ends.">
-      : A extends Moment<F, "date">
-        ? B extends Moment<F, "date">
-          ? unknown
-          : Problem<"during needs two dates or two times that every record has.">
-        : A extends Moment<F, "datetime">
-          ? B extends Moment<F, "datetime">
-            ? unknown
-            : Problem<"during needs two dates or two times that every record has.">
-          : Problem<"during needs two dates or two times that every record has.">
+      : [MomentsOf<F, A, B>] extends [never]
+        ? Problem<"during needs two dates or two times that every record has.">
+        : unknown
     : unknown;
   readonly counts?: [Q["counts"]] extends [NumberName<F> | undefined]
     ? unknown
@@ -60,6 +54,12 @@ type RuleProblems<F extends Fields, Q extends CapacityRule, O> = {
 type Moment<F extends Fields, Kind extends string> = {
   [K in keyof F]: F[K] extends { kind: Kind; optional: false } ? K : never;
 }[keyof F];
+/** The kind that both fields of a period have, or `never` if they can't make one. */
+type MomentsOf<F extends Fields, A, B> = {
+  [Kind in "date" | "datetime" | "time"]: [A, B] extends [Moment<F, Kind>, Moment<F, Kind>]
+    ? Kind
+    : never;
+}["date" | "datetime" | "time"];
 export type IsUnion<T, U = T> = [T] extends [never]
   ? false
   : T extends unknown

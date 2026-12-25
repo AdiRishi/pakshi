@@ -128,7 +128,7 @@ When staff change the address of a published entry, the old address leads to the
 
 ## Rules that cost people time
 
-- **A new site has no content.** A `single()` gives its defaults until staff publish it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Text, numbers, booleans and selects can have a default. Pictures, dates, money, lists and formatted text can't.
+- **A new site has no content.** A `single()` gives its defaults until staff publish it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Text, numbers, booleans, selects and times of day can have a default. Pictures, dates, money, lists and formatted text can't.
 - **A field is required unless you say `optional: true`.** An empty optional field reads as `null`.
 - **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
@@ -190,7 +190,7 @@ const bilingual = defineSite({
         photo: field.image({ optional: true }),
       },
     }),
-    hours: single({ fields: { opens: field.text({ default: "09:00" }) } }),
+    hours: single({ fields: { opens: field.time({ default: "09:00" }) } }),
     articles: content({
       path: "/$language/news/$slug",
       fields: {
