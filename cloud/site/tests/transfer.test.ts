@@ -14,6 +14,7 @@ import { listOrganizations } from "../src/people";
 import { addProject } from "../src/projects";
 import { site } from "../src/site";
 import { findOfferFor, takeOver } from "../src/transfer";
+import { cancelDeletion } from "../src/wanted";
 import { commandOf, invite, local, login } from "./cloud";
 
 type Giver = Awaited<ReturnType<typeof invite>>;
@@ -130,8 +131,9 @@ it("counts for whoever takes it, and changes nothing if they have no room", asyn
   ]);
 });
 
-it("has one winner, and ends when it is taken back, replaced, a week old or its maker is no admin", async () => {
+it("ends an offer that is taken back, replaced, a week old or from somebody who is no admin now", async () => {
   const gus = await invite("gus");
+  const { organizationId, visitor } = gus;
   const [hana, ivan] = [
     await local.visitor({ email: "hana@example.com" }),
     await local.visitor({ email: "ivan@example.com" }),
@@ -143,31 +145,44 @@ it("has one winner, and ends when it is taken back, replaced, a week old or its 
   expect(await canTake(ivan, gus)).toBe(false);
 
   await offer(gus, "ivan@example.com");
-  const isOver = (offerEndsAt: Date) =>
-    gus.visitor.run(() => site.data.projects.update(gus.projectId, { offerEndsAt }));
-  await isOver(new Date(Date.now() - 60_000));
+  const offerEndsAt = new Date(Date.now() - 60_000);
+  await visitor.run(() => site.data.projects.update(gus.projectId, { offerEndsAt }));
   expect(await canTake(ivan, gus)).toBe(false);
 
-  await gus.visitor.run(() =>
-    inviteToOrganization({ id: gus.organizationId, name: "Gus" }, "gus@example.com", {
+  await visitor.run(() =>
+    inviteToOrganization({ id: organizationId, name: "Gus" }, "gus@example.com", {
       email: "partner@example.com",
       role: "admin",
     }),
   );
   await offer(gus, "ivan@example.com");
-  const setRole = (role: "admin" | "developer") =>
-    gus.visitor.run(async () => {
-      const own = (await listMembers(gus.organizationId)).find(
-        ({ accountId }) => accountId === gus.accountId,
-      );
-      await changeRole(gus.organizationId, own?.id ?? "", role);
-    });
-  await setRole("developer");
+  expect(await canTake(ivan, gus)).toBe(true);
+  // The partner can lose the site as well, so they hear of it while they can still say no.
+  await local.advance("0 minutes");
+  const told = (await local.emails()).findLast(({ to }) => to === "partner@example.com");
+  expect(told?.subject).toBe("gus@example.com offers gus-site to ivan@example.com");
+  await visitor.run(async () => {
+    const own = (await listMembers(organizationId)).find((one) => one.accountId === gus.accountId);
+    await changeRole(organizationId, own?.id ?? "", "developer");
+  });
   expect(await canTake(ivan, gus)).toBe(false);
-  await setRole("admin");
+});
 
-  const { until } = await offer(gus, "ivan@example.com");
-  const both = await Promise.allSettled([take(ivan, gus, until), take(ivan, gus, until)]);
+it("doesn't bring an offer back with a deleted project", async () => {
+  const jo = await invite("jo");
+  const kira = await local.visitor({ email: "kira@example.com" });
+  await offer(jo, "kira@example.com");
+  await jo.ask((cloud) => cloud.deletion.start({ params: jo.params }));
+  await jo.visitor.run(() => cancelDeletion(projectOf(jo)));
+  expect(await jo.status()).toMatchObject({ dataGoesAt: null });
+  expect(await canTake(kira, jo)).toBe(false);
+});
+
+it("has one winner if the same person takes a project twice", async () => {
+  const lea = await invite("lea");
+  const milo = await local.visitor({ email: "milo@example.com" });
+  const { until } = await offer(lea, "milo@example.com");
+  const both = await Promise.allSettled([take(milo, lea, until), take(milo, lea, until)]);
   expect(both.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
-  expect(await ivan.run(() => listOrganizations(ivan.accountId ?? ""))).toHaveLength(1);
+  expect(await milo.run(() => listOrganizations(milo.accountId ?? ""))).toHaveLength(1);
 });

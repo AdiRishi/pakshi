@@ -5,6 +5,7 @@ import { bringAbout } from "./handlers/bring-about";
 import { limitTo } from "./platform";
 import { isFull, openToChange, type Project } from "./projects";
 import { site } from "./site";
+import { noOffer } from "./transfer";
 
 /**
  * Starts a run that brings about what the record wants from now on. The run before it stops by
@@ -48,7 +49,7 @@ export async function deleteProject({ id }: Project, accountId: string) {
   if (project?.dataGoesAt) return project.dataGoesAt;
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
-  await start(id, { dataGoesAt, deletedBy: accountId, trouble: null });
+  await start(id, { ...noOffer, dataGoesAt, deletedBy: accountId, trouble: null });
   return dataGoesAt;
 }
 

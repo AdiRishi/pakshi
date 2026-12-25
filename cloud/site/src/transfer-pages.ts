@@ -94,7 +94,11 @@ export const openTaken = createServerFn()
   .validator(project)
   .handler(async ({ data }) => {
     const { project } = await orNotFound(openForVisitor(data.name, "admin"));
-    return readSecrets(project);
+    const [secrets, domain] = await Promise.all([
+      readSecrets(project),
+      project.mainDomainId === null ? null : site.data.domains.get(project.mainDomainId),
+    ]);
+    return { secrets, domain: domain?.hostname ?? null };
   });
 
 /** For the person themselves, who then chooses a password in Studio. */

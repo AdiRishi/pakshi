@@ -60,7 +60,9 @@ function Offer({ by, until, ends, isOnline, host, hasDomain, secrets, homes }: O
           {isOnline ? (
             <>
               The website stays online at <span className="break-words">{host}</span>, with its data
-              and its Studio.{hasDomain && " Whoever manages the domain now still does."}
+              and its Studio.
+              {hasDomain &&
+                ` Whoever manages the domain decides where it leads. Ask ${by} to move it to an account of yours.`}
             </>
           ) : (
             "The website isn’t online yet."
@@ -120,7 +122,8 @@ function Offer({ by, until, ends, isOnline, host, hasDomain, secrets, homes }: O
           />
           <label htmlFor="keep">
             Keep <span className="break-all">{by}</span> as a developer of this project. They can
-            then deploy it, and so read all of its data.
+            then deploy it, and so read all of its data. Tick this if they still look after the
+            website for you.
           </label>
         </div>
         <Problem>{problem}</Problem>

@@ -2,6 +2,8 @@ import { Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
 import { readEmail } from "./email-address";
+import { endKeysLeftIn, listKeys } from "./keys";
+import { addAccount, listAdmins } from "./members";
 import { createOrganization, findRole, listOrganizations } from "./people";
 import { limitTo } from "./platform";
 import { isFull, openToChange, type Project } from "./projects";
@@ -10,7 +12,8 @@ import { site } from "./site";
 // How a project gets to the organization of somebody else. Only its record changes, so its site,
 // data, secrets, domains and Studio stay as they are.
 
-const noOffer = { offeredTo: null, offeredBy: null, offerEndsAt: null } as const;
+/** The record of a project that nobody can take over. */
+export const noOffer = { offeredTo: null, offeredBy: null, offerEndsAt: null } as const;
 const week = 7 * 24 * 60 * 60 * 1000;
 
 /** Where somebody takes a project over. It says nothing secret, because it opens for one person. */
@@ -26,7 +29,7 @@ export async function offerProject(project: Project, to: string, accountId: stri
       reason: "This is your own address. Name the person who gets the project.",
     });
   await limitTo(10, "offer of a project", project.organizationId);
-  const { id: offeredTo } = await site.accounts.add({ email, guest: true });
+  const { id: offeredTo } = await addAccount(project.organizationId, email);
   const until = new Date(site.now().getTime() + week);
   await site.data.projects.update(project.id, { offeredTo, offeredBy: by.id, offerEndsAt: until });
   const url = takeAddress(project.name);
@@ -35,6 +38,13 @@ export async function offerProject(project: Project, to: string, accountId: stri
     subject: `${by.email} wants to hand ${project.name} over to you`,
     text: `${by.email} made the website ${project.name} on Pakshi Cloud and wants to hand it over to you. You then decide who works on it.\n\nThis page says what you get, and nothing changes before you confirm it there. Sign in with this email address, ${email}. You get a code by email, so you don't need a password:\n\n${url}\n\nThe offer ends in a week. If you didn't expect this email, you can ignore it.`,
   });
+  for (const admin of await listAdmins(project))
+    if (admin !== by.email && admin !== email)
+      await site.email.send({
+        to: admin,
+        subject: `${by.email} offers ${project.name} to ${email}`,
+        text: `${by.email} offers the project ${project.name} to ${email}, who can take it over within a week. You and everybody else who works on it can't open or deploy it any more then.\n\nIf that isn't right, take the offer back here:\n\n${site.url(`/projects/${project.name}/hand-over`)}`,
+      });
   return { email, url, until };
 }
 
@@ -73,10 +83,20 @@ export async function listNewHomes(accountId: string, project: Project) {
   return all.filter(({ id, role }) => role === "admin" && id !== project.organizationId);
 }
 
-/** Nobody whom an earlier organization has invited to the project alone may come back with it. */
+/** So that nobody whom an earlier organization has invited to the project alone comes back with it. */
 async function forgetMembers(projectId: string, organizationId: string) {
   const all = site.data.projectMemberships.all({ where: { projectId, organizationId } });
   for await (const { id } of all) await site.data.projectMemberships.delete(id, { forever: true });
+}
+
+/**
+ * What an earlier organization leaves in a project that has moved. None of it gives anybody a way in,
+ * so it can come after the move.
+ */
+async function clearAfter(from: string, project: Project) {
+  await forgetMembers(project.id, from);
+  // One can have been made while the project moved.
+  await endKeysLeftIn(project);
 }
 
 const hasChanged = () =>
@@ -107,10 +127,7 @@ export async function takeOver(
   if (organizationId === null ? homes.length : !homes.some((home) => home.id === organizationId))
     throw hasChanged();
   const hadOne = await site.data.organizations.get({ madeFor: account.id });
-  const { items: keys } = await site.data.deployKeys.list({
-    where: { projectId: id },
-    limit: 100,
-  });
+  const [keys, admins] = await Promise.all([listKeys(id), listAdmins(project)]);
   if (organizationId !== null) await forgetMembers(id, organizationId);
   try {
     await site.batch((data) => {
@@ -147,14 +164,43 @@ export async function takeOver(
     if (refused(error, "condition", "not_found", "duplicate")) throw hasChanged();
     throw error;
   }
-  await forgetMembers(id, from);
+  const moved = await site.data.projects.get(id);
+  if (moved) await clearAfter(from, moved);
+  await tellAll(name, { to: account.email, by: offer.by.email, admins, keepsGiver });
+}
+
+/** Tells everybody who had a say in the project, and the new admin what only they can do. */
+async function tellAll(
+  name: string,
+  {
+    to,
+    by,
+    admins,
+    keepsGiver,
+  }: {
+    readonly to: string;
+    readonly by: string;
+    /** Those of the earlier organization. */
+    readonly admins: readonly string[];
+    readonly keepsGiver: boolean;
+  },
+) {
   await site.email.send({
-    to: offer.by.email,
-    subject: `${account.email} has taken over ${name}`,
-    text: `${account.email} is the admin of ${name} on Pakshi Cloud now. The site goes on as it was.\n\n${
-      keepsGiver
-        ? "You are a developer of it: you can still deploy it, go back to an earlier release and get its source."
-        : "You and everybody else who worked on it can't open or deploy it any more."
-    } Its deploy keys have ended.\n\nThe project doesn't count for your organization any more, so you have room for another one.`,
+    to,
+    subject: `${name} is yours, and this is left to do`,
+    text: `You are the admin of ${name} on Pakshi Cloud now. A few things are left that only you can do, such as an account in Studio and new keys for payments. This page has the list, and you can come back to it:\n\n${site.url(`/projects/${name}/taken`)}\n\n${by} gave it to you and can answer your questions about it.`,
   });
+  for (const admin of new Set([by, ...admins])) {
+    if (admin === to) continue;
+    const isKept = keepsGiver && admin === by;
+    await site.email.send({
+      to: admin,
+      subject: `${to} has taken over ${name}`,
+      text: `${to} is the admin of ${name} on Pakshi Cloud now.${admin === by ? "" : ` ${by} offered it to them.`} The site goes on as it was.\n\n${
+        isKept
+          ? "You are a developer of it: you can still deploy it, go back to an earlier release and get its source."
+          : "You can't open or deploy it any more."
+      } Its deploy keys have ended.\n\nThe project doesn't count for your organization any more, so there is room for another one.`,
+    });
+  }
 }

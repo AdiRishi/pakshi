@@ -88,7 +88,7 @@ const abilities = {
 } satisfies Record<PersonRole, string>;
 
 /** The account of whoever was invited, made now unless they have one. */
-async function addAccount(organizationId: string, email: string) {
+export async function addAccount(organizationId: string, email: string) {
   await limitTo(30, "invitation", organizationId);
   return site.accounts.add({ email, guest: true });
 }

@@ -17,7 +17,7 @@ const project = getRouteApi("/projects/$name");
 function Taken() {
   const { name } = Route.useParams();
   const { live, studio } = project.useLoaderData();
-  const secrets = Route.useLoaderData();
+  const { secrets, domain } = Route.useLoaderData();
   return (
     <section className="mt-8 max-w-xl">
       <h2>{name} is yours. This is left to do</h2>
@@ -53,13 +53,27 @@ function Taken() {
                 save them here
               </Link>
               .
-              {secrets !== null && secrets.companies.length > 0 && (
+            </p>
+            {secrets !== null && secrets.companies.length > 0 && (
+              <p className="mt-2">
                 <strong>
-                  {" "}
-                  Start with those of {secrets.companies.join(" and ")}, because payments go to the
-                  account that they belong to.
-                </strong>
-              )}
+                  Payments go to an account at {secrets.companies.join(" and ")}. Ask whoever gave
+                  you the website whose it is.
+                </strong>{" "}
+                If it is yours, make a new key there. If it is theirs, the money goes to them. Agree
+                with them before you save the key of an account of your own, because saved cards and
+                memberships stay in the old one.
+              </p>
+            )}
+          </li>
+        )}
+        {domain !== null && (
+          <li>
+            <h3 className="font-bold">Get the domain</h3>
+            <p className="mt-1">
+              <span className="break-words">{domain}</span> is managed where somebody bought it.
+              Whoever can sign in there decides where it leads, and who gets its email. Ask whoever
+              gave you the website to move it to an account of yours.
             </p>
           </li>
         )}
@@ -69,7 +83,11 @@ function Taken() {
             <>
               <p className="mt-1 mb-3">
                 Whoever changes the website for you, a person or a coding agent, needs it. Somebody
-                else wrote it, so let them read it before the next deployment.
+                else wrote it, so let them read it before the next deployment.{" "}
+                <Link to="/projects/$name/people" params={{ name }} className="link">
+                  Invite them
+                </Link>{" "}
+                first, and then they run this:
               </p>
               <Command>{`npx @pakshi/cli pull ${name}`}</Command>
             </>
