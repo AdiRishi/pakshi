@@ -220,8 +220,10 @@ export function siteProvider({ about, secrets, run }: Options): PaymentProvider 
     close: Effect.fn("SiteProvider.close")(function* (
       checkout: Checkout,
     ): Effect.fn.Return<Standing, ProviderUnclear> {
-      yield* ask({ ask: "close", about: written(checkout) }, Answers.RefusalOrNothing);
-      // The buyer can have been faster.
+      // Many companies can't close a page, or not any more. Only the look says how it stands.
+      yield* Effect.ignore(
+        ask({ ask: "close", about: written(checkout) }, Answers.RefusalOrNothing),
+      );
       const standing = yield* look(checkout);
       if (!standing) return { state: "failed", reason: reasonOf("nobody_paid", null) };
       return standing.state === "open"

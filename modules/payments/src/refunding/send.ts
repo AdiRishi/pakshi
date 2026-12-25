@@ -18,7 +18,7 @@ const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 export const sendRefund = (id: string) =>
   again(
     Effect.gen(function* () {
-      const { refunds, attempts } = yield* Books;
+      const { save, refunds, attempts } = yield* Books;
       const row = yield* refunds.one(id);
       if (!row || row.lookAt === null) return;
       const attempt = yield* attempts.one(row.attemptId);
@@ -34,8 +34,14 @@ export const sendRefund = (id: string) =>
         return yield* byHand(row, provider.success.name);
       const { name, amount: minor, currency } = row;
       const asked = { id: name, payment: attempt.reference, amount: { minor, currency } };
-      const standing = yield* provider.success.refund(asked).pipe(Effect.result);
-      if (standing._tag === "Success") return yield* record(row, standing.success);
+      // What went back already is only looked at, so that it can't go back a second time.
+      const standing = yield* (
+        row.state === "done" ? provider.success.lookRefund(asked) : provider.success.refund(asked)
+      ).pipe(Effect.result);
+      if (standing._tag === "Success")
+        return yield* standing.success
+          ? record(row, standing.success)
+          : save(refunds.change(row, { lookAt: null }));
       return yield* standing.failure._tag === "ProviderUnclear"
         ? later(row, standing.failure.message)
         : record(row, {

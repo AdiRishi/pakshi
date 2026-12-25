@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { isOurs } from "../books/names.ts";
+import type { Attempt, Refund } from "../books/rows.ts";
 import { actAt, compareJob } from "../jobs.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
@@ -48,7 +49,7 @@ export const noticeRoute = HttpRouter.add(
       .readNotice({ headers: request.headers, body }, yield* findWebhook(name, provider))
       .pipe(Effect.result);
     if (notice._tag === "Success") {
-      if (notice.success) yield* lookBecause(notice.success);
+      if (notice.success) yield* lookBecause(name, notice.success);
       return answer(200, provider.thanks);
     }
     if (Schema.is(NoticeForged)(notice.failure)) return answer(400, "Wrong signature");
@@ -61,35 +62,52 @@ export const noticeRoute = HttpRouter.add(
 );
 
 /** Saves the job that asks the provider, so that the provider gets its answer at once. */
-const lookBecause = Effect.fnUntraced(function* (notice: Notice) {
+const lookBecause = Effect.fnUntraced(function* (provider: string, notice: Notice) {
   const { sql, save, attempts, refunds } = yield* Books;
-  const now = yield* Clock.currentTimeMillis;
-  if ("reference" in notice) {
-    const [attempt] = yield* attempts.find(sql`reference = ${notice.reference}`);
-    if (attempt) yield* save(together(yield* actAt("taken_back", attempt.id)));
-    return;
-  }
-  const attempt = yield* attempts.one(notice.id);
-  if (attempt)
-    return yield* save(
-      together(
-        // The provider can know more than Pakshi did when it gave this one up.
-        attempt.state === "failed" && attempts.update(attempt.id, { state: "late", lookAt: now }),
-        yield* actAt("attempt", attempt.id),
-      ),
-    );
+  const [attempt] = yield* attempts.find(
+    "id" in notice
+      ? sql`id = ${notice.id}`
+      : sql`provider = ${provider}
+          AND (reference = ${notice.reference} OR theirs = ${notice.reference})`,
+  );
+  if (attempt) return yield* save(yield* lookAtMoney(attempt));
+  if ("reference" in notice) return;
   const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
-  if (refund)
-    return yield* save(
-      together(
-        // A bank can send money back after the provider has called the refund done.
-        refund.state === "done" && refunds.update(refund.id, { lookAt: now }),
-        yield* actAt("refund", refund.id),
-      ),
-    );
+  if (refund) return yield* save(yield* lookAtRefund(refund));
   // The database is older than this.
   if (yield* isOurs(notice.id))
     yield* save(together(yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })));
+});
+
+/** Money that is there can only go back. A company can say so with the same message as before. */
+const lookAtMoney = Effect.fnUntraced(function* (attempt: Attempt) {
+  const { sql, attempts, refunds } = yield* Books;
+  if (attempt.state !== "paid")
+    return together(
+      // The provider can know more than Pakshi did when it gave this one up.
+      attempt.state === "failed" &&
+        attempts.update(attempt.id, {
+          state: "late",
+          lookAt: yield* Clock.currentTimeMillis,
+        }),
+      yield* actAt("attempt", attempt.id),
+    );
+  const asked = yield* refunds.find(sql`attempt_id = ${attempt.id}
+    AND kind IN ('asked', 'undelivered') AND state <> 'by_hand'`);
+  return together(
+    yield* Effect.forEach(asked, lookAtRefund),
+    yield* actAt("taken_back", attempt.id),
+  );
+});
+
+const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
+  const { refunds } = yield* Books;
+  return together(
+    // A bank can send money back after the provider has called the refund done.
+    refund.state === "done" &&
+      refunds.update(refund.id, { lookAt: yield* Clock.currentTimeMillis }),
+    yield* actAt("refund", refund.id),
+  );
 });
 
 const keep = Effect.fnUntraced(function* (provider: string, headers: Headers, body: string) {
@@ -130,7 +148,8 @@ export const readAgain = Effect.fnUntraced(function* (id: string) {
   const notice = yield* provider
     .readNotice({ headers, body: kept.body }, yield* findWebhook(kept.provider, provider))
     .pipe(Effect.result);
-  if (notice._tag === "Success" && notice.success) yield* lookBecause(notice.success);
+  if (notice._tag === "Success" && notice.success)
+    yield* lookBecause(kept.provider, notice.success);
   const isDone =
     notice._tag === "Success" || Schema.is(NoticeForged)(notice.failure) || kept.tries >= mostTries;
   yield* isDone
