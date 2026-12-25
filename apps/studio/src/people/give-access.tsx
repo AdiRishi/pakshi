@@ -1,4 +1,4 @@
-import { wireDate } from "@repo/definition";
+import { dayOf, wireDate } from "@repo/definition";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ import { useSettled } from "../components/picker.tsx";
 import { Select } from "../components/select.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
-import { dayOf, fromLocalInput } from "../format/clock.ts";
+import { fromLocalInput } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
 import { useClock, useSite } from "../shell/site.ts";
 import { ChooseOne, type Chosen } from "./choose-one.tsx";

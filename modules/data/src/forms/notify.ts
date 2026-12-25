@@ -13,7 +13,7 @@ import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { referencesIn } from "../titles/references.ts";
-import { titleColumn, titleFrom, titlesOf } from "../titles/title.ts";
+import { readersClock, titleColumn, titleFrom, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
@@ -62,7 +62,7 @@ const compose = Effect.fnUntraced(function* (collection: Collection, row: SavedR
     ({ field }) => field.kind === "text" && field.format === "email",
   );
   const replyTo = email ? textOf(stored[keyOf(email.name, email.field)]) : "";
-  const title = titleFrom(collection, row.title ?? null, timeZone);
+  const title = titleFrom(collection, row.title ?? null, yield* readersClock);
   return {
     subject: `${labelOf(name, definition)}: ${title}`,
     text: lines.map(({ question, answer }) => `${question}\n${answer}`).join("\n\n") || title,

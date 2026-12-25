@@ -210,34 +210,30 @@ interface FieldRow {
 
 /** The columns that fit a collection's fields. The one that says the same as the title is left out. */
 export function useFieldColumns<Row extends FieldRow>(
-  { columns, ...collection }: Pick<Collection, "columns" | "fields" | "filters" | "waiting">,
-  rows: readonly Row[],
+  collection: Pick<Collection, "title" | "columns" | "fields" | "filters" | "waiting">,
   titles: Titles,
   most: number,
 ) {
   const describe = useDescribe();
-  const { fields, filters } = collection;
+  const { title, columns, fields, filters } = collection;
   const text = (name: string, value: Json | undefined) => {
     const field = fields[name];
     return field ? describe(field, value, titles) : "";
   };
   const known = columns.filter((name) => fields[name]);
   const picture = known.find((name) => fields[name]?.kind === "image");
-  const isTitle = (name: string) =>
-    rows.length > 0 && rows.every((row) => text(name, row.values[name]) === row.title);
-  const titleName = known.find(isTitle);
   // Where something stands is what people look for first.
   const main = mainFilter(collection)?.[0];
   const shown = known
-    .filter((name) => name !== titleName && name !== picture)
+    .filter((name) => name !== title && name !== picture)
     .toSorted((one, other) => Number(other === main) - Number(one === main))
     .slice(0, most);
 
   return {
     title: {
-      name: titleName ?? "",
-      label: titleName && fields[titleName] ? nameOf(titleName, fields[titleName]) : "",
-      isSortable: titleName !== undefined && filters.includes(titleName),
+      name: title ?? "",
+      label: title !== null && fields[title] ? nameOf(title, fields[title]) : "",
+      isSortable: title !== null && filters.includes(title),
     },
     pictureOf:
       picture === undefined ? undefined : (row: Row) => readImage(row.values[picture])?.url,

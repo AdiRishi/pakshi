@@ -8,7 +8,7 @@ import { Collections } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { pointsInto } from "../titles/references.ts";
-import { titleColumn, titleFrom, titleSource } from "../titles/title.ts";
+import { readersClock, titleColumn, titleFrom, titleSource } from "../titles/title.ts";
 import { findForContent, findForRecords } from "./find.ts";
 import { searchFor } from "./search.ts";
 
@@ -27,7 +27,7 @@ export const chooseFrom = Effect.fnUntraced(function* (
   { language, search, isDraftFine }: Choosing,
 ) {
   const { sql } = yield* Database;
-  const { timeZone } = (yield* Call).release.definition;
+  const clock = yield* readersClock;
   const source = titleSource(target, yield* chooseLanguage(language));
   const isPublished = `EXISTS (SELECT 1 FROM ${identifier(target.table)} l WHERE l.id = e.id)`;
   const there = isContent(target.definition)
@@ -42,7 +42,7 @@ export const chooseFrom = Effect.fnUntraced(function* (
       WHERE ${there} AND ${found.text} ORDER BY e.${newest} DESC LIMIT 50`,
     found.values,
   );
-  return rows.map(({ id, title }) => ({ id, title: titleFrom(target, title, timeZone) }));
+  return rows.map(({ id, title }) => ({ id, title: titleFrom(target, title, clock) }));
 });
 
 /** What a reference of this collection can point at, also when staff don't see it otherwise. */

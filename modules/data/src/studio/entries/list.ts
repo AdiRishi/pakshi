@@ -1,6 +1,5 @@
 import type { Fields } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
-import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
@@ -12,7 +11,7 @@ import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
 import { identifier } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
+import { readersClock, titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
 import { columnsFor } from "../columns.ts";
 import { findForContent } from "../find.ts";
 import { narrow } from "../search.ts";
@@ -20,7 +19,7 @@ import { narrow } from "../search.ts";
 export const listEntries = Effect.fn("content.list")(function* (input: StaffInput<"content.list">) {
   const collection = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
-  const { timeZone } = (yield* Call).release.definition;
+  const clock = yield* readersClock;
   const drafts = draftsOf(collection, language);
   const live = `SELECT 1 FROM ${identifier(collection.table)} l WHERE l.id = e.id`;
   const scopes = {
@@ -53,7 +52,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   const items = yield* Effect.forEach(rows, (row, index) =>
     Effect.map(stateIn(collection, row), (state) => ({
       id: String(row.id),
-      title: titleFrom(collection, row.title ?? null, timeZone),
+      title: titleFrom(collection, row.title ?? null, clock),
       values: decode(fields, summaries[index] ?? {}, { withPrivate: true, whole: false, fileOf }),
       ...state,
     })),

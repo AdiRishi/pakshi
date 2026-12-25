@@ -7,6 +7,15 @@ export {
 } from "./cookies.ts";
 export { decimalsOf, moneyText } from "./currencies.ts";
 export {
+  dayOf,
+  dayText,
+  localeFor,
+  momentText,
+  timeOfDayText,
+  timeText,
+  type Clock,
+} from "./dates.ts";
+export {
   deployerKeyMinutes,
   findDeployer,
   hashDeployerKey,

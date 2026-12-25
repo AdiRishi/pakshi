@@ -48,7 +48,11 @@ function Entries({ collection, view }: { collection: Collection; view: ListView 
   const show = shows.find((one) => one === view.show) ?? "all";
   const query = useInfiniteQuery(entriesQuery(name, languages[0], show, view));
   const { items, titles } = query.data ?? { items: [], titles: [] };
-  const { title, columns, pictureOf } = useFieldColumns(collection, items, titles, 2);
+  const { title, columns, pictureOf } = useFieldColumns<(typeof items)[number]>(
+    collection,
+    titles,
+    2,
+  );
   return (
     <ListPage
       title={label}

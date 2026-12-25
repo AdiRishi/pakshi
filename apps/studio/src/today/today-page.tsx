@@ -1,3 +1,4 @@
+import { dayOf, timeText } from "@repo/definition";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight, ExternalLink } from "lucide-react";
@@ -7,8 +8,7 @@ import { useTranslation } from "react-i18next";
 import { ask, type Answer } from "../api.ts";
 import { buttonClass } from "../components/button.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
-import { dayOf } from "../format/clock.ts";
-import { formatRecent, formatTime, nameDay } from "../format/dates.ts";
+import { formatRecent, nameDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { useMe } from "../shell/me.ts";
 import { useMenu } from "../shell/menu.ts";
@@ -203,7 +203,7 @@ function Next({ items }: { items: readonly Item[] }) {
                 <li key={keyOf(item)}>
                   <Row item={item} className="-mx-3 flex gap-4 rounded-lg px-3 py-2.5">
                     <span className="min-w-12 shrink-0 font-semibold">
-                      {formatTime(item.at ?? 0, clock)}
+                      {timeText(item.at ?? 0, clock)}
                     </span>
                     <span className="wrap-anywhere">
                       {t("today.goesOnline", { title: item.title || t("common.untitled") })}
