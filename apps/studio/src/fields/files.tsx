@@ -14,7 +14,7 @@ import { useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
 import { isRecording, Player } from "./player.tsx";
 import { useUpload } from "./use-upload.ts";
-import { readFile, readImage, readTranscript } from "./values.ts";
+import { readFile, readImage } from "./values.ts";
 
 interface DropProps {
   /** For the file picker of the device, such as "image/*". */
@@ -30,7 +30,7 @@ interface DropProps {
 }
 
 /** A place to drop a file on, or to choose one. */
-function Drop({ accept, action, hint, icon, upload, children, remove }: DropProps) {
+export function Drop({ accept, action, hint, icon, upload, children, remove }: DropProps) {
   const { t, i18n } = useTranslation();
   const explain = useExplain();
   const input = useRef<HTMLInputElement>(null);
@@ -241,39 +241,6 @@ export function FileField(props: EditProps<"file">) {
           </div>
         )}
       </Drop>
-    </Group>
-  );
-}
-
-/** The Runtime reads the words out of the file when it is saved. */
-export function TranscriptField(props: EditProps<"transcript">) {
-  const { t } = useTranslation();
-  const { readOnly } = useEditing();
-  const transcript = readTranscript(props.value);
-  const file = readFile(props.value);
-  const upload = useUpload(
-    { image: false, types: null, maxMb: 5 },
-    ({ id, url, name, type, bytes }) => props.onChange({ $stored: { id, url, name, type, bytes } }),
-  );
-  const shown = transcript ? transcript.plain : file?.name;
-  const words = shown !== undefined && (
-    <p className="bg-wash line-clamp-4 rounded-xl px-4 py-3">{shown}</p>
-  );
-  return (
-    <Group {...useFrame(props)}>
-      {readOnly ? (
-        words
-      ) : (
-        <Drop
-          accept=".vtt,.srt"
-          action={t(words ? "files.otherFile" : "files.chooseSubtitles")}
-          hint={t("files.subtitlesHelp")}
-          icon={<Upload aria-hidden />}
-          upload={upload}
-        >
-          {words}
-        </Drop>
-      )}
     </Group>
   );
 }

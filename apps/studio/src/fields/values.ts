@@ -64,8 +64,14 @@ export const readRichText = (value: Json | undefined) => readTextValue(value)?.$
 const readLinkValue = reader(z.object({ $link: z.object({ token: z.string(), url: z.string() }) }));
 export const readPrivateLink = (value: Json | undefined) => readLinkValue(value)?.$link;
 
-const readTranscriptValue = reader(z.object({ $transcript: z.object({ plain: z.string() }) }));
-export const readTranscript = (value: Json | undefined) => readTranscriptValue(value)?.$transcript;
+const Lines = z.array(z.object({ at: z.number(), text: z.string() }));
+export type Line = z.infer<typeof Lines>[number];
+const readTranscriptValue = reader(z.object({ $transcript: z.object({ lines: Lines }) }));
+const readLinesValue = reader(z.object({ $lines: Lines }));
+/** What is said, as the Runtime has it or as somebody has just corrected it. */
+export const readTranscript = (value: Json | undefined): readonly Line[] | undefined =>
+  readTranscriptValue(value)?.$transcript.lines ?? readLinesValue(value)?.$lines;
+export const textOfLines = (lines: readonly Line[]) => lines.map(({ text }) => text).join(" ");
 
 export const readText = reader(z.string());
 export const readNumber = reader(z.number());
