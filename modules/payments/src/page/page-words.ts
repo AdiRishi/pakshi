@@ -10,6 +10,7 @@ const en = {
   nothingNow: "Nothing is charged today.",
   first: (amount: string, date: string) => `The first payment of ${amount} is on ${date}.`,
   coveredUntil: (date: string) => `The time you haven't used pays for this until ${date}.`,
+  freeUntil: (date: string) => `It's free until ${date}.`,
   less: "Less the time you haven't used",
   after: (amount: string, every: string, date: string) =>
     `Then ${amount} ${every}, from ${date} on, until you stop it. You can stop it at any time with the link in your receipt.`,
@@ -101,6 +102,7 @@ const fr: typeof en = {
   nothingNow: "Rien n'est débité aujourd'hui.",
   first: (amount, date) => `Le premier paiement de ${amount} aura lieu le ${date}.`,
   coveredUntil: (date) => `Le temps que vous n'avez pas utilisé couvre ceci jusqu'au ${date}.`,
+  freeUntil: (date) => `C'est gratuit jusqu'au ${date}.`,
   less: "Moins le temps que vous n'avez pas utilisé",
   after: (amount, every, date) =>
     `Ensuite ${amount} ${every}, à partir du ${date}, jusqu'à ce que vous l'arrêtiez. Vous pouvez l'arrêter à tout moment avec le lien de votre reçu.`,
