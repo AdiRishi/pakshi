@@ -10,16 +10,18 @@ import { explainCode } from "../sign-in/sign-in.ts";
 import { Member } from "../team/member.ts";
 import { checkOwnPassword } from "./settings.ts";
 
+const isConnected = () =>
+  staffRefusal("duplicate", {
+    en: "An authenticator app is already connected. Disconnect it first.",
+    fr: "Une application d'authentification est déjà reliée. Dissociez-la d'abord.",
+  });
+
 export const connect = Effect.fnUntraced(function* (
   input: InputOf<typeof own, "connect_authenticator">,
 ) {
   const { ask } = yield* Browser;
   const { name } = (yield* Call).release.definition;
-  if ((yield* Member).hasAuthenticator)
-    return yield* staffRefusal("duplicate", {
-      en: "An authenticator app is already connected. Disconnect it first.",
-      fr: "Une application d'authentification est déjà reliée. Dissociez-la d'abord.",
-    });
+  if ((yield* Member).hasAuthenticator) return yield* isConnected();
   yield* checkOwnPassword(input.password, "password");
   const answer = yield* ask((api, headers) =>
     api.enableTwoFactor({
@@ -37,7 +39,9 @@ export const confirm = Effect.fnUntraced(function* (
 ) {
   const { ask } = yield* Browser;
   const { sql } = yield* Database;
-  const { id } = yield* Member;
+  const { id, hasAuthenticator } = yield* Member;
+  // Else somebody with their session could try codes here, where nothing counts them.
+  if (hasAuthenticator) return yield* isConnected();
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Schema.Struct({ token: Schema.String }),

@@ -21,10 +21,12 @@ import {
   addMissing,
   choicesOf,
   hasLost,
+  losesPrice,
   missingIn,
   nameOfVariant,
   restore,
   restorePrices,
+  withoutNewPrices,
 } from "./variants.ts";
 
 const columns = ["price", "was", "sku"] as const;
@@ -41,10 +43,21 @@ interface VariantsFieldProps extends EditProps<"list"> {
 }
 
 /** What a product comes in and what each kind costs, in one table. */
-export function VariantsField({ pictures, variants, change, ...props }: VariantsFieldProps) {
+export function VariantsField({
+  pictures,
+  variants,
+  change: changeAll,
+  ...props
+}: VariantsFieldProps) {
   const { t } = useTranslation();
   const frame = useFrame(props);
   const { field } = props;
+  const canPrice = !isLocked(field.fields.price);
+  const change = canPrice
+    ? changeAll
+    : (how: How) => changeAll((now) => withoutNewPrices(now, how(now)));
+  /** Whoever takes a variant away takes its price away too. */
+  const canTakeOut = (how: How) => canPrice || !losesPrice(variants, how(variants));
 
   const offerUndo = (title: string, how: How) =>
     toasts.add({
@@ -57,7 +70,7 @@ export function VariantsField({ pictures, variants, change, ...props }: Variants
     offerUndo(title, (now) => restore(now, variants));
   }
 
-  const table = { ...props, variants, change, changeWithUndo, offerUndo };
+  const table = { ...props, variants, change, changeWithUndo, offerUndo, canPrice, canTakeOut };
   const [only, ...others] = variants;
   const { price, was, sku } = field.fields;
   const inOneKind: Fields | undefined = price && was && sku && { price, was, sku };
@@ -70,6 +83,7 @@ export function VariantsField({ pictures, variants, change, ...props }: Variants
           pictures={readItems(pictures).flatMap(({ image }) => readImage(image) ?? [])}
           onChange={change}
           onChangeWithUndo={changeWithUndo}
+          canTakeOut={canTakeOut}
         />
         {only && others.length === 0 && inOneKind ? (
           <FieldList
@@ -91,12 +105,19 @@ export function VariantsField({ pictures, variants, change, ...props }: Variants
 interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
   changeWithUndo: (title: string, how: How) => void;
   offerUndo: (title: string, how: How) => void;
+  canPrice: boolean;
+  canTakeOut: (how: How) => boolean;
 }
 
+const isLocked = (field: FieldDefinition | undefined) =>
+  field !== undefined && "readOnly" in field && field.readOnly === true;
 const currencyOf = (field: FieldDefinition | undefined) =>
   field?.kind === "money" ? field.currency : "";
-const rowClass =
-  "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_9rem_2.75rem]";
+const rowClasses = {
+  withPrices:
+    "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_9rem_2.75rem]",
+  withoutPrices: "grid grid-cols-[minmax(0,1fr)_9rem_2.75rem] items-center gap-x-3",
+};
 
 function VariantTable({
   field,
@@ -105,11 +126,16 @@ function VariantTable({
   change,
   changeWithUndo,
   offerUndo,
+  canPrice,
+  canTakeOut,
 }: VariantTableProps) {
   const { t } = useTranslation();
   const { problems } = useEditing();
   // A phone has room for one column beside the names.
-  const [shown, setShown] = useState<ColumnName>("price");
+  const seesPrices = canPrice || variants.some(({ price }) => readAmount(price));
+  const prices = seesPrices ? (["price", "was"] as const) : [];
+  const [shown, setShown] = useState<ColumnName>(seesPrices ? "price" : "sku");
+  const rowClass = rowClasses[seesPrices ? "withPrices" : "withoutPrices"];
   /** What there was before somebody began to write one price for all. */
   const [before, setBefore] = useState(variants);
   const currency = currencyOf(field.fields.price);
@@ -129,51 +155,56 @@ function VariantTable({
 
   return (
     <div className="@container">
-      <div className="mb-2 @2xl:hidden">
-        <Segments
-          label={t("product.columns")}
-          value={shown}
-          onChange={setShown}
-          options={columns.map((value) => ({ value, label: t(`product.${value}`) }))}
-        />
-      </div>
+      {seesPrices && (
+        <div className="mb-2 @2xl:hidden">
+          <Segments
+            label={t("product.columns")}
+            value={shown}
+            onChange={setShown}
+            options={columns.map((value) => ({ value, label: t(`product.${value}`) }))}
+          />
+        </div>
+      )}
       <div className="border-line border-y">
         <div
           aria-hidden
           className={`${rowClass} text-muted-foreground hidden py-1.5 text-sm @2xl:grid`}
         >
           <span />
-          {columns.map((column) => (
+          {[...prices, "sku" as const].map((column) => (
             <span key={column}>{t(`product.${column}`)}</span>
           ))}
         </div>
-        <div className={`${rowClass} bg-wash border-line border-b py-2 pl-3 @2xl:border-t`}>
-          <span className="font-medium">{t("product.all")}</span>
-          {(["price", "was"] as const).map((column) => (
-            <span
-              key={column}
-              className={cellClass(column)}
-              onFocus={() => setBefore(variants)}
-              onBlur={() => {
-                if (hasLost(before, variants, column))
-                  offerUndo(t("product.sameForAll"), (now) => restorePrices(now, before, column));
-              }}
-            >
-              <AmountInput
-                label={`${t("product.all")}, ${t(`product.${column}`)}`}
-                column={column}
-                currency={currency}
-                value={readAmount(same(column))}
-                onChange={(next) => set(column, next ?? null)}
-              />
-            </span>
-          ))}
-        </div>
+        {canPrice && (
+          <div className={`${rowClass} bg-wash border-line border-b py-2 pl-3 @2xl:border-t`}>
+            <span className="font-medium">{t("product.all")}</span>
+            {prices.map((column) => (
+              <span
+                key={column}
+                className={cellClass(column)}
+                onFocus={() => setBefore(variants)}
+                onBlur={() => {
+                  if (hasLost(before, variants, column))
+                    offerUndo(t("product.sameForAll"), (now) => restorePrices(now, before, column));
+                }}
+              >
+                <AmountInput
+                  label={`${t("product.all")}, ${t(`product.${column}`)}`}
+                  column={column}
+                  currency={currency}
+                  value={readAmount(same(column))}
+                  onChange={(next) => set(column, next ?? null)}
+                />
+              </span>
+            ))}
+          </div>
+        )}
         <ul className="divide-line divide-y">
           {variants.map((variant, index) => {
             const name = nameOfVariant(variant);
             const problem = problems.get(`${path}.${index + 1}.price`)?.message;
             const image = readImage(variant.image);
+            const takeOut: How = (now) => now.filter(({ id }) => id !== variant.id);
             return (
               <li key={variant.id} className="py-1.5 pl-3">
                 <div className={rowClass}>
@@ -187,13 +218,14 @@ function VariantTable({
                     )}
                     <span className="min-w-0 wrap-anywhere">{name || t("fields.newItem")}</span>
                   </span>
-                  {(["price", "was"] as const).map((column) => (
+                  {prices.map((column) => (
                     <span key={column} className={cellClass(column)}>
                       <AmountInput
                         label={`${name}, ${t(`product.${column}`)}`}
                         column={column}
                         currency={currency}
                         value={readAmount(variant[column])}
+                        readOnly={!canPrice}
                         error={column === "price" ? problem : undefined}
                         onChange={(next) => set(column, next ?? null, variant.id)}
                       />
@@ -211,18 +243,20 @@ function VariantTable({
                       className={controlClass}
                     />
                   </span>
-                  <IconButton
-                    label={t("product.dontOffer", { name })}
-                    onClick={() =>
-                      changeWithUndo(t("fields.removed", { item: name }), (now) =>
-                        now.filter(({ id }) => id !== variant.id),
-                      )
-                    }
-                  >
-                    <X aria-hidden />
-                  </IconButton>
+                  {canTakeOut(takeOut) && (
+                    <IconButton
+                      label={t("product.dontOffer", { name })}
+                      onClick={() => changeWithUndo(t("fields.removed", { item: name }), takeOut)}
+                    >
+                      <X aria-hidden />
+                    </IconButton>
+                  )}
                 </div>
-                {problem && <p className="text-danger mt-1 text-sm">{problem}</p>}
+                {problem && (
+                  <p className="text-danger mt-1 text-sm">
+                    {canPrice ? problem : t("product.needsPrice")}
+                  </p>
+                )}
               </li>
             );
           })}

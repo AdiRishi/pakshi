@@ -247,7 +247,7 @@ export const PaymentsStaffCalls = calls(
   call("money.refund_was_marked", {
     input: { about: Schema.String },
     output: Schema.Null,
-    staff: givesMoneyBack,
+    staff: refunding,
   }),
   /** It ends now, or when what is paid is over. No money goes back either way. */
   call("money.stop", {

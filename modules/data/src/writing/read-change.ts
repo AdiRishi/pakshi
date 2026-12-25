@@ -1,5 +1,5 @@
-import { namedFiles } from "@repo/fields";
-import { Database, Refusal } from "@repo/module/runtime";
+import { checkLocked, namedFiles, withHiddenAmounts } from "@repo/fields";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,8 +8,9 @@ import { filterOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { Change as Asked, Row } from "../contract/index.ts";
 import { keyCondition } from "../reading/get.ts";
+import { columnsOf, type SavedRow, storedIn } from "../reading/rows.ts";
 import { signedIn, type Condition } from "../reading/scope.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
+import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
@@ -49,6 +50,17 @@ const readCondition = Effect.fnUntraced(function* (collection: Collection, asked
 
 const byId = (id: string): Condition => ({ text: "e.id = ?", values: [id] });
 
+/** What a record holds now, to compare it with what staff send. */
+const readStored = Effect.fnUntraced(function* (collection: Collection, id: string) {
+  const { sql } = yield* Database;
+  const [row] = yield* sql.unsafe<SavedRow>(
+    `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
+      WHERE e.id = ?`,
+    [id],
+  );
+  return row ? storedIn(collection, row) : {};
+});
+
 /** Checks one change of the site and makes it ready for a batch. */
 export const readChange = Effect.fnUntraced(function* (collection: Collection, asked: Asked) {
   const { name, definition } = collection;
@@ -61,11 +73,14 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
     });
   const account = asked.mine ? yield* signedIn(collection) : null;
   const target: Target = { where: byId(asked.id), account };
+  const fields = fieldsOf(definition);
 
   switch (asked.change) {
     case "create": {
       const { accountId, rest } = yield* ownerIn(collection, asked.values, account);
-      const record = yield* readNew(collection, { id: asked.id, values: rest, accountId }, account);
+      const values = withHiddenAmounts(fields, rest, {});
+      const record = yield* readNew(collection, { id: asked.id, values, accountId }, account);
+      yield* checkLocked(fields, {}, record.values);
       return {
         change: { change: "create", collection, record, mine: account } satisfies Change,
         saved: target,
@@ -73,7 +88,10 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       };
     }
     case "update": {
-      const edit = yield* readEdit(collection, asked.values, account);
+      const before = (yield* Call).staff ? yield* readStored(collection, asked.id) : {};
+      const values = withHiddenAmounts(fields, asked.values, before);
+      const edit = yield* readEdit(collection, values, account);
+      if ((yield* Call).staff) yield* checkLocked(fields, before, { ...before, ...edit.values });
       const condition = yield* readCondition(collection, asked.if);
       return {
         change: { change: "update", collection, target, condition, edit } satisfies Change,

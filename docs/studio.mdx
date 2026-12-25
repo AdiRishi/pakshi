@@ -61,10 +61,12 @@ export const site = defineSite({
 - **Pakshi's own parts have these:** `people.read` and `.edit`, `payments.read`, `.record` and `.refund`, `orders.read`, `.fulfil` and `.edit`, `products.read`, `.edit` and `.publish`, `prices.edit`, `stock.edit` and `settings.edit`. Only an owner has `staff.edit`, for the team and its roles.
 - **Some come with others.** Whoever has `lessons.edit` has `lessons.read` too.
 - **Without `payments.read` somebody sees no amount,** in orders, records, reports and downloads. A text that names an amount still shows it. A site without `payments` shows its prices to all staff.
+- **Whoever can edit a product changes its prices only with `prices.edit`.** Without it they still write texts, add sizes and choose pictures. A new size then has no price until somebody else writes it, and a size that has a price stays.
+- **A collection that you take out of the site leaves the roles too.** An owner sees in Studio which roles lost something. If a collection with that name comes back, also through a rollback, the owner has to add it to the role again. A role that nobody changed in Studio always has what your code says.
 - **`permissions` adds names of your own** for your buttons and reports. The text is what an owner reads who composes a role.
 - **There are no permissions for single records.** For people who may see only a part, such as volunteers who see only today, use [accounts with a flag and a page of your own](./accounts.mdx#helpers-who-may-see-only-a-part).
 
-Giving money back asks for a code from an authenticator app each time. So does changing a role, inviting an owner, and making a link for a colleague who forgot their password. Staff connect the app in their own settings.
+Giving money back asks for a code from an authenticator app each time. So does changing a role, inviting an owner, and making a link for a colleague who forgot their password. Staff connect the app under **Your account**. Each code works once. After ten wrong codes Pakshi refuses all codes of this person for 15 minutes, and tells them by email that somebody may have their session.
 
 ## What staff read
 
@@ -177,7 +179,7 @@ Studio hides the button from everybody else, and Pakshi checks it again when som
 
 `staff.can("payments.read")` in the call tells whether they have another permission, for a detail that not everybody who may press should get.
 
-**Write `needs: "payments.refund"` on every button that gives money back.** Pakshi also checks each `site.payments.refund` that the code of a button asks for, whatever the button says, and refuses it if whoever pressed may not give money back in Studio. A workflow that a button starts is still theirs, so its refunds are checked in the same way, by what they could do when they pressed. Without it, somebody who may not give money back sees the button, and is stopped only after your code has done everything before the refund. A workflow is then lost for good: it keeps the rights of whoever started it, so trying it again is refused too, and pressing the button again starts nothing with the same `id`. Studio tells staff why, and somebody who may give money back does it under **Payments**.
+**Write `needs: "payments.refund"` on every button that gives money back.** Studio then hides it from everybody who may not, and asks for the code from the authenticator app before your code runs. Without it, Pakshi refuses each `site.payments.refund` in the code of the button, also when an owner pressed it, because by then it is too late to ask for a code. The refusal tells staff to give the money back under **Payments**, and the log tells you what the button lacks. A workflow that a button starts is still theirs, so its refunds follow the same rule.
 
 An event, a job and a page for visitors have nobody of the staff behind them. A refund there is up to your code alone.
 
@@ -234,7 +236,7 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 | Message | What to do |
 | --- | --- |
 | `There are two of the action "bookings.move"` | Give one of them another name. |
-| `Your role doesn't include this` | Whoever pressed the button may not give money back. Add `needs: "payments.refund"`, so that they don't see it. |
+| `This button can't give money back` | Add `needs: "payments.refund"` to the button. |
 | `needs of the button move has "booking.edit", and this site has no such permission` | Use the name of the collection, as in `"bookings.edit"`. |
 | `"orders" is the name of a part of Pakshi` | A collection can't have the name of one of Pakshi's parts, because their permissions would be the same. Choose another one. |
 | `There is no "date" to filter by` | `when` uses the fields of the collection. |

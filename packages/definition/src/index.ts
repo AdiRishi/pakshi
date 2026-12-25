@@ -28,7 +28,6 @@ export type {
   Where,
 } from "./site/site.ts";
 export {
-  asksForCode,
   type Needs,
   type PartPermission,
   type Permission,

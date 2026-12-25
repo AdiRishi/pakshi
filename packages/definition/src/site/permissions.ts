@@ -54,9 +54,6 @@ export interface StaffRights {
   readonly passedSecondStep: boolean;
 }
 
-/** These ask for a code from the authenticator app each time that somebody uses them. */
-export const asksForCode = (permission: Permission) => permission === "payments.refund";
-
 export const permissionOn = (collection: string, verb: Verb): Permission =>
   isOfShop(collection) ? `products.${verb}` : `${collection}.${verb}`;
 

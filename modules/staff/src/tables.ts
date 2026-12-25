@@ -46,8 +46,18 @@ export const migrations: Migrations = [
       expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX staff_password_links_for ON staff_password_links (user_id)`,
 
-    /* Only the roles that an owner made, changed or deleted. The others are in code. */
-    `CREATE TABLE staff_roles (id TEXT PRIMARY KEY, label TEXT NOT NULL, can TEXT)
+    /* Wrong codes from the authenticator app since the last right one, and right ones that can't be
+       used again. */
+    `CREATE TABLE staff_code_attempts (
+      user_id TEXT PRIMARY KEY REFERENCES staff_users (id) ON DELETE CASCADE,
+      wrong INTEGER NOT NULL, locked_until INTEGER) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE staff_used_codes (
+      user_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE, code TEXT NOT NULL,
+      until INTEGER NOT NULL, PRIMARY KEY (user_id, code)) STRICT, WITHOUT ROWID`,
+
+    /* Only the roles that an owner made, changed or deleted. The others are in code. "lost" is what a
+       release took from the role, because the site no longer had it. */
+    `CREATE TABLE staff_roles (id TEXT PRIMARY KEY, label TEXT NOT NULL, can TEXT, lost TEXT)
       STRICT, WITHOUT ROWID`,
   ],
 ];

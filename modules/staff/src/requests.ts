@@ -1,6 +1,6 @@
 import { type Needs, permissionsIn } from "@repo/definition";
 import { type Json, withoutAmounts } from "@repo/definition/wire";
-import { neededFor, permissionsOf, type StaffNeeds } from "@repo/module/contract";
+import { neededFor, permissionsOf } from "@repo/module/contract";
 import {
   answering,
   dispatcherOf,
@@ -18,7 +18,6 @@ import {
   onlyRefusals,
   Refusal,
   seesAmounts,
-  type Staff,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -29,7 +28,7 @@ import * as Schema from "effect/Schema";
 
 import { Browser, Browsers } from "./browser/browser.ts";
 import { ownOperations, signInOperations } from "./calls.ts";
-import { checkCode } from "./sign-in/sign-in.ts";
+import { checkCode } from "./sign-in/codes.ts";
 import { Member, readMember, staffOf } from "./team/member.ts";
 
 const Message = Schema.Struct({
@@ -155,11 +154,6 @@ export const answerStaff = <Services = never>(
     ),
   ]);
 
-  const check = Effect.fnUntraced(function* (staff: Staff, needed: StaffNeeds, input: Json) {
-    if (Predicate.isObject(needed.can)) yield* checkCollection(neededFor(needed, input));
-    yield* checkNeeds(staff, needed, input);
-  });
-
   const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
     const { call, input, code } = message;
     const member = yield* Member;
@@ -168,7 +162,8 @@ export const answerStaff = <Services = never>(
     if (sent !== undefined) yield* onlyRefusals(checkCode(sent));
     const staff = staffOf(member, (yield* Browser).language, sent !== undefined);
     const needed = needs.get(call);
-    if (needed) yield* check(staff, needed, input);
+    if (needed && Predicate.isObject(needed.can)) yield* checkCollection(neededFor(needed, input));
+    if (needed) yield* checkNeeds(staff, { operation: call, needs: needed, input });
     const given = { ...(yield* Call), ...asStaff(staff), files };
     const answered = yield* answer(call, input).pipe(Effect.provideService(Call, given));
     return "ok" in answered && !seesAmounts(given) ? { ok: withoutAmounts(answered.ok) } : answered;

@@ -36,6 +36,15 @@ it("shows no amount of a record to whoever may not see money, by any way", async
   const { collection, show, search, orderBy } = all;
   const sheet = await hal.call("records.export", { collection, show, search, orderBy, where: {} });
   expect(sheet.csv).not.toContain("42");
+  const cheaper = { ...place, version: record.version, values: { paid: { $money: [1, "GBP"] } } };
+  await expect(hal.call("records.change", cheaper)).rejects.toMatchObject(notAllowed);
+  await expect(
+    hal.call("records.create", {
+      ...place,
+      id: "new",
+      values: { name: "Kiri", ...cheaper.values },
+    }),
+  ).rejects.toMatchObject(notAllowed);
   // What they can change stays theirs to change, and the amount stays as it was.
   await hal.call("records.change", {
     ...place,

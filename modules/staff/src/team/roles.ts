@@ -1,5 +1,4 @@
 import {
-  asksForCode,
   labelOf,
   type Permission,
   permissionsIn,
@@ -21,6 +20,8 @@ export interface Role {
   readonly label: Words | string;
   readonly help: Words | null;
   readonly can: readonly Permission[];
+  /** What a release took from it, because the site no longer had it. */
+  readonly lost?: readonly Permission[];
 }
 
 const owner: Omit<Role, "can"> = {
@@ -96,11 +97,13 @@ function readyRoles(site: SiteDefinition): readonly Role[] {
   );
 }
 
+const Permissions = Schema.fromJsonString(Schema.Array(PermissionSchema));
 const Stored = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   /** `null` for a role of the site or of Pakshi that an owner deleted. */
-  can: Schema.NullOr(Schema.fromJsonString(Schema.Array(PermissionSchema))),
+  can: Schema.NullOr(Permissions),
+  lost: Schema.NullOr(Permissions),
 });
 
 /** Every role by its ID, the owner's first. What an owner saved wins over what the site brings. */
@@ -110,11 +113,11 @@ export const readRoles = Effect.gen(function* () {
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Stored,
-    execute: () => sql`SELECT id, label, can FROM staff_roles ORDER BY label`,
+    execute: () => sql`SELECT id, label, can, lost FROM staff_roles ORDER BY label`,
   });
   const roles = new Map(readyRoles(definition).map((role) => [role.id, role]));
-  for (const { id, label, can } of yield* read())
-    if (can) roles.set(id, { id, label, help: null, can });
+  for (const { id, label, can, lost } of yield* read())
+    if (can) roles.set(id, { id, label, help: null, can, lost: lost ?? [] });
     else roles.delete(id);
   const all: Role = { ...owner, can: [...permissionsIn(definition).keys(), "staff.edit"] };
   return new Map([[ownerRole, all], ...roles]);
@@ -139,9 +142,6 @@ export const permissionsOfRole = Effect.fnUntraced(function* (
   if (id === ownerRole) return can;
   return withWhatComes((yield* Call).release.definition, can);
 });
-
-export const needsAuthenticator = (permissions: readonly Permission[]) =>
-  permissions.some((one) => one === "staff.edit" || asksForCode(one));
 
 const parts = new Map<string, Words>(
   Object.entries({

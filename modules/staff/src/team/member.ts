@@ -21,8 +21,6 @@ export class Member extends Context.Service<
     readonly hasAuthenticator: boolean;
     /** They develop the site on their own computer, where nobody has to prove anything. */
     readonly isDeveloper: boolean;
-    /** Names the session that this browser is signed in with. */
-    readonly session: string;
   }
 >()("@repo/staff/Member") {}
 
@@ -46,7 +44,6 @@ export const readMember = Effect.gen(function* () {
     language: user.language ?? null,
     hasAuthenticator: user.twoFactorEnabled ?? false,
     isDeveloper: session.forDeveloper,
-    session: session.token,
   });
 }).pipe(onlyRefusals);
 

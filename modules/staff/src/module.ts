@@ -11,6 +11,7 @@ import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
+import { findLostPermissions, forgetPermissions } from "./team/lost.ts";
 import { changeRole, list, remove } from "./team/team.ts";
 
 const cleanUpJob = job("staff.clean_up", {});
@@ -19,13 +20,21 @@ const cleanUpJob = job("staff.clean_up", {});
 export const staffModule = defineModule(team, {
   migrations,
   backup: {
-    without: ["staff_sessions", "staff_verifications", "staff_password_links"],
+    without: [
+      "staff_sessions",
+      "staff_verifications",
+      "staff_password_links",
+      "staff_code_attempts",
+      "staff_used_codes",
+    ],
     // The key locks the secrets of authenticator apps. Staff keep their passwords.
     withoutKey: [
       `DELETE FROM staff_authenticators`,
       `UPDATE staff_users SET twoFactorEnabled = 0 WHERE twoFactorEnabled = 1`,
     ],
   },
+  goesLive: forgetPermissions,
+  attention: findLostPermissions,
   handlers: {
     list: () => list,
     invite,

@@ -1,5 +1,5 @@
 import { permissionOn } from "@repo/definition";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, mayDo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { waitingIn } from "../../conditions/waiting.ts";
@@ -16,7 +16,7 @@ export const countWaiting = Effect.fn("records.count_waiting")(function* () {
   const { staff } = yield* Call;
   const all = [...(yield* (yield* Collections).all).values()].flatMap((collection) => {
     const table = identifier(collection.table);
-    const isTheirs = staff?.permissions.includes(permissionOn(collection.name, "edit"));
+    const isTheirs = mayDo(staff, permissionOn(collection.name, "edit"));
     const condition =
       isTheirs && isForRecords(collection) ? waitingIn(collection, table) : undefined;
     return condition === undefined ? [] : [{ collection, table, condition }];

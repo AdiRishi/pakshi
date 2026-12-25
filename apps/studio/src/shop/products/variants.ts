@@ -200,6 +200,19 @@ export const restorePrices = (
     return old ? { ...variant, [kind]: old[kind] ?? null } : variant;
   });
 
+/** Whether a variant that has a price is gone. */
+export const losesPrice = (before: readonly Item[], now: readonly Item[]) =>
+  before.some(
+    ({ id, price, was }) =>
+      ((price ?? null) !== null || (was ?? null) !== null) && now.every((one) => one.id !== id),
+  );
+
+/** What somebody made of the variants who may not write what a new one costs. */
+export const withoutNewPrices = (before: readonly Item[], now: readonly Item[]): readonly Item[] =>
+  now.map((variant) =>
+    before.some(({ id }) => id === variant.id) ? variant : { ...variant, price: null, was: null },
+  );
+
 export const setPicture = (
   variants: readonly Item[],
   name: string,

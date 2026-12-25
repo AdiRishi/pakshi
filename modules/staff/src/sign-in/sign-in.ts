@@ -6,7 +6,7 @@ import { countAttempt } from "../browser/attempts.ts";
 import { Browser, type AuthRefused } from "../browser/browser.ts";
 import { readKnownBrowser, rememberBrowser } from "../browser/known-browser.ts";
 import type { signIn } from "../contract/index.ts";
-import { Member } from "../team/member.ts";
+import { useOnce, usedAlready, verify } from "./codes.ts";
 
 /** The same for an address that nobody has, which Better Auth also takes as long to refuse. */
 const wrongPassword = () =>
@@ -74,40 +74,17 @@ export const explainCode = ({ code }: AuthRefused) => {
   }
 };
 
-/** Checks a code from the app, or a recovery code, which works once. */
-const verify = Effect.fnUntraced(function* (text: string) {
-  const { ask } = yield* Browser;
-  const code = text.replaceAll(/\s/gu, "");
-  return yield* ask((api, headers) => {
-    const request = { body: { code }, headers, returnHeaders: true } as const;
-    return /^\d+$/u.test(code) ? api.verifyTOTP(request) : api.verifyBackupCode(request);
-  });
-});
-
 /** The second step, for whoever connected an authenticator app. */
 export const finish = Effect.fnUntraced(function* ({ code }: InputOf<typeof signIn, "finish">) {
+  const { sql } = yield* Database;
   const attempt = yield* countAttempt(null);
   yield* unlockForKnownBrowser;
-  const { user } = yield* verify(code).pipe(Effect.catchTag("AuthRefused", explainCode));
+  const { user, token } = yield* verify(code).pipe(Effect.catchTag("AuthRefused", explainCode));
+  if (!(yield* useOnce(user.id, code))) {
+    // Better Auth has just opened it.
+    yield* sql`DELETE FROM staff_sessions WHERE token = ${token}`;
+    return yield* usedAlready("invalid");
+  }
   yield* attempt.forgive;
   yield* rememberBrowser(user.id);
-});
-
-/** Refuses unless this is a code of whoever is signed in, who sends it with what they ask for. */
-export const checkCode = Effect.fnUntraced(function* (code: string) {
-  // Better Auth counts wrong codes only while somebody signs in.
-  const attempt = yield* countAttempt((yield* Member).email);
-  yield* verify(code).pipe(
-    Effect.catchTag("AuthRefused", () =>
-      staffRefusal(
-        "second_step",
-        {
-          en: "This code isn't right. Use the newest one that the app shows.",
-          fr: "Ce code n'est pas correct. Utilisez le dernier que l'application affiche.",
-        },
-        { fields: ["code"] },
-      ),
-    ),
-  );
-  yield* attempt.forgive;
 });

@@ -1,6 +1,6 @@
 import { permissionOn } from "@repo/definition";
 import { Files } from "@repo/files";
-import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, Jobs, mayDo, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -34,7 +34,7 @@ const findRecording = Effect.fnUntraced(function* (id: string) {
   const places = (yield* files.usersOf([id])).map(({ owner }) =>
     permissionOn(owner.collection, "read"),
   );
-  const needs = places.find((one) => actor === "business" || staff?.permissions.includes(one));
+  const needs = places.find((one) => actor === "business" || mayDo(staff, one));
   const isTheirs = needs !== undefined || !places.length;
   const file = isTheirs && (yield* files.describe([id], { private: true })).get(id);
   return file ? { name: file.name, needs: needs ?? "settings.edit" } : yield* gone();

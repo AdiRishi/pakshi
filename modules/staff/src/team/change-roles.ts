@@ -1,6 +1,7 @@
 import { permissionsIn, withWhatComes } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -13,11 +14,12 @@ const Count = Schema.Struct({ role: Schema.String, people: Schema.Int });
 
 const countPeople = Effect.gen(function* () {
   const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Count,
     execute: () => sql`SELECT role, count(*) AS people FROM (SELECT role FROM staff_users
-      UNION ALL SELECT role FROM staff_invitations) GROUP BY role`,
+      UNION ALL SELECT role FROM staff_invitations WHERE expires_at > ${now}) GROUP BY role`,
   });
   return new Map((yield* read()).map(({ role, people }) => [role, people]));
 });
@@ -29,12 +31,13 @@ export const listRoles = Effect.gen(function* () {
   const people = yield* countPeople;
   const all = yield* readRoles;
   return {
-    roles: yield* Effect.forEach([...all.values()], ({ id, label, help }) =>
+    roles: yield* Effect.forEach([...all.values()], ({ id, label, help, lost = [] }) =>
       Effect.map(permissionsOfRole(all, id), (can) => ({
         id,
         label: say(label, language),
         help: help && help[language],
         can,
+        lost: lost.map((one) => say(describePermission(definition, one), language)),
         people: people.get(id) ?? 0,
       })),
     ),
@@ -87,7 +90,7 @@ export const saveRole = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const can = JSON.stringify(withWhatComes(definition, role.can));
   yield* sql`INSERT INTO staff_roles (id, label, can) VALUES (${id}, ${label}, ${can})
-    ON CONFLICT (id) DO UPDATE SET label = excluded.label, can = excluded.can`;
+    ON CONFLICT (id) DO UPDATE SET label = excluded.label, can = excluded.can, lost = NULL`;
 });
 
 export const deleteRole = Effect.fnUntraced(function* ({
@@ -95,11 +98,12 @@ export const deleteRole = Effect.fnUntraced(function* ({
 }: InputOf<typeof team, "delete_role">) {
   if (id === ownerRole) return yield* ownerStays();
   const { sql, batch, guard } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
   yield* batch([
     guard(
       "staff_role",
       sql`SELECT 1 WHERE EXISTS (SELECT 1 FROM staff_users WHERE role = ${id})
-        OR EXISTS (SELECT 1 FROM staff_invitations WHERE role = ${id})`,
+        OR EXISTS (SELECT 1 FROM staff_invitations WHERE role = ${id} AND expires_at > ${now})`,
     ),
     // The row stays, because the site may bring a role with this ID each time.
     sql`INSERT INTO staff_roles (id, label, can) VALUES (${id}, '', NULL)

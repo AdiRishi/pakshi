@@ -1,5 +1,5 @@
 import type { AttentionItem } from "@repo/module/host";
-import { Call, type Database, type Jobs, type Module } from "@repo/module/runtime";
+import { Call, type Database, type Jobs, mayDo, type Module } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -26,7 +26,7 @@ export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =
             Effect.orDie,
           );
           return found.flat().flatMap(({ needs, title, detail, ...item }): AttentionItem[] =>
-            staff?.permissions.includes(needs)
+            staff && mayDo(staff, needs)
               ? [
                   {
                     ...item,

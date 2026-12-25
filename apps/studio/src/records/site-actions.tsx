@@ -7,7 +7,7 @@ import type { Titles } from "../fields/describe.ts";
 import { daysIn, type Values } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { SecondStep } from "../money/second-step.tsx";
-import { useMe } from "../shell/me.ts";
+import { useHasSecondStep } from "../shell/me.ts";
 import { useSite, type Action as SiteAction, type Collection } from "../shell/site.ts";
 import { refreshRecords, type SavedRecord } from "./data.ts";
 import { RecordFields } from "./record-fields.tsx";
@@ -54,7 +54,7 @@ function useRun({ collection, record }: Options) {
 export function useSiteActions(options: Options): SiteActions {
   const { collection, record } = options;
   const run = useRun(options);
-  const { passedSecondStep } = useMe();
+  const hasSecondStep = useHasSecondStep();
   const [open, setOpen] = useState<string>();
   const close = () => setOpen(undefined);
   const current = collection.actions.find(({ name }) => name === open);
@@ -64,7 +64,7 @@ export function useSiteActions(options: Options): SiteActions {
       .filter(({ name }) => record.deletedAt === null && record.actions.includes(name))
       .map((action): Action => {
         const { name, label, confirm, input, needsCode } = action;
-        if (Object.keys(input).length || (needsCode && !passedSecondStep)) {
+        if (Object.keys(input).length || (needsCode && !hasSecondStep)) {
           return { label, onAction: () => setOpen(name) };
         }
         return {

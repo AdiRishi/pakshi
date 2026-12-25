@@ -120,7 +120,7 @@ const arrived = Effect.gen(function* () {
   return newest.map(({ name, definition, id, at }): Noticed => {
     const label = labelOf(name, definition);
     return {
-      area: "records",
+      needs: permissionOn(name, "read"),
       section: "lately",
       title: titles.find((one) => one.collection === name && one.id === id)?.title || label,
       detail: { en: label, fr: label },

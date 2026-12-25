@@ -72,13 +72,13 @@ export const own = contract("staff", {
       says: "Disconnects the authenticator app.",
       input: { password: Schema.String },
       output: Schema.Void,
-      who: { staff: { can: "any staff", secondStep: true } },
+      who: { staff: { can: "any staff" } },
     }),
     renew_recovery_codes: operation({
       says: "Makes new recovery codes. The old ones stop working.",
       input: { password: Schema.String },
       output: Schema.Struct({ recoveryCodes: Schema.Array(Schema.String) }),
-      who: { staff: { can: "any staff", secondStep: true } },
+      who: { staff: { can: "any staff" } },
     }),
   },
 });

@@ -1,7 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { codeFrom } from "../authenticator.ts";
-import { openStudio } from "../studio.ts";
+import { openStudio, password } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
 
@@ -59,7 +59,7 @@ it("asks for a code each time that somebody gives money back", async () => {
   // There is no app yet, so a code can't help.
   expect(await browser.call("shop.refund", {}, "123456")).toEqual({
     refused: expect.objectContaining({
-      message: "Connect an authenticator app in your settings first.",
+      message: "Connect an authenticator app in your account first.",
     }),
   });
 
@@ -75,6 +75,7 @@ it("asks for a code each time that somebody gives money back", async () => {
   };
   expect(await browser.call("shop.refund")).toEqual(needsCode);
   expect(await browser.call("shop.refund", {}, "000000")).toEqual(needsCode);
+  vi.setSystemTime(Date.now() + 30_000);
   expect(await browser.call("shop.refund", {}, await codeFrom(address))).toEqual({ ok: null });
   expect(await browser.call("shop.refund")).toEqual(needsCode);
   // This one only knew the password.
@@ -92,11 +93,50 @@ it("asks for a code each time that somebody gives money back", async () => {
   expect(await third.signIn("sign_in.finish", finish)).toEqual(refused("invalid"));
 });
 
-it("stops somebody at an open computer who guesses codes", async () => {
-  const { owner, ownersCode } = await openStudio();
+it("takes each code a single time", async () => {
+  const { owner, ownersCode, openBrowser } = await openStudio();
+  const code = await ownersCode();
+  expect(await owner.call("shop.refund", {}, code)).toEqual({ ok: null });
+  const again = {
+    refused: expect.objectContaining({ message: expect.stringContaining("used already") }),
+  };
+  expect(await owner.call("shop.refund", {}, code)).toEqual(again);
+  // Nor does it open another browser, for somebody who saw it.
+  const other = openBrowser();
+  await other.start("owner@birds.example");
+  expect(await other.signIn("sign_in.finish", { code })).toEqual(again);
+  expect(await other.call("staff.me")).toEqual(refused("signed_out"));
+  expect(await owner.call("shop.refund", {}, await ownersCode())).toEqual({ ok: null });
+});
+
+it("stops a thief who guesses codes from many networks, and tells whose session it is", async () => {
+  const { owner, ownersCode, emails } = await openStudio();
   await ownersCode();
-  for (let guess = 0; guess < 10; guess++) await owner.call("shop.refund", {}, "000000");
-  expect(await owner.call("shop.refund", {}, await ownersCode())).toEqual(refused("too_many"));
+  const guess = (network: number, code: string) =>
+    owner.stolenAt(`198.51.${network}.7`).call("shop.refund", {}, code);
+  for (let network = 0; network < 9; network++)
+    expect(await guess(network, "000000")).toEqual(refused("second_step"));
+  expect(await guess(9, "000000")).toEqual(refused("too_many"));
+  expect(await guess(10, await ownersCode())).toEqual(refused("too_many"));
+  // Another call would tell them which code is right.
+  expect(await owner.call("staff.confirm_authenticator", { code: "000000" })).toEqual(
+    refused("duplicate"),
+  );
+  expect((await emails()).at(-1)).toMatchObject({
+    to: "owner@birds.example",
+    subject: "Somebody is guessing your codes for Rare birds",
+  });
+  vi.setSystemTime(Date.now() + 15 * 60_000);
+  expect(await guess(10, await ownersCode())).toEqual({ ok: null });
+
+  // What the email says to do keeps the thief out, who has a copy of the same session.
+  const thief = owner.stolenAt("198.51.11.7");
+  const next = "a new and longer password";
+  expect(await owner.call("staff.change_password", { current: password, next })).toEqual({
+    ok: null,
+  });
+  expect(await thief.call("staff.me")).toEqual(refused("signed_out"));
+  expect(await owner.get("staff.me")).toMatchObject({ email: "owner@birds.example" });
 });
 
 it("does nothing that a page of another site asks for", async () => {

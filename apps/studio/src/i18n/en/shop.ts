@@ -178,6 +178,7 @@ export const shop = {
     price: "Price",
     was: "Before the sale",
     sku: "Your own code",
+    needsPrice: "This has no price yet. Somebody who may change prices has to write it.",
     columns: "What to fill in",
     all: "All",
     sameForAll: "All of them have the same price now",

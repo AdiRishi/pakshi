@@ -12,7 +12,6 @@ const Link = Schema.Struct({
 });
 
 const owners = { staff: { can: "staff.edit" } } as const;
-const ownersWithCode = { staff: { can: "staff.edit", secondStep: true } } as const;
 
 /** The people who work on the site, and their roles. Only owners can ask for these. */
 export const team = contract("staff", {
@@ -60,7 +59,7 @@ export const team = contract("staff", {
       says: "Gives somebody on the staff another role. It counts at once.",
       input: { id: Schema.String, role: Schema.String },
       output: Schema.Void,
-      who: ownersWithCode,
+      who: owners,
     }),
     remove: operation({
       says: "Takes somebody off the staff, and signs them out everywhere.",
@@ -72,7 +71,7 @@ export const team = contract("staff", {
       says: "A link for a colleague who forgot their password, on a site that sends no emails.",
       input: { id: Schema.String },
       output: Link,
-      who: ownersWithCode,
+      who: owners,
     }),
 
     roles: operation({
@@ -87,6 +86,8 @@ export const team = contract("staff", {
             help: Schema.NullOr(Schema.String),
             /** With what comes with another permission. */
             can: Schema.Array(PermissionSchema),
+            /** What a release took from it since an owner last saved it, as sentences. */
+            lost: Schema.Array(Schema.String),
             /** How many have it, or were invited to it. */
             people: Schema.Int,
           }),
@@ -113,13 +114,13 @@ export const team = contract("staff", {
         can: Schema.Array(PermissionSchema),
       },
       output: Schema.Void,
-      who: ownersWithCode,
+      who: owners,
     }),
     delete_role: operation({
       says: "Deletes a role that nobody has.",
       input: { id: Schema.String },
       output: Schema.Void,
-      who: ownersWithCode,
+      who: owners,
     }),
   },
 });

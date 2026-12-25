@@ -1,10 +1,4 @@
-import {
-  asksForCode,
-  type Needs,
-  type PartPermission,
-  permissionOn,
-  type Verb,
-} from "@repo/definition";
+import { type Needs, type PartPermission, permissionOn, type Verb } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
@@ -29,8 +23,6 @@ export interface StaffNeeds {
    * for what only concerns the person who asks, and for a call that looks at their permissions itself.
    */
   readonly can: "any staff" | PartPermission | { readonly collection: Verb };
-  /** They must send a code from their authenticator app, also if no permission of theirs asks. */
-  readonly secondStep?: true;
 }
 
 const readCollection = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));
@@ -45,10 +37,6 @@ export function neededFor({ can }: StaffNeeds, input: Json): Needs {
 /** The permissions behind what somebody needs, who must have all of them. */
 export const permissionsOf = (needs: Needs) =>
   needs === "any staff" ? [] : Predicate.isString(needs) ? [needs] : needs;
-
-/** Whether it asks for a code from their app each time. */
-export const needsCode = ({ can, secondStep }: StaffNeeds) =>
-  secondStep === true || (Predicate.isString(can) && can !== "any staff" && asksForCode(can));
 
 const Needs = Context.Service<StaffNeeds>("@repo/module/StaffNeeds");
 

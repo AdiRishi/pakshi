@@ -86,7 +86,7 @@ const sales = createRoute({
   path: "sales",
   validateSearch: z.object({ time: z.catch(z.optional(z.string()), undefined) }),
   component: lazyPage(() => import("./sales/sales-page.tsx"), "SalesPage"),
-  staticData: { isHere: ({ can }) => can("orders.read") && can("payments.read") },
+  staticData: { isHere: ({ can }) => can("payments.read") },
 });
 
 const stock = createRoute({

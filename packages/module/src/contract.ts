@@ -3,7 +3,6 @@ export {
   calls,
   InCall,
   neededFor,
-  needsCode,
   permissionsOf,
   type CallsOf,
   type Input,

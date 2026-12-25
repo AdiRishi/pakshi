@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 181 mistakes.
-- 97 answer with a sentence of Pakshi's in the first line.
+- 187 mistakes.
+- 100 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 76 are TypeScript's own message.
+- 79 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -90,7 +90,7 @@ Argument of type '"order.paid"' is not assignable to parameter of type '"order.p
 ## 9. `mine` on a collection that isn't owned
 
 ```ts
-await food.data.stock.mine.list();
+await food.data.lots.mine.list();
 ```
 
 ```text
@@ -130,7 +130,7 @@ Object literal may only specify known properties, but 'section' does not exist i
 ## 13. A read inside a batch
 
 ```ts
-data.stock.get("id");
+data.lots.get("id");
 ```
 
 ```text
@@ -231,7 +231,7 @@ Argument of type '"conflict"' is not assignable to parameter of type 'RefusalCod
 ## 24. A field that a report doesn't have
 
 ```ts
-school.report("x", { label: "X", columns: { name: field.text() }, rows: () => [{ nam: "Asha" }] });
+rows: () => [{ nam: "Asha" }],
 ```
 
 ```text
@@ -251,7 +251,7 @@ Type '{ name: string; }' is missing the following properties from type '{ readon
 ## 26. Increment, as in Prisma
 
 ```ts
-await food.data.stock.update("id", { left: { increment: 1 } });
+await food.data.lots.update("id", { left: { increment: 1 } });
 ```
 
 ```text
@@ -401,7 +401,7 @@ Argument of type 'string' is not assignable to parameter of type 'Problem<"Only 
 ## 41. `left` without a capacity
 
 ```ts
-food.data.stock.left({ classId: "id" });
+food.data.lots.left({ classId: "id" });
 ```
 
 ```text
@@ -1863,4 +1863,64 @@ await food.data.referrals.list({ filter: { family: "Okafor" } });
 
 ```text
 Object literal may only specify known properties, and 'family' does not exist in type 'Problem<"Use where.">'.
+```
+
+## 190. A button that doesn't say who may press it
+
+```ts
+school.action("finishedLessons", "undo", { label: "Undo", run: () => {} });
+```
+
+```text
+Property 'needs' is missing in type '{ label: string; run: () => void; }' but required in type '{ label: string; when?: (Where<{ courseId: ReferenceField<"courses", false, false, false>; lesson: Field<"text", string, string, false, false, false, false> & I…'.
+```
+
+## 191. A name that Pakshi doesn't have
+
+```ts
+needs: "money",
+```
+
+```text
+Type '"money"' is not assignable to type '"money" & Problem<"Studio calls it \"See money\", and the permission is \"payments.read\".">'.
+```
+
+## 192. The same in the code of a button
+
+```ts
+run: ({ staff }) => void staff.can("finishedLessons.delete"),
+```
+
+```text
+Argument of type '"finishedLessons.delete"' is not assignable to parameter of type 'PermissionOf<{ name: "Saanjh School of Singing"; timeZone: "Asia/Kolkata"; languages: readonly ["en-IN"]; email: { readonly from: "hello@saanjh.example"; }; dat…'.
+```
+
+## 193. A role with what only an owner has
+
+```ts
+helper: { label: "Helper", can: ["notes.edit", "staff.edit"] },
+```
+
+```text
+Type '"staff.edit"' is not assignable to type '"notes.edit" | "notes.read" | "people.edit" | "people.read" | "settings.edit"'.
+```
+
+## 194. A permission with a letter missing, among several
+
+```ts
+needs: ["finishedLessons.edit", "finishedLesson.read"],
+```
+
+```text
+Type '"finishedLesson.read"' is not assignable to type '"finishedLesson.read" & Problem<"\"finishedLesson.read\" isn't a permission of this site. A permission is \"<collection or part>.<verb>\", as in \"bookings.edit\" or \"payments.read\". \"any staff\" is for everybody in Studio.">'.
+```
+
+## 195. A report for a role, which is no permission
+
+```ts
+needs: "bookkeeper",
+```
+
+```text
+Type '"bookkeeper"' is not assignable to type '"bookkeeper" & Problem<"\"bookkeeper\" isn't a permission of this site. A permission is \"<collection or part>.<verb>\", as in \"bookings.edit\" or \"payments.read\". \"any staff\" is for everybody in Studio.">'.
 ```

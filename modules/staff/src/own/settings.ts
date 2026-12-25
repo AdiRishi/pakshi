@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { Database, needsAuthenticator, staffRefusal } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -9,7 +9,6 @@ import { Browser } from "../browser/browser.ts";
 import type { own } from "../contract/index.ts";
 import { checkNewPassword, replacePassword } from "../sign-in/password.ts";
 import { Member } from "../team/member.ts";
-import { needsAuthenticator } from "../team/roles.ts";
 import { cleanName } from "./name.ts";
 
 export const me = Effect.map(Member, (member) => ({
@@ -71,9 +70,14 @@ export const changePassword = Effect.fnUntraced(function* (
   input: InputOf<typeof own, "change_password">,
 ) {
   const { batch } = yield* Database;
-  const { id, session } = yield* Member;
+  const { id } = yield* Member;
+  const { ask } = yield* Browser;
   yield* checkNewPassword(input.next, "next");
   yield* checkOwnPassword(input.current, "current");
   const hash = yield* Effect.promise(() => hashPassword(input.next));
-  yield* batch(yield* replacePassword(id, hash, session));
+  yield* batch(yield* replacePassword(id, hash));
+  // Also this browser gets a new session, because a stranger may have a copy of the old one.
+  yield* ask((api, headers) =>
+    api.openSession({ body: { userId: id }, headers, returnHeaders: true }),
+  ).pipe(Effect.orDie);
 });

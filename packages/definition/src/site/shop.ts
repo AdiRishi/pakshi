@@ -20,8 +20,6 @@ const productFields = (currency: string): Fields => ({
   images: { kind: "list", label: "Pictures", optional: true, fields: { image: { kind: "image" } } },
   variants: {
     kind: "list",
-    // The prices are in here.
-    changeNeeds: "prices.edit",
     fields: {
       options: {
         kind: "list",
@@ -29,8 +27,14 @@ const productFields = (currency: string): Fields => ({
         help: "Such as Size: S. A product that comes in one kind has none.",
         fields: { name: { kind: "text" }, value: { kind: "text" } },
       },
-      price: { kind: "money", currency },
-      was: { kind: "money", currency, optional: true, label: "Price before the sale" },
+      price: { kind: "money", currency, changeNeeds: "prices.edit" },
+      was: {
+        kind: "money",
+        currency,
+        changeNeeds: "prices.edit",
+        optional: true,
+        label: "Price before the sale",
+      },
       sku: { kind: "text", optional: true, label: "Your own code for it" },
       image: { kind: "image", optional: true, label: "Picture" },
     },

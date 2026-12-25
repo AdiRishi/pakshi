@@ -76,17 +76,21 @@ const run = Effect.fnUntraced(function* (
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
   const { extension, name: ownName } = ownerOf(collection.name);
   const answer = yield* (yield* Site)
-    .run(handlerName("action", `${ownName}.${ownerOf(name).name}`, extension), {
-      record,
-      input: filledIn,
-      staff: {
-        id: staff.id,
-        name: staff.name,
-        email: staff.email,
-        permissions: staff.permissions,
+    .run(
+      handlerName("action", `${ownName}.${ownerOf(name).name}`, extension),
+      {
+        record,
+        input: filledIn,
+        staff: {
+          id: staff.id,
+          name: staff.name,
+          email: staff.email,
+          permissions: staff.permissions,
+        },
+        language,
       },
-      language,
-    })
+      action.needs,
+    )
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
   if ("refused" in answer) return yield* refuse("condition", plainWords(answer.refused));
   return answer;

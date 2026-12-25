@@ -1,9 +1,9 @@
 import { onlyLooks } from "@repo/data/runtime";
 import { StaffRightsSchema } from "@repo/definition/schema";
 import type { CallAnswer, Json } from "@repo/definition/wire";
-import { needsCode } from "@repo/module/contract";
+import { neededFor } from "@repo/module/contract";
 import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
-import { Call, checkNeeds, Refusal, staffRefusal } from "@repo/module/runtime";
+import { Call, mayDo, needsCode, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -72,23 +72,28 @@ const refuseInPreview = Effect.fnUntraced(function* (call: string) {
 });
 
 /**
- * The code of a button has the rights of the business. What asks for a second step, such as giving
- * money back, also needs that whoever pressed may do it.
+ * The code of a button has the rights of the business. Only what asks for a code each time, such as
+ * giving money back, also needs that whoever pressed may do it and has sent one. The dialog for a code
+ * comes before the code of a button runs, so here it is too late for that.
  */
-const refuseForStaff = Effect.fnUntraced(function* (name: string, input: Json) {
+const refuseForStaff = Effect.fnUntraced(function* (operation: string, input: Json) {
   const { pressedBy } = yield* Call;
-  const [call, operation] = [calls.get(name), known.get(name)];
-  const needs = operation ? operation.who.staff : call && staffNeedsOf(call);
-  if (!pressedBy || !needs || !needsCode(needs)) return;
-  yield* checkNeeds(pressedBy, needs, input).pipe(
-    Effect.mapError((refusal) => {
-      const { code, words } = refusal;
-      if (!words) return refusal;
-      return staffRefusal(code, {
-        en: `${words.en} Somebody who may give money back can do it under Payments.`,
-        fr: `${words.fr} Quelqu'un qui peut rembourser peut le faire sous « Paiements ».`,
-      });
-    }),
+  const [call, about] = [calls.get(operation), known.get(operation)];
+  const needs = about ? about.who.staff : call && staffNeedsOf(call);
+  if (!pressedBy || !needs) return;
+  const asked = { operation, needs, input };
+  if (!needsCode(asked)) return;
+  const permission = neededFor(needs, input);
+  if (mayDo(pressedBy, permission) && pressedBy.passedSecondStep) return;
+  return yield* staffRefusal(
+    "not_allowed",
+    {
+      en: "This button can't give money back. Whoever may give money back can do it under Payments.",
+      fr: "Ce bouton ne peut pas rembourser. Quelqu'un qui peut rembourser peut le faire sous « Paiements ».",
+    },
+    {
+      fix: `Add needs: ${JSON.stringify(permission)} to the button that runs this, so that Studio hides it from others and asks for the code first.`,
+    },
   );
 });
 

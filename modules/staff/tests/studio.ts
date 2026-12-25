@@ -14,6 +14,7 @@ import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { onTestFinished, vi } from "vitest";
 
 import {
   answerSignIn,
@@ -46,9 +47,11 @@ const site: SiteDefinition = {
 };
 
 /** Somebody's browser. It keeps cookies and sends what a real one sends. */
-function browserAt(address: string, answer: (request: Request) => Promise<Response>) {
-  const cookies = new Map<string, string>();
-
+function browserAt(
+  address: string,
+  answer: (request: Request) => Promise<Response>,
+  cookies = new Map<string, string>(),
+) {
   async function send(
     path: string,
     body: string | FormData,
@@ -77,6 +80,8 @@ function browserAt(address: string, answer: (request: Request) => Promise<Respon
 
   const browser = {
     send,
+    /** The browser of somebody who has stolen the cookies. */
+    stolenAt: (network: string) => browserAt(network, answer, new Map(cookies)),
     /** Asks as whoever is signed in. */
     call: (call: string, input: Json = {}, code?: string) => ask("/staff/call", call, input, code),
     signIn: (call: string, input: Json) => ask("/staff/sign-in", call, input),
@@ -100,7 +105,7 @@ function browserAt(address: string, answer: (request: Request) => Promise<Respon
   return browser;
 }
 
-type Browser = ReturnType<typeof browserAt>;
+type Browser = Omit<ReturnType<typeof browserAt>, "stolenAt">;
 
 /** Connects an authenticator app, and gives a function that reads the newest code from it. */
 export async function connectApp(browser: Browser) {
@@ -120,8 +125,11 @@ const refuse = () => {
 
 /** A new site whose owner has signed in at `owner@birds.example`. */
 export async function openStudio({ sendsEmails = true, losesEmails = false } = {}) {
-  const { context, run, during, serve, settle, rows } = await openModules({
-    definition: sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site,
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  onTestFinished(() => void vi.useRealTimers());
+  const definition = sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site;
+  const { context, run, during, serve, settle, rows, release } = await openModules({
+    definition,
     modules: [
       { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
       staffModule,
@@ -160,11 +168,17 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
   const linkFor = async (email: string) => (await during(linkForOwner(email))).url;
   await owner.accept(await linkFor("owner@birds.example"), "Olga");
   let app: Promise<() => Promise<string>> | undefined;
-  /** What the owner's authenticator app shows now. */
-  const ownersCode = async () => (await (app ??= connectApp(owner)))();
+  /** The next code that the owner's authenticator app shows, because each works once. */
+  const ownersCode = async () => {
+    const read = await (app ??= connectApp(owner));
+    vi.setSystemTime(Date.now() + 30_000);
+    return read();
+  };
   return {
     owner,
     ownersCode,
+    release,
+    site: definition,
     linkFor,
     openBrowser,
     settle,

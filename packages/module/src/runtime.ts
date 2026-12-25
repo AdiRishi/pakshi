@@ -6,9 +6,12 @@ export {
   checkRights,
   checkSecondStep,
   fieldIsLocked,
+  mayDo,
+  needsCode,
   rightsBehind,
   seesAmounts,
 } from "./calls/rights.ts";
+export { asksForCode, needsAuthenticator } from "./calls/codes.ts";
 export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
 export { Database, RuleBroken } from "./database/database.ts";

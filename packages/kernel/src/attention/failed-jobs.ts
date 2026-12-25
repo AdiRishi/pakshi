@@ -3,6 +3,7 @@ import {
   Call,
   Database,
   Jobs,
+  mayDo,
   type Module,
   staffRefusal,
   Words,
@@ -119,7 +120,7 @@ const givenUp = Effect.fnUntraced(function* <Services>(
           AND ${toRun ? sql`can_run_again = 1` : sql`1`}`,
   });
   const jobs = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-  const theirs = jobs.filter((job) => staff?.permissions.includes(explain(modules, job).needs));
+  const theirs = jobs.filter((job) => mayDo(staff, explain(modules, job).needs));
   if (theirs.length) return theirs.map(({ id }) => id);
   return yield* staffRefusal("not_found", {
     en: "This isn't there any more. Somebody else may have tried it again.",

@@ -1,10 +1,8 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { connectApp, openStudio, tokenOf } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
-
-afterEach(() => vi.useRealTimers());
 
 it("ends everything that a removed colleague had", async () => {
   const { owner, hire, openBrowser } = await openStudio();
@@ -62,7 +60,7 @@ it("forgets an invitation after seven days", async () => {
     role: "editor",
   });
   const day = 86_400_000;
-  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 7 * day - 60_000 });
+  vi.setSystemTime(Date.now() + 7 * day - 60_000);
   const read = () => openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(url) });
   expect(await read()).toHaveProperty("ok");
   vi.setSystemTime(Date.now() + 120_000);
@@ -80,7 +78,8 @@ it("always keeps an owner, also when two owners give up at the same moment", asy
   );
   const jon = await hire("owner", "Jon");
   const jonsApp = await connectApp(jon.browser);
-  const [code, jonsCode] = [await ownersCode(), await jonsApp()];
+  const code = await ownersCode();
+  const jonsCode = await jonsApp();
   await Promise.all([
     owner.call("staff.change_role", giveUp, code),
     jon.browser.call("staff.change_role", { id: jon.id, role: "editor" }, jonsCode),
@@ -122,6 +121,29 @@ it("lets an owner compose a role, which counts at once for everybody who has it"
     "writer",
     "bookkeeper",
   ]);
+});
+
+it("takes a collection that leaves out of the roles for good, and tells the owner", async () => {
+  const { owner, ownersCode, hire, release, site } = await openStudio();
+  const role = { id: "guide", label: "Guide", can: ["sightings.read", "orders.read"] };
+  await owner.get("staff.save_role", role, await ownersCode());
+  const { browser } = await hire("guide", "Ravi");
+  const permissions = async () =>
+    (await browser.get<{ permissions: string[] }>("staff.me")).permissions;
+  const { sightings, ...others } = site.collections;
+  await release({ ...site, collections: others });
+  expect(await permissions()).toEqual(["orders.read"]);
+  const lostIn = async () =>
+    (await owner.get<{ roles: { id: string; lost: string[] }[] }>("staff.roles")).roles.find(
+      ({ id }) => id === role.id,
+    )?.lost;
+  expect(await lostIn()).toEqual(["See Sightings"]);
+
+  // Another collection with the same name, or the earlier release again.
+  await release({ ...site, collections: { ...others, sightings: sightings! } });
+  expect(await permissions()).toEqual(["orders.read"]);
+  await owner.get("staff.save_role", { ...role, can: ["orders.read"] }, await ownersCode());
+  expect(await lostIn()).toEqual([]);
 });
 
 it("gives nobody the team through a role, and changes nothing about an owner", async () => {

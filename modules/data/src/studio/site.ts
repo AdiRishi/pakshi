@@ -1,5 +1,4 @@
 import {
-  asksForCode,
   type FieldDefinition,
   type Fields,
   isOfShop,
@@ -10,7 +9,7 @@ import {
   shopCurrency,
 } from "@repo/definition";
 import { permissionsOf } from "@repo/module/contract";
-import { Call, seesAmounts, Site } from "@repo/module/runtime";
+import { asksForCode, Call, mayDo, seesAmounts, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { actionsOn } from "../actions/actions.ts";
@@ -25,8 +24,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
   const call = yield* Call;
   const { staff, release } = call;
   const { name, timeZone, languages, handlers, accounts, payments, shop } = release.definition;
-  const has = (needs: Needs) =>
-    permissionsOf(needs).every((one) => staff?.permissions.includes(one) === true);
+  const has = (needs: Needs) => mayDo(staff, needs);
   const all = yield* (yield* Collections).all;
   const theirs = [...all.values()].filter(
     (collection) =>

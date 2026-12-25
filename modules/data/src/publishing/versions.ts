@@ -1,3 +1,4 @@
+import { checkLocked } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -7,7 +8,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Collections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { clockOf, titleOfValues } from "../titles/title.ts";
 import {
   Draft,
@@ -104,6 +105,14 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
       "not_found",
       { en: "This version isn't there any more.", fr: "Cette version n'est plus là." },
       { collection: input.collection },
+    );
+  // It has every price as it was then.
+  const { languages } = (yield* Call).release.definition;
+  for (const language of languages)
+    yield* checkLocked(
+      fieldsOf(collection.definition),
+      valuesIn(collection, draft, language, languages[0]),
+      valuesIn(collection, version.draft, language, languages[0]),
     );
   const keep = version.isKept
     ? []

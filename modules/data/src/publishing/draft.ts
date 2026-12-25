@@ -1,5 +1,5 @@
 import { isSameEverywhere } from "@repo/definition";
-import { encode, namedFiles, refuseProblems } from "@repo/fields";
+import { checkLocked, encode, namedFiles, refuseProblems, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -16,7 +16,7 @@ import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { compareWithLive, Live } from "./changed.ts";
 import { summaryOf } from "./summary.ts";
-import { withChanges } from "./values-in.ts";
+import { valuesIn, withChanges } from "./values-in.ts";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
 
@@ -150,13 +150,19 @@ export const writeInto = Effect.fnUntraced(function* (
 ) {
   const { name, definition } = collection;
   const language = yield* chooseLanguage(written.language);
-  const { stored, problems } = yield* encode(fieldsOf(definition), written.values);
-  yield* refuseProblems(name, problems);
   const [first] = (yield* Call).release.definition.languages;
+  const was = valuesIn(collection, before, language, first);
+  const fields = fieldsOf(definition);
+  const { stored, problems } = yield* encode(
+    fields,
+    withHiddenAmounts(fields, written.values, was),
+  );
+  yield* refuseProblems(name, problems);
   const draft: Draft = {
     ...withChanges(collection, before, stored, { language, first }),
     seo: written.seo ? { ...before.seo, [language]: written.seo } : before.seo,
   };
+  yield* checkLocked(fields, was, valuesIn(collection, draft, language, first));
   return draft;
 });
 

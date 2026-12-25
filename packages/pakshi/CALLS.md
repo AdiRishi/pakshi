@@ -22,7 +22,7 @@ Each module describes its calls in `src/contract`, and `Ask` in `src/calling/cal
 - `access.has` answers `false` for a visitor who isn't signed in.
 - `events.emit` starts the handler `event:<event>`. The first part of the event's name is the extension's key in `defineSite`, not its `id`.
 - In a handler, `run` in the message says which emails are repeats.
-- `pressedBy` is what the member of staff may do who pressed the button. The Runtime sends it to the handler, and the SDK sends it back with each call, also from a workflow that the button starts. A call that asks staff for a second step, such as `payments.refund`, is refused if they may not do it. The others have the rights of the business. So is another value in a field of an account with `changeNeeds`.
+- `pressedBy` is what the member of staff may do who pressed the button. The Runtime sends it to the handler, and the SDK sends it back with each call, also from a workflow that the button starts. A call that asks staff for a code each time, such as `payments.refund`, is refused unless they may do it and Studio has checked their code before the button ran, which it does for a button with `needs: "payments.refund"`. The others have the rights of the business. So is another value in a field of an account with `changeNeeds`.
 - Products and categories are the collections `shop/products` and `shop/categories` in the definition, which `defineSite` adds for a shop.
 
 The site asks for `data.preview` when a browser has the cookie `pakshi-preview`. If the answer isn't `null`, reads return the draft, every other call is refused, and the site's Worker adds a bar and stops caches.

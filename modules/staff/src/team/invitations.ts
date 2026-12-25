@@ -1,7 +1,14 @@
 import { newSecret } from "@repo/definition/values";
 import { Email, isAddress } from "@repo/email";
 import type { InputOf } from "@repo/module/contract";
-import { Call, checkSecondStep, Database, hash, staffRefusal } from "@repo/module/runtime";
+import {
+  asksForCode,
+  Call,
+  checkSecondStep,
+  Database,
+  hash,
+  staffRefusal,
+} from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -61,7 +68,8 @@ export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "
   const inviter = yield* signedInStaff;
   const { definition } = (yield* Call).release;
   // Somebody at an owner's open computer could let themselves in for good.
-  if (input.role === ownerRole) yield* checkSecondStep(inviter);
+  if (input.role === ownerRole && asksForCode("staff.invite_owner"))
+    yield* checkSecondStep(inviter);
   yield* checkRole(input.role);
   const email = yield* cleanAddress(input.email);
   if (yield* findMember(email))

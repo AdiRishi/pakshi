@@ -130,7 +130,6 @@ export const setPassword = Effect.fnUntraced(function* ({
   const statements = yield* replacePassword(
     id,
     yield* Effect.promise(() => hashPassword(password)),
-    null,
   );
   yield* batch([
     // First, because the statements delete the link.
