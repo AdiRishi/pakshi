@@ -11,9 +11,9 @@ const en = {
   first: (amount: string, date: string) => `The first payment of ${amount} is on ${date}.`,
   coveredUntil: (date: string) => `The time you haven't used pays for this until ${date}.`,
   less: "Less the time you haven't used",
-  then: (amount: string, every: string, date: string) =>
+  after: (amount: string, every: string, date: string) =>
     `Then ${amount} ${every}, from ${date} on, until you stop it. You can stop it at any time with the link in your receipt.`,
-  thenByLink: (amount: string, every: string, date: string) =>
+  afterByLink: (amount: string, every: string, date: string) =>
     `Then ${amount} ${every}, from ${date} on. We'll email you a link each time, and nothing is charged without you.`,
   stopsNow: (plan: string) => `This takes the place of "${plan}", which stops now.`,
   stopsOn: (plan: string, date: string) =>
@@ -101,9 +101,9 @@ const fr: typeof en = {
   first: (amount, date) => `Le premier paiement de ${amount} aura lieu le ${date}.`,
   coveredUntil: (date) => `Le temps que vous n'avez pas utilisé couvre ceci jusqu'au ${date}.`,
   less: "Moins le temps que vous n'avez pas utilisé",
-  then: (amount, every, date) =>
+  after: (amount, every, date) =>
     `Ensuite ${amount} ${every}, à partir du ${date}, jusqu'à ce que vous l'arrêtiez. Vous pouvez l'arrêter à tout moment avec le lien de votre reçu.`,
-  thenByLink: (amount, every, date) =>
+  afterByLink: (amount, every, date) =>
     `Ensuite ${amount} ${every}, à partir du ${date}. Nous vous enverrons chaque fois un lien, et rien n'est débité sans vous.`,
   stopsNow: (plan) => `Ceci remplace « ${plan} », qui s'arrête maintenant.`,
   stopsOn: (plan, date) => `Ceci remplace « ${plan} », qui s'arrête le ${date}.`,

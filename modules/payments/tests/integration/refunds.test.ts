@@ -1,7 +1,8 @@
 import type { Json } from "@repo/definition";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
-import { browserOf, checkBooks, createRecord, listOf } from "../people.ts";
+import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
 import { day, money, openSite, type Site } from "../site.ts";
 
 const email = "asha@home.example";
@@ -51,7 +52,7 @@ it("cancels a record once: its place, its bills and all of its money", async () 
   const open = await guest.start({ for: { stays: stay }, once: "sauna", amount: 800, email });
   await Promise.all([refund(site, { stays: stay }), refund(site, { stays: stay })]);
   await refund(site, { stays: stay });
-  expect((await wentBack(site)).toSorted()).toEqual([15_000, 5000].toSorted());
+  expect(sorted(await wentBack(site))).toEqual([5000, 15_000]);
   expect(await listOf(site, "stays")).toEqual([]);
   expect(await listOf(site, "meals")).toEqual([]);
   expect(await guest.payment(deposit)).toMatchObject({ status: "refunded" });
@@ -129,7 +130,7 @@ it("gives back one month of a locker, and refuses if a repair would go back with
   expect(await listOf(site, "lockers")).toHaveLength(1);
   expect(await asha.plans()).toHaveLength(1);
   await refund(site, record);
-  expect((await wentBack(site)).toSorted()).toEqual([300, 500, 500]);
+  expect(sorted(await wentBack(site))).toEqual([300, 500, 500]);
   expect(await asha.plans()).toEqual([]);
   expect(eventsOf(site).filter((name) => name === "subscription.ended")).toHaveLength(1);
   expect(site.events.find(({ name }) => name === "subscription.ended")?.event).toMatchObject({
@@ -147,7 +148,7 @@ it("treats a dispute as a refund whose money is gone already", async () => {
   expect(await listOf(site, "stays")).toEqual([]);
   expect(await guest.payment(deposit)).toMatchObject({ status: "refunded" });
   // What else was paid for the stay goes back to the buyer.
-  expect((await wentBack(site)).toSorted()).toEqual([15_000, 5000].toSorted());
+  expect(sorted(await wentBack(site))).toEqual([5000, 15_000]);
   expect(await site.staff("money.attention", {})).toMatchObject([
     { payment: deposit, words: expect.stringContaining("£50.00") },
   ]);
@@ -221,7 +222,6 @@ it("shows staff a payment with its story, and refunds it for them once", async (
   expect(csv).toContain(",'=1+1,");
 });
 
-const readFile = (answer: Json) => {
-  if (answer instanceof Object && "csv" in answer) return { csv: String(answer["csv"]) };
-  throw new Error("That is no file.");
-};
+const readFile = Schema.decodeUnknownSync(
+  Schema.Struct({ name: Schema.String, csv: Schema.String }),
+);

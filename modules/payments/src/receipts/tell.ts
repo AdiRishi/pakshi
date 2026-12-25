@@ -207,5 +207,5 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
 const willCharge = (one: Subscription) =>
   hoursToCharge(one).pipe(
     Effect.map((hours) => hours !== null),
-    Effect.catch(() => Effect.succeed(false)),
+    Effect.orElseSucceed(() => false),
   );

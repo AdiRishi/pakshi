@@ -29,6 +29,8 @@ export interface Confirmation {
   readonly at: number;
   /** The offer that the buyer saw, from `textOf`. */
   readonly seen: string;
+  /** Who pays. The page has checked that they may. */
+  readonly accountId: string | null;
   readonly email: string | null;
   readonly name: string | null;
   /** What they answered about the plans beside this one. */
@@ -51,20 +53,20 @@ export type Confirmed =
 export const confirm = Effect.fnUntraced(function* (id: string, answer: Confirmation) {
   return yield* compareWhatIsLate(comparedWithin).pipe(
     Effect.andThen(again(agree(id, answer))),
-    Effect.catchTag("ProviderUnclear", (error) =>
-      Effect.as(Effect.logWarning("Nobody can pay at the moment", error), {
-        next: "try_later",
-      } as const),
-    ),
-    Effect.catchTag("RuleBroken", (error) =>
-      refusalOf(error) ? Effect.succeed<Confirmed>({ next: "gone" }) : Effect.die(error),
-    ),
+    Effect.catchTags({
+      ProviderUnclear: (error) =>
+        Effect.as(Effect.logWarning("Nobody can pay at the moment", error), {
+          next: "try_later",
+        } as const),
+      RuleBroken: (error) =>
+        refusalOf(error) ? Effect.succeed<Confirmed>({ next: "gone" }) : Effect.die(error),
+    }),
   );
 });
 
 const agree = Effect.fnUntraced(function* (
   id: string,
-  { at, seen, email, name, beside, language }: Confirmation,
+  { at, seen, accountId, email, name, beside, language }: Confirmation,
 ) {
   const books = yield* Books;
   const { now } = books;
@@ -73,6 +75,7 @@ const agree = Effect.fnUntraced(function* (
   if (found.state !== "open") return { next: "wait" } as const;
   const payment = {
     ...found,
+    accountId: accountId ?? found.accountId,
     buyerEmail: email ?? found.buyerEmail,
     buyerName: name ?? found.buyerName,
   };
@@ -119,6 +122,7 @@ const prepare = Effect.fnUntraced(function* (
   }
 
   const who = {
+    accountId: payment.accountId,
     buyerEmail: payment.buyerEmail,
     buyerName: payment.buyerName,
     language: language.tag,

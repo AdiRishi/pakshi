@@ -31,7 +31,7 @@ export const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
     return { row: { ...one, nextAt: null }, job: [] };
   const hours = yield* hoursToCharge(one).pipe(
     // The clock looks again and tells staff what is missing.
-    Effect.catch(() => Effect.succeed(null)),
+    Effect.orElseSucceed(() => null),
   );
   const { at } = stepOf(one, hours);
   return { row: { ...one, nextAt: at }, job: [yield* actAt("subscription", one.id, at)] };

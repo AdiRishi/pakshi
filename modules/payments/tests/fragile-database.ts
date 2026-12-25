@@ -30,7 +30,9 @@ export function fragile(db: D1Database, life: Life): D1Database {
     const wrapped = new Proxy(statement, {
       get: (target, name) => {
         if (name === "bind") return (...values: unknown[]) => wrap(target.bind(...values), text);
-        if (name !== "all") return Reflect.get(target, name);
+        if (name !== "all")
+          // SAFETY: Only code that knows this type asks it for something.
+          return target[name as keyof D1PreparedStatement];
         return async () => {
           life.check();
           const result = await target.all();
@@ -45,7 +47,9 @@ export function fragile(db: D1Database, life: Life): D1Database {
   return new Proxy(db, {
     get: (target, name) => {
       if (name === "prepare") return (text: string) => wrap(target.prepare(text), text);
-      if (name !== "batch") return Reflect.get(target, name);
+      if (name !== "batch")
+        // SAFETY: Only code that knows this type asks it for something.
+        return target[name as keyof D1Database];
       return async (statements: D1PreparedStatement[]) => {
         life.check();
         const result = await target.batch(

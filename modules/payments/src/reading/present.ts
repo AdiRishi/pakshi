@@ -28,7 +28,7 @@ export function statusOf(payment: Payment): Contract.Payment["status"] {
 }
 
 export const presentSubscription = Effect.fnUntraced(function* (one: Subscription) {
-  const hours = yield* hoursToCharge(one).pipe(Effect.catch(() => Effect.succeed(null)));
+  const hours = yield* hoursToCharge(one).pipe(Effect.orElseSucceed(() => null));
   return {
     id: one.id,
     title: one.title,

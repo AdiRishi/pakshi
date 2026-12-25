@@ -114,6 +114,8 @@ export function browserOf(site: Site, account: string | null, guest: string | nu
   };
 }
 
+export const sorted = (amounts: readonly number[]) => amounts.toSorted((one, other) => one - other);
+
 /** The records of a collection, as the site reads them. */
 export async function listOf(site: Site, collection: string) {
   const answer = await site.data("data.list", {

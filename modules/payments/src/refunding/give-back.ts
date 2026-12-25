@@ -20,7 +20,7 @@ import {
 import { closeNextPayment, reasonFor } from "../settling/plan.ts";
 import type { ReadFacts } from "./facts.ts";
 
-const refusals: { readonly [Name in ReturnRefusal]: readonly [message: string, fix: string] } = {
+const refusals = {
   currency: [
     "This was paid in another currency.",
     "Use the currency of the payment, as in payment.amount.",
@@ -37,7 +37,7 @@ const refusals: { readonly [Name in ReturnRefusal]: readonly [message: string, f
     "This would also give back money from other payments for the same record.",
     "Use refund(record) to cancel it and give everything back, refund(record, { amount, keep: false }) to cancel it and give back this much, or { keep: true } to give back this payment alone.",
   ],
-};
+} satisfies { readonly [Name in ReturnRefusal]: readonly [message: string, fix: string] };
 
 export const refusalOfReturn = (why: ReturnRefusal) => {
   const [message, fix] = refusals[why];

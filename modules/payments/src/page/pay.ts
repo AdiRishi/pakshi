@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Predicate from "effect/Predicate";
 
-import { again, Books } from "../books/books.ts";
+import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
@@ -49,49 +49,51 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
 });
 
 /**
- * The payment as the visitor may pay it: signed in, if they need an account. It answers with a page
- * if they can't go on, for example with the sign-in page.
+ * The payment as this visitor would pay it, with their account. It answers with a page if they can't
+ * go on, for example with the sign-in page. Nothing is saved before they agree.
  */
 const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
-  const books = yield* Books;
   const person = yield* currentPerson;
   const mustSignIn = yield* needsAccount(saleOf(payment));
-  const { say } = yield* writingFor(visit);
   if (mustSignIn && (!person || (payment.accountId !== null && payment.accountId !== person.id))) {
+    const { say } = yield* writingFor(visit);
     const { pages } = (yield* Call).release.definition;
-    const signIn = new URL(pages.signIn ?? "/pakshi/sign-in", visit.url);
-    if (visit.framed) signIn.pathname = "/pakshi/sign-in";
+    const own = visit.framed ? undefined : pages.signIn;
+    const signIn = new URL(own ?? "/pakshi/sign-in", visit.url);
     signIn.searchParams.set("returnTo", yield* payUrl(payment));
     if (!person) return { page: yield* goOn(visit, signIn.href) };
     const more = html`<p><a class="button" href="${signIn.href}">${say.signIn}</a></p>`;
     return { page: yield* message(visit, say.other, say.otherWhy, { more, status: 403 }) };
   }
-  if (!person || payment.accountId !== null) return { payment };
-  // Whoever pays is the buyer, unless the site said who that is.
-  const changes = {
-    accountId: person.id,
-    buyerEmail: payment.buyerEmail ?? person.email,
-    buyerName: payment.buyerName ?? person.name,
+  const isTheirs =
+    mustSignIn ||
+    payment.buyerEmail === null ||
+    payment.buyerEmail.toLowerCase() === person?.email.toLowerCase();
+  // The site can send a bill to one person, and another one with an account pays it.
+  if (!person || payment.accountId !== null || !isTheirs) return { payment };
+  return {
+    payment: {
+      ...payment,
+      accountId: person.id,
+      buyerEmail: payment.buyerEmail ?? person.email,
+      buyerName: payment.buyerName ?? person.name,
+    },
   };
-  yield* books.batch([
-    books.unchanged("payments", payment),
-    books.update("payments", payment.id, changes),
-  ]);
-  return { payment: { ...payment, ...changes, version: payment.version + 1 } };
 });
 
-export const showPayment = (visit: Visit) =>
-  again(
-    Effect.gen(function* () {
-      const payment = yield* findPayment(visit);
-      if (!payment) return yield* nowhere(visit);
-      if (payment.state !== "open") return yield* instead(visit, payment);
-      const buyer = yield* asBuyer(visit, payment);
-      if (buyer.page) return buyer.page;
-      const now = yield* Clock.currentTimeMillis;
-      return yield* showOffer(visit, buyer.payment, yield* offerFor(buyer.payment, now), {});
-    }),
-  );
+export const showPayment = Effect.fnUntraced(function* (visit: Visit) {
+  const payment = yield* findPayment(visit);
+  if (!payment) return yield* nowhere(visit);
+  if (payment.state !== "open") return yield* instead(visit, payment);
+  return yield* showLatest(visit, payment, {});
+});
+
+const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, tried: Tried) {
+  const buyer = yield* asBuyer(visit, payment);
+  if (buyer.page) return buyer.page;
+  const now = yield* Clock.currentTimeMillis;
+  return yield* showOffer(visit, buyer.payment, yield* offerFor(buyer.payment, now), tried);
+});
 
 interface Tried {
   readonly trouble?: string;
@@ -183,7 +185,7 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
   const { say, money, date } = yield* writingFor(visit);
   const { language } = visit;
   const { currency, every } = payment;
-  const { deal, credit, due, then, isAutomatic, stops, asksToStop } = offer;
+  const { deal, credit, due, after, isAutomatic, stops, asksToStop } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say.dueOn(date(deal.starts)) : say.dueNow;
   const plansOf = (all: Offer["stops"]) =>
@@ -211,13 +213,13 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
     ${deal?.waits && html`<p><strong>${say.nothingNow}</strong></p>`}
     ${deal && !deal.waits && due === 0 && html`<p>${say.nothingNow} ${say.coveredUntil(date(deal.until))}</p>`}
     ${
-      then &&
+      after &&
       every &&
       html`<p>
-        ${(isAutomatic ? say.then : say.thenByLink)(
-          money(then.amount, currency),
+        ${(isAutomatic ? say.after : say.afterByLink)(
+          money(after.amount, currency),
           everyWord(every, language),
-          date(then.at),
+          date(after.at),
         )}
       </p>`
     }
@@ -242,18 +244,17 @@ export const answerPayment = Effect.fnUntraced(function* (visit: Visit, answers:
   const payment = yield* findPayment(visit);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
-  const buyer = yield* again(asBuyer(visit, payment));
+  const buyer = yield* asBuyer(visit, payment);
   if (buyer.page) return buyer.page;
   const { say } = yield* writingFor(visit);
   const stops = answers.getAll("stop").filter(Predicate.isString);
   if (stops.length) return yield* stopOwned(visit, buyer.payment, stops);
 
-  const now = yield* Clock.currentTimeMillis;
-  const lookAgain = Effect.fnUntraced(function* (tried: Tried, at = now) {
+  const lookAgain = Effect.fnUntraced(function* (tried: Tried) {
     const latest = yield* findPayment(visit);
     if (!latest) return yield* nowhere(visit);
     if (latest.state !== "open") return yield* instead(visit, latest);
-    return yield* showOffer(visit, latest, yield* offerFor(latest, at), tried);
+    return yield* showLatest(visit, latest, tried);
   });
   const typed = textIn(answers, "email");
   const at = Number(textIn(answers, "at"));
@@ -264,8 +265,9 @@ export const answerPayment = Effect.fnUntraced(function* (visit: Visit, answers:
   const confirmed = yield* confirm(buyer.payment.id, {
     at: Number.isSafeInteger(at) ? at : 0,
     seen: textIn(answers, "seen") ?? "",
-    email: buyer.payment.buyerEmail === null ? typed : null,
-    name: null,
+    accountId: buyer.payment.accountId,
+    email: buyer.payment.buyerEmail ?? typed,
+    name: buyer.payment.buyerName,
     beside: beside === "stop" || beside === "keep" ? beside : null,
     language: visit.language,
   });

@@ -33,7 +33,7 @@ const AskedBuyer = Schema.Struct({
   email: Schema.NullOr(Schema.String),
   name: Schema.NullOr(Schema.String),
 });
-export const AskedCheckout = Schema.fromJsonString(
+const AskedCheckout = Schema.fromJsonString(
   Schema.Struct({
     id: Schema.String,
     amount: AskedAmount,
@@ -53,7 +53,7 @@ export const AskedCheckout = Schema.fromJsonString(
     reference: Schema.NullOr(Schema.String),
   }) satisfies Schema.Codec<Checkout, unknown>,
 );
-export const AskedCharge = Schema.fromJsonString(
+const AskedCharge = Schema.fromJsonString(
   Schema.Struct({
     id: Schema.String,
     amount: AskedAmount,
@@ -62,15 +62,17 @@ export const AskedCharge = Schema.fromJsonString(
     buyer: AskedBuyer,
   }) satisfies Schema.Codec<Charge, unknown>,
 );
+const readCheckout = Schema.decodeSync(AskedCheckout);
+const readCharge = Schema.decodeEffect(AskedCharge);
 export const checkoutOf = ({ asked, theirs }: Attempt): Checkout => ({
-  ...Schema.decodeUnknownSync(AskedCheckout)(asked),
+  ...readCheckout(asked),
   reference: theirs,
 });
 
 /** Asks how it stands. A charge that the provider never heard of is made now, under its name. */
 const look = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: Attempt) {
   if (attempt.kind !== "charge") return yield* provider.look(checkoutOf(attempt));
-  const charge = Schema.decodeUnknownSync(AskedCharge)(attempt.asked);
+  const charge = yield* Effect.orDie(readCharge(attempt.asked));
   const known = yield* provider.lookCharge(charge);
   if (known) return known;
   if (attempt.state === "asked") return yield* provider.charge(charge);

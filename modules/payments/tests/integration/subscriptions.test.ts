@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { browserOf, checkBooks, createRecord, listOf } from "../people.ts";
+import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
 import { day, money, openSite, type Site } from "../site.ts";
 
 const booksAgree = async (site: Site) => {
@@ -206,8 +206,8 @@ it("moves from Silver to Gold for the difference, and gives it all back to both 
   const old = (await asha.payment(first))?.refunded?.$money[0] ?? 0;
   expect(old).toBeGreaterThan(595);
   expect(old).toBeLessThan(605);
-  expect((await site.bank.refunds()).map(({ minor }) => minor).toSorted()).toEqual(
-    [old, paid].toSorted(),
+  expect(sorted((await site.bank.refunds()).map(({ minor }) => minor))).toEqual(
+    sorted([old, paid]),
   );
   await booksAgree(site);
   await site.advance(60 * day);

@@ -147,8 +147,10 @@ export async function openSite({ definition: site = definition }: Options = {}) 
       const signedOut = new Refusal({ code: "signed_out", message: "Sign in." });
       return Context.make(CurrentAccount, {
         id,
-        require: Effect.flatMap(id, (name) =>
-          name === null ? Effect.fail(signedOut) : Effect.succeed(name),
+        require: Effect.filterOrFail(
+          id,
+          (name) => name !== null,
+          () => signedOut,
         ),
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
       }).pipe(

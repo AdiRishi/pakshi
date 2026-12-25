@@ -56,6 +56,7 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
   const { next, ...way } = yield* confirm(payment.id, {
     at,
     seen: textOf(shown.offer),
+    accountId: payment.accountId,
     email,
     name: null,
     beside: "keep",

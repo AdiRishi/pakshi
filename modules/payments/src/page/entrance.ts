@@ -2,12 +2,13 @@ import { html, show, type Page, type Visit } from "@repo/pages";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import type { Entrance } from "../provider/index.ts";
+import type { Entrance, ScriptOptions } from "../provider/index.ts";
 import { SiteAddress } from "../providers.ts";
 import { writingFor } from "./look.ts";
 
 /** JSON inside a script can't end it. */
-const inScript = (value: object | string) => JSON.stringify(value).replaceAll("<", "\\u003c");
+const inScript = (value: ScriptOptions | string) =>
+  JSON.stringify(value).replaceAll("<", "\\u003c");
 const razorpay = "https://checkout.razorpay.com/v1/checkout.js";
 
 /** Asks from time to time whether the money came, because a frame doesn't say so. */

@@ -1,11 +1,11 @@
 import { reset } from "cloudflare:test";
 import { expect, vi } from "vitest";
 
-import { browserOf, checkBooks, listOf } from "./people.ts";
+import { browserOf, checkBooks, listOf, sorted } from "./people.ts";
 import { day, minute, openSite, type Site } from "./site.ts";
 
 type Browser = ReturnType<typeof browserOf>;
-export type Step = (site: Site, asha: Browser) => Promise<unknown>;
+export type Step = (site: Site, asha: Browser) => Promise<void>;
 
 /** Goes to the page and pays. Whoever sees an error there opens the same page again. */
 export const buy = (sale: Parameters<Browser["start"]>[0]) => (): Step => {
@@ -37,7 +37,7 @@ export const gold = {
   amount: 3000,
 };
 
-export const refundLast = (): Step => async (site, asha) => {
+export const refundLast = (): Step => async (site) => {
   const last = await site.rows(
     "SELECT id FROM payments WHERE state = 'paid' ORDER BY paid_at DESC, rowid DESC LIMIT 1",
   );
@@ -49,7 +49,6 @@ export const refundLast = (): Step => async (site, asha) => {
     keep: null,
     once: null,
   });
-  return asha.payment(id);
 };
 export const cancelBooking = (): Step => async (site) => {
   const [booking] = await site.rows("SELECT collection, record_id FROM payments_created");
@@ -95,11 +94,8 @@ async function live(steps: readonly (() => Step)[], stopsAfter: number) {
   return {
     count,
     seen: {
-      paid: (await site.bank.payments())
-        .map(({ minor }) => minor)
-        .filter(Boolean)
-        .toSorted(),
-      back: (await site.bank.refunds()).map(({ minor }) => minor).toSorted(),
+      paid: sorted((await site.bank.payments()).map(({ minor }) => minor).filter(Boolean)),
+      back: sorted((await site.bank.refunds()).map(({ minor }) => minor)),
       bookings: (await listOf(site, "bookings")).length,
       plans: (await asha.plans()).map(({ title, renewal, paidUntil }) => [
         title,
@@ -115,17 +111,20 @@ async function live(steps: readonly (() => Step)[], stopsAfter: number) {
 
 /**
  * Lives through a story once for every single write and every question to the bank, stops the Worker
- * right after it, and goes on. At the end everybody must have what they have without the stop.
+ * right after it, and goes on. It returns the ends that differ from the one without a stop.
  */
-export async function expectSameEnd(steps: readonly (() => Step)[]) {
+export async function otherEnds(steps: readonly (() => Step)[]) {
   // Each stop logs an error, as it should.
   vi.spyOn(console, "log").mockImplementation(() => undefined);
   const { count, seen } = await live(steps, Infinity);
   expect(count).toBeGreaterThan(10);
+  const others = [];
   for (let stop = 1; stop <= count; stop += 1) {
-    const stopped = await live(steps, stop);
-    expect({ stop, ...stopped.seen }).toEqual({ stop, ...nearly(seen, stopped.seen) });
+    const got = (await live(steps, stop)).seen;
+    const wanted = nearly(seen, got);
+    if (JSON.stringify(got) !== JSON.stringify(wanted)) others.push({ stop, wanted, got });
   }
+  return others;
 }
 
 type Seen = Awaited<ReturnType<typeof live>>["seen"];

@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 
 import type { RazorpayApi } from "./api.ts";
 import { ours } from "./currencies.ts";
-import { Disputes, Orders, ourNotes, TakenFrom } from "./objects.ts";
+import { Disputes, Orders, ourNotes, Payers, TakenFrom } from "./objects.ts";
 
 const pageSize = 100;
 
@@ -26,10 +26,13 @@ export const history = (api: RazorpayApi) =>
   Effect.fn("Razorpay.history")(function* (since: Date) {
     const from = Math.floor(since.getTime() / 1000);
     const pageAt = (skip: number) => ({ from, count: pageSize, skip });
-    const [orders, refunds, disputes] = yield* Effect.all(
+    const [orders, payments, refunds, disputes] = yield* Effect.all(
       [
         allPages((skip) =>
           Effect.map(api.get("orders", Orders, pageAt(skip)), ({ items }) => items),
+        ),
+        allPages((skip) =>
+          Effect.map(api.get("payments", Payers, pageAt(skip)), ({ items }) => items),
         ),
         allPages((skip) =>
           Effect.map(api.get("refunds", TakenFrom, pageAt(skip)), ({ items }) => items),
@@ -40,13 +43,24 @@ export const history = (api: RazorpayApi) =>
       ],
       { concurrency: "unbounded" },
     );
-    const paid = orders.flatMap(({ status, notes = {}, amount, currency }): History["paid"] => {
-      const { pakshi_checkout: checkout, pakshi_charge: charge } = ourNotes(notes);
-      const id = checkout ?? charge;
-      if (status !== "paid" || id === undefined) return [];
-      const about = checkout === undefined ? "charge" : "checkout";
-      return [{ about, id, reference: null, amount: ours(amount, currency), email: null }];
-    });
+    const payers = new Map(payments.map(({ order_id: order, email }) => [order, email]));
+    const paid = orders.flatMap(
+      ({ id: order, status, notes = {}, amount, currency }): History["paid"] => {
+        const { pakshi_checkout: checkout, pakshi_charge: charge } = ourNotes(notes);
+        const id = checkout ?? charge;
+        if (status !== "paid" || id === undefined) return [];
+        const about = checkout === undefined ? "charge" : "checkout";
+        return [
+          {
+            about,
+            id,
+            reference: null,
+            amount: ours(amount, currency),
+            email: payers.get(order) ?? null,
+          },
+        ];
+      },
+    );
     const takenBack = [...refunds, ...disputes].map(({ payment_id: id }) => id);
     return { paid, takenBack: [...new Set(takenBack)] };
   });

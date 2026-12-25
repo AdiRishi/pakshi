@@ -324,3 +324,53 @@ it("speaks French to somebody who reads it", async () => {
   expect(await response.text()).toContain("Payer 25,00");
   expect(definition.languages).toContain("fr");
 });
+
+it("never lets a buyer's own hold stand in their way", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const locker = (amount: number) => ({
+    title: `A locker for ${amount}`,
+    creates: { lockers: [{ number: 4 }] },
+    opens: null,
+    every: amount === 500 ? ("month" as const) : null,
+    amount,
+    email,
+  });
+  const first = await guest.start(locker(500));
+  await expect(browserOf(site, null, "other").start(locker(900))).rejects.toMatchObject({
+    code: "duplicate",
+  });
+  // The same locker once instead of every month is another purchase, for the same place.
+  const second = await guest.start(locker(900));
+  expect(second.id).not.toBe(first.id);
+  expect((await guest.get(first.url)).text).toContain("This payment was cancelled");
+  await guest.payAt(second.url);
+  expect(await listOf(site, "lockers")).toHaveLength(1);
+  await booksAgree(site);
+});
+
+it("says so when the place was sold before the buyer confirmed", async () => {
+  const site = await openSite();
+  const slow = browserOf(site, null, "slow");
+  const { url } = await slow.start({ ...place, email });
+  await site.advance(day / 2);
+  for (const name of ["b", "c"]) await browserOf(site, null, name).buy({ ...place, email });
+  const answer = await slow.agree(url);
+  expect(slow.checkoutIn(answer)).toBeNull();
+  expect(answer.text).toContain("Somebody else was faster");
+  expect(await site.bank.payments()).toHaveLength(2);
+});
+
+it("belongs to whoever pays, and only from then on", async () => {
+  const site = await openSite();
+  const { id, url } = await browserOf(site, null, "guest-1").start({ title: "A gift" });
+  // Ben looks at the link and goes away. Asha pays.
+  await browserOf(site, "ben").get(url);
+  const asha = browserOf(site, "asha");
+  await asha.payAt(url);
+  expect(await browserOf(site, "ben").payment(id)).toBeNull();
+  expect(await asha.payment(id)).toMatchObject({ accountId: "asha", buyer: { email } });
+  await expect(asha.start({ title: "Too small", amount: 20 })).rejects.toMatchObject({
+    code: "invalid",
+  });
+});

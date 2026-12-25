@@ -13,9 +13,7 @@ import { sweepJob } from "../act.ts";
  */
 export const afterDeletingLayer = Layer.effect(
   AfterDeleting,
-  Effect.gen(function* () {
-    const { sql } = yield* Database;
-    const jobs = yield* Jobs;
+  Effect.map(Effect.all([Database, Jobs]), ([{ sql }, jobs]) => {
     const isGone = (collection: string, id: string) =>
       sql.unsafe<object>(`(${collection}, ${id}) IN ${deletedRecords}`);
     return Effect.gen(function* () {

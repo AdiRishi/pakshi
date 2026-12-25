@@ -9,7 +9,7 @@ import { Providers } from "../providers.ts";
 const minute = 60_000;
 const day = 24 * 60 * minute;
 /** An open payment that nobody came back to. One for a record stays for as long as the record. */
-const forgetOpenAfter = 7 * day;
+const forgetOpenAfter = 90 * day;
 const forgetNewsAfter = 60 * day;
 const atOnce = 200;
 

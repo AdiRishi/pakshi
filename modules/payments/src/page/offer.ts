@@ -28,7 +28,7 @@ export interface Offer {
   readonly beside: readonly Named[];
   readonly asksToStop: boolean;
   /** The charge after the first one. */
-  readonly then: { readonly at: number; readonly amount: number } | null;
+  readonly after: { readonly at: number; readonly amount: number } | null;
   /** Whether the provider charges the next ones by itself. */
   readonly isAutomatic: boolean;
 }
@@ -57,7 +57,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
     stops: [],
     beside: [],
     asksToStop: false,
-    then: null,
+    after: null,
     isAutomatic,
   };
   const access = yield* Access;
@@ -74,8 +74,8 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
   if (payment.subscriptionId !== null) {
     const { deal } = payment;
     if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
-    const then = { at: deal.until, amount: payment.price };
-    return { kind: "offer", offer: { ...once, deal, then } } as const;
+    const after = { at: deal.until, amount: payment.price };
+    return { kind: "offer", offer: { ...once, deal, after } } as const;
   }
 
   const { plans, subscriptions } = yield* plansOf(
@@ -121,7 +121,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
     })),
     beside: beside.map(named),
     asksToStop,
-    then: { at: until, amount: payment.price },
+    after: { at: until, amount: payment.price },
   };
   return { kind: "offer", offer } as const;
 });

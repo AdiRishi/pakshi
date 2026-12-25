@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
 import { Records, refusalOf } from "@repo/data";
-import { Call, Refusal } from "@repo/runtime";
+import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -9,7 +9,8 @@ import { newSecret } from "../books/names.ts";
 import { plansOf } from "../books/plans.ts";
 import { recordFor, type Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
-import { chooseLanguage } from "../page/language.ts";
+import { moneyText } from "../money-text.ts";
+import type { Amount } from "../provider/index.ts";
 import { providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { decide } from "../rules/plans.ts";
@@ -30,8 +31,9 @@ export const holdFor = 40 * 60_000;
 export const start = Effect.fn("payments.start")(function* (
   input: PaymentsInput<"payments.start">,
 ) {
-  yield* providerNameFor(input.amount.$money[1]);
+  const provider = yield* providerNameFor(input.amount.$money[1]);
   const sale = yield* readSale(input);
+  yield* checkLeast(provider, sale.amount);
   const buyer = yield* readBuyer(sale, input.buyer);
   if (sale.creates.length && sale.amount.minor === 0 && buyer.email === null)
     return yield* invalid(
@@ -48,6 +50,18 @@ export const start = Effect.fn("payments.start")(function* (
       return refusal ? Effect.fail(refusal) : Effect.die(error);
     }),
   );
+});
+
+/** Nobody could pay less than a provider charges, so the site hears of it at once. */
+const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
+  // Without its keys nobody can pay at all, and the payment page says so.
+  const provider = yield* Effect.option((yield* Providers).get(name));
+  if (provider._tag === "None" || amount.minor === 0) return;
+  const least = provider.value.least(amount.currency);
+  if (amount.minor < least)
+    return yield* invalid(
+      `${provider.value.name} charges no less than ${moneyText({ ...amount, minor: least }, "en")}.`,
+    );
 });
 
 /** They own what it opens, or have the same plan already. */
@@ -84,7 +98,7 @@ const open = Effect.fnUntraced(function* (
   buyer: KnownBuyer,
 ) {
   const books = yield* Books;
-  const { extension, visitor } = yield* Call;
+  const { extension } = yield* Call;
   yield* checkCurrency(books, sale);
   const names = (sale.for ? [null] : purchasersOf(buyer)).flatMap(
     (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
@@ -122,7 +136,8 @@ const open = Effect.fnUntraced(function* (
         purchase: names[0] ?? null,
         extension,
         createdAt: fresh.now,
-        language: yield* chooseLanguage(visitor),
+        // The page knows better which language its buyer reads.
+        language: (yield* Call).release.definition.languages[0],
       });
   const statements: Statement<object>[] = [];
   if (found && !latest)
@@ -341,5 +356,3 @@ export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, 
   for: recordFor(payment),
   once: payment.once,
 });
-
-export const signedOut = new Refusal({ code: "signed_out", message: "Sign in to go on." });

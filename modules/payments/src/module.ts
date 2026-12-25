@@ -134,6 +134,9 @@ export type PaymentsServices =
   | Providers
   | SiteAddress;
 
+const isUnexpected = <Failure>(error: Failure): error is Exclude<Failure, Refusal> =>
+  !Schema.is(Refusal)(error);
+
 /** What nobody can expect goes to the log, and a job that ends like this runs again. */
 const inModule = Effect.map(
   Effect.context<PaymentsServices>(),
@@ -142,12 +145,7 @@ const inModule = Effect.map(
       run: (input: Input) => Effect.Effect<Output, Failure, PaymentsServices | Call>,
     ) =>
     (input: Input) =>
-      run(input).pipe(
-        Effect.catch((error) =>
-          Schema.is(Refusal)(error) ? Effect.fail(error) : Effect.die(error),
-        ),
-        Effect.provideContext(services),
-      ),
+      run(input).pipe(Effect.catchIf(isUnexpected, Effect.die), Effect.provideContext(services)),
 );
 
 const siteCalls = PaymentsCalls.toLayer(

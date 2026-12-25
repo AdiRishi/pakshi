@@ -45,6 +45,12 @@ export const Payment = Schema.Struct({
   error_description: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export const Payments = listOf(Payment);
+export const Payers = listOf(
+  Schema.Struct({
+    order_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    email: Schema.NullOr(Schema.String),
+  }),
+);
 
 export const Customer = Schema.Struct({ id: Schema.String });
 

@@ -25,15 +25,16 @@ export interface Tables {
   readonly payments_attempts: AttemptRow;
   readonly payments_refunds: RefundRow;
 }
-type Value = Tables[keyof Tables][keyof Tables[keyof Tables]];
+type ValueOf<Row> = Row extends Row ? Row[keyof Row] : never;
+type Value = ValueOf<Tables[keyof Tables]>;
 type Bound = string | number | null;
 
 /** Everything that isn't a text, a number or a yes or no is JSON in the database. */
-function toColumn(value: Value | object): Bound {
+function toColumn(value: Value): Bound {
   if (value === null || Predicate.isString(value) || Predicate.isNumber(value)) return value;
   return Predicate.isBoolean(value) ? Number(value) : JSON.stringify(value);
 }
-const columnsOf = (values: object) =>
+const columnsOf = (values: Partial<Tables[keyof Tables]>) =>
   Object.entries(values).map(
     ([name, value]: [string, Value]) => [String.camelToSnake(name), toColumn(value)] as const,
   );
