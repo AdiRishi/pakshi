@@ -1,6 +1,4 @@
-import type { Collections } from "../data/collections.ts";
-import type { Fields } from "../data/fields.ts";
-import type { Currency } from "../data/money.ts";
+import type { Collections, Fields, Currency } from "@repo/module/site";
 
 declare const parts: unique symbol;
 declare const collects: unique symbol;

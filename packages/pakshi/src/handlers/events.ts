@@ -1,9 +1,6 @@
-import type { Problem } from "../advice.ts";
+import type { Problem, Collection, ReadOne, Simplify, Value } from "@repo/module/site";
+
 import type { RecordLists } from "../data/client-types.ts";
-import type { Collection } from "../data/collections.ts";
-import type { ReadOne } from "../data/entries.ts";
-import type { Simplify } from "../data/field-values.ts";
-import type { Value, ValueObject } from "../data/value.ts";
 import type { Extension, SiteDefinition, Language } from "../definition/site-definition.ts";
 import type { AccountOf } from "../features/accounts.ts";
 import {
@@ -133,9 +130,12 @@ type Flatten<T> = {} extends T
     ? R
     : {};
 
+/** What a handler gets. */
+export interface EventValues {
+  readonly [name: string]: Value | Payment | Subscription;
+}
 /** Any event, with what its owner has to see in another way than the Runtime sent it. */
-interface AnyEvent {
-  readonly [name: string]: Value;
+interface AnyEvent extends EventValues {
   readonly collection?: string;
   readonly payment?: Payment;
   readonly subscription?: Subscription;
@@ -144,7 +144,7 @@ interface AnyEvent {
 }
 
 /** Names the collections as their owner does, and fills in empty lists of records. */
-export function eventForOwner(scope: Scope, event: AnyEvent): ValueObject {
+export function eventForOwner(scope: Scope, event: AnyEvent): EventValues {
   const { collection, payment, subscription, created, removed } = event;
   return {
     ...event,

@@ -1,11 +1,17 @@
 import type { Json, WireDate, WireMoney, WireValue } from "@repo/definition";
+import {
+  fromMinor,
+  type Currency,
+  type Money,
+  refuseText,
+  type RichTextDocument,
+  type JsonObject,
+  type Value,
+  type ImageValue,
+  type RichTextValue,
+} from "@repo/module/site";
 
 import { currentContext } from "../calling/context.ts";
-import { fromMinor, type Currency, type Money } from "./money.ts";
-import { refuseText } from "./refuse-text.ts";
-import type { RichTextDocument } from "./rich-text.ts";
-import type { JsonObject, Value } from "./value.ts";
-import type { ImageValue, RichTextValue } from "./values.ts";
 
 /** What `decode` makes of an answer that a contract describes. */
 export type Decoded<Wire> = [Json] extends [Wire]

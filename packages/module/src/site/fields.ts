@@ -5,8 +5,8 @@ import {
   type Fields as FieldDefinitions,
 } from "@repo/definition";
 
-import type { Problem } from "../advice.ts";
-import type { Without } from "./client-types.ts";
+import type { Problem } from "./advice.ts";
+import type { Without } from "./field-values.ts";
 import type { BlockValues } from "./field-values.ts";
 import type { Currency, Money } from "./money.ts";
 import type {

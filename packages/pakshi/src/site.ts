@@ -1,10 +1,17 @@
 import type { Area, Permission } from "@repo/definition";
+import type {
+  Problem,
+  TurnedOff,
+  Say,
+  Checked,
+  ReadOne,
+  WhereOf,
+  New,
+  Read,
+  Fields,
+} from "@repo/module/site";
 
-import type { Problem, TurnedOff, Say } from "./advice.ts";
 import type { BatchClient, DataClient } from "./data/client-types.ts";
-import type { Checked, ReadOne, WhereOf } from "./data/entries.ts";
-import type { New, Read } from "./data/field-values.ts";
-import type { Fields } from "./data/fields.ts";
 import type { FieldProblems } from "./definition/mistakes.ts";
 import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access } from "./features/access.ts";

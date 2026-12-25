@@ -1,4 +1,4 @@
-import type { Problem, Say, Unavailable } from "../advice.ts";
+import type { Problem, Say, Unavailable } from "./advice.ts";
 import type { NumberName, OwnedName, PerName } from "./collections.ts";
 import type { KeyFields } from "./entries.ts";
 import type { Simplify, Where } from "./field-values.ts";

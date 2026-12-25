@@ -5,6 +5,7 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/docs/*.mdx",
+        "$TURBO_ROOT$/packages/module/src/**",
         "$TURBO_ROOT$/packages/pakshi-module/src/**",
         "$TURBO_ROOT$/packages/definition/src/**"
       ]

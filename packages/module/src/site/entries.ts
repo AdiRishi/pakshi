@@ -1,6 +1,6 @@
-import type { Problem } from "../advice.ts";
-import type { Without } from "./client-types.ts";
+import type { Problem } from "./advice.ts";
 import type { Collection, Collections, Scalar } from "./collections.ts";
+import type { Without } from "./field-values.ts";
 import type { New, Read, Simplify, Where } from "./field-values.ts";
 import type { Field, Fields, ReferenceField } from "./fields.ts";
 import type { ImageValue } from "./values.ts";

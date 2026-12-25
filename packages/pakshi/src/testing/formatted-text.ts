@@ -1,7 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-
-import type { RichTextNode, StoredRichText } from "../data/rich-text.ts";
-import type { Value, ValueObject } from "../data/value.ts";
+import type { RichTextNode, StoredRichText, Value, ValueObject } from "@repo/module/site";
 
 type RichTextDefinition = Extract<FieldDefinition, { kind: "richText" }>;
 /** A block as a test writes it, with its values beside its type. */

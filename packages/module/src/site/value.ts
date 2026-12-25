@@ -1,6 +1,5 @@
 import type { Json } from "@repo/definition";
 
-import type { Payment, Subscription } from "../features/payments.ts";
 import type { Money } from "./money.ts";
 import type { StoredRichText } from "./rich-text.ts";
 import type { FileValue, ImageValue, PrivateLink, TranscriptValue } from "./values.ts";
@@ -20,8 +19,6 @@ export type Value =
   | PrivateLink
   | TranscriptValue
   | StoredRichText
-  | Payment
-  | Subscription
   | readonly Value[]
   | ValueObject;
 

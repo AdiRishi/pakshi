@@ -1,4 +1,4 @@
-// Every mistake here must fail to compile. The six that need an extension are in `packages/pakshi-module`.
+// Every mistake here must fail to compile. The six that need an extension are in `packages/module`.
 import {
   content,
   defineSite,

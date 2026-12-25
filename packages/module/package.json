@@ -1,0 +1,21 @@
+{
+  "name": "@repo/module",
+  "private": true,
+  "description": "Everything that the author of a module imports: its part of a site, its contract, and what it can use in the Runtime.",
+  "type": "module",
+  "exports": {
+    "./site": "./dist/site.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/definition": "workspace:*"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

@@ -121,3 +121,7 @@ type Filterable =
 export type Where<F extends Fields> = {
   readonly [K in keyof F as F[K]["kind"] extends Filterable ? K : never]?: Filter<F[K]>;
 };
+
+export type Without<K, Names extends PropertyKey> = K extends unknown
+  ? Simplify<Omit<K, Names>>
+  : never;

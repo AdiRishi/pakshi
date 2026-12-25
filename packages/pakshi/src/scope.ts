@@ -1,7 +1,7 @@
 import { collectionName, type SiteDefinition } from "@repo/definition";
+import type { ValueObject } from "@repo/module/site";
 
 import type { Ask } from "./calling/calls.ts";
-import type { ValueObject } from "./data/value.ts";
 
 /** Whose client it is, the site's own or an extension's, and what that client needs to know. */
 export interface Scope {

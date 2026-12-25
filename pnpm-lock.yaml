@@ -1951,6 +1951,22 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/module:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../definition
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
   packages/pages:
     dependencies:
       '@cloudflare/workers-types':
@@ -2006,6 +2022,9 @@ importers:
       '@repo/local':
         specifier: workspace:*
         version: link:../local
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../module
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging

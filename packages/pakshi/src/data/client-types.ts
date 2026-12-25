@@ -1,7 +1,9 @@
-import type { Unavailable, Say } from "../advice.ts";
-import type { Left } from "./capacity.ts";
-import type { Collection, Collections } from "./collections.ts";
 import type {
+  Unavailable,
+  Say,
+  Left,
+  Collection,
+  Collections,
   Checked,
   ExactKey,
   Included,
@@ -10,9 +12,12 @@ import type {
   ReadOne,
   UpsertKey,
   WhereOf,
-} from "./entries.ts";
-import type { Changes, New, Simplify } from "./field-values.ts";
-import type { Fields } from "./fields.ts";
+  Without,
+  Changes,
+  New,
+  Simplify,
+  Fields,
+} from "@repo/module/site";
 
 export type Page<T> = {
   readonly items: readonly T[];
@@ -122,9 +127,6 @@ type NewOf<F extends Fields, O, Mine> = Simplify<
   New<F> &
     (O extends true ? (Mine extends true ? unknown : { readonly accountId: string }) : unknown)
 >;
-export type Without<K, Names extends PropertyKey> = K extends unknown
-  ? Simplify<Omit<K, Names>>
-  : never;
 
 /** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
 interface Writes<C, F extends Fields, O, Mine, L> {

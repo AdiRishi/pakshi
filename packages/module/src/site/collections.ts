@@ -1,6 +1,6 @@
 import type { CapacityRule as RuleDefinition, Fields as FieldDefinitions } from "@repo/definition";
 
-import type { Problem } from "../advice.ts";
+import type { Problem } from "./advice.ts";
 import type { CapacityProblems, CapacityRule } from "./capacity.ts";
 import type { Where } from "./field-values.ts";
 import type { Field, Fields } from "./fields.ts";

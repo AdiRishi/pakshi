@@ -9,11 +9,17 @@ import {
   type StoredImage,
   type Transcript,
 } from "@repo/definition";
+import type {
+  Money,
+  RichTextDocument,
+  RichTextNode,
+  StoredRichText,
+  JsonObject,
+  Value,
+  ValueObject,
+} from "@repo/module/site";
 
 import { problemWith, RefusalError } from "../refusal.ts";
-import type { Money } from "./money.ts";
-import type { RichTextDocument, RichTextNode, StoredRichText } from "./rich-text.ts";
-import type { JsonObject, Value, ValueObject } from "./value.ts";
 
 type Item = ValueObject & { readonly id?: string };
 type Definition<Kind extends FieldKind> = Extract<FieldDefinition, { kind: Kind }>;

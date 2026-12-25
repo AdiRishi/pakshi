@@ -1,5 +1,5 @@
-import type { Collections } from "../data/collections.ts";
-import type { Fields } from "../data/fields.ts";
+import type { Collections, Fields } from "@repo/module/site";
+
 import type { Extension } from "./site-definition.ts";
 
 /** What `defineExtension` was given, for the site that uses the extension. */

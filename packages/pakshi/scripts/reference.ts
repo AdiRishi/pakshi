@@ -18,7 +18,7 @@ const sections: readonly Section[] = [
     title: "Collections",
     guide: "what-to-use",
     from: {
-      "src/data/collections.ts": {
+      "../module/src/site/collections.ts": {
         content: "`content(options)`",
         single: "`single(options)`",
         records: "`records(options)`",
@@ -30,7 +30,7 @@ const sections: readonly Section[] = [
     title: "Fields",
     guide: "content",
     from: {
-      "src/data/fields.ts": {
+      "../module/src/site/fields.ts": {
         FieldFunctions: "`field`",
         Common: "Options that almost every field takes",
       },
@@ -59,14 +59,14 @@ const sections: readonly Section[] = [
     title: "What a read brings, beside the fields",
     guide: "content",
     from: {
-      "src/data/entries.ts": {
+      "../module/src/site/entries.ts": {
         Saved: "Every record",
         Paid: "Every record of `records()`",
         Published: "Every entry of `content()` and `single()`",
         OnPage: "Every entry with a `path`",
         Seo: "`entry.seo`",
       },
-      "src/data/values.ts": {
+      "../module/src/site/values.ts": {
         ImageValue: "A picture",
         FileValue: "A file",
         RichTextValue: "Formatted text",
@@ -79,7 +79,7 @@ const sections: readonly Section[] = [
     title: "Money",
     guide: "payments",
     from: {
-      "src/data/money.ts": {
+      "../module/src/site/money.ts": {
         money: '`money(25, "GBP")`',
         MoneyFunctions: "Calculate",
         Amount: "An amount",

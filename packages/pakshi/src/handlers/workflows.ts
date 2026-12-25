@@ -1,5 +1,4 @@
-import type { New } from "../data/field-values.ts";
-import type { Fields } from "../data/fields.ts";
+import type { New, Fields } from "@repo/module/site";
 
 /** Such as "3 days" or "1 hour". */
 export type Duration = `${number} ${"minute" | "hour" | "day" | "week"}${"" | "s"}`;
