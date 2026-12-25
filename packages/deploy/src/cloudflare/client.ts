@@ -1,6 +1,8 @@
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import type { HttpClientError } from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type { HttpMethod } from "effect/http/HttpMethod";
 import * as Layer from "effect/Layer";
@@ -25,21 +27,25 @@ export type Permission =
   | "D1: Edit"
   | "Email Sending: Read"
   | "Queues: Edit"
+  | "SSL and Certificates: Edit"
+  | "Workers KV Storage: Edit"
   | "Vectorize: Edit"
   | "Workers R2 Storage: Edit"
   | "Workers Scripts: Edit"
   | "Zone: Read";
 
-export interface ApiCall<A> {
+interface ApiRequest {
   /** Completes the sentence "Cloudflare didn't ...". */
   readonly doing: string;
   readonly permission: Permission;
   readonly method: HttpMethod;
   readonly path: string;
   readonly query?: { readonly [name: string]: string | readonly string[] };
-  readonly body?: Schema.Json | FormData;
+  readonly body?: Schema.Json | FormData | Uint8Array;
   /** Uploads of assets have a token of their own. */
   readonly token?: Redacted.Redacted;
+}
+export interface ApiCall<A> extends ApiRequest {
   readonly answer: Schema.Codec<A, unknown>;
 }
 
@@ -49,6 +55,9 @@ const Envelope = Schema.fromJsonString(
     success: Schema.Boolean,
     errors: Schema.NullishOr(Schema.Array(Problem)),
     result: Schema.optionalKey(Schema.Unknown),
+    result_info: Schema.optional(
+      Schema.NullOr(Schema.Struct({ cursor: Schema.optional(Schema.NullOr(Schema.String)) })),
+    ),
   }),
 );
 
@@ -56,7 +65,7 @@ const Envelope = Schema.fromJsonString(
 const notAllowed = [9109, 10000, 10023];
 
 function failureOf(
-  { doing, permission }: Pick<ApiCall<never>, "doing" | "permission">,
+  { doing, permission }: ApiRequest,
   status: number,
   problems: readonly (typeof Problem.Type)[],
 ): CloudflareFailure {
@@ -67,70 +76,147 @@ function failureOf(
     });
   if (status === 403 && codes.every((code) => notAllowed.includes(code)))
     return new PermissionMissing({ doing, permission });
-  const said = problems.map(({ message }) => message).join(" ") || `HTTP ${status}`;
+  const said = problems.map(({ message }) => message.trim()).join(" ") || `HTTP ${status}`;
   const detail = said.endsWith(".") ? said : `${said}.`;
   return new CloudflareError({ doing, status, codes, detail });
 }
 
+const unreadable = (doing: string, status: number) =>
+  new CloudflareError({
+    doing,
+    status,
+    codes: [],
+    detail: `Its answer (HTTP ${status}) isn't one that this version of Pakshi can read.`,
+  });
+
+/**
+ * Such as `"default";r=1199;t=30`: the name of a limit, how many requests are left, and in how many
+ * seconds there are more.
+ */
+const rateLimit = /^"([^"]+)";r=(\d+);t=(\d+)/u;
+
+/**
+ * How many requests stay for others who use the same sign-in. Whoever goes over Cloudflare's limit
+ * waits for five minutes, with all of them.
+ */
+export const RequestsForOthers = Context.Reference<number>("@repo/deploy/RequestsForOthers", {
+  defaultValue: () => 0,
+});
+
+/** Tries again what can work a moment later. */
+export const patient = (client: HttpClient.HttpClient) =>
+  client.pipe(
+    HttpClient.timeout("60 seconds"),
+    HttpClient.retryTransient({
+      times: 5,
+      schedule: Schedule.exponential("500 millis").pipe(
+        Schedule.jittered,
+        Schedule.while(HttpClient.retryAfterAtMost("1 minute")),
+      ),
+    }),
+  );
+
 /** The only place that talks to Cloudflare's API. Its tries again are safe: see `ensure`. */
 export class Cloudflare extends Context.Service<
   Cloudflare,
-  { readonly call: <A>(request: ApiCall<A>) => Effect.Effect<A, CloudflareFailure> }
+  {
+    readonly call: <A>(request: ApiCall<A>) => Effect.Effect<A, CloudflareFailure>;
+    /** Reads a list that Cloudflare gives in pages, with a cursor to the next one. */
+    readonly list: <A>(request: ApiCall<readonly A[]>) => Effect.Effect<A[], CloudflareFailure>;
+    /** Reads something that isn't JSON. */
+    readonly download: (request: ApiRequest) => Effect.Effect<Uint8Array, CloudflareFailure>;
+  }
 >()("@repo/deploy/Cloudflare") {
   static readonly layer = Layer.effect(
     Cloudflare,
     Effect.gen(function* () {
       const credentials = yield* Credentials;
-      const client = (yield* HttpClient.HttpClient).pipe(
-        HttpClient.timeout("60 seconds"),
-        HttpClient.retryTransient({
-          times: 5,
-          schedule: Schedule.exponential("500 millis").pipe(
-            Schedule.jittered,
-            Schedule.while(HttpClient.retryAfterAtMost("1 minute")),
-          ),
-        }),
-      );
+      const client = patient(yield* HttpClient.HttpClient);
 
-      const call = Effect.fn("Cloudflare.call")(function* <A>(request: ApiCall<A>) {
-        const { doing, method, path, query, body, answer } = request;
+      const forOthers = yield* RequestsForOthers;
+      const limits = new Map<string, { readonly left: number; readonly until: number }>();
+
+      const send = Effect.fnUntraced(function* (request: ApiRequest) {
+        const { doing, method, path, query, body } = request;
+        const now = yield* Clock.currentTimeMillis;
+        if ([...limits.values()].some(({ left, until }) => left < forOthers && now < until))
+          return yield* new CloudflareError({
+            doing,
+            status: 429,
+            codes: [],
+            detail: "It takes only a few more requests for some minutes, and others need those.",
+          });
         const token = request.token ?? (yield* credentials.token);
         const base = HttpClientRequest.make(method)(origin + path).pipe(
           HttpClientRequest.bearerToken(token),
           HttpClientRequest.setUrlParams(query ?? {}),
         );
-        const unanswered = (detail: string) =>
-          new CloudflareError({ doing, status: 0, codes: [], detail });
-        const { status, text } = yield* client
-          .execute(
-            body === undefined
-              ? base
-              : body instanceof FormData
-                ? HttpClientRequest.bodyFormData(base, body)
-                : HttpClientRequest.bodyJsonUnsafe(base, body),
-          )
-          .pipe(
-            Effect.flatMap((response) =>
-              Effect.map(response.text, (text) => ({ status: response.status, text })),
-            ),
-            Effect.mapError(({ message }) => unanswered(message)),
-          );
-        const unreadable = () =>
-          new CloudflareError({
-            doing,
-            status,
-            codes: [],
-            detail: `Its answer (HTTP ${status}) isn't one that this version of Pakshi can read.`,
-          });
-        if (status === 204)
-          return yield* Schema.decodeEffect(answer)(null).pipe(Effect.mapError(unreadable));
-        const { success, errors, result } = yield* Schema.decodeEffect(Envelope)(text).pipe(
-          Effect.mapError(unreadable),
-        );
-        if (!success || status >= 400) return yield* failureOf(request, status, errors ?? []);
-        return yield* Schema.decodeUnknownEffect(answer)(result).pipe(Effect.mapError(unreadable));
+        const withBody = () => {
+          if (body === undefined) return base;
+          if (body instanceof FormData) return HttpClientRequest.bodyFormData(base, body);
+          if (body instanceof Uint8Array) return HttpClientRequest.bodyUint8Array(base, body);
+          return HttpClientRequest.bodyJsonUnsafe(base, body);
+        };
+        const response = yield* client.execute(withBody());
+        const [, limit, left, seconds] = rateLimit.exec(response.headers["ratelimit"] ?? "") ?? [];
+        if (limit !== undefined)
+          limits.set(limit, { left: Number(left), until: now + Number(seconds) * 1000 });
+        return response;
       });
-      return Cloudflare.of({ call });
+      const orUnanswered = ({ doing }: ApiRequest) =>
+        Effect.mapError((error: HttpClientError | CloudflareFailure) =>
+          error._tag === "HttpClientError"
+            ? new CloudflareError({ doing, status: 0, codes: [], detail: error.message })
+            : error,
+        );
+      const readEnvelope = (doing: string, status: number, text: string) =>
+        Schema.decodeEffect(Envelope)(text).pipe(Effect.mapError(() => unreadable(doing, status)));
+
+      const ask = Effect.fn("Cloudflare.ask")(
+        function* <A>(request: ApiCall<A>) {
+          const { doing, answer } = request;
+          const response = yield* send(request);
+          const { status } = response;
+          const { success, errors, result, result_info } =
+            status === 204
+              ? { success: true, errors: [], result: null, result_info: null }
+              : yield* readEnvelope(doing, status, yield* response.text);
+          if (!success || status >= 400) return yield* failureOf(request, status, errors ?? []);
+          const found = yield* Schema.decodeUnknownEffect(answer)(result).pipe(
+            Effect.mapError(() => unreadable(doing, status)),
+          );
+          return { found, cursor: result_info?.cursor ?? "" };
+        },
+        (effect, request) => orUnanswered(request)(effect),
+      );
+      const list = Effect.fnUntraced(function* <A>(request: ApiCall<readonly A[]>) {
+        const all: A[] = [];
+        let cursor = "";
+        do {
+          const page = yield* ask({
+            ...request,
+            query: { ...request.query, ...(cursor && { cursor }) },
+          });
+          all.push(...page.found);
+          cursor = page.cursor;
+        } while (cursor);
+        return all;
+      });
+      const download = Effect.fn("Cloudflare.download")(
+        function* (request: ApiRequest) {
+          const response = yield* send(request);
+          const { status } = response;
+          if (status < 400) return new Uint8Array(yield* response.arrayBuffer);
+          const { errors } = yield* readEnvelope(request.doing, status, yield* response.text);
+          return yield* failureOf(request, status, errors ?? []);
+        },
+        (effect, request) => orUnanswered(request)(effect),
+      );
+      return Cloudflare.of({
+        call: (request) => Effect.map(ask(request), ({ found }) => found),
+        list,
+        download,
+      });
     }),
   );
 }

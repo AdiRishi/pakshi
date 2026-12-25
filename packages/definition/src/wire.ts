@@ -123,6 +123,19 @@ export interface HandleMessage {
 }
 export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
 
+/** What Pakshi Cloud sends to a project's Runtime, as `POST /job`. Its projects share one queue. */
+export interface JobDelivery {
+  /** As the Runtime gave it to the queue. */
+  readonly job: Json;
+  readonly attempts: number;
+  /** The queue has given up and won't bring it again. */
+  readonly dead: boolean;
+}
+/** The seconds after which the queue has to bring the job again, or `null` once it is done. */
+export interface JobOutcome {
+  readonly again: number | null;
+}
+
 export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
 
 /**

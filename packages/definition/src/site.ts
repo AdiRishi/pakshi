@@ -62,6 +62,8 @@ export interface Handlers {
 
 /** Everything that Pakshi needs to know about a site, as data. A release is one of these. */
 export interface SiteDefinition {
+  /** `siteFormat` of the version of Pakshi that built it. */
+  readonly format: number;
   readonly name: string;
   readonly timeZone: string;
   readonly languages: readonly [string, ...string[]];

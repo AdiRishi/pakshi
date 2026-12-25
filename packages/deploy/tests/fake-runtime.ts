@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import {
+  acceptedFormats,
   findDeployer,
   hashDeployerKey,
   type SiteDefinition,
@@ -37,8 +38,8 @@ const shopRules = {
 
 /** What the tests upload as the Runtime. */
 export const runtimeCode = (note: string) =>
-  Buffer.from(`export class SiteApi {} export default { fetch() {}, queue() {} } // ${note}`);
-export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class SiteApi");
+  Buffer.from(`export default class Runtime { fetch() {} queue() {} } // ${note}`);
+export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
 function isAllowed({ sql }: FakeDatabase, hash: string) {
   const table = sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_deployers'").get();
@@ -80,7 +81,7 @@ export async function fakeRuntime(
       return Response.json({});
     }
     case "/deploy/status":
-      return Response.json({ version: own, live: database.live });
+      return Response.json({ version: own, accepts: acceptedFormats, live: database.live });
     case "/deploy/prepare": {
       const definition = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(
         await request.json(),

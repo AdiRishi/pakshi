@@ -82,6 +82,7 @@ const shop: NonNullable<SiteDefinition["shop"]> = {
   fields: { maker: { kind: "text", optional: true } },
 };
 const definition: SiteDefinition = {
+  format: 1,
   name: "Moor & Loom",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],

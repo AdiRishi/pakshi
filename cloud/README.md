@@ -1,0 +1,172 @@
+# Pakshi Cloud
+
+Pakshi Cloud hosts sites for people without a Cloudflare account of their own. This folder has the half that runs projects. The Cloud site, with accounts, organizations and the API for the CLI, comes later and uses it.
+
+| Workspace        | One sentence                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| `cloud/edge`     | The Worker between visitors and projects, and between the two Workers of a project. |
+| `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds.            |
+| `cloud/contract` | The rule for project names.                                                         |
+| `cloud/infra`    | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                  |
+| `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
+
+A project has the same two Workers as a site in its owner's account, with its own database and bucket, and with its own search database and index once its site has a search. What the Workers are bound to comes from `packages/deploy/src/site/bindings.ts` for both kinds of hosting. A binding that the two make in different ways has to be given for both, or neither compiles. Its scripts have the project's name in four dispatch namespaces: the live site and Runtime, and a candidate of each that nobody visits. The data and the stored builds have the project's ID. An ID is random, so nobody gets it twice. A deleted project leaves its name behind as used, because jobs and runs of workflows that carry it can arrive for months.
+
+## What the Cloud site calls
+
+Everything goes through `openCloud` in `@repo/cloud-projects`. It returns promises, so that a site can use it without Effect. Open it once and keep it, because it remembers what is left of Cloudflare's limit.
+
+```ts
+const cloud = openCloud({ installation, account, token, masterSecret, bucketKeys });
+```
+
+`installation` is what the stack prints. `bucketKeys` are the keys from [Run an installation](#run-an-installation).
+
+Every method gives one of these, except `publishRuntime`, which gives nothing. A method rejects if the platform itself fails.
+
+| `status`  | What to do                                                        |
+| --------- | ----------------------------------------------------------------- |
+| `done`    | Nothing. What the method found is beside it.                      |
+| `later`   | Ask for the same again in a minute, and count how often.          |
+| `refused` | Show `reason` to whoever asked. Nothing has changed for visitors. |
+
+One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell the operator after ten in a row, with the last `reason`.
+
+Everything that changes a project's scripts or domains holds the project while it works, and any other change gets `later`. So nobody who calls has to put a deployment, a secret and a domain in order. The one that holds it renews a small file in the bucket every 15 seconds. If its process dies, the next one goes on after a minute.
+
+### Deploy, roll back, upgrade, take offline, delete
+
+The project's record says what is wanted, and `converge` makes Cloudflare match it:
+
+```ts
+const outcome = await cloud.converge(project, { wanted, report });
+```
+
+- `wanted()` reads the record. It gives `{ state: "online", build, runtime, domain }`, `{ state: "offline" }` or `{ state: "deleted" }`, or `null` when the record names another run. `converge` calls it before each step.
+- An earlier `build` is a rollback, and a newer `runtime` is an upgrade. Both go through the same tests as a deployment.
+- `domain` is one of the project's own domains, once visitors reach the site there, or `null`. Links in emails then lead to it. A domain that isn't connected to the project is `refused`.
+- A build is `refused` until the secrets that its site needs are there. The reason names them. A site goes online without payment keys. After `setSecret` or `deleteSecret` for the `runtime`, call `converge` again. It tells the payment companies about the change, also about a new value of the same key.
+- `offline` keeps the data, the secrets and Studio. `deleted` deletes everything at once, also the webhooks at payment providers, so the record waits for its date before it asks for that.
+- `report(step)` hears what happens next, in words for a person.
+
+With `done` comes the `state`, and with that:
+
+- `online`: `release` is the number that visitors get. `payments` has the companies with which nobody can pay yet, each with the names of the missing `keys`. `isEverywhere` is `false` if some visitors may still see for a minute that there is no site.
+- `offline`: `release` is `null`.
+- `deleted`: `release` is `null`. `webhooks` has those that stay at a payment provider, because the site had no working key any more. Whoever deletes the project has to delete them there by hand. It is `null` if the project's Runtime didn't answer, and then there may be some. Asking again later gives the same answer.
+
+Any run can stop anywhere and start again, so one step of a `site.workflow` can call it, and a `site.job` can call it for a project that isn't where it should be.
+
+### Uploads
+
+```ts
+const offer = await cloud.offerBuild(project, manifest);
+```
+
+1. The CLI makes the manifest and the files with `packBuild(await readBuild(folder))` from `@repo/deploy`.
+2. `offerBuild` gives `build` and `missing`. Each missing file has a `url` and `headers`.
+3. The CLI sends each missing file with `PUT`. The hash and the size are signed into the address. `converge` also checks the hash of each file that it reads, and refuses the build if one is wrong.
+4. The CLI offers the build again. When nothing is missing, `build` can be wanted.
+
+A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
+
+### Domains of customers
+
+```ts
+const { records } = await cloud.domainRecords(project, "www.example.com");
+const outcome = await cloud.setDomain(project, "www.example.com");
+```
+
+The owner of the domain sets two records in their DNS:
+
+| Type    | Name                      | Value                      | What it does                              |
+| ------- | ------------------------- | -------------------------- | ----------------------------------------- |
+| `TXT`   | `_pakshi.www.example.com` | `pakshi-project=...`       | Proves that the domain is theirs          |
+| `CNAME` | `www.example.com`         | `<project>.<sites domain>` | Brings visitors, and gets the certificate |
+
+Show the records first, and call `setDomain` once they are set. A resolver can remember for half an hour that a record wasn't there. `setDomain` brings the domain one step further each time. `state` is `unproven` until the `TXT` record is there, `waiting` until Cloudflare has the certificate, and then `ready`. `problem` has Cloudflare's own words, if it has any. After `ready`, `wanted` can have the hostname as `domain`.
+
+- The proof belongs to one project. Another project can't take over a domain whose owner left Pakshi Cloud and still points it here.
+- `example.com` itself can't have a `CNAME` in most DNS. It needs a provider that can point it at another name, which is called `ALIAS`, `ANAME` or CNAME flattening.
+- A project has at most 10 domains, and the first one after its first deployment.
+- `removeDomain` takes effect at once. Links in emails lead to the domain until `converge` has run with another `domain`. Deleting a project removes its domains.
+- This is [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/). In December 2026 the zone's first 100 hostnames are free and each further one costs $0.10, up to 50,000. Wildcards need an Enterprise plan. Cloudflare stops looking for the `CNAME` after a week, and `setDomain` lets it look again.
+
+### The rest
+
+- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it.
+- `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
+- `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
+- `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
+- `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
+- `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
+
+## What one project may use
+
+All projects share the limits of one Cloudflare account, so the edge counts for each of them in one place. The numbers are in `cloud/edge/src/limits.ts`.
+
+| What                | Limit                                           | Above it                                                     |
+| ------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
+| Jobs                | 300 a minute                                    | The Runtime keeps them in its database and sends them later  |
+| Jobs at work        | 50, of the 250 that Cloudflare runs for a queue | They come again after a minute, which isn't an attempt       |
+| Time for one job    | 30 seconds                                      | It is stopped and comes again, and staff see it when it ends |
+| Starts of workflows | 300 a minute                                    | `start` throws                                               |
+| Open workflow runs  | 2,000                                           | `start` throws                                               |
+| Emails              | `EMAILS_A_DAY`                                  | They come again, and staff read why                          |
+
+A workflow that wakes up while its site is offline waits and goes on when the site is back. It ends once the project is deleted.
+
+## What a call costs
+
+Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. The Cloud site has to limit how often each account may call.
+
+| Call                                                | Requests                             |
+| --------------------------------------------------- | ------------------------------------ |
+| `converge` for a first deployment                   | 32, or 38 with search                |
+| `converge` for another build                        | 23                                   |
+| `converge` for another Runtime, or after a new key  | about 30                             |
+| `converge` with nothing to do                       | 9                                    |
+| `converge` to take a site offline                   | 6                                    |
+| `converge` to delete a project                      | about 20                             |
+| `setSecret`, `deleteSecret`                         | 8                                    |
+| `setDomain`                                         | 4 to 7                               |
+| `removeDomain`                                      | 3                                    |
+| `openLiveRuntime`, `linkForOwner`, `linkForAccount` | 6                                    |
+| `isNameTaken`                                       | 4                                    |
+| `listSecrets`                                       | 2                                    |
+| `offerBuild`                                        | 0, or 4 to tidy up                   |
+| `reconcile`                                         | 10, and more pages for many projects |
+| `domainRecords`, `publishRuntime`                   | 0                                    |
+
+Requests to R2's S3 API don't count. So a new Runtime reaches about 35 projects in five minutes.
+
+## What a site knows about its visitor
+
+|                    | In its owner's account   | On Pakshi Cloud                                        |
+| ------------------ | ------------------------ | ------------------------------------------------------ |
+| `CF-Connecting-IP` | The visitor's address    | The same                                               |
+| `CF-IPCountry`     | The visitor's country    | The same. The edge sets it, whatever the visitor sends |
+| `request.cf`       | City, time zone and more | Missing, because projects are kept apart               |
+
+## How many projects fit
+
+Cloudflare's limits for a paid account in December 2026 are 1,000,000 D1 databases, 1,000,000 buckets and 50,000 Vectorize indexes. A project has at most two databases, a bucket and an index, and all its Workers are in dispatch namespaces, which have no limit. The databases above 100,000 and the indexes above 50,000 cost $0.10 a month each. So every project has an index of its own, and no Worker is bound to another project's passages.
+
+## Run an installation
+
+`pnpm --filter @repo/cloud-infra run deploy --stage production` needs these variables: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUD_NAME`, `SITES_DOMAIN`, `STUDIO_DOMAIN` and `EMAIL_ADDRESS`. `CLOUD_NAME` has at most 17 characters. If a domain is a subdomain, also `SITES_ZONE` or `STUDIO_ZONE`. The two domains must be different registrable domains, and each needs a certificate for `*.<domain>`. In production they also need two zones. Alchemy refuses to delete the namespaces, the bucket and the KV namespace of the stage `production`.
+
+Then make the keys for R2's S3 API in Cloudflare's dashboard, under R2 and "Manage API tokens". Create an account API token with the permission "Object Read & Write", and only for the bucket `<CLOUD_NAME>-builds`. Its access key ID and its secret access key are `bucketKeys`. Cloudflare shows the secret once.
+
+If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. First enable Cloudflare for SaaS there, under SSL/TLS and "Custom Hostnames", which asks for a way to pay. The stack then sets the fallback origin and a route `*/*` to the edge, so nothing else can be in that zone. The API token of the Cloud site needs "SSL and Certificates: Edit" for the zone.
+
+A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
+
+## Prove a change
+
+1. Deploy a stage of your own with `CLOUD_NAME=pakshi-try-cloud`, `EMAILS_A_DAY=2`, and domains in `arishi.dev`.
+2. Set `BUCKET_KEY_ID` and `BUCKET_KEY_SECRET` to keys for the bucket `pakshi-try-cloud-builds`. Without them, a Worker answers in place of R2's S3 API, and the scenario `uploads` says that it proves nothing about R2. With the keys it proves that a signed address takes one content only, and that the lease of a project and the claim on a domain have one winner.
+3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `domain`, `edge`, `offline`, `parity`, `stop`, `uploads` or `worker`.
+4. Delete the stage with `pnpm --filter @repo/cloud-infra run destroy --stage <name>`.
+
+If the script stops halfway, `node cloud/proof/scripts/clean.ts` deletes its projects.

@@ -1,14 +1,15 @@
-import { workerCompatibility } from "@repo/definition";
+import { acceptedFormats, type FormatRange, workerCompatibility } from "@repo/definition";
 
-import type { AssetWithBytes } from "../cloudflare/assets.ts";
 import type { Module } from "../cloudflare/workers.ts";
-import { assetOf, moduleOf, type BuiltFile } from "./files.ts";
+import { assetOf, type AssetWithBytes, moduleOf, type BuiltFile } from "./files.ts";
 import { fingerprint } from "./fingerprint.ts";
 
 export interface RuntimeBuild {
   /** Pakshi's version and a hash of its files. The Runtime tells it when asked. */
   readonly version: string;
   readonly fingerprint: string;
+  /** The sites that it works with. */
+  readonly accepts: FormatRange;
   readonly main: string;
   readonly modules: readonly Module[];
   /** Studio, which the Runtime serves. */
@@ -35,6 +36,7 @@ export function runtimeBuildOf(
   return {
     version: `${pakshi}-${hash.slice(0, 12)}`,
     fingerprint: hash,
+    accepts: acceptedFormats,
     main: "worker.js",
     modules: [moduleOf("worker.js", code)],
     studio,

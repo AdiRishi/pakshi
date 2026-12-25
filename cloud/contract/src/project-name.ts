@@ -1,0 +1,53 @@
+/** Single hyphens only, so that a longer name with a separator can never be a project's. */
+const form = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+/** Cloudflare allows 100 characters for the ID of a workflow's run, and 65 of them are taken. */
+const longest = 32;
+
+/** People would take these for Pakshi's own, or a mail server and a browser look for them. */
+const reserved = new Set([
+  "abuse",
+  "account",
+  "admin",
+  "api",
+  "app",
+  "assets",
+  "autoconfig",
+  "autodiscover",
+  "billing",
+  "blog",
+  "cdn",
+  "cloud",
+  "dashboard",
+  "dev",
+  "docs",
+  "email",
+  "ftp",
+  "help",
+  "imap",
+  "login",
+  "mail",
+  "mta-sts",
+  "pakshi",
+  "pop",
+  "security",
+  "smtp",
+  "staging",
+  "static",
+  "status",
+  "studio",
+  "support",
+  "test",
+  "www",
+]);
+
+/**
+ * Why a project can't have this name, or `null` if it can. The name is part of the project's
+ * addresses, and the name of its Workers.
+ */
+export function refuseProjectName(name: string) {
+  if (name.length < 2 || name.length > longest || !form.test(name))
+    return `Use 2 to ${longest} lowercase letters and numbers, with single hyphens between them, such as my-shop.`;
+  if (reserved.has(name)) return `The name "${name}" is reserved. Choose another one.`;
+  return null;
+}

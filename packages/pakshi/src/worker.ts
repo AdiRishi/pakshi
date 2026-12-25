@@ -1,5 +1,10 @@
 // For the Worker that the Vite plugin builds. A site never imports it.
-import type { HandleAnswer, HandleMessage } from "@repo/definition";
+import {
+  type HandleAnswer,
+  type HandleMessage,
+  versionHeaderName,
+  whichVersionHeaderName,
+} from "@repo/definition";
 
 import { decode } from "./data/decode.ts";
 import type { ValueObject } from "./data/value.ts";
@@ -153,9 +158,9 @@ const hasOwn = ({ ok, headers }: Response) =>
 
 /** Cloudflare can answer from another version than a deployment asks for, so it asks who answered. */
 function nameVersion(request: Request, { VERSION }: SiteBindings, response: Response) {
-  if (!VERSION || !request.headers.has("Pakshi-Which-Version")) return response;
+  if (!VERSION || !request.headers.has(whichVersionHeaderName)) return response;
   const named = new Response(response.body, response);
-  named.headers.set("Pakshi-Version", VERSION.id);
+  named.headers.set(versionHeaderName, VERSION.id);
   return named;
 }
 

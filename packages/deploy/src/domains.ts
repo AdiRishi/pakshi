@@ -9,20 +9,15 @@ import {
 } from "./cloudflare/domains.ts";
 import { Progress } from "./progress.ts";
 import { AskHostname } from "./site/ask-hostname.ts";
+import { addressBinding } from "./site/bindings.ts";
 import { copyVersion } from "./site/copy-version.ts";
 import { keepAsking, NotYet } from "./site/keep-asking.ts";
 import { writeLabel } from "./site/label.ts";
 import { type LiveSite, lookAtLiveSite } from "./site/look.ts";
 import { replaceLive } from "./site/replace-live.ts";
 import { openRuntime } from "./site/runtime-client.ts";
-import { addressBinding, readText } from "./site/runtime-version.ts";
-import { readRelease, releasePath } from "./site/switch.ts";
-
-export const Hostname = Schema.String.check(
-  Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/u, {
-    message: "Use a domain such as example.com or www.example.com, in lowercase",
-  }),
-);
+import { readText } from "./site/runtime-version.ts";
+import { readRelease, releasePath } from "./site/test-release.ts";
 
 export class DomainNotFound extends Schema.TaggedError<
   DomainNotFound,

@@ -1,0 +1,40 @@
+import type { Json } from "@repo/definition";
+import type { WorkflowStep } from "cloudflare:workers";
+
+import type { ProjectMessage } from "./jobs.ts";
+import type { offlineAnswer } from "./names.ts";
+import type { Usage } from "./usage.ts";
+import type { ProjectRun } from "./workflows.ts";
+
+export interface Bindings {
+  /** A script has the name of its project in each of these four. */
+  readonly SITES: DispatchNamespace;
+  readonly RUNTIMES: DispatchNamespace;
+  /** What a deployment tests before anybody else gets it. */
+  readonly SITE_CANDIDATES: DispatchNamespace;
+  readonly RUNTIME_CANDIDATES: DispatchNamespace;
+  /** Read and written with `directory`. */
+  readonly DIRECTORY: KVNamespace;
+  readonly JOBS: Queue<ProjectMessage>;
+  readonly WORKFLOWS: Workflow<ProjectRun>;
+  readonly EMAIL: SendEmail;
+  readonly USAGE: DurableObjectNamespace<Usage>;
+  /** Projects are at `<name>.<domain>`. */
+  readonly SITES_DOMAIN: string;
+  /** Their staff are at `<name>.<domain>`, on another domain than any site. */
+  readonly STUDIO_DOMAIN: string;
+  /** Every project sends from it, under its own name. */
+  readonly EMAIL_ADDRESS: string;
+  readonly EMAILS_A_DAY: number;
+}
+
+/**
+ * What a site's Worker has beside `fetch`: see `packages/local/src/vite.ts`, and `placeholder.ts` in
+ * `cloud/projects` for a site that isn't online.
+ */
+export interface SiteWorker {
+  readonly runWorkflow: (
+    event: { readonly instanceId: string; readonly payload: Json },
+    step: WorkflowStep,
+  ) => Promise<typeof offlineAnswer | void>;
+}

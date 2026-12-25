@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { openDeployer } from "../integration/deployer.ts";
 
 const definition: SiteDefinition = {
+  format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
@@ -24,7 +25,7 @@ it("is online without its payment keys, starts no payment and holds no place", a
   const { release } = await prepared.json<{ release: number }>();
   await post("/deploy/activate", JSON.stringify({ release }));
 
-  const site = exports.SiteApi({ props: { release } });
+  const site = exports.default({ props: { door: "site", release } });
   const ask = async (call: string, input: Json) => {
     const visitor = { session: null, guest: "a browser", preview: null, address: null };
     const body = JSON.stringify({ call, input, visitor, extension: null, run: null });

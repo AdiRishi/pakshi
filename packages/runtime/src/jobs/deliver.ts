@@ -3,6 +3,7 @@ import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
 import { Database } from "../database/database.ts";
@@ -19,6 +20,17 @@ export interface Delivery {
   /** The queue has given up and won't bring it again. */
   readonly dead: boolean;
 }
+
+/** An error can know why in words for staff, also one that may pass. */
+const hasWords = Schema.is(
+  Schema.Struct({ words: Schema.Struct({ en: Schema.String, fr: Schema.String }) }),
+);
+
+/** Cloudflare or Pakshi Cloud cut off each attempt, so the job itself couldn't say why. */
+const cutOff: Words = {
+  en: "It took too long, so it was stopped each time.",
+  fr: "Cela durait trop longtemps et a été arrêté à chaque fois.",
+};
 
 /**
  * Runs one job from the queue. `false` asks the queue to bring it again. Staff can see a job that
@@ -46,7 +58,10 @@ export const deliver = Effect.fn("deliver")(
           payload = CASE WHEN ${attempts} = 1 THEN excluded.payload ELSE payload END`;
     });
     if (dead) {
-      yield* sql`UPDATE pakshi_jobs_failed SET status = 'failed' WHERE id = ${id}`;
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, status, attempts, error, words, failed_at)
+        VALUES (${id}, ${name}, ${JSON.stringify(payload)}, 'failed', ${attempts},
+          ${"It didn't end in time."}, ${JSON.stringify(cutOff)}, ${yield* Clock.currentTimeMillis})
+        ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
       return true;
     }
     const exit = yield* Effect.exit(run(name, payload));
@@ -61,7 +76,7 @@ export const deliver = Effect.fn("deliver")(
     yield* record(
       hopeless ? "failed" : "retrying",
       error instanceof Error ? error.message : String(error),
-      hopeless ? (error.words ?? null) : null,
+      hasWords(error) ? error.words : null,
     );
     return hopeless;
   },

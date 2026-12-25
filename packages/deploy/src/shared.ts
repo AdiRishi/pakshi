@@ -1,0 +1,58 @@
+/**
+ * What Pakshi Cloud has in common with a deployment into the owner's account. It runs in a Worker, so
+ * nothing here may need files or DNS, as `index.ts` does.
+ */
+export { BuildManifest, filesOf } from "./build/manifest.ts";
+export { fingerprint } from "./build/fingerprint.ts";
+export { type RuntimeBuild, runtimeCompatibility } from "./build/runtime-build.ts";
+export { Account } from "./cloudflare/account.ts";
+export { uploadAssets } from "./cloudflare/assets.ts";
+export {
+  type ApiCall,
+  call,
+  Cloudflare,
+  orNull,
+  patient,
+  RequestsForOthers,
+} from "./cloudflare/client.ts";
+export { Credentials } from "./cloudflare/credentials.ts";
+// Cloud's own functions can fail with all of these, so TypeScript has to find them by name.
+export {
+  CloudflareError,
+  type CloudflareFailure,
+  PermissionMissing,
+  SignInNeeded,
+} from "./cloudflare/errors.ts";
+export {
+  createBucket,
+  createDatabase,
+  deleteBucket,
+  deleteDatabase,
+  deleteFiles,
+  findBucket,
+  findDatabase,
+  listDatabases,
+} from "./cloudflare/storage.ts";
+export { createVectors, deleteVectors, findVectors, listVectors } from "./cloudflare/vectors.ts";
+export type { NewBinding } from "./cloudflare/workers.ts";
+export { Progress } from "./progress.ts";
+export {
+  deploymentCalls,
+  LeftWebhook,
+  openKey,
+  orderHeaders,
+  runtimeAsker,
+} from "./site/ask-runtime.ts";
+export { filesToKeep } from "./site/assets-record.ts";
+export { isOwnSecret, runtimeBindings, SecretName, siteBindings } from "./site/bindings.ts";
+export {
+  DefinitionRefused,
+  NoAnswer,
+  RuntimeFailed,
+  SecretsMissing,
+  SiteCrashed,
+} from "./site/errors.ts";
+export { Hostname } from "./site/hostname.ts";
+export { findMissingSecrets } from "./site/missing-secrets.ts";
+export { readPairs, writePairs } from "./site/pairs.ts";
+export { readRelease, releasePath, testRelease, waitEverywhere } from "./site/test-release.ts";

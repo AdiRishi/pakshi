@@ -21,10 +21,12 @@ export {
   hashDeployerKey,
   newDeployerKey,
   versionHeaderName,
+  whichVersionHeaderName,
 } from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export { exportWaitSeconds } from "./export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields.ts";
+export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./format.ts";
 export { formAnchor, formInputs } from "./form-inputs.ts";
 export { isGallery } from "./gallery.ts";
 export { imageWidths, type ImageWidth } from "./image-widths.ts";
@@ -68,6 +70,8 @@ export {
   type HandleAnswer,
   type HandleMessage,
   type HandlerKind,
+  type JobDelivery,
+  type JobOutcome,
   type Json,
   type PrivateLink,
   type RichText,

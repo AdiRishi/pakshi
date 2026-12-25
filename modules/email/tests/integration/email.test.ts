@@ -54,12 +54,17 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
   const [message] = site.queue;
   code = "E_RATE_LIMIT_EXCEEDED";
   expect(await site.deliver(message!)).toBe(false);
+  code = "E_DAILY_LIMIT_EXCEEDED";
+  expect(await site.deliver(message!, 2)).toBe(false);
+  expect(await site.problems()).toEqual([
+    expect.objectContaining({ detail: expect.stringContaining("Try this one again tomorrow") }),
+  ]);
   code = "E_RECIPIENT_SUPPRESSED";
-  expect(await site.deliver(message!, 2)).toBe(true);
+  expect(await site.deliver(message!, 3)).toBe(true);
   expect(sent).toEqual([]);
   // A colleague has cleared the address and tries the job again.
   code = undefined;
-  expect(await site.deliver(message!, 3)).toBe(true);
+  expect(await site.deliver(message!, 4)).toBe(true);
   expect(sent.map((email) => JSON.parse(email))).toMatchObject([
     {
       from: { name: "Tom & Asha's school", email: "hello@school.example" },

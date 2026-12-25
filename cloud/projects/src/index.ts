@@ -1,0 +1,128 @@
+import {
+  Account,
+  Cloudflare,
+  Credentials,
+  Progress,
+  RequestsForOthers,
+  type RuntimeBuild,
+} from "@repo/deploy/shared";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Redacted from "effect/Redacted";
+import type * as Schema from "effect/Schema";
+
+import { BucketKeys } from "./account/bucket.ts";
+import { offerBuild } from "./builds/offer.ts";
+import { publishRuntime } from "./builds/runtimes.ts";
+import { converge } from "./deploy/converge.ts";
+import { isNameTaken } from "./deploy/look.ts";
+import type { Wanted } from "./deploy/step.ts";
+import { domainRecords, removeDomain, setDomain } from "./domains.ts";
+import { linkForAccount, linkForOwner, openLiveRuntime } from "./live-runtime.ts";
+import { outcomeOf } from "./outcome.ts";
+import { type Installation, Platform, type Project } from "./platform.ts";
+import { reconcile } from "./reconcile.ts";
+import { deleteSecret, listSecrets, type SecretReader, setSecret } from "./secrets.ts";
+
+export type { Wanted } from "./deploy/step.ts";
+export type { Outcome } from "./outcome.ts";
+export { Installation, type Project } from "./platform.ts";
+export type { SecretReader } from "./secrets.ts";
+
+export interface CloudSettings {
+  readonly installation: Installation;
+  /** The Cloudflare account of the projects. */
+  readonly account: string;
+  /** Lets this program change Workers, D1, R2 and KV there. */
+  readonly token: string;
+  /** Every project's own secrets follow from it. Never change it. */
+  readonly masterSecret: string;
+  /** For R2's S3 API. They read and write the bucket with the builds, and sign the uploads. */
+  readonly bucketKeys: { readonly id: string; readonly secret: string };
+  /** Instead of the global one. */
+  readonly fetch?: typeof globalThis.fetch;
+  /** Instead of the computer's own, for tests. */
+  readonly clock?: Clock.Clock;
+}
+
+/** All projects share 1,200 requests in five minutes, and somebody has to be able to mend things. */
+const requestsForOthers = 100;
+
+/**
+ * Every method that asks Cloudflare's API gives an `Outcome`, and rejects only if the platform itself
+ * fails, which nobody but its operator can change. What is left of Cloudflare's limit is remembered
+ * between the calls, so keep what this returns.
+ */
+export function openCloud(settings: CloudSettings) {
+  const { installation, account, token, masterSecret, bucketKeys } = settings;
+  const layer = Cloudflare.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(RequestsForOthers, requestsForOthers),
+        Layer.succeed(Platform, { ...installation, masterSecret: Redacted.make(masterSecret) }),
+        Layer.succeed(Account, { id: account }),
+        Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(token)) }),
+        Layer.succeed(BucketKeys, {
+          id: bucketKeys.id,
+          secret: Redacted.make(bucketKeys.secret),
+        }),
+        settings.clock ? Layer.succeed(Clock.Clock, settings.clock) : Layer.empty,
+        FetchHttpClient.layer.pipe(
+          Layer.provideMerge(
+            Layer.succeed(FetchHttpClient.Fetch, settings.fetch ?? globalThis.fetch),
+          ),
+        ),
+      ),
+    ),
+  );
+  const runtime = ManagedRuntime.make(layer);
+  const answer = <Found extends object, E extends { readonly message: string }>(
+    work: Effect.Effect<Found, E, Layer.Success<typeof layer>>,
+  ) => runtime.runPromise(outcomeOf(work));
+
+  return {
+    /** See `converge.ts`. `wanted` reads the project's record, and `report` hears each step. */
+    converge: (
+      project: Project,
+      {
+        wanted,
+        report = async () => {},
+      }: {
+        readonly wanted: () => Promise<Wanted | null>;
+        readonly report?: (step: string) => Promise<void>;
+      },
+    ) =>
+      answer(
+        converge(project, Effect.promise(wanted)).pipe(
+          Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
+        ),
+      ),
+    /** See `offer.ts`. */
+    offerBuild: (project: Project, manifest: Schema.Json) => answer(offerBuild(project, manifest)),
+    isNameTaken: (name: string) =>
+      answer(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
+    setSecret: (
+      project: Project,
+      secret: { readonly name: string; readonly value: string; readonly reader: SecretReader },
+    ) => answer(setSecret(project, { ...secret, value: Redacted.make(secret.value) })),
+    listSecrets: (project: Project) => answer(listSecrets(project)),
+    deleteSecret: (project: Project, name: string) => answer(deleteSecret(project, name)),
+    /** See `domains.ts`. This one changes nothing and asks nobody. */
+    domainRecords: (project: Project, hostname: string) =>
+      answer(Effect.map(domainRecords(project, hostname), (records) => ({ records }))),
+    setDomain: (project: Project, hostname: string) => answer(setDomain(project, hostname)),
+    removeDomain: (project: Project, hostname: string) => answer(removeDomain(project, hostname)),
+    /** See `live-runtime.ts`. */
+    openLiveRuntime: (project: Project) => answer(openLiveRuntime(project)),
+    linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),
+    linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
+    reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
+      answer(reconcile(projects)),
+    /** Asks only R2, and rejects if that fails. */
+    publishRuntime: (build: RuntimeBuild) => runtime.runPromise(publishRuntime(build)),
+  };
+}
+export type Cloud = ReturnType<typeof openCloud>;

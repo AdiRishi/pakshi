@@ -32,3 +32,6 @@ export const deployerKeyMinutes = 10;
  * before for a few seconds after a switch, and that one must not do the work.
  */
 export const versionHeaderName = "Pakshi-Version";
+
+/** Asks a site to name the version that answers, in `versionHeaderName`. */
+export const whichVersionHeaderName = "Pakshi-Which-Version";

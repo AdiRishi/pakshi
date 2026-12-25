@@ -26,7 +26,7 @@ interface Options {
   readonly port?: number | undefined;
   /** What the site and the Runtime share. */
   readonly secret?: string;
-  /** Lets a site in another process find it under this name, as the one that Vite runs. */
+  /** Lets a site in another process ask it under this name, as the one that Vite runs. */
   readonly sharedAs?: string;
 }
 
@@ -54,8 +54,6 @@ async function toWorker(response: Response) {
   return new WorkerResponse(await response.arrayBuffer(), { status, headers: [...headers] });
 }
 
-const door = "pakshi-door";
-
 const text = (value: string) => ({ type: "text" as const, value });
 const oneFile = (contents: string) => ({
   mainModule: "worker.js",
@@ -78,7 +76,10 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   // Miniflare could choose one itself, but emails to staff have links to Studio in them.
   const port = await freePort(options.port);
   const url = `http://127.0.0.1:${port}/`;
-  const name = sharedAs ?? "pakshi-runtime";
+  // What the site asks. Only a binding in this process can open the Runtime's door for sites.
+  const door = sharedAs ?? "pakshi-door";
+  const name = `${door}-runtime`;
+  const studio = `${door}-studio`;
   const secret = options.secret ?? randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
     name,
@@ -99,11 +100,8 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       ...Object.fromEntries(
         Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
       ),
-      ...(studioFiles !== undefined && { STUDIO: { type: "assets" as const } }),
+      ...(studioFiles !== undefined && { STUDIO: { type: "worker" as const, worker: studio } }),
     },
-    ...(studioFiles !== undefined && {
-      assets: { directory: studioFiles, hasUserWorker: true, runWorkerFirst: true },
-    }),
   };
   const miniflare = new Miniflare({
     host: "127.0.0.1",
@@ -119,16 +117,29 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         dev: { outboundService: { type: "fetcher", handler: nothingLeaves } },
       },
       {
-        // Only a binding reaches the site's side of the Runtime, and Node has none.
         config: {
           name: door,
           ...workerCompatibility,
           manifest: oneFile(
             "export default { fetch: (request, env) => env.PAKSHI.fetch(request) }",
           ),
-          env: { PAKSHI: { type: "worker", worker: name, exportName: "SiteApi" } },
+          env: { PAKSHI: { type: "worker", worker: name, props: { door: "site" } } },
         },
       },
+      // Miniflare drops the `props` of a binding to a Worker that has files, as the Runtime has them
+      // on Cloudflare. So these are in a Worker of their own.
+      ...(studioFiles === undefined
+        ? []
+        : [
+            {
+              config: {
+                name: studio,
+                ...workerCompatibility,
+                manifest: oneFile("export default {}"),
+                assets: { directory: studioFiles, hasUserWorker: false },
+              },
+            },
+          ]),
     ],
   });
   await miniflare.ready;

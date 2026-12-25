@@ -1,0 +1,431 @@
+import { accountId, fakeAccount, type FakeVersion, fakeRuntime } from "@repo/deploy/testing";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { quickClock } from "./clock.ts";
+import { installation } from "./installation.ts";
+
+const Metadata = Schema.fromJsonString(
+  Schema.Struct({
+    main_module: Schema.String,
+    compatibility_date: Schema.String,
+    compatibility_flags: Schema.Array(Schema.String),
+    keep_bindings: Schema.Array(Schema.String),
+    tags: Schema.Array(Schema.String),
+    bindings: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        type: Schema.String,
+        text: Schema.optionalKey(Schema.String),
+        id: Schema.optionalKey(Schema.String),
+        json: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
+        bucket_name: Schema.optionalKey(Schema.String),
+        index_name: Schema.optionalKey(Schema.String),
+        service: Schema.optionalKey(Schema.String),
+        entrypoint: Schema.optionalKey(Schema.String),
+        props: Schema.optionalKey(
+          Schema.Struct({ project: Schema.String, release: Schema.optionalKey(Schema.Int) }),
+        ),
+      }),
+    ),
+    assets: Schema.optionalKey(
+      Schema.Struct({
+        jwt: Schema.String,
+        config: Schema.Struct({ run_worker_first: Schema.Boolean }),
+      }),
+    ),
+  }),
+);
+type Metadata = typeof Metadata.Type;
+const Secret = Schema.Struct({ name: Schema.String, text: Schema.String });
+const Manifest = Schema.Struct({
+  manifest: Schema.Record(Schema.String, Schema.Struct({ hash: Schema.String })),
+});
+const Job = Schema.Struct({ prefix: Schema.String });
+const Written = Schema.Array(
+  Schema.Struct({
+    key: Schema.String,
+    value: Schema.String,
+  }),
+);
+const NewHostname = Schema.Struct({ hostname: Schema.String });
+
+interface FakeScript extends Metadata {
+  readonly code: string;
+  /** The hash of each file by its path. */
+  readonly files: ReadonlyMap<string, string>;
+}
+
+const bindingOf = ({ bindings }: FakeScript, name: string) =>
+  bindings.find((binding) => binding.name === name);
+const answer = (result: Schema.Json, headers = {}) =>
+  Response.json({ success: true, errors: [], result }, { headers });
+const refuse = (status: number, code: number, message: string) =>
+  Response.json({ success: false, errors: [{ code, message }], result: null }, { status });
+
+/**
+ * An account with an installation of Pakshi Cloud, and the edge in front of its projects. The rules
+ * are those that a real account showed on 25 Dec 2026.
+ */
+export function fakeCloud() {
+  const account = fakeAccount();
+  const clock = quickClock();
+  account.buckets.add(installation.builds);
+  /** By namespace, a slash and name. */
+  const scripts = new Map<string, FakeScript>();
+  /**
+   * The first script under each version. Some of Cloudflare's servers go on with it for a while when
+   * a secret comes later or the same version is uploaded again.
+   */
+  const behind = new Map<string, FakeScript>();
+  const directory = new Map<string, { value: string }>();
+  const objects = new Map<string, Uint8Array<ArrayBuffer>>();
+  /** What R2 knows of each object beside its bytes. */
+  const written = new Map<string, { etag: string; at: number }>();
+  let writes = 0;
+  const hostnames = new Map<string, { id: string; hostname: string; status: string }>();
+  /** The TXT records of the whole internet. */
+  const texts = new Map<string, string>();
+  /** Cloudflare keeps the files of each script apart. */
+  const uploaded = new Set<string>();
+  const sessions = new Map<string, { script: string; files: ReadonlyMap<string, string> }>();
+  let requestsLeft = 1200;
+  let apiRequests = 0;
+  let deletesAtOnce = true;
+  let areRuntimesSilent = false;
+
+  async function putScript(key: string, request: Request) {
+    const form = await request.formData();
+    const metadata = await Schema.decodePromise(Metadata)(
+      await new Response(form.get("metadata")).text(),
+    );
+    const session = sessions.get(metadata.assets?.jwt ?? "");
+    const files = session?.files ?? new Map<string, string>();
+    if ([...files.values()].some((hash) => !uploaded.has(`${key} ${hash}`)))
+      return refuse(400, 10021, "The files are not complete.");
+    const isGone = ({ type, id = "", index_name = "" }: Metadata["bindings"][number]) =>
+      (type === "d1" && !account.databases.has(id)) ||
+      (type === "vectorize" && !account.indexes.has(index_name));
+    if (metadata.bindings.some(isGone)) return refuse(400, 10021, "It is bound to nothing.");
+    const code = await new Response(form.get(metadata.main_module)).text();
+    if (code === "foo()")
+      return refuse(400, 10021, "Uncaught ReferenceError: foo is not defined\n  at index.js:1:1\n");
+    const given = new Set(metadata.bindings.map(({ name }) => name));
+    const kept = scripts
+      .get(key)
+      ?.bindings.filter(
+        ({ type, name }) => metadata.keep_bindings.includes(type) && !given.has(name),
+      );
+    const script: FakeScript = {
+      ...metadata,
+      bindings: [...metadata.bindings, ...(kept ?? [])],
+      code,
+      files,
+    };
+    scripts.set(key, script);
+    const version = `${key} ${bindingOf(script, "VERSION")?.json?.id}`;
+    if (!behind.has(version)) behind.set(version, script);
+    return answer({});
+  }
+
+  async function scriptsApi(
+    request: Request,
+    [namespace = "", name, part, secretName]: readonly string[],
+  ) {
+    if (name === undefined)
+      return answer(
+        [...scripts].flatMap(([key, { tags }]) => {
+          const [space, id = ""] = key.split("/");
+          return space === namespace ? [{ id, tags }] : [];
+        }),
+      );
+    const key = `${namespace}/${name}`;
+    const script = scripts.get(key);
+    if (part === "assets-upload-session") {
+      const { manifest } = await Schema.decodeUnknownPromise(Manifest)(await request.json());
+      const files = new Map(Object.entries(manifest).map(([path, { hash }]) => [path, hash]));
+      const jwt = `session-${sessions.size}`;
+      sessions.set(jwt, { script: key, files });
+      const wanted = [...new Set(files.values())].filter((hash) => !uploaded.has(`${key} ${hash}`));
+      return answer({ jwt, buckets: wanted.length ? [wanted] : [] });
+    }
+    if (request.method === "PUT" && part === undefined) return putScript(key, request);
+    if (request.method === "GET" && part === undefined)
+      return answer({ script: script ? { id: name, tags: script.tags } : null });
+    if (!script) return refuse(404, 10007, "This Worker does not exist on your account.");
+    if (part === "secrets") {
+      const secrets = script.bindings.filter(({ type }) => type === "secret_text");
+      if (request.method === "GET") return answer(secrets.map(({ name }) => ({ name })));
+      if (request.method === "DELETE") {
+        const others = script.bindings.filter((binding) => binding.name !== secretName);
+        scripts.set(key, { ...script, bindings: others });
+        return answer(null);
+      }
+      const secret = await Schema.decodeUnknownPromise(Secret)(await request.json());
+      const others = script.bindings.filter((binding) => binding.name !== secret.name);
+      scripts.set(key, { ...script, bindings: [...others, { type: "secret_text", ...secret }] });
+      return answer({});
+    }
+    scripts.delete(key);
+    return answer(null);
+  }
+
+  /** R2's S3 API. */
+  async function bucketApi(request: Request, { pathname, searchParams }: URL) {
+    const { method, headers } = request;
+    const key = pathname.slice(`/${installation.builds}/`.length);
+    if (!headers.get("Authorization")?.startsWith("AWS4-HMAC-SHA256 Credential=key/"))
+      return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+    if (method === "GET" && key === "") {
+      const prefix = searchParams.get("prefix") ?? "";
+      const all = [...objects]
+        .filter(([key]) => key.startsWith(prefix))
+        .toSorted(([a], [b]) => (a < b ? -1 : 1));
+      if (searchParams.has("delimiter")) {
+        const names = all.flatMap(([key]) => key.slice(prefix.length).split("/", 1));
+        const folders = [...new Set(names)].map(
+          (name) => `<CommonPrefixes><Prefix>${prefix}${name}/</Prefix></CommonPrefixes>`,
+        );
+        return new Response(`<ListBucketResult>${folders.join("")}</ListBucketResult>`);
+      }
+      const from = Number(searchParams.get("continuation-token") ?? 0);
+      const page = all.slice(from, from + 1000).map(([key, { byteLength }]) => {
+        const at = new Date(written.get(key)?.at ?? 0).toISOString();
+        return `<Contents><Key>${key}</Key><LastModified>${at}</LastModified><Size>${byteLength}</Size></Contents>`;
+      });
+      const next = from + 1000 < all.length;
+      return new Response(
+        `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>${next}</IsTruncated>${page.join("")}${next ? `<NextContinuationToken>${from + 1000}</NextContinuationToken>` : ""}</ListBucketResult>`,
+      );
+    }
+    const found = objects.get(key);
+    const { etag = null } = written.get(key) ?? {};
+    if (method === "GET")
+      return found
+        ? new Response(found, { headers: { ...(etag && { ETag: etag }) } })
+        : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+    if (method === "DELETE") {
+      objects.delete(key);
+      written.delete(key);
+      return new Response(null, { status: 204 });
+    }
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    const wanted = headers.get("If-Match");
+    if ((found && headers.has("If-None-Match")) || (wanted !== null && wanted !== etag))
+      return new Response("<Error><Code>PreconditionFailed</Code></Error>", { status: 412 });
+    putObject(key, bytes);
+    return new Response(null, { headers: { ETag: written.get(key)?.etag ?? "" } });
+  }
+  function putObject(key: string, bytes: Uint8Array<ArrayBuffer>) {
+    writes += 1;
+    objects.set(key, bytes);
+    written.set(key, { etag: `"${writes}"`, at: Date.now() + writes });
+  }
+
+  async function directoryApi(request: Request, path: string, { searchParams }: URL) {
+    if (path === "keys") {
+      const prefix = searchParams.get("prefix") ?? "";
+      return answer(
+        [...directory.keys()].filter((name) => name.startsWith(prefix)).map((name) => ({ name })),
+      );
+    }
+    if (path === "bulk") {
+      const all = await Schema.decodeUnknownPromise(Written)(await request.json());
+      for (const { key, ...entry } of all) directory.set(key, entry);
+      return answer({});
+    }
+    const key = decodeURIComponent(path.slice("values/".length));
+    const found = directory.get(key);
+    if (request.method === "GET")
+      return found ? new Response(found.value) : refuse(404, 10009, "get: 'key not found'");
+    if (request.method === "PUT") directory.set(key, { value: await request.text() });
+    else directory.delete(key);
+    return answer({});
+  }
+
+  /** The customers' hostnames of the zone. A new one waits until its owner's DNS leads here. */
+  async function hostnamesApi(request: Request, id: string | undefined, { searchParams }: URL) {
+    const statusOf = (status: string) => ({ status, ssl: { status }, verification_errors: [] });
+    if (request.method === "POST") {
+      const { hostname } = await Schema.decodeUnknownPromise(NewHostname)(await request.json());
+      const made = { id: `hostname-${hostname}`, hostname, status: "pending" };
+      hostnames.set(made.id, made);
+      return answer({ ...made, ...statusOf(made.status) });
+    }
+    if (request.method === "DELETE") {
+      hostnames.delete(id ?? "");
+      return answer({ id: id ?? "" });
+    }
+    const wanted = searchParams.get("hostname.exact");
+    return answer(
+      [...hostnames.values()]
+        .filter(({ hostname }) => wanted === null || hostname === wanted)
+        .map((found) => ({ ...found, ...statusOf(found.status) })),
+    );
+  }
+
+  async function api(request: Request, url: URL) {
+    if (requestsLeft < 1) return refuse(429, 971, "Please wait and consider throttling.");
+    const path = url.pathname.replace(`/client/v4/accounts/${accountId}/`, "");
+    const namespaced = /^workers\/dispatch\/namespaces\/([^/]+)\/scripts\/?(.*)$/u.exec(path);
+    if (namespaced) {
+      const [, namespace = "", rest = ""] = namespaced;
+      return scriptsApi(request, [namespace, ...rest.split("/").filter(Boolean)]);
+    }
+    const inDirectory = `storage/kv/namespaces/${installation.directory}/`;
+    if (path.startsWith(inDirectory))
+      return directoryApi(request, path.slice(inDirectory.length), url);
+    const hostname = /custom_hostnames\/?(.*)$/u.exec(path);
+    if (hostname) return hostnamesApi(request, hostname[1], url);
+    if (path === "workers/assets/upload") {
+      const session = sessions.get(request.headers.get("authorization")?.slice(7) ?? "");
+      if (!session) return refuse(401, 10000, "Authentication error");
+      for (const hash of (await request.formData()).keys())
+        uploaded.add(`${session.script} ${hash}`);
+      return answer({});
+    }
+    if (path.startsWith(`r2/buckets/${installation.builds}/jobs`)) {
+      if (request.method === "GET") return answer({ id: "job", status: "RUNNING" });
+      if (!deletesAtOnce) return answer({ id: "job", status: "RUNNING" });
+      const { prefix } = await Schema.decodeUnknownPromise(Job)(await request.json());
+      for (const key of objects.keys()) if (key.startsWith(prefix)) objects.delete(key);
+      return answer({ id: "job", status: "COMPLETED" });
+    }
+    if (path === "r2/buckets" && request.method === "GET")
+      return answer({ buckets: [...account.buckets].map((name) => ({ name })) });
+    return account.fetch(request);
+  }
+
+  function openSite(script: FakeScript | undefined, path: string) {
+    if (!script) return new Response("Nothing here", { status: 404 });
+    const pakshi = bindingOf(script, "PAKSHI")?.props;
+    if (!pakshi) return new Response("Not online", { status: 503 });
+    if (script.code.includes("throw"))
+      return new Response("Error: It can't start.", { status: 500 });
+    if (script.files.has(path)) return new Response(script.files.get(path));
+    const runtime = scripts.get(`${installation.runtimes}/${pakshi.project}`);
+    if (!runtime) return new Response("no Runtime", { status: 502 });
+    if (path === "/pakshi/release") return Response.json({ release: pakshi.release });
+    const headers = { "Pakshi-Version": bindingOf(script, "VERSION")?.json?.id ?? "" };
+    if (script.code === "broken page")
+      return new Response("Something went wrong", { status: 500, headers });
+    const secrets = script.bindings.flatMap(({ type, name, text }) =>
+      type === "secret_text" && name !== "PAKSHI_SECRET" ? [[name, text]] : [],
+    );
+    const trusted =
+      bindingOf(script, "PAKSHI_SECRET")?.text === bindingOf(runtime, "PAKSHI_SECRET")?.text;
+    return Response.json(
+      { page: script.code, release: pakshi.release, secrets: Object.fromEntries(secrets), trusted },
+      { headers },
+    );
+  }
+
+  async function askRuntime(name: string, request: Request, url: URL) {
+    if (areRuntimesSilent) return new Response("<html>Cloudflare has a problem.", { status: 503 });
+    const isCandidate = request.headers.has("Pakshi-Candidate");
+    const key = `${isCandidate ? installation.runtimeCandidates : installation.runtimes}/${name}`;
+    const script =
+      behind.get(`${key} ${request.headers.get("Pakshi-Version")}`) ?? scripts.get(key);
+    const database = account.databases.get((script && bindingOf(script, "DB")?.id) ?? "");
+    if (!script || !database) return new Response("Nothing here", { status: 404 });
+    const version: FakeVersion = {
+      ...script,
+      id: bindingOf(script, "VERSION")?.json?.id ?? "",
+      workerFirst: script.assets?.config.run_worker_first === true,
+      modules: [],
+      annotations: { "workers/tag": "" },
+      bindings: script.bindings.map(({ name, type, text }) => ({
+        name,
+        type,
+        ...(text && { text }),
+      })),
+    };
+    if (url.pathname.startsWith("/studio/")) {
+      const file = version.workerFirst ? version.files.get(url.pathname) : undefined;
+      return new Response(file, { status: file ? 200 : 404 });
+    }
+    if (url.pathname !== "/deploy/candidate")
+      return fakeRuntime(version, database, request, account.files);
+    const { ok } = await fakeRuntime(
+      version,
+      database,
+      new Request(new URL("/deploy/status", url), { headers: request.headers }),
+      account.files,
+    );
+    if (!ok) return new Response("Not found", { status: 404 });
+    const page = openSite(
+      scripts.get(`${installation.siteCandidates}/${name}`),
+      url.searchParams.get("path") ?? "",
+    );
+    return Response.json({
+      status: page.status,
+      version: page.headers.get("Pakshi-Version"),
+      text: await page.text(),
+    });
+  }
+
+  const visit = (project: string, path = "/") =>
+    openSite(scripts.get(`${installation.sites}/${project}`), path);
+
+  let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (interruption && url.pathname.endsWith(interruption.path)) {
+      const { work } = interruption;
+      interruption = null;
+      await work();
+    }
+    const [name = "", ...domain] = url.hostname.split(".");
+    if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
+    if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
+    if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) return bucketApi(request, url);
+    if (url.hostname === "cloudflare-dns.com") {
+      const text = texts.get(url.searchParams.get("name") ?? "");
+      return Response.json({
+        Status: 0,
+        ...(text && { Answer: [{ type: 16, data: `"${text}"` }] }),
+      });
+    }
+    apiRequests += 1;
+    const response = await api(request, url);
+    response.headers.set("Ratelimit", `"default";r=${requestsLeft};t=300`);
+    return response;
+  };
+
+  return {
+    token: account.token,
+    fetch,
+    clock,
+    scripts,
+    directory,
+    objects,
+    putObject,
+    hostnames,
+    texts,
+    databases: account.databases,
+    buckets: account.buckets,
+    indexes: account.indexes,
+    /** What a visitor gets. */
+    visit,
+    /** Lets time pass for whoever waits. */
+    wait: (duration: Duration.Input) => Effect.runPromise(clock.adjust(duration)),
+    /** Does something else right before the next request to a path. */
+    before(path: string, work: () => Promise<void>) {
+      interruption = { path, work };
+    },
+    allowRequests(left: number) {
+      requestsLeft = left;
+    },
+    /** How often Cloudflare's API was asked. R2's S3 API doesn't count. */
+    countRequests: () => apiRequests,
+    /** No Runtime answers any more. */
+    silenceRuntimes: () => void (areRuntimesSilent = true),
+    /** Cloudflare deletes the files of a large folder after its answer. */
+    deleteSlowly(slowly: boolean) {
+      deletesAtOnce = !slowly;
+    },
+  };
+}
+export type FakeCloud = ReturnType<typeof fakeCloud>;

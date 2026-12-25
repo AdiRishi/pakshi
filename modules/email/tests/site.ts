@@ -36,6 +36,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
+  format: 1,
   name: "Tom & Asha's school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

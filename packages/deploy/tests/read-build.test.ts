@@ -12,6 +12,7 @@ const read = (directory: string) =>
   Effect.runPromise(readBuild(directory).pipe(Effect.provide(NodeServices.layer)));
 
 const definition = {
+  format: 1,
   name: "Shop",
   timeZone: "Europe/London",
   languages: ["en"],
@@ -21,12 +22,12 @@ const definition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-async function viteBuild(home: string) {
+async function viteBuild(home: string, format = 1) {
   const directory = await mkdtemp(join(tmpdir(), "pakshi-build-"));
   onTestFinished(() => rm(directory, { recursive: true }));
   const files = {
     "config.json": "{}",
-    "definition.json": JSON.stringify(definition),
+    "definition.json": JSON.stringify({ ...definition, format }),
     "workers/default/worker.config.json": JSON.stringify({
       name: "shop",
       compatibilityDate: "2026-12-01",
@@ -57,6 +58,12 @@ it("reads what Vite built", async () => {
   expect(build.assets.map(({ path }) => path)).toEqual(["/assets/app.css"]);
   expect((await read(await viteBuild("export default {}"))).fingerprint).toBe(build.fingerprint);
   expect((await read(await viteBuild("export default 1"))).fingerprint).not.toBe(build.fingerprint);
+});
+
+it("says what to do with a build from a newer version of Pakshi", async () => {
+  await expect(read(await viteBuild("export default {}", 99))).rejects.toThrow(
+    "Update `@pakshi/cli`",
+  );
 });
 
 it("says what to do without a build", async () => {

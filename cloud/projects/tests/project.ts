@@ -1,0 +1,169 @@
+import { createHash } from "node:crypto";
+
+import type { SiteDefinition } from "@repo/definition";
+import { packBuild, runtimeBuildOf } from "@repo/deploy";
+import { accountId, dyingConnection, runtimeCode } from "@repo/deploy/testing";
+import * as Schema from "effect/Schema";
+
+import { type Cloud, openCloud, type Outcome, type Wanted } from "../src/index.ts";
+import { fakeCloud, type FakeCloud } from "./fake-cloud.ts";
+import { installation } from "./installation.ts";
+
+const definition: SiteDefinition = {
+  format: 1,
+  name: "Walks",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  collections: {},
+  pages: {},
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+};
+
+/** A build whose home page says `page`, with scripts that have the page's name in their own. */
+export function buildOf(
+  page: string,
+  change: Partial<SiteDefinition> = {},
+  { flags = ["nodejs_compat"], scripts = 1 } = {},
+) {
+  return packBuild({
+    definition: { ...definition, ...change },
+    fingerprint: page,
+    main: "index.js",
+    modules: [
+      {
+        name: "index.js",
+        content_type: "application/javascript+module",
+        content_base64: Buffer.from(page).toString("base64"),
+      },
+    ],
+    compatibility: { date: "2026-12-01", flags },
+    assets: Array.from({ length: scripts }, (_, index) => {
+      const name = index ? `${page}-${index}` : page;
+      const bytes = Buffer.from(`the script of ${name}`);
+      return { path: `/assets/${name}.js`, hash: "", size: bytes.byteLength, bytes };
+    }),
+  });
+}
+type Build = ReturnType<typeof buildOf>;
+
+const Page = Schema.Struct({
+  page: Schema.String,
+  release: Schema.Int,
+  secrets: Schema.Record(Schema.String, Schema.String),
+  trusted: Schema.Boolean,
+});
+
+const runtimeOf = (note: string) =>
+  runtimeBuildOf("1.0.0", runtimeCode(note), [
+    { name: "studio/index.html", bytes: Buffer.from(`Studio of ${note}`) },
+    { name: `studio/assets/${note}.js`, bytes: Buffer.from(note) },
+  ]);
+
+/** The project "walks", and what the Cloud site does with it. */
+export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id", name = "walks") {
+  const project = { id, name };
+  const cloudWith = (fetch: typeof globalThis.fetch) =>
+    openCloud({
+      installation,
+      account: accountId,
+      token: account.token,
+      masterSecret: "master",
+      bucketKeys: { id: "key", secret: "secret" },
+      fetch,
+      clock: account.clock,
+    });
+  const cloud = cloudWith(account.fetch);
+  for (const note of ["first", "second"]) await cloud.publishRuntime(runtimeOf(note));
+  let wanted: Wanted | null = null;
+  const converge = () => cloud.converge(project, { wanted: async () => wanted });
+
+  /** Uploads what is missing, and says what was. */
+  async function upload({ manifest, files }: Build) {
+    const offer = foundBy(await cloud.offerBuild(project, JSON.parse(JSON.stringify(manifest))));
+    for (const { hash } of offer.missing)
+      account.putObject(`projects/${id}/files/${hash}`, new Uint8Array(files.get(hash) ?? []));
+    return { build: offer.build, missing: offer.missing };
+  }
+  async function wantBuild(build: Build, runtime = "first") {
+    const uploaded = await upload(build);
+    wanted = {
+      state: "online",
+      build: uploaded.build,
+      runtime: runtimeOf(runtime).version,
+      domain: null,
+    };
+    return wanted;
+  }
+
+  return {
+    account,
+    project,
+    cloud,
+    converge,
+    upload,
+    wantBuild,
+    wanted: () => {
+      if (!wanted) throw new Error("Nothing is wanted.");
+      return wanted;
+    },
+    want: (next: Wanted | null) => {
+      wanted = next;
+    },
+    /** An earlier build, as for a rollback. */
+    wantAgain: (build: string) => {
+      if (wanted?.state === "online") wanted = { ...wanted, build };
+    },
+    /** Sets the proof in the DNS, and connects a domain as its owner. */
+    async connect(hostname: string) {
+      const { records } = foundBy(await cloud.domainRecords(project, hostname));
+      account.texts.set(records.proof.name, records.proof.value);
+      return cloud.setDomain(project, hostname);
+    },
+    /** Gives the wanted build another main address. */
+    wantDomain: (domain: string) => {
+      if (wanted?.state === "online") wanted = { ...wanted, domain };
+    },
+    deploy: async (build: Build, runtime?: string) => {
+      await wantBuild(build, runtime);
+      return converge();
+    },
+    /** Runs `converge`, or other work, until its process dies at one request. `false` if it was done before. */
+    async dieAt(
+      at: number,
+      applied: boolean,
+      work = (dying: Cloud): Promise<Outcome> =>
+        dying.converge(project, { wanted: async () => wanted }),
+    ) {
+      const { fetch, died } = dyingConnection(account.fetch, at, applied);
+      return Promise.race([died.then(() => true), work(cloudWith(fetch)).then(() => false)]);
+    },
+    /** By then, nobody waits any more for a run that died. */
+    forgetTheDead: () => account.wait("61 seconds"),
+    /** The home page, or `null` if there is none. */
+    async page() {
+      const response = account.visit(name);
+      return response.ok ? Schema.decodeUnknownSync(Page)(await response.json()) : null;
+    },
+    /** Asks the project's Runtime at its own address. */
+    askRuntime: (path: string, init?: RequestInit) =>
+      account.fetch(`https://${name}.studio.example${path}`, init),
+    /** What the live Runtime is bound to under a name. */
+    boundTo: (name: string) =>
+      account.scripts
+        .get(`runtimes/${project.name}`)
+        ?.bindings.find((binding) => binding.name === name),
+    /** The version of the Runtime that connected the payment companies last. */
+    connectedBy: () => [...account.databases.values()][0]?.activatedBy,
+    /** The release that Studio and jobs follow. */
+    activated: () => [...account.databases.values()][0]?.live,
+  };
+}
+
+/** What a method found, if nothing kept it from that. */
+export function foundBy<Found>(outcome: Outcome<Found>) {
+  if (outcome.status !== "done") throw new Error(outcome.reason);
+  return outcome;
+}
+
+export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");

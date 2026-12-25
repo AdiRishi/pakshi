@@ -1,14 +1,15 @@
-import { companiesOf, requiredSecrets, type SiteDefinition } from "@repo/definition";
+import { refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
 import type { RuntimeBuild } from "./build/runtime-build.ts";
-import { findVectors } from "./cloudflare/vectors.ts";
+import { hasVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { secretNames } from "./site/copy-version.ts";
-import { SecretsMissing, setCommands } from "./site/errors.ts";
+import { LiveReleaseRefused, SecretsMissing, setCommands } from "./site/errors.ts";
 import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/look.ts";
+import { findMissingSecrets, type MissingSecrets } from "./site/missing-secrets.ts";
 import { openRuntime } from "./site/runtime-client.ts";
 import { runtimeFingerprint } from "./site/runtime-version.ts";
 
@@ -24,8 +25,6 @@ export interface Deployment {
 /** What a deployment would change. Nothing has been changed when it exists. */
 export interface Plan extends Deployment {
   readonly found: FoundSite;
-  /** Only looked up for a site with a search, because the others need no permission for it. */
-  readonly searchIndexes: readonly string[];
   /** What the account doesn't have yet, in words. */
   readonly missing: readonly string[];
   readonly uploadRuntime: boolean;
@@ -37,35 +36,7 @@ export interface Plan extends Deployment {
   readonly secrets: MissingSecrets;
 }
 
-export interface MissingSecrets {
-  /** The site can't work without these, so nothing is deployed before they have a value. */
-  readonly required: readonly string[];
-  /** Nobody can pay with these companies yet. The site goes online all the same. */
-  readonly payments: readonly {
-    readonly title: string;
-    readonly currencies: readonly string[];
-    readonly keys: readonly string[];
-  }[];
-}
-
-/** The site keeps what its own code reads, and the Runtime everything else. */
-function findMissingSecrets(
-  definition: SiteDefinition,
-  { site, runtime }: FoundSite,
-): MissingSecrets {
-  const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(worker.live) : []);
-  const ofSite = namesIn(site);
-  const ofRuntime = namesIn(runtime);
-  return {
-    required: requiredSecrets(definition).filter(
-      (name) => !(definition.secrets.includes(name) ? ofSite : ofRuntime).includes(name),
-    ),
-    payments: companiesOf(definition).flatMap(({ keys, ...company }) => {
-      const missing = keys.filter((key) => !ofRuntime.includes(key));
-      return missing.length ? [{ ...company, keys: missing }] : [];
-    }),
-  };
-}
+const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(worker.live) : []);
 
 /** The two Workers trust each other with a secret, and both must have the same one. */
 export const isPaired = ({ site, runtime }: FoundSite) =>
@@ -78,13 +49,14 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, workflows } =
     found;
   const { search } = build.definition;
-  const searchIndexes = search ? yield* findVectors(names.mark) : [];
+  // Only looked up for a site with a search, because the others need no permission for it.
+  const hasSearchIndex = search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
 
   const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
   const isSearchBound =
     searchDatabase !== null &&
     bound("SEARCH")?.id === searchDatabase &&
-    searchIndexes.includes(names.searchIndex) &&
+    hasSearchIndex &&
     bound("VECTORS")?.index_name === names.searchIndex;
   const uploadRuntime =
     !isPaired(found) ||
@@ -92,6 +64,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     database === null ||
     bound("DB")?.id !== database ||
     (search !== undefined && !isSearchBound);
+
+  // The live release runs with the new Runtime until visitors get the next one.
+  const liveFormat = site?.label?.format;
+  if (liveFormat !== undefined && refuseFormat(liveFormat, deployment.runtime.accepts) !== null)
+    return yield* new LiveReleaseRefused({ site: name });
 
   const release = site?.label?.release;
   // A new Runtime can need new tables, and it only makes them for a new release.
@@ -105,7 +82,6 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const plan: Plan = {
     ...deployment,
     found,
-    searchIndexes,
     missing: [
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
@@ -114,9 +90,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ...(jobs ? [] : [`the queue ${names.jobs}`]),
       ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
       ...(search && searchDatabase === null ? [`the database ${names.searchDatabase}`] : []),
-      ...(search && !searchIndexes.includes(names.searchIndex)
-        ? [`the search index ${names.searchIndex}`]
-        : []),
+      ...(search && !hasSearchIndex ? [`the search index ${names.searchIndex}`] : []),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
     uploadRuntime,
@@ -125,7 +99,10 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     createWorkflow,
     unchanged:
       status && release !== undefined ? { release, activate: status.live !== release } : null,
-    secrets: findMissingSecrets(build.definition, found),
+    secrets: findMissingSecrets(build.definition, {
+      site: namesIn(site),
+      runtime: namesIn(runtime),
+    }),
   };
   return plan;
 });

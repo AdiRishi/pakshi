@@ -31,6 +31,7 @@ declare global {
 }
 
 const site: SiteDefinition = {
+  format: 1,
   name: "Rare birds",
   timeZone: "Europe/London",
   languages: ["en"],

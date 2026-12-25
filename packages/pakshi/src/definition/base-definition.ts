@@ -1,4 +1,9 @@
-import { shopCollections, shopCurrency, type SiteDefinition as Definition } from "@repo/definition";
+import {
+  shopCollections,
+  shopCurrency,
+  siteFormat,
+  type SiteDefinition as Definition,
+} from "@repo/definition";
 
 import { collectionDefinitions, fieldDefinitions } from "./collection-definitions.ts";
 import type { ExtensionParts } from "./extension-parts.ts";
@@ -17,6 +22,7 @@ export function baseDefinition(
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const currency = shopCurrency(payments);
   return {
+    format: siteFormat,
     name,
     timeZone,
     languages,

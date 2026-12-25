@@ -32,7 +32,16 @@ export class DefinitionRefused extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@repo/deploy/DefinitionRefused")("DefinitionRefused", { reason: Schema.String }) {
   override get message() {
-    return `${this.reason} Nothing was changed for visitors.`;
+    return `Nothing was changed for visitors. ${this.reason}`;
+  }
+}
+
+export class LiveReleaseRefused extends Schema.TaggedError<
+  LiveReleaseRefused,
+  { readonly brand: unique symbol }
+>("@repo/deploy/LiveReleaseRefused")("LiveReleaseRefused", { site: Schema.String }) {
+  override get message() {
+    return `The live release of ${this.site} can't run with this version of Pakshi's Runtime, and it has to until visitors get the new one. Nothing was changed. If an older \`@pakshi/cli\` runs now than the one before, update it. Otherwise deploy with a version of \`pakshi\` and \`@pakshi/cli\` between the two first.`;
   }
 }
 

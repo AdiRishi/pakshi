@@ -58,6 +58,7 @@ export const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
+  format: 1,
   name: "A site",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

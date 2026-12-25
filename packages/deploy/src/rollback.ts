@@ -1,9 +1,10 @@
+import { refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import { listLiveVersions, listVersions } from "./cloudflare/workers.ts";
 import { Progress } from "./progress.ts";
 import { copyVersion } from "./site/copy-version.ts";
-import { NoSuchRelease } from "./site/errors.ts";
+import { DefinitionRefused, NoSuchRelease } from "./site/errors.ts";
 import { readLabel, writeLabel } from "./site/label.ts";
 import { lookAtLiveSite } from "./site/look.ts";
 import { openRuntime } from "./site/runtime-client.ts";
@@ -31,7 +32,8 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
     .filter(({ id }) => wereLive.includes(id))
     .flatMap((version) => {
       const label = readLabel(version);
-      return label?.release === undefined ? [] : [{ version, label, release: label.release }];
+      if (label?.release === undefined || label.format === undefined) return [];
+      return [{ version, label, release: label.release, format: label.format }];
     });
   const available = [...new Set(versions.map(({ release }) => release))]
     .filter((release) => release !== live)
@@ -40,7 +42,9 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   const target = versions.find(({ release }) => release === chosen);
   if (!target) return yield* new NoSuchRelease({ release: wanted, available });
 
-  const { release, label } = target;
+  const { release, format, label } = target;
+  const refused = refuseFormat(format, (yield* client.status).accepts);
+  if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
   const sameSecrets = label.secrets === site.label.secrets && label.pair === site.label.pair;
   if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);
   const version = sameSecrets

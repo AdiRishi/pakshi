@@ -3,7 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import type { AssetWithBytes } from "../cloudflare/assets.ts";
+import type { Asset } from "../cloudflare/assets.ts";
 import type { Module } from "../cloudflare/workers.ts";
 import { fingerprint } from "./fingerprint.ts";
 
@@ -43,6 +43,10 @@ export const readFiles = Effect.fn("readFiles")(function* (directory: string) {
 });
 
 /** A file for the browser. */
+export interface AssetWithBytes extends Asset {
+  readonly bytes: Uint8Array;
+}
+
 export const assetOf = ({ name, bytes }: BuiltFile): AssetWithBytes => ({
   path: `/${name}`,
   // Cloudflare keeps the content type with the hash, and it follows from the extension.

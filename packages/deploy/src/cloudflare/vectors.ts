@@ -11,17 +11,37 @@ const Index = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
 });
 
-/** The indexes with this mark in their description, also those of models that were used before. */
-export const findVectors = Effect.fn("findVectors")(function* (mark: string) {
+/** All indexes of the account. Cloudflare gives them in one answer. */
+export const listVectors = Effect.gen(function* () {
   const { id } = yield* Account;
-  const found = yield* call({
+  return yield* call({
     doing: "list the search indexes",
     permission,
     method: "GET",
     path: `/accounts/${id}/vectorize/v2/indexes`,
     answer: Schema.Array(Index),
   });
-  return found.flatMap(({ name, description }) => (description === mark ? [name] : []));
+});
+
+/** The indexes with this mark in their description, also those of models that were used before. */
+export const findVectors = (mark: string) =>
+  Effect.map(listVectors, (all) =>
+    all.flatMap(({ name, description }) => (description === mark ? [name] : [])),
+  );
+
+/** Whether there is an index with this name and this mark. */
+export const hasVectors = Effect.fn("hasVectors")(function* (name: string, mark: string) {
+  const { id } = yield* Account;
+  const found = yield* orNull(
+    call({
+      doing: `look for the search index ${name}`,
+      permission,
+      method: "GET",
+      path: `/accounts/${id}/vectorize/v2/indexes/${name}`,
+      answer: Index,
+    }),
+  );
+  return found?.description === mark;
 });
 
 /** What a search leaves out or looks in. */
@@ -31,16 +51,12 @@ const filters = ["collection", "entry"];
  * Makes an index, or finishes one. Without its filters it would find nothing in some collections,
  * and Cloudflare adds a filter only to what is saved after it.
  */
-export const createVectors = Effect.fn("createVectors")(function* (
-  name: string,
-  mark: string,
-  known: readonly string[],
-) {
+export const createVectors = Effect.fn("createVectors")(function* (name: string, mark: string) {
   const { id } = yield* Account;
   const indexes = `/accounts/${id}/vectorize/v2/indexes`;
   const doing = `create the search index ${name}`;
   const { dimensions } = embedding;
-  if (!known.includes(name))
+  if (!(yield* hasVectors(name, mark)))
     yield* ensure(
       call({
         doing,
@@ -50,7 +66,7 @@ export const createVectors = Effect.fn("createVectors")(function* (
         body: { name, description: mark, config: { dimensions, metric: "cosine" } },
         answer: Schema.Unknown,
       }),
-      Effect.map(findVectors(mark), (found) => (found.includes(name) ? name : null)),
+      Effect.map(hasVectors(name, mark), (isThere) => (isThere ? name : null)),
       3002,
     );
   const { metadataIndexes } = yield* call({

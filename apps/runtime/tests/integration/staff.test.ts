@@ -16,7 +16,7 @@ it("lets the first owner in with a link from the command line", async () => {
 
 it("keeps Studio's requests and the site's apart", async () => {
   await openSite(siteOf({}));
-  const site = exports.SiteApi({ props: { release: 1 } });
+  const site = exports.default({ props: { door: "site", release: 1 } });
   for (const path of ["/staff/call", "/staff/sign-in", "/studio/", "/simulation/studio"]) {
     const method = path.startsWith("/staff") ? "POST" : "GET";
     const answer = await site.fetch(new Request(studioAddress + path, { method }));

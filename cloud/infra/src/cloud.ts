@@ -1,0 +1,181 @@
+import { fileURLToPath } from "node:url";
+
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import { deadQueueEnding, jobRetries, workerCompatibility } from "@repo/definition";
+import * as Alchemy from "alchemy";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { isProduction } from "./stage.ts";
+
+const settings = Config.all({
+  /** Written down, so that nobody deploys into the account that they are signed in to by chance. */
+  account: Config.String("CLOUDFLARE_ACCOUNT_ID"),
+  /**
+   * Starts the name of everything, also of each project's data. The longest is that of a search
+   * index, which can have 64 characters with the project's ID in it.
+   */
+  prefix: Config.schema(Schema.String.check(Schema.isMaxLength(17)), "CLOUD_NAME"),
+  /** Projects are at `<name>.<domain>`. */
+  sitesDomain: Config.String("SITES_DOMAIN"),
+  /** Another registrable domain. A site must never be "the same site" as Studio for a browser. */
+  studioDomain: Config.String("STUDIO_DOMAIN"),
+  /** The address that all projects send from. Cloudflare Email Service has to know its domain. */
+  emailAddress: Config.String("EMAIL_ADDRESS"),
+  /** The zones of the two domains, if these are subdomains of a zone. */
+  sitesZone: Config.option(Config.String("SITES_ZONE")),
+  studioZone: Config.option(Config.String("STUDIO_ZONE")),
+  emailsADay: Config.Int("EMAILS_A_DAY").pipe(Config.withDefault(200)),
+});
+
+/** What holds the projects. Without it they are gone. */
+const createHolders = (prefix: string) =>
+  Effect.gen(function* () {
+    const namespace = (id: string, name: string) =>
+      Cloudflare.WorkersForPlatforms.DispatchNamespace(id, { name: `${prefix}-${name}` });
+    return {
+      sites: yield* namespace("Sites", "sites"),
+      runtimes: yield* namespace("Runtimes", "runtimes"),
+      siteCandidates: yield* namespace("SiteCandidates", "site-candidates"),
+      runtimeCandidates: yield* namespace("RuntimeCandidates", "runtime-candidates"),
+      directory: yield* Cloudflare.KV.Namespace("Directory", { title: `${prefix}-directory` }),
+      builds: yield* Cloudflare.R2.Bucket("Builds", {
+        name: `${prefix}-builds`,
+        forceDestroy: !(yield* isProduction),
+      }),
+    };
+  });
+
+/** Sends every address below a domain to the edge. The zone has to be in the account. */
+const route = Effect.fnUntraced(function* (id: string, domain: string, zoneName: string) {
+  const { zoneId } = Cloudflare.Zone.Zone.lookup({ name: zoneName });
+  // Cloudflare only runs a route for a name that has a proxied record. Nothing answers at this one.
+  yield* Cloudflare.DNS.Record(id, {
+    zoneId,
+    name: `*.${domain}`,
+    type: "AAAA",
+    content: "100::",
+    proxied: true,
+  });
+  return { pattern: `*.${domain}/*`, zoneName };
+});
+
+const isWithin = (domain: string, other: string) => `.${domain}`.endsWith(`.${other}`);
+
+/** A browser tells sites apart by their registrable domain, which is a zone. */
+const checkDomains = Effect.fnUntraced(function* (zones: {
+  readonly sitesDomain: string;
+  readonly studioDomain: string;
+  readonly sitesZone: string;
+  readonly studioZone: string;
+}) {
+  const { sitesDomain, studioDomain, sitesZone, studioZone } = zones;
+  if (isWithin(sitesDomain, studioDomain) || isWithin(studioDomain, sitesDomain))
+    return yield* Effect.die(new Error("SITES_DOMAIN and STUDIO_DOMAIN can't be in each other."));
+  if (sitesZone === studioZone && (yield* isProduction))
+    return yield* Effect.die(
+      new Error(
+        `In production, SITES_DOMAIN and STUDIO_DOMAIN can't both be in ${sitesZone}. A site could then send requests as the staff of another one.`,
+      ),
+    );
+});
+
+/**
+ * Lets the edge answer for the domains of customers, with Cloudflare for SaaS. Its route takes every
+ * hostname that leads into the zone, so the zone can't have anything else.
+ */
+const takeDomains = Effect.fnUntraced(function* (zoneName: string) {
+  const { zoneId } = Cloudflare.Zone.Zone.lookup({ name: zoneName });
+  const record = yield* Cloudflare.DNS.Record("DomainsAddress", {
+    zoneId,
+    // No project can have a name with two hyphens.
+    name: `customers--domains.${zoneName}`,
+    type: "AAAA",
+    content: "100::",
+    proxied: true,
+  });
+  yield* Cloudflare.CustomHostname.FallbackOrigin("Domains", { zoneId, origin: record.name });
+  return { zoneId, routes: [{ pattern: "*/*", zoneName }] };
+});
+
+/** What all projects of one Pakshi Cloud share. The projects themselves come from `converge`. */
+export const cloud = Effect.gen(function* () {
+  const { account, prefix, emailAddress, emailsADay, ...domains } = yield* settings;
+  const { sitesDomain, studioDomain } = domains;
+  const sitesZone = Option.getOrElse(domains.sitesZone, () => sitesDomain);
+  const studioZone = Option.getOrElse(domains.studioZone, () => studioDomain);
+  yield* checkDomains({ sitesDomain, studioDomain, sitesZone, studioZone });
+  const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
+  if (accountId !== account)
+    return yield* Effect.die(
+      new Error(`You are signed in to the account ${accountId}, and not to ${account}.`),
+    );
+
+  const { sites, runtimes, siteCandidates, runtimeCandidates, directory, builds } =
+    yield* createHolders(prefix).pipe(Alchemy.RemovalPolicy.protect(isProduction));
+  const ofCustomers = sitesZone === sitesDomain ? yield* takeDomains(sitesZone) : null;
+  const jobs = yield* Cloudflare.Queues.Queue("Jobs", { name: `${prefix}-jobs` });
+  const deadJobs = yield* Cloudflare.Queues.Queue("DeadJobs", {
+    name: `${prefix}-jobs${deadQueueEnding}`,
+  });
+  const edge = yield* Cloudflare.Worker("Edge", {
+    name: `${prefix}-edge`,
+    main: fileURLToPath(new URL("../../edge/src/worker.ts", import.meta.url)),
+    compatibility: {
+      date: workerCompatibility.compatibilityDate,
+      flags: workerCompatibility.compatibilityFlags,
+    },
+    observability: { enabled: true },
+    workersDev: false,
+    routes: [
+      yield* route("SitesAddress", sitesDomain, sitesZone),
+      yield* route("StudioAddress", studioDomain, studioZone),
+      ...(ofCustomers?.routes ?? []),
+    ],
+    crons: ["* * * * *"],
+    env: {
+      SITES: sites,
+      RUNTIMES: runtimes,
+      SITE_CANDIDATES: siteCandidates,
+      RUNTIME_CANDIDATES: runtimeCandidates,
+      DIRECTORY: directory,
+      JOBS: jobs,
+      WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),
+      EMAIL: Cloudflare.Email.SendEmail("EMAIL", { allowedSenderAddresses: [emailAddress] }),
+      USAGE: Cloudflare.DurableObject("Usage"),
+      SITES_DOMAIN: sitesDomain,
+      STUDIO_DOMAIN: studioDomain,
+      EMAIL_ADDRESS: emailAddress,
+      EMAILS_A_DAY: emailsADay,
+    },
+  });
+  yield* Cloudflare.Queues.Consumer("DeliverJobs", {
+    queueId: jobs.queueId,
+    scriptName: edge.workerName,
+    deadLetterQueue: deadJobs.queueName,
+    // The Runtime sets its own delay. This one is for a Runtime that stops before it can.
+    settings: { batchSize: 25, maxWaitTimeMs: 1000, maxRetries: jobRetries, retryDelay: 120 },
+  });
+  yield* Cloudflare.Queues.Consumer("DeliverDeadJobs", {
+    queueId: deadJobs.queueId,
+    scriptName: edge.workerName,
+    settings: { batchSize: 25, maxWaitTimeMs: 1000, maxRetries: jobRetries, retryDelay: 120 },
+  });
+
+  /** `Installation` in `cloud/projects`. */
+  return {
+    prefix,
+    edge: edge.workerName,
+    sites: sites.name,
+    runtimes: runtimes.name,
+    siteCandidates: siteCandidates.name,
+    runtimeCandidates: runtimeCandidates.name,
+    directory: directory.namespaceId,
+    builds: builds.bucketName,
+    sitesDomain,
+    studioDomain,
+    domainsZone: ofCustomers?.zoneId ?? null,
+  };
+});

@@ -6,6 +6,7 @@ import { openDeployer } from "./deployer.ts";
 
 const asha = "asha@home.example";
 const definition: SiteDefinition = {
+  format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
@@ -36,7 +37,7 @@ async function visit(path: string, form?: Record<string, string>) {
     redirect: "manual",
     ...(form && { body: new URLSearchParams(form) }),
   });
-  const answer = await exports.SiteApi({ props: { release: 1 } }).fetch(request);
+  const answer = await exports.default({ props: { door: "site", release: 1 } }).fetch(request);
   for (const cookie of answer.headers.getSetCookie()) {
     const [name = "", value = ""] = cookie.split(";")[0]?.split("=") ?? [];
     cookies.set(name, value);
@@ -50,7 +51,7 @@ async function ask(call: string, input: Json) {
   const visitor = { session, guest: null, preview: null, address: null };
   const message = { call, input, visitor, extension: null, run: null };
   const answer = await exports
-    .SiteApi({ props: { release: 1 } })
+    .default({ props: { door: "site", release: 1 } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
   return answer.json<{ ok: { id: string } & boolean }>();
 }

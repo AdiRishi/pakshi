@@ -11,7 +11,7 @@ async function ask(call: string, input: Json, file?: File) {
   body.set("call", JSON.stringify({ call, input, visitor, extension: null, run: null }));
   if (file) body.set("0", file);
   const answer = await exports
-    .SiteApi({ props: {} })
+    .default({ props: { door: "site" } })
     .fetch(new Request("https://runtime/call", { method: "POST", body }));
   return {
     answer: await answer.json<{ ok: Json }>(),

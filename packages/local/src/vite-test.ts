@@ -52,7 +52,7 @@ export function testPlugins(): Plugin[] {
         ...workerCompatibility,
         ...storage,
         bindings: shared,
-        serviceBindings: { PAKSHI: { name: runtime, entrypoint: "SiteApi" }, RUNTIME: runtime },
+        serviceBindings: { PAKSHI: { name: runtime, props: { door: "site" } }, RUNTIME: runtime },
         workflows: { WORKFLOWS: { name: "workflows", className: "Workflows" } },
         workers: [
           {

@@ -40,6 +40,7 @@ const Work = calls(call("kitchen.cook", { input: { dish: Schema.String }, output
 const cookJob = call("kitchen.cook", { input: { dish: Schema.String }, output: Schema.Void });
 
 export const definition: SiteDefinition = {
+  format: 1,
   name: "A kitchen",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

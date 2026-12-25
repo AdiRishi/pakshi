@@ -5,9 +5,15 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import type { AssetWithBytes } from "../cloudflare/assets.ts";
 import type { Module } from "../cloudflare/workers.ts";
-import { assetOf, BuildUnreadable, moduleOf, readFiles, textModule } from "./files.ts";
+import {
+  assetOf,
+  type AssetWithBytes,
+  BuildUnreadable,
+  moduleOf,
+  readFiles,
+  textModule,
+} from "./files.ts";
 import { fingerprint } from "./fingerprint.ts";
 
 export interface SiteBuild {

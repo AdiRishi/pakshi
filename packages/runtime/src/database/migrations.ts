@@ -5,7 +5,14 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { hash } from "../hash.ts";
 import { Database } from "./database.ts";
 
-/** The first entry is migration 1. Never change one that has been released. Add another. */
+/**
+ * The first entry is migration 1. Never change one that has been released. Add another.
+ *
+ * A migration only adds: a table, an index, or a column that may be empty or has a default. It never
+ * drops, renames or restricts what was there, because older versions of the Runtime go on with the
+ * same tables. One answers visitors until a deployment is done, and stays if that fails. Pakshi Cloud
+ * goes back to one when a new version turns out to be bad.
+ */
 export type Migrations = readonly (readonly [string, ...string[]])[];
 
 export interface MigrationsOf {
@@ -28,7 +35,7 @@ const Installed = Schema.Struct({
 });
 
 /**
- * Brings Pakshi's own tables up to date. It checks the history of every module before it changes
+ * Brings Pakshi's own tables up to date. Migrations of a newer version stay as they are. It checks the history of every module before it changes
  * anything, and two that run at once can't apply the same migration twice.
  */
 export const migrate = Effect.fn("migrate")(function* (modules: readonly MigrationsOf[]) {
@@ -46,10 +53,6 @@ export const migrate = Effect.fn("migrate")(function* (modules: readonly Migrati
   );
   const pending = [];
   for (const { module, migrations } of modules) {
-    if (installed.has(`${module} ${migrations.length + 1}`))
-      return yield* new MigrationFailed({
-        message: `The database was used by a newer version of Pakshi (${module} ${migrations.length + 1}). Install that version or a later one.`,
-      });
     for (const [index, statements] of migrations.entries()) {
       const number = index + 1;
       const checksum = yield* hash(...statements);

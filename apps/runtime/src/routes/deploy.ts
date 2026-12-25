@@ -1,5 +1,5 @@
 import { linkForAccount } from "@repo/accounts/runtime";
-import type { SiteDefinition } from "@repo/definition";
+import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
@@ -56,7 +56,11 @@ const status = HttpRouter.add(
         SqlError: () => Effect.succeed(null),
       }),
       Effect.map((live) =>
-        HttpServerResponse.jsonUnsafe({ version: bindings.PAKSHI_VERSION, live }),
+        HttpServerResponse.jsonUnsafe({
+          version: bindings.PAKSHI_VERSION,
+          accepts: acceptedFormats,
+          live,
+        }),
       ),
     ),
   ),

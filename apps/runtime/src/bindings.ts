@@ -27,6 +27,8 @@ export interface Bindings {
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
   readonly SITE: Fetcher;
+  /** On Pakshi Cloud, the site that a deployment tests before visitors get it. */
+  readonly CANDIDATE?: Fetcher;
   /** Studio's files. The simulation in `pakshi/testing` has none. */
   readonly STUDIO?: Fetcher;
   /** The main address of the site, such as "https://millstreet.example". */

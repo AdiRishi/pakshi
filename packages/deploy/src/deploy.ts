@@ -4,7 +4,8 @@ import { jobRetries } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-import { type AssetWithBytes, uploadAssets } from "./cloudflare/assets.ts";
+import type { AssetWithBytes } from "./build/files.ts";
+import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
@@ -12,7 +13,8 @@ import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
-import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
+import { filesToKeep, readAssetsRecord, writeAssetsRecord } from "./site/assets-record.ts";
+import { addressBinding, siteBindings } from "./site/bindings.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { SecretsMissing } from "./site/errors.ts";
 import { writeLabel } from "./site/label.ts";
@@ -23,21 +25,18 @@ import {
   uploadOverLive,
 } from "./site/replace-live.ts";
 import { openRuntime, type RuntimeClient } from "./site/runtime-client.ts";
-import {
-  addressBinding,
-  readText,
-  runtimeFingerprint,
-  runtimeVersion,
-  sharedSecret,
-} from "./site/runtime-version.ts";
+import { readText, runtimeFingerprint, runtimeVersion } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
 
-/** Gives the database of the search. */
-const createSearch = Effect.fnUntraced(function* ({ build, found, searchIndexes }: Plan) {
+/**
+ * Gives the database of the search. A new Runtime also needs it for a release without a search,
+ * because an earlier one is still live, or can come back.
+ */
+const createSearch = Effect.fnUntraced(function* ({ build, found, uploadRuntime }: Plan) {
   const { names, searchDatabase } = found;
-  if (!build.definition.search) return null;
+  if (!build.definition.search && !(uploadRuntime && searchDatabase !== null)) return null;
   const database = searchDatabase ?? (yield* createDatabase(names.searchDatabase));
-  yield* createVectors(names.searchIndex, names.mark, searchIndexes);
+  yield* createVectors(names.searchIndex, names.mark);
   return database;
 });
 
@@ -81,9 +80,16 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
   files: readonly AssetWithBytes[],
 ) {
   const earlier = label
-    ? assetsToKeep(yield* readVersion(name, live.id, { withCode: true }), files)
+    ? filesToKeep(
+        readAssetsRecord(yield* readVersion(name, live.id, { withCode: true })).own,
+        files,
+      )
     : [];
-  return yield* uploadAssets(name, files, earlier);
+  return yield* uploadAssets(
+    ownAssets(name),
+    files.map((file) => ({ ...file, read: Effect.succeed(file.bytes) })),
+    earlier,
+  );
 });
 
 /**
@@ -209,28 +215,22 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     modules: [...build.modules, writeAssetsRecord(build.assets, kept)],
     compatibility: build.compatibility,
     bindings: [
-      {
-        type: "service",
-        name: "PAKSHI",
-        service: names.runtime,
-        entrypoint: "SiteApi",
-        props: { release },
-      },
-      { type: "assets", name: "ASSETS" },
-      { type: "version_metadata", name: "VERSION" },
-      ...(build.definition.handlers.workflows.length
-        ? [
-            {
-              type: "workflow" as const,
-              name: "WORKFLOWS",
-              workflow_name: names.workflows,
-              class_name: workflowClass,
-            },
-          ]
-        : []),
-      pair.secret
-        ? { type: "secret_text", name: sharedSecret, text: pair.secret }
-        : { type: "inherit", name: sharedSecret, version_id: site.live.id },
+      ...siteBindings(build.definition, {
+        PAKSHI: {
+          type: "service",
+          service: names.runtime,
+          props: { door: "site", release },
+        },
+        WORKFLOWS: {
+          type: "workflow",
+          workflow_name: names.workflows,
+          class_name: workflowClass,
+        },
+        VERSION: { type: "version_metadata" },
+        PAKSHI_SECRET: pair.secret
+          ? { type: "secret_text", text: pair.secret }
+          : { type: "inherit", version_id: site.live.id },
+      }),
       ...build.definition.secrets.map((name): NewBinding => ({
         type: "inherit",
         name,
@@ -241,6 +241,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     tag: writeLabel({
       build: build.fingerprint,
       release,
+      format: build.definition.format,
       secrets: site.label?.secrets ?? 0,
       pair: pair.id,
     }),

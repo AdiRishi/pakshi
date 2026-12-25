@@ -53,6 +53,17 @@ it("needs the permission for Vectorize only for a site with a search", async () 
   expect(await shop.page()).toEqual(online("one", 1));
 });
 
+it("keeps the search for the releases before, when a new one has none", async () => {
+  const shop = openShop();
+  const bound = () =>
+    shop.account.liveVersion("shop-runtime")?.bindings.map(({ name }) => name) ?? [];
+  await shop.deploy(withSearch("one"), "first");
+  // Visitors get the first release until this one has passed its test, which it never does.
+  await expect(shop.deploy(buildOf("broken page"), "second")).rejects.toThrow("can't show");
+  expect(await shop.page()).toEqual(online("one", 1));
+  expect(bound()).toEqual(expect.arrayContaining(["SEARCH", "AI", "VECTORS"]));
+});
+
 it("gives Studio to the Runtime, which answers every request for it", async () => {
   const shop = openShop();
   const studio = () => {
@@ -257,6 +268,25 @@ it("goes back to an earlier release with the secrets of today", async () => {
   });
   expect(shop.activated()).toBe(1);
   await expect(shop.rollBack(7)).rejects.toThrow("You can go back to 2.");
+});
+
+it("changes nothing for a release that the Runtime can't work with", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  const first = shop.account.liveVersion("shop");
+  await shop.deploy(buildOf("two"));
+  const fromAnotherTime = (version: typeof first) =>
+    Object.assign(version ?? {}, {
+      annotations: { "workers/tag": writeLabel({ ...unpaired, format: 0 }) },
+    });
+  fromAnotherTime(first);
+  await expect(shop.rollBack(1)).rejects.toThrow("Update `pakshi` in the site");
+  expect(await shop.page()).toMatchObject({ page: "two" });
+
+  fromAnotherTime(shop.account.liveVersion("shop"));
+  const runtime = shop.account.liveVersion("shop-runtime");
+  await expect(shop.deploy(buildOf("three"), "new")).rejects.toThrow("Nothing was changed");
+  expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
 });
 
 const unpaired = { build: "one", release: 1, secrets: 0, pair: "other" };
