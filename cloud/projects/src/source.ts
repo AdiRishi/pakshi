@@ -12,7 +12,7 @@ import { Platform, type Project } from "./platform.ts";
 // https://developers.cloudflare.com/artifacts/
 
 const permission = "Artifacts: Edit";
-export const sourceBranch = "refs/heads/main";
+const branch = "refs/heads/main";
 
 const namespacePath = Effect.gen(function* () {
   const { id } = yield* Account;
@@ -30,10 +30,10 @@ const findNewest = Effect.fnUntraced(function* ({ id, name }: Project) {
     permission,
     method: "GET",
     path: `${yield* namespacePath}/repos/${id}/refs`,
-    query: { prefix: sourceBranch },
+    query: { prefix: branch },
     answer: Refs,
   });
-  return { commit: refs.find((ref) => ref.name === sourceBranch)?.hash ?? null };
+  return { commit: refs.find((ref) => ref.name === branch)?.hash ?? null };
 });
 
 /** The newest commit of a project, or `null` before the first. It makes the repository if there is none. */

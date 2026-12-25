@@ -248,7 +248,11 @@ it("says which secrets a build still needs, and what for", async () => {
       { name: "CRM_KEY", reader: "site", company: null },
       { name: "STRIPE_SECRET_KEY", reader: "runtime", company: "Stripe" },
     ],
+    companies: [],
   });
+  await cloud.setSecret(project, { name: "STRIPE_SECRET_KEY", value: "a", reader: "runtime" });
+  // From now on, somebody's account gets the money.
+  expect(await cloud.listSecrets(project, build)).toMatchObject({ companies: ["Stripe"] });
 });
 
 it("leaves the last requests of Cloudflare's limit to others, whatever is asked", async () => {

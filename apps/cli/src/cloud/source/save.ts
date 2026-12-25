@@ -8,7 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
 import type { CloudProject } from "../site.ts";
-import { git, GitFailed, gitWithLogin, plainGit, theirGit } from "./git.ts";
+import { git, gitWithLogin, plainGit, theirGit } from "./git.ts";
 import { staysHere } from "./stays-here.ts";
 
 class SourceRefused extends Schema.TaggedError<SourceRefused, { readonly brand: unique symbol }>(
@@ -125,10 +125,7 @@ const save = Effect.fnUntraced(function* (
     ];
     const failure = yield* git([...inFolder, ...push], { env: gitWithLogin(login) }).pipe(
       Effect.as(null),
-      Effect.catchIf(
-        (error): error is GitFailed => error._tag === "GitFailed",
-        (error) => Effect.succeed(error),
-      ),
+      Effect.catchTag("GitFailed", (error) => Effect.succeed(error)),
     );
     if (failure === null) return commit;
     const { commit: newest } = yield* cloud.source.open({ params });

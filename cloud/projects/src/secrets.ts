@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { companiesOf } from "@repo/definition";
 import { findMissingSecrets, isOwnSecret, SecretName } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
@@ -85,35 +86,43 @@ export const listSecrets = Effect.fn("listSecrets")(function* (project: Project)
   return { site: site.filter(own), runtime: runtime.filter(own) };
 });
 
-const missingFor = Effect.fnUntraced(function* (
+const needsOf = Effect.fnUntraced(function* (
   project: Project,
   build: string,
   known: Effect.Success<ReturnType<typeof listSecrets>>,
 ) {
   const { definition } = yield* readBuild(project, build);
   const { required, payments } = findMissingSecrets(definition, known);
-  return [
-    ...required.map((name) => ({
-      name,
-      reader: definition.secrets.includes(name) ? ("site" as const) : ("runtime" as const),
-      company: null,
-    })),
-    ...payments.flatMap(({ title, keys }) =>
-      keys.map((name) => ({ name, reader: "runtime" as const, company: title })),
+  return {
+    missing: [
+      ...required.map((name) => ({
+        name,
+        reader: definition.secrets.includes(name) ? ("site" as const) : ("runtime" as const),
+        company: null,
+      })),
+      ...payments.flatMap(({ title, keys }) =>
+        keys.map((name) => ({ name, reader: "runtime" as const, company: title })),
+      ),
+    ],
+    companies: companiesOf(definition).flatMap(({ title, keys }) =>
+      keys.every((key) => known.runtime.includes(key)) ? [title] : [],
     ),
-  ];
+  };
 });
 
 /**
  * The names of all secrets, and in `missing` those that a build needs as well. One without a
- * `company` keeps the build from going online. With one, only nobody can pay there yet.
+ * `company` keeps the build from going online. With one, only nobody can pay there yet. The money of
+ * the site goes to the accounts at `companies`.
  */
 export const describeSecrets = Effect.fn("describeSecrets")(function* (
   project: Project,
   build: string | null,
 ) {
   const known = yield* listSecrets(project);
-  return { ...known, missing: build === null ? [] : yield* missingFor(project, build, known) };
+  const needs =
+    build === null ? { missing: [], companies: [] } : yield* needsOf(project, build, known);
+  return { ...known, ...needs };
 });
 
 const deleteEverywhere = Effect.fnUntraced(function* (project: Project, name: string) {
