@@ -21,6 +21,7 @@ import { offerBuild } from "./builds/offer.ts";
 import { publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
 import { findLive, isNameTaken } from "./deploy/look.ts";
+import { endPreview, putPreview } from "./deploy/preview.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { linkForAccount, linkForOwner, openLiveRuntime } from "./live-runtime.ts";
@@ -115,6 +116,9 @@ export function openCloud(settings: CloudSettings) {
     /** See `offer.ts`. */
     offerBuild: (project: Project, manifest: BuildManifest) =>
       answer(offerBuild(project, manifest)),
+    /** See `preview.ts`. Taking the project offline ends its preview too. */
+    putPreview: (project: Project, build: string) => answer(putPreview(project, build)),
+    endPreview: (project: Project) => answer(endPreview(project)),
     isNameTaken: (name: string) =>
       answer(Effect.map(isNameTaken(name), (isTaken) => ({ isTaken }))),
     setSecret: (

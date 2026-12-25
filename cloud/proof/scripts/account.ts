@@ -219,6 +219,7 @@ export async function findInstallation() {
     runtimes: `${prefix}-runtimes`,
     siteCandidates: `${prefix}-site-candidates`,
     runtimeCandidates: `${prefix}-runtime-candidates`,
+    previews: `${prefix}-previews`,
     directory: directory.id,
     builds: `${prefix}-builds`,
     sitesDomain: `${prefix}-sites.arishi.dev`,

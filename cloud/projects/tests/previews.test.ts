@@ -1,0 +1,83 @@
+import { expect, it } from "vitest";
+
+import type { Cloud } from "../src/index.ts";
+import { buildOf, foundBy, openWalks } from "./project.ts";
+import { dieEverywhere } from "./stopping.ts";
+
+type Walks = Awaited<ReturnType<typeof openWalks>>;
+
+const preview = async ({ cloud, project, upload }: Walks, page: string, secrets: string[] = []) =>
+  foundBy(await cloud.putPreview(project, (await upload(buildOf(page, { secrets }))).build));
+const open = ({ account }: Walks, address: string) =>
+  account.fetch(address).then(async (answer) => (answer.ok ? answer.json() : answer.status));
+const previewsOf = ({ account }: Walks) =>
+  [...account.scripts.keys()].filter((key) => key.startsWith("previews/"));
+
+it("shows a build beside the live site, at one address until it ends", async () => {
+  const walks = await openWalks();
+  await walks.cloud.setSecret(walks.project, { name: "CRM_KEY", value: "a", reader: "site" });
+  await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
+
+  const { address, problem } = await preview(walks, "two", ["CRM_KEY"]);
+  expect(problem).toBeNull();
+  expect(address).toMatch(/^https:\/\/walks--[0-9a-f]{12}\.sites\.example$/u);
+  // Without the project's own secret, nobody can run a handler of the build.
+  expect(await open(walks, address)).toMatchObject({ page: "two", secrets: {}, trusted: false });
+  expect(await walks.page()).toMatchObject({ page: "one", release: 1 });
+  expect(walks.activated()).toBe(1);
+
+  expect(await preview(walks, "three")).toEqual({ status: "done", address, problem: null });
+  expect(await open(walks, address)).toMatchObject({ page: "three" });
+
+  await walks.cloud.endPreview(walks.project);
+  expect(await open(walks, address)).toBe(404);
+  expect((await preview(walks, "four")).address).not.toBe(address);
+});
+
+it("says what is wrong with a build, and keeps what is there if it can't start", async () => {
+  const walks = await openWalks();
+  await expect(preview(walks, "one")).rejects.toThrow("isn't online");
+  await walks.deploy(buildOf("one"));
+  const { address } = await preview(walks, "two");
+  await expect(preview(walks, "foo()")).rejects.toThrow("foo is not defined");
+  expect(await open(walks, address)).toMatchObject({ page: "two" });
+  expect((await preview(walks, "broken page")).problem).toContain("no secrets");
+});
+
+it.each(["offline", "deleted"] as const)(
+  "has no preview of a project that is %s",
+  async (state) => {
+    const walks = await openWalks();
+    await walks.deploy(buildOf("one"));
+    await preview(walks, "two");
+    walks.want({ state });
+    expect(await walks.converge()).toMatchObject({ status: "done" });
+    expect(previewsOf(walks)).toEqual([]);
+    await expect(preview(walks, "two")).rejects.toThrow();
+  },
+);
+
+it("keeps the build of a preview, so that it can go online", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  await preview(walks, "two");
+  for (let index = 0; index < 12; index += 1) await walks.upload(buildOf(`later ${index}`));
+  expect(await walks.deploy(buildOf("two"))).toMatchObject({ status: "done" });
+  expect(await walks.page()).toMatchObject({ page: "two" });
+});
+
+it("leaves nothing that nobody finds, wherever it stops", async () => {
+  const times = await dieEverywhere(async (at) => {
+    const walks = await openWalks();
+    await walks.deploy(buildOf("one"));
+    const { build } = await walks.upload(buildOf("two"));
+    const died = await walks.dieAt(at, true, (dying: Cloud) =>
+      dying.putPreview(walks.project, build),
+    );
+    await walks.forgetTheDead();
+    foundBy(await walks.cloud.endPreview(walks.project));
+    expect(previewsOf(walks), `stopped at request ${at}`).toEqual([]);
+    return died;
+  });
+  expect(times).toBeGreaterThan(5);
+});

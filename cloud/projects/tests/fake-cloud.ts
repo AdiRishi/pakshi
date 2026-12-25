@@ -372,8 +372,10 @@ export function fakeCloud() {
     });
   }
 
-  const visit = (project: string, path = "/") =>
-    openSite(scripts.get(`${installation.sites}/${project}`), path);
+  const visit = (name: string, path = "/") => {
+    const namespace = name.includes("--") ? installation.previews : installation.sites;
+    return openSite(scripts.get(`${namespace}/${name}`), path);
+  };
 
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
   const fetch: typeof globalThis.fetch = async (input, init) => {
