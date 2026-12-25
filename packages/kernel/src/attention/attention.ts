@@ -1,10 +1,9 @@
-import type { Json } from "@repo/definition";
+import type { Area, Json } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { Call } from "../calls/call.ts";
-import type { Area } from "../calls/contract.ts";
 import type { Database } from "../database/database.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { Module } from "../module.ts";

@@ -34,7 +34,14 @@ it("makes a link for the site that runs on this computer, for somebody who was i
   expect((await signIn()).stderr).toContain("Add them in Studio under People");
 
   const input = { person: { email: "asha@example.com" }, invite: false };
-  const call = { call: "accounts.add", input, visitor: null, extension: null, run: null };
+  const call = {
+    call: "accounts.add",
+    input,
+    visitor: null,
+    extension: null,
+    run: null,
+    pressedBy: null,
+  };
   await runtime.ask(
     new Request("https://runtime/call", { method: "POST", body: JSON.stringify(call) }),
   );

@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { CallMessage, Json } from "@repo/definition";
 
 /** Where a run begins again. Cloudflare keeps the answers of the steps before it. */
 export interface StepPlace {
@@ -14,6 +14,8 @@ export interface RunParameters {
   readonly input: Json;
   /** The site's address when the run was started, for `site.url`. */
   readonly origin: string;
+  /** Whose button started it, because they answer for all that the run does. */
+  readonly pressedBy: CallMessage["pressedBy"];
 }
 
 interface NewRun {

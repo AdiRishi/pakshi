@@ -1,4 +1,4 @@
-import type { Area } from "@repo/kernel/contract";
+import type { Area } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
 export const roles = ["owner", "manager", "editor", "helper"] as const;

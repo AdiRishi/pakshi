@@ -35,6 +35,8 @@ const editor = {
   name: "Edda",
   email: "edda@school.example",
   areas: ["records"],
+  hasAuthenticator: false,
+  passedSecondStep: false,
   language: "en",
 } as const;
 

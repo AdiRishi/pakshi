@@ -49,7 +49,7 @@ async function visit(path: string, form?: Record<string, string>) {
 async function ask(call: string, input: Json) {
   const session = cookies.get("__Host-pakshi-session") ?? null;
   const visitor = { session, guest: null, preview: null, address: null };
-  const message = { call, input, visitor, extension: null, run: null };
+  const message = { call, input, visitor, extension: null, run: null, pressedBy: null };
   const answer = await exports
     .default({ props: { door: "site", release: 1 } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));

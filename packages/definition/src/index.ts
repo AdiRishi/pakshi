@@ -79,6 +79,7 @@ export type {
   SiteDefinition,
   Where,
 } from "./site/site.ts";
+export { type Area, type Permission, type StaffRights } from "./site/permissions.ts";
 export { isDay, isTimeOfDay } from "./values/time-of-day.ts";
 export { fieldIn, fieldsIn, isSameEverywhere, isTranslated } from "./fields/translated.ts";
 export { isSigned, newSecret, sha256 } from "./values/secrets.ts";

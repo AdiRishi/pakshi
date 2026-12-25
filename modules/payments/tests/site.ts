@@ -102,6 +102,8 @@ export const mira: Staff = {
   name: "Mira",
   email: "mira@school.example",
   areas: ["money"],
+  hasAuthenticator: false,
+  passedSecondStep: false,
   language: "en",
 };
 

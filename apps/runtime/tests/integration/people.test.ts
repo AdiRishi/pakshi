@@ -24,6 +24,7 @@ async function addPerson(person: { email: string; name: string; level: number })
     visitor,
     extension: null,
     run: null,
+    pressedBy: null,
   };
   const answer = await exports
     .default({ props: { door: "site", release: 1 } })

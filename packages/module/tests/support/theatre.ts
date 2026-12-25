@@ -117,7 +117,15 @@ export async function openTheatre() {
       Layer.provideMerge(others),
     ),
     caller: {
-      staff: { id: "m", name: "Mira", email: "m@x.example", areas: ["money"], language: "en" },
+      staff: {
+        id: "m",
+        name: "Mira",
+        email: "m@x.example",
+        areas: ["money"],
+        hasAuthenticator: true,
+        passedSecondStep: true,
+        language: "en",
+      },
     },
   });
   const call = opened.asking<RpcGroup.Rpcs<typeof PaymentsCalls>>();

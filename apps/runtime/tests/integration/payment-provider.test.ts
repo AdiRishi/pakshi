@@ -35,7 +35,14 @@ it("simulates a provider by another author, with what it can and can't do", asyn
   await post("/deploy/activate", JSON.stringify({ release }));
   const site = exports.default({ props: { door: "site", release } });
   const ask = async (call: string, input: Json) => {
-    const body = JSON.stringify({ call, input, visitor: null, extension: null, run: null });
+    const body = JSON.stringify({
+      call,
+      input,
+      visitor: null,
+      extension: null,
+      run: null,
+      pressedBy: null,
+    });
     const answer = await site.fetch(new Request("https://runtime/call", { method: "POST", body }));
     return answer.json<CallAnswer & { readonly ok: { id: string; url: string } }>();
   };

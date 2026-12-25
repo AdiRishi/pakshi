@@ -1,3 +1,5 @@
+import type { Area, Permission } from "@repo/definition";
+
 import type { Problem, TurnedOff, Say } from "./advice.ts";
 import type { BatchClient, DataClient } from "./data/client-types.ts";
 import type { Checked, ReadOne, WhereOf } from "./data/entries.ts";
@@ -105,6 +107,14 @@ export interface Site<S extends SiteDefinition> {
       dealsWithIt?: S["data"][N] extends { made: "form" }
         ? boolean
         : Problem<"Only a message from a form can be dealt with. Records leave Studio's first page when your code changes the field that is in their `waiting`.">;
+      /**
+       * What staff need to press it. Leave it out for whatever everybody may do who sees the record.
+       * "refunds" is for a button that gives money back: it needs "money" and a code from their phone,
+       * as Pakshi's own refund does. Studio hides the button from everybody else. Without it,
+       * `site.payments.refund` refuses in the middle of the button's code if they may not give money
+       * back. "team" and "settings" are for owners.
+       */
+      needs?: Permission;
       /** What staff fill in first. */
       input?: I & FieldProblems<S["data"], I>;
       run: (call: {
@@ -116,10 +126,19 @@ export interface Site<S extends SiteDefinition> {
       }) => Awaitable<string | void>;
     },
   ): void;
-  /** Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it. */
+  /**
+   * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.
+   * Everybody sees it who sees records, unless `needs` names something else, such as "money".
+   */
   report<const F extends Fields>(
     name: string,
-    options: { label: string; help?: string; columns: F; rows: () => Awaitable<readonly New<F>[]> },
+    options: {
+      label: string;
+      help?: string;
+      needs?: Area;
+      columns: F;
+      rows: () => Awaitable<readonly New<F>[]>;
+    },
   ): void;
   /** Code that can wait for days and continues after a restart. Export it to start it from other files. */
   workflow<const I extends Fields>(

@@ -8,7 +8,10 @@ import { openSite, siteOf } from "../support/studio.ts";
 async function ask(call: string, input: Json, file?: File) {
   const visitor = { session: null, guest: "new", preview: null, address: null };
   const body = new FormData();
-  body.set("call", JSON.stringify({ call, input, visitor, extension: null, run: null }));
+  body.set(
+    "call",
+    JSON.stringify({ call, input, visitor, extension: null, run: null, pressedBy: null }),
+  );
   if (file) body.set("0", file);
   const answer = await exports
     .default({ props: { door: "site" } })

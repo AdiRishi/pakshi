@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import type { FieldDefinition, Fields } from "./fields/fields.ts";
 import { acceptedFormats, refuseFormat } from "./site/format.ts";
+import { areas, permissions } from "./site/permissions.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
 import type { OutgoingEmail } from "./wire/email.ts";
 import type { SitePaymentProvider } from "./wire/payment-provider.ts";
@@ -12,6 +13,13 @@ const Name = Schema.NonEmptyString;
 const Names = Schema.Array(Name);
 const Path = Schema.String.check(Schema.isStartingWith("/"));
 const Where = Schema.Record(Schema.String, Schema.Json);
+
+export const AreaSchema = Schema.Literals(areas);
+export const StaffRightsSchema = Schema.Struct({
+  areas: Schema.Array(AreaSchema),
+  hasAuthenticator: Schema.Boolean,
+  passedSecondStep: Schema.Boolean,
+});
 
 const label = { label: optional(Schema.String) };
 const common = {
@@ -123,6 +131,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       when: optional(Where),
       dealsWithIt: optional(Schema.Boolean),
       input: FieldsSchema,
+      needs: optional(Schema.Literals(permissions)),
     }),
   ),
   reports: Schema.Array(
@@ -131,6 +140,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       label: Schema.String,
       help: optional(Schema.String),
       columns: FieldsSchema,
+      needs: optional(AreaSchema),
     }),
   ),
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),

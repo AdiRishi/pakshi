@@ -1,4 +1,4 @@
-import type { Handlers } from "@repo/definition";
+import type { Area, Handlers } from "@repo/definition";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -14,6 +14,9 @@ export const plainName = (listed: string) => listed.split("|").at(-1) ?? listed;
 /** The site's own buttons for one collection. */
 export const actionsOn = ({ name }: Collection, { actions }: Handlers): readonly Action[] =>
   actions.filter(({ collection }) => collection === name);
+
+/** Who sees a report. */
+export const areaOfReport = ({ needs = "records" }: Handlers["reports"][number]): Area => needs;
 
 /** Selects which of the actions fit a row of the collection. `alias` is that row. */
 export function fittingColumn(collection: Collection, handlers: Handlers, alias: string) {

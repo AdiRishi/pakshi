@@ -1,5 +1,5 @@
 import { WireMoney } from "@repo/definition/schema";
-import { call, calls } from "@repo/kernel/contract";
+import { call, calls, givesMoneyBack } from "@repo/kernel/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -19,7 +19,6 @@ import { Options, Order } from "./index.ts";
 const content = { area: "content" } as const;
 const records = { area: "records" } as const;
 const money = { area: "money" } as const;
-const givesMoneyBack = { area: "money", secondStep: true } as const;
 
 const Text = Schema.NullOr(Schema.String);
 /** Milliseconds since 1970. */

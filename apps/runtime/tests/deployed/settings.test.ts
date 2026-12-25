@@ -48,7 +48,14 @@ it("is online without its payment keys, starts no payment and holds no place", a
   const site = exports.default({ props: { door: "site", release } });
   const ask = async (call: string, input: Json) => {
     const visitor = { session: null, guest: "a browser", preview: null, address: null };
-    const body = JSON.stringify({ call, input, visitor, extension: null, run: null });
+    const body = JSON.stringify({
+      call,
+      input,
+      visitor,
+      extension: null,
+      run: null,
+      pressedBy: null,
+    });
     const answer = await site.fetch(new Request("https://runtime/call", { method: "POST", body }));
     return answer.json<CallAnswer>();
   };

@@ -64,6 +64,7 @@ site.action("horses", "bill", {
 
 site.action("lessons", "sorry", {
   label: "Give £10 back",
+  needs: "refunds",
   async run({ record }) {
     await site.payments.refund(
       { lessons: record.id },

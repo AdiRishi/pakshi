@@ -3,8 +3,10 @@ import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import {
+  handlersSeen,
   listing,
   onSite,
+  openAsColleague,
   openAsOwner,
   openSite,
   readEmails,
@@ -413,6 +415,49 @@ it("runs the site's own buttons and reports", async () => {
   expect(lines[0]).toBe("\uFEFFDay,People");
   // The screen stops at a thousand, and the file has the last one too.
   expect(lines.at(-2)).toBe("2027-03-01,1000");
+});
+
+it("shows a button and a report only to staff who may use them", async () => {
+  const { handlers } = desk;
+  const giveBack = { collection: "bookings", name: "give-back", label: "Give it back", input: {} };
+  await openSite({
+    ...desk,
+    handlers: {
+      ...handlers,
+      actions: [...handlers.actions, { ...giveBack, needs: "refunds" }],
+      reports: [...handlers.reports, { name: "sums", label: "Sums", needs: "money", columns: {} }],
+    },
+  });
+  const olga = await openAsOwner();
+  const hal = await openAsColleague(olga, "Hal", "helper");
+  const mara = await openAsColleague(olga, "Mara", "manager");
+  const { id } = await book(olga, "Asha");
+  const seenBy = async (studio: Studio) => {
+    const { collections, reports } = await studio.call("studio.open", {});
+    const actions = collections.find(({ name }) => name === "bookings")?.actions ?? [];
+    return [
+      actions.flatMap(({ name, needsCode }) => (name === "give-back" ? [{ needsCode }] : [])),
+      reports.map(({ name }) => name),
+    ];
+  };
+  const press = (studio: Studio) =>
+    studio.call("records.run_action", {
+      collection: "bookings",
+      id,
+      action: "give-back",
+      language: "en",
+      input: {},
+    });
+
+  expect(await seenBy(hal)).toEqual([[], ["busy"]]);
+  await expect(press(hal)).rejects.toMatchObject({ code: "not_allowed" });
+  for (const call of ["reports.run", "reports.export"] as const)
+    await expect(hal.call(call, { name: "sums" })).rejects.toMatchObject({ code: "not_allowed" });
+
+  // A manager may give money back, once they have signed in with a code.
+  expect(await seenBy(mara)).toEqual([[{ needsCode: true }], ["busy", "sums"]]);
+  await expect(press(mara)).rejects.toMatchObject({ code: "second_step" });
+  expect(await handlersSeen()).not.toContain("action:bookings.give-back");
 });
 
 it("names a record without a text by its date, as its reader writes it", async () => {

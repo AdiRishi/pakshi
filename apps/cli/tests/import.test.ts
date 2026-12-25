@@ -80,7 +80,14 @@ async function ask(call: string, input: Json) {
   const answer = await runtime.ask(
     new Request("https://runtime/call", {
       method: "POST",
-      body: JSON.stringify({ call, input, visitor: null, extension: null, run: null }),
+      body: JSON.stringify({
+        call,
+        input,
+        visitor: null,
+        extension: null,
+        run: null,
+        pressedBy: null,
+      }),
     }),
   );
   const { ok }: { ok: Json } = JSON.parse(await answer.text());

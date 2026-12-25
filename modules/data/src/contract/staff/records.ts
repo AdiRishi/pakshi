@@ -191,7 +191,7 @@ export const recordCalls = [
     staff,
   }),
 
-  /** The site works the rows out each time. */
+  /** The site works the rows out each time. Each report says who may see it. */
   call("reports.run", {
     input: { name: Schema.String },
     output: Schema.Struct({
@@ -201,8 +201,12 @@ export const recordCalls = [
       isCut: Schema.Boolean,
       titles: Titles,
     }),
-    staff,
+    staff: { area: "own" },
   }),
   /** All of them as a file for Excel. The site works them out for it again. */
-  call("reports.export", { input: { name: Schema.String }, output: Sheet, staff }),
+  call("reports.export", {
+    input: { name: Schema.String },
+    output: Sheet,
+    staff: { area: "own" },
+  }),
 ] as const;

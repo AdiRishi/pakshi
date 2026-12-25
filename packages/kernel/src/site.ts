@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { Call } from "./calls/call.ts";
+import { rightsBehind } from "./calls/rights.ts";
 
 /** The site's own code failed, or couldn't be reached. */
 export class SiteFailed extends Schema.TaggedError<SiteFailed, { readonly brand: unique symbol }>(
@@ -38,6 +39,12 @@ export class Site extends Context.Service<
       address,
       run: Effect.fn("Site.run")(function* (handler, input) {
         const { run } = yield* Call;
+        const rights = yield* rightsBehind;
+        const pressedBy = rights && {
+          areas: rights.areas,
+          hasAuthenticator: rights.hasAuthenticator,
+          passedSecondStep: rights.passedSecondStep,
+        };
         const failed = (message: string) => new SiteFailed({ handler, message });
         const text = yield* Effect.tryPromise({
           try: async () => {
@@ -45,7 +52,7 @@ export class Site extends Context.Service<
               new Request(new URL("/pakshi/handle", address), {
                 method: "POST",
                 headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ handler, input, run } satisfies HandleMessage),
+                body: JSON.stringify({ handler, input, run, pressedBy } satisfies HandleMessage),
               }),
             );
             if (!response.ok) throw new Error(`It answered ${response.status}.`);

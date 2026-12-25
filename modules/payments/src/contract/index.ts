@@ -1,5 +1,5 @@
 import { WireDate, WireMoney } from "@repo/definition/schema";
-import { call, calls } from "@repo/kernel/contract";
+import { call, calls, givesMoneyBack } from "@repo/kernel/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -126,6 +126,8 @@ export const PaymentsCalls = calls(
       once: Schema.NullOr(Schema.NonEmptyString),
     },
     output: Schema.Void,
+    // Whatever the button says that asks for it.
+    staff: givesMoneyBack,
   }),
   call("payments.subscriptions", {
     input: { accountId: Text },

@@ -43,7 +43,14 @@ it("lets nobody through a door who only knows the address", async () => {
   const call = () =>
     new Request("https://runtime/call", {
       method: "POST",
-      body: JSON.stringify({ call: "x", input: {}, visitor: null, extension: null, run: null }),
+      body: JSON.stringify({
+        call: "x",
+        input: {},
+        visitor: null,
+        extension: null,
+        run: null,
+        pressedBy: null,
+      }),
     });
   expect((await asSite(call())).status).toBe(200);
   expect((await exports.default.fetch(call())).status).toBe(404);

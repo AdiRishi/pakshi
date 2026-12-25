@@ -89,7 +89,7 @@ export function openSite(
   };
 
   const handle = async (handler: string, input: Json, run: string | null = null) => {
-    const body = JSON.stringify({ handler, input, run });
+    const body = JSON.stringify({ handler, input, run, pressedBy: null });
     const response = await open("/pakshi/handle", { method: "POST", headers: asRuntime, body });
     const answered: HandleAnswer = await response.json();
     return answered;

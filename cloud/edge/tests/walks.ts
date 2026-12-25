@@ -150,7 +150,14 @@ export async function openWalks() {
     /** One call of the preview's own code. */
     async call(call: string, input: Json) {
       const visitor = { session: null, guest: "a guest", preview: null, address: null };
-      const body = JSON.stringify({ call, input, visitor, extension: null, run: null });
+      const body = JSON.stringify({
+        call,
+        input,
+        visitor,
+        extension: null,
+        run: null,
+        pressedBy: null,
+      });
       const request = new Request("https://runtime/call", { method: "POST", body });
       return (await PAKSHI.preview.fetch(request)).json<CallAnswer>();
     },
