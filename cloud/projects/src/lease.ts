@@ -39,6 +39,11 @@ const claim = Effect.fnUntraced(function* (key: string, holder: string) {
   return yield* write(key, { holder, until: now + lasts }, found?.etag ?? null);
 });
 
+/** Once the project is deleted, there is nothing to hold, and a new file would stay for ever. */
+const renew = Effect.fnUntraced(function* (key: string, holder: string) {
+  return (yield* read(key)) === null || (yield* claim(key, holder));
+});
+
 /** After a renewal that came too late, somebody else can have it, and then it stays as it is. */
 const giveBack = Effect.fnUntraced(function* (key: string, holder: string) {
   const found = yield* read(key);
@@ -57,13 +62,17 @@ export const holding = Effect.fnUntraced(function* <A, E, R>(
   const key = `${folderOf(project)}lease`;
   const holder = randomUUID();
   const isBusy = new Later({ reason: "Something else works on this project now." });
-  const hold = Effect.gen(function* () {
-    // The answer to a write can get lost. The second look then finds that this one has it.
-    if ((yield* claim(key, holder)) || (yield* claim(key, holder))) return;
-    return yield* isBusy;
-  }).pipe(Effect.timeoutOrElse({ duration: patience, orElse: () => Effect.fail(isBusy) }));
-  yield* hold;
-  return yield* Effect.raceFirst(work, hold.pipe(Effect.delay(renewed), Effect.forever)).pipe(
+  const hold = Effect.fnUntraced(
+    function* (take: typeof claim) {
+      // The answer to a write can get lost. The second look then finds that this one has it.
+      if ((yield* take(key, holder)) || (yield* take(key, holder))) return;
+      return yield* isBusy;
+    },
+    Effect.timeoutOrElse({ duration: patience, orElse: () => Effect.fail(isBusy) }),
+  );
+  yield* hold(claim);
+  const keepHolding = hold(renew).pipe(Effect.delay(renewed), Effect.forever);
+  return yield* Effect.raceFirst(work, keepHolding).pipe(
     Effect.ensuring(giveBack(key, holder).pipe(Effect.timeout("10 seconds"), Effect.ignore)),
   );
 });
