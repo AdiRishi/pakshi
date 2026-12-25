@@ -3,7 +3,7 @@ title: "Content that staff write"
 description: "Articles, team pages, recipes and the homepage, with drafts, references, page sections and languages."
 ---
 
-Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it. To bring in the articles of an old website, [import them](./import.mdx).
+Staff write content in Studio. Your code reads what is published. Code can't create, change or publish it. To bring in the articles of an old website, or the first texts of a new one, [import them](./import.mdx).
 
 - `content()` is for many entries of one kind: articles, courses, events.
 - `single()` is for something that exists once: the homepage, the opening hours, the prices.
@@ -128,7 +128,7 @@ When staff change the address of a published entry, the old address leads to the
 
 ## Rules that cost people time
 
-- **A new site has no content.** A `single()` gives its defaults until staff publish it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Text, numbers, booleans, selects and times of day can have a default. Pictures, dates, money, lists and formatted text can't.
+- **A new site has no content.** Fill it with [`pakshi import`](./import.mdx), or let staff write it. A `single()` gives its defaults until somebody publishes it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Text, numbers, booleans, selects and times of day can have a default. Pictures, dates, money, lists and formatted text can't.
 - **A field is required unless you say `optional: true`.** An empty optional field reads as `null`.
 - **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.

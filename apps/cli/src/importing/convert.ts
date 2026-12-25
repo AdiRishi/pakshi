@@ -24,6 +24,8 @@ interface InOneLanguage {
 /** What a file of the folder becomes. */
 export interface Converted {
   readonly name: string;
+  /** Where it is, for messages. */
+  readonly file: string;
   /** As the Runtime takes it. */
   readonly entry: { readonly id: string; readonly languages: readonly InOneLanguage[] };
   readonly publishedAt: number | null;
@@ -39,8 +41,8 @@ const isOldAddress = (text: string) =>
   new URL(text, "https://site").pathname !== "/";
 
 export function convertEntry(
-  { collection, fields, hasPages, languages, timeZone }: Target,
-  { name, entry }: NamedEntry,
+  { collection, made, fields, hasPages, languages, timeZone }: Target,
+  { name, file, entry }: NamedEntry,
   idOf: Conversion["idOf"],
 ): Converted {
   const mistakes: (Mistake & { readonly field: string })[] = [];
@@ -49,7 +51,7 @@ export function convertEntry(
   const reportIn = (language: string) => (path: string, mistake: string) => {
     const text = `${path} ${mistake}`;
     mistakes.push({
-      file: `${name}.json`,
+      file,
       field: path.split(".")[0] ?? "",
       text: language in (entry.translations ?? {}) ? `In ${language}: ${text}` : text,
     });
@@ -72,9 +74,9 @@ export function convertEntry(
         timeZone,
         report,
         refer: (reference) => references.push(reference),
-        idOf(file, field, why) {
-          files.push({ file, field });
-          return idOf(file, field, why);
+        idOf(named, field, why) {
+          files.push({ file: named, field });
+          return idOf(named, field, why);
         },
       }),
       seo: { title: seo.title ?? null, description: seo.description ?? null },
@@ -89,7 +91,9 @@ export function convertEntry(
     own("publishedAt", "is in the future. Leave it out, and plan the entry in Studio.");
   return {
     name,
-    entry: { id: entryIdOf(collection, name), languages: inEach },
+    file,
+    // The only entry of a single is called like the single.
+    entry: { id: made === "single" ? collection : entryIdOf(collection, name), languages: inEach },
     publishedAt,
     references,
     files,

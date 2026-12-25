@@ -26,7 +26,7 @@ function findDoubles({ fields }: Target, all: readonly Converted[]) {
     kind === "slug" ? [name] : [],
   );
   const owners = new Map<string, string>();
-  return all.flatMap(({ name, entry }) => {
+  return all.flatMap(({ file, entry }) => {
     const wanted = entry.languages.flatMap(({ language, values, oldPaths }) => [
       ...slugs.flatMap((slug) => {
         const value = values[slug];
@@ -37,11 +37,9 @@ function findDoubles({ fields }: Target, all: readonly Converted[]) {
       ...oldPaths.map((path) => ({ key: normalPath(path), what: `the old address ${path}` })),
     ]);
     return wanted.flatMap(({ key, what }): readonly Mistake[] => {
-      const owner = owners.get(key) ?? name;
+      const owner = owners.get(key) ?? file;
       owners.set(key, owner);
-      return owner === name
-        ? []
-        : [{ file: `${name}.json`, text: `${owner}.json has ${what} as well.` }];
+      return owner === file ? [] : [{ file, text: `${owner} has ${what} as well.` }];
     });
   });
 }
@@ -78,9 +76,8 @@ export const checkAll = Effect.fnUntraced(function* (
           publish,
         }),
       );
-      return some.flatMap(({ name, mistakes, references }, index): readonly Mistake[] => {
+      return some.flatMap(({ file, mistakes, references }, index): readonly Mistake[] => {
         const { problems = [], missing = [] } = answers[index] ?? {};
-        const file = `${name}.json`;
         // A value that is wrong was left out, and would be reported as missing as well.
         const isKnown = (line: string) =>
           mistakes.some(({ field }) => RegExp(`^(?:In \\S+: )?${field}[ .]`, "u").test(line));
@@ -110,6 +107,8 @@ export const checkAll = Effect.fnUntraced(function* (
 export const refuseMistakes = Effect.fnUntraced(function* (mistakes: readonly Mistake[]) {
   if (mistakes.length)
     return yield* new MistakesFound({
-      mistakes: mistakes.map(({ file, text }) => `${file}: ${text}`).toSorted(),
+      mistakes: mistakes
+        .map(({ file, text }) => `${file}: ${text}`)
+        .toSorted((one, other) => one.localeCompare(other, "en", { numeric: true })),
     });
 });
