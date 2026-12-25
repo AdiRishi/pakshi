@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Tessa Hurree",
+    "role": "Édition anglaise",
+    "bio": "Traduit et vérifie les articles en anglais."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "English edition",
+        "bio": "Translates and checks the stories in English."
+      }
+    }
+  }
+}

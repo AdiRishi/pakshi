@@ -1,0 +1,29 @@
+{
+  "fields": {
+    "title": "Le port rouvre, dix-neuf navires attendent leur tour",
+    "slug": "port-rouvre-dix-neuf-navires",
+    "standfirst": "La houle est tombée dans la nuit. Les conteneurs de janvier arriveront avec six jours de retard, et les commerçants refont leurs comptes.",
+    "section": "Économie",
+    "photo": {
+      "file": "port.jpg",
+      "alt": "Un porte-conteneurs à quai sous les grues de Port-Louis"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Le premier navire est entré à 4 h 10.",
+    "authorIds": ["kahlim"],
+    "topicIds": ["port"],
+    "body": "<p>Le premier navire est entré à 4 h 10, les feux allumés, derrière deux remorqueurs. Le port était fermé depuis mercredi soir, quand la houle a dépassé cinq mètres à l’entrée de la passe.</p><p>Au large, dix-neuf navires attendent encore. Les pilotes en feront entrer quatre par jour, jour férié compris. Les bateaux qui portent des médicaments et des produits frais passent d’abord.</p><h2>Six jours de retard</h2><p>Un porte-conteneurs qui attend coûte environ 40 000 dollars par jour à celui qui l’a loué. Une partie de cette somme finit sur les étiquettes. Les importateurs comptent six jours de retard pour les livraisons de janvier : cahiers d’école, pièces de voiture, lait en poudre.</p><p>À la gare maritime, les camions font la queue depuis cinq heures. Les chauffeurs ont apporté du thé et des gâteaux piments. Un seul portique sur quatre tourne ce matin, les équipes complètes reviennent samedi.</p><h2>La houle, encore</h2><p>C’est la troisième fermeture de l’année. En dix ans, le port a perdu en moyenne quatre jours par an à cause de la mer, et onze en 2026. Le nouveau quai a été construit pour des vagues plus petites.</p><p>Une étude sur une digue plus longue doit être rendue en mars.</p>"
+  },
+  "publishedAt": "2026-12-25T05:00",
+  "translations": {
+    "en": {
+      "fields": {
+        "title": "The port reopens with nineteen ships waiting",
+        "slug": "port-reopens-nineteen-ships",
+        "standfirst": "The swell dropped overnight. The containers for January will come six days late, and shopkeepers are doing their sums again.",
+        "photoCaption": "The first ship came in at 4.10 am.",
+        "body": "<p>The first ship came in at 4.10 am with her lights on, behind two tugs. The port had been closed since Wednesday evening, when the swell passed five metres at the entrance.</p><p>Nineteen ships are still waiting at sea. The pilots will bring in four a day, on the public holiday too. Ships with medicines and fresh food go first.</p><h2>Six days late</h2><p>A container ship that waits costs whoever hired her about 40,000 dollars a day. Part of that ends up on price tags. Importers expect the January deliveries six days late: exercise books, car parts, powdered milk.</p><p>Lorries have queued at the terminal since five. The drivers brought tea and chilli cakes. One crane in four is working this morning, and the full teams come back on Saturday.</p><h2>The swell, again</h2><p>This is the third closure of the year. Over ten years the port lost four days a year to the sea on average, and eleven in 2026. The new quay was built for smaller waves.</p><p>A study of a longer breakwater is due in March.</p>"
+      }
+    }
+  }
+}

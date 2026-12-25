@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "title": "10 000 mètres : la pluie, le brouillard et un record",
+    "slug": "dix-mille-metres-floreal",
+    "standfirst": "À Floréal, la course s’est gagnée en 30 minutes et 12 secondes, sous une pluie que les juges ne voyaient plus finir.",
+    "section": "Sport",
+    "photo": {
+      "file": "course.jpg",
+      "alt": "Quatre coureurs sur une piste rouge"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Le peloton au troisième kilomètre.",
+    "authorIds": ["osooben"],
+    "topicIds": [],
+    "body": "<p>On ne voyait plus l’autre côté du stade. Les juges comptaient les tours à la voix.</p><p>Au vingtième tour, ils n’étaient plus que deux devant. Le record de la piste est tombé de sept secondes. Le deuxième l’a battu aussi, et ne l’aura gardé que le temps d’une foulée.</p>"
+  },
+  "publishedAt": "2026-12-24T11:10"
+}

@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "title": "Letchis : le prix coupé en deux la veille de Noël",
+    "slug": "letchis-prix-coupe-en-deux",
+    "standfirst": "Le cent est passé de 200 à 100 roupies en une après-midi. Avec le port fermé, les fruits pour l’étranger sont restés ici.",
+    "section": "Économie",
+    "photo": {
+      "file": "letchis.jpg",
+      "alt": "Un étal de letchis au marché"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "Au marché de Port-Louis, hier après-midi.",
+    "authorIds": ["kahlim"],
+    "topicIds": [],
+    "body": "<p>À midi, le cent valait 200 roupies. À quatre heures, il en valait 100, et les vendeurs en ajoutaient dix.</p><p>Trente tonnes devaient partir par la mer. Le port a fermé, et les caisses sont revenues sur les marchés. Un letchi se garde quatre jours. Personne ne pouvait attendre.</p><p>Pour les acheteurs, c’est un cadeau. Pour les planteurs, c’est la moitié de la saison.</p>"
+  },
+  "publishedAt": "2026-12-24T15:45"
+}

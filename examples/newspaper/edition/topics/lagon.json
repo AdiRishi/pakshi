@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "Le lagon",
+    "slug": "lagon",
+    "intro": "Pêche, coraux et voiles."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "name": "The lagoon",
+        "slug": "the-lagoon",
+        "intro": "Fishing, corals and sails."
+      }
+    }
+  },
+  "oldAddresses": ["/tag/lagon/"]
+}

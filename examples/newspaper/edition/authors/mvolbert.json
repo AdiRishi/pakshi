@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Mélanie Volbert",
+    "role": "Culture",
+    "bio": "Musique, livres et métiers qui disparaissent."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Culture",
+        "bio": "Music, books and trades that disappear."
+      }
+    }
+  }
+}

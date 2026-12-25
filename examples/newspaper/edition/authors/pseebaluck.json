@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Priya Seebaluck",
+    "role": "Politique",
+    "bio": "Suit les conseils de village, de district et l’Assemblée."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Politics",
+        "bio": "Follows the village councils, the district councils and the Assembly."
+      }
+    }
+  }
+}

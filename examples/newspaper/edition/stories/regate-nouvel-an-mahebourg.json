@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "title": "Mahébourg : onze pirogues pour la régate du Nouvel An",
+    "slug": "regate-nouvel-an-mahebourg",
+    "standfirst": "La pirogue rouge a une voile neuve, la première depuis trente-cinq ans. Le départ est donné vendredi à dix heures.",
+    "section": "Sport",
+    "photo": {
+      "file": "regate.jpg",
+      "alt": "Quatre pirogues à voile en régate"
+    },
+    "photoCredit": "Dessin : Anaïs Ramdin / La Vigie",
+    "photoCaption": "L’entraînement de jeudi, devant Mahébourg.",
+    "authorIds": ["osooben"],
+    "topicIds": ["lagon"],
+    "body": "<p>Onze équipages sont inscrits, deux de plus que l’an dernier. Le parcours fait trois fois le tour des bouées, devant le front de mer.</p><p>Tous les regards vont à la pirogue rouge. Sa vieille voile, déchirée et recousue, est restée au hangar. La neuve a été coupée ici, à la main, en onze jours.</p><p>Le vent est annoncé à 15 nœuds. Au-dessus de 22, la course est remise au samedi.</p>"
+  },
+  "publishedAt": "2026-12-25T07:15"
+}

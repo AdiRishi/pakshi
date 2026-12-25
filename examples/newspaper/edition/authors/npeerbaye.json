@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "name": "Nadia Peerbaye",
+    "role": "Rédaction en chef adjointe",
+    "bio": "Lit chaque article avant sa mise en ligne, et la plupart des informations de lecteurs."
+  },
+  "translations": {
+    "en": {
+      "fields": {
+        "role": "Deputy editor",
+        "bio": "Reads every story before it goes online, and most of the tips."
+      }
+    }
+  }
+}
