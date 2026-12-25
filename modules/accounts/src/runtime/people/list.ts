@@ -30,13 +30,14 @@ export const listAccounts = Effect.fn("accounts.list")(function* (input: {
 }) {
   const { sql } = yield* Database;
   const words = (input.search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
-  const [before, last] = Option.getOrElse(readCursor(input.cursor), () => [null, ""] as const);
+  const after = Option.toArray(readCursor(input.cursor));
   const find = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Person,
     execute: () => sql`SELECT id, email, name, created_at FROM accounts
       WHERE ${sql.and([
-        sql`(${before} IS NULL OR (created_at, id) < (${before}, ${last}))`,
+        sql`1`,
+        ...after.map(([time, id]) => sql`(created_at, id) < (${time}, ${id})`),
         ...words.map(
           (word) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${word})) > 0`,
         ),
