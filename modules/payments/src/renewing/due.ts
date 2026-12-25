@@ -123,7 +123,7 @@ const charge = Effect.fnUntraced(function* (one: Subscription) {
       yield* actAt("attempt", id),
       yield* note(
         { payment: payment.id, subscription: one.id },
-        `Pakshi asked for the money with ${method.label}.`,
+        { _tag: "charged", card: method.label },
       ),
     ),
   );
@@ -147,7 +147,7 @@ const remind = Effect.fnUntraced(function* (one: Subscription) {
         : payments.change(payment, { state: "open", closedBecause: null }),
       yield* saveSubscription(one, { nextPayment: payment.id, reminders }),
       yield* announce("to_pay", [payment.id, reminders], about, { first: reminders === 1 }),
-      yield* note(about, "The buyer got a link to pay for the next period."),
+      yield* note(about, { _tag: "link_sent" }),
     ),
   );
 });
@@ -161,7 +161,7 @@ const start = Effect.fnUntraced(function* (one: Subscription) {
   yield* save(
     together(
       yield* saveSubscription(one, { state: "active" }),
-      yield* note({ subscription: one.id }, "It took the place of the older plan."),
+      yield* note({ subscription: one.id }, { _tag: "took_over" }),
       yield* giveAccess(one, periodOf(one)).pipe(
         // The site no longer has what it opens. Staff see that when the site is deployed.
         Effect.catchTag("Refusal", () => Effect.succeed([])),

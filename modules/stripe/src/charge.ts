@@ -28,8 +28,8 @@ function standingOf(charge: Charge, payment: typeof PaymentIntent.Type): ChargeS
   const code = failure?.decline_code ?? failure?.code ?? status;
   if (wantsBuyer.has(code)) return { state: "needs_buyer" };
   if (ended.has(code))
-    return { state: "revoked", reason: `The buyer or the bank ended the agreement (${code}).` };
-  return { state: "failed", reason: `The bank did not pay (${code}).` };
+    return { state: "revoked", reason: { because: "agreement_over", said: code } };
+  return { state: "failed", reason: { because: "declined", said: code } };
 }
 
 export function charges(api: StripeApi) {
@@ -89,7 +89,10 @@ export function charges(api: StripeApi) {
                   }),
                 );
               if (yield* isGone(method))
-                return { state: "revoked", reason: "Stripe no longer has this card." } as const;
+                return {
+                  state: "revoked",
+                  reason: { because: "agreement_over", said: "The card is gone." },
+                } as const;
               return yield* refused(declined);
             }),
           ),

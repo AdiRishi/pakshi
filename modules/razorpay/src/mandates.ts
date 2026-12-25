@@ -16,7 +16,7 @@ export function partsOf({ reference }: SavedMethod) {
 const over = (reason: string) =>
   ({
     state: "revoked",
-    reason: `The buyer or the bank ended the agreement (${reason}).`,
+    reason: { because: "agreement_over", said: reason },
   }) as const;
 const needsBuyer = { state: "needs_buyer" } as const;
 

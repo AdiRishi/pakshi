@@ -17,3 +17,4 @@ export type {
   Standing,
   TakenBack,
 } from "./provider.ts";
+export type { Reason } from "./reason.ts";

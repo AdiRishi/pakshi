@@ -58,8 +58,8 @@ export const readFacts = Effect.fnUntraced(function* (
       last_payment = ${payment?.id ?? null}
       OR id = (SELECT replaced_by FROM payments_subscriptions
         WHERE last_payment = ${payment?.id ?? null} AND state = 'active')
-      OR EXISTS (SELECT 1 FROM json_each(${listed(goes)})
-        WHERE value ->> 0 = record_collection AND value ->> 1 = record_id))`);
+      OR (record_collection, record_id) IN
+        (SELECT value ->> 0, value ->> 1 FROM json_each(${listed(goes)})))`);
     // A plan that only runs out beside the one that took over pays for nothing here any more.
     return found.filter(
       (one) => one.replacedBy === null || !found.some(({ id }) => id === one.replacedBy),
@@ -77,10 +77,11 @@ export const readFacts = Effect.fnUntraced(function* (
   const about = yield* subscriptionsAbout(goes);
   const running = yield* runningFor(about);
   const lasts = running.flatMap(({ lastPayments }) => lastPayments);
+  // The plus keeps SQLite from the index of subscriptions, which has most payments under NULL.
   const payments = yield* allPayments.find(sql`state = 'paid' AND (
     ${sql.in("id", [...lasts, "payment" in target ? target.payment.id : ""])}
-    OR (subscription_id IS NULL AND EXISTS (SELECT 1 FROM json_each(${listed(goes)})
-      WHERE value ->> 0 = for_collection AND value ->> 1 = for_id))
+    OR (+subscription_id IS NULL AND (for_collection, for_id) IN
+      (SELECT value ->> 0, value ->> 1 FROM json_each(${listed(goes)})))
     OR id IN (SELECT payment_id FROM payments_created c JOIN json_each(${listed(goes)})
       ON value ->> 0 = c.collection AND value ->> 1 = c.record_id))`);
   const ids = payments.map(({ id }) => id);

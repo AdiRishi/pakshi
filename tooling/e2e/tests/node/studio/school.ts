@@ -8,10 +8,13 @@ import { createStaffClient } from "@repo/staff-client";
 import handler from "@tanstack/react-start/server-entry";
 import { createSiteWorker } from "pakshi/worker";
 import { afterAll } from "vitest";
+import { z } from "zod";
 
 import { site } from "../../../src/site";
 
 import.meta.glob("../../../src/handlers/**/*.ts", { eager: true });
+
+type Json = z.core.util.JSONType;
 
 const secret = "shared";
 const worker = createSiteWorker({ site, handler });
@@ -108,12 +111,63 @@ export async function sendEnquiry(values: { name: string; email: string; message
   if (!response.ok) throw new Error(await response.text());
 }
 
-/** A family signs up on the website. */
-export async function addPerson(person: { email: string; name: string; phone?: string }) {
-  const visitor = { session: null, guest: null, preview: null, address: null };
-  const message = { call: "accounts.add", input: { person }, visitor, extension: null, run: null };
+/** What the site's code asks the Runtime for. */
+async function call(call: string, input: Json, session: string | null = null): Promise<Json> {
+  const visitor = { session, guest: null, preview: null, address: null };
+  const message = { call, input, visitor, extension: null, run: null };
   const response = await runtime.ask(
     new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }),
   );
-  if (!response.ok) throw new Error(await response.text());
+  const answer = await response.json();
+  if (!response.ok || !("ok" in answer)) throw new Error(JSON.stringify(answer));
+  return answer.ok;
+}
+
+/** A family signs up on the website. */
+export const addPerson = (person: { email: string; name: string; phone?: string }) =>
+  call("accounts.add", { person });
+
+interface Sale {
+  readonly title: string;
+  readonly amount: number;
+  readonly currency?: string;
+  readonly buyer: { readonly name: string; readonly email: string };
+  /** Signs in, for something that only somebody with an account can buy. */
+  readonly account?: string;
+  readonly creates?: Json;
+  readonly opens?: Json;
+  readonly every?: "month";
+  readonly for?: Json;
+  readonly once?: string;
+}
+const readStarted = (answer: Json) => z.object({ id: z.string(), url: z.string() }).parse(answer);
+
+/** Somebody starts to buy something on the website. */
+export async function startSale({ amount, currency = "GBP", account, ...sale }: Sale) {
+  const answer = await call(
+    "payments.start",
+    {
+      returnTo: "/",
+      cameFrom: "/",
+      metadata: {},
+      creates: null,
+      opens: null,
+      until: null,
+      every: null,
+      for: null,
+      once: null,
+      amount: { $money: [amount, currency] },
+      ...sale,
+    },
+    account === undefined ? null : await runtime.signIn(account),
+  );
+  return readStarted(answer);
+}
+
+/** Somebody buys something on the website and pays it. */
+export async function sell(sale: Sale) {
+  const { id, url } = await startSale(sale);
+  await runtime.pay(url, "paid");
+  await runtime.settle();
+  return id;
 }
