@@ -1,11 +1,11 @@
 import { accessLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { Accounts as DataAccounts, dataLayer, dataModule } from "@repo/data";
+import { dataLayer, dataModule } from "@repo/data";
 import type { CollectionDefinition, Json, SiteDefinition, WireMoney } from "@repo/definition";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
 import { Colours, pagesModule } from "@repo/pages";
-import { Call, Database, Events, Jobs, Refusal, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Refusal, Site, type Visitor } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -43,7 +43,6 @@ import {
   paymentsLayer,
   paymentsModule,
   Providers,
-  SiteAddress,
 } from "../src/runtime.ts";
 import { atTime } from "./clock.ts";
 import { fragile, Life } from "./fragile-database.ts";
@@ -154,16 +153,19 @@ export async function openSite({ definition: site = definition }: Options = {}) 
           () => signedOut,
         ),
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
-      }).pipe(
-        Context.add(Accounts, { describe, exists: () => sql<object>`SELECT 1` }),
-        Context.add(DataAccounts, { current: id, describe }),
-      );
+      }).pipe(Context.add(Accounts, { describe, exists: () => sql<object>`SELECT 1` }));
     }),
   );
   const noFiles = Layer.succeed(Files, {
     save: () => Effect.die(new Error("Nobody uploads here.")),
     use: () => [],
+    forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
+    usersOf: () => Effect.succeed([]),
     describe: () => Effect.succeed(new Map()),
+  });
+  const noSite = Layer.succeed(Site, {
+    address,
+    run: () => Effect.die(new Error("A test reads what the site would hear.")),
   });
   const inbox = Layer.succeed(Email, {
     send: (email) =>
@@ -208,7 +210,7 @@ export async function openSite({ definition: site = definition }: Options = {}) 
         },
       }),
     ),
-    Layer.provideMerge(Layer.mergeAll(noFiles, inbox)),
+    Layer.provideMerge(Layer.mergeAll(noFiles, inbox, noSite)),
     Layer.provideMerge(Layer.mergeAll(people, Colours.layer)),
     Layer.provideMerge(Database.layer(fragile(env.DB, life))),
   );
@@ -216,7 +218,7 @@ export async function openSite({ definition: site = definition }: Options = {}) 
     Layer.provideMerge(accessLayer),
     Layer.provideMerge(dataLayer),
     Layer.provideMerge(afterDeletingLayer),
-    Layer.provideMerge(Layer.mergeAll(providers, Layer.succeed(SiteAddress, new URL(address)))),
+    Layer.provideMerge(providers),
     Layer.provideMerge(kernel),
   );
   type Services = Layer.Success<typeof app>;
@@ -254,10 +256,11 @@ export async function openSite({ definition: site = definition }: Options = {}) 
     const call = Call.of({
       release,
       visitor,
-      staff: { id: "mira", name: "Mira", email: "mira@school.example" },
+      staff: { id: "mira", name: "Mira", email: "mira@school.example", areas: ["money"] },
       extension: null,
       files: [],
       run: null,
+      rememberGuest: () => undefined,
       after: (next) => void later.push(next),
     });
     const result = await runtime(Effect.provideService(work, Call, call));
@@ -419,6 +422,6 @@ export async function openSite({ definition: site = definition }: Options = {}) 
     rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
   };
 }
-export type Site = Awaited<ReturnType<typeof openSite>>;
+export type TestSite = Awaited<ReturnType<typeof openSite>>;
 type PaymentsCall = RpcGroup.Rpcs<typeof PaymentsCalls>;
 type Answer<Name extends PaymentsCall["_tag"]> = Rpc.Success<Rpc.ExtractTag<PaymentsCall, Name>>;

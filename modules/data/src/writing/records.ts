@@ -1,5 +1,6 @@
+import type { Accounts } from "@repo/accounts";
 import { Files } from "@repo/files";
-import { Database, Refusal, type Call } from "@repo/runtime";
+import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -38,7 +39,10 @@ type Statements = Effect.Effect<readonly Statement<object>[], Refusal | SqlError
 export class Records extends Context.Service<
   Records,
   {
-    /** Saves them. One that was held under the same ID takes the place of its hold. */
+    /**
+     * Saves them. One that was held under the same ID takes the place of its hold, also when less
+     * fits there by now. So don't release that hold first.
+     */
     readonly create: (records: readonly RecordToMake[]) => Statements;
     /**
      * Keeps their places until a time. No read finds them, and only `left` counts them, except for
@@ -82,7 +86,7 @@ export class Records extends Context.Service<
   static readonly layer = Layer.effect(
     Records,
     Effect.gen(function* () {
-      const services = yield* Effect.context<Database | Files | Collections>();
+      const services = yield* Effect.context<Database | Files | Accounts | Collections>();
 
       const build = Effect.fnUntraced(function* (changes: readonly Change[]) {
         const collections = yield* (yield* Collections).all;
@@ -110,7 +114,7 @@ export class Records extends Context.Service<
               });
             const { paymentId } = asked;
             const record = { ...(yield* readNew(collection, asked)), paymentId, hold };
-            const change: Change = { change: "create", collection, record };
+            const change: Change = { change: "create", collection, record, mine: null };
             return { change, files: yield* useFiles(collection, record.id, record.values) };
           }),
         );
@@ -145,8 +149,11 @@ export class Records extends Context.Service<
 
       return Records.of({
         create: (records) => Effect.provideContext(make(records, null), services),
-        hold: (records, { until, by }) =>
-          Effect.provideContext(make(records, { until: until.getTime(), by }), services),
+        hold: Effect.fnUntraced(function* (records, { until, by }) {
+          const { visitor, rememberGuest } = yield* Call;
+          if (by === visitor?.guest) rememberGuest();
+          return yield* make(records, { until: until.getTime(), by });
+        }, Effect.provideContext(services)),
         release: (records) => Effect.provideContext(each(records, "release"), services),
         delete: (records) => Effect.provideContext(each(records, "delete"), services),
         keep: Effect.fnUntraced(function* (records, hold) {

@@ -8,6 +8,7 @@ export function visitorOf({ headers, url }: Request): Visitor {
   return {
     session: readVisitorCookie(headers, "session", address),
     guest: readVisitorCookie(headers, "guest", address) ?? crypto.randomUUID(),
+    preview: readVisitorCookie(headers, "preview", address),
     address: headers.get("CF-Connecting-IP"),
   };
 }

@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 
 import { browserOf, checkBooks, createRecord, listOf } from "../people.ts";
-import { day, definition, money, openSite, type Site } from "../site.ts";
+import { day, definition, money, openSite, type TestSite } from "../site.ts";
 
 const place = { creates: { bookings: [{ day: "2027-04-01" }] } };
 const email = "asha@home.example";
 
-const booksAgree = async (site: Site) => {
+const booksAgree = async (site: TestSite) => {
   const { bank, ours } = await checkBooks(site);
   expect(ours).toEqual(bank);
   expect(site.failures).toEqual([]);

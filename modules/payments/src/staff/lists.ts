@@ -1,5 +1,5 @@
 import { wireMoney } from "@repo/definition";
-import { Refusal } from "@repo/runtime";
+import { Database, Refusal, type FindAttention } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -173,6 +173,36 @@ export const showSubscription = Effect.fnUntraced(function* ({
     payments: payments.map(paymentLine),
     story: yield* storyOf(books, sql`subscription_id = ${id}`),
   };
+});
+
+/** For Studio's first page. */
+export const findAttention: FindAttention<Database> = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const rows = yield* sql<{
+    title: string | null;
+    words: string;
+    at: number;
+    payment_id: string | null;
+    subscription_id: string | null;
+  }>`SELECT coalesce(p.title, s.title) AS title, a.words, a.at, a.payment_id, a.subscription_id
+    FROM payments_attention a LEFT JOIN payments p ON p.id = a.payment_id
+      LEFT JOIN payments_subscriptions s ON s.id = a.subscription_id
+    WHERE a.solved_at IS NULL ORDER BY a.at DESC LIMIT 10`;
+  return rows.map((row) => ({
+    area: "money",
+    section: "problem",
+    title: row.title ?? "Payments",
+    detail: row.words,
+    count: null,
+    at: row.at,
+    by: null,
+    opens:
+      row.payment_id !== null
+        ? { place: "payment", id: row.payment_id }
+        : row.subscription_id !== null
+          ? { place: "subscription", id: row.subscription_id }
+          : null,
+  }));
 });
 
 export const listAttention = Effect.gen(function* () {

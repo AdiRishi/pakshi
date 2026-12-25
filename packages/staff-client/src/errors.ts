@@ -12,11 +12,14 @@ export class StaffRefusal extends Error {
   readonly code: Refused["code"];
   /** The inputs that are wrong. */
   readonly fields: readonly string[];
+  /** One for each mistake in what they filled in, to show beside the input. */
+  readonly problems: NonNullable<Refused["problems"]>;
 
-  constructor({ code, message, fields = [] }: Refused) {
+  constructor({ code, message, fields = [], problems = [] }: Refused) {
     super(message);
     this.code = code;
     this.fields = fields;
+    this.problems = problems;
   }
 }
 

@@ -1,13 +1,12 @@
+import { newSecret } from "@repo/definition";
 import type { NewCookie } from "@repo/pages";
-import { Call, Database } from "@repo/runtime";
+import { Call, Database, hash } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
-
-import { hash, newSecret } from "./secrets.ts";
 
 const day = 86_400_000;
 /** Somebody who comes back within this time stays signed in. */

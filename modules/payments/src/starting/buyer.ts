@@ -53,11 +53,13 @@ export const readBuyer = Effect.fnUntraced(function* (
   sale: Sale,
   given: { readonly name: string | null; readonly email: string | null },
 ) {
-  const { visitor } = yield* Call;
+  const { visitor, rememberGuest } = yield* Call;
   const person = visitor ? yield* currentPerson : null;
   if (visitor && !person && (yield* needsAccount(sale)))
     return yield* new Refusal({ code: "signed_out", message: "They must sign in to buy this." });
   const accountId = yield* checkRecord(sale, person?.id ?? null);
+  // Their browser finds the payment again, and nobody else's does.
+  if (visitor && !person) rememberGuest();
   const owner = person ?? (accountId === null ? null : yield* personOf(accountId));
   return {
     accountId,

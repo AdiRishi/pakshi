@@ -69,12 +69,17 @@ export type Changes<F extends Fields> = {
 };
 
 type Ordered<V> = { readonly gt?: V; readonly gte?: V; readonly lt?: V; readonly lte?: V };
+interface Contains {
+  /**
+   * Finds these letters anywhere in the text. It takes A to Z as the same as a to z. Every other
+   * letter has to be the same, also an accent: "école" finds neither "École" nor "ecole".
+   */
+  readonly contains: string;
+}
 type Test<V> = V | { readonly not: V } | { readonly in: readonly V[] };
 export type Filter<X> =
   X extends Field<infer K, infer V, any, infer O, any, any>
-    ? | (K extends "text" | "slug" | "date"
-          ? Test<string> | Ordered<string> | { readonly contains: string }
-          : never)
+    ? | (K extends "text" | "slug" | "date" ? Test<string> | Ordered<string> | Contains : never)
       | (K extends "number" ? Test<number> | Ordered<number> : never)
       | (K extends "datetime" ? Ordered<Date> : never)
       | (K extends "money" ? Ordered<V> : never)

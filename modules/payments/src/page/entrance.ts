@@ -3,7 +3,7 @@ import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Entrance, ScriptOptions } from "../provider/index.ts";
-import { SiteAddress } from "../providers.ts";
+import { siteAddress } from "../providers.ts";
 import { writingFor } from "./look.ts";
 
 /** JSON inside a script can't end it. */
@@ -28,7 +28,7 @@ export const showEntrance = Effect.fnUntraced(function* (
 ) {
   const { say } = yield* writingFor(visit);
   const { name } = (yield* Call).release.definition;
-  const site = yield* SiteAddress;
+  const site = yield* siteAddress;
   const back = new URL(`${path}/back`, site).href;
   const leaving = html`<h1>${say.leaving}</h1>
     <p class="lead">${say.leavingWhy}</p>`;

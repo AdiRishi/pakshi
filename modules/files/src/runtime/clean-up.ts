@@ -3,8 +3,11 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Storage } from "./storage.ts";
+import { dropUpload } from "./uploads/finish.ts";
 
 const keepUnused = 86_400_000;
+/** R2 forgets the parts of an upload by itself after seven days. */
+const keepUploads = 6 * 86_400_000;
 /** The bucket deletes 1000 objects at a time, and an image is several. */
 const atATime = 100;
 
@@ -23,6 +26,9 @@ export const cleanUp = Effect.gen(function* () {
     sql`INSERT INTO files_deleted SELECT id FROM files WHERE unused_since <= ${now - keepUnused}`,
     sql`DELETE FROM files WHERE id IN (SELECT id FROM files_deleted)`,
   ]);
+  const left = yield* sql<{ id: string; r2_upload: string }>`SELECT id, r2_upload FROM files_uploads
+    WHERE started_at <= ${now - keepUploads} LIMIT ${atATime}`;
+  yield* Effect.forEach(left, ({ id, r2_upload }) => dropUpload(id, r2_upload), { discard: true });
   for (;;) {
     const rows = yield* sql<{ id: string }>`SELECT id FROM files_deleted LIMIT ${atATime}`;
     if (!rows.length) return;

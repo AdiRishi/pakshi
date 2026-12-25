@@ -2,7 +2,7 @@ import { button, form, goOn, hidden, html, pageRoutes, show, type Visit } from "
 import * as Effect from "effect/Effect";
 
 import { moneyText } from "../money-text.ts";
-import { SiteAddress } from "../providers.ts";
+import { siteAddress } from "../providers.ts";
 import { onSite } from "../starting/addresses.ts";
 import { pretendBank } from "./bank.ts";
 import { inDatabase } from "./store.ts";
@@ -65,7 +65,7 @@ const answerBank = Effect.fnUntraced(function* (visit: Visit, answers: FormData)
   if (!checkout) return yield* showBank(visit);
   const asked = answers.get("way");
   yield* bank.pay(checkout.id, asked === "slow" || asked === "bounce" ? ways[asked] : ways.pay);
-  return yield* goOn(visit, onSite(checkout.returnUrl, yield* SiteAddress).href);
+  return yield* goOn(visit, onSite(checkout.returnUrl, yield* siteAddress).href);
 });
 
 const path = "/pakshi/pretend/:id";

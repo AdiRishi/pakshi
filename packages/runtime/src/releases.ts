@@ -90,12 +90,15 @@ export const activateRelease = Effect.fn("activateRelease")(function* (
 
 const keepReleases = 30 * 86_400_000;
 
-/** A rollback to a release that was live in the last 30 days still works. */
+/**
+ * A rollback to a release that was live in the last 30 days still works. Each was live until the
+ * next one was, however long ago it began.
+ */
 export const forgetOldReleases = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const before = (yield* Clock.currentTimeMillis) - keepReleases;
-  yield* sql`DELETE FROM pakshi_releases WHERE prepared_at < ${before}
-    AND coalesce(live_at, 0) < ${before}
-    AND number NOT IN (SELECT number FROM pakshi_releases WHERE live_at IS NOT NULL
-      ORDER BY live_at DESC, number DESC LIMIT 2)`;
+  const now = yield* Clock.currentTimeMillis;
+  const before = now - keepReleases;
+  yield* sql`DELETE FROM pakshi_releases AS r WHERE prepared_at < ${before}
+    AND (live_at IS NULL OR ${before} > coalesce(
+      (SELECT min(n.live_at) FROM pakshi_releases n WHERE n.live_at > r.live_at), ${now}))`;
 });

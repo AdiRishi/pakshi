@@ -7,7 +7,7 @@ import { nameFor } from "../books/names.ts";
 import type { Attempt, Subscription } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
 import type { Checkout } from "../provider/index.ts";
-import { chargesAlone, providerNameFor, Providers, SiteAddress } from "../providers.ts";
+import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
 import { saveSubscription } from "../settling/plan.ts";
 import { enter } from "./confirm.ts";
 import { everyWord } from "./words.ts";
@@ -47,7 +47,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     amount: { minor: 0, currency },
     lines: [{ title, amount: { minor: 0, currency } }],
     buyer: { email: one.buyerEmail, name: one.buyerName },
-    returnUrl: new URL(`/pakshi/subscriptions/${one.secret}/back`, yield* SiteAddress).href,
+    returnUrl: new URL(`/pakshi/subscriptions/${one.secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),
     language: language.tag,
     agreement: {

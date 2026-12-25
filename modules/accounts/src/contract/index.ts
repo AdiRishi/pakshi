@@ -10,7 +10,7 @@ const Values = Schema.Record(Schema.String, Schema.Json);
 /** What `site.accounts` asks the Runtime for. */
 export const AccountsCalls = calls(
   /** The visitor's own, or `null` if nobody is signed in. */
-  call("accounts.current", { input: {}, output: Schema.NullOr(Account) }),
+  call("accounts.current", { input: {}, output: Schema.NullOr(Account), reads: true }),
   call("accounts.get", {
     input: {
       by: Schema.Union([
@@ -19,6 +19,7 @@ export const AccountsCalls = calls(
       ]),
     },
     output: Schema.NullOr(Account),
+    reads: true,
   }),
   /** If there is an account with this email, it comes back unchanged. */
   call("accounts.add", {
@@ -30,6 +31,22 @@ export const AccountsCalls = calls(
     /** A value, or `{ add: n }` for a number. */
     input: { id: Schema.String, changes: Values },
     output: Account,
+  }),
+);
+
+/** What `site.rateLimit` asks. This module answers it, because it knows who is visiting. */
+export const LimitCalls = calls(
+  /** Refuses with `too_many`. */
+  call("limits.take", {
+    input: {
+      /** Chosen by the site. Each name has a count of its own. */
+      name: Schema.String,
+      times: Schema.Int.check(Schema.isGreaterThan(0)),
+      per: Schema.Literals(["minute", "hour", "day"]),
+    },
+    output: Schema.Void,
+    // A page that counts its visitors must still open in a preview.
+    reads: true,
   }),
 );
 

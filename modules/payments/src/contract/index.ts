@@ -78,16 +78,22 @@ export const PaymentsCalls = calls(
     },
     output: Schema.Struct({ id: Schema.String, url: Schema.String }),
   }),
-  call("payments.get", { input: { id: Schema.String }, output: Schema.NullOr(Payment) }),
+  call("payments.get", {
+    input: { id: Schema.String },
+    output: Schema.NullOr(Payment),
+    reads: true,
+  }),
   call("payments.list", {
     input: { record: OneRecord },
     output: Schema.Array(Schema.Union([Payment, PaidByAnother])),
+    reads: true,
   }),
   call("payments.bills", {
     input: { record: OneRecord },
     output: Schema.Array(
       Schema.Struct({ title: Schema.String, amount: WireMoney, url: Schema.String }),
     ),
+    reads: true,
   }),
   call("payments.refund", {
     input: {
@@ -103,6 +109,7 @@ export const PaymentsCalls = calls(
   call("payments.subscriptions", {
     input: { accountId: Text },
     output: Schema.Array(Subscription),
+    reads: true,
   }),
   call("payments.cancel", { input: { id: Schema.String }, output: Subscription }),
 );

@@ -20,7 +20,7 @@ const common = {
 };
 const translated = { translated: optional(Schema.Boolean) };
 
-const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
+export const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
   Name,
   Schema.suspend((): Schema.Codec<FieldDefinition> => Field),
 );
@@ -159,5 +159,8 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
     checkout: optional(Path),
   }),
   secrets: Names,
+  extensionEvents: optional(
+    Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
+  ),
   handlers: HandlersSchema,
 });

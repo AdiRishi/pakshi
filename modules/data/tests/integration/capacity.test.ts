@@ -1,7 +1,8 @@
 import type { CapacityRule, FieldDefinition } from "@repo/definition";
 import { Database, Refusal } from "@repo/runtime";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { AfterDeleting, deletedRecords, Records, refusalOf } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
@@ -275,7 +276,9 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
       }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
     );
   const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000);
-  const guest = (name: string) => ({ visitor: { session: null, guest: name, address: null } });
+  const guest = (name: string) => ({
+    visitor: { session: null, guest: name, preview: null, address: null },
+  });
 
   await inBatch(({ hold }) => hold([booking("one", "a@x.com")], { until: soon(30), by: "a" }));
   expect((await site.list("bookings")).items).toEqual([]);
@@ -311,6 +314,59 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
   // That one ran out at once, so both the place and the address are free.
   expect(await site.left("bookings", place)).toBe(1);
   await site.create("bookings", { ...place, email: "c@x.com" });
+});
+
+it("gives buyers the place that they held, also when staff have lowered the number", async () => {
+  const classes = collection("records", { places: { kind: "number" } });
+  const bookings = collection(
+    "records",
+    { classId: { kind: "reference", to: "classes" } },
+    { capacity: [{ max: { classId: "places" } }] },
+  );
+  const site = await openSite(siteOf({ classes, bookings }));
+  const { id: classId } = await site.create("classes", { places: 2 });
+  await site.create("bookings", { classId });
+  const buy = (id: string) => [
+    { collection: "bookings", id, values: { classId }, accountId: null, paymentId: "payment" },
+  ];
+  const inBatch = (
+    work: (records: Records["Service"]) => ReturnType<Records["Service"]["create"]>,
+  ) =>
+    site.during(
+      Effect.gen(function* () {
+        yield* (yield* Database).batch(yield* work(yield* Records));
+      }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
+    );
+  const until = new Date(Date.now() + 60_000);
+  await inBatch(({ hold }) => hold(buy("held"), { until, by: "a" }));
+  await site.update("classes", classId, { places: 1 });
+  await expect(inBatch(({ create }) => create(buy("late")))).rejects.toMatchObject({
+    code: "full",
+  });
+  await inBatch(({ create }) => create(buy("held")));
+  expect(await site.get("bookings", "held")).toMatchObject({ classId, paymentId: "payment" });
+});
+
+it("reads what is near in time, and not the whole past of a hall", async () => {
+  const lessons = collection(
+    "records",
+    { from: { kind: "date" }, until: { kind: "date" }, note: { kind: "text", optional: true } },
+    { capacity: [{ max: 1, during }] },
+  );
+  const site = await openSite(siteOf({ lessons }));
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_lessons (id, version, created_at, updated_at, "from:date", "until:date")
+    SELECT 'old' || i, 'v', i, i, date('2015-01-01', '+' || i || ' days'),
+      date('2015-01-02', '+' || i || ' days') FROM n`);
+  const batches = vi.spyOn(env.DB, "batch");
+  await site.create("lessons", { from: day(1), until: day(2) });
+  expect(await site.left("lessons", { from: day(1), until: day(5) })).toBe(0);
+  await site.update("lessons", "old2000", { note: "Paid late" });
+  const results = await Promise.all(batches.mock.results.map(({ value }) => value));
+  const read = results.flat().reduce((sum, { meta }) => sum + meta.rows_read, 0);
+  expect(read).toBeGreaterThan(0);
+  // D1 counts every row that it looks at, and a free account has five million a day.
+  expect(read).toBeLessThan(200);
 });
 
 it("makes a held record real, also after its time if nobody took the place", async () => {

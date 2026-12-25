@@ -2,10 +2,11 @@ import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { orRefuse, refuseIf } from "../refusals.ts";
+import { orRefuse } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
 import { cascade } from "../writing/deleting.ts";
 import { deletingRules } from "../writing/rules.ts";
+import { toStatement } from "../writing/steps.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 
 /** Takes an entry away for everybody. Staff can still see it for 30 days. */
@@ -13,7 +14,7 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
   input: EntryName & { readonly revision: string },
 ) {
   const { sql, batch } = yield* Database;
-  const refuse = yield* refuseIf;
+  const run = yield* toStatement;
   const isUnchanged = yield* unchanged;
   const collections = yield* (yield* Collections).all;
   const { name, definition } = yield* findContent(input.collection);
@@ -28,8 +29,7 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
   yield* batch([
     isUnchanged(input, input.revision),
     sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
-    ...followed.statements.map((text) => sql.unsafe<object>(text)),
-    ...deletingRules(collections, followed).map(({ refusal, broken }) => refuse(refusal, broken)),
+    ...[...followed.steps, ...deletingRules(collections, followed)].map(run),
     sql`DELETE FROM pakshi_touched`,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });

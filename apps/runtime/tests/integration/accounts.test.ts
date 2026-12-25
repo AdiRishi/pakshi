@@ -47,7 +47,7 @@ async function visit(path: string, form?: Record<string, string>) {
 /** What the site's own code asks for, as the visitor who signed in. */
 async function ask(call: string, input: Json) {
   const session = cookies.get("__Host-pakshi-session") ?? null;
-  const visitor = { session, guest: null, address: null };
+  const visitor = { session, guest: null, preview: null, address: null };
   const message = { call, input, visitor, extension: null, run: null };
   const answer = await exports
     .SiteApi({ props: { release: 1 } })

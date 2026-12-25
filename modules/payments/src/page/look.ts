@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
-import { SiteAddress } from "../providers.ts";
+import { siteAddress } from "../providers.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
 import { words } from "./words.ts";
 
@@ -38,7 +38,7 @@ export const toReturn = Effect.fnUntraced(function* (visit: Visit, payment: Paym
 });
 /** Back to where they were before they went to pay. */
 export const cameFrom = Effect.fnUntraced(function* ({ cameFrom: path }: Payment) {
-  return onSite(path, yield* SiteAddress);
+  return onSite(path, yield* siteAddress);
 });
 
 export const trouble = (text: string) => notice(text, true);

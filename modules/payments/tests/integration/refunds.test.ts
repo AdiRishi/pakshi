@@ -3,10 +3,10 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
-import { day, money, openSite, type Site } from "../site.ts";
+import { day, money, openSite, type TestSite } from "../site.ts";
 
 const email = "asha@home.example";
-const booksAgree = async (site: Site) => {
+const booksAgree = async (site: TestSite) => {
   const { bank, ours } = await checkBooks(site);
   expect(ours).toEqual(bank);
   expect(site.failures).toEqual([]);
@@ -14,7 +14,7 @@ const booksAgree = async (site: Site) => {
 
 /** `site.payments.refund(target, options)`, as the SDK sends it. */
 async function refund(
-  site: Site,
+  site: TestSite,
   target: string | { [collection: string]: string },
   { amount, keep, once }: { amount?: number; keep?: boolean; once?: string } = {},
 ) {
@@ -27,10 +27,10 @@ async function refund(
   });
   await site.settleDown();
 }
-const wentBack = async (site: Site) => (await site.bank.refunds()).map(({ minor }) => minor);
-const eventsOf = (site: Site) => site.events.map(({ name }) => name);
+const wentBack = async (site: TestSite) => (await site.bank.refunds()).map(({ minor }) => minor);
+const eventsOf = (site: TestSite) => site.events.map(({ name }) => name);
 
-async function bookStay(site: Site) {
+async function bookStay(site: TestSite) {
   const guest = browserOf(site, null, "guest-1");
   const deposit = await guest.buy({
     creates: { stays: [{ name: "Asha" }] },

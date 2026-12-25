@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { runClock, runJob } from "../background.ts";
+import { Host } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "./clock.ts";
 
 const Message: Schema.Codec<JobMessage> = Schema.Struct({
@@ -18,6 +19,17 @@ const Queued = Schema.Struct({
   id: Schema.Int,
   message: Schema.fromJsonString(Message),
   attempts: Schema.Int,
+});
+
+/** Cloudflare lets a job end what it left for later. Here the next job waits for that. */
+const runWhole = Effect.fnUntraced(function* (message: JobMessage, attempts: number) {
+  const later: Promise<unknown>[] = [];
+  const context = { waitUntil: (work: Promise<unknown>) => void later.push(work) };
+  const finished = yield* runJob(message, attempts, attempts > jobRetries).pipe(
+    Effect.provideService(Host, { ...(yield* Host), context }),
+  );
+  yield* Effect.promise(() => Promise.allSettled(later));
+  return finished;
 });
 
 /** Runs what waits in the simulated queue, and what that adds, until nothing is due. */
@@ -37,7 +49,7 @@ const drain = Effect.gen(function* () {
     const [next] = yield* takeNext();
     if (!next) return;
     const attempts = next.attempts + 1;
-    const finished = yield* runJob(next.message, attempts, attempts > jobRetries);
+    const finished = yield* runWhole(next.message, attempts);
     if (finished) continue;
     const due = (yield* Clock.currentTimeMillis) + retryDelay(attempts) * 1000;
     yield* sql`INSERT INTO simulated_queue (message, attempts, due_at)

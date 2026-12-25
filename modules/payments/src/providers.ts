@@ -1,4 +1,4 @@
-import { Call, Refusal } from "@repo/runtime";
+import { Call, Refusal, Site } from "@repo/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -28,9 +28,7 @@ export class Providers extends Context.Service<
 >()("@repo/payments/Providers") {}
 
 /** Where the site is, such as "https://millstreet.example". Its payment pages are there too. */
-export class SiteAddress extends Context.Service<SiteAddress, URL>()(
-  "@repo/payments/SiteAddress",
-) {}
+export const siteAddress = Effect.map(Site, ({ address }) => new URL(address));
 
 /** The name of the provider for a currency, in the release that asks. */
 export const providerNameFor = Effect.fnUntraced(function* (currency: string) {

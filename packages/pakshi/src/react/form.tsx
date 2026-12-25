@@ -1,3 +1,4 @@
+import { formInputs } from "@repo/definition";
 import {
   use,
   useState,
@@ -9,6 +10,7 @@ import {
 
 import { questionsOf, wasSent } from "#form-page";
 
+import { OwnInputs } from "./own-inputs.tsx";
 import { QuestionInput } from "./question-input.tsx";
 import { formPath } from "./questions.ts";
 
@@ -68,6 +70,7 @@ export function Form({
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const written = new FormData(event.currentTarget);
+    written.set(formInputs.waited, String(Math.round(performance.now())));
     if (!pending)
       startSending(async () => {
         const answer = await send(to, written);
@@ -85,6 +88,7 @@ export function Form({
       onSubmit={submit}
       data-questions={JSON.stringify(questions)}
     >
+      <OwnInputs />
       {children instanceof Function ? children({ pending, errors }) : children}
       {questions.map((question) => (
         <QuestionInput

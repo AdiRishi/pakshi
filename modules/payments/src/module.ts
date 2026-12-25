@@ -3,7 +3,15 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Records } from "@repo/data";
 import type { SiteDefinition } from "@repo/definition";
 import type { Email } from "@repo/email";
-import { type Call, Database, type Events, type Jobs, type Module, Refusal } from "@repo/runtime";
+import {
+  type Call,
+  Database,
+  type Events,
+  type Jobs,
+  type Module,
+  Refusal,
+  type Site,
+} from "@repo/runtime";
 import { calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,7 +25,7 @@ import { PaymentsStaffCalls } from "./contract/staff.ts";
 import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
-import { Providers, SiteAddress } from "./providers.ts";
+import { Providers, siteAddress } from "./providers.ts";
 import { cancel, getPayment, listBills, listPayments, listSubscriptions } from "./reading/calls.ts";
 import { tellNews } from "./receipts/tell.ts";
 import { refund } from "./refunding/refund.ts";
@@ -34,6 +42,7 @@ import {
 } from "./staff/changes.ts";
 import { exportPayments } from "./staff/export.ts";
 import {
+  findAttention,
   listAttention,
   searchPayments,
   searchSubscriptions,
@@ -66,7 +75,7 @@ const noticesPath = (provider: string) => `/pakshi/webhooks/${provider}`;
 
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
   const { connect } = yield* Providers;
-  const address = yield* SiteAddress;
+  const address = yield* siteAddress;
   for (const name of namesIn(site))
     yield* connect(name, new URL(noticesPath(name), address)).pipe(
       Effect.catchTags({
@@ -88,7 +97,7 @@ const namesIn = ({ payments }: SiteDefinition) => [
  */
 export const paymentsModule = (
   settingsOf: (provider: string) => readonly string[] | null,
-): Module<Database | Providers | SiteAddress> => ({
+): Module<Database | Providers | Site> => ({
   id: "payments",
   migrations,
   calls: PaymentsCalls,
@@ -105,6 +114,12 @@ export const paymentsModule = (
     yield* checkRenewals(site);
   }),
   whenLive: connectProviders,
+  attention: findAttention,
+  explainJob: () => ({
+    area: "money",
+    title: "Something about a payment isn't finished",
+    advice: "No money is lost. If it stays here, check the keys of the payment provider.",
+  }),
   settings: (site) => namesIn(site).flatMap((name) => settingsOf(name) ?? []),
   schedules: ({ payments }) =>
     payments
@@ -132,7 +147,7 @@ export type PaymentsServices =
   | Events
   | Jobs
   | Providers
-  | SiteAddress;
+  | Site;
 
 const isUnexpected = <Failure>(error: Failure): error is Exclude<Failure, Refusal> =>
   !Schema.is(Refusal)(error);

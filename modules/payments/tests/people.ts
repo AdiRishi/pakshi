@@ -1,7 +1,7 @@
 import type { Json } from "@repo/definition";
 import type { Visitor } from "@repo/runtime";
 
-import { money, type Sale, type Site } from "./site.ts";
+import { money, type Sale, type TestSite } from "./site.ts";
 
 const pageOf = async (response: Response) => {
   const html = response.headers.get("Content-Type")?.startsWith("text/html")
@@ -39,8 +39,8 @@ interface Paying {
 }
 
 /** Somebody with a browser. A name is an account, and without one they are a guest. */
-export function browserOf(site: Site, account: string | null, guest: string | null = null) {
-  const visitor: Visitor = { session: account, guest, address: "192.0.2.1" };
+export function browserOf(site: TestSite, account: string | null, guest: string | null = null) {
+  const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
   const get = async (url: string) =>
     pageOf(await site.fetchPage(new Request(new URL(url, "https://school.example")), visitor));
   const send = async (url: string, answers: readonly (readonly [string, string])[]) => {
@@ -117,7 +117,7 @@ export function browserOf(site: Site, account: string | null, guest: string | nu
 export const sorted = (amounts: readonly number[]) => amounts.toSorted((one, other) => one - other);
 
 /** The records of a collection, as the site reads them. */
-export async function listOf(site: Site, collection: string) {
+export async function listOf(site: TestSite, collection: string) {
   const answer = await site.data("data.list", {
     collection,
     mine: false,
@@ -134,7 +134,7 @@ export async function listOf(site: Site, collection: string) {
 }
 
 export async function createRecord(
-  site: Site,
+  site: TestSite,
   collection: string,
   values: { [name: string]: Json },
 ) {
@@ -149,7 +149,7 @@ export async function createRecord(
  * Compares both books. For every payment that the bank has, what it keeps after refunds must be what
  * Pakshi says that its payments hold, with what is still on its way back.
  */
-export async function checkBooks(site: Site) {
+export async function checkBooks(site: TestSite) {
   const kept = new Map<string, number>();
   for (const { reference, minor } of await site.bank.payments())
     if (minor > 0) kept.set(reference, minor);

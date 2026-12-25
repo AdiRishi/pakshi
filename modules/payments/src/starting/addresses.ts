@@ -1,11 +1,11 @@
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { SiteAddress } from "../providers.ts";
+import { siteAddress } from "../providers.ts";
 
 /** Pakshi's own page for a payment, or the page of the site that shows it inside. */
 export const payUrl = Effect.fnUntraced(function* ({ secret }: { readonly secret: string }) {
-  const site = yield* SiteAddress;
+  const site = yield* siteAddress;
   const { payment: own } = (yield* Call).release.definition.pages;
   if (own === undefined) return new URL(`/pakshi/pay/${secret}`, site).href;
   const url = new URL(own, site);
@@ -14,7 +14,7 @@ export const payUrl = Effect.fnUntraced(function* ({ secret }: { readonly secret
 });
 
 export const manageUrl = Effect.fnUntraced(function* ({ secret }: { readonly secret: string }) {
-  return new URL(`/pakshi/subscriptions/${secret}`, yield* SiteAddress).href;
+  return new URL(`/pakshi/subscriptions/${secret}`, yield* siteAddress).href;
 });
 
 /** A path of the site from a caller, which can never lead to another site. */
@@ -25,7 +25,7 @@ export const onSite = (path: string, site: URL) => {
 
 /** The page of the site for people who paid. It isn't a proof that they did. */
 export const returnUrl = Effect.fnUntraced(function* (path: string, payment: string) {
-  const url = onSite(path, yield* SiteAddress);
+  const url = onSite(path, yield* siteAddress);
   url.searchParams.set("payment", payment);
   return url.href;
 });

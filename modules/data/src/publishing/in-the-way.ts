@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition";
+import { type Stored, storedOr } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -7,8 +8,6 @@ import { withoutHidden } from "../conditions/hidden.ts";
 import { valueOf } from "../conditions/sql.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { storedOr } from "../values/decode.ts";
-import type { Stored } from "../values/encode.ts";
 
 /** Adds the names of the entries that already have the place, so that staff know what to move. */
 export const inTheWay = Effect.fnUntraced(function* (

@@ -1,3 +1,4 @@
+import { ownerOf } from "@repo/definition";
 import { Files } from "@repo/files";
 import { Database, Events, Refusal, type RuleBroken } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -5,16 +6,18 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { DataInput, Row } from "../contract/index.ts";
+import { notifyAbout } from "../forms/notify.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, type SavedRow } from "../reading/rows.ts";
 import { orRefuse } from "../refusals.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import { ownerOf, type Collection } from "../schema/layout.ts";
+import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { NewRecord } from "./changes.ts";
 import { readChange } from "./read-change.ts";
-import { divide, targeted } from "./saving.ts";
+import { divide } from "./saving.ts";
 import { statementsFor } from "./statements.ts";
+import { targeted } from "./steps.ts";
 
 /** D1 runs at most 1,000 statements for one request, and a change needs up to nine. */
 const mostAtOnce = 100;
@@ -127,10 +130,11 @@ const submitted = Effect.fnUntraced(function* (
     more: more ?? "{}",
   };
   const [shown] = yield* present(collection, [row], { withPrivate: true, whole: true });
-  const { extension, name } = ownerOf(collection);
-  return yield* (yield* Events).save(
+  const { extension, name } = ownerOf(collection.name);
+  const events = yield* (yield* Events).save(
     "form.submitted",
     { collection: name, record: shown ?? {} },
     extension,
   );
+  return [...events, ...(yield* notifyAbout(collection, record.id))];
 });

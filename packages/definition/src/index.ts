@@ -13,6 +13,8 @@ export {
 } from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
+export { formInputs } from "./form-inputs.ts";
+export { labelOf } from "./labels.ts";
 export type {
   CapacityRule,
   CollectionDefinition,
@@ -20,11 +22,13 @@ export type {
   SiteDefinition,
   Where,
 } from "./site.ts";
+export { newSecret, sha256 } from "./secrets.ts";
 export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
   decimalsOf,
   handlerName,
+  ownerOf,
   wireDate,
   wireMoney,
   type CallAnswer,

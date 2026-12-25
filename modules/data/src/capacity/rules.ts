@@ -59,6 +59,16 @@ export const capacitiesOf = (
     };
   });
 
+/**
+ * Whether a record is there at `moments.at`. "Started before" is true for the whole past, and few
+ * records have an end that is still to come. So the `+` keeps SQLite away from an index on the
+ * start, and leaves it the one on the end.
+ */
+export function isDuring({ rule, value }: Capacity, alias: string) {
+  const [starts = "", ends = ""] = rule.during ?? [];
+  return `+${value(starts, alias)} <= moments.at AND ${value(ends, alias)} > moments.at`;
+}
+
 /** An entry has a row for each language, and takes its place once. */
 const isFirstLanguage = (table: string, alias: string) =>
   `NOT EXISTS (SELECT 1 FROM ${identifier(table)} l

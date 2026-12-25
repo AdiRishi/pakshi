@@ -1,14 +1,9 @@
 import type { Where } from "@repo/definition";
+import { fallbackOf, isOptional, type Scalar } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
-import {
-  storedValue,
-  systemColumnOf,
-  type Collection,
-  type StoredField,
-} from "../schema/layout.ts";
+import { storedValue, type Collection, type StoredField } from "../schema/layout.ts";
 import { allOf, literal } from "../schema/text.ts";
-import { fallbackOf, isOptional, type Scalar } from "../values/scalars.ts";
 import { showIfOf, testsOf, type Test } from "./tests.ts";
 
 /**
@@ -16,7 +11,7 @@ import { showIfOf, testsOf, type Test } from "./tests.ts";
  * without it, and empty while `showIf` hides it. An index uses the same text, so SQLite finds it.
  */
 export function valueOf(collection: Collection, name: string, alias: string): string {
-  const system = systemColumnOf(collection, name);
+  const system = collection.system.get(name);
   if (system !== undefined) return `${alias}.${system}`;
   const stored = collection.fields.get(name);
   if (!stored) throw new Error(`${collection.name} has no field ${name}.`);

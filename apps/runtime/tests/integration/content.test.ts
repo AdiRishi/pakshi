@@ -1,0 +1,238 @@
+import type { SiteDefinition } from "@repo/definition";
+import { expect, it } from "vitest";
+
+import {
+  advanceTo,
+  listing,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  siteOf,
+  type Studio,
+} from "../support/studio.ts";
+
+const translated = true;
+const newspaper: SiteDefinition = siteOf({
+  languages: ["en", "fr"],
+  collections: {
+    articles: {
+      made: "content",
+      path: "/$language/news/$slug",
+      fields: {
+        title: { kind: "text", translated },
+        slug: { kind: "slug", from: "title", translated },
+        section: { kind: "select", options: ["News", "Sport"], default: "News" },
+        intro: { kind: "text", multiline: true, optional: true, translated },
+      },
+    },
+    bookings: { made: "records", fields: { name: { kind: "text" } } },
+  },
+});
+
+const articles = { collection: "articles", language: "en", show: "all", ...listing } as const;
+
+const write = (studio: Studio, title: string, id: string = crypto.randomUUID()) =>
+  studio.call("content.save_draft", {
+    collection: "articles",
+    id,
+    language: "en",
+    values: { title },
+    seo: null,
+    revision: null,
+  });
+
+it("never overwrites what a colleague saved in the meantime", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const ravi = await openAsColleague(olga, "Ravi", "editor");
+  const entry = { collection: "articles", id: "storm" };
+  await write(olga, "Storm", entry.id);
+
+  const [hers, his] = await Promise.all([
+    olga.call("content.open", entry),
+    ravi.call("content.open", entry),
+  ]);
+  const change = { ...entry, language: "en", seo: null };
+  await olga.call("content.save_draft", {
+    ...change,
+    values: { title: "A storm is coming" },
+    revision: hers.state?.revision ?? null,
+  });
+  await expect(
+    ravi.call("content.save_draft", {
+      ...change,
+      values: { title: "No storm at all" },
+      revision: his.state?.revision ?? null,
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+
+  const now = await ravi.call("content.open", entry);
+  expect(now.state?.updatedBy).toBe("Olga");
+  expect(now.languages[0]?.values).toMatchObject({ title: "A storm is coming" });
+  // After looking at her change, his goes on top of it.
+  await ravi.call("content.save_draft", {
+    ...change,
+    values: { intro: "Stay inside." },
+    revision: now.state?.revision ?? null,
+  });
+  const both = await olga.call("content.open", entry);
+  expect(both.languages[0]?.values).toMatchObject({
+    title: "A storm is coming",
+    intro: "Stay inside.",
+  });
+});
+
+it("doesn't let a helper publish, or see that there are articles", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { revision } = await write(olga, "Storm", "storm");
+  const hana = await openAsColleague(olga, "Hana", "helper");
+  await expect(
+    hana.call("content.publish", {
+      collection: "articles",
+      id: "storm",
+      languages: ["en"],
+      revision,
+    }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  // Nor through a call that she may make.
+  await expect(
+    hana.call("records.open", { collection: "articles", id: "storm" }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  const { collections } = await hana.call("studio.open", {});
+  expect(collections.map(({ name }) => name)).toEqual(["bookings"]);
+  const { items } = await olga.call("content.list", articles);
+  expect(items).toMatchObject([{ title: "Storm", published: [] }]);
+});
+
+it("shows where each article stands, and says what is missing in words for staff", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const storm = await write(olga, "Storm", "storm");
+  await write(olga, "Cricket", "cricket");
+  const entry = { collection: "articles", id: "storm" };
+  await expect(
+    olga.call("content.publish", { ...entry, languages: ["en", "fr"], revision: storm.revision }),
+  ).rejects.toMatchObject({
+    message: "In fr: Title is required.",
+    problems: [{ field: "title", path: "title", language: "fr", message: "Title is required." }],
+  });
+
+  const live = await olga.call("content.publish", {
+    ...entry,
+    languages: ["en"],
+    revision: storm.revision,
+  });
+  expect(live.published).toEqual([{ language: "en", page: "https://site.example/en/news/storm" }]);
+  const save = (language: string, title: string, revision: string) =>
+    olga.call("content.save_draft", { ...entry, language, values: { title }, seo: null, revision });
+  // Nobody has published it in French, so visitors miss nothing there.
+  const french = await save("fr", "Tempête", live.revision);
+  expect(french.changed).toEqual([]);
+  const changed = await save("en", "Storm over", french.revision);
+  expect(changed.changed).toEqual(["en"]);
+  await expect(
+    olga.call("content.list", { ...articles, language: "fr", search: "tempête" }),
+  ).resolves.toMatchObject({ items: [{ title: "Tempête" }] });
+  const inFrench = await olga.call("content.list", { ...articles, language: "fr" });
+  expect(inFrench.items.map(({ title }) => title)).toEqual(["Tempête", "Cricket"]);
+  const shown = async (show: "draft" | "published" | "changed", search: string | null = null) => {
+    const { items } = await olga.call("content.list", { ...articles, show, search });
+    return items.map(({ title }) => title);
+  };
+  expect(await shown("changed")).toEqual(["Storm over"]);
+  expect(await shown("draft")).toEqual(["Cricket"]);
+  expect(await shown("published", "storm over")).toEqual(["Storm over"]);
+  expect(await shown("published", "cricket")).toEqual([]);
+
+  const back = await save("en", "Storm", changed.revision);
+  expect(back.changed).toEqual([]);
+});
+
+it("frees an old address, and brings a deleted article back as a draft", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const entry = { collection: "articles", id: "storm" };
+  const { revision } = await write(olga, "Storm", "storm");
+  const live = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  const moved = await olga.call("content.save_draft", {
+    ...entry,
+    language: "en",
+    values: { slug: "big-storm" },
+    seo: null,
+    revision: live.revision,
+  });
+  await olga.call("content.publish", { ...entry, languages: ["en"], revision: moved.revision });
+
+  const other = await write(olga, "Another storm", "other");
+  const named = await olga.call("content.save_draft", {
+    collection: "articles",
+    id: "other",
+    language: "en",
+    values: { slug: "storm" },
+    seo: null,
+    revision: other.revision,
+  });
+  const publishOther = () =>
+    olga.call("content.publish", {
+      collection: "articles",
+      id: "other",
+      languages: ["en"],
+      revision: named.revision,
+    });
+  await expect(publishOther()).rejects.toMatchObject({
+    code: "duplicate",
+    message: expect.stringContaining('"Storm"'),
+  });
+  const { addresses } = await olga.call("content.open", entry);
+  expect(addresses.map(({ slug, isCurrent }) => [slug, isCurrent])).toEqual([
+    ["big-storm", true],
+    ["storm", false],
+  ]);
+  const address = { ...entry, field: "slug", language: "en" };
+  await expect(
+    olga.call("content.free_address", { ...address, slug: "big-storm" }),
+  ).rejects.toMatchObject({ code: "in_use" });
+  await olga.call("content.free_address", { ...address, slug: "storm" });
+  await publishOther();
+
+  const { state } = await olga.call("content.open", entry);
+  await olga.call("content.delete", { ...entry, revision: state?.revision ?? "" });
+  const deleted = await olga.call("content.list_deleted", {
+    collection: "articles",
+    language: "en",
+    cursor: null,
+  });
+  expect(deleted.items).toMatchObject([{ id: "storm", title: "Storm" }]);
+  const back = await olga.call("content.bring_back", entry);
+  expect(back).toMatchObject({ published: [], changed: [] });
+});
+
+it("tells staff what goes live next, and why something didn't", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const entry = { collection: "articles", id: "storm" };
+  const { revision } = await write(olga, "Storm", "storm");
+  const at = Date.now() + 3_600_000;
+  await olga.call("content.schedule", { ...entry, languages: ["en"], at, revision });
+  const next = await olga.call("attention.list", {});
+  expect(next.filter(({ section }) => section === "next")).toMatchObject([
+    { title: "Storm", at, by: "Olga", opens: { place: "entry", ...entry } },
+  ]);
+
+  // She takes the title away again before it's time.
+  const { state } = await olga.call("content.open", entry);
+  await olga.call("content.save_draft", {
+    ...entry,
+    language: "en",
+    values: { title: null },
+    seo: null,
+    revision: state?.revision ?? "",
+  });
+  await advanceTo(at + 60_000);
+  const after = await olga.call("attention.list", {});
+  expect(after.filter(({ section }) => section === "next")).toEqual([]);
+  expect(after.filter(({ section }) => section === "problem")).toMatchObject([
+    { detail: "It didn't go live. In en: Title is required." },
+  ]);
+});

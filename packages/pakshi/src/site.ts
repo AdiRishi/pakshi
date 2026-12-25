@@ -18,7 +18,11 @@ import type { Step, Workflow } from "./handlers/workflows.ts";
 type Awaitable<T> = T | Promise<T>;
 type NotAsync<R> = R extends PromiseLike<unknown> ? Problem<Say<"asyncBatch">> : R;
 
+declare const definition: unique symbol;
+
 export interface Site<S extends SiteDefinition> {
+  /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
+  readonly [definition]?: S;
   /** Each collection from `data`. */
   readonly data: DataClient<S["data"], AccountOf<S>, Language<S>, Several<S>>;
   /**

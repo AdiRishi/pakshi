@@ -1,3 +1,4 @@
+import type { Reason } from "@repo/fields";
 import {
   button,
   form as formTo,
@@ -17,7 +18,7 @@ import * as Effect from "effect/Effect";
 import { AccountSections } from "../../hooks.ts";
 import { askFor, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
 import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
-import { readValues, type Fault, type Faults } from "../fields/values.ts";
+import { readAnswered, type Faults } from "../fields/values.ts";
 import { saveAccount } from "../people/change.ts";
 import { longestName } from "../people/create.ts";
 import { deleteAccount } from "../people/delete.ts";
@@ -134,10 +135,13 @@ export const accountRoutes = [
       const { fields, timeZone } = yield* askedFields;
       const name = textIn(form, "name").trim();
       const nameError = name.length > longestName ? say.nameTooLong : undefined;
-      const { values, uploads } = readAnswers(fields, form, timeZone);
-      const { stored, faults } = yield* readValues(fields, values, uploads);
+      const { values, uploads } = readAnswers(fields, form, {
+        timeZone,
+        stored: account.fields,
+      });
+      const { stored, faults } = yield* readAnswered(fields, values, uploads);
       const left = Object.keys(missingFields(fields, { ...account.fields, ...stored })).map(
-        (field): [string, Fault] => [field, { is: "missing" }],
+        (field): [string, Reason] => [field, { is: "required" }],
       );
       const wrong = new Map([...left, ...faults]);
       if (wrong.size || nameError !== undefined)

@@ -1,5 +1,6 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
 import { accountPages } from "@repo/accounts/runtime";
+import { formRoutes, previewRoutes, sitemapRoutes } from "@repo/data";
 import { fileRoutes } from "@repo/files/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
@@ -45,7 +46,10 @@ const base = Layer.mergeAll(shared, logFailures);
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
 const visitorRoutes = Layer.mergeAll(
   fileRoutes,
+  formRoutes,
+  previewRoutes,
   releaseRoute,
+  sitemapRoutes,
   accountPages,
   paymentRoutes,
   noticeRoute,

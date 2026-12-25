@@ -2,10 +2,10 @@ import { reset } from "cloudflare:test";
 import { expect, vi } from "vitest";
 
 import { browserOf, checkBooks, listOf, sorted } from "./people.ts";
-import { day, minute, openSite, type Site } from "./site.ts";
+import { day, minute, openSite, type TestSite } from "./site.ts";
 
 type Browser = ReturnType<typeof browserOf>;
-export type Step = (site: Site, asha: Browser) => Promise<void>;
+export type Step = (site: TestSite, asha: Browser) => Promise<void>;
 
 /** Goes to the page and pays. Whoever sees an error there opens the same page again. */
 export const buy = (sale: Parameters<Browser["start"]>[0]) => (): Step => {

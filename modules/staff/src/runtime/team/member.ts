@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/runtime";
+import { Refusal, type Staff } from "@repo/runtime";
 import type { StaffNeeds } from "@repo/runtime/contract";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -64,9 +64,17 @@ export const checkAccess = (
   return Effect.void;
 };
 
+/** The same person, as the other modules know them. */
+export const staffOf = ({ id, name, email, role }: Member["Service"]): Staff => ({
+  id,
+  name,
+  email,
+  areas: areasOf[role],
+});
+
 /** Who is signed in, for a request that isn't a call, such as one for a photo. */
 export const readStaff = Effect.fnUntraced(function* (request: Request) {
   const browser = (yield* Browsers).open(request);
   const member = yield* readMember.pipe(Effect.provideService(Browser, browser));
-  return member && { id: member.id, name: member.name, email: member.email };
+  return member && staffOf(member);
 });

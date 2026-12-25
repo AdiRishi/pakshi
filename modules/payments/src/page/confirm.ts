@@ -10,7 +10,7 @@ import type { Attempt, Deal, Payment, Subscription } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
 import { compareWhatIsLate } from "../notices/compare.ts";
 import type { Checkout, Entrance, PaymentProvider } from "../provider/index.ts";
-import { chargesAlone, providerNameFor, Providers, SiteAddress } from "../providers.ts";
+import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
 import { deliver } from "../settling/arrive.ts";
 import { checkoutOf, close, holdLonger, settle } from "../settling/settle.ts";
 import { offerFor, textOf, type Offer } from "./offer.ts";
@@ -204,7 +204,7 @@ const newCheckout = Effect.fnUntraced(function* (
     amount: { minor: amount, currency },
     lines: [{ title, amount: { minor: amount, currency } }],
     buyer: { email: payment.buyerEmail, name: payment.buyerName },
-    returnUrl: new URL(`/pakshi/pay/${payment.secret}/back`, yield* SiteAddress).href,
+    returnUrl: new URL(`/pakshi/pay/${payment.secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),
     language: language.tag,
     agreement:

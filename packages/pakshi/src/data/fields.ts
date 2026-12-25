@@ -245,7 +245,11 @@ interface FieldFunctions {
     label?: string;
   }): Field<"privateLink", PrivateLink, never, false, true, true>;
 
-  /** Items of one shape that staff add and drag. Each has an `id` that stays the same. */
+  /**
+   * Items of one shape that staff add and drag. Each has an `id` that stays the same. A reference in
+   * it is slow to follow back: before Pakshi deletes what it points at, it reads every list. Put one
+   * that many records have beside the list.
+   */
   list<
     const F extends Fields,
     O extends boolean = false,

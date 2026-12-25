@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 
 import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
-import { day, money, openSite, type Site } from "../site.ts";
+import { day, money, openSite, type TestSite } from "../site.ts";
 
-const booksAgree = async (site: Site) => {
+const booksAgree = async (site: TestSite) => {
   const { bank, ours } = await checkBooks(site);
   expect(ours).toEqual(bank);
   expect(site.failures).toEqual([]);
@@ -17,8 +17,8 @@ const gold = {
   amount: 3000,
 } as const;
 const at = (text: string) => Date.parse(`${text}Z`);
-const eventsOf = (site: Site) => site.events.map(({ name }) => name);
-const charged = async (site: Site) =>
+const eventsOf = (site: TestSite) => site.events.map(({ name }) => name);
+const charged = async (site: TestSite) =>
   (await site.bank.payments()).map(({ minor }) => minor).filter(Boolean);
 
 it("renews every month until the buyer stops it, and tells about each payment", async () => {

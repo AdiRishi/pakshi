@@ -1,3 +1,5 @@
+import { ownerOf } from "@repo/definition";
+import { textOf } from "@repo/fields";
 import { Database, Events } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -5,11 +7,10 @@ import * as Schema from "effect/Schema";
 import { valueOf } from "../conditions/sql.ts";
 import { present } from "../reading/present.ts";
 import { slugsInPath, type SavedRow } from "../reading/rows.ts";
-import { ownerOf, type Collection } from "../schema/layout.ts";
+import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
-import { textOf } from "../values/scalars.ts";
 import type { divide } from "../writing/saving.ts";
-import { isTranslated } from "./draft.ts";
+import { isTranslated } from "./values-in.ts";
 
 interface PublishedRow {
   readonly language: string;
@@ -28,7 +29,7 @@ export const tellSite = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const events = yield* Events;
   const { name } = collection;
-  const { extension, name: ownName } = ownerOf(collection);
+  const { extension, name: ownName } = ownerOf(collection.name);
   const slugs = slugsInPath(collection);
   const names = slugs.map((slug) => `, ${valueOf(collection, slug, "e")}`).join("");
   const there = yield* sql.unsafe<{ language: string; published_at: number; address: string }>(
@@ -40,10 +41,10 @@ export const tellSite = Effect.fnUntraced(function* (
     FROM pakshi_versions, json_each(pakshi_versions.languages)
     WHERE collection = ${name} AND entry = ${id}`;
 
-  const keys = slugs.flatMap((slug) => collection.fields.get(slug)?.key ?? []);
   const own = rows.map(({ language, columns, more }): readonly string[] => {
     const known = new Map([...columns, ...Object.entries(parseMore(more))]);
-    return [language, ...keys.map((key) => textOf(known.get(key)) || id)];
+    const slugOf = (slug: string) => textOf(known.get(collection.fields.get(slug)?.key ?? ""));
+    return [language, ...slugs.map((slug) => slugOf(slug) || id)];
   });
   const isShared = slugs.map((slug) => {
     const field = collection.fields.get(slug)?.field;

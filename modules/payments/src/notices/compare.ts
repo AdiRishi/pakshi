@@ -8,7 +8,7 @@ import type { Attempt, Payment } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
 import { offerFor } from "../page/offer.ts";
 import type { History, PaymentProvider } from "../provider/index.ts";
-import { Providers, SiteAddress } from "../providers.ts";
+import { Providers, siteAddress } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../settling/plan.ts";
@@ -178,7 +178,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       ? { description: payment.title, method: one?.method ?? { reference: "", label: "" } }
       : {
           lines: [{ title: payment.title, amount }],
-          returnUrl: new URL(`/pakshi/pay/${payment.secret}/back`, yield* SiteAddress).href,
+          returnUrl: new URL(`/pakshi/pay/${payment.secret}/back`, yield* siteAddress).href,
           expiresAt: new Date(now),
           language: payment.language,
           agreement:

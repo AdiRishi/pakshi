@@ -76,6 +76,8 @@ A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the sh
 | `workflows.start` | `{ workflow, id, input }`                                                                                                                           | nothing. The same `id` starts it once                                                               |
 | `forms.questions` | `{ forms: name[] }`                                                                                                                                 | `{ [form]: { id, field }[] }`. `field` is a field definition: text, number, date, boolean or select |
 
+The site asks for `data.preview` when a browser has the cookie `pakshi-preview`. If the answer isn't `null`, reads return the draft, every other call is refused, and the site's Worker adds a bar and stops caches.
+
 The site asks for `forms.questions` before it renders a page, if a form in the definition has `staffQuestions`.
 
 ## Addresses that browsers use
@@ -83,9 +85,15 @@ The site asks for `forms.questions` before it renders a page, if a form in the d
 | Request                                                                                            | Answer                                                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /pakshi/forms/<form>`                                                                         | `{ questions: { id, field }[] }`                                                                                                                                                    |
+| `GET /pakshi/preview/<link>`                                                                       | Starts a preview in the first browser that opens it: a cookie, and on to the page of the entry                                                                                      |
+| `GET /pakshi/preview/end`                                                                          | Ends it, and back to the page                                                                                                                                                       |
 | `POST /pakshi/forms/<form>`, multipart. An answer to a question from staff is named `answers.<id>` | With `Accept: application/json`: `{ sent: true }` or `{ message, errors: { [input]: text } }`. Without it: back to the page with `?sent=<form>`, or a page that lists what is wrong |
 | `GET <picture's address>?width=` 320, 640, 1280, 1920 or 2560                                      | The picture in that width                                                                                                                                                           |
 | `GET /pakshi/sign-in?returnTo=<path>`, or the site's own page                                      | The sign-in page                                                                                                                                                                    |
+
+`<Form>` adds three inputs, whose names are `formInputs` in `packages/definition`. `pakshi.website` is hidden and must stay empty. `pakshi.opened` is when the server made the page, and `pakshi.waited` is how long it was open, from a browser with JavaScript. One of the two must say that at least 2 seconds went by. A form that is written without `<Form>` has to send them too.
+
+A visitor's times, as in an `<input type="datetime-local">`, are times where the business is.
 
 ## Handlers in the site
 

@@ -1,3 +1,4 @@
+import { needsValue, toScalar } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,8 +8,6 @@ import { showIfOf } from "../conditions/tests.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
-import { needsValue, toScalar } from "../values/scalars.ts";
 import { include } from "./include.ts";
 import { present } from "./present.ts";
 import { columnsOf, type SavedRow } from "./rows.ts";
@@ -27,7 +26,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
         ? { text: "e.id = ?", values: [input.by.id] }
         : yield* keyCondition(collection, input.by.key, input);
   const rows = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
+    `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
       WHERE ${scope.text} AND ${by.text} LIMIT 1`,
     [...scope.values, ...by.values],
   );
@@ -85,11 +84,22 @@ export const keyCondition = Effect.fnUntraced(function* (
   const known = values.flatMap((value) => value ?? []);
   if (isContent(definition) && first !== undefined) {
     const inLanguage = yield* chooseLanguage(language);
+    // A draft that was never published has no address there yet.
+    const ofDraft = collection.isPreview
+      ? `(SELECT s.id FROM ${collection.source} s WHERE s.language = ? AND ${valueOf(collection, first, "s")} = ?), `
+      : "";
     // Every address that the entry ever had is there, so an old link still finds it.
     return {
-      text: `e.id = coalesce((SELECT entry FROM pakshi_addresses WHERE collection = ?
+      text: `e.id = coalesce(${ofDraft}(SELECT entry FROM pakshi_addresses WHERE collection = ?
         AND field = ? AND language IN ('', ?) AND slug = ?), ?)`,
-      values: [name, first, inLanguage, ...known, ...known],
+      values: [
+        ...(collection.isPreview ? [inLanguage, ...known] : []),
+        name,
+        first,
+        inLanguage,
+        ...known,
+        ...known,
+      ],
     } satisfies Condition;
   }
   return {

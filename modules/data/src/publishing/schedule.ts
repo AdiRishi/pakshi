@@ -1,3 +1,4 @@
+import { plainMessage } from "@repo/fields";
 import { Database, Jobs, Refusal } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
@@ -74,7 +75,7 @@ export const publishDue = Effect.fnUntraced(function* ({
         ? // Somebody saved the draft at this very moment. The queue brings the job again.
           Effect.die(refusal)
         : sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL,
-            publish_problem = ${refusal.message}
+            publish_problem = ${plainMessage(refusal)}
             WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
     ),
   );

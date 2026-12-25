@@ -1,14 +1,8 @@
 import { Access } from "@repo/access";
 import { accessLayer } from "@repo/access/runtime";
-import {
-  AccountDeletion,
-  Accounts,
-  AccountSections,
-  CurrentAccount,
-  GuestMoves,
-} from "@repo/accounts";
+import { AccountDeletion, AccountSections, GuestMoves } from "@repo/accounts";
 import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
-import { dataLayer, Accounts as DataAccounts, Records } from "@repo/data";
+import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { Colours } from "@repo/pages";
@@ -17,10 +11,9 @@ import {
   afterDeletingLayer,
   paymentsLayer,
   type PaymentsServices,
-  SiteAddress,
 } from "@repo/payments/runtime";
-import { Database, Events, Jobs, Settings, Site } from "@repo/runtime";
-import { SiteJobsLayer } from "@repo/runtime/host";
+import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
+import { attentionLayer, SiteJobsLayer } from "@repo/runtime/host";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -31,6 +24,7 @@ import * as Scope from "effect/Scope";
 
 import { bindings, settingValues } from "./bindings.ts";
 import { delivery } from "./delivery.ts";
+import { modules } from "./modules.ts";
 import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
@@ -39,6 +33,7 @@ const { PAKSHI_KEY, PAKSHI_SECRET } = bindings;
 const key = Redacted.make(PAKSHI_KEY);
 
 const kernel = Layer.mergeAll(
+  Limits.layer(key),
   Settings.layer(settingValues),
   Site.layer({
     send: (request) => SITE.fetch(request),
@@ -50,16 +45,6 @@ const kernel = Layer.mergeAll(
   // One isolate answers many requests, and work for one must never wait in the queue of another.
   Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
 ).pipe(Layer.provideMerge(Database.layer(DB)));
-
-/** What the data module asks about the people who sign in. */
-const accountsForData = Layer.effect(
-  DataAccounts,
-  Effect.gen(function* () {
-    const { id } = yield* CurrentAccount;
-    const { describe } = yield* Accounts;
-    return DataAccounts.of({ current: id, describe });
-  }),
-);
 
 /** What the modules do when somebody signs in, looks at their account or deletes it. */
 const accountHooks = Layer.mergeAll(
@@ -106,17 +91,11 @@ const services = Layer.mergeAll(
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
   paymentsLayer,
+  attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
-  Layer.provideMerge(
-    Layer.mergeAll(
-      afterDeletingLayer,
-      providers(Boolean(SIMULATED)),
-      Layer.succeed(SiteAddress, new URL(SITE_ADDRESS)),
-    ),
-  ),
-  Layer.provideMerge(accountsForData),
+  Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers(Boolean(SIMULATED)))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
     Layer.mergeAll(

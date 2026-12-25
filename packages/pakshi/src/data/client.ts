@@ -7,6 +7,7 @@ import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import type { DataInput } from "./calls.ts";
 import { changesOf, type Condition } from "./changes.ts";
 import { encodeFields, encodeFilter, encodeRecord } from "./encode.ts";
+import { leaveOldAddress } from "./old-address.ts";
 import type { Value, ValueObject } from "./value.ts";
 
 export interface ReadOptions {
@@ -86,15 +87,16 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
     } satisfies DataInput<"data.list">);
 
   return {
-    get: async (idOrKey: string | ValueObject, options: ReadOptions = {}) =>
-      scope.ask<ValueObject | null>("data.get", {
+    async get(idOrKey: string | ValueObject, options: ReadOptions = {}) {
+      const isKey = idOrKey instanceof Object;
+      const entry = await scope.ask<ValueObject | null>("data.get", {
         ...reading(scope, name, mine, options),
         ...shaping(options),
-        by:
-          idOrKey instanceof Object
-            ? { key: encodeRecord(fields, idOrKey, { name, files: [] }) }
-            : { id: idOrKey },
-      } satisfies DataInput<"data.get">),
+        by: isKey ? { key: encodeRecord(fields, idOrKey, { name, files: [] }) } : { id: idOrKey },
+      } satisfies DataInput<"data.get">);
+      if (isKey) leaveOldAddress(scope, name, idOrKey, entry, options);
+      return entry;
+    },
     list,
     async *all(options: Omit<ListOptions, "limit" | "cursor"> = {}) {
       let cursor: string | null = null;
