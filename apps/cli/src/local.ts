@@ -1,1 +1,1 @@
-export { runtimeWorker, startLocalRuntime, type LocalRuntime } from "@repo/local";
+export { runtimeWorker, startLocalRuntime, studioFiles, type LocalRuntime } from "@repo/local";

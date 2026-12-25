@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run --passWithNoTests",
+    "test": "playwright install chromium --only-shell && vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

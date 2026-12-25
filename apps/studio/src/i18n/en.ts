@@ -217,6 +217,25 @@ export const en = {
     disconnectHelp: "From then on, your password is enough to sign in.",
     disconnected: "The app is disconnected",
   },
+  settings: {
+    title: "Settings",
+    colours: "Colours",
+    coloursHelp:
+      "For the pages that come with your website, such as signing in and paying. Text stays readable whatever you choose.",
+    accent: "Buttons and links",
+    background: "Background",
+    automatic: "Chosen for you",
+    pick: "Choose: {{what}}",
+    colourWrong: "Write a colour as in #1d4ed8, or choose one on the left.",
+    example: "An example",
+    exampleTitle: "Sign in",
+    exampleButton: "Go on",
+    emails: "Who gets emails",
+    emailsHelp:
+      "When somebody fills in a form or something needs attention. Each person decides this in their own settings.",
+    yourOwn: "Your own settings",
+    nobody: "Nobody gets emails at the moment. New messages only show up in Studio.",
+  },
   sortable: {
     help: "Press space to pick it up, move it with the arrow keys, and press space again to put it down. Escape puts it back.",
     drag: "Move {{item}}",
@@ -494,7 +513,8 @@ export const en = {
   },
   sharing: {
     title: "In search results and shared links",
-    help: "This is how it looks when somebody finds the page or sends it to a friend. Leave the rest empty if you like it.",
+    help: "This is how it looks when somebody finds the page or sends it to a friend.",
+    change: "Write something else for this",
     preview: "How a shared link looks",
     heading: "Title",
     description: "Description",

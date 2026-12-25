@@ -221,6 +221,26 @@ export const fr: typeof en = {
     disconnectHelp: "Votre mot de passe suffira alors pour vous connecter.",
     disconnected: "L'application est déconnectée",
   },
+  settings: {
+    title: "Réglages",
+    colours: "Couleurs",
+    coloursHelp:
+      "Pour les pages fournies avec votre site, comme la connexion et le paiement. Le texte reste lisible quel que soit votre choix.",
+    accent: "Boutons et liens",
+    background: "Arrière-plan",
+    automatic: "Choisi pour vous",
+    pick: "Choisir : {{what}}",
+    colourWrong: "Écrivez une couleur comme #1d4ed8, ou choisissez-en une à gauche.",
+    example: "Un exemple",
+    exampleTitle: "Connexion",
+    exampleButton: "Continuer",
+    emails: "Qui reçoit des e-mails",
+    emailsHelp:
+      "Quand quelqu'un remplit un formulaire ou que quelque chose demande votre attention. Chacun le décide dans ses propres réglages.",
+    yourOwn: "Vos réglages",
+    nobody:
+      "Personne ne reçoit d'e-mails pour le moment. Les nouveaux messages s'affichent seulement dans Studio.",
+  },
   sortable: {
     help: "Appuyez sur Espace pour saisir l'élément, déplacez-le avec les flèches, puis appuyez de nouveau sur Espace pour le poser. Échap le remet à sa place.",
     drag: "Déplacer {{item}}",
@@ -500,7 +520,8 @@ export const fr: typeof en = {
   },
   sharing: {
     title: "Dans les résultats de recherche et les liens partagés",
-    help: "Voici à quoi cela ressemble quand quelqu'un trouve la page ou l'envoie à un ami. Laissez le reste vide si cela vous convient.",
+    help: "Voici à quoi cela ressemble quand quelqu'un trouve la page ou l'envoie à un ami.",
+    change: "Écrire autre chose ici",
     preview: "Aspect d'un lien partagé",
     heading: "Titre",
     description: "Description",

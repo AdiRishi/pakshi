@@ -5,6 +5,7 @@ import { meRoute } from "./me/routes.ts";
 import { messagesRoute } from "./messages/routes.ts";
 import { recordsRoute } from "./records/routes.ts";
 import { reportsRoute } from "./reports/routes.ts";
+import { settingsRoute } from "./settings/routes.ts";
 import { rootRoute, shellRoute } from "./shell/route.ts";
 import { invitationRoute, newPasswordRoute } from "./sign-in/routes.ts";
 import { teamRoute } from "./team/routes.ts";
@@ -21,6 +22,7 @@ const routeTree = rootRoute.addChildren([
     messagesRoute,
     reportsRoute,
     teamRoute,
+    settingsRoute,
     meRoute,
   ]),
 ]);

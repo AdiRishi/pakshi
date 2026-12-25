@@ -173,8 +173,9 @@ function RichTextEditor({ field, value, onChange, labelId, isWrong }: EditorProp
   );
 }
 
-const toolClass =
-  "text-muted hover:bg-wash hover:text-ink aria-pressed:bg-accent-wash aria-pressed:text-accent data-popup-open:bg-wash grid size-10 place-items-center rounded-md transition-colors duration-150 data-disabled:opacity-40 lg:size-8 [&_svg]:size-4.5";
+const toolLook =
+  "text-muted hover:bg-wash hover:text-ink aria-pressed:bg-accent-wash aria-pressed:text-accent data-popup-open:bg-wash rounded-md transition-colors duration-150 data-disabled:opacity-40 [&_svg]:size-4.5";
+const toolClass = `${toolLook} grid size-10 place-items-center lg:size-8`;
 
 interface ToolProps {
   icon: LucideIcon;
@@ -222,7 +223,7 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
   return (
     <Toolbar.Root
       aria-label={t("text.tools")}
-      className="border-line bg-raised sticky top-[var(--bar-height,0px)] z-10 mx-px mt-px flex flex-wrap gap-0.5 rounded-t-lg border-b p-1"
+      className="border-line bg-raised sticky top-[var(--bar-height,0px)] z-10 mx-px mt-px flex flex-wrap gap-0.5 rounded-t-[7px] border-b p-1"
     >
       <Tool
         icon={Bold}
@@ -278,9 +279,7 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
       {Object.keys(parts).length > 0 && (
         <Menu
           trigger={
-            <Toolbar.Button
-              className={clsx(toolClass, "flex w-auto items-center gap-1.5 px-2.5 lg:w-auto")}
-            >
+            <Toolbar.Button className={`${toolLook} flex h-10 items-center gap-1.5 px-2.5 lg:h-8`}>
               <Plus aria-hidden />
               {t("text.part")}
             </Toolbar.Button>
