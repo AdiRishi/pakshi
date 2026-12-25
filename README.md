@@ -109,6 +109,7 @@ Stripe, Razorpay and mIPS answer no calls, so they export only `.`. They impleme
 - A comment gives a reason that the code can't show.
 - A file is named after what it does. Files that belong together get a folder. Only the entry points of a package re-export.
 - Tests are few. Each one protects something that a caller relies on, and goes through a public interface.
+- A type that refuses a mistake says what to do. `ERRORS.md` beside the mistakes in `packages/pakshi/tests/types` and `packages/pakshi-module/tests/types` keeps what the compiler prints for each one, and the type check fails when that changes. Write the file again with `node tests/types/check.ts --write` in the package, and read its diff.
 - Every text in Studio is in English and French.
 - A change in behaviour changes its guide in `docs` too. The checks compile the samples there.
 - Nothing is released yet. Change a name everywhere and keep no old one.
