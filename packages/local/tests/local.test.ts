@@ -41,7 +41,13 @@ it("lets a site in this process answer the Runtime, and ask it", async () => {
   const answer = await runtime.ask(
     new Request("https://runtime/call", {
       method: "POST",
-      body: JSON.stringify({ call: "nothing", input: {}, visitor: null, extension: null }),
+      body: JSON.stringify({
+        call: "nothing",
+        input: {},
+        visitor: null,
+        extension: null,
+        run: null,
+      }),
     }),
   );
   expect(await answer.json()).toEqual({

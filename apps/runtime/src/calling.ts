@@ -23,6 +23,7 @@ interface Caller {
   readonly staff?: Staff | null;
   readonly extension?: string | null;
   readonly files?: readonly File[];
+  readonly run?: string | null;
 }
 
 /** A release never changes once it has a number, so an isolate reads each one once. */
@@ -44,14 +45,14 @@ const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
  * once it is done, and Cloudflare keeps the Worker alive for it.
  */
 export const calling = <A, E, R>(
-  { visitor = null, staff = null, extension = null, files = [] }: Caller,
+  { visitor = null, staff = null, extension = null, files = [], run = null }: Caller,
   work: Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
     const { context, release: asked } = yield* Host;
     const release = yield* readRelease(asked ?? "live");
     const later: Effect.Effect<void>[] = [];
-    const call = { release, visitor, staff, extension, files };
+    const call = { release, visitor, staff, extension, files, run };
     const result = yield* work.pipe(
       Effect.provideService(Call, { ...call, after: (next) => void later.push(next) }),
       Effect.annotateLogs({ release: release.number }),

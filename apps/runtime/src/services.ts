@@ -1,14 +1,19 @@
+import { StaffAddresses } from "@repo/email";
+import { emailLayer } from "@repo/email/runtime";
+import { filesLayer } from "@repo/files/runtime";
 import { Database, Events, Jobs, Settings, Site } from "@repo/runtime";
 import { SiteJobsLayer } from "@repo/runtime/host";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 import * as Scope from "effect/Scope";
 
 import { bindings, settingValues } from "./bindings.ts";
+import { delivery } from "./delivery.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { DB, JOBS, SITE, PAKSHI_SECRET } = bindings;
+const { DB, FILES, IMAGES, JOBS, SITE, PAKSHI_SECRET } = bindings;
 
 const kernel = Layer.mergeAll(
   Settings.layer(settingValues),
@@ -17,7 +22,14 @@ const kernel = Layer.mergeAll(
 ).pipe(Layer.provideMerge(Database.layer(DB)));
 
 /** The handlers of all modules, with the services that they use. */
-const services = SiteJobsLayer.pipe(
+const services = Layer.mergeAll(SiteJobsLayer, emailLayer).pipe(
+  Layer.provideMerge(
+    filesLayer({ bucket: FILES, images: IMAGES, secret: Redacted.make(PAKSHI_SECRET) }),
+  ),
+  // The staff module tells who wants them. Until it is there, nobody does.
+  Layer.provideMerge(
+    Layer.mergeAll(delivery, Layer.succeed(StaffAddresses, { list: Effect.succeed([]) })),
+  ),
   Layer.provideMerge(kernel),
   // One isolate answers many requests, and work for one must never wait in the queue of another.
   Layer.provideMerge(Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"))),

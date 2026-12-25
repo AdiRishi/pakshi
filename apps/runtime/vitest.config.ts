@@ -6,6 +6,8 @@ export default workerTests({
     compatibilityDate: "2026-12-01",
     compatibilityFlags: ["nodejs_compat"],
     d1Databases: ["DB"],
+    r2Buckets: ["FILES"],
+    images: { binding: "IMAGES" },
     bindings: {
       PAKSHI_SECRET: "shared",
       DEPLOY_TOKEN: "deployer",

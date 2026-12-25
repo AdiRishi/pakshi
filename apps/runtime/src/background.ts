@@ -13,7 +13,7 @@ export const deadQueueSuffix = "-dead";
 
 /** One job from a queue, for the live release. `false` asks the queue to bring it again. */
 export const runJob = (message: JobMessage, attempts: number, dead: boolean) =>
-  calling({}, deliver({ message, attempts, dead }, run)).pipe(
+  calling({ run: message.id }, deliver({ message, attempts, dead }, run)).pipe(
     // One job's failure must not make the queue repeat the others.
     Effect.catchCause((cause) => Effect.as(Effect.logError("A job could not run", cause), false)),
   );

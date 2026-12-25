@@ -130,7 +130,7 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
   timeZone: Name,
   languages: Schema.NonEmptyArray(Name),
   collections: Schema.Record(Name, Collection),
-  email: optional(Schema.Struct({ from: Name })),
+  email: optional(Schema.Struct({ from: Name, provider: optional(Schema.Literal("site")) })),
   accounts: optional(
     Schema.Struct({
       join: Schema.Literals(["anyone", "invited"]),

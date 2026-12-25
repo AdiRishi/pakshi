@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
 import { modules } from "../modules.ts";
+import { watchGuest } from "../visitor.ts";
 
 const Message = Schema.Struct({
   call: Schema.String,
@@ -20,6 +21,7 @@ const Message = Schema.Struct({
     }),
   ),
   extension: Schema.NullOr(Schema.String),
+  run: Schema.NullOr(Schema.String),
 });
 const decodeMessage = decodeInput(Message);
 const decodePart = decodeInput(Schema.fromJsonString(Message));
@@ -44,10 +46,16 @@ export const siteRoutes = HttpRouter.add(
   "POST",
   "/call",
   Effect.gen(function* () {
-    const { call, input, ...caller } = yield* readMessage;
-    return yield* calling(caller, answer(call, input));
+    const { call, input, visitor, ...caller } = yield* readMessage;
+    const { seen, wasRemembered } = watchGuest(visitor);
+    const body = yield* calling({ ...caller, visitor: seen }, answer(call, input));
+    return HttpServerResponse.jsonUnsafe(
+      body,
+      wasRemembered() ? { headers: { "Pakshi-Remember-Guest": "1" } } : {},
+    );
   }).pipe(
-    Effect.catchTag("Refusal", ({ message }) => Effect.succeed<CallAnswer>({ failed: message })),
-    Effect.map((body) => HttpServerResponse.jsonUnsafe(body)),
+    Effect.catchTag("Refusal", ({ message }) =>
+      Effect.succeed(HttpServerResponse.jsonUnsafe({ failed: message } satisfies CallAnswer)),
+    ),
   ),
 );

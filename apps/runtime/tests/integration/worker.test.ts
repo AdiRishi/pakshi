@@ -44,9 +44,26 @@ it("keeps the live release until the next one is activated", async () => {
   expect(await live()).toEqual({ version: "test", live: 2 });
 });
 
-it("hides its deployment from everybody else, and calls from everybody but the site", async () => {
-  expect((await post("/deploy/prepare", JSON.stringify(definition([])), "guess")).status).toBe(404);
-  expect((await post("/call", JSON.stringify({ call: "site.run", input: {} }))).status).toBe(404);
+const asSite = (request: Request) => exports.SiteApi({ props: { release: 1 } }).fetch(request);
+
+it("answers each address with its own routes only", async () => {
+  await deploy();
+  const guess = await post("/deploy/prepare", JSON.stringify(definition([])), "guess");
+  expect(guess.status).toBe(404);
+  const call = () =>
+    new Request("https://runtime/call", {
+      method: "POST",
+      body: JSON.stringify({ call: "x", input: {}, visitor: null, extension: null, run: null }),
+    });
+  expect((await asSite(call())).status).toBe(200);
+  expect((await exports.default.fetch(call())).status).toBe(404);
+  const file = () => new Request("https://runtime/pakshi/files/none/photo.jpg");
+  expect(await (await asSite(file())).text()).toBe("There is no such file.");
+  expect(await (await exports.default.fetch(file())).text()).not.toBe("There is no such file.");
+  const status = new Request("https://runtime/deploy/status", {
+    headers: { Authorization: "Bearer deployer" },
+  });
+  expect((await asSite(status)).status).toBe(404);
 });
 
 it("says which property of a definition is wrong", async () => {

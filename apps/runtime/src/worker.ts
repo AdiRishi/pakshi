@@ -1,4 +1,6 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
+import { fileRoutes } from "@repo/files/runtime";
+import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Context from "effect/Context";
@@ -8,29 +10,43 @@ import * as Layer from "effect/Layer";
 
 import { runBatch, runClock } from "./background.ts";
 import { bindings, type Bindings } from "./bindings.ts";
-import { Host } from "./calling.ts";
+import { calling, Host } from "./calling.ts";
 import { deployRoutes } from "./routes/deploy.ts";
 import { simulationRoutes } from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
 import { context, type Services } from "./services.ts";
+import { readVisitor } from "./visitor.ts";
 
 const shared = Layer.succeedContext(context);
 // Cloudflare logs every request itself.
 const options = { disableLogger: true };
-// Two routers, so that what only the site may ask can't be reached from the Runtime's own address.
-const forSite = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(shared)), options);
-const forEveryone = HttpRouter.toWebHandler(
+// Three routers, so that nobody reaches from one address what belongs to another.
+const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(shared)), options);
+const pages = HttpRouter.toWebHandler(fileRoutes.pipe(Layer.provideMerge(shared)), options);
+const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(deployRoutes, simulationRoutes) : deployRoutes).pipe(
     Layer.provideMerge(shared),
   ),
   options,
 );
 
-/** What the site's binding reaches. Its `props` name the release that the site was built as. */
+/**
+ * What the site's binding reaches: the calls of its code, and everything under `/pakshi/` that a
+ * visitor asks for. Its `props` name the release that the site was built as.
+ */
 export class SiteApi extends WorkerEntrypoint<Bindings, { readonly release?: number }> {
   override fetch(request: Request) {
-    const host = { context: this.ctx, release: this.ctx.props.release ?? null };
-    return forSite.handler(request, Context.make(Host, host));
+    const host = Context.make(Host, {
+      context: this.ctx,
+      release: this.ctx.props.release ?? null,
+    });
+    if (new URL(request.url).pathname === "/call") return calls.handler(request, host);
+    const answer = Effect.flatMap(Call, (call) =>
+      Effect.promise(() => pages.handler(request, Context.add(host, Call, call))),
+    );
+    return Effect.runPromiseWith(Context.merge(context, host))(
+      calling({ visitor: readVisitor(request.headers) }, answer),
+    );
   }
 }
 
@@ -45,7 +61,7 @@ export default class Runtime extends WorkerEntrypoint<Bindings> {
   }
 
   override fetch(request: Request) {
-    return forEveryone.handler(request, this.#host());
+    return own.handler(request, this.#host());
   }
 
   override queue(batch: MessageBatch<JobMessage>) {

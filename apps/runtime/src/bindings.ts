@@ -1,4 +1,10 @@
-import type { D1Database, Fetcher } from "@cloudflare/workers-types";
+import type {
+  D1Database,
+  Fetcher,
+  ImagesBinding,
+  R2Bucket,
+  SendEmail,
+} from "@cloudflare/workers-types";
 import type { JobQueue } from "@repo/runtime/host";
 import { env } from "cloudflare:workers";
 import * as Predicate from "effect/Predicate";
@@ -6,7 +12,12 @@ import * as Predicate from "effect/Predicate";
 /** What a deployment gives to the Runtime Worker. Its other text bindings are settings. */
 export interface Bindings {
   readonly DB: D1Database;
+  readonly FILES: R2Bucket;
+  readonly IMAGES: ImagesBinding;
+  /** A local Runtime keeps its jobs in the database instead. */
   readonly JOBS?: JobQueue;
+  /** Cloudflare Email Service. */
+  readonly EMAIL?: SendEmail;
   readonly SITE: Fetcher;
   /** The site and the Runtime both have it, and nobody else. */
   readonly PAKSHI_SECRET: string;

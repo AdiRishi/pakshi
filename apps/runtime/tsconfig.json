@@ -1,5 +1,10 @@
 {
   "extends": "@repo/typescript-config/worker.json",
-  "compilerOptions": { "noEmit": true, "allowImportingTsExtensions": true },
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "declaration": false,
+    "declarationMap": false
+  },
   "include": ["src"]
 }

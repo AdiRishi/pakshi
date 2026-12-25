@@ -36,6 +36,11 @@ export class Call extends Context.Service<
     readonly visitor: Visitor | null;
     /** `null` unless somebody clicked it in Studio. */
     readonly staff: Staff | null;
+    /**
+     * Names the event or the job that this is a part of. It stays the same when that runs again
+     * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.
+     */
+    readonly run: string | null;
     /** Runs after the answer has gone out, so it can't change the answer any more. */
     readonly after: (work: Effect.Effect<void>) => void;
   }

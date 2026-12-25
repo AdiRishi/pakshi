@@ -61,7 +61,11 @@ export interface SiteDefinition {
   readonly languages: readonly [string, ...string[]];
   /** The site's own collections by name, and those of an extension as `<extension's id>/<name>`. */
   readonly collections: { readonly [name: string]: CollectionDefinition };
-  readonly email?: { readonly from: string };
+  readonly email?: {
+    readonly from: string;
+    /** A provider that the site brings. Without it, Cloudflare sends the emails. */
+    readonly provider?: "site";
+  };
   readonly accounts?: {
     readonly join: "anyone" | "invited";
     readonly signInWith: readonly ("email" | "google")[];
