@@ -1,4 +1,4 @@
-import type { LeftWebhook } from "./ask-runtime.ts";
+import type { LeftWebhook } from "@repo/definition/deployment-api";
 
 /** What somebody has to delete by hand after a site is gone. `null` if its Runtime couldn't say. */
 export const describeLeftWebhooks = (

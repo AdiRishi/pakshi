@@ -102,7 +102,7 @@ export async function fakeRuntime(
           ? new Response(Buffer.from(files.get(file) ?? []))
           : new Response(null, { status: 410 });
       files.set(file, new Uint8Array(await request.arrayBuffer()));
-      return Response.json({});
+      return Response.json({ key: searchParams.get("key") });
     }
     case "/deploy/status":
       return Response.json({ version: own, accepts: acceptedFormats, live: database.live });

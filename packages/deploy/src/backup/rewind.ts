@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
+import type { AboutRuntime } from "@repo/definition/deployment-api";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -9,7 +10,6 @@ import * as Schema from "effect/Schema";
 import { askDatabase, readAs, travelTo } from "../cloudflare/database.ts";
 import { Progress } from "../progress.ts";
 import { type KnownError, NotTakenBack } from "./errors.ts";
-import type { AboutRuntime } from "./rules.ts";
 import { quoted } from "./tables.ts";
 
 const readReleases = readAs(

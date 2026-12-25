@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import { exportWaitSeconds } from "@repo/definition";
+import type { BackupRules } from "@repo/definition/deployment-api";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -18,7 +19,6 @@ import { BackupFailed, type KnownError } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
 import { loadExport } from "./load-export.ts";
 import { exportNow, listFiles, WantedFile } from "./read-database.ts";
-import type { BackupRules } from "./rules.ts";
 import { quoted } from "./tables.ts";
 
 const InCopy = Schema.Struct({

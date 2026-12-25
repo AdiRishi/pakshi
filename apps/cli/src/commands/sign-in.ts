@@ -1,6 +1,8 @@
-import { linkForAccount } from "@repo/deploy";
+import { OrderRefused } from "@repo/definition/deployment-api";
+import { linkForAccount, openDeploymentApi } from "@repo/deploy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Schema from "effect/Schema";
 
 import { localDoor, NotRunning } from "../local-site.ts";
@@ -11,23 +13,17 @@ class NoLink extends Schema.TaggedError<NoLink, { readonly brand: unique symbol 
   "@pakshi/cli/NoLink",
 )("NoLink", { message: Schema.String }) {}
 
-const LocalAnswer = Schema.Union([
-  Schema.Struct({ url: Schema.String, expiresAt: Schema.Int }),
-  Schema.Struct({ refused: Schema.String }),
-]);
-
 const linkOnThisComputer = Effect.fnUntraced(function* (email: string) {
   const { url, headers } = yield* localDoor;
-  const answer = yield* Effect.tryPromise(async () => {
-    const init = { method: "POST", headers, body: JSON.stringify({ email }) };
-    return (await fetch(new URL("/deploy/sign-in", url), init)).json();
-  }).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(LocalAnswer)),
-    Effect.mapError(() => new NotRunning()),
-  );
-  if ("refused" in answer) return yield* new NoLink({ message: answer.refused });
-  return answer;
-});
+  const { deployment } = yield* openDeploymentApi(url, headers);
+  return yield* deployment
+    .linkForAccount({ payload: { email } })
+    .pipe(
+      Effect.mapError((error) =>
+        error instanceof OrderRefused ? new NoLink({ message: error.refused }) : new NotRunning(),
+      ),
+    );
+}, Effect.provide(FetchHttpClient.layer));
 
 export const signIn = Effect.fnUntraced(function* ({
   email,

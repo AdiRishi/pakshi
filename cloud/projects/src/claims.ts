@@ -1,4 +1,4 @@
-import { LeftWebhook } from "@repo/deploy/shared";
+import { LeftWebhook } from "@repo/definition/deployment-api";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

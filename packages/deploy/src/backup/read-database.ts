@@ -1,8 +1,8 @@
+import type { BackupRules } from "@repo/definition/deployment-api";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { askDatabase, exportDatabase, readAs } from "../cloudflare/database.ts";
-import type { BackupRules } from "./rules.ts";
 
 /** A file that the records of a site name. */
 export const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });

@@ -1,3 +1,4 @@
+import { deployPath } from "@repo/definition";
 import { openLiveRuntime } from "@repo/deploy";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -31,7 +32,7 @@ const importThrough = Effect.fnUntraced(function* <E, R>(
   yield* door;
   const send = async (path: string, init: RequestInit) => {
     const { url, headers } = await Effect.runPromiseWith(services)(door);
-    return fetch(new URL(`/deploy${path}`, url), { ...init, headers });
+    return fetch(new URL(deployPath + path, url), { ...init, headers });
   };
   return yield* importFolder(options, send, (step) => Console.error(`${step} ...`));
 });

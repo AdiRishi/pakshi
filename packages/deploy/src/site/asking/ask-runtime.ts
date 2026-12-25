@@ -4,36 +4,19 @@ import {
   type SiteDefinition,
   versionHeaderName,
 } from "@repo/definition";
+import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
 import * as Effect from "effect/Effect";
+import * as HttpApiClient from "effect/http-api/HttpApiClient";
+import type * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import type { HttpClientError } from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
+import type * as Schema from "effect/Schema";
 
-import { AboutRuntime } from "../../backup/rules.ts";
 import { askDatabase } from "../../cloudflare/database.ts";
 import { DefinitionRefused, RuntimeFailed } from "../errors.ts";
-import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
-
-const Status = Schema.Struct({
-  version: Schema.String,
-  accepts: Schema.Struct({ oldest: Schema.Int, newest: Schema.Int }),
-  live: Schema.NullOr(Schema.Int),
-});
-const Prepared = Schema.Struct({ release: Schema.Int });
-const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));
-/** A webhook that Pakshi made at a payment provider and couldn't delete there. */
-export const LeftWebhook = Schema.Struct({
-  provider: Schema.String,
-  account: Schema.String,
-  url: Schema.String,
-});
-const Disconnected = Schema.Struct({ webhooks: Schema.Array(LeftWebhook) });
-const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
-const Candidate = Schema.Struct({
-  status: Schema.Int,
-  version: Schema.NullOr(Schema.String),
-  text: Schema.String,
-});
+import { keepAsking, NotYet } from "./keep-asking.ts";
 
 const makeKey = Effect.fnUntraced(function* (database: string) {
   const { key, statements } = yield* Effect.promise(newDeployerKey);
@@ -62,78 +45,98 @@ export interface RuntimeDoor<E, R> {
   readonly headers: Effect.Effect<{ readonly [name: string]: string }, E, R>;
 }
 
+/** The deployment API of a Runtime, for whoever has these headers. */
+export const openDeploymentApi = (
+  url: string,
+  headers: { readonly [name: string]: string },
+  /** Of a file, which goes out while it is read. */
+  body?: HttpBody.HttpBody,
+) =>
+  HttpApiClient.make(DeploymentApi, {
+    baseUrl: url,
+    transformClient: HttpClient.mapRequest((request) => {
+      const allowed = HttpClientRequest.setHeaders(request, headers);
+      return body ? HttpClientRequest.setBody(allowed, body) : allowed;
+    }),
+  });
+type Runtime = Effect.Success<ReturnType<typeof openDeploymentApi>>;
+
+/** Says what it means when a call doesn't work. */
+const explain = Effect.fnUntraced(function* (
+  doing: string,
+  error: OrderRefused | HttpClientError | Schema.SchemaError,
+) {
+  if (error instanceof OrderRefused) return yield* new DefinitionRefused({ reason: error.refused });
+  const strange = new NotYet({ last: "an answer that isn't the Runtime's" });
+  if (error._tag === "SchemaError") return yield* strange;
+  if (!error.response) return yield* new NotYet({ last: "no answer" });
+  const { status } = error.response;
+  if (status === 422)
+    return yield* new RuntimeFailed({ doing, detail: "It refused, but not why." });
+  const text = yield* Effect.mapError(error.response.text, () => new NotYet({ last: "no answer" }));
+  // For a while, some of Cloudflare's servers don't know a new Worker and show a page of theirs.
+  if (text.startsWith("<")) return yield* new NotYet({ last: `Cloudflare's HTTP ${status}` });
+  if (status === 500)
+    return yield* new RuntimeFailed({ doing, detail: text.slice(0, 300) || "HTTP 500." });
+  return yield* status === 200 ? strange : new NotYet({ last: `HTTP ${status}` });
+});
+
+interface Asking {
+  /** A request can hang while Cloudflare replaces a Worker. What is quick is soon asked again. */
+  readonly timeout?: "10 seconds" | "2 minutes";
+  readonly body?: HttpBody.HttpBody;
+}
+
 /** Asks one version of a site's Runtime what only a deployer may ask. */
 export function runtimeAsker<E, R>({ who, url, headers }: RuntimeDoor<E, R>) {
-  const address = (request: HttpClientRequest.HttpClientRequest) =>
-    Effect.map(headers, (current) =>
-      request.pipe(HttpClientRequest.prependUrl(url), HttpClientRequest.setHeaders(current)),
-    );
-
+  /** An older Runtime says 404 to a call that it doesn't know, as another version of it does. */
   const ask = <A>(
     doing: string,
-    request: HttpClientRequest.HttpClientRequest,
-    answer: Schema.Codec<A, unknown>,
-    // A request can hang while Cloudflare replaces a Worker. What is quick is soon asked again.
-    timeout: "10 seconds" | "2 minutes" = "2 minutes",
+    call: (
+      runtime: Runtime,
+    ) => Effect.Effect<A, OrderRefused | HttpClientError | Schema.SchemaError>,
+    { timeout = "2 minutes", body }: Asking = {},
   ) =>
     keepAsking(
       who,
       Effect.gen(function* () {
-        const { status, text } = yield* askWorker(yield* address(request), timeout);
-        if (status === 422) {
-          const { refused } = yield* Schema.decodeEffect(Refused)(text).pipe(
-            Effect.mapError(() => new RuntimeFailed({ doing, detail: "It refused, but not why." })),
-          );
-          return yield* new DefinitionRefused({ reason: refused });
-        }
-        // For a while, some of Cloudflare's servers don't know a new Worker and show a page of theirs.
-        if (text.startsWith("<")) return yield* new NotYet({ last: `Cloudflare's HTTP ${status}` });
-        if (status === 500)
-          return yield* new RuntimeFailed({ doing, detail: text.slice(0, 300) || "HTTP 500." });
-        if (status !== 200) return yield* new NotYet({ last: `HTTP ${status}` });
-        return yield* Schema.decodeEffect(Schema.fromJsonString(answer))(text).pipe(
-          Effect.mapError(() => new NotYet({ last: "an answer that isn't the Runtime's" })),
+        const runtime = yield* openDeploymentApi(url, yield* headers, body);
+        return yield* call(runtime).pipe(
+          Effect.catch((error) => explain(doing, error)),
+          Effect.timeoutOrElse({
+            duration: timeout,
+            orElse: () => Effect.fail(new NotYet({ last: "no answer" })),
+          }),
         );
       }),
     );
-  return { who, address, ask };
+  return { ask };
 }
 export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
 
 /** What a backup and a restore have to know about a Runtime first. */
 export const aboutRuntime = <E, R>({ ask }: RuntimeAsker<E, R>) =>
-  ask("say what it keeps", HttpClientRequest.get("/deploy/backup"), AboutRuntime);
+  ask("say what it keeps", ({ backup }) => backup.about());
 
 /** Longer than one try with a provider that never answers. A broken site has to go all the same. */
 const patienceWithProviders = "40 seconds";
 
 /** What a deployment asks a Runtime for. */
 export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
-  const status = ask(
-    "say what is live",
-    HttpClientRequest.get("/deploy/status"),
-    Status,
-    "10 seconds",
-  );
+  const status = ask("say what is live", ({ deployment }) => deployment.status(), {
+    timeout: "10 seconds",
+  });
   const activate = (release: number) =>
-    ask(
-      "make the release live",
-      HttpClientRequest.post("/deploy/activate").pipe(
-        HttpClientRequest.bodyJsonUnsafe({ release }),
-      ),
-      Schema.Unknown,
-    ).pipe(Effect.asVoid);
+    ask("make the release live", ({ deployment }) =>
+      Effect.asVoid(deployment.activate({ payload: { release } })),
+    );
   return {
     status,
     /** Makes the database fit the definition, while the live release goes on. */
     prepare: (definition: SiteDefinition) =>
-      ask(
-        "prepare the database",
-        HttpClientRequest.post("/deploy/prepare").pipe(
-          HttpClientRequest.bodyJsonUnsafe(definition),
-        ),
-        Prepared,
-      ).pipe(Effect.map(({ release }) => release)),
+      ask("prepare the database", ({ deployment }) =>
+        Effect.map(deployment.prepare({ payload: definition }), ({ release }) => release),
+      ),
     activate,
     /** Tells payment providers what changed, such as the address, without a deployment. */
     activateAgain: Effect.flatMap(status, ({ live }) =>
@@ -143,37 +146,25 @@ export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
      * Deletes the webhooks that Pakshi made at payment providers, because only the Runtime has the
      * keys. Answers with those that stay.
      */
-    disconnect: ask(
-      "delete the webhooks at the payment providers",
-      HttpClientRequest.post("/deploy/disconnect"),
-      Disconnected,
-    ).pipe(
-      Effect.map(({ webhooks }) => webhooks),
-      Effect.timeout(patienceWithProviders),
-    ),
+    disconnect: ask("delete the webhooks at the payment providers", ({ deployment }) =>
+      Effect.map(deployment.disconnect(), ({ webhooks }) => webhooks),
+    ).pipe(Effect.timeout(patienceWithProviders)),
     /** Lets somebody become the first owner, or gives an owner a new password. */
     linkForOwner: (email: string) =>
-      ask(
-        "make a link for the owner",
-        HttpClientRequest.post("/deploy/owner").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
-        Link,
+      ask("make a link for the owner", ({ deployment }) =>
+        deployment.linkForOwner({ payload: { email } }),
       ),
     /** Lets somebody sign in on the site without a code. */
     linkForAccount: (email: string) =>
-      ask(
-        "make a link for signing in",
-        HttpClientRequest.post("/deploy/sign-in").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
-        Link,
+      ask("make a link for signing in", ({ deployment }) =>
+        deployment.linkForAccount({ payload: { email } }),
       ),
     /** On Pakshi Cloud, opens a page of the site that visitors don't get yet. */
     openCandidate: (path: string) =>
       ask(
         "open the new version of the site",
-        HttpClientRequest.get("/deploy/candidate").pipe(
-          HttpClientRequest.setUrlParam("path", path),
-        ),
-        Candidate,
-        "10 seconds",
+        ({ deployment }) => deployment.openCandidate({ query: { path } }),
+        { timeout: "10 seconds" },
       ),
   };
 };
