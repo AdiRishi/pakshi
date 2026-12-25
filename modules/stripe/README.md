@@ -18,7 +18,7 @@ This provider has run against Stripe's test mode. `pnpm --filter @repo/stripe te
 - **Indian cards.** They need a mandate for later charges, and Stripe's page can't ask for one. So `renewals.most` is 0 for INR, and the buyer pays each renewal.
 - **Discounts.** Stripe has no line below zero. A basket with one becomes a single line with the names of the first three things and the right total.
 - **Small amounts.** `least` comes from Stripe's list for a bank account in the same currency. For other currencies Stripe converts first and can still refuse.
-- **Decimals.** Pakshi counts in the smallest unit that people use. Stripe counts ISK, UGX, HUF, IDR and others in hundredths. [src/currencies.ts](src/currencies.ts) follows Stripe's page.
+- **Decimals.** Pakshi counts in the smallest unit that a currency has. Stripe counts ISK and UGX in hundredths, though neither has a smaller coin. [src/currencies.ts](src/currencies.ts) follows Stripe's page.
 
 ## Before live payments
 

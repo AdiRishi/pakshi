@@ -254,9 +254,9 @@ async function currencies() {
     [
       ["ISK", 500],
       ["UGX", 5000],
-      ["HUF", 500],
+      ["HUF", 50_000],
       ["JPY", 500],
-      ["IDR", 50_000],
+      ["IDR", 5_000_000],
       ["MGA", 5000],
     ].map(async ([currency, minor]) => {
       const amount = { currency: String(currency), minor: Number(minor) };

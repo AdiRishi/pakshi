@@ -4,6 +4,7 @@ export {
   visitorCookieName,
   type VisitorCookie,
 } from "./cookies.ts";
+export { decimalsOf, moneyText } from "./currencies.ts";
 export {
   deployerKeyMinutes,
   findDeployer,
@@ -27,7 +28,6 @@ export { newSecret, sha256 } from "./secrets.ts";
 export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
-  decimalsOf,
   handlerName,
   ownerOf,
   wireDate,

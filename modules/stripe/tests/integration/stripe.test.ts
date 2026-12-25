@@ -3,6 +3,7 @@ import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provi
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
+import { currencies, theirs } from "../../src/currencies.ts";
 import { make } from "../../src/index.ts";
 import {
   account,
@@ -34,11 +35,18 @@ providerCases(
       { currency: "JPY", minor: 500, asked: "500" },
       { currency: "ISK", minor: 5, asked: "500" },
       { currency: "UGX", minor: 5, asked: "500" },
-      { currency: "HUF", minor: 500, asked: "50000" },
+      { currency: "HUF", minor: 50_000, asked: "50000" },
       { currency: "KWD", minor: 1230, asked: "1230" },
     ],
   },
 );
+
+it("counts each currency as Pakshi does, or in smaller units", () => {
+  const others = currencies
+    .map((currency) => [currency, theirs({ minor: 1, currency })] as const)
+    .filter(([, units]) => units !== 1);
+  expect(Object.fromEntries(others)).toEqual({ ISK: 100, UGX: 100 });
+});
 
 const agreement = {
   every: "month",
