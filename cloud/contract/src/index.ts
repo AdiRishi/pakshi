@@ -9,7 +9,7 @@ export {
   type Person,
   WithLogin,
 } from "./access.ts";
-export { CloudApi, type ProjectStatus } from "./api.ts";
+export { CloudApi, type Notice, type ProjectStatus } from "./api.ts";
 export { type CloudSite, openCloudSite } from "./client.ts";
 export {
   AdminNeeded,

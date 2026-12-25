@@ -1,7 +1,10 @@
+import { refuseUpgrade } from "@repo/cloud-projects";
 import type { RecordOf } from "pakshi";
 
 import { openPlatform } from "./platform";
 import { site } from "./site";
+
+type Runtime = RecordOf<typeof site.data.runtimes>;
 
 /** Adds the versions of Pakshi's Runtime that were published since the last look. */
 export async function findNewRuntimes() {
@@ -13,9 +16,15 @@ export async function findNewRuntimes() {
     if (known.has(version)) continue;
     // No project has the first one yet, so there is none to try it on.
     const isForAll = !known.size && version === last?.version;
+    const { oldest, newest } = await openPlatform().findFormats(version);
     await site.data.runtimes.upsert(
       { name: version },
-      { storedAt: publishedAt, ...(isForAll && { releasedAt: site.now() }) },
+      {
+        storedAt: publishedAt,
+        oldestFormat: oldest,
+        newestFormat: newest,
+        ...(isForAll && { releasedAt: site.now() }),
+      },
     );
   }
 }
@@ -30,15 +39,26 @@ export async function listReleased() {
   return items;
 }
 
+/** Why a project can't get a version with the release that is live, or `null`. */
+export const refuseVersion = (
+  format: number | null | undefined,
+  { oldestFormat: oldest, newestFormat: newest }: Runtime,
+) => (format == null ? null : refuseUpgrade(format, { oldest, newest }));
+
 /**
  * The version that a deployment gives to a project: the newest one that all get. A project keeps what
  * it has if it tries another one, or if the newest doesn't work for it or for several others.
  */
 export async function runtimeFor({
+  liveBuild,
   liveRuntime,
   triedRuntime,
   refusedRuntime,
-}: Pick<RecordOf<typeof site.data.projects>, "liveRuntime" | "triedRuntime" | "refusedRuntime">) {
+  skippedRuntime,
+}: Pick<
+  RecordOf<typeof site.data.projects>,
+  "liveRuntime" | "triedRuntime" | "refusedRuntime" | "skippedRuntime"
+> & { readonly liveBuild: { readonly format: number | null } | null }) {
   if (triedRuntime !== null) return triedRuntime;
   let released = await listReleased();
   if (!released.length) {
@@ -47,24 +67,72 @@ export async function runtimeFor({
   }
   const [newest] = released;
   if (!newest) throw new Error("Publish a version of the Runtime first.");
-  if (!newest.stopped && newest.name !== refusedRuntime) return newest.name;
+  const fits = (runtime: Runtime) =>
+    !runtime.stopped &&
+    runtime.name !== refusedRuntime &&
+    runtime.name !== skippedRuntime &&
+    refuseVersion(liveBuild?.format, runtime) === null;
+  if (fits(newest)) return newest.name;
+  // A project that was offline for long can need a version in between.
+  if (refuseVersion(liveBuild?.format, newest) !== null)
+    return released.find(fits)?.name ?? liveRuntime ?? newest.name;
   return liveRuntime ?? (released.find(({ stopped }) => !stopped) ?? newest).name;
 }
 
-/** After so many failures, something is wrong with the version and not with the projects. */
+/** So many failures stop a version, and later as many of a hundred projects. */
 const mostFailures = 3;
+const mostInHundred = 2;
+/** For a line in Studio. */
+const shownNames = 10;
 
-export const countFailures = (version: string) =>
-  site.data.projects.count({ where: { refusedRuntime: version } });
+const nameSome = (names: readonly string[], count: number) =>
+  names.length
+    ? names.slice(0, shownNames).join(", ") +
+      (count > shownNames ? ` and ${count - shownNames} more` : "")
+    : null;
 
-/** A project keeps the version before. The operator reads why, and sees it on Studio's first page. */
-export async function noteFailure(version: string, project: string, reason: string) {
-  const runtime = await site.data.runtimes.get({ name: version });
-  if (!runtime) return;
-  // The project itself is written down after this.
-  const failures = (await countFailures(version)) + 1 - runtime.failuresBefore;
-  await site.data.runtimes.update(runtime.id, {
-    problem: `${project} kept the version before. ${reason}`,
-    ...(runtime.releasedAt && failures >= mostFailures && { stopped: true }),
-  });
+/**
+ * Counts how many projects have a version, and stops it if it fails too often. A project that can't
+ * take it isn't a failure. Gives the version as it is then.
+ */
+export async function followUp({ id, name, releasedAt, ...runtime }: Runtime) {
+  const { projects } = site.data;
+  const isForAll = releasedAt !== null;
+  const [projectsWithIt, waiting, failures, skipped, { items }] = await Promise.all([
+    projects.count({ where: { liveRuntime: name } }),
+    projects.count({
+      where: {
+        liveRuntime: { not: name },
+        liveBuildId: { not: null },
+        suspended: false,
+        dataGoesAt: null,
+        refusedRuntime: { not: name },
+        skippedRuntime: { not: name },
+      },
+    }),
+    projects.count({ where: { refusedRuntime: name } }),
+    projects.count({ where: { skippedRuntime: name } }),
+    projects.list({
+      where: { refusedRuntime: name },
+      orderBy: { updatedAt: "desc" },
+      limit: shownNames,
+    }),
+  ]);
+  const [last] = items;
+  const now = {
+    projectsWithIt,
+    projectsWaiting: isForAll ? waiting : null,
+    projectsSkipped: skipped,
+    refusedBy: nameSome(
+      items.map((project) => project.name),
+      failures,
+    ),
+    problem: last ? `${last.name} kept the version before. ${last.refusedRuntimeWhy}` : null,
+    stopped:
+      runtime.stopped ||
+      (isForAll &&
+        failures >= mostFailures &&
+        failures * 100 >= (projectsWithIt + failures) * mostInHundred),
+  };
+  return site.data.runtimes.update(id, now);
 }

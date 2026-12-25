@@ -35,7 +35,7 @@ import {
   fillDatabase,
   finishRestore,
   listFiles,
-  openRuntime,
+  openDoor,
   planBackup,
   startRestore,
 } from "./backups";
@@ -226,14 +226,14 @@ const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
 const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
   calls
     .handle("openImport", () =>
-      forProject((project) => openRuntime(project, "import"), Refused, NotNow),
+      forProject((project) => openDoor(project, "import"), Refused, NotNow),
     )
     .handle("signInLink", ({ payload }) =>
       forProject((project) => linkForAccount(project, payload.email), Refused, NotNow),
     )
     .handle("planBackup", () => forProject(planBackup, Refused, NotNow))
     .handle("openBackup", () =>
-      forProject((project) => openRuntime(project, "backup"), Refused, NotNow),
+      forProject((project) => openDoor(project, "backup"), Refused, NotNow),
     )
     .handle("listFiles", () => forProject(listFiles, Refused, NotNow))
     .handle("exportDatabase", () => forProject(exportDatabase, Refused, NotNow))
@@ -245,7 +245,7 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
       ),
     )
     .handle("openRestore", () =>
-      forProject((project) => openRuntime(project, "restore"), Refused, NotNow),
+      forProject((project) => openDoor(project, "restore"), Refused, NotNow),
     )
     .handle("fillDatabase", ({ payload }) =>
       forProject((project) => fillDatabase(project, payload.statements), Refused, NotNow),
@@ -253,7 +253,7 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
     .handle("finishRestore", () => forProject(finishRestore, Refused, NotNow))
     .handle("rewind", ({ payload }) =>
       forProject(
-        (project, caller) => rewind(project, payload.to, accountIdOf(caller)),
+        (project, caller) => rewind(project, payload, accountIdOf(caller)),
         Refused,
         NotNow,
       ),

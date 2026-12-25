@@ -19,7 +19,8 @@ const commandsFor = (name: string) => [
   },
   {
     what: "Copy all records and files",
-    detail: "The copy also works for a site in a Cloudflare account of its own.",
+    detail:
+      "The copy also works for a site in a Cloudflare account of its own. Only an admin can do it.",
     command: `npx pakshi backup ../${name}-backup`,
   },
   {
@@ -31,8 +32,23 @@ const commandsFor = (name: string) => [
 
 /** What people do with a project's data, in the folder of its code. */
 function Data() {
-  const { name, live } = project.useLoaderData();
-  return live ? <Commands name={name} /> : <Restore />;
+  const { name, live, rewind } = project.useLoaderData();
+  if (!live) return <Restore name={name} />;
+  return (
+    <>
+      <Commands name={name} />
+      {rewind && (
+        <section className="mt-10 max-w-xl">
+          <h2>The records were taken back</h2>
+          <p className="mt-2 mb-3">
+            Since {rewind.done}, they are as they were on {rewind.to}. This command returns to those
+            from before.
+          </p>
+          <Command>{rewind.undo}</Command>
+        </section>
+      )}
+    </>
+  );
 }
 
 const Commands = ({ name }: { readonly name: string }) => (
@@ -55,17 +71,29 @@ const Commands = ({ name }: { readonly name: string }) => (
   </section>
 );
 
-const Restore = () => (
+const Restore = ({ name }: { readonly name: string }) => (
   <section className="mt-8 max-w-xl">
     <h2>Bring a site here with its data</h2>
     <p className="mt-2">
       This project has no data yet, so it can take that of a backup. In the folder of the website
-      that you have now, make one with <Code>npx pakshi backup ../site-backup</Code>. Then write
-      this project into its <Code>pakshi.json</Code>, and run this instead of the first deployment:
+      that you have now, run these commands.
     </p>
-    <div className="mt-4 max-w-md">
-      <Command>npx pakshi restore ../site-backup</Command>
-    </div>
+    <ol className="mt-5 max-w-md space-y-6">
+      <li>
+        <p className="mb-2">Make the backup.</p>
+        <Command>npx pakshi backup ../site-backup</Command>
+      </li>
+      <li>
+        <p className="mb-2">
+          Choose this project. The file <Code>pakshi.json</Code> has only this then.
+        </p>
+        <Command>{`echo '{ "cloud": "${name}" }' > pakshi.json`}</Command>
+      </li>
+      <li>
+        <p className="mb-2">Put the site online with the data of the backup.</p>
+        <Command>npx pakshi restore ../site-backup</Command>
+      </li>
+    </ol>
     <p className="text-muted mt-3">Only an admin can do it.</p>
   </section>
 );

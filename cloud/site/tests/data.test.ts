@@ -5,14 +5,17 @@ import { site } from "../src/site";
 import { deleteProject } from "../src/wanted";
 import { before, invite, local, outside } from "./cloud";
 
-it("lets a developer copy and fill a project, but not replace its records", async () => {
+const earlier = new Date("2026-12-01T09:00Z");
+const rewindTo = (to: Date) => ({ id: crypto.randomUUID(), to });
+
+it("lets a developer import into a project, and only an admin copy or replace its data", async () => {
   const [zahra, yusuf] = [await invite("zahra"), await invite("yusuf")];
   const { params, organizationId } = zahra;
   await yusuf.visitor.run(() =>
     site.data.memberships.create({ accountId: yusuf.accountId, organizationId, role: "developer" }),
   );
   await zahra.deploy("one");
-  expect(await yusuf.ask((cloud) => cloud.data.planBackup({ params }))).toMatchObject({
+  expect(await zahra.ask((cloud) => cloud.data.planBackup({ params }))).toMatchObject({
     release: 1,
     secrets: { site: [], runtime: [] },
   });
@@ -23,14 +26,16 @@ it("lets a developer copy and fill a project, but not replace its records", asyn
   expect((await yusuf.ask((cloud) => cloud.data.signInLink({ params, payload }))).url).toContain(
     "zahra-site",
   );
-  await expect(
-    yusuf.ask((cloud) =>
-      cloud.data.rewind({ params, payload: { to: new Date("2026-12-01T00:00Z") } }),
-    ),
-  ).rejects.toThrow(AdminNeeded);
-  await expect(
+  const forAdmins = [
+    yusuf.ask((cloud) => cloud.data.planBackup({ params })),
+    yusuf.ask((cloud) => cloud.data.openBackup({ params })),
+    yusuf.ask((cloud) => cloud.data.listFiles({ params })),
+    // It has the sign-ins and passwords of staff.
+    yusuf.ask((cloud) => cloud.data.exportDatabase({ params })),
+    yusuf.ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) })),
     yusuf.ask((cloud) => cloud.data.fillDatabase({ params, payload: { statements: [] } })),
-  ).rejects.toThrow(AdminNeeded);
+  ];
+  for (const call of forAdmins) await expect(call).rejects.toThrow(AdminNeeded);
 });
 
 it("keeps a project offline until all data of a backup is there", async () => {
@@ -49,7 +54,6 @@ it("keeps a project offline until all data of a backup is there", async () => {
   expect(await fill("SELECT 1, 'two'")).toEqual([[[1, "two"]]]);
   const { headers } = await ask((cloud) => cloud.data.openRestore({ params }));
   expect(headers["Pakshi-Candidate"]).toBe("1");
-  await expect(xenia.deploy("two")).rejects.toThrow("restore of xenia-site hasn't finished");
 
   await local.press("projects", "suspend", xenia.projectId);
   await expect(fill("SELECT 1")).rejects.toThrow("suspended");
@@ -63,60 +67,60 @@ it("keeps a project offline until all data of a backup is there", async () => {
   expect(await xenia.page()).toBe("one");
   await expect(fill("DROP TABLE x")).rejects.toThrow("Run the restore again");
   await expect(start()).rejects.toThrow("never overwrites data");
-});
-
-it("tells the operator what Cloudflare has without a record", async () => {
-  const [wanda, vikram] = [await invite("wanda"), await invite("vikram")];
-  await wanda.deploy("one");
-  await vikram.deploy("one");
-  // As after a restore from a backup in which this one wasn't.
-  await wanda.visitor.run(() =>
-    site.data.projects.update(wanda.projectId, { name: "another-name", suspended: true }),
+  // It could replace files that visitors see.
+  await expect(ask((cloud) => cloud.data.openRestore({ params }))).rejects.toThrow(
+    "Nobody restores this project",
   );
-  const rows = await local.report("cloudflare");
-  const ofWanda = rows.filter(({ project }) => project === wanda.projectId);
-  expect(ofWanda).toEqual([
-    {
-      what: "No project has it",
-      things: expect.stringMatching(/site wanda-site, .*clock wanda-site/u),
-      project: wanda.projectId,
-    },
-  ]);
-  expect(rows.some(({ project }) => project === "vikram-site")).toBe(false);
 });
 
-it("deletes nothing after a restore of this site, if a project was brought back since", async () => {
-  const umar = await invite("umar");
-  await umar.deploy("one");
-  await umar.deploy("two");
-  // As the record was when somebody had just deleted the project, before the second deployment.
-  await umar.visitor.run(async () => {
-    const { items } = await site.data.builds.list({
-      where: { projectId: umar.projectId, release: 1 },
-    });
-    const buildId = items[0]?.id ?? "";
-    await site.data.projects.update(umar.projectId, {
-      dataGoesAt: new Date(site.now().getTime() - 60_000),
-      wantedBuildId: buildId,
-      liveBuildId: buildId,
-    });
-  });
-  await local.advance("61 minutes");
-  expect(await umar.page()).toBe("two");
-  const readProject = () => umar.visitor.run(() => site.data.projects.get(umar.projectId));
-  expect(await readProject()).toMatchObject({
-    trouble: expect.stringContaining("still get"),
-    run: null,
+it("never puts a site online with half of a backup", async () => {
+  const willa = await invite("willa");
+  const { params, ask } = willa;
+  const build = await willa.upload("one");
+  const start = async (backup: string) => {
+    await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
+    await local.advance("0 minutes");
+  };
+  const fill = (...all: string[]) =>
+    ask((cloud) =>
+      cloud.data.fillDatabase({ params, payload: { statements: all.map((sql) => ({ sql })) } }),
+    );
+  await start("b1");
+  await fill(
+    "CREATE TABLE people (id TEXT)",
+    "CREATE TABLE pakshi_restoring (id TEXT NOT NULL, step INTEGER NOT NULL)",
+    "INSERT INTO pakshi_restoring VALUES ('b1', 1)",
+  );
+  // A newer backup is refused, because some of the first one is there.
+  await start("b2");
+  expect(await willa.status()).toMatchObject({
+    refused: { reason: expect.stringContaining("another backup") },
   });
 
-  await local.press("projects", "take-over", umar.projectId);
-  await local.press("projects", "keep", umar.projectId);
-  expect(await umar.page()).toBe("two");
-  expect(await umar.status()).toMatchObject({
-    dataGoesAt: null,
-    live: { release: 2 },
-    working: null,
+  await willa.deploy("two");
+  expect(await willa.page()).toBeNull();
+  expect(await willa.status()).toMatchObject({
+    live: null,
+    refused: { reason: expect.stringContaining("Run `npx pakshi restore` again") },
   });
+
+  await start("b1");
+  await fill("DROP TABLE pakshi_restoring");
+  await ask((cloud) => cloud.data.finishRestore({ params }));
+  await local.advance("0 minutes");
+  expect(await willa.page()).toBe("one");
+});
+
+it("lets a deployment take the place of a restore of which no data came", async () => {
+  const yara = await invite("yara");
+  const { params, ask } = yara;
+  const build = await yara.upload("one");
+  await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
+  await local.advance("0 minutes");
+  expect((await yara.status()).notices).toMatchObject([{ title: "A restore hasn't finished" }]);
+  await yara.deploy("two");
+  expect(await yara.page()).toBe("two");
+  expect(await yara.status()).toMatchObject({ restoring: false, notices: [] });
 });
 
 it("asks for a missing secret before a restore, and never deploys without the data", async () => {
@@ -137,12 +141,10 @@ it("asks for a missing secret before a restore, and never deploys without the da
   expect(await start()).toEqual({ site: ["WEATHER_KEY"], runtime: [] });
 });
 
-const earlier = new Date("2026-12-01T09:00Z");
-
 it("takes the records back, and again to those from before", async () => {
   const sven = await invite("sven");
   const { params, ask } = sven;
-  const rewind = (to: Date) => ask((cloud) => cloud.data.rewind({ params, payload: { to } }));
+  const rewind = (to: Date) => ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(to) }));
   await expect(rewind(earlier)).rejects.toThrow("isn't online yet");
   await sven.deploy("one");
   await expect(rewind(new Date("2100-01-01"))).rejects.toThrow("isn't in the past");
@@ -151,11 +153,28 @@ it("takes the records back, and again to those from before", async () => {
   await rewind(earlier);
   await local.advance("0 minutes");
   const { rewind: done, live } = await sven.status();
-  expect(done).toEqual({ to: earlier, undo: expect.any(Date), problem: null });
+  expect(done).toMatchObject({ to: earlier, undo: expect.any(Date), problem: null });
   expect(live?.release).toBe(1);
   await rewind(done?.undo ?? earlier);
   await local.advance("0 minutes");
   expect((await sven.status()).rewind).toMatchObject({ to: done?.undo, problem: null });
+});
+
+it("takes the records back once when two people want it at the same time", async () => {
+  const thea = await invite("thea");
+  const { params, ask } = thea;
+  await thea.deploy("one");
+  await outside({ history: earlier });
+  const rewind = (payload: ReturnType<typeof rewindTo>) =>
+    ask((cloud) => cloud.data.rewind({ params, payload }));
+  const [first, second] = [rewindTo(earlier), rewindTo(new Date("2026-12-02T09:00Z"))];
+  // The second one comes while the first still asks Cloudflare.
+  before("/time_travel/bookmark", () => rewind(second));
+  await expect(rewind(first)).rejects.toThrow("Somebody else takes the records");
+  // A command asks again if the answer to the same call got lost.
+  await rewind(second);
+  await local.advance("0 minutes");
+  expect((await thea.status()).rewind).toMatchObject({ id: second.id, undo: expect.any(Date) });
 });
 
 it("leaves the data of a project alone while it is deleted or suspended", async () => {
@@ -164,7 +183,7 @@ it("leaves the data of a project alone while it is deleted or suspended", async 
   await quinn.deploy("one");
   await outside({ history: earlier });
   const rewind = ({ ask, params }: typeof rosa) =>
-    ask((cloud) => cloud.data.rewind({ params, payload: { to: earlier } }));
+    ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) }));
 
   // It is wanted, and right before it begins somebody takes the site offline.
   before("/time_travel/", () => local.press("projects", "suspend", rosa.projectId).then(() => {}));
@@ -191,7 +210,7 @@ it("leaves the data of a project alone while it is deleted or suspended", async 
   ).rejects.toThrow("is deleted");
 });
 
-it("ends a rewind that fails, and says so", async () => {
+it("ends a rewind that fails only when today's records are back", async () => {
   const pablo = await invite("pablo");
   const { params, ask } = pablo;
   await pablo.deploy("one");
@@ -199,13 +218,26 @@ it("ends a rewind that fails, and says so", async () => {
   // The records are taken back by then, and don't fit the site.
   const works = globalThis.fetch;
   onTestFinished(() => void vi.stubGlobal("fetch", works));
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
-    new Request(input).url.endsWith("/deploy/prepare")
-      ? new Response("It is broken.", { status: 500 })
-      : works(input, init),
-  );
-  await ask((cloud) => cloud.data.rewind({ params, payload: { to: earlier } }));
+  let isBusy = false;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { url } = new Request(input);
+    if (url.endsWith("/deploy/prepare")) {
+      isBusy = true;
+      return new Response("It is broken.", { status: 500 });
+    }
+    return isBusy && url.includes("/time_travel/restore")
+      ? Response.json({ success: false, errors: [{ code: 971, message: "No" }] }, { status: 400 })
+      : works(input, init);
+  });
+  await ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) }));
   await local.advance("0 minutes");
+  expect(await pablo.status()).toMatchObject({
+    working: expect.any(String),
+    rewind: { doneAt: null },
+    notices: [],
+  });
+  isBusy = false;
+  await local.advance("1 minutes");
   expect(await pablo.status()).toMatchObject({
     working: null,
     rewind: { to: earlier, undo: null, problem: expect.stringContaining("problem of its own") },

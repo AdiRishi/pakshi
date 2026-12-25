@@ -24,20 +24,22 @@ export const openPlatform = () =>
 
 /**
  * All projects share the requests that Cloudflare takes, so nobody may use up those of the others.
- * `id` is the project or the organization for which somebody asks.
+ * `id` is the project or the organization for which somebody asks. With `NotNow`, a command that is
+ * in the middle of something waits and asks again.
  */
 export async function limitTo(
   times: number,
   what: string,
   id: string,
   per: "minute" | "hour" = "hour",
+  Problem: typeof Refused | typeof NotNow = Refused,
 ) {
   try {
     await site.rateLimit(what, { times, per, for: id });
   } catch (error) {
     if (!refused(error, "too_many")) throw error;
     const period = per === "hour" ? "an hour" : "a minute";
-    throw new Refused({
+    throw new Problem({
       reason: `Pakshi Cloud does this ${times} times ${period}, and it was more. Try again in ${period}.`,
     });
   }
@@ -60,5 +62,6 @@ export function foundIn<Found>(outcome: Outcome<Found>) {
   if (outcome.status === "refused") throw new Refused({ reason: outcome.reason });
   if (outcome.status === "later")
     throw new NotNow({ reason: `${outcome.reason} Try again in a minute.` });
-  return outcome;
+  const { status: _, ...found } = outcome;
+  return found;
 }

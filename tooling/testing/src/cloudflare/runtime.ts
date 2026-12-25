@@ -108,7 +108,9 @@ export async function fakeRuntime(
       return Response.json({ version: own, accepts: acceptedFormats, live: database.live });
     case "/deploy/prepare": {
       if (hasTable(database, restoringTable))
-        return refuse("A restore into this site hasn't finished, so not all of its data is there.");
+        return refuse(
+          "A restore into this site hasn't finished, so not all of its data is there. Run `npx pakshi restore` again with the same folder, or delete this site and make another one.",
+        );
       const definition = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(
         await request.json(),
       );

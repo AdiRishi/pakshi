@@ -35,7 +35,7 @@ export function Command({ children }: { readonly children: string }) {
   };
   return (
     <div className="bg-night text-night-ink flex items-center justify-between gap-3 rounded-lg py-1.5 pr-1.5 pl-4">
-      <code className="overflow-x-auto font-mono text-[0.95rem] whitespace-nowrap">{children}</code>
+      <code className="min-w-0 font-mono text-[0.95rem] break-words">{children}</code>
       <button
         type="button"
         onClick={copy}

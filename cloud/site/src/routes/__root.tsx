@@ -1,12 +1,12 @@
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { openDoor } from "../pages";
+import { findVisitor } from "../pages";
 
 import css from "../styles.css?url";
 
 export const Route = createRootRoute({
-  loader: () => openDoor(),
+  loader: () => findVisitor(),
   head: () => ({
     meta: [
       { charSet: "utf-8" },

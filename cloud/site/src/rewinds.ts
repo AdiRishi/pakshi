@@ -1,47 +1,34 @@
-import type { RecordOf } from "pakshi";
-
-import { openPlatform } from "./platform";
+import { foundIn, openPlatform } from "./platform";
 import type { Project } from "./projects";
+import { isOffline, type RunningProject, wantedOf } from "./record";
 import { site } from "./site";
 
 /**
- * Does the open rewind of a project. It gives why it has to wait, or nothing. Each try interrupts the
- * site, so whatever stops one after it began ends the rewind, and the records are as before.
+ * Does the open rewind of a project. It gives why it has to wait, or nothing. One that hasn't begun
+ * waits for a project that is offline.
  */
-export async function takeBack(
-  project: Project,
-  { id, to, bookmark, wayBack }: RecordOf<typeof site.data.rewinds>,
-  report: (step: string) => Promise<void>,
-) {
-  let hasBegun = false;
-  const work = async () => {
-    try {
-      return await openPlatform().rewind(project, {
-        at: to,
-        bookmark,
-        wayBack,
-        report,
-        async note(before) {
-          hasBegun = true;
-          if (wayBack === null)
-            await site.data.rewinds.update(id, { wayBack: before, startedAt: site.now() });
-        },
-      });
-    } catch (error) {
-      if (!hasBegun) throw error;
-      console.error(`The platform failed at a rewind of project ${project.name}.`, error);
-      const reason = "Pakshi Cloud had a problem of its own, and we look at it.";
-      return { status: "refused", reason } as const;
-    }
-  };
-  const outcome = await work();
-  if (outcome.status === "later" && !hasBegun) return outcome;
+export async function takeBack(project: RunningProject, report: (step: string) => Promise<void>) {
+  const { rewind } = project;
+  if (!rewind || wantedOf(project).state === "deleted") return null;
+  const { id, to, bookmark, wayBack } = rewind;
+  if (wayBack === null && isOffline(project)) return null;
+  const outcome = await openPlatform().rewind(project, {
+    id,
+    at: to,
+    bookmark,
+    report,
+    async note(before) {
+      if (wayBack === null)
+        await site.data.rewinds.update(id, { wayBack: before, startedAt: site.now() });
+    },
+  });
+  if (outcome.status === "later") return outcome;
   await site.batch((data) => {
     data.rewinds.update(id, {
       doneAt: site.now(),
-      problem: outcome.status === "done" ? null : outcome.reason,
+      problem: outcome.status === "done" ? outcome.problem : outcome.reason,
     });
-    data.projects.update(project.id, { rewindId: null });
+    data.projects.update(project.id, { rewindId: null }, { if: { rewindId: id } });
   });
   return null;
 }
@@ -58,6 +45,22 @@ export async function readLastRewind(projectId: string) {
     limit: 1,
   });
   if (!last) return null;
-  const { to, startedAt, doneAt, problem } = last;
-  return { to, undo: doneAt && problem === null ? startedAt : null, problem };
+  const { id, to, startedAt, doneAt, problem } = last;
+  return { id, to, doneAt, undo: doneAt && problem === null ? startedAt : null, problem };
+}
+
+const exactly = (time: Date) => ({ gte: time, lte: time });
+
+/**
+ * What D1 calls the records of an earlier time. For the moment before a rewind it is written down, and
+ * that also works at once.
+ */
+export async function findBookmark(project: Project, to: Date) {
+  const {
+    items: [undone],
+  } = await site.data.rewinds.list({
+    where: { projectId: project.id, startedAt: exactly(to) },
+    limit: 1,
+  });
+  return undone?.wayBack ?? foundIn(await openPlatform().findMoment(project, to)).bookmark;
 }

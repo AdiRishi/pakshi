@@ -10,6 +10,15 @@ import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
 import { deletion, domains, secrets } from "./settings.ts";
 
+/** Something about the project's data that whoever works on it should know, in words for them. */
+const Notice = Schema.Struct({
+  title: Schema.String,
+  text: Schema.String,
+  /** What to run next. */
+  command: Schema.NullOr(Schema.String),
+});
+export type Notice = typeof Notice.Type;
+
 export const ProjectStatus = Schema.Struct({
   name: Schema.String,
   /** Where visitors find the site: its main domain, or the address that every project has. */
@@ -28,18 +37,22 @@ export const ProjectStatus = Schema.Struct({
   working: Schema.NullOr(Schema.String),
   /** Why the last deployment didn't work. A newer one takes it away. */
   refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
-  /** Not all data of a backup is there yet, so nothing can be deployed. */
+  /** The project waits for the data of a backup. */
   restoring: Schema.Boolean,
   /** The last time that somebody took the records back, or tried to. `null` if D1 can't undo it any more. */
   rewind: Schema.NullOr(
     Schema.Struct({
+      id: Schema.String,
       to: Schema.Date,
+      /** `null` for one that hasn't happened yet. */
+      doneAt: Schema.NullOr(Schema.Date),
       /** Taking them back to this moment brings today's records again. `null` if nothing was changed. */
       undo: Schema.NullOr(Schema.Date),
       /** Why the records are as they were before. */
       problem: Schema.NullOr(Schema.String),
     }),
   ),
+  notices: Schema.Array(Notice),
   /** Nobody can pay with these companies before the keys are there. The site is online all the same. */
   missingKeys: Schema.Array(Schema.Struct({ company: Schema.String, name: Schema.String })),
   /** Builds that were live before, the last one first. */

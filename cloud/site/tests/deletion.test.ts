@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import { addProject } from "../src/projects";
 import { site } from "../src/site";
-import { cancelDeletion } from "../src/wanted";
+import { cancelDeletion, start } from "../src/wanted";
 import { invite, local, outside } from "./cloud";
 
 it("takes a deleted project offline at once, and its data after a week", async () => {
@@ -32,8 +32,9 @@ it("takes a deleted project offline at once, and its data after a week", async (
   });
   // The clock stops for every job, so a whole week would take a minute.
   await visitor.run(() =>
-    site.data.projects.update(projectId, { dataGoesAt: new Date(site.now().getTime() + 60_000) }),
+    start(projectId, { dataGoesAt: new Date(site.now().getTime() + 60_000) }),
   );
+  await local.advance("0 minutes");
   await local.advance("1 hours");
   await expect(tom.status()).rejects.toThrow(NoProject);
   const told = (await local.emails()).filter(({ subject }) => subject.includes("is deleted"));

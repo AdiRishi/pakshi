@@ -115,6 +115,11 @@ export const site = defineSite({
         // What visitors should get, unless it is suspended: a build, and Pakshi's Runtime for it.
         wantedBuildId: field.reference({ to: "builds", optional: true }),
         wantedRuntime: field.text({ optional: true, label: "Wanted version of the Runtime" }),
+        newestRelease: field.number({
+          default: 0,
+          label: "Highest release that it has had",
+          help: "If Cloudflare has a higher one, this record is from a backup, and nothing follows it.",
+        }),
         // What Cloudflare had online when it was asked last. A suspension leaves it as it is.
         liveBuildId: field.reference({ to: "builds", optional: true }),
         liveRuntime: field.text({ optional: true, label: "Live version of the Runtime" }),
@@ -125,10 +130,16 @@ export const site = defineSite({
         }),
         refusedRuntime: field.text({ optional: true, label: "Version that didn't work for it" }),
         refusedRuntimeWhy: field.text({ optional: true, label: "Why it didn't work" }),
+        skippedRuntime: field.text({
+          optional: true,
+          label: "Version that it can't get yet",
+          help: "Something about the project is in the way, and not the version. Its next deployment can change that.",
+        }),
+        skippedRuntimeWhy: field.text({ optional: true, label: "Why it can't get it" }),
         restoring: field.text({
           optional: true,
           label: "Backup that is being restored",
-          help: "Its ID. Nothing can be deployed until all of the data is there.",
+          help: "Its ID. The site goes online once all of the data is there.",
         }),
         rewindId: field.reference({ to: "rewinds", optional: true, label: "Open rewind" }),
         run: field.text({
@@ -151,7 +162,15 @@ export const site = defineSite({
       },
       unique: ["name"],
       capacity: { max: { organizationId: "projectLimit" }, when: { dataGoesAt: null } },
-      indexes: [["organizationId", "name"], "progressAt", "dataGoesAt", "mainSeenAt"],
+      indexes: [
+        ["organizationId", "name"],
+        "progressAt",
+        "dataGoesAt",
+        "mainSeenAt",
+        "liveRuntime",
+        "refusedRuntime",
+        "skippedRuntime",
+      ],
       waiting: { trouble: { not: null } },
     }),
     builds: records({
@@ -160,6 +179,11 @@ export const site = defineSite({
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         hash: field.text(),
+        format: field.number({
+          optional: true,
+          label: "Format",
+          help: "It says with which versions of the Runtime the build works.",
+        }),
         // Not a reference, so that a build stays when somebody leaves.
         deployedBy: field.text({ optional: true, label: "Account of who deployed it" }),
         deployKey: field.text({ optional: true, label: "Deploy key that it came with" }),
@@ -187,7 +211,7 @@ export const site = defineSite({
         wayBack: field.text({ optional: true }),
         startedAt: field.datetime({ optional: true }),
         doneAt: field.datetime({ optional: true }),
-        problem: field.text({ optional: true, label: "Why nothing was changed" }),
+        problem: field.text({ optional: true, label: "Why it failed" }),
       },
       indexes: [["projectId", "askedAt"]],
     }),
@@ -204,14 +228,39 @@ export const site = defineSite({
           help: "It didn't work for several projects, so the others keep what they have.",
         }),
         problem: field.text({ optional: true, label: "What went wrong last" }),
-        failuresBefore: field.number({
+        projectsWithIt: field.number({ default: 0, label: "Projects that have it" }),
+        projectsWaiting: field.number({ optional: true, label: "Projects that still get it" }),
+        refusedBy: field.text({ optional: true, label: "Projects for which it didn't work" }),
+        projectsSkipped: field.number({
           default: 0,
-          label: "Projects that didn't take it before it was given to all",
+          label: "Projects that can't get it yet",
+          help: "Each says why. Its admins know if they have to deploy with a newer Pakshi first.",
         }),
+        isOlder: field.boolean({
+          label: "Older than the one that all projects get",
+        }),
+        oldestFormat: field.number({ label: "Oldest format of a build that it takes" }),
+        newestFormat: field.number({ label: "Newest format of a build that it takes" }),
       },
       unique: ["name"],
       waiting: { problem: { not: null } },
     }),
+    /** Each time that this site itself was brought back from a backup, or its records taken back. */
+    restores: records({
+      label: "Restores of Pakshi Cloud",
+      staff: "read",
+      fields: {
+        from: field.datetime({ optional: true, label: "The records are from" }),
+        until: field.datetime({
+          label: "What is missing goes on until",
+          help: "Pakshi Cloud was at work until then.",
+        }),
+        toldAt: field.datetime({ optional: true, label: "The admins were told" }),
+      },
+      waiting: { toldAt: null },
+    }),
+    /** One record, which `restores.ts` compares with the time in the bucket. */
+    lastTime: records({ staff: "hidden", fields: { time: field.datetime() } }),
     domains: records({
       label: "Domains",
       staff: "read",

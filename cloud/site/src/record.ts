@@ -1,0 +1,80 @@
+import type { Seen, Wanted } from "@repo/cloud-projects";
+import { type ChangesOf, type RecordOf, refused } from "pakshi";
+
+import { site } from "./site";
+
+// What the record of a project says, and what is written into it about Cloudflare.
+
+export interface Run {
+  readonly projectId: string;
+  readonly run: string;
+}
+
+/** The project, as long as its record names this run. */
+export async function openRun({ projectId, run }: Run) {
+  const project = await site.data.projects.get(projectId, {
+    include: { wantedBuild: true, mainDomain: true, rewind: true },
+  });
+  return project?.run === run ? project : null;
+}
+export type RunningProject = NonNullable<Awaited<ReturnType<typeof openRun>>>;
+
+/** Saves something only while the record names this run. Otherwise another run knows better. */
+export async function saveFor(
+  { projectId, run }: Run,
+  changes: ChangesOf<typeof site.data.projects>,
+) {
+  try {
+    await site.data.projects.update(projectId, changes, { if: { run } });
+  } catch (error) {
+    if (!refused(error, "condition")) throw error;
+  }
+}
+
+export const isOffline = ({
+  suspended,
+  dataGoesAt,
+}: Pick<RunningProject, "suspended" | "dataGoesAt">) => suspended || dataGoesAt !== null;
+
+/** What a project's record wants, in the words of the platform. */
+export function wantedOf(project: Omit<RunningProject, "rewind">): Wanted {
+  const { dataGoesAt, wantedBuild, wantedRuntime, restoring, mainDomain } = project;
+  const known = project.newestRelease;
+  const goesAt = dataGoesAt?.getTime() ?? null;
+  if (goesAt !== null && goesAt <= site.now().getTime()) return { state: "deleted", known, goesAt };
+  if (isOffline(project) || !wantedBuild || wantedRuntime === null)
+    return { state: "offline", known, goesAt };
+  const wanted = { build: wantedBuild.hash, runtime: wantedRuntime, known };
+  if (restoring !== null) return { state: "restoring", ...wanted, backup: restoring };
+  return { state: "online", ...wanted, domain: mainDomain?.hostname ?? null };
+}
+
+/** A project that is online, and to which nothing happens now. */
+export const atRest = {
+  run: null,
+  suspended: false,
+  dataGoesAt: null,
+  restoring: null,
+  liveBuildId: { not: null },
+} as const;
+
+type Live = Pick<RecordOf<typeof site.data.projects>, "liveBuildId" | "liveRuntime">;
+
+/** Writes down a release that visitors get. The record of its build knows the format, unless it is new. */
+export async function noteLive(
+  projectId: string,
+  online: Pick<NonNullable<Seen["live"]>, "build" | "runtime" | "release"> & {
+    readonly format?: number;
+  },
+): Promise<Live> {
+  const { build: hash, runtime, release, format } = online;
+  const key = { projectId, hash };
+  let build = await site.data.builds.get(key);
+  if (build?.release !== release)
+    build = await site.data.builds.upsert(key, {
+      release,
+      liveAt: site.now(),
+      ...(format !== undefined && { format }),
+    });
+  return { liveBuildId: build.id, liveRuntime: runtime };
+}

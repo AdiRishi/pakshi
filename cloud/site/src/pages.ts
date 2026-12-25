@@ -6,6 +6,7 @@ import { answerOf, openForVisitor, orNotFound, problemOf } from "./answers";
 import { connection } from "./connection";
 import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./logins";
 import { listKept } from "./members";
+import { rewindCommand } from "./notices";
 import { addOrganization, listOrganizations, openOrganizationFor } from "./people";
 import { sitesDomain } from "./platform";
 import { listProjects, addProject, readStatus } from "./projects";
@@ -30,7 +31,7 @@ function stateOf({
   return liveBuildId === null ? "new" : "online";
 }
 
-export const openDoor = createServerFn().handler(async () => ({
+export const findVisitor = createServerFn().handler(async () => ({
   signedIn: (await site.accounts.current()) !== null,
 }));
 
@@ -90,11 +91,12 @@ export const openProject = createServerFn()
     return {
       ...status,
       isAdmin: project.role === "admin",
-      rewind: status.rewind && {
-        ...status.rewind,
-        to: say(status.rewind.to),
-        undo: status.rewind.undo?.toISOString() ?? null,
-      },
+      rewind: status.rewind?.undo &&
+        status.rewind.doneAt && {
+          to: say(status.rewind.to),
+          done: say(status.rewind.doneAt),
+          undo: rewindCommand(status.rewind.undo),
+        },
       dataGoesAt: status.dataGoesAt && say(status.dataGoesAt),
       deletedBy:
         project.deletedBy === null

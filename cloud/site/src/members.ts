@@ -192,6 +192,17 @@ export async function listAdmins({ id, organizationId }: Pick<Project, "id" | "o
   return [...new Set(all.flat().flatMap(({ role, email }) => (role === "admin" ? [email] : [])))];
 }
 
+/** The addresses of everybody who is an admin anywhere. */
+export async function listAllAdmins() {
+  const admins = { where: { role: "admin" }, include: { account: true } } as const;
+  const emails = new Set<string>();
+  for await (const { account } of site.data.memberships.all(admins))
+    if (account) emails.add(account.email);
+  for await (const { account } of site.data.projectMemberships.all(admins))
+    if (account) emails.add(account.email);
+  return [...emails];
+}
+
 /**
  * The organizations that keep somebody from deleting their account, and what to do about each. One
  * without a project and without anybody else isn't among them, because it goes with the account.

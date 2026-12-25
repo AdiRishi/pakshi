@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { Refused } from "@repo/cloud-contract";
 import * as Effect from "effect/Effect";
 
@@ -7,10 +9,17 @@ import { waitUntilDone } from "./wait.ts";
 /** Takes the records of a project back, and gives the moment that brings today's again. */
 export const rewindOnCloud = Effect.fnUntraced(function* (project: CloudProject, to: Date) {
   const { cloud, params, name } = project;
-  yield* cloud.data.rewind({ params, payload: { to } });
+  const id = randomUUID();
+  yield* cloud.data.rewind({ params, payload: { id, to } });
   const { rewind } = yield* waitUntilDone(project);
-  if (rewind?.undo) return rewind.undo;
+  if (rewind?.id !== id)
+    return yield* new Refused({
+      reason: `Somebody else took the records of ${name} back after this command did. \`npx pakshi status\` shows to when.`,
+    });
+  if (rewind.undo) return rewind.undo;
   return yield* new Refused({
-    reason: `The records of ${name} are as they were before. ${rewind?.problem ?? "Something else was wanted for it. Run the command again."}`,
+    reason: rewind.doneAt
+      ? `The records of ${name} are as they were before. ${rewind.problem}`
+      : `${name} went offline before its records could go back. They go back once it is online again.`,
   });
 });

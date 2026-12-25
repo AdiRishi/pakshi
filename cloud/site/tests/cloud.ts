@@ -24,7 +24,13 @@ afterAll(() => local.stop());
 // All test files share one account, and one of them publishes a version that doesn't work.
 const operator = await local.visitor();
 await operator.run(() =>
-  site.data.runtimes.create({ name: runtime, storedAt: site.now(), releasedAt: site.now() }),
+  site.data.runtimes.create({
+    name: runtime,
+    storedAt: site.now(),
+    releasedAt: site.now(),
+    oldestFormat: 1,
+    newestFormat: 1,
+  }),
 );
 
 /** Does something else right before the next request to an address with these letters. */

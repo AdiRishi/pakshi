@@ -3,8 +3,10 @@ import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import type { BuildManifest } from "@repo/deploy/shared";
 import { type RecordOf, refused } from "pakshi";
 
+import { noticesFor } from "./notices";
 import { listOrganizations } from "./people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "./platform";
+import { isOffline } from "./record";
 import { readLastRewind } from "./rewinds";
 import { runtimeFor } from "./runtimes";
 import { site } from "./site";
@@ -97,6 +99,12 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
       : null,
     restoring: project.restoring !== null,
     rewind,
+    notices: noticesFor({
+      restoring: project.restoring,
+      isWorking: project.run !== null,
+      isOffline: isOffline(project),
+      rewind,
+    }),
     missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
     earlier: earlier.flatMap(({ release, liveAt, deployedBy, deployKey }) => {
       const by =
@@ -132,7 +140,11 @@ export async function offerBuild(project: Project, manifest: BuildManifest) {
   await openToChange(project);
   await limitTo(120, "offer", project.id);
   const { build, missing } = foundIn(await openPlatform().offerBuild(project, manifest));
-  if (!missing.length) await site.data.builds.upsert({ projectId: project.id, hash: build }, {});
+  if (!missing.length)
+    await site.data.builds.upsert(
+      { projectId: project.id, hash: build },
+      { format: manifest.definition.format },
+    );
   return { build, missing };
 }
 
@@ -141,10 +153,7 @@ export async function planDeployment(asked: Project, manifest: BuildManifest) {
   const project = await openToChange(asked);
   await limitTo(5, "plan", asked.id, "minute");
   await limitTo(60, "plan", asked.id);
-  const { live, steps, required, payments } = foundIn(
-    await openPlatform().planDeployment(asked, manifest, await runtimeFor(project)),
-  );
-  return { live, steps, required, payments };
+  return foundIn(await openPlatform().planDeployment(asked, manifest, await runtimeFor(project)));
 }
 
 /** For whoever becomes an owner in the project's Studio. */
