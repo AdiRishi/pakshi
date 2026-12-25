@@ -19,12 +19,6 @@ import { openRuntime } from "./site/runtime-client.ts";
 import { readText } from "./site/runtime-version.ts";
 import { readRelease, releasePath } from "./site/test-release.ts";
 
-export const Hostname = Schema.String.check(
-  Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/u, {
-    message: "Use a domain such as example.com or www.example.com, in lowercase",
-  }),
-);
-
 export class DomainNotFound extends Schema.TaggedError<
   DomainNotFound,
   { readonly brand: unique symbol }

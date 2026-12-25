@@ -23,6 +23,11 @@ export const Installation = Schema.Struct({
   builds: Schema.String,
   sitesDomain: Schema.String,
   studioDomain: Schema.String,
+  /**
+   * The ID of the zone that takes the domains of customers. `null` without a zone of its own for
+   * `sitesDomain`, because the edge then can't answer for every hostname that leads there.
+   */
+  domainsZone: Schema.NullOr(Schema.String),
 });
 export type Installation = typeof Installation.Type;
 
@@ -48,7 +53,7 @@ export interface Project {
 
 /** The project's own secret for one purpose. It is the same each time, so nobody has to store it. */
 export const deriveSecret = (
-  purpose: "PAKSHI_SECRET" | "PAKSHI_KEY",
+  purpose: "PAKSHI_SECRET" | "PAKSHI_KEY" | `DOMAIN ${string}`,
   { id }: Project,
 ) =>
   Effect.map(Platform, ({ masterSecret }) =>

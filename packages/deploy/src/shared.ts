@@ -39,5 +39,6 @@ export {
   SecretsMissing,
   SiteCrashed,
 } from "./site/errors.ts";
+export { Hostname } from "./site/hostname.ts";
 export { readPairs, writePairs } from "./site/pairs.ts";
 export { readRelease, releasePath, testRelease, waitEverywhere } from "./site/test-release.ts";

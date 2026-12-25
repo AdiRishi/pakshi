@@ -11,6 +11,7 @@ import { publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
 import { isNameTaken } from "./deploy/look.ts";
 import type { Wanted } from "./deploy/step.ts";
+import { domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { linkForAccount, linkForOwner, openLiveRuntime } from "./live-runtime.ts";
 import { outcomeOf } from "./outcome.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
@@ -95,6 +96,11 @@ export function openCloud(settings: CloudSettings) {
     ) => answer(setSecret(project, { ...secret, value: Redacted.make(secret.value) })),
     listSecrets: (project: Project) => run(listSecrets(project)),
     deleteSecret: (project: Project, name: string) => answer(deleteSecret(project, name)),
+    /** See `domains.ts`. This one changes nothing and asks nobody. */
+    domainRecords: (project: Project, hostname: string) =>
+      answer(Effect.map(domainRecords(project, hostname), (records) => ({ records }))),
+    setDomain: (project: Project, hostname: string) => answer(setDomain(project, hostname)),
+    removeDomain: (project: Project, hostname: string) => answer(removeDomain(project, hostname)),
     /** See `live-runtime.ts`. */
     openLiveRuntime: (project: Project) => answer(openLiveRuntime(project)),
     linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),

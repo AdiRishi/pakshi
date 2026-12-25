@@ -1,0 +1,123 @@
+import { Hostname } from "@repo/deploy/shared";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+
+import { connectDomain, disconnectDomain } from "./account/directory.ts";
+import { findTexts } from "./account/dns.ts";
+import {
+  checkHostnameAgain,
+  createHostname,
+  type CustomHostname,
+  deleteHostname,
+  findHostname,
+} from "./account/hostnames.ts";
+import { claimDomain, hasDomain, listOwnDomains, releaseDomain } from "./claims.ts";
+import { claimName, lookAt } from "./deploy/look.ts";
+import { holding } from "./lease.ts";
+import { Refused } from "./outcome.ts";
+import { deriveSecret, Platform, type Project } from "./platform.ts";
+
+const checkHostname = Effect.fnUntraced(function* (hostname: string) {
+  yield* Schema.decodeEffect(Hostname)(hostname).pipe(
+    Effect.mapError(({ message }) => new Refused({ reason: `${message}.` })),
+  );
+  const { sitesDomain, studioDomain } = yield* Platform;
+  if ([sitesDomain, studioDomain].some((own) => `.${hostname}`.endsWith(`.${own}`)))
+    return yield* new Refused({ reason: `${hostname} belongs to Pakshi Cloud. Use your own.` });
+});
+
+/**
+ * What the owner of a hostname sets in their DNS. The TXT record proves that it is theirs, and says
+ * it for this project only: without it, another project could take over a domain whose owner has
+ * left Pakshi Cloud and still points it here.
+ */
+export const domainRecords = Effect.fn("domainRecords")(function* (
+  project: Project,
+  hostname: string,
+) {
+  yield* checkHostname(hostname);
+  const { sitesDomain } = yield* Platform;
+  const proof = Redacted.value(yield* deriveSecret(`DOMAIN ${hostname}`, project)).slice(0, 32);
+  return {
+    proof: { type: "TXT", name: `_pakshi.${hostname}`, value: `pakshi-project=${proof}` },
+    address: { type: "CNAME", name: hostname, value: `${project.name}.${sitesDomain}` },
+  } as const;
+});
+
+const isReady = ({ status, ssl }: CustomHostname) =>
+  status === "active" && ssl?.status === "active";
+/** Cloudflare has stopped looking whether the DNS leads here. */
+const isAsleep = ({ status, ssl }: CustomHostname) =>
+  status === "moved" || status === "deleted" || !!ssl?.status.endsWith("_timed_out");
+const problemOf = ({ verification_errors: errors, ssl }: CustomHostname) =>
+  [...(errors ?? []), ...(ssl?.validation_errors ?? []).map(({ message }) => message)].join(" ") ||
+  null;
+
+/**
+ * Brings a customer's own hostname one step further, and says how far it is. Asking again does no
+ * harm. It works for visitors at `ready`, and never before its owner has proven that it is theirs.
+ */
+export const setDomain = Effect.fn("setDomain")(function* (project: Project, hostname: string) {
+  const records = yield* domainRecords(project, hostname);
+  const { domainsZone } = yield* Platform;
+  if (domainsZone === null)
+    return yield* new Refused({
+      reason: "This installation of Pakshi Cloud takes no domains of its customers.",
+    });
+  const connect = Effect.gen(function* () {
+    yield* claimName(project, yield* lookAt(project));
+    const isOurs = yield* hasDomain(project, hostname);
+    if (isOurs === null && !(yield* findTexts(records.proof.name)).includes(records.proof.value))
+      return { state: "unproven", records, problem: null } as const;
+    if (isOurs === false || !(yield* claimDomain(project, hostname)))
+      return yield* new Refused({
+        reason: `${hostname} is connected to another project. Remove it there first.`,
+      });
+    yield* connectDomain(hostname, project.name);
+    const known = yield* findHostname(domainsZone, hostname);
+    const found =
+      known && !isAsleep(known)
+        ? known
+        : yield* known
+            ? checkHostnameAgain(domainsZone, known)
+            : createHostname(domainsZone, hostname);
+    return {
+      state: isReady(found) ? "ready" : "waiting",
+      records,
+      problem: problemOf(found),
+    } as const;
+  });
+  return yield* holding(project, connect);
+});
+
+/** The domain itself first, because that works at once. The claim says that there is one to delete. */
+const disconnect = Effect.fnUntraced(function* (project: Project, hostname: string) {
+  const { domainsZone } = yield* Platform;
+  const found = domainsZone === null ? null : yield* findHostname(domainsZone, hostname);
+  if (domainsZone !== null && found) yield* deleteHostname(domainsZone, found);
+  yield* disconnectDomain(hostname);
+  yield* releaseDomain(project, hostname);
+});
+
+/** Nobody finds the project at this hostname any more. `found` is `false` if it wasn't the project's. */
+export const removeDomain = Effect.fn("removeDomain")(function* (
+  project: Project,
+  hostname: string,
+) {
+  yield* checkHostname(hostname);
+  const remove = Effect.gen(function* () {
+    yield* lookAt(project);
+    if (!(yield* hasDomain(project, hostname))) return { found: false };
+    yield* disconnect(project, hostname);
+    return { found: true };
+  });
+  return yield* holding(project, remove);
+});
+
+/** For the deletion of a project, which already holds it. */
+export const removeAllDomains = Effect.fn("removeAllDomains")(function* (project: Project) {
+  for (const hostname of yield* listOwnDomains(project))
+    // A claim that another project has won leaves its trace here too.
+    if (yield* hasDomain(project, hostname)) yield* disconnect(project, hostname);
+});

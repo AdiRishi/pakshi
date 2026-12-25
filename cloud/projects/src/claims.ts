@@ -1,8 +1,16 @@
 import * as Effect from "effect/Effect";
 
-import { readObject, writeObject } from "./account/bucket.ts";
+import {
+  deleteObject,
+  listObjects,
+  readObject,
+  replaceObject,
+  writeObject,
+} from "./account/bucket.ts";
+import { folderOf } from "./builds/store.ts";
+import type { Project } from "./platform.ts";
 
-// Which names are used. This is in the bucket, because everybody sees a change of an object at
+// Who has a name or a domain. This is in the bucket, because everybody sees a change of an object at
 // once, and only one of two writers can make a new one. The key-value store of the edge has neither.
 
 const nothing = new Uint8Array();
@@ -12,3 +20,32 @@ const nameKey = (name: string) => `used-names/${name}`;
 export const useUpName = (name: string) => writeObject(nameKey(name), nothing);
 export const isUsedUp = (name: string) =>
   Effect.map(readObject(nameKey(name)), (found) => found !== null);
+
+/** The value is the name of the project. */
+const domainKey = (hostname: string) => `domains/${hostname}`;
+/** So that a project finds its own without a look at everybody's. */
+const ownFolder = (project: Project) => `${folderOf(project)}domains/`;
+
+export const hasDomain = Effect.fnUntraced(function* ({ name }: Project, hostname: string) {
+  const found = yield* readObject(domainKey(hostname));
+  return found === null ? null : new TextDecoder().decode(found.bytes) === name;
+});
+
+/** `false` if another project was faster. */
+export const claimDomain = Effect.fnUntraced(function* (project: Project, hostname: string) {
+  yield* writeObject(ownFolder(project) + hostname, nothing);
+  const isNew = yield* replaceObject(
+    domainKey(hostname),
+    new TextEncoder().encode(project.name),
+    null,
+  );
+  return isNew || (yield* hasDomain(project, hostname)) === true;
+});
+
+export const releaseDomain = Effect.fnUntraced(function* (project: Project, hostname: string) {
+  yield* deleteObject(domainKey(hostname));
+  yield* deleteObject(ownFolder(project) + hostname);
+});
+
+export const listOwnDomains = (project: Project) =>
+  Effect.map(listObjects(ownFolder(project)), (found) => found.map(({ key }) => key));

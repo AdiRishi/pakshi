@@ -67,5 +67,14 @@ export const listClockProjects = Effect.map(list(directory.project("")), (keys) 
   keys.map(({ name }) => name),
 );
 
+/** Sends the visitors of a hostname to a project. */
+export const connectDomain = (hostname: string, project: string) =>
+  write(directory.domain(hostname), project, project);
+export const disconnectDomain = (hostname: string) => remove(directory.domain(hostname));
+/** All hostnames, each with the name of its project. */
+export const listDomains = Effect.map(list(directory.domain("")), (keys) =>
+  keys.map(({ name: hostname, project }) => ({ hostname, project })),
+);
+
 /** Ends the runs of its workflows that sleep, whenever they wake up. */
 export const tellGone = (project: string) => write(directory.gone(project), "1", project);

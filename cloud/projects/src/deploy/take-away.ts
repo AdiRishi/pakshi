@@ -13,6 +13,7 @@ import { stopClock, tellGone } from "../account/directory.ts";
 import { deleteScript } from "../account/scripts.ts";
 import { folderOf } from "../builds/store.ts";
 import { useUpName } from "../claims.ts";
+import { removeAllDomains } from "../domains.ts";
 import { Later } from "../outcome.ts";
 import { namesOf, Platform, type Project } from "../platform.ts";
 import { type Found, scriptsOf } from "./look.ts";
@@ -51,6 +52,7 @@ export const deleteProject = Effect.fn("deleteProject")(function* (project: Proj
   yield* step("Keeping the name from others", useUpName(project.name));
   yield* step("Ending its workflows", tellGone(project.name));
   yield* step("Stopping the clock", stopClock(project.name));
+  yield* step("Removing the domains", removeAllDomains(project));
   yield* step(
     "Deleting the site and its Runtime",
     Effect.forEach(Object.values(scripts), deleteScript, {

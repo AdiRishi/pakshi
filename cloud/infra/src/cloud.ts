@@ -62,12 +62,51 @@ const route = Effect.fnUntraced(function* (id: string, domain: string, zoneName:
   return { pattern: `*.${domain}/*`, zoneName };
 });
 
+const isWithin = (domain: string, other: string) => `.${domain}`.endsWith(`.${other}`);
+
+/** A browser tells sites apart by their registrable domain, which is a zone. */
+const checkDomains = Effect.fnUntraced(function* (zones: {
+  readonly sitesDomain: string;
+  readonly studioDomain: string;
+  readonly sitesZone: string;
+  readonly studioZone: string;
+}) {
+  const { sitesDomain, studioDomain, sitesZone, studioZone } = zones;
+  if (isWithin(sitesDomain, studioDomain) || isWithin(studioDomain, sitesDomain))
+    return yield* Effect.die(new Error("SITES_DOMAIN and STUDIO_DOMAIN can't be in each other."));
+  if (sitesZone === studioZone && (yield* isProduction))
+    return yield* Effect.die(
+      new Error(
+        `In production, SITES_DOMAIN and STUDIO_DOMAIN can't both be in ${sitesZone}. A site could then send requests as the staff of another one.`,
+      ),
+    );
+});
+
+/**
+ * Lets the edge answer for the domains of customers, with Cloudflare for SaaS. Its route takes every
+ * hostname that leads into the zone, so the zone can't have anything else.
+ */
+const takeDomains = Effect.fnUntraced(function* (zoneName: string) {
+  const { zoneId } = Cloudflare.Zone.Zone.lookup({ name: zoneName });
+  const record = yield* Cloudflare.DNS.Record("DomainsAddress", {
+    zoneId,
+    // No project can have a name with two hyphens.
+    name: `customers--domains.${zoneName}`,
+    type: "AAAA",
+    content: "100::",
+    proxied: true,
+  });
+  yield* Cloudflare.CustomHostname.FallbackOrigin("Domains", { zoneId, origin: record.name });
+  return { zoneId, routes: [{ pattern: "*/*", zoneName }] };
+});
+
 /** What all projects of one Pakshi Cloud share. The projects themselves come from `converge`. */
 export const cloud = Effect.gen(function* () {
   const { account, prefix, emailAddress, emailsADay, ...domains } = yield* settings;
   const { sitesDomain, studioDomain } = domains;
   const sitesZone = Option.getOrElse(domains.sitesZone, () => sitesDomain);
   const studioZone = Option.getOrElse(domains.studioZone, () => studioDomain);
+  yield* checkDomains({ sitesDomain, studioDomain, sitesZone, studioZone });
   const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
   if (accountId !== account)
     return yield* Effect.die(
@@ -76,6 +115,7 @@ export const cloud = Effect.gen(function* () {
 
   const { sites, runtimes, siteCandidates, runtimeCandidates, directory, builds } =
     yield* createHolders(prefix).pipe(Alchemy.RemovalPolicy.protect(isProduction));
+  const ofCustomers = sitesZone === sitesDomain ? yield* takeDomains(sitesZone) : null;
   const jobs = yield* Cloudflare.Queues.Queue("Jobs", { name: `${prefix}-jobs` });
   const deadJobs = yield* Cloudflare.Queues.Queue("DeadJobs", {
     name: `${prefix}-jobs${deadQueueEnding}`,
@@ -92,6 +132,7 @@ export const cloud = Effect.gen(function* () {
     routes: [
       yield* route("SitesAddress", sitesDomain, sitesZone),
       yield* route("StudioAddress", studioDomain, studioZone),
+      ...(ofCustomers?.routes ?? []),
     ],
     crons: ["* * * * *"],
     env: {
@@ -135,5 +176,6 @@ export const cloud = Effect.gen(function* () {
     builds: builds.bucketName,
     sitesDomain,
     studioDomain,
+    domainsZone: ofCustomers?.zoneId ?? null,
   };
 });

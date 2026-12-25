@@ -1,0 +1,73 @@
+import { call, orNull } from "@repo/deploy/shared";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+// Cloudflare for SaaS: hostnames of customers whose DNS leads into the zone of the platform.
+// https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/
+
+const permission = "SSL and Certificates: Edit";
+
+const CustomHostname = Schema.Struct({
+  id: Schema.String,
+  hostname: Schema.String,
+  status: Schema.String,
+  verification_errors: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  ssl: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        status: Schema.String,
+        validation_errors: Schema.optional(
+          Schema.NullOr(Schema.Array(Schema.Struct({ message: Schema.String }))),
+        ),
+      }),
+    ),
+  ),
+});
+export type CustomHostname = typeof CustomHostname.Type;
+
+/** Cloudflare proves to the certificate authority over HTTP that the hostname leads here. */
+const ssl = { method: "http", type: "dv", settings: { min_tls_version: "1.2" } };
+
+export const findHostname = Effect.fn("findHostname")(function* (zone: string, hostname: string) {
+  const [found] = yield* call({
+    doing: `look for the domain ${hostname}`,
+    permission,
+    method: "GET",
+    path: `/zones/${zone}/custom_hostnames`,
+    query: { "hostname.exact": hostname },
+    answer: Schema.Array(CustomHostname),
+  });
+  return found ?? null;
+});
+
+export const createHostname = (zone: string, hostname: string) =>
+  call({
+    doing: `add the domain ${hostname}`,
+    permission,
+    method: "POST",
+    path: `/zones/${zone}/custom_hostnames`,
+    body: { hostname, ssl },
+    answer: CustomHostname,
+  });
+
+/** Lets Cloudflare look again. It gives up by itself after a week. */
+export const checkHostnameAgain = (zone: string, { id, hostname }: CustomHostname) =>
+  call({
+    doing: `look at the domain ${hostname} again`,
+    permission,
+    method: "PATCH",
+    path: `/zones/${zone}/custom_hostnames/${id}`,
+    body: { ssl },
+    answer: CustomHostname,
+  });
+
+export const deleteHostname = (zone: string, { id, hostname }: CustomHostname) =>
+  orNull(
+    call({
+      doing: `delete the domain ${hostname}`,
+      permission,
+      method: "DELETE",
+      path: `/zones/${zone}/custom_hostnames/${id}`,
+      answer: Schema.Unknown,
+    }),
+  );

@@ -11,4 +11,5 @@ export const installation: Installation = {
   builds: "try-builds",
   sitesDomain: "sites.example",
   studioDomain: "studio.example",
+  domainsZone: "zone-id",
 };

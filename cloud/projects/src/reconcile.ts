@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
-import { listClockProjects } from "./account/directory.ts";
+import { listClockProjects, listDomains } from "./account/directory.ts";
 import { listScripts } from "./account/scripts.ts";
 import { readOwner, readSiteLabel } from "./deploy/labels.ts";
 import type { Wanted } from "./deploy/step.ts";
@@ -45,7 +45,8 @@ type Kind =
   | "bucket"
   | "search database"
   | "search index"
-  | "clock";
+  | "clock"
+  | "domain";
 /** These have the project's ID in their name. */
 const data: ReadonlySet<Kind> = new Set(["database", "bucket", "search database", "search index"]);
 /** And these have the project's name. */
@@ -126,6 +127,13 @@ export const reconcile = Effect.fn("reconcile")(function* (
       ),
       Effect.map(listClockProjects, (names) =>
         names.map((name): Thing => ({ kind: "clock", name, owner: byName.get(name)?.id ?? null })),
+      ),
+      Effect.map(listDomains, (domains) =>
+        domains.map(({ hostname, project }): Thing => ({
+          kind: "domain",
+          name: hostname,
+          owner: byName.get(project ?? "")?.id ?? null,
+        })),
       ),
     ],
     { concurrency: 4 },

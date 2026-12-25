@@ -26,6 +26,7 @@ export type Permission =
   | "D1: Edit"
   | "Email Sending: Read"
   | "Queues: Edit"
+  | "SSL and Certificates: Edit"
   | "Workers KV Storage: Edit"
   | "Vectorize: Edit"
   | "Workers R2 Storage: Edit"
