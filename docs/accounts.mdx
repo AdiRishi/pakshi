@@ -27,7 +27,7 @@ export const site = defineSite({
     join: "anyone",
     fields: {
       voice: field.select({ options: ["Soprano", "Alto", "Tenor", "Bass"] }),
-      leader: field.boolean({ changeNeeds: "team" }),
+      leader: field.boolean({ changeNeeds: "staff.edit" }),
     },
   },
 });
@@ -167,7 +167,7 @@ The parcels belong to the partner, so they stay when one of its people deletes t
 
 ## Helpers who may see only a part
 
-Staff in Studio see [everything that their role opens](./studio.mdx#what-staff-have-already). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
+Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-what). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
 
 ## Only people who were invited
 
@@ -187,7 +187,7 @@ If the person has an account already, `add` returns it unchanged and sends nothi
 
 - **The sign-in page asks for every required account field** that isn't `readOnly`. Ask for little, because each question loses people.
 - **Use `readOnly` for what a visitor must not decide,** such as the partner that they belong to. Staff change it in Studio, and your code with `site.accounts.update(id, changes)`. It needs a default or `optional: true` if anyone can join.
-- **Use `changeNeeds: "team"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `readOnly` alone, every member of staff who sees accounts can change it, [also a Helper](./studio.mdx#what-staff-have-already), who could then give themselves the role. `"money"` leaves it to owners and managers. The rule holds for your buttons too: `site.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
+- **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `readOnly` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
 - **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
