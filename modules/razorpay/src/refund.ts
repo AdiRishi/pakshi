@@ -1,10 +1,4 @@
-import {
-  type ProviderRefused,
-  ProviderUnclear,
-  type Refund,
-  type RefundStanding,
-  type TakenBack,
-} from "@repo/payments/provider";
+import type { Refund, RefundStanding, TakenBack } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -74,11 +68,10 @@ export function refunds(api: RazorpayApi) {
           Effect.map(standingOf),
           Effect.catchTag(
             "RazorpayDeclined",
-            (declined): Effect.Effect<never, ProviderRefused | ProviderUnclear> =>
-              // It can be refused because a question at the same time was faster.
-              /duplicate|already/iu.test(declined.message)
-                ? Effect.fail(new ProviderUnclear({ message: declined.message, keyRefused: false }))
-                : Effect.fail(refused(declined)),
+            // It can be refused because a question at the same time was faster.
+            Effect.fnUntraced(function* (declined) {
+              return (yield* look(refund)) ?? (yield* refused(declined));
+            }),
           ),
         );
     }),

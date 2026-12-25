@@ -19,8 +19,8 @@ export class RazorpayDeclined extends Schema.TaggedError<
 }) {}
 
 export const refused = ({ message }: RazorpayDeclined) => new ProviderRefused({ message });
-const unclear = ({ message }: { readonly message: string }, keyRefused = false) =>
-  new ProviderUnclear({ message, keyRefused });
+const unclear = ({ message }: { readonly message: string }) =>
+  new ProviderUnclear({ message, keyRefused: false });
 
 type Answers = Schema.ConstraintDecoder<unknown>;
 
@@ -41,12 +41,10 @@ export function razorpayApi(keyId: Redacted.Redacted, keySecret: Redacted.Redact
     );
     if (ok) return yield* understand("Razorpay", schema, text);
     const { error } = yield* understand("Razorpay", ErrorAnswer, text);
-    const description = error.description ?? error.code;
-    const message = `Razorpay says: ${forStaff(description)}`;
-    if (/api key provided is invalid/iu.test(description)) return yield* unclear({ message }, true);
-    // Such as an earlier question about the same order that Razorpay still works on.
-    if (error.code !== "BAD_REQUEST_ERROR" || /in progress/iu.test(description))
-      return yield* unclear({ message });
+    const message = `Razorpay says: ${forStaff(error.description ?? error.code)}`;
+    // The others mean that Razorpay or a bank had trouble, and not that the request is wrong:
+    // https://razorpay.com/docs/api/error-handling#what-to-do-for-each-error-class
+    if (error.code !== "BAD_REQUEST_ERROR") return yield* unclear({ message });
     return yield* new RazorpayDeclined({ message, reason: error.reason ?? "" });
   });
   const read = <S extends Answers>(path: string, schema: S, query: Input = {}) =>
