@@ -338,7 +338,7 @@ it("lists what arrived in a time with what went back since, and to a visitor onl
   expect(items[0]?.refunds).toEqual([]);
   const firstDay = { ...time, from: date(start), until: date(start + day) };
   expect((await site.call("payments.all", firstDay)).items).toMatchObject([{ id: deposit }]);
-  const theirs = await site.call("payments.all", time, guest.visitor);
+  const theirs = await site.call("payments.all", time, { visitor: guest.visitor });
   expect(theirs.items.map(({ id }) => id)).toEqual([deposit, rest]);
 });
 

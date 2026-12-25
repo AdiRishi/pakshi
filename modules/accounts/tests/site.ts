@@ -1,4 +1,4 @@
-import type { Json, SiteDefinition } from "@repo/definition";
+import type { SiteDefinition } from "@repo/definition";
 import { StaffAddresses } from "@repo/email";
 import {
   emailLayer,
@@ -9,18 +9,9 @@ import {
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { html } from "@repo/pages";
-import { Call, Database, Events, Jobs, Limits, Settings, Site, type Visitor } from "@repo/runtime";
-import {
-  addRelease,
-  deliver,
-  dispatcherOf,
-  jobMigrations,
-  limitsModule,
-  migrate,
-  releaseMigrations,
-  type Answer,
-  type JobMessage,
-} from "@repo/runtime/host";
+import { Database, Settings, type Visitor } from "@repo/runtime";
+import type { Answer } from "@repo/runtime/host";
+import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -30,7 +21,6 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { AccountsCalls, AccountsStaffCalls } from "../src/contract/index.ts";
 import { AccountDeletion, AccountSections, CurrentAccount, GuestMoves } from "../src/index.ts";
 import {
   accountPages,
@@ -44,7 +34,6 @@ import { Browser } from "./browser.ts";
 declare global {
   namespace Cloudflare {
     interface Env {
-      DB: D1Database;
       FILES: R2Bucket;
       IMAGES: ImagesBinding;
     }
@@ -53,7 +42,7 @@ declare global {
 
 type Accounts = NonNullable<SiteDefinition["accounts"]>;
 
-export const definitionWith = (
+const definitionWith = (
   accounts: Partial<Accounts> = {},
   site: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
@@ -61,7 +50,7 @@ export const definitionWith = (
   name: "Tom & <Asha>",
   timeZone: "Asia/Kolkata",
   languages: ["en-GB", "fr"],
-  collections: {},
+  collections: { partners: { made: "records", fields: {} } },
   pages: {},
   email: { from: "hello@school.example" },
   accounts: { join: "anyone", signInWith: ["email"], fields: {}, ...accounts },
@@ -80,29 +69,20 @@ interface Options {
   readonly accounts?: Partial<Accounts>;
   readonly timeZone?: string;
   readonly pages?: SiteDefinition["pages"];
-  readonly sendsEmails?: boolean;
   /** Stands for Google. Without it, nothing leaves the site. */
   readonly google?: typeof fetch;
 }
 
 /**
- * Starts the module with a real database. A cart stands for the other modules: it moves when a guest
- * signs in, and goes with the account.
+ * Starts the module. A cart stands for the other modules: it moves when a guest signs in, and goes
+ * with the account.
  */
 export async function openSite({
   accounts,
   timeZone = "Asia/Kolkata",
   pages: ownPages = {},
-  sendsEmails = true,
-  google,
+  google = () => Promise.reject(new Error("Offline.")),
 }: Options = {}) {
-  const { email = { from: "" }, ...silent } = definitionWith(accounts, {
-    timeZone,
-    pages: ownPages,
-  });
-  let definition: SiteDefinition = sendsEmails ? { ...silent, email } : silent;
-  const queue: JobMessage[] = [];
-  const later: Effect.Effect<void>[] = [];
   const carts = Layer.effectContext(
     Effect.map(Database, ({ sql }) =>
       Context.empty().pipe(
@@ -120,130 +100,63 @@ export async function openSite({
       ),
     ),
   );
-  const app = accountsLayer.pipe(
-    Layer.provideMerge(carts),
-    Layer.provideMerge(signedInLayer),
-    Layer.provideMerge(
-      Layer.mergeAll(
-        emailLayer.pipe(
-          Layer.provide([
-            simulatedDelivery,
-            Layer.succeed(StaffAddresses, {
-              list: () => Effect.succeed([]),
-              find: (email) => Effect.succeed({ email, language: null }),
-            }),
-          ]),
+  const site = await openModules({
+    definition: definitionWith(accounts, { timeZone, pages: ownPages }),
+    address: "https://school.example",
+    modules: [
+      emailModule,
+      filesModule,
+      accountsModule,
+      { id: "email-simulation", migrations: simulatedEmailMigrations },
+      { id: "carts", migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]] },
+    ],
+    layer: accountsLayer.pipe(
+      Layer.provideMerge(carts),
+      Layer.provideMerge(signedInLayer),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          emailLayer.pipe(
+            Layer.provide([
+              simulatedDelivery,
+              Layer.succeed(StaffAddresses, {
+                list: () => Effect.succeed([]),
+                find: (email) => Effect.succeed({ email, language: null }),
+              }),
+            ]),
+          ),
+          filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
+          FetchHttpClient.layer,
+          Layer.succeed(FetchHttpClient.Fetch, google),
+          Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
         ),
-        filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
-        FetchHttpClient.layer,
-        Site.layer({
-          send: () => Promise.reject(new Error("No handler runs here.")),
-          secret: "secret",
-          address: "https://school.example",
-        }),
-        Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
       ),
     ),
-    Layer.provideMerge(
-      Events.layer.pipe(
-        Layer.provideMerge(
-          Jobs.layer({
-            sendBatch: async (messages) => {
-              queue.push(...messages.map(({ body }) => body));
-            },
-          }),
-        ),
-        Layer.provideMerge(Limits.layer(Redacted.make("secret"))),
-        Layer.provideMerge(Database.layer(env.DB)),
-      ),
-    ),
-  );
-  type Services = Layer.Success<typeof app>;
-  const context: Context.Context<Services> = await Effect.runPromise(
-    Effect.scoped(Layer.build(app)),
-  );
-  const callFor = (visitor: Visitor | null, files: readonly File[] = []) => ({
-    release: { number: 1, definition },
-    extension: null,
-    files,
-    visitor,
-    staff: null,
-    run: null,
-    rememberGuest: () => undefined,
-    after: (work: Effect.Effect<void>) => void later.push(work),
   });
-  const during = async <A, E>(
-    effect: Effect.Effect<A, E, Call | Services>,
-    visitor: Visitor | null = null,
-    files: readonly File[] = [],
-  ) => {
-    const result = await Effect.runPromise(
-      effect.pipe(Effect.provideService(Call, callFor(visitor, files)), Effect.provide(context)),
-    );
-    for (const work of later.splice(0)) await Effect.runPromise(work);
-    return result;
-  };
-
-  const own = [limitsModule, emailModule, filesModule, accountsModule];
-  await during(
-    migrate([
-      { module: "releases", migrations: releaseMigrations },
-      { module: "jobs", migrations: jobMigrations },
-      ...own.map(({ id, migrations }) => ({ module: id, migrations })),
-      { module: "email-simulation", migrations: simulatedEmailMigrations },
-      { module: "carts", migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]] },
-    ]),
-  );
-
-  await during(addRelease(definition));
-
-  const calls = dispatcherOf([AccountsCalls, AccountsStaffCalls]);
-  const jobs = dispatcherOf(own.flatMap((module) => module.jobs ?? []));
+  const { during } = site;
   const pages = HttpRouter.toWebHandler(
-    accountPages.pipe(Layer.provideMerge(Layer.succeedContext(context))),
+    accountPages.pipe(Layer.provideMerge(Layer.succeedContext(site.context))),
     { disableLogger: true },
   );
-  const serve = async (request: Request, visitor: Visitor) => {
-    const answer = await pages.handler(
-      request,
-      Context.make(Call, callFor(visitor)).pipe(
-        Context.add(FetchHttpClient.Fetch, google ?? (() => Promise.reject(new Error("Offline.")))),
-      ),
-    );
-    for (const work of later.splice(0)) await Effect.runPromise(work);
-    return answer;
-  };
+  const serve = site.serve(pages.handler);
 
   const emails = async () => {
-    for (const message of queue.splice(0))
-      if (message.name === "email.deliver")
-        await during(deliver({ message, attempts: 1, dead: false }, jobs.run));
-      else events.push(message);
+    await site.settle();
     return during(simulatedEmails(0));
   };
-  const events: JobMessage[] = [];
 
   return {
     /** Deploys the site again with other accounts. It gives the reason if that can't be. */
     deploy: (next: Partial<Accounts>) =>
-      during(
-        Effect.gen(function* () {
-          const wanted = definitionWith(next);
-          yield* accountsModule.prepare?.(wanted) ?? Effect.void;
-          const number = yield* addRelease(wanted);
-          definition = wanted;
-          return number;
-        }).pipe(Effect.catchTag("Refusal", ({ message }) => Effect.succeed(message))),
-      ),
-    browser: (address = "203.0.113.7") => new Browser(serve, address),
+      site.release(definitionWith(next)).catch(({ message }: Error) => message),
+    browser: (address = "203.0.113.7") =>
+      new Browser((request, visitor) => serve(request, { visitor }), address),
     emails,
     /** The code in the last email to an address. */
     codeFor: async (address: string) => {
       const last = (await emails()).findLast(({ to }) => to === address);
       return /\d{4} \d{4}/u.exec(last?.text ?? "")?.[0] ?? "";
     },
-    ask: (call: string, input: Json, visitor: Visitor | null = null, files?: readonly File[]) =>
-      during(calls.answer(call, input), visitor, files) satisfies Promise<Answer>,
+    ask: site.ask,
     /** What the command line prints: a link, or why there is none. */
     linkFor: (email: string) =>
       during(
@@ -254,15 +167,15 @@ export async function openSite({
       ),
     /** What the site's handlers hear, the oldest first. */
     events: async () => {
-      await emails();
-      return events.map(({ payload }) => payload);
+      await site.settle();
+      return site.events;
     },
     currentId: (visitor: Visitor) =>
       during(
         Effect.flatMap(CurrentAccount, ({ id }) => id),
-        visitor,
+        { visitor },
       ),
-    rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
+    rows: site.rows,
   };
 }
 

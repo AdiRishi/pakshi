@@ -12,7 +12,7 @@ import { manageUrl } from "../starting/addresses.ts";
 const oneRecord = (record: RecordName | null) => record && { [record.collection]: record.id };
 
 /** A payment in one word, for the site. */
-export function statusOf(payment: Payment): Contract.Payment["status"] {
+function statusOf(payment: Payment): Contract.Payment["status"] {
   const { state, amount, refunded, failedAt, cancelledAt } = payment;
   switch (state) {
     case "paid": {

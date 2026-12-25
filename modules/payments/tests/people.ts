@@ -44,14 +44,14 @@ interface Paying {
 export function browserOf(site: TestSite, account: string | null, guest: string | null = null) {
   const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
   const get = async (url: string) =>
-    pageOf(await site.fetchPage(new Request(new URL(url, "https://school.example")), visitor));
+    pageOf(await site.fetchPage(new Request(new URL(url, "https://school.example")), { visitor }));
   const send = async (url: string, answers: readonly (readonly [string, string])[]) => {
     const body = new FormData();
     for (const [name, value] of answers) body.append(name, value);
     const address = new URL(url, "https://school.example");
     const headers = { Origin: "https://school.example" };
     const request = new Request(address, { method: "POST", body, headers });
-    return pageOf(await site.fetchPage(request, visitor));
+    return pageOf(await site.fetchPage(request, { visitor }));
   };
 
   const start = ({ amount = 1000, currency = "GBP", email, ...sale }: Sale) =>
@@ -73,7 +73,7 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
         once: null,
         ...sale,
       },
-      visitor,
+      { visitor },
     );
 
   /** Presses the button of a payment's page as it was when they opened it. */
@@ -114,8 +114,8 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
       await payAt(url, paying);
       return id;
     },
-    payment: (id: string) => site.call("payments.get", { id }, visitor),
-    plans: () => site.call("payments.subscriptions", { accountId: null }, visitor),
+    payment: (id: string) => site.call("payments.get", { id }, { visitor }),
+    plans: () => site.call("payments.subscriptions", { accountId: null }, { visitor }),
   };
 }
 
@@ -123,7 +123,7 @@ export const sorted = (amounts: readonly number[]) => amounts.toSorted((one, oth
 
 /** The records of a collection, as the site reads them. */
 export async function listOf(site: TestSite, collection: string) {
-  const answer = await site.data("data.list", {
+  const { items } = await site.data("data.list", {
     collection,
     mine: false,
     language: null,
@@ -134,8 +134,8 @@ export async function listOf(site: TestSite, collection: string) {
     limit: 100,
     cursor: null,
   });
-  // SAFETY: `data.list` answers with a page of records, and each has an ID.
-  return (answer as { readonly items: readonly ({ readonly id: string } & Json)[] }).items;
+  // SAFETY: Every record has an ID.
+  return items as readonly { readonly id: string; readonly [field: string]: Json }[];
 }
 
 export async function createRecord(
@@ -184,5 +184,5 @@ export async function notify(
     headers: { "pretend-signature": createHmac("sha256", signedWith).update(body).digest("hex") },
   });
   const visitor = { session: null, guest: null, address: "203.0.113.7", preview: null };
-  return (await site.fetchPage(request, visitor)).status;
+  return (await site.fetchPage(request, { visitor })).status;
 }

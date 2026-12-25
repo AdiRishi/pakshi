@@ -1,4 +1,4 @@
-import { accountId, fakeAccount, type FakeVersion, fakeRuntime } from "@repo/deploy/testing";
+import { accountId, fakeAccount, type FakeVersion, fakeRuntime } from "@repo/testing/cloudflare";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

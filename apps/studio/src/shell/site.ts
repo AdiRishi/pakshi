@@ -31,6 +31,3 @@ export const useSiteLanguageName = () => useLanguageName(useSite().languages);
 /** Undefined for a collection that isn't there, or that this person doesn't see. */
 export const useCollection = (name: string): Collection | undefined =>
   useSite().collections.find((collection) => collection.name === name);
-
-export const isContent = ({ made }: Pick<Collection, "made">) =>
-  made === "content" || made === "single";

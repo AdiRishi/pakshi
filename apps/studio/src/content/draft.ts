@@ -25,7 +25,7 @@ export const partsOf = (key: string) => {
   return { language: key.slice(0, at), name: key.slice(at + 1) };
 };
 
-export function flatten(fields: Fields, { languages }: Pick<Opened, "languages">): Values {
+function flatten(fields: Fields, { languages }: Pick<Opened, "languages">): Values {
   return Object.fromEntries(
     languages.flatMap(({ language, values, seo }): [string, Json][] => [
       ...Object.keys(fields).map((name): [string, Json] => [

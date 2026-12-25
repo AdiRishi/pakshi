@@ -47,6 +47,10 @@ export async function describeBuild(output: string) {
       },
     ],
   });
+  // Miniflare prints the site's own error, and then fails with one that blames the configuration.
+  await miniflare.ready.catch(() => {
+    throw new Error("The site was built, but it can't start. The error above says why.");
+  });
   try {
     const worker = await miniflare.getWorker("site");
     const response = await worker.fetch("https://site/pakshi/definition", {

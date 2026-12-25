@@ -61,7 +61,7 @@ const unique = /UNIQUE constraint failed: (.+?)(?:: SQLITE_CONSTRAINT|$)/u;
 const guarded = /D1_ERROR: (.+?): SQLITE_CONSTRAINT(?: \(extended: SQLITE_CONSTRAINT_TRIGGER\))/u;
 
 /** D1 reports every failure as text. This reads the ones that a caller can expect. */
-export function explain(error: SqlError): RuleBroken | SqlError {
+function explain(error: SqlError): RuleBroken | SqlError {
   const text = String(error.reason.cause);
   const columns = unique.exec(text)?.[1];
   if (columns) return new RuleBroken({ kind: "unique", rule: columns });

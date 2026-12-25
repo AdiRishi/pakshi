@@ -77,6 +77,14 @@ function checkField(
           `The default of ${place} is "${field.default}", which isn't a time of day. Write it as in "09:00" or "18:30".`,
         );
       break;
+    case "select": {
+      const twice = field.options.find((option, index) => field.options.indexOf(option) !== index);
+      if (!field.options.length)
+        problems.push(`${place} has no options, so nobody could choose one. Add them.`);
+      if (twice !== undefined)
+        problems.push(`${place} has the option "${twice}" twice. Remove one of them.`);
+      break;
+    }
     case "privateLink":
       if (!field.path.includes("$token"))
         problems.push(`${place} needs $token in its path, as in "/bookings/$token".`);

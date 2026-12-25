@@ -20,7 +20,7 @@ const runHandler = call("site.run", {
   output: Schema.Void,
 });
 /** The site's own code, as jobs. A handler that fails runs again. */
-export const SiteJobs = calls(runHandler);
+const SiteJobs = calls(runHandler);
 
 export type EventPayload = { readonly [name: string]: Schema.Json };
 

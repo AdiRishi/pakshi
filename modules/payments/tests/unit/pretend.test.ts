@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 
+import { atTime } from "@repo/testing/clock";
 import * as Effect from "effect/Effect";
 import { describe } from "vitest";
 
@@ -9,7 +10,6 @@ import {
   providerCases,
   type PretendCompany,
 } from "../../src/provider-cases/provider-cases.ts";
-import { atTime } from "../clock.ts";
 
 function start() {
   const bank = pretendBank(inMemory());

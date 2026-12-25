@@ -238,4 +238,4 @@ export const storeDrafts = Effect.fnUntraced(function* (
   return { revision: next };
 });
 
-export const draftOwner = (collection: string, id: string) => ({ collection, id: `${id}/draft` });
+const draftOwner = (collection: string, id: string) => ({ collection, id: `${id}/draft` });

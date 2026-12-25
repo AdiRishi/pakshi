@@ -14,7 +14,7 @@ interface Option {
 }
 
 /** What makes a variant, such as Size: S and Colour: Moss. */
-export const optionsOf = ({ options }: Item): readonly Option[] =>
+const optionsOf = ({ options }: Item): readonly Option[] =>
   readItems(options).map(({ name, value }) => ({
     name: readText(name) ?? "",
     value: readText(value) ?? "",

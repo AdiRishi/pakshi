@@ -118,7 +118,7 @@ function noPlace(collection: Collection, { place, rule }: Capacity): Words {
   };
 }
 
-export const capacityRules = (collections: SiteCollections, collection: Collection): Step[] =>
+const capacityRules = (collections: SiteCollections, collection: Collection): Step[] =>
   capacitiesOf(collections, collection).flatMap((capacity) => {
     const { name } = collection;
     const { name: rule, max, during = [], counts } = capacity.rule;

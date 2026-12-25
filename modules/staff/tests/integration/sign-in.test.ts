@@ -4,13 +4,13 @@ import { expect, it } from "vitest";
 
 import { openAuth } from "../../src/runtime/sign-in/better-auth.ts";
 import { codeFrom } from "../authenticator.ts";
-import { openBrowser, openStudio, password, tokenOf } from "../studio.ts";
+import { openStudio, password, tokenOf } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
 const email = "owner@birds.example";
 
 it("keeps nobody out because a stranger fails their sign-in", async () => {
-  const { owner } = await openStudio();
+  const { owner, openBrowser } = await openStudio();
   // Behind the same address as the owner, as in one office.
   const stranger = openBrowser();
   const guesses = await Promise.all(
@@ -29,7 +29,7 @@ it("keeps nobody out because a stranger fails their sign-in", async () => {
 });
 
 it("stops a thief who guesses codes, and not the owner", async () => {
-  const { owner } = await openStudio();
+  const { owner, openBrowser } = await openStudio();
   const { address } = await owner.get<{ address: string }>("staff.connect_authenticator", {
     password,
   });
@@ -55,7 +55,7 @@ it("stops a thief who guesses codes, and not the owner", async () => {
 });
 
 it("doesn't say whether an address has an account", async () => {
-  const { emails } = await openStudio();
+  const { emails, openBrowser } = await openStudio();
   const answersFor = async (address: string) => {
     const browser = openBrowser();
     return [
@@ -68,7 +68,7 @@ it("doesn't say whether an address has an account", async () => {
 });
 
 it("writes to a colleague in the language that they use Studio in", async () => {
-  const { owner, emails } = await openStudio();
+  const { owner, emails, openBrowser } = await openStudio();
   await owner.call("staff.choose_language", { language: "fr" });
   await openBrowser().signIn("sign_in.forgot_password", { email });
   expect((await emails()).at(-1)).toMatchObject({
@@ -81,7 +81,7 @@ it("writes to a colleague in the language that they use Studio in", async () => 
 });
 
 it("gives a new password once by email, and ends what the old one had opened", async () => {
-  const { owner, emails } = await openStudio();
+  const { owner, emails, openBrowser } = await openStudio();
   const visitor = openBrowser();
   await visitor.signIn("sign_in.forgot_password", { email });
   const [sent] = await emails();

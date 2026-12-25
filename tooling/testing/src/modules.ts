@@ -1,0 +1,272 @@
+import type { Json, SiteDefinition } from "@repo/definition";
+import {
+  Call,
+  Database,
+  Events,
+  Jobs,
+  Limits,
+  Site,
+  Studio,
+  type Module,
+  type Release,
+} from "@repo/runtime";
+import {
+  activateRelease,
+  addRelease,
+  deliver,
+  dispatcherOf,
+  findRelease,
+  jobsModule,
+  limitsModule,
+  migrate,
+  releasesModule,
+  siteModule,
+  tick,
+  type JobMessage,
+} from "@repo/runtime/host";
+import { env } from "cloudflare:workers";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import type * as Rpc from "effect/rpc/Rpc";
+import * as Schema from "effect/Schema";
+
+import { atTime } from "./clock.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      DB: D1Database;
+    }
+  }
+}
+
+type Kernel = Database | Events | Jobs | Limits | Site | Studio;
+type Caller = Partial<Omit<Call["Service"], "after" | "release">> & {
+  /** The number of a release that isn't live. */
+  readonly release?: number;
+};
+
+interface Options<Services, E> {
+  readonly modules: readonly Module<NoInfer<Services> | Kernel>[];
+  /** The modules, and what stands for the ones that aren't here. */
+  readonly layer: Layer.Layer<Services, E, Kernel>;
+  readonly definition: SiteDefinition;
+  /** Where visitors open the site. */
+  readonly address?: string;
+  /** Who asks, if a test doesn't say it. */
+  readonly caller?: Omit<Caller, "release">;
+  /** A clock that the test moves. */
+  readonly clock?: { now: number };
+  readonly db?: D1Database;
+  /** Runs before the queue takes something. */
+  readonly beforeSending?: () => void;
+  /** Lets the queue bring each job twice at the same moment, because it can. */
+  readonly twice?: boolean;
+  /** Hears of a job that the queue would bring again. Without it, the test fails. */
+  readonly onFailedJob?: (message: JobMessage) => void;
+}
+
+const siteJob = "site.run";
+const SiteJob = Schema.Struct({
+  handler: Schema.String,
+  input: Schema.Record(Schema.String, Schema.Json),
+});
+const readSiteJob = Schema.decodeUnknownSync(SiteJob);
+
+/** Starts some modules with a real database, as the Runtime does, and a queue that a test empties. */
+export async function openModules<Services, E>({
+  modules,
+  layer,
+  definition,
+  address = "https://site.example",
+  caller,
+  clock,
+  db = env.DB,
+  beforeSending,
+  twice = false,
+  onFailedJob = ({ name }) => {
+    throw new Error(`The job ${name} failed.`);
+  },
+}: Options<Services, E>) {
+  const queue: JobMessage[] = [];
+  const events: { readonly name: string; readonly event: (typeof SiteJob.Type)["input"] }[] = [];
+
+  const kernel = Events.layer.pipe(
+    Layer.provideMerge(
+      Jobs.layer({
+        sendBatch: async (messages) => {
+          beforeSending?.();
+          queue.push(...messages.map(({ body }) => body));
+        },
+      }),
+    ),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Limits.layer(Redacted.make("secret")),
+        Studio.layer("https://studio.example"),
+        Layer.succeed(Site, {
+          address,
+          run: () => Effect.die(new Error("No handler runs here. Read `events`.")),
+        }),
+      ),
+    ),
+    Layer.provideMerge(Database.layer(db)),
+  );
+  const context: Context.Context<Services | Kernel> = await Effect.runPromise(
+    Effect.scoped(Layer.build(layer.pipe(Layer.provideMerge(kernel)))),
+  );
+  /** Runs something that belongs to no call. */
+  const run = <A, E2>(work: Effect.Effect<A, E2, Services | Kernel>) => {
+    const ready = Effect.provideContext(work, context);
+    return Effect.runPromise(clock ? atTime(() => clock.now, ready) : ready);
+  };
+
+  await run(
+    migrate(
+      [releasesModule, jobsModule, limitsModule, ...modules].map(({ id, migrations }) => ({
+        module: id,
+        migrations,
+      })),
+    ),
+  );
+
+  let live: Release;
+  /** Stores a release that the database fits. The live one goes on. */
+  const prepare = (next: SiteDefinition) =>
+    run(
+      Effect.forEach([siteModule, ...modules], (one) => one.prepare?.(next) ?? Effect.void).pipe(
+        Effect.andThen(addRelease(next)),
+      ),
+    );
+  const activate = async (number: number) => {
+    await run(activateRelease(number));
+    live = await run(findRelease("live"));
+  };
+  const release = async (next: SiteDefinition) => activate(await prepare(next));
+  await release(definition);
+
+  /** Runs something for one caller, and then what it left for later. */
+  const during = async <A, E2>(
+    work: Effect.Effect<A, E2, Services | Kernel | Call>,
+    { release: number, ...as }: Caller = {},
+  ) => {
+    const later: Effect.Effect<void>[] = [];
+    const call = Call.of({
+      release: number === undefined ? live : await run(findRelease(number)),
+      extension: null,
+      files: [],
+      visitor: null,
+      staff: null,
+      run: null,
+      rememberGuest: () => undefined,
+      ...caller,
+      ...as,
+      after: (next) => void later.push(next),
+    });
+    const result = await run(Effect.provideService(work, Call, call));
+    for (const next of later) await run(next);
+    return result;
+  };
+
+  const calls = dispatcherOf(modules.flatMap((one) => [one.calls ?? [], one.staff ?? []].flat()));
+  const jobs = dispatcherOf(modules.flatMap((one) => one.jobs ?? []));
+
+  /** The queue brings one job. `false` means that it will bring it again. */
+  const deliverOne = (message: JobMessage, attempts = 1) =>
+    during(deliver({ message, attempts, dead: false }, jobs.run));
+
+  /** Does the next thing in the queue, and says whether there was one. */
+  const work = async () => {
+    const message = queue.shift();
+    if (!message) return false;
+    if (message.name === siteJob) {
+      const { handler, input } = readSiteJob(message.payload);
+      events.push({ name: handler.replace("event:", ""), event: input });
+      return true;
+    }
+    const ends = await Promise.allSettled(
+      (twice ? [message, message] : [message]).map((arriving) => deliverOne(arriving)),
+    );
+    if (!ends.every((end) => end.status === "fulfilled" && end.value)) onFailedJob(message);
+    return true;
+  };
+  /** Does all that is due, and what that adds. */
+  const settle = async () => {
+    await during(Effect.flatMap(Jobs, ({ sweep }) => sweep));
+    while (await work());
+  };
+
+  const rows = async (statement: string) => (await env.DB.prepare(statement).all()).results;
+  /** Moves the clock, and does each job when it is due. */
+  const advanceTo = async (time: number) => {
+    if (!clock) throw new Error("Give openModules a clock that it can move.");
+    for (;;) {
+      await settle();
+      const saved = env.DB.prepare("SELECT min(due_at) AS at FROM pakshi_jobs_saved");
+      const at = await saved.first<number | null>("at");
+      if (at === null || at > time) break;
+      clock.now = Math.max(clock.now, at);
+    }
+    clock.now = time;
+    await settle();
+  };
+
+  return {
+    context,
+    queue,
+    /** What the site's handlers would have heard, the oldest first. */
+    events,
+    run,
+    prepare,
+    activate,
+    release,
+    during,
+    /** Asks as the site or Studio does. */
+    ask: (name: string, input: Json, as?: Caller) => during(calls.answer(name, input), as),
+    /** Asks for these calls by name, and throws a refusal. */
+    asking:
+      <Calls extends Rpc.Any>() =>
+      <Name extends Calls["_tag"]>(
+        name: Name,
+        input: Rpc.Payload<Rpc.ExtractTag<Calls, Name>>,
+        as?: Caller,
+      ) =>
+        during(
+          Effect.map(
+            // SAFETY: Every input of a call is JSON already, and `run` checks it.
+            calls.run(name, input as Json),
+            // SAFETY: Every answer is JSON already, and `run` has checked it.
+            (answer) => answer as Rpc.Success<Rpc.ExtractTag<Calls, Name>>,
+          ),
+          as,
+        ),
+    runJob: (name: string, payload: Json) => during(jobs.run(name, payload)),
+    deliver: deliverOne,
+    work,
+    settle,
+    advanceTo,
+    /** Starts what the clock would start now, and does it. */
+    tick: async () => {
+      await during(tick(modules.flatMap((one) => one.schedules?.(live.definition) ?? [])));
+      await settle();
+    },
+    /** Answers a browser with the handler of some routes, which has the services of `context`. */
+    serve:
+      (handler: (request: Request, call: Context.Context<Call>) => Promise<Response>) =>
+      (request: Request, as?: Caller) =>
+        during(
+          Effect.gen(function* () {
+            const call = Context.make(Call, yield* Call);
+            const clock = yield* Clock.Clock;
+            return yield* Effect.promise(() =>
+              handler(request, Context.add(call, Clock.Clock, clock)),
+            );
+          }),
+          as,
+        ),
+    rows,
+  };
+}

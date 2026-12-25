@@ -1,15 +1,24 @@
 import { once } from "node:events";
-import { createServer, type AddressInfo } from "node:net";
+import { createServer } from "node:net";
 
-async function probe(port: number) {
+async function isFree(port: number) {
   const server = createServer().listen(port, "127.0.0.1");
-  await once(server, "listening");
-  // SAFETY: It listens on a port, and only a socket file gives a string here.
-  const { port: found } = server.address() as AddressInfo;
+  try {
+    await once(server, "listening");
+  } catch {
+    return false;
+  }
   server.close();
   await once(server, "close");
-  return found;
+  return true;
 }
 
+/** Above these, the system hands out ports to other programs, also between a look and its use. */
+const anyPort = () => 10_000 + Math.floor(Math.random() * 20_000);
+
 /** This port if nothing uses it, or else any that is free. */
-export const freePort = (wanted = 0) => probe(wanted).catch(() => probe(0));
+export async function freePort(wanted = anyPort()) {
+  let port = wanted;
+  while (!(await isFree(port))) port = anyPort();
+  return port;
+}

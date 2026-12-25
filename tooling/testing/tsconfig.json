@@ -2,7 +2,14 @@
   "extends": "@repo/typescript-config/node.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "noEmit": true
   },
-  "include": ["src/workers.ts", "vitest.config.ts"]
+  "include": [
+    "src/cloudflare",
+    "src/check-scripts.ts",
+    "src/node.ts",
+    "src/workers.ts",
+    "vitest.config.ts"
+  ]
 }

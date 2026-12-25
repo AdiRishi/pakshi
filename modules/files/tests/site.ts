@@ -1,8 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Call, Database, Jobs, type Staff } from "@repo/runtime";
-import { dispatcherOf, jobMigrations, migrate, releaseMigrations } from "@repo/runtime/host";
+import { Database, type Staff } from "@repo/runtime";
+import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -14,7 +13,6 @@ import { fileRoutes, filesLayer, filesModule } from "../src/runtime/index.ts";
 declare global {
   namespace Cloudflare {
     interface Env {
-      DB: D1Database;
       FILES: R2Bucket;
       IMAGES: ImagesBinding;
     }
@@ -38,93 +36,63 @@ interface Person {
   readonly staff?: Staff;
 }
 
-const callOf = ({ session, guest, staff }: Person) =>
-  Call.of({
-    release: { number: 1, definition },
-    extension: null,
-    files: [],
-    visitor: staff
-      ? null
-      : { session: session ?? null, guest: guest ?? null, preview: null, address: null },
-    staff: staff ?? null,
-    run: null,
-    rememberGuest: () => undefined,
-    after: () => undefined,
-  });
+const callerOf = ({ session, guest, staff }: Person) => ({
+  visitor: staff
+    ? null
+    : { session: session ?? null, guest: guest ?? null, preview: null, address: null },
+  staff: staff ?? null,
+});
 
-/** Starts the module with a real database and a real bucket. */
+/** Starts the module with a real bucket. */
 export async function openSite() {
-  const app = filesLayer({
-    bucket: env.FILES,
-    images: env.IMAGES,
-    secret: Redacted.make("a secret of this site"),
-  }).pipe(
-    Layer.provideMerge(Jobs.layer({ sendBatch: async () => undefined })),
-    Layer.provideMerge(Database.layer(env.DB)),
-  );
-  const context = await Effect.runPromise(Effect.scoped(Layer.build(app)));
-  const services = Layer.succeedContext(context);
-  const run = <A, E>(
-    effect: Effect.Effect<A, E, Call | Context.Service.Identifier<typeof Files> | Database>,
-    person: Person = {},
-  ) =>
-    Effect.runPromise(
-      effect.pipe(Effect.provideService(Call, callOf(person)), Effect.provide(context)),
-    );
-
-  await run(
-    migrate([
-      { module: "releases", migrations: releaseMigrations },
-      { module: "jobs", migrations: jobMigrations },
-      { module: "files", migrations: filesModule.migrations },
-    ]),
-  );
-  const web = HttpRouter.toWebHandler(fileRoutes.pipe(Layer.provide(services)), {
-    disableLogger: true,
+  const { context, during, runJob, serve } = await openModules({
+    definition,
+    modules: [filesModule],
+    layer: filesLayer({
+      bucket: env.FILES,
+      images: env.IMAGES,
+      secret: Redacted.make("a secret of this site"),
+    }),
   });
-  const jobs = dispatcherOf([filesModule.jobs!]);
+  const web = HttpRouter.toWebHandler(
+    fileRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
+    { disableLogger: true },
+  );
+  const open = serve(web.handler);
 
   return {
     /** Somebody with a browser of their own. */
     browser: (person: Person) => ({
       save: (file: File, accepts: Accepts) =>
-        run(Effect.flatMap(Files, (files) => files.save(file, accepts))),
+        during(Effect.flatMap(Files, (files) => files.save(file, accepts))),
       describe: async (id: string, access: "public" | "private") => {
-        const found = await run(
+        const found = await during(
           Effect.flatMap(Files, (files) => files.describe([id], { private: access === "private" })),
-          person,
+          callerOf(person),
         );
         return found.get(id);
       },
       open: (url: string, headers: Record<string, string> = {}) =>
-        web.handler(
-          new Request(new URL(url, "https://birds.example"), { headers }),
-          Context.make(Call, callOf(person)),
-        ),
+        open(new Request(new URL(url, "https://birds.example"), { headers }), callerOf(person)),
     }),
     forget: (collection: string, ids: readonly string[]) =>
-      run(Effect.flatMap(Files, (files) => files.forget(collection, ids))),
+      during(Effect.flatMap(Files, (files) => files.forget(collection, ids))),
     erase: (collection: string, id: string) =>
-      run(
+      during(
         Effect.gen(function* () {
           const { sql, batch } = yield* Database;
           yield* batch(yield* (yield* Files).erase(collection, sql`SELECT ${id} AS id`));
         }),
       ),
-    readBytes: (id: string) => run(Effect.flatMap(Files, (files) => files.readBytes(id))),
-    usersOf: (id: string) => run(Effect.flatMap(Files, (files) => files.usersOf([id]))),
+    readBytes: (id: string) => during(Effect.flatMap(Files, (files) => files.readBytes(id))),
+    usersOf: (id: string) => during(Effect.flatMap(Files, (files) => files.usersOf([id]))),
     use: (owner: FileOwner, ids: readonly string[]) =>
-      run(
+      during(
         Effect.gen(function* () {
           const { batch } = yield* Database;
           yield* batch((yield* Files).use(owner, ids));
         }),
       ),
-    cleanUp: () =>
-      Effect.runPromise(
-        jobs
-          .run("files.clean_up", {})
-          .pipe(Effect.provideService(Call, callOf({})), Effect.provide(context)),
-      ),
+    cleanUp: () => runJob("files.clean_up", {}),
   };
 }

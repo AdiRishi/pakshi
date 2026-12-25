@@ -12,6 +12,8 @@ const mostAddress = 2000;
 
 const refused = (field: string, message: string) =>
   new Refusal({ code: "invalid", message, fields: [field] });
+const notAnAddress = (field: "to" | "replyTo") =>
+  refused(field, `${field} isn't an email address. Write one such as "asha@example.com".`);
 
 /** Refuses an email that could never arrive, while somebody can still correct it. */
 export const checkEmail = Effect.fnUntraced(function* (email: NewEmail) {
@@ -20,9 +22,8 @@ export const checkEmail = Effect.fnUntraced(function* (email: NewEmail) {
   // A visitor's name in a subject can bring a line break, which would end the header.
   const subject = email.subject.replaceAll(/[\s\p{Cc}]+/gu, " ").trim();
   const text = email.text.trim();
-  if (to !== "staff" && !isAddress(to)) return yield* refused("to", "This isn't an email address.");
-  if (replyTo !== null && !isAddress(replyTo))
-    return yield* refused("replyTo", "This isn't an email address.");
+  if (to !== "staff" && !isAddress(to)) return yield* notAnAddress("to");
+  if (replyTo !== null && !isAddress(replyTo)) return yield* notAnAddress("replyTo");
   const unsubscribe =
     email.unsubscribe === undefined ? null : (URL.parse(email.unsubscribe)?.href ?? "");
   // `http:` is for a site on somebody's computer, where no email leaves.

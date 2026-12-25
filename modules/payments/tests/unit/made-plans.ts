@@ -1,4 +1,4 @@
-import { opensOf, type Opens } from "../../src/rules/opens.ts";
+import { opensOf } from "../../src/rules/opens.ts";
 import type { NewPlan, RunningPlan } from "../../src/rules/taking-over.ts";
 
 export const day = 86_400_000;
@@ -74,5 +74,3 @@ export function running(
     },
   };
 }
-
-export const everything: Opens = { videos: ["all"] };

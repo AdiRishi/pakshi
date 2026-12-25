@@ -1,7 +1,7 @@
 import { readVisitorCookie } from "@repo/definition";
 import type { Visitor } from "@repo/runtime";
 
-export const origin = "https://school.example";
+const origin = "https://school.example";
 
 interface Form {
   readonly action: string;

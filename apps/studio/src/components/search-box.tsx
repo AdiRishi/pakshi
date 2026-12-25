@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ interface SearchBoxProps {
 
 export function SearchBox({ label, value, onChange }: SearchBoxProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const [text, setText] = useState(value);
   const [sent, setSent] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -24,6 +26,8 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
   }
 
   const send = useEffectEvent((next: string) => {
+    // Somebody opened something meanwhile. Searching now would bring them back to the list.
+    if (router.latestLocation.pathname !== router.state.resolvedLocation?.pathname) return;
     setSent(next);
     onChange(next);
   });

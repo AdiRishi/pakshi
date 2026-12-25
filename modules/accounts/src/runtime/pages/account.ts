@@ -30,7 +30,7 @@ import { signInAddress, textIn } from "./sign-in.ts";
 import { signOutPath } from "./sign-out.ts";
 import { texts } from "./texts.ts";
 
-export const accountPath = "/pakshi/account";
+const accountPath = "/pakshi/account";
 const deletePath = `${accountPath}/delete` as const;
 const everywherePath = `${accountPath}/sign-out-everywhere` as const;
 

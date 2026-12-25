@@ -7,45 +7,23 @@ import type {
 } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
-import { Call, Database, Events, Jobs, Refusal, Site, Studio, type Visitor } from "@repo/runtime";
-import {
-  activateRelease,
-  addRelease,
-  deliver,
-  dispatcherOf,
-  findRelease,
-  jobMigrations,
-  migrate,
-  releaseMigrations,
-  siteModule,
-  type JobMessage,
-} from "@repo/runtime/host";
-import { env } from "cloudflare:workers";
+import { Call, Database, Refusal, type Visitor } from "@repo/runtime";
+import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
 import {
-  DataCalls,
   dataLayer,
   dataModule,
-  Records,
+  type DataCalls,
   type Change,
   type DataInput,
   type Row,
 } from "../src/index.ts";
-import { Collections } from "../src/schema/collections.ts";
-import { prepare } from "../src/schema/prepare.ts";
-
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      DB: D1Database;
-    }
-  }
-}
 
 export const collection = (
   made: CollectionDefinition["made"],
@@ -157,114 +135,43 @@ const accountsInMemory = Layer.effectContext(
   }),
 );
 
-/** The tests of this module send no emails and have no site. `apps/runtime` tests both. */
-const nobodyElse = Layer.mergeAll(
-  Layer.succeed(Email, {
-    send: () => Effect.die(new Error("This site sends no emails.")),
-    sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
-  }),
-  Studio.layer("https://studio.example"),
-  Layer.succeed(Site, {
-    address: "https://site.example",
-    run: () => Effect.die(new Error("There is no site to run this.")),
-  }),
-);
-
-type Services =
-  | Database
-  | Jobs
-  | Events
-  | Files
-  | Accounts
-  | CurrentAccount
-  | Collections
-  | Records
-  | Email
-  | Site
-  | Studio;
+/** The tests of this module send no emails. `apps/runtime` tests them. */
+const noEmails = Layer.succeed(Email, {
+  send: () => Effect.die(new Error("This site sends no emails.")),
+  sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+});
 
 export interface Asker {
   readonly visitor?: Visitor | null;
   readonly files?: readonly File[];
   readonly release?: number;
 }
-type CallName = "data.get" | "data.list" | "data.count" | "data.left" | "data.write";
 export const signedInAs = (session: string): Asker => ({
   visitor: { session, guest: null, preview: null, address: null },
 });
 
 export async function openSite(first: SiteDefinition) {
-  const queue: JobMessage[] = [];
   const files = filesInMemory();
-  const kernel = Events.layer.pipe(
-    Layer.provideMerge(
-      Jobs.layer({
-        sendBatch: async (messages) => void queue.push(...messages.map(({ body }) => body)),
-      }),
+  const site = await openModules({
+    definition: first,
+    modules: [dataModule],
+    layer: dataLayer.pipe(
+      Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
     ),
-    Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, nobodyElse)),
-    Layer.provideMerge(Database.layer(env.DB)),
-  );
-  const context: Context.Context<Services> = await Effect.runPromise(
-    Effect.scoped(Layer.build(dataLayer.pipe(Layer.provideMerge(kernel)))),
-  );
-
-  /** Runs something as a request does, and then what it left for later. It throws a refusal. */
-  const during = async <A, E>(
-    effect: Effect.Effect<A, E, Services | Call>,
-    { visitor = null, files: uploads = [], release: number }: Asker = {},
-  ) => {
-    const later: Effect.Effect<void>[] = [];
-    const asked = Effect.flatMap(findRelease(number ?? "live"), (release) =>
-      Effect.provideService(effect, Call, {
-        release,
-        run: null,
-        extension: null,
-        files: uploads,
-        visitor,
-        staff: {
-          id: "asha",
-          name: "Asha",
-          email: "asha@example.com",
-          areas: ["content", "records"],
-          language: "en",
-        },
-        rememberGuest: () => undefined,
-        after: (work) => void later.push(work),
-      }),
-    );
-    const result = await Effect.runPromise(Effect.provideContext(asked, context));
-    for (const work of later) await Effect.runPromise(work);
-    return result;
-  };
-
-  const { run } = dispatcherOf([DataCalls]);
-  const jobs = dispatcherOf(dataModule.jobs ? [dataModule.jobs] : []);
-  const call = <Name extends CallName>(name: Name, input: DataInput<Name>, asker?: Asker) =>
-    during(run(name, input), asker);
+    caller: {
+      staff: {
+        id: "asha",
+        name: "Asha",
+        email: "asha@example.com",
+        areas: ["content", "records"],
+        language: "en",
+      },
+    },
+  });
+  const { queue, during, prepare: prepareRelease, activate, release, runJob, settle, rows } = site;
+  const call = site.asking<RpcGroup.Rpcs<typeof DataCalls>>();
   const reading = { mine: false, language: null, include: [], withPrivate: false };
   type Listing = Partial<DataInput<"data.list">>;
-
-  await Effect.runPromise(
-    migrate([
-      { module: "releases", migrations: releaseMigrations },
-      { module: "jobs", migrations: jobMigrations },
-      { module: dataModule.id, migrations: dataModule.migrations },
-    ]).pipe(Effect.provideContext(context)),
-  );
-
-  /** Stores a release that the database fits. The live one goes on. */
-  const prepareRelease = (definition: SiteDefinition) =>
-    Effect.runPromise(
-      Effect.andThen(siteModule.prepare?.(definition) ?? Effect.void, prepare(definition)).pipe(
-        Effect.andThen(addRelease(definition)),
-        Effect.provideContext(context),
-      ),
-    );
-  const activate = (number: number) =>
-    Effect.runPromise(Effect.provideContext(activateRelease(number), context));
-  const release = async (definition: SiteDefinition) => activate(await prepareRelease(definition));
-  await release(first);
 
   const write = async (changes: DataInput<"data.write">["changes"], asker?: Asker) =>
     readRows(await call("data.write", { changes }, asker));
@@ -317,16 +224,9 @@ export async function openSite(first: SiteDefinition) {
       call("data.left", { collection, place }, asker),
     leftOf: (collection: string, rule: string, place: Row = {}) =>
       call("data.left", { collection, rule, place }),
-    runJob: (name: string, payload: Row) => during(jobs.run(name, payload)),
-    /** Brings the jobs that are due, as the queue would. */
-    settle: async () => {
-      await during(Effect.flatMap(Jobs, ({ sweep }) => sweep));
-      for (const message of queue.splice(0))
-        if (jobs.has(message.name))
-          await during(deliver({ message, attempts: 1, dead: false }, jobs.run));
-        else queue.push(message);
-    },
-    rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
+    runJob,
+    settle,
+    rows,
   };
 }
 

@@ -1,14 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { openBrowser, openStudio, tokenOf } from "../studio.ts";
-import { originWithoutEmail } from "../worker.ts";
+import { openStudio, tokenOf } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
 
 afterEach(() => vi.useRealTimers());
 
 it("ends everything that a removed colleague had", async () => {
-  const { owner, hire } = await openStudio();
+  const { owner, hire, openBrowser } = await openStudio();
   const { browser, email, id } = await hire("owner", "Jon");
   const friend = await browser.get<{ url: string }>("staff.invite", {
     email: "friend@else.example",
@@ -21,7 +20,7 @@ it("ends everything that a removed colleague had", async () => {
 });
 
 it("opens an invitation again after a reload, and accepts it once", async () => {
-  const { owner, emails } = await openStudio();
+  const { owner, emails, openBrowser } = await openStudio();
   const invited = { email: "Mira@birds.example ", role: "editor" };
   const first = await owner.get<{ url: string }>("staff.invite", invited);
   const { url } = await owner.get<{ url: string }>("staff.invite", invited);
@@ -45,7 +44,7 @@ it("opens an invitation again after a reload, and accepts it once", async () => 
 });
 
 it("forgets an invitation after seven days", async () => {
-  const { owner } = await openStudio();
+  const { owner, openBrowser } = await openStudio();
   const { url } = await owner.get<{ url: string }>("staff.invite", {
     email: "mira@birds.example",
     role: "editor",
@@ -79,12 +78,12 @@ it("always keeps an owner, also when two owners give up at the same moment", asy
 });
 
 it("lets an owner help a colleague on a site that sends no emails", async () => {
-  const { owner, hire } = await openStudio({ origin: originWithoutEmail });
+  const { owner, hire, openBrowser } = await openStudio({ sendsEmails: false });
   const { browser, email, id } = await hire("helper", "Ravi");
   const { url } = await owner.get<{ url: string }>("staff.make_password_link", { id });
   const token = tokenOf(url);
   const next = "a new and longer password";
-  const fresh = openBrowser({ origin: originWithoutEmail });
+  const fresh = openBrowser();
   expect(await fresh.signIn("sign_in.set_password", { token, password: next })).toEqual({
     ok: { needsCode: false },
   });
@@ -96,7 +95,7 @@ it("lets an owner help a colleague on a site that sends no emails", async () => 
 });
 
 it("remembers for each person which language they want Studio in", async () => {
-  const { owner, hire } = await openStudio();
+  const { owner, hire, openBrowser } = await openStudio();
   const mira = await hire("editor", "Mira");
   await mira.browser.get("staff.choose_language", { language: "fr" });
   const phone = openBrowser();

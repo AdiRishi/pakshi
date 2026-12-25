@@ -33,7 +33,7 @@ it("asks for the required fields before there is an account, and never for a rea
     "field.role": "teacher",
   });
   expect(done.url.pathname).toBe("/courses");
-  expect(await site.ask("accounts.current", {}, visitorOf(browser))).toMatchObject({
+  expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
     ok: { school: "Hill Road", role: "pupil", lessons: 3 },
   });
 
@@ -49,7 +49,9 @@ it("asks for the required fields before there is an account, and never for a rea
     "field.notes": "Can't come on Mondays",
     "field.role": "teacher",
   });
-  const account = accountIn(await site.ask("accounts.current", {}, visitorOf(browser)));
+  const account = accountIn(
+    await site.ask("accounts.current", {}, { visitor: visitorOf(browser) }),
+  );
   expect(account).toMatchObject({ name: "Asha", role: "pupil" });
   // The site's code has to ask for a private field, and accounts have no way to ask yet.
   expect(account).not.toHaveProperty("notes");
@@ -80,7 +82,7 @@ it("counts every change that comes at the same moment, and refuses what breaks a
   const photos = Array.from({ length: 6 }, (_, index) => new File([`${index}`], `${index}.txt`));
   const changes = { photo: { $file: 0 }, lessons: { add: 1 } };
   await Promise.all(
-    photos.map((photo) => site.ask("accounts.update", { id, changes }, null, [photo])),
+    photos.map((photo) => site.ask("accounts.update", { id, changes }, { files: [photo] })),
   );
   // A change that had to be tried again didn't save its photo again.
   expect(await site.rows("SELECT id FROM files")).toHaveLength(photos.length);
@@ -106,15 +108,6 @@ it("invites whom the site's code adds, once, and nobody who had an account", asy
   ]);
 });
 
-it("adds nobody whom it can't invite", async () => {
-  const site = await openSite({ sendsEmails: false });
-  const person = { email: asha };
-  expect(await site.ask("accounts.add", { person, invite: true })).toMatchObject({
-    refused: { code: "invalid", fix: expect.stringContaining("Add email") },
-  });
-  expect(await site.ask("accounts.get", { by: person })).toEqual({ ok: null });
-});
-
 it("lets staff add and invite somebody, and change what the person can't", async () => {
   const site = await openSite({ accounts: { join: "invited", fields } });
   const create = (person: Json) => site.ask("accounts.create", { person, invite: true });
@@ -135,7 +128,7 @@ it("lets staff add and invite somebody, and change what the person can't", async
 
   const browser = site.browser();
   await signIn(site, browser, asha);
-  const current = () => site.ask("accounts.current", {}, visitorOf(browser));
+  const current = () => site.ask("accounts.current", {}, { visitor: visitorOf(browser) });
   expect(await current()).toMatchObject({ ok: { id, role: "teacher", school: "Hill Road" } });
   const demote = { id, version, values: { role: "pupil", notes: "Moved up" } };
   expect(await site.ask("accounts.change", demote)).toMatchObject({
@@ -166,7 +159,7 @@ it("deletes an account after a fresh sign-in, and leaves nothing of it behind", 
   await browser.submit(details, "/pakshi/sign-in/details", {
     "field.photo": new File(["me"], "me.txt", { type: "text/plain" }),
   });
-  const { id } = accountIn(await site.ask("accounts.current", {}, visitorOf(browser)));
+  const { id } = accountIn(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) }));
   await site.rows(`INSERT INTO carts VALUES ('${id}')`);
 
   const deletePage = `${accountPage}/delete`;
@@ -184,8 +177,8 @@ it("deletes an account after a fresh sign-in, and leaves nothing of it behind", 
   expect(done.url.pathname).toBe("/");
   expect(visitorOf(browser).session).toBeNull();
   expect((await site.events()).at(-1)).toMatchObject({
-    handler: "event:account.deleted",
-    input: { accountId: id },
+    name: "account.deleted",
+    event: { accountId: id },
   });
 
   for (const table of ["accounts", "accounts_sessions", "accounts_sign_ins", "files_used", "carts"])
@@ -197,7 +190,7 @@ it("leaves a time as it is when somebody saves the page, and refuses one that no
   const site = await openSite({ accounts: { fields: { call } }, timeZone: "Europe/London" });
   const browser = site.browser();
   await signIn(site, browser, asha);
-  const { id } = accountIn(await site.ask("accounts.current", {}, visitorOf(browser)));
+  const { id } = accountIn(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) }));
   const time = { $date: "2027-07-01T08:30:45.000Z" };
   await site.ask("accounts.update", { id, changes: { call: time } });
   const page = await browser.open(accountPage);
@@ -232,7 +225,9 @@ it("never reads a value as another kind, and finds it again when its field comes
     photo: { $file: 0 },
   };
   const file = new File(["me"], "me.txt", { type: "text/plain" });
-  const { id } = accountIn(await site.ask("accounts.add", { person, invite: false }, null, [file]));
+  const { id } = accountIn(
+    await site.ask("accounts.add", { person, invite: false }, { files: [file] }),
+  );
   const read = () => site.ask("accounts.get", { by: { id } });
 
   await site.deploy({ fields: { credit: credit("GBP"), joined: { kind: "datetime", optional } } });

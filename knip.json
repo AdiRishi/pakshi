@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "include": ["files", "exports", "types"],
+  "workspaces": {
+    ".": { "entry": ["docs/meta.ts"] },
+    "apps/cli": { "entry": ["src/{index,vite}.ts"] },
+    "apps/docs": { "entry": ["blume.config.ts"] },
+    "apps/runtime": { "entry": ["tests/site.mjs"] },
+    "cloud/edge": { "entry": ["src/{worker,between}.ts"] },
+    "cloud/infra": { "entry": ["alchemy.run.ts"] },
+    "cloud/proof": { "entry": ["driver/*.ts", "scripts/*.ts"] },
+    "examples/*": { "entry": ["src/handlers/*.ts", "tools/*.ts"] },
+    "tooling/e2e": { "entry": ["scripts/*.ts"] },
+    "packages/*": { "entry": ["tests/types/**/*.{ts,tsx}"] }
+  },
+  "ignoreExportsUsedInFile": { "class": true, "interface": true, "type": true },
+  "ignore": [".repos/**", "tooling/oxlint/anti-slop/**"]
+}

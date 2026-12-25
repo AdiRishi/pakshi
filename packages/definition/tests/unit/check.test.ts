@@ -48,6 +48,21 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
 });
 it.each<[string, SiteDefinition, string]>([
   [
+    "a choice that is there twice",
+    siteOf({ shirts: records({ size: { kind: "select", options: ["S", "M", "S"] } }) }),
+    'shirts.size has the option "S" twice. Remove one of them.',
+  ],
+  [
+    "a secret that nobody could set",
+    siteOf({}, { secrets: ["smsKey"] }),
+    `"smsKey" can't be a secret. Use capital letters, numbers and underscores, such as SMS_KEY.`,
+  ],
+  [
+    "a word instead of a language code",
+    siteOf({}, { languages: ["english"] }),
+    `"english" isn't a language. Use a code such as "en-GB" or "fr".`,
+  ],
+  [
     "records that all wait for staff",
     siteOf({ parcels: { ...records({ name: text }), waiting: {} } }),
     `The waiting of parcels is empty, so every record would wait for staff forever. Name what is still to be done, as in waiting: { status: "New" }.`,

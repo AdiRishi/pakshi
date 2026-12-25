@@ -1,3 +1,4 @@
+import { workerCompatibility } from "@repo/definition";
 import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
 
@@ -6,8 +7,6 @@ const besideASite = (own: { readonly [name: string]: string }) =>
   workerTests({
     main: "./src/worker.ts",
     miniflare: {
-      compatibilityDate: "2026-12-01",
-      compatibilityFlags: ["nodejs_compat"],
       d1Databases: ["DB"],
       r2Buckets: ["FILES"],
       images: { binding: "IMAGES" },
@@ -24,7 +23,7 @@ const besideASite = (own: { readonly [name: string]: string }) =>
         {
           name: "site",
           modules: true,
-          compatibilityDate: "2026-12-01",
+          ...workerCompatibility,
           d1Databases: { SEEN: "seen" },
           scriptPath: "./tests/site.mjs",
         },

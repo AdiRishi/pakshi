@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 const Statements = Schema.Array(Schema.String);
 
 /** What the modules of a Runtime say about their tables: `BackupRules` in the kernel's `Module`. */
-export const BackupRules = Schema.Struct({
+const BackupRules = Schema.Struct({
   without: Schema.Array(Schema.String),
   files: Statements,
   afterwards: Statements,

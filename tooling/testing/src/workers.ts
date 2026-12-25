@@ -1,11 +1,15 @@
 import { fileURLToPath } from "node:url";
 
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { workerCompatibility } from "@repo/definition";
 import { defineConfig } from "vitest/config";
 
-export const workerTests = (options: Parameters<typeof cloudflareTest>[0]) =>
+type Options = Exclude<Parameters<typeof cloudflareTest>[0], (context: never) => object>;
+
+/** Runs tests in a Worker like the ones that Pakshi deploys. */
+export const workerTests = ({ miniflare, ...options }: Options = {}) =>
   defineConfig({
-    plugins: [cloudflareTest(options)],
+    plugins: [cloudflareTest({ ...options, miniflare: { ...workerCompatibility, ...miniflare } })],
     test: {
       include: ["tests/integration/**/*.test.ts"],
       // Many of these run side by side, and a busy machine can hold one up for several seconds.
