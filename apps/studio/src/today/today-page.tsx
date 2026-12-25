@@ -25,7 +25,8 @@ type Item = Answer<"attention.list">[number];
 function linkOf({ opens }: Item, { collections }: Site): LinkProps | undefined {
   if (!opens) return undefined;
   // Studio has no pages for the shop yet.
-  if (opens.place === "orders" || opens.place === "deliveries") return undefined;
+  if (opens.place === "orders" || opens.place === "stock" || opens.place === "deliveries")
+    return undefined;
   if (opens.place === "payments") return { to: "/payments" };
   if (opens.place === "payment") return { to: "/payments/$id", params: { id: opens.id } };
   if (opens.place === "subscription")

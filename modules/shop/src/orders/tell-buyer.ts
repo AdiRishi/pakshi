@@ -8,13 +8,19 @@ import { writingIn } from "../site.ts";
 import { addressLines, describeThing } from "./describe.ts";
 import { linesOf, orderById } from "./rows.ts";
 
-/** Tells the buyer that their order was sent. */
+/** Tells the buyer that their order was sent. `mail` names one email, which goes out once. */
 export const sentJob = call("shop.tell_sent", {
-  input: { order: Schema.String },
+  input: { order: Schema.String, mail: Schema.String },
   output: Schema.Void,
 });
 
-export const tellSent = Effect.fn("shop.tellSent")(function* ({ order: id }: { order: string }) {
+export const tellSent = Effect.fn("shop.tellSent")(function* ({
+  order: id,
+  mail,
+}: {
+  order: string;
+  mail: string;
+}) {
   const order = yield* orderById(id);
   if (!order || order.email === null) return;
   const { tag, texts } = yield* writingIn(order.language);
@@ -37,7 +43,7 @@ export const tellSent = Effect.fn("shop.tellSent")(function* ({ order: id }: { o
     to: order.email,
     subject: say.sent(number),
     text: paragraphs.filter(Boolean).join("\n\n"),
-    once: `shop:sent:${id}`,
+    once: `shop:sent:${mail}`,
   }).pipe(
     // The site has no email any more, or the address can't be one.
     Effect.catchTag("Refusal", (refusal) =>

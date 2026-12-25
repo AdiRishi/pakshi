@@ -1,16 +1,15 @@
 import { sell } from "@repo/payments/runtime";
 import { Database } from "@repo/runtime";
-import { wordsOf } from "@repo/search/words";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
 import { refuseUsedUp } from "../cart/code.ts";
 import { writeOptions } from "../catalogue/options.ts";
 import { keepStock, thingsOf } from "../catalogue/stock.ts";
 import type { Address } from "../contract/index.ts";
 import { describeThing } from "../orders/describe.ts";
-import { AddressText, type OrderRow } from "../orders/rows.ts";
+import { type OrderRow, writeAddress } from "../orders/rows.ts";
+import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/totals.ts";
 import { shopOfSite, writingIn } from "../site.ts";
 import type { Quote } from "./quote.ts";
@@ -26,8 +25,6 @@ export interface Answers {
   readonly address: Address | null;
   readonly delivery: Quote["deliveries"][number];
 }
-
-const writeAddress = Schema.encodeSync(AddressText);
 
 const jumpAfterRestore = 10_000;
 
@@ -67,11 +64,6 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
     function* (held: { payment: string; until: number }) {
       const usedCode = code.takes ? code.name : null;
       const now = yield* Clock.currentTimeMillis;
-      const terms = new Set([
-        String(number),
-        email.toLowerCase(),
-        ...wordsOf(name, order.language),
-      ]);
       return [
         yield* refuseUsedUp(order.id, usedCode),
         sql<object>`UPDATE shop_orders SET ${sql.update({
@@ -112,9 +104,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
               total: lines[position] ?? 0,
             })}`,
         ),
-        sql<object>`DELETE FROM shop_order_terms WHERE order_id = ${order.id}`,
-        sql<object>`INSERT INTO shop_order_terms (term, order_id)
-        SELECT value, ${order.id} FROM json_each(${JSON.stringify([...terms])})`,
+        ...writeOrderTerms(sql, { id: order.id, number, email, name, language: order.language }),
         ...(yield* keepStock(order.id, yield* thingsOf(order.id), held.until)),
       ];
     },

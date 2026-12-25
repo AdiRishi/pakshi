@@ -1,6 +1,7 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import type { Published } from "@repo/data";
+import type { Collections, Published } from "@repo/data";
 import type { Email } from "@repo/email";
+import type { Files } from "@repo/files";
 import type { PaymentsServices } from "@repo/payments/runtime";
 import { inModule, type Database, type Events, type Jobs, type Module } from "@repo/runtime";
 import { calls } from "@repo/runtime/contract";
@@ -17,8 +18,9 @@ import { ShopStaffCalls } from "./contract/staff.ts";
 import { getOrder, listMine } from "./orders/present.ts";
 import { sentJob, tellSent } from "./orders/tell-buyer.ts";
 import { findAttention } from "./staff/attention.ts";
+import { copyProduct } from "./staff/copy.ts";
 import { exportOrders } from "./staff/export.ts";
-import { listOrders, showOrder } from "./staff/orders.ts";
+import { countOrders, listAwaited, listOrders, showOrder } from "./staff/orders.ts";
 import {
   deleteCode,
   deleteDelivery,
@@ -28,8 +30,15 @@ import {
   showDeliveries,
 } from "./staff/prices.ts";
 import { priceThings, takeBack, takeBackAndRefund } from "./staff/returns.ts";
-import { cancelOrder, markCollected, markSent } from "./staff/send.ts";
-import { changeStock, listStockChanges, showStock } from "./staff/stock.ts";
+import {
+  cancelOrder,
+  changeBuyer,
+  correctSent,
+  markCollected,
+  markNotSent,
+  markSent,
+} from "./staff/send.ts";
+import { changeStock, listLowStock, listStockChanges, showStock } from "./staff/stock.ts";
 import { migrations } from "./tables.ts";
 import { tidy, tidyJob } from "./tidy.ts";
 
@@ -68,6 +77,8 @@ export const shopModule: Module<Database> = {
 type Services =
   | PaymentsServices
   | Published
+  | Collections
+  | Files
   | Accounts
   | CurrentAccount
   | Database
@@ -94,6 +105,8 @@ const StaffLayer = ShopStaffCalls.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
     "shop.stock": handle(showStock),
     "shop.change_stock": handle(changeStock),
+    "shop.low_stock": handle(listLowStock),
+    "shop.copy_product": handle(copyProduct),
     "shop.stock_changes": handle(listStockChanges),
     "shop.deliveries": handle(showDeliveries),
     "shop.save_delivery": handle(saveDelivery),
@@ -102,8 +115,13 @@ const StaffLayer = ShopStaffCalls.toLayer(
     "shop.save_code": handle(saveCode),
     "shop.delete_code": handle(deleteCode),
     "shop.orders": handle(listOrders),
+    "shop.count_orders": handle(countOrders),
+    "shop.awaited_orders": handle(listAwaited),
     "shop.order": handle(showOrder),
     "shop.mark_sent": handle(markSent),
+    "shop.correct_sent": handle(correctSent),
+    "shop.mark_not_sent": handle(markNotSent),
+    "shop.change_buyer": handle(changeBuyer),
     "shop.mark_collected": handle(markCollected),
     "shop.price_things": handle(priceThings),
     "shop.take_back": handle(takeBack),

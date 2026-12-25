@@ -4,11 +4,14 @@ import type { Migrations } from "@repo/runtime";
 export const migrations: Migrations = [
   [
     /* Each variant that was ever published or counted. "stock" is how many can be sold, and empty
-       for something that nobody counts. */
+       for something that nobody counts. Until staff have said one of the two, "counted" is 0. */
     `CREATE TABLE shop_variants (
-      id TEXT PRIMARY KEY, product TEXT NOT NULL,
-      stock INTEGER DEFAULT 0 CHECK (stock >= 0)) STRICT, WITHOUT ROWID`,
+      id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
+      stock INTEGER DEFAULT 0 CHECK (stock >= 0), counted INTEGER NOT NULL DEFAULT 0)
+      STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_variants_product ON shop_variants (product)`,
+    `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
+      WHERE on_sale = 1 AND stock IS NOT NULL`,
     /* What is kept for people who are paying. It is still in the stock. Whoever has it since an
        earlier time comes first, if staff find out that there is less than they thought. */
     `CREATE TABLE shop_held (

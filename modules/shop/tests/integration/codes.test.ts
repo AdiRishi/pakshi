@@ -19,7 +19,7 @@ async function twoWantOneCode() {
   const { bank } = await asha.agree(await asha.goToPay(post));
   expect(await ben.cart()).toMatchObject({ codeProblem: "This code has been used up." });
   await shop.advance(aWhile);
-  const codes = async () => (await shop.staff("shop.codes", { cursor: null })).items;
+  const codes = async () => (await shop.staff("shop.codes", { search: "ha", cursor: null })).items;
   return { shop, asha, ben, lateBank: bank ?? "", codes };
 }
 

@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 const Text = Schema.NullOr(Schema.String);
 const WireDate = Schema.Struct({ $date: Schema.String });
 /** Such as `{ Size: "S" }`. */
-const Options = Schema.Record(Schema.String, Schema.String);
+export const Options = Schema.Record(Schema.String, Schema.String);
 
 const Discount = Schema.Struct({ code: Schema.String, amount: WireMoney });
 

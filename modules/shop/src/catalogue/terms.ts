@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 
 import { again, changed } from "../refusals.ts";
 import { shopOfSite } from "../site.ts";
-import { takeVariants } from "./variants.ts";
+import { takeVariants, type ProductVariant } from "./variants.ts";
 
 /** What a product can be found by, in one column. */
 export const termOf = {
@@ -37,9 +37,12 @@ export const followProducts = Layer.effect(
       const theirs = yield* others(entries);
       if (!(yield* Call).release.definition.shop) return theirs;
       const shown = yield* shownItems(productsCollection, "variants", entries);
+      const variants = sql<ProductVariant>`SELECT entry AS product, item AS variant FROM (${shown})`;
       return [
         ...theirs,
-        ...(yield* takeVariants(sql`SELECT entry AS product, item AS variant FROM (${shown})`)),
+        ...(yield* takeVariants(variants)),
+        sql`UPDATE shop_variants SET on_sale = id IN (SELECT variant FROM (${variants}))
+          WHERE product IN (SELECT id FROM (${entries}) WHERE collection = ${productsCollection})`,
         sql`INSERT OR REPLACE INTO shop_changed (product)
           SELECT id FROM (${entries}) WHERE collection = ${productsCollection}`,
         yield* save(termsJob, {}, { key: "changes" }),

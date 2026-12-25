@@ -5,7 +5,7 @@ import { wordsOf } from "@repo/search/words";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { OrderLine, StaffInput } from "../contract/staff.ts";
+import type { OrderLine, StaffInput, StaffOutput } from "../contract/staff.ts";
 import { after, pageOf, pageSize } from "../finding/pages.ts";
 import { havingAll, type Term } from "../finding/terms.ts";
 import {
@@ -78,6 +78,41 @@ export const listOrders = Effect.fn("shop.orders")(function* ({
       .map((one) => showLine(one, lines.get(one.id) ?? [], refunded(one))),
     nextCursor,
   };
+});
+
+const mostCounted = 100;
+
+export const countOrders = Effect.fnUntraced(function* () {
+  const { sql } = yield* Database;
+  const count = (state: OrderRow["state"]) =>
+    sql`(SELECT count(*) FROM (SELECT 1 FROM shop_orders WHERE state = ${state} LIMIT ${mostCounted}))`;
+  const [counts] = yield* sql<StaffOutput<"shop.count_orders">>`SELECT
+    ${count("processing")} AS processing, ${count("paid")} AS paid, ${count("sent")} AS sent,
+    ${count("collected")} AS collected, ${count("cancelled")} AS cancelled`;
+  return counts ?? (yield* Effect.die(new Error("D1 counted nothing.")));
+});
+
+export const listAwaited = Effect.fnUntraced(function* () {
+  const { sql } = yield* Database;
+  const orders = yield* findOrders(
+    sql`state = 'processing' ORDER BY updated_at LIMIT ${mostCounted}`,
+  );
+  const lines = yield* linesOf(orders.map(({ id }) => id));
+  return orders.map((order) => ({
+    id: order.id,
+    number: String(order.number),
+    buyer: { name: order.name ?? "", email: order.email ?? "" },
+    total: wireMoney(order.total, order.currency),
+    at: order.updated_at,
+    payment: order.payment_id ?? "",
+    things: (lines.get(order.id) ?? []).map(({ product, variant, title, options, quantity }) => ({
+      product,
+      variant,
+      title,
+      options,
+      quantity,
+    })),
+  }));
 });
 
 export const placedOrder = Effect.fnUntraced(function* (id: string) {

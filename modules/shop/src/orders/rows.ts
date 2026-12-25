@@ -9,7 +9,8 @@ import { Address } from "../contract/index.ts";
 const Text = Schema.NullOr(Schema.String);
 const Time = Schema.NullOr(Schema.Int);
 
-export const AddressText = Schema.fromJsonString(Address);
+const AddressText = Schema.fromJsonString(Address);
+export const writeAddress = Schema.encodeSync(AddressText);
 
 export const OrderRow = Schema.Struct({
   id: Schema.String,

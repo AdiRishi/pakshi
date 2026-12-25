@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 /** Nobody counts further than this at a glance. */
 const most = 100;
 
-/** Orders that wait to be sent, and a shop where nobody can buy because it has no delivery. */
+/** Orders that wait to be sent, and why nobody can buy: no stock was counted, or no delivery is there. */
 export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
   const { sql } = yield* Database;
@@ -13,7 +13,27 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
       WHERE state = 'paid' ORDER BY paid_at LIMIT ${most})`;
   const [prices] = yield* sql<{ missing: number }>`SELECT NOT EXISTS
       (SELECT 1 FROM shop_deliveries) AND EXISTS (SELECT 1 FROM shop_variants) AS missing`;
+  const [uncounted] = yield* sql<{ count: number }>`SELECT count(*) AS count FROM
+    (SELECT 1 FROM shop_variants
+      WHERE on_sale = 1 AND stock IS NOT NULL AND counted = 0 LIMIT ${most})`;
   return [
+    ...(uncounted?.count
+      ? [
+          {
+            area: "content",
+            section: "waiting",
+            title: { en: "Stock to count", fr: "Stock à compter" },
+            detail: {
+              en: "Nobody can buy these until you say how many there are.",
+              fr: "Personne ne peut les acheter avant que vous indiquiez leur nombre.",
+            },
+            count: uncounted.count,
+            at: null,
+            by: null,
+            opens: { place: "stock" },
+          } satisfies Noticed,
+        ]
+      : []),
     ...(waiting?.count
       ? [
           {

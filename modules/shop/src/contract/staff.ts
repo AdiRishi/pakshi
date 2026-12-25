@@ -4,7 +4,7 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import { Order } from "./index.ts";
+import { Options, Order } from "./index.ts";
 
 /*
  * What staff do with the shop, and the area that each part of it needs:
@@ -133,6 +133,37 @@ export const ShopStaffCalls = calls(
     output: Schema.Null,
     staff: content,
   }),
+  /**
+   * What nobody can buy, or soon can't: the variants on sale that staff haven't counted yet, and then
+   * those of which at most this many are left, the fewest first.
+   */
+  call("shop.low_stock", {
+    input: { atMost: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), cursor: Cursor },
+    output: Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({
+          ...Stock.fields,
+          stock: Schema.Int,
+          /** Whether staff have ever said how many there are. */
+          isCounted: Schema.Boolean,
+          /** Of the product, in the first language of the site. */
+          title: Schema.String,
+          options: Options,
+        }),
+      ),
+      nextCursor: Cursor,
+    }),
+    staff: content,
+  }),
+  /**
+   * Makes a draft of another product with the same texts, pictures and prices. Its variants are new,
+   * so they have a stock of their own. `copy` is `crypto.randomUUID()`, and the ID of the new product.
+   */
+  call("shop.copy_product", {
+    input: { product: Schema.String, copy: Schema.NonEmptyString },
+    output: Schema.Null,
+    staff: content,
+  }),
   /** Who corrected the stock of a variant, the newest first and at most 50. */
   call("shop.stock_changes", {
     input: { variant: Schema.String },
@@ -152,9 +183,9 @@ export const ShopStaffCalls = calls(
     staff: money,
   }),
 
-  /** The newest first. */
+  /** The newest first. `search` is the start of a code. Empty for all. */
   call("shop.codes", {
-    input: { cursor: Cursor },
+    input: { search: Schema.String, cursor: Cursor },
     output: Schema.Struct({
       items: Schema.Array(Schema.Struct({ ...Code.fields, used: Schema.Int })),
       nextCursor: Cursor,
@@ -164,7 +195,10 @@ export const ShopStaffCalls = calls(
   call("shop.save_code", {
     input: {
       ...Code.fields,
-      /** A new one is refused with `duplicate` if the code is there already. */
+      /**
+       * A new one is refused with `duplicate` if the code is there already, and another one with
+       * `not_found` if it isn't there any more.
+       */
       isNew: Schema.Boolean,
     },
     output: Schema.Null,
@@ -187,6 +221,47 @@ export const ShopStaffCalls = calls(
     output: Schema.Struct({ items: Schema.Array(OrderLine), nextCursor: Cursor }),
     staff: records,
   }),
+  /** How many orders there are in each state. 100 means that many or more. */
+  call("shop.count_orders", {
+    input: {},
+    output: Schema.Struct({
+      /** As in `shop.awaited_orders`. */
+      processing: Schema.Int,
+      paid: Schema.Int,
+      sent: Schema.Int,
+      collected: Schema.Int,
+      cancelled: Schema.Int,
+    }),
+    staff: records,
+  }),
+  /**
+   * Orders whose money is on its way from the bank, the oldest first and at most 100. Their things are
+   * kept, so they are in `held` of the stock. They become orders to send by themselves.
+   */
+  call("shop.awaited_orders", {
+    input: {},
+    output: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        number: Schema.String,
+        buyer: Order.fields.buyer,
+        total: WireMoney,
+        /** When the buyer went on to pay. */
+        at: Time,
+        payment: Schema.String,
+        things: Schema.Array(
+          Schema.Struct({
+            product: Schema.String,
+            variant: Schema.String,
+            title: Schema.String,
+            options: Options,
+            quantity: Schema.Int,
+          }),
+        ),
+      }),
+    ),
+    staff: records,
+  }),
   call("shop.order", {
     input: { id: Schema.String },
     output: Schema.Struct({
@@ -200,7 +275,7 @@ export const ShopStaffCalls = calls(
           product: Schema.String,
           variant: Schema.String,
           title: Schema.String,
-          options: Schema.Record(Schema.String, Schema.String),
+          options: Options,
           sku: Text,
           /** The buyer's wish for this line. */
           note: Text,
@@ -241,6 +316,33 @@ export const ShopStaffCalls = calls(
     output: Schema.Null,
     staff: records,
   }),
+  /** Another tracking address, or none. With `tellBuyer` the buyer gets the email again. */
+  call("shop.correct_sent", {
+    input: { id: Schema.String, trackingUrl: Text, tellBuyer: Schema.Boolean },
+    output: Schema.Null,
+    staff: records,
+  }),
+  /** It wasn't sent or collected after all, so it waits again. The buyer hears nothing. */
+  call("shop.mark_not_sent", {
+    input: { id: Schema.String },
+    output: Schema.Null,
+    staff: records,
+  }),
+  /**
+   * Corrects who gets an order that waits, and where. The country stays, because the delivery is paid
+   * for it. Emails about the money go to the new address too.
+   */
+  call("shop.change_buyer", {
+    input: {
+      id: Schema.String,
+      name: Schema.String,
+      email: Schema.String,
+      phone: Text,
+      address: Order.fields.address,
+    },
+    output: Schema.Null,
+    staff: records,
+  }),
   /** For an order that the buyer comes for. */
   call("shop.mark_collected", {
     input: { id: Schema.String },
@@ -253,7 +355,10 @@ export const ShopStaffCalls = calls(
     output: WireMoney,
     staff: records,
   }),
-  /** Things came back, or were never sent, and no money goes back. */
+  /**
+   * Things came back, or were never sent, and no money goes back. Also for the parcel of an order that
+   * was cancelled after it was sent.
+   */
   call("shop.take_back", {
     input: { id: Schema.String, once, things: Things },
     output: Schema.Null,

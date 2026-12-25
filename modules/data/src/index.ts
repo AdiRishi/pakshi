@@ -4,6 +4,7 @@ export { formRoutes } from "./forms/routes.ts";
 export { currentPreview } from "./previews/previews.ts";
 export { previewRoutes } from "./previews/routes.ts";
 export { type EntryNames, PublishedChanges, shownItems } from "./published-changes.ts";
+export { copyEntry } from "./publishing/copy-entry.ts";
 export { deleteEntry } from "./publishing/delete-entry.ts";
 export { saveDraft } from "./publishing/draft.ts";
 export { publish } from "./publishing/publish.ts";

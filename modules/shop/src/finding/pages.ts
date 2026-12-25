@@ -18,7 +18,7 @@ export function after(
 /** Cuts a page out of one row more than it has. */
 export const pageOf = <Row>(
   rows: readonly Row[],
-  keyOf: (row: Row) => readonly [time: number | null, id: string],
+  keyOf: (row: Row) => readonly (string | number | null)[],
   size = pageSize,
 ) => {
   const items = rows.slice(0, size);

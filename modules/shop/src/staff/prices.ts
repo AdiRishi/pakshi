@@ -75,11 +75,16 @@ export const deleteDelivery = Effect.fnUntraced(function* ({
   return null;
 });
 
-export const listCodes = Effect.fnUntraced(function* ({ cursor }: StaffInput<"shop.codes">) {
+export const listCodes = Effect.fnUntraced(function* ({
+  search,
+  cursor,
+}: StaffInput<"shop.codes">) {
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
+  const start = nameOfCode(search);
   const rows = yield* sql<CodeRow & { created_at: number }>`SELECT * FROM shop_codes
-    WHERE currency = ${currency} AND ${after(sql, cursor, { time: "created_at", id: "code" })}
+    WHERE currency = ${currency}
+      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`} AND ${after(sql, cursor, { time: "created_at", id: "code" })}
     ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`;
   const { items, nextCursor } = pageOf(rows, (row) => [row.created_at, row.code]);
   return {

@@ -1,0 +1,155 @@
+import { productsCollection } from "@repo/definition";
+import { expect, it } from "vitest";
+
+import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { openShop, pounds } from "../site.ts";
+
+const post = { delivery: "post" };
+
+/** An order of one jumper that waits to be sent. */
+async function sellOne() {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.buy(post);
+  const subjects = async () => {
+    await shop.settle();
+    return shop.emails.map(({ to, subject }) => `${to}: ${subject}`);
+  };
+  return { shop, jumper, asha, id, subjects };
+}
+
+it("shows staff what nobody can buy: first what isn't counted, then what is nearly gone", async () => {
+  const shop = await openShop();
+  const low = (atMost: number) => shop.staff("shop.low_stock", { atMost, cursor: null });
+  const { ids } = await addProduct(shop, { sizes: { S: [1800, 0], M: [1800, 3], L: [1800, 9] } });
+  const gone = await addProduct(shop, { title: "Old mug", sizes: { "": [900, 0] } });
+  await shop.unpublishProduct(gone.id);
+  await addProduct(shop, { title: "Voucher", sizes: { "": [2000, null] } });
+  const scarf = crypto.randomUUID();
+  await shop.publishProduct(
+    {},
+    { title: "Scarf", variants: [{ id: scarf, options: [], price: pounds(3000) }] },
+  );
+  expect((await low(3)).items).toMatchObject([
+    { variant: scarf, title: "Scarf", stock: 0, isCounted: false },
+    { variant: ids["S"], title: "Moor jumper", options: { Size: "S" }, stock: 0, isCounted: true },
+    { variant: ids["M"], stock: 3 },
+  ]);
+  expect((await low(0)).items).toHaveLength(2);
+});
+
+it("copies a product as a draft whose variants have a stock of their own", async () => {
+  const shop = await openShop();
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] }, more: { maker: "Olga" } });
+  const copy = crypto.randomUUID();
+  await shop.staff("shop.copy_product", { product: jumper.id, copy });
+  const [draft] = await shop.rows(
+    `SELECT revision FROM pakshi_entries WHERE collection = '${productsCollection}' AND id = '${copy}'`,
+  );
+  await shop.publishProduct({ id: copy, revision: String(draft?.["revision"]) }, {});
+  const visitor = browserOf(shop, "asha").visitor;
+  const [first, second] = (
+    await shop.call(
+      "shop.products.list",
+      { category: null, search: null, limit: 25, cursor: null, language: "en-GB" },
+      visitor,
+    )
+  ).items;
+  expect(first).toMatchObject({
+    id: copy,
+    slug: "moor-jumper-2",
+    maker: "Olga",
+    variants: [{ options: { Size: "S" }, price: pounds(1800), inStock: false }],
+  });
+  expect(second).toMatchObject({ slug: "moor-jumper", variants: [{ inStock: true }] });
+});
+
+it("lets staff correct what they sent, and send it again", async () => {
+  const { shop, jumper, asha, id, subjects } = await sellOne();
+  const toSend = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"])?.toSend;
+  await shop.staff("shop.mark_sent", { id, trackingUrl: "https://post.example/WRONG" });
+  await shop.staff("shop.correct_sent", {
+    id,
+    trackingUrl: "https://post.example/AB1",
+    tellBuyer: true,
+  });
+  expect((await subjects()).slice(1)).toEqual([
+    "asha@home.example: Your order 1001 is on its way",
+    "asha@home.example: Your order 1001 is on its way",
+  ]);
+  expect(shop.emails.at(-1)?.text).toContain("https://post.example/AB1");
+
+  expect(await toSend()).toBe(0);
+  await shop.staff("shop.mark_not_sent", { id });
+  expect(await toSend()).toBe(1);
+  expect(await asha.order(id)).toMatchObject({ status: "paid", trackingUrl: null });
+  await expect(
+    shop.staff("shop.correct_sent", { id, trackingUrl: null, tellBuyer: true }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  expect(await subjects()).toHaveLength(4);
+});
+
+it("corrects the buyer and the address until an order is sent", async () => {
+  const { shop, id, subjects } = await sellOne();
+  const { address } = await shop.staff("shop.order", { id });
+  if (!address) throw new Error("The order has no address.");
+  const right = {
+    id,
+    name: "Asha Varma",
+    email: "asha.varma@home.example",
+    phone: null,
+    address: { ...address, line1: "2 Mill Street" },
+  };
+  await expect(
+    shop.staff("shop.change_buyer", { ...right, address: { ...address, country: "IE" } }),
+  ).rejects.toThrow("The buyer paid for the delivery to one country");
+  await expect(
+    shop.staff("shop.change_buyer", { ...right, address: { ...address, postcode: "" } }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  await shop.staff("shop.change_buyer", right);
+  const { items } = await shop.staff("shop.orders", {
+    status: null,
+    search: "varma",
+    cursor: null,
+  });
+  expect(items).toMatchObject([{ id, buyer: { email: "asha.varma@home.example" } }]);
+  expect(await shop.staff("shop.order", { id })).toMatchObject({
+    address: { line1: "2 Mill Street" },
+  });
+
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await expect(shop.staff("shop.change_buyer", right)).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("shop.cancel_order", { id });
+  expect((await subjects()).at(-1)).toBe(
+    "asha.varma@home.example: Your money goes back: Order 1001",
+  );
+});
+
+it("shows staff whose money is on its way, and how many orders there are", async () => {
+  const { shop, jumper } = await sellOne();
+  const ben = browserOf(shop, "ben");
+  await ben.add(jumper.ids["S"] ?? "", 2);
+  const paying = await ben.goToPay({ ...post, name: "Ben Hale" });
+  const { bank } = await ben.agree(paying);
+  await shop.pay(bank ?? "", { days: 3 });
+  await ben.comeBack(paying);
+  expect(await shop.staff("shop.awaited_orders", {})).toMatchObject([
+    {
+      number: "1002",
+      buyer: { name: "Ben Hale" },
+      total: pounds(3995),
+      things: [{ variant: jumper.ids["S"], quantity: 2 }],
+    },
+  ]);
+  expect(await shop.staff("shop.count_orders", {})).toEqual({
+    processing: 1,
+    paid: 1,
+    sent: 0,
+    collected: 0,
+    cancelled: 0,
+  });
+});

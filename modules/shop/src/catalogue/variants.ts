@@ -8,13 +8,16 @@ const ofAnother = staffRefusal("invalid", {
   fr: "Une de ces variantes appartient à un autre article. Retirez-la ici et ajoutez-la de nouveau, pour qu'elle ait son propre prix et son propre stock.",
 });
 
+export interface ProductVariant {
+  readonly product: string;
+  readonly variant: string;
+}
+
 /**
  * Gives new variants to their products, before anybody has counted them. A variant belongs to one
  * product for good, so the batch fails if another one has it.
  */
-export const takeVariants = Effect.fnUntraced(function* (
-  variants: Statement<{ readonly product: string; readonly variant: string }>,
-) {
+export const takeVariants = Effect.fnUntraced(function* (variants: Statement<ProductVariant>) {
   const { sql } = yield* Database;
   const refuse = yield* refuseIf;
   return [
