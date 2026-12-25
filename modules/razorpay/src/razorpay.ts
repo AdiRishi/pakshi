@@ -1,0 +1,43 @@
+import type { PaymentProvider } from "@repo/payments/provider";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
+
+import { razorpayApi } from "./api.ts";
+import { charges } from "./charge.ts";
+import { checkouts } from "./checkout.ts";
+import { currencies, least, mostWithoutBuyer } from "./currencies.ts";
+import { mandates } from "./mandates.ts";
+import { readNotice } from "./notices.ts";
+import { Orders } from "./objects.ts";
+import { orders } from "./orders.ts";
+import { refunds } from "./refund.ts";
+import type { RazorpaySettings } from "./settings.ts";
+
+export function make(settings: RazorpaySettings): PaymentProvider {
+  const api = razorpayApi(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET);
+  const order = orders(api);
+  const mandate = mandates(api);
+  return {
+    name: "Razorpay",
+    account: Redacted.value(settings.RAZORPAY_ACCOUNT).trim().replace(/^acc_/u, ""),
+    currencies,
+    least,
+    renewals: {
+      kind: "automatic",
+      most: mostWithoutBuyer,
+      /**
+       * 36 hours and 5 minutes for a card and 25 hours for UPI, after the bank has told the buyer:
+       * https://razorpay.com/docs/api/payments/recurring-payments/cards/create-subsequent-payments
+       */
+      takesHours: () => 37,
+    },
+    refunds: true,
+    ...checkouts(api, settings.RAZORPAY_KEY_ID, order, mandate),
+    ...charges(api, order, mandate),
+    ...refunds(api),
+    readNotice: (request) => readNotice(settings.RAZORPAY_WEBHOOK_SECRET, request),
+    thanks: "",
+    // Razorpay doesn't say whose key it is, so this can't compare the account.
+    check: Effect.asVoid(api.get("orders", Orders, { count: 1 })),
+  };
+}
