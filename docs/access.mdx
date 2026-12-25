@@ -124,6 +124,7 @@ async function onlyMembers() {
 
 ## Ask and give
 
+- **Staff give and end access in Studio.** If staff decide who is a member, the site needs no code for it. The member signs in once, or staff invite them.
 - `has("articles", id)` is about the visitor, and is `false` if nobody is signed in. `"all"` asks for the whole collection. Pass `{ accountId }` to ask about somebody else, or in a handler.
 - `give` opens one ID, a list of IDs, or `"all"`, which includes entries that staff add later. Without `until` it never ends.
 - `end` takes back what `give` or staff gave. It leaves paid access alone. For that, [refund the payment](./payments.mdx#give-money-back).
@@ -164,7 +165,7 @@ site.job("ends-soon", {
 ## Rules that cost people time
 
 - **Don't keep a copy of who is a member.** Ask `has` and `holders`. A copy is wrong after the first refund.
-- **Access needs an account.** For somebody without one, use a [private link](./records.mdx#rules-that-cost-people-time) on a record.
+- **Access needs an account.** For somebody without one, use a [private link](./records.mdx#give-somebody-without-an-account-a-link) on a record.
 - **Access names entries or records in `data`.** To sell a level that opens many things, let it open `"all"` of those collections.
 - **A private file has an address that works for one hour** in that browser. A link to a video on YouTube can be copied.
 

@@ -124,6 +124,9 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 - **`site` only works inside `visitor.run`,** because it needs to know who is asking.
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
 - **Test what would cost the owner money or trust:** a limit when two people book at once, who may open something, what a refund does, and that a reminder is sent once. Don't test that a page has a heading.
+- **After `advance`, a job sees the time at the end of the step,** also if it was due earlier. To test a reminder at six in the evening, advance to a minute past six, with a `Date` from `site.at`.
+- **Publish what you need before you call `advance`.** Staff are signed out when much time passes.
+- **`publish` can't write formatted text,** because only Studio makes it. An entry with a required `field.richText` can't be published from a test.
 - **`fetch` in your code reaches the internet in a test too.** Keep the call to another service in one function, and pass a stand-in for it.
 
 ## When it doesn't work
@@ -132,4 +135,5 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 | --- | --- |
 | `Run the tests with Vitest, and put pakshi() into plugins` | Use `npm run test`, and keep the `vite.config.ts` of a new site. |
 | `site only works while it answers a request or runs a handler` | Put the call into `visitor.run`. |
+| `Sign in to go on.` from `publish` | Publish before you call `advance`. |
 | `Cannot find name 'Temporal'` or `Temporal is not defined` | Use Node 26. |

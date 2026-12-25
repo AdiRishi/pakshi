@@ -73,7 +73,7 @@ export const openArticle = createServerFn()
   });
 ```
 
-A file in `src/routes` is a page. Its name is its address.
+A file in `src/routes` is a page. Its name is its address, and `$slug` stands for any text there. `npm run dev` and `npm run check` keep `src/routeTree.gen.ts` up to date, which lists the pages. If TypeScript doesn't know a new page, run one of them.
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute, Link } from "@tanstack/react-router";

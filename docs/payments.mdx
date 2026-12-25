@@ -82,7 +82,7 @@ export const listClasses = createServerFn().handler(async () => {
   );
 });
 
-const booking = z.object({ classId: z.string(), email: z.email(), people: z.number().int().min(1).max(4) });
+const booking = z.object({ classId: z.string(), email: z.email().toLowerCase(), people: z.number().int().min(1).max(4) });
 
 export const bookClass = createServerFn({ method: "POST" })
   .validator(booking)
@@ -251,7 +251,7 @@ const sorry = (id: string) =>
 - **Read the price on the server.** Take it from the entry or work it out there, never from what the browser sends.
 - **Show `price.text`.** `price.minor` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
-- **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#rules-that-cost-people-time) or `mine`.
+- **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link) or `mine`.
 - **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
 - **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.
 

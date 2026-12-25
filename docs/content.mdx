@@ -133,7 +133,7 @@ When staff change the address of a published entry, the old address leads to the
 - **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
 - **Filter by the entry's own fields.** To filter by something about a referenced entry, read that one first and filter by its ID.
-- **Formatted text isn't a string.** Show it with `<RichText>`, or use `body.plain` for an email or a feed.
+- **Formatted text isn't a string,** and only Studio can write it. Show it with `<RichText>`, or use `body.plain` for an email or a feed.
 - **Something that code changes isn't content,** such as a counter of views or the stock. Keep it in [records](./records.mdx) that point at the entry.
 
 ## Pages that staff build out of sections

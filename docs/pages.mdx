@@ -96,6 +96,7 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 
 ## Rules that cost people time
 
+- **If TypeScript doesn't know the address of a new page,** run `npm run check`. It writes `src/routeTree.gen.ts` first. In a shell, quote a file name with a `$` in it.
 - **Use `site` only in server code.** That is a server function, a server route or a file in `src/handlers`. In a loader or a component the build stops, because `site` never reaches the browser.
 - **In a component, call a server function through `useServerFn`.** Otherwise its `redirect` does nothing, and a visitor stays on the page instead of going to the payment or the sign-in page. A `loader` can call it directly.
 - **What a server function returns goes to the browser,** also the parts that the page doesn't show. Return the fields that the page needs.
@@ -110,7 +111,7 @@ An entry with a `path` has `seo` and `url`. `seoHead(entry.seo)` in `head` gives
 
 For a page without an entry, write `head: () => ({ meta: [{ title: "Opening hours" }] })`.
 
-For a page that doesn't exist, throw `notFound()` in the server function, and set `notFoundComponent` in `src/routes/__root.tsx`.
+For a page that doesn't exist, throw `notFound()` in the server function. `notFoundComponent` in `src/routes/__root.tsx` says what visitors see.
 
 ## Styles, fonts and pictures of your own
 
@@ -130,7 +131,7 @@ For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, add `tailwindcss(
 
 ## Call another service
 
-Name its key in `secrets`, and read it as `site.secrets.WEATHER_KEY`. `npx pakshi secret set WEATHER_KEY` stores the value for the live site. In tests the value is `test-WEATHER_KEY`.
+Name its key in `secrets`, and read it as `site.secrets.WEATHER_KEY`. `npx pakshi secret set WEATHER_KEY` stores the value for the live site. In tests the value is `test-WEATHER_KEY`. `npm run dev` has no value for it, so reading it there throws.
 
 ```ts
 async function askWeather() {

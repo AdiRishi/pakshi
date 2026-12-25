@@ -14,6 +14,7 @@ export const site = defineSite({
   name: "Riverside Tool Library",
   timeZone: "Europe/London",
   languages: ["en-GB"],
+  email: { from: "hello@riverside.example" },
   data: {
     tools: content({
       path: "/tools/$slug",
@@ -52,7 +53,7 @@ import { z } from "zod";
 
 import { site } from "./site";
 
-const loan = z.object({ toolId: z.string(), from: z.iso.date(), until: z.iso.date(), email: z.email() });
+const loan = z.object({ toolId: z.string(), from: z.iso.date(), until: z.iso.date(), email: z.email().toLowerCase() });
 
 export const borrow = createServerFn({ method: "POST" })
   .validator(loan)
@@ -99,10 +100,30 @@ const total = await site.data.loans.count({ where: { from: { gte: "2027-01-01" }
 for await (const { email } of site.data.loans.all({ where: { returned: false } })) console.log(email);
 ```
 
-- `get` takes an ID, a slug, the token of a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
+- `get` takes an ID, or an object with what finds exactly one: `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
 - Every line of `where` must match. A value alone means "is equal to". The operators are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains` for text, and `has` for a field with `many: true`. `null` finds what is empty.
 - `list` brings 25 records unless you pass a `limit` of up to 100. Follow `nextCursor` for the next page, or use `all()`.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
+
+## Give somebody without an account a link
+
+`field.privateLink` makes an address that nobody can guess. Whoever has it may open the page, so reads leave it out, also what `create` returns. Read it once more with `withPrivate: true` to send it:
+
+```ts
+async function sendLink(id: string) {
+  const loan = await site.data.loans.get(id, { withPrivate: true, include: { tool: true } });
+  if (!loan) return;
+  await site.email.send({
+    to: loan.email,
+    subject: `Your ${loan.tool?.name ?? "tool"} from ${loan.from}`,
+    text: `See or cancel your loan here: ${loan.link.url}`,
+  });
+}
+```
+
+`openLoan` above finds the record by the token in the address. To let them cancel, find it the same way and `delete` it.
+
+[`payment.paid`](./payments.mdx) and `form.submitted` bring private fields without asking.
 
 ## Change
 
@@ -160,10 +181,11 @@ async function swapDays(first: string, second: string) {
 
 ## Rules that cost people time
 
+- **Formatted text comes from staff.** Your code can't make a value for `field.richText`, so use `field.text({ multiline: true })` for what code or visitors write.
 - **Records can't be translated and have no drafts.** If staff write it for visitors to read, it is [content](./content.mdx).
 - **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. Mark a single field with `readOnly: true` if only your code changes it.
 - **`readOnly` needs a default or `optional: true`** if staff can add records, because they can't fill it in.
-- **A private link is left out of reads,** because whoever has it may open the page. `create` returns the record without it too. Read it with `withPrivate: true`, or in [`payment.paid`](./payments.mdx) and `form.submitted`, which bring private fields. Put `booking.link.url` in an email.
+- **`unique` compares texts letter by letter.** Turn an email address into lower case first, with `z.email().toLowerCase()`.
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.
 - **Name the fields that you filter or sort by in `indexes`.** Without one, a large collection gets slow.
 - **A filter with `undefined` in it is an error,** because it would match everything. Leave the line out instead.

@@ -44,7 +44,7 @@ Decide this first for everything that the site stores.
 | Book a time with somebody, such as 45 minutes with a teacher | [`capacity` with `during`](./records.mdx#limits), and [`site.at`](./pages.mdx#rules-that-cost-people-time) for the time |
 | Something is open only until a day, such as replies or a sale | Compare with [`site.today()`](./pages.mdx#rules-that-cost-people-time) |
 | Staff must not plan two things in one room | [`capacity` on `content()`](./content.mdx#limit-what-staff-can-plan) |
-| Somebody without an account sees, changes or cancels their booking, or answers an invitation | [`field.privateLink`](./records.mdx) |
+| Somebody without an account sees, changes or cancels their booking, or answers an invitation | [`field.privateLink`](./records.mdx#give-somebody-without-an-account-a-link) |
 | Move a booking, or cancel it for a visitor | [A button in Studio](./studio.mdx#add-a-button) |
 
 ## People
@@ -55,6 +55,7 @@ Decide this first for everything that the site stores.
 | Only people whom staff invited get in | [`join: "invited"`](./accounts.mdx#only-people-who-were-invited) |
 | A visitor sees only their own things | [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account) |
 | A page, a video or a file that only members see | [`site.access` and private fields](./access.mdx) |
+| Staff decide who is a member | Nothing to write: [staff give and end access in Studio](./access.mdx#ask-and-give) |
 | Give somebody access for free, or for a week | [`access.give`](./access.mdx#ask-and-give) |
 | Remember what a visitor has finished | [`mine.upsert` on records](./records.mdx#change) |
 | Visitors upload photos | [Files from visitors](./files.mdx) |

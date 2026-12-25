@@ -31,7 +31,7 @@ import { z } from "zod";
 import { site } from "./site";
 
 export const signUp = createServerFn({ method: "POST" })
-  .validator(z.object({ name: z.string().min(1).max(80), email: z.email(), day: z.iso.date() }))
+  .validator(z.object({ name: z.string().min(1).max(80), email: z.email().toLowerCase(), day: z.iso.date() }))
   .handler(async ({ data }) => {
     try {
       const helper = await site.data.helpers.create(data);
