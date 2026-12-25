@@ -1,0 +1,58 @@
+import { createRoute, getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
+import { FileText, PanelTop } from "lucide-react";
+import { z } from "zod/mini";
+
+import { readView } from "../listing/view.ts";
+import { NotFound } from "../shell/not-found.tsx";
+import { shellRoute } from "../shell/route.ts";
+import { useCollection } from "../shell/site.ts";
+import { EntriesPage } from "./list-page.tsx";
+
+const EntryPage = lazyRouteComponent(() => import("./entry-page.tsx"), "EntryPage");
+
+const root = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/content/$collection",
+  staticData: {
+    menu: ({ site }) =>
+      [
+        ...site.collections.filter(({ made }) => made === "single"),
+        ...site.collections.filter(({ made }) => made === "content"),
+      ].map(({ name, label, made }) => ({
+        group: "website",
+        label,
+        icon: made === "single" ? PanelTop : FileText,
+        link: { to: "/content/$collection", params: { collection: name } },
+      })),
+  },
+});
+
+const list = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  validateSearch: readView,
+  component: CollectionPage,
+});
+
+/** A page of its own, such as the homepage, opens at once. Everything else has a list first. */
+function CollectionPage() {
+  const { collection: name } = getRouteApi("/studio/content/$collection/").useParams();
+  const collection = useCollection(name);
+  if (collection?.made === "single") return <EntryPage collection={name} id={name} isNew={false} />;
+  return collection?.made === "content" ? <EntriesPage collection={collection} /> : <NotFound />;
+}
+
+const one = createRoute({
+  getParentRoute: () => root,
+  path: "$id",
+  validateSearch: z.object({ isNew: z.catch(z.optional(z.boolean()), undefined) }),
+  component: OneEntry,
+});
+
+function OneEntry() {
+  const { collection, id } = one.useParams();
+  const { isNew = false } = one.useSearch();
+  return <EntryPage key={`${collection} ${id}`} collection={collection} id={id} isNew={isNew} />;
+}
+
+export const contentRoute = root.addChildren([list, one]);

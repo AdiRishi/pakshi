@@ -1,0 +1,156 @@
+import { labelOf, type Fields, type Json } from "@repo/definition";
+import { CircleAlert, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Button } from "../components/button.tsx";
+import { Menu, MenuItem } from "../components/menu.tsx";
+import { SortableList, SortableRow } from "../components/sortable.tsx";
+import { toasts } from "../components/toasts.tsx";
+import { useDescribe } from "./describe.ts";
+import { FieldList, useFrame, type EditProps } from "./edit.tsx";
+import { problemsBelow, useEditing } from "./editing.ts";
+import { Group } from "./group.tsx";
+import { readItems, readText, type Item, type Values } from "./values.ts";
+
+/** The values that a new item starts with. */
+const startOf = (fields: Fields): Values =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]): [string, Json][] =>
+      "default" in field && field.default !== undefined ? [[name, field.default]] : [],
+    ),
+  );
+
+/** A list of items of one kind, or the blocks that a page is built from. */
+export function ItemsField(props: EditProps<"list" | "blocks">) {
+  const { field, value, path, onChange } = props;
+  const { t } = useTranslation();
+  const { readOnly, problems, tries, titles } = useEditing();
+  const describe = useDescribe();
+  const frame = useFrame(props);
+  const items = readItems(value);
+  const troubled = () =>
+    items.flatMap(({ id }, index) => (problemsBelow(problems, `${path}.${index + 1}`) ? [id] : []));
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(troubled()));
+  const [seen, setSeen] = useState(tries);
+  if (tries !== seen) {
+    setSeen(tries);
+    setOpen(new Set([...open, ...troubled()]));
+  }
+
+  const typeOf = (item: Item) => readText(item.type) ?? "";
+  const fieldsOf = (item: Item): Fields =>
+    field.kind === "list" ? field.fields : (field.types[typeOf(item)] ?? {});
+  const summaryOf = (item: Item) => {
+    for (const [name, inside] of Object.entries(fieldsOf(item))) {
+      const text = describe(inside, item[name], titles);
+      if (text) return text;
+    }
+    return "";
+  };
+  const nameOf = (item: Item) =>
+    [field.kind === "blocks" && labelOf(typeOf(item), {}), summaryOf(item)]
+      .filter(Boolean)
+      .join(", ") || t("fields.newItem");
+
+  function toggle(id: string) {
+    const next = new Set(open);
+    if (!next.delete(id)) next.add(id);
+    setOpen(next);
+  }
+
+  function add(fields: Fields, extra: Values = {}) {
+    const id = crypto.randomUUID();
+    onChange([...items, { ...startOf(fields), ...extra, id }]);
+    setOpen(new Set([...open, id]));
+    // Its first field is there once React has drawn it.
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`${id}-panel`)
+        ?.querySelector<HTMLElement>("input, textarea, select, button, [contenteditable]")
+        ?.focus(),
+    );
+  }
+
+  function remove(item: Item) {
+    onChange(items.filter(({ id }) => id !== item.id));
+    toasts.add({
+      title: t("fields.removed", { item: nameOf(item) }),
+      actionProps: { children: t("common.undo"), onClick: () => onChange(items) },
+    });
+  }
+
+  const isFull = field.kind === "list" && field.max !== undefined && items.length >= field.max;
+  return (
+    <Group {...frame}>
+      <SortableList items={items} nameOf={nameOf} disabled={readOnly} onChange={onChange}>
+        {(item, index) => (
+          <SortableRow
+            key={item.id}
+            id={item.id}
+            name={nameOf(item)}
+            disabled={readOnly}
+            summary={
+              <span className="flex min-w-0 flex-1 items-baseline gap-3">
+                {field.kind === "blocks" && (
+                  <span className="shrink-0 font-medium">{labelOf(typeOf(item), {})}</span>
+                )}
+                <span className={field.kind === "blocks" ? "text-muted truncate" : "truncate"}>
+                  {summaryOf(item) || (field.kind === "list" && t("fields.newItem"))}
+                </span>
+                {problemsBelow(problems, `${path}.${index + 1}`) && (
+                  <CircleAlert
+                    aria-label={t("fields.needsAttention")}
+                    className="text-danger size-4 shrink-0 self-center"
+                  />
+                )}
+              </span>
+            }
+            panel={{
+              isOpen: open.has(item.id),
+              onToggle: () => toggle(item.id),
+              children: (
+                <>
+                  <FieldList
+                    fields={fieldsOf(item)}
+                    values={item}
+                    prefix={`${path}.${index + 1}.`}
+                    onChange={(name, next) =>
+                      onChange(
+                        items.map((one) => (one.id === item.id ? { ...one, [name]: next } : one)),
+                      )
+                    }
+                  />
+                  {!readOnly && (
+                    <div className="mt-5">
+                      <Button icon={<Trash2 aria-hidden />} onClick={() => remove(item)}>
+                        {t("fields.remove")}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              ),
+            }}
+          />
+        )}
+      </SortableList>
+      {!readOnly && !isFull && (
+        <div className={items.length ? "mt-2" : undefined}>
+          {field.kind === "list" ? (
+            <Button icon={<Plus aria-hidden />} onClick={() => add(field.fields)}>
+              {t("fields.add")}
+            </Button>
+          ) : (
+            <Menu trigger={<Button icon={<Plus aria-hidden />}>{t("fields.addPart")}</Button>}>
+              {Object.entries(field.types).map(([type, fields]) => (
+                <MenuItem key={type} onClick={() => add(fields, { type })}>
+                  {labelOf(type, {})}
+                </MenuItem>
+              ))}
+            </Menu>
+          )}
+        </div>
+      )}
+    </Group>
+  );
+}

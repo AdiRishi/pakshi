@@ -1,0 +1,263 @@
+import type { Fields, Json } from "@repo/definition";
+import { StaffRefusal } from "@repo/staff-client";
+
+import type { api, Answer, Question } from "../api.ts";
+import type { Values } from "../fields/values.ts";
+import { clashesOf, isSame, unsaved } from "../saving/merge.ts";
+
+export type Opened = Answer<"content.open">;
+export type EntryState = Answer<"content.save_draft">;
+export type Seo = Opened["languages"][number]["seo"];
+
+/**
+ * All languages of an entry in one flat list. `fr/title` is a text of one language, `shared/photo`
+ * what all of them share, and `fr/` what search engines get in one language.
+ */
+export const shared = "shared";
+export const keyFor = (fields: Fields, name: string, language: string) => {
+  const field = fields[name];
+  const isTranslated = field !== undefined && "translated" in field && field.translated === true;
+  return `${isTranslated ? language : shared}/${name}`;
+};
+export const seoKey = (language: string) => `${language}/`;
+export const partsOf = (key: string) => {
+  const at = key.indexOf("/");
+  return { language: key.slice(0, at), name: key.slice(at + 1) };
+};
+
+export function flatten(fields: Fields, { languages }: Pick<Opened, "languages">): Values {
+  return Object.fromEntries(
+    languages.flatMap(({ language, values, seo }): [string, Json][] => [
+      ...Object.keys(fields).map((name): [string, Json] => [
+        keyFor(fields, name, language),
+        values[name] ?? null,
+      ]),
+      [seoKey(language), seo],
+    ]),
+  );
+}
+
+type Client = Pick<typeof api, "call">;
+
+interface Options {
+  readonly client: Client;
+  readonly collection: string;
+  readonly id: string;
+  readonly fields: Fields;
+  /** What the fields start with, for an entry that nobody has saved yet. */
+  readonly start: Values;
+  readonly firstLanguage: string;
+  /** Tells whoever shows this entry elsewhere, such as in its list. */
+  readonly onSaved: (state: EntryState) => void;
+}
+
+export interface Snapshot {
+  /** What the Runtime has, by `keyFor`. */
+  readonly saved: Values;
+  /** What somebody wrote since. */
+  readonly edits: Values;
+  /** `null` until somebody saves it for the first time. */
+  readonly state: EntryState | null;
+  readonly isSaving: boolean;
+  /** Why the last try didn't save. Nothing is lost, and the next change tries again. */
+  readonly error: Error | null;
+  /** What a colleague and this person both changed. Nothing is saved until this person has chosen. */
+  readonly clash: { readonly by: string | null; readonly keys: readonly string[] } | null;
+}
+
+/** Waits this long after the last key, so that a sentence isn't saved letter by letter. */
+const pause = 1_000;
+
+/**
+ * An entry while somebody writes in it. It saves by itself, one save after the other, and keeps what
+ * a colleague saved in the meantime.
+ */
+export class Draft {
+  readonly #options: Options;
+  readonly #listeners = new Set<() => void>();
+  #now: Snapshot;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #saving: Promise<boolean> | undefined;
+  #files: File[] = [];
+
+  constructor(options: Options, opened: Opened | null) {
+    this.#options = options;
+    this.#now = {
+      saved: opened ? flatten(options.fields, opened) : {},
+      edits: opened ? {} : options.start,
+      state: opened?.state ?? null,
+      isSaving: false,
+      error: null,
+      clash: null,
+    };
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+  readonly read = () => this.#now;
+
+  #set(change: Partial<Snapshot>) {
+    this.#now = { ...this.#now, ...change };
+    for (const listener of this.#listeners) listener();
+  }
+
+  get isUnsaved() {
+    const { edits, saved, state } = this.#now;
+    // The values that an entry starts with are nothing that somebody wrote.
+    const written = state === null ? withoutStart(edits, this.#options.start) : edits;
+    return Object.keys(unsaved(written, saved)).length > 0;
+  }
+
+  /** Keeps a file that travels with the next save, and gives its number. */
+  readonly attach = (file: File) => this.#files.push(file) - 1;
+
+  readonly change = (key: string, value: Json) => {
+    this.#set({ edits: { ...this.#now.edits, [key]: value } });
+    if (this.#now.clash) return;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => {
+      this.save().catch(reportError);
+    }, pause);
+  };
+
+  /** Saves everything that isn't saved yet. `false` if something is in the way. */
+  readonly save = async ({ isForced = false } = {}): Promise<boolean> => {
+    clearTimeout(this.#timer);
+    if (this.#saving) await this.#saving;
+    if (this.#now.clash) return false;
+    // A page that nobody has saved yet can be published as it is.
+    if (!this.isUnsaved && (this.#now.state !== null || !isForced)) return true;
+    this.#saving = this.#send();
+    try {
+      return await this.#saving;
+    } finally {
+      this.#saving = undefined;
+    }
+  };
+
+  async #send(): Promise<boolean> {
+    const edits = unsaved(this.#now.edits, this.#now.saved);
+    this.#set({ isSaving: true, error: null });
+    try {
+      for (const input of this.#plan(edits)) {
+        const { state } = this.#now;
+        const { collection, id, client } = this.#options;
+        const next = await client.call(
+          "content.save_draft",
+          { collection, id, revision: state?.revision ?? null, ...input.question },
+          this.#files,
+        );
+        this.#accept(input.edits, next);
+      }
+      this.#set({ isSaving: false });
+      return true;
+    } catch (error) {
+      if (error instanceof StaffRefusal && error.code === "condition") return this.#meet();
+      this.#set({
+        isSaving: false,
+        error: error instanceof Error ? error : new Error(String(error)),
+      });
+      return false;
+    }
+  }
+
+  /** One call for each language, and what they share goes with the first. */
+  #plan(edits: Values) {
+    const byLanguage = new Map<string, [string, Json][]>();
+    for (const [key, value] of Object.entries(edits)) {
+      const { language } = partsOf(key);
+      const at = language === shared ? "" : language;
+      byLanguage.set(at, [...(byLanguage.get(at) ?? []), [key, value]]);
+    }
+    const common = byLanguage.get("") ?? [];
+    byLanguage.delete("");
+    if (!byLanguage.size) byLanguage.set(this.#options.firstLanguage, []);
+    return [...byLanguage].map(([language, own], index) => {
+      const all = index === 0 ? [...common, ...own] : own;
+      const values = all.filter(([key]) => partsOf(key).name !== "");
+      // SAFETY: Only the editor for search engines writes this key, and it gives a whole Seo.
+      const seo = (Object.fromEntries(own)[seoKey(language)] ?? null) as
+        | Question<"content.save_draft">["seo"]
+        | null;
+      return {
+        edits: Object.fromEntries(all),
+        question: {
+          language,
+          values: Object.fromEntries(values.map(([key, value]) => [partsOf(key).name, value])),
+          seo,
+        },
+      };
+    });
+  }
+
+  /** What was sent is saved now. What somebody wrote meanwhile isn't. */
+  #accept(sent: Values, state: EntryState) {
+    const { saved, edits } = this.#now;
+    const still = Object.entries(edits).filter(
+      ([key, value]) => !(key in sent) || !isSame(value, sent[key]),
+    );
+    this.#set({ saved: { ...saved, ...sent }, edits: Object.fromEntries(still), state });
+    this.#options.onSaved(state);
+  }
+
+  /** A colleague was quicker. Reads their version, and saves again if both can be kept. */
+  async #meet(): Promise<boolean> {
+    const { client, collection, id } = this.#options;
+    try {
+      this.#take(await client.call("content.open", { collection, id }));
+    } catch (error) {
+      this.#set({ error: error instanceof Error ? error : new Error(String(error)) });
+    }
+    this.#set({ isSaving: false });
+    if (this.#now.clash || this.#now.error) return false;
+    return this.isUnsaved ? this.#send() : true;
+  }
+
+  /** Takes in a newer version, and leaves what somebody is writing. */
+  readonly receive = (opened: Opened) => {
+    // A save finds out by itself, and what it sends would look like somebody else's.
+    if (this.#saving) return;
+    this.#take(opened);
+  };
+
+  #take(opened: Opened) {
+    const { state } = this.#now;
+    if (opened.state?.revision === state?.revision) return;
+    // It was read before the last save, so it isn't newer.
+    if (state && opened.state && opened.state.updatedAt < state.updatedAt) return;
+    const { saved, edits } = this.#now;
+    const theirs = flatten(this.#options.fields, opened);
+    const keys = clashesOf(saved, unsaved(edits, saved), theirs);
+    this.#set({
+      saved: theirs,
+      edits: unsaved(edits, theirs),
+      state: opened.state,
+      clash: keys.length ? { by: opened.state?.updatedBy ?? null, keys } : null,
+    });
+  }
+
+  /** After a publication or another step that answers with where the entry stands now. */
+  readonly moveOn = (state: EntryState) => {
+    this.#set({ state });
+    this.#options.onSaved(state);
+  };
+
+  readonly choose = (key: string, whose: "mine" | "theirs") => {
+    const { clash, edits } = this.#now;
+    if (!clash) return;
+    const keys = clash.keys.filter((one) => one !== key);
+    const { [key]: _, ...rest } = edits;
+    this.#set({
+      edits: whose === "mine" ? edits : rest,
+      clash: keys.length ? { ...clash, keys } : null,
+    });
+    if (!keys.length) this.save().catch(reportError);
+  };
+
+  readonly stop = () => clearTimeout(this.#timer);
+}
+
+const withoutStart = (edits: Values, start: Values): Values =>
+  Object.fromEntries(Object.entries(edits).filter(([key, value]) => !isSame(value, start[key])));

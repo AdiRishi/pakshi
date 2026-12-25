@@ -1,0 +1,592 @@
+import type { Fields, Json } from "@repo/definition";
+import { StaffRefusal } from "@repo/staff-client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import clsx from "clsx";
+import {
+  CalendarClock,
+  Ellipsis,
+  ExternalLink,
+  EyeOff,
+  History,
+  PanelRight,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Actions } from "../actions/panel.tsx";
+import { api } from "../api.ts";
+import { Button, IconButton } from "../components/button.tsx";
+import { FormDialog } from "../components/dialog.tsx";
+import { LeaveGuard } from "../components/leave-guard.tsx";
+import { Menu, MenuItem, MenuSeparator } from "../components/menu.tsx";
+import { Alert, Loading, LoadFailed, Notice } from "../components/states.tsx";
+import { toasts } from "../components/toasts.tsx";
+import { usePreviewRoom } from "../components/use-width.ts";
+import { useExplain } from "../errors.ts";
+import { nameOf, useDescribe } from "../fields/describe.ts";
+import { FieldList } from "../fields/edit.tsx";
+import { EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
+import type { Values } from "../fields/values.ts";
+import { formatMoment } from "../format/dates.ts";
+import { useLanguageName } from "../i18n/index.ts";
+import { BackLink, Page } from "../layout/page.tsx";
+import { Clashes } from "../saving/clashes.tsx";
+import { NotFound } from "../shell/not-found.tsx";
+import { useClock, useCollection, useSite, type Collection } from "../shell/site.ts";
+import { Addresses } from "./addresses.tsx";
+import { entryQuery, refreshLists } from "./data.ts";
+import { Draft, keyFor, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
+import { Languages } from "./languages.tsx";
+import { OtherLanguage } from "./other-language.tsx";
+import { PageBeside } from "./page-beside.tsx";
+import { PublishPanel } from "./publish-panel.tsx";
+import { Sharing } from "./sharing.tsx";
+import { fits } from "./shown.ts";
+import { EntryMark } from "./state.tsx";
+import { stepError, useSteps, type Step } from "./use-publish.ts";
+import { Versions } from "./versions.tsx";
+
+interface EntryPageProps {
+  collection: string;
+  id: string;
+  /** Nobody has saved it yet, so there is nothing to read. */
+  isNew: boolean;
+}
+
+export function EntryPage({ collection: name, id, isNew }: EntryPageProps) {
+  const collection = useCollection(name);
+  // The page stays the same when a new entry is saved for the first time.
+  const [startedNew] = useState(isNew);
+  const query = useQuery({ ...entryQuery(name, id), enabled: collection !== undefined && !isNew });
+  if (!collection || (collection.made !== "content" && collection.made !== "single"))
+    return <NotFound />;
+  if (query.data || startedNew)
+    return <Entry collection={collection} id={id} opened={query.data} isNew={isNew} />;
+  if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
+  return (
+    <Page title={collection.label} width="text">
+      {query.error ? (
+        <LoadFailed error={query.error} retry={() => query.refetch()} />
+      ) : (
+        <Loading rows={6} />
+      )}
+    </Page>
+  );
+}
+
+interface EntryProps {
+  collection: Collection;
+  id: string;
+  opened: Opened | undefined;
+  isNew: boolean;
+}
+
+/** What the fields of a new entry start with. */
+const startOf = (fields: Fields, languages: readonly string[]): Values =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
+      if (!("default" in field) || field.default === undefined) return [];
+      const value = field.default;
+      return languages.map((language) => [keyFor(fields, name, language), value]);
+    }),
+  );
+
+const noSeo: Seo = { title: null, description: null, image: null };
+const besideKey = "pakshi.studio.page-beside";
+
+function Entry({ collection, id, opened, isNew }: EntryProps) {
+  const { t } = useTranslation();
+  const { languages } = useSite();
+  const clock = useClock();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const explain = useExplain();
+  const describe = useDescribe();
+  const languageName = useLanguageName();
+  const hasPreviewRoom = usePreviewRoom();
+  const { name, fields, path, showIf, label, made } = collection;
+  const entry = { collection: name, id };
+  const form = useRef<HTMLDivElement>(null);
+  const [language, setLanguage] = useState<string>(languages[0]);
+  const [compared, setCompared] = useState<string>();
+  const [open, setOpen] = useState<"versions" | "delete" | "offline">();
+  const [isBeside, setIsBeside] = useState(() => localStorage.getItem(besideKey) !== "no");
+  const [tries, setTries] = useState(0);
+
+  const [draft] = useState(
+    () =>
+      new Draft(
+        {
+          client: api,
+          collection: name,
+          id,
+          fields,
+          start: startOf(fields, languages),
+          firstLanguage: languages[0],
+          onSaved: () => {
+            refreshLists(client).catch(reportError);
+            client
+              .invalidateQueries({ queryKey: entryQuery(name, id).queryKey })
+              .catch(reportError);
+          },
+        },
+        opened ?? null,
+      ),
+  );
+  const { saved, edits, state, isSaving, error, clash } = useSyncExternalStore(
+    draft.subscribe,
+    draft.read,
+  );
+  useEffect(() => {
+    if (opened) draft.receive(opened);
+  }, [draft, opened]);
+  useEffect(() => {
+    // A phone can throw a page away as soon as it is out of sight.
+    const save = () => {
+      if (document.visibilityState === "hidden") draft.save().catch(reportError);
+    };
+    document.addEventListener("visibilitychange", save);
+    return () => {
+      document.removeEventListener("visibilitychange", save);
+      draft.stop();
+    };
+  }, [draft]);
+
+  const isSaved = state !== null;
+  useEffect(() => {
+    if (!isNew || !isSaved) return;
+    navigate({
+      to: "/content/$collection/$id",
+      params: { collection: name, id },
+      search: {},
+      replace: true,
+      ignoreBlocker: true,
+    }).catch(reportError);
+  }, [isNew, isSaved, navigate, name, id]);
+
+  const steps = useSteps(draft, entry);
+  const refused = stepError(steps.error);
+  const problems = problemsOf(refused, languages.length > 1 ? language : undefined);
+
+  const now = { ...saved, ...edits };
+  const valuesIn = (one: string): Values =>
+    Object.fromEntries(
+      Object.keys(fields).map((field) => [field, now[keyFor(fields, field, one)] ?? null]),
+    );
+  const values = valuesIn(language);
+  const shown = Object.entries(fields).filter(
+    ([field]) => !showIf[field] || fits(showIf[field], values),
+  );
+  const titles = opened?.titles ?? [];
+  const titleField = Object.entries(fields).find(([, field]) => field.kind === "text");
+  const ownTitle = titleField && describe(titleField[1], values[titleField[0]], titles);
+  const title =
+    made === "single"
+      ? label
+      : ownTitle || (isSaved ? t("fields.untitled") : t("content.newIn", { label }));
+
+  const editing: Editing = {
+    collection: name,
+    area: "content",
+    language,
+    titles,
+    problems,
+    tries,
+    readOnly: false,
+    attach: draft.attach,
+  };
+
+  function start(step: Step, onDone?: () => void) {
+    steps.mutate(step, {
+      onSuccess: () => onDone?.(),
+      onError: (problem) => {
+        onDone?.();
+        if (problem instanceof StaffRefusal) {
+          // Show the language that isn't finished, if it is another one.
+          const missing = problem.problems.flatMap((one) => one.language ?? []);
+          if (missing[0] && !missing.includes(language)) setLanguage(missing[0]);
+        }
+        setTries((count) => count + 1);
+      },
+    });
+  }
+  useEffect(() => {
+    if (tries) focusFirst(form.current);
+  }, [tries]);
+
+  const preview = useMutation({
+    mutationFn: async (tab: Window | null) => {
+      try {
+        if (!(await draft.save({ isForced: true }))) throw new Error();
+        const { url } = await api.call("content.preview", { ...entry, language });
+        if (tab) tab.location.href = url;
+      } catch (problem) {
+        tab?.close();
+        throw problem;
+      }
+    },
+    onError: (problem) => {
+      if (problem instanceof StaffRefusal)
+        toasts.add({
+          type: "error",
+          title: t("preview.unfinished"),
+          description: explain(problem),
+        });
+    },
+  });
+
+  const published = state?.published.map((one) => one.language) ?? [];
+  const isOnline = published.length > 0;
+  const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
+  const beside = hasPreviewRoom && isBeside && path !== null;
+  const setBeside = (next: boolean) => {
+    localStorage.setItem(besideKey, next ? "yes" : "no");
+    setIsBeside(next);
+  };
+  // Changes to what is online go out where it is online. Only a new language is a question.
+  const isClear = languages.length === 1 || published.includes(language);
+  const publishButton = (
+    <Button
+      variant="primary"
+      pending={steps.isPending && steps.variables.kind === "publish"}
+      disabled={clash !== null || (isClear && !isEdited)}
+      {...(isClear && {
+        onClick: () => start({ kind: "publish", languages: isOnline ? published : languages }),
+      })}
+    >
+      {t(isOnline && isEdited ? "content.publishChanges" : "content.publish")}
+    </Button>
+  );
+  const panel = { state, language, pending: steps.isPending, onStep: start };
+
+  return (
+    <div className={clsx(beside && "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
+      <title>{title}</title>
+      <div className="min-w-0 [--bar-height:4.25rem]">
+        <header className="bg-paper border-line z-20 border-b px-5 pt-3 pb-3 sm:px-8 lg:sticky lg:top-0 lg:px-12">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 lg:min-h-11">
+            <div className="min-w-0">
+              {made === "content" && (
+                <BackLink
+                  to={{ to: "/content/$collection", params: { collection: name } }}
+                  label={label}
+                />
+              )}
+              <p className="flex flex-wrap items-baseline gap-x-4 text-sm">
+                <EntryMark state={state} />
+                <output className="text-muted">
+                  {isSaving
+                    ? t("saving.now")
+                    : error
+                      ? null
+                      : draft.isUnsaved
+                        ? t("saving.soon")
+                        : isSaved && t("saving.done")}
+                </output>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {path !== null &&
+                (hasPreviewRoom ? (
+                  !beside && (
+                    <Button icon={<PanelRight aria-hidden />} onClick={() => setBeside(true)}>
+                      {t("preview.beside")}
+                    </Button>
+                  )
+                ) : (
+                  <Button
+                    icon={<ExternalLink aria-hidden />}
+                    pending={preview.isPending}
+                    onClick={() => preview.mutate(openTab())}
+                  >
+                    {t("preview.open")}
+                  </Button>
+                ))}
+              <PublishPanel
+                {...panel}
+                kind="schedule"
+                trigger={
+                  <Button icon={<CalendarClock aria-hidden />} disabled={clash !== null}>
+                    {t("content.later")}
+                  </Button>
+                }
+              />
+              {isClear ? (
+                publishButton
+              ) : (
+                <PublishPanel {...panel} kind="publish" trigger={publishButton} />
+              )}
+              {isSaved && (
+                <Menu
+                  align="end"
+                  trigger={
+                    <IconButton label={t("common.more")}>
+                      <Ellipsis aria-hidden />
+                    </IconButton>
+                  }
+                >
+                  {path !== null && hasPreviewRoom && (
+                    <MenuItem onClick={() => preview.mutate(openTab())}>
+                      <ExternalLink aria-hidden />
+                      {t("preview.newTab")}
+                    </MenuItem>
+                  )}
+                  <MenuItem onClick={() => setOpen("versions")}>
+                    <History aria-hidden />
+                    {t("versions.title")}
+                  </MenuItem>
+                  {isOnline && (
+                    <MenuItem onClick={() => setOpen("offline")}>
+                      <EyeOff aria-hidden />
+                      {t("content.takeOffline")}
+                    </MenuItem>
+                  )}
+                  {collection.can.delete && made === "content" && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem onClick={() => setOpen("delete")}>
+                        <Trash2 aria-hidden />
+                        {t("common.delete")}
+                      </MenuItem>
+                    </>
+                  )}
+                </Menu>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <div ref={form} className="max-w-[52rem] px-5 pt-6 pb-20 sm:px-8 lg:px-12 lg:pt-8">
+          <h1 className="mb-6 text-2xl wrap-anywhere lg:text-3xl">{title}</h1>
+          <div className="mb-6 grid gap-3 empty:hidden">
+            {state?.problem && (
+              <Notice tone="attention">
+                {t("content.wasStopped")} {state.problem}
+              </Notice>
+            )}
+            {state?.scheduled && (
+              <Notice
+                action={
+                  <Button
+                    pending={steps.isPending && steps.variables.kind === "unschedule"}
+                    onClick={() => start({ kind: "unschedule" })}
+                  >
+                    {t("content.dontPublish")}
+                  </Button>
+                }
+              >
+                {t("content.goesOnline", {
+                  when: formatMoment(state.scheduled.at, clock),
+                  count: languages.length,
+                  languages: state.scheduled.languages.map(languageName).join(", "),
+                })}
+              </Notice>
+            )}
+            {error && (
+              <Alert>
+                <p>{t("saving.failed")}</p>
+                <p>{explain(error)}</p>
+                <button
+                  type="button"
+                  className="mt-1 font-medium underline underline-offset-4"
+                  onClick={() => {
+                    draft.save().catch(reportError);
+                  }}
+                >
+                  {t("common.retry")}
+                </button>
+              </Alert>
+            )}
+            {refused &&
+              (refused instanceof StaffRefusal && refused.problems.length > 0 ? (
+                <Alert>{t("content.unfinished", { count: refused.problems.length })}</Alert>
+              ) : (
+                <Alert>{explain(refused)}</Alert>
+              ))}
+          </div>
+          {clash && (
+            <Clashes
+              by={clash.by}
+              clashes={clash.keys.flatMap((key) => {
+                const place = partsOf(key);
+                const field = place.name ? fields[place.name] : ({ kind: "text" } as const);
+                if (!field) return [];
+                const what = place.name ? nameOf(place.name, field) : t("sharing.title");
+                const inLanguage =
+                  place.language === shared || languages.length === 1
+                    ? ""
+                    : ` (${languageName(place.language)})`;
+                return [{ key, field, label: what + inLanguage }];
+              })}
+              mine={edits}
+              theirs={saved}
+              titles={titles}
+              onChoose={draft.choose}
+            />
+          )}
+          {opened && opened.actions.length > 0 && (
+            <div className="mb-8">
+              <Actions
+                collection={collection}
+                area="content"
+                id={id}
+                language={language}
+                available={opened.actions}
+                titles={titles}
+                onDone={() => client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey })}
+              />
+            </div>
+          )}
+          {languages.length > 1 && (
+            <Languages
+              value={language}
+              compared={compared}
+              state={state}
+              problems={refused instanceof StaffRefusal ? refused.problems : []}
+              onChange={setLanguage}
+              onCompare={setCompared}
+            />
+          )}
+          <EditingProvider value={editing}>
+            {/* Another language is another text, so nothing of a field may stay. */}
+            <div key={language} className="grid grid-cols-1 gap-6">
+              {shown.map(([field, definition]) => {
+                const key = keyFor(fields, field, language);
+                const isTranslated = !key.startsWith(`${shared}/`);
+                const input = (
+                  <FieldList
+                    fields={{ [field]: definition }}
+                    values={values}
+                    onChange={(_name, value) => draft.change(key, value)}
+                  />
+                );
+                return compared && compared !== language && isTranslated ? (
+                  <OtherLanguage
+                    key={field}
+                    language={compared}
+                    field={definition}
+                    value={valuesIn(compared)[field]}
+                    titles={titles}
+                    onCopy={(value) => draft.change(key, value)}
+                  >
+                    {input}
+                  </OtherLanguage>
+                ) : (
+                  <div key={field}>{input}</div>
+                );
+              })}
+            </div>
+          </EditingProvider>
+          {path !== null && (
+            <>
+              <Sharing
+                key={language}
+                // SAFETY: `flatten` and `Sharing` are the only ones to write this key.
+                seo={(now[seoKey(language)] as Seo | undefined) ?? noSeo}
+                fallback={
+                  opened?.languages.find((one) => one.language === language)?.seoFromEntry ?? noSeo
+                }
+                readOnly={false}
+                onChange={(seo) => draft.change(seoKey(language), seo)}
+              />
+              <Addresses entry={entry} addresses={opened?.addresses ?? []} />
+            </>
+          )}
+        </div>
+      </div>
+      {beside && (
+        <PageBeside
+          entry={entry}
+          language={language}
+          state={state}
+          onClose={() => setBeside(false)}
+        />
+      )}
+
+      {open === "versions" && (
+        <Versions
+          entry={entry}
+          pending={
+            steps.isPending && steps.variables.kind === "restore"
+              ? steps.variables.number
+              : undefined
+          }
+          onRestore={(number) => start({ kind: "restore", number }, () => setOpen(undefined))}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
+      {open === "offline" && (
+        <FormDialog
+          title={t("content.offlineTitle")}
+          description={t("content.offlineHelp")}
+          action={t("content.takeOffline")}
+          pending={steps.isPending}
+          onClose={() => setOpen(undefined)}
+          onSubmit={() =>
+            start({ kind: "unpublish", languages: published }, () => setOpen(undefined))
+          }
+        />
+      )}
+      {open === "delete" && state && (
+        <DeleteEntry
+          entry={{ ...entry, revision: state.revision }}
+          title={title}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
+      <LeaveGuard isUnsaved={async () => !(await draft.save())} warns={draft.isUnsaved} />
+    </div>
+  );
+}
+
+const focusFirst = (within: HTMLElement | null) => {
+  const first = within?.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid]");
+  first?.focus({ preventScroll: true });
+  first?.scrollIntoView({ block: "center" });
+};
+
+/** It has to open while the person's press still counts, and gets its address later. */
+function openTab() {
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;
+  return tab;
+}
+
+interface DeleteEntryProps {
+  entry: { collection: string; id: string; revision: string };
+  title: string;
+  onClose: () => void;
+}
+
+function DeleteEntry({ entry, title, onClose }: DeleteEntryProps) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const explain = useExplain();
+  const remove = useMutation({
+    mutationFn: () => api.call("content.delete", entry),
+    onSuccess: async () => {
+      toasts.add({ title: t("common.deleted") });
+      await navigate({
+        to: "/content/$collection",
+        params: { collection: entry.collection },
+        ignoreBlocker: true,
+      });
+      await refreshLists(client);
+    },
+  });
+  return (
+    <FormDialog
+      title={t("common.deleteTitle", { title })}
+      description={t("content.deleteHelp")}
+      action={t("common.delete")}
+      danger
+      pending={remove.isPending}
+      problem={remove.error ? explain(remove.error) : undefined}
+      onClose={onClose}
+      onSubmit={() => remove.mutate()}
+    />
+  );
+}
