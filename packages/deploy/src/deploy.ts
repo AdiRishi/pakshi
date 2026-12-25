@@ -8,6 +8,7 @@ import { uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
 import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
+import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
 import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
@@ -129,6 +130,11 @@ const connectRuntime = Effect.fn("connectRuntime")(function* (
   if (needsSchedule) yield* setSchedule(names.runtime, everyMinute);
 });
 
+/** The class that Vite adds to the site's Worker for all of its workflows. */
+const workflowClass = "Workflows";
+const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
+  isMissing ? createWorkflow(names.workflows, names.site, workflowClass) : Effect.void;
+
 const uploadSiteAssets = Effect.fn("uploadSiteAssets")(function* (
   { build }: Plan,
   { name, live, label }: ClaimedWorker,
@@ -159,6 +165,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
 
   if (unchanged) {
     yield* connectRuntime(plan, storage);
+    yield* connectWorkflows(plan);
     if (unchanged.activate)
       yield* (yield* openRuntime(runtime, storage.database))(runtime.live).activate(
         unchanged.release,
@@ -192,6 +199,16 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       },
       { type: "assets", name: "ASSETS" },
       { type: "version_metadata", name: "VERSION" },
+      ...(build.definition.handlers.workflows.length
+        ? [
+            {
+              type: "workflow" as const,
+              name: "WORKFLOWS",
+              workflow_name: names.workflows,
+              class_name: workflowClass,
+            },
+          ]
+        : []),
       pair.secret
         ? { type: "secret_text", name: sharedSecret, text: pair.secret }
         : { type: "inherit", name: sharedSecret, version_id: site.live.id },
@@ -209,6 +226,6 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       pair: pair.id,
     }),
   });
-  yield* switchTo(site, { version, release }, client);
+  yield* switchTo(site, { version, release }, client, connectWorkflows(plan));
   return { release, address, changed: true };
 });

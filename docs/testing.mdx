@@ -114,18 +114,17 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 | `local.pay(url, outcome)` | What the buyer does on the payment page: `"paid"`, `"declined"` or `"cancelled"`. The handlers have run when it returns. |
 | `local.refund(paymentId)` | Gives the money back, as staff would |
 | `local.declineRenewals()` | The bank refuses renewals from now on |
-| `local.advance("3 days")` | Moves the clock, and runs the jobs, renewals and publications on the way. It also takes a `Date`. |
+| `local.advance("3 days")` | Moves the clock, and runs the jobs, workflows, renewals and publications on the way, each at its time. It also takes a `Date`. |
 | `local.emails()` | Everything that the site sent, oldest first, with `to`, `subject` and `text` |
 
 ## Rules that cost people time
 
 - **Test functions, not server functions with `redirect`.** Keep the rule in a plain function, as `startCourse` above. The server function calls it and redirects.
-- **The site of a test file is shared by its tests.** Use other days and other people in each test, or start another site in another file.
+- **A test file has one site, and its tests share it.** Use other days and other people in each test, or start another site in another file.
 - **`site` only works inside `visitor.run`,** because it needs to know who is asking.
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
 - **Test what would cost the owner money or trust:** a limit when two people book at once, who may open something, what a refund does, and that a reminder is sent once. Don't test that a page has a heading.
-- **After `advance`, a job sees the time at the end of the step,** also if it was due earlier. To test a reminder at six in the evening, advance to a minute past six, with a `Date` from `site.at`.
-- **`advance` takes a second or two for each day.** For weeks, give the test more time, as in `it("...", run, 120_000)`. Publish what you need before it, because staff are signed out after two weeks.
+- **`advance` takes about half a second for each day.** For weeks, give the test more time, as in `it("...", run, 120_000)`. Publish what you need before it, because staff are signed out after two weeks.
 - **`publish` can't write formatted text,** because only Studio makes it. An entry with a required `field.richText` can't be published from a test.
 - **`fetch` in your code reaches the internet in a test too.** Keep the call to another service in one function, and pass a stand-in for it.
 

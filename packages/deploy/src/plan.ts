@@ -26,6 +26,7 @@ export interface Plan extends Deployment {
   readonly uploadRuntime: boolean;
   readonly connectQueues: boolean;
   readonly setSchedule: boolean;
+  readonly createWorkflow: boolean;
   /** `null` to upload the site, or its live release if nothing changed. */
   readonly unchanged: { readonly release: number; readonly activate: boolean } | null;
 }
@@ -38,7 +39,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, database, bucket, jobs, deadJobs } = found;
+  const { names, site, runtime, database, bucket, jobs, deadJobs, workflows } = found;
 
   const stored = new Set(site?.live ? secretNames(site.live) : []);
   const unset = build.definition.secrets.filter((secret) => !stored.has(secret));
@@ -59,6 +60,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ? yield* (yield* openRuntime(runtime, database))(runtime.live).status
       : null;
 
+  const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
   const plan: Plan = {
     ...deployment,
     found,
@@ -69,10 +71,12 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
       ...(bucket === null ? [`the bucket ${names.bucket}`] : []),
       ...(jobs ? [] : [`the queue ${names.jobs}`]),
       ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
+      ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
     uploadRuntime,
     connectQueues: [names.jobs, names.deadJobs].some((queue) => !runtime?.consumes.includes(queue)),
     setSchedule: !runtime || !(yield* readSchedule(names.runtime)).includes(everyMinute),
+    createWorkflow,
     unchanged:
       status && release !== undefined ? { release, activate: status.live !== release } : null,
   };

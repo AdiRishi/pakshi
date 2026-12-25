@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 import { writeLabel } from "../src/site/label.ts";
 import { fakeAccount } from "./fake-account.ts";
-import { address, buildOf, openShop } from "./shop.ts";
+import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
 
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
 
@@ -50,11 +50,18 @@ async function stopEverywhere(first: boolean, applied: boolean) {
   for (let at = 1; ; at += 1) {
     const shop = openShop();
     if (!first) await shop.deploy(buildOf("old"), "old");
-    const died = await shop.dieAt(at, applied, buildOf("new"));
+    const died = await shop.dieAt(at, applied, buildOf("new", oneWorkflow));
     // A first deployment has nothing to show yet.
     expect(first ? "new" : (await shop.page())?.page).toMatch(/^(?:old|new)$/u);
 
-    await shop.deploy(buildOf("new"), "new");
+    // A release that visitors get can start its workflows.
+    const startable = shop.account
+      .liveVersion("shop")
+      ?.bindings.flatMap(({ workflow_name }) => workflow_name ?? [])
+      .map((name) => shop.account.workflows.get(name));
+    expect(startable ?? []).not.toContain(undefined);
+
+    await shop.deploy(buildOf("new", oneWorkflow), "new");
     const page = await shop.page();
     expect(page, `stopped at request ${at}`).toMatchObject({ page: "new", trusted: true });
     expect(page?.release).toBe(shop.activated());
@@ -66,6 +73,7 @@ async function stopEverywhere(first: boolean, applied: boolean) {
       "shop-runtime",
     ]);
     expect(workers.get("shop-runtime")?.cron).toHaveLength(1);
+    expect(shop.account.workflows.get("shop-workflows")).toBe("shop");
     if (!died) return at;
   }
 }
@@ -226,11 +234,12 @@ it.each([{ applied: false }, { applied: true }])(
   async ({ applied }) => {
     for (let at = 1, died = true; died; at += 1) {
       const shop = openShop();
-      await shop.deploy(buildOf("one"));
+      await shop.deploy(buildOf("one", oneWorkflow));
       died = await shop.dieAt(at, applied, "destroy");
       if (shop.account.workers.size) await shop.destroy();
-      const { workers, databases, buckets, queues } = shop.account;
-      expect([workers.size, databases.size, buckets.size, queues.size]).toEqual([0, 0, 0, 0]);
+      const { workers, databases, buckets, queues, workflows } = shop.account;
+      const left = [workers, databases, buckets, queues, workflows].map(({ size }) => size);
+      expect(left).toEqual([0, 0, 0, 0, 0]);
     }
   },
 );
