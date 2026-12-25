@@ -1,0 +1,34 @@
+{
+  "name": "@pakshi/cli",
+  "version": "0.0.0",
+  "description": "Puts a Pakshi site into its owner's Cloudflare account.",
+  "license": "MIT",
+  "bin": {
+    "pakshi": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "compile": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@repo/deploy": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

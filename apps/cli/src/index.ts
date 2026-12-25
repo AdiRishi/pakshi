@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Argument, Command, Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+
+import { version } from "../package.json" with { type: "json" };
+import { answerWith, AsJson } from "./output.ts";
+
+const deploy = Command.make(
+  "deploy",
+  {
+    dryRun: Flag.Boolean("dry-run").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Say what would change, and change nothing"),
+    ),
+    prebuilt: Flag.Boolean("prebuilt").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Use the last build instead of building the site now"),
+    ),
+  },
+  answerWith(() => import("./commands/deploy.ts").then(({ deploy }) => deploy)),
+).pipe(Command.withDescription("Build the site and put it online"));
+
+const rollback = Command.make(
+  "rollback",
+  {
+    release: Argument.Int("release").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription(
+        "The number of the release. Without it, the one before the live one",
+      ),
+    ),
+  },
+  answerWith(() => import("./commands/rollback.ts").then(({ rollback }) => rollback)),
+).pipe(Command.withDescription("Go back to an earlier release. Data stays as it is"));
+
+const status = Command.make(
+  "status",
+  {},
+  answerWith(() =>
+    import("./commands/status.ts").then(
+      ({ status }) =>
+        () =>
+          status,
+    ),
+  ),
+).pipe(Command.withDescription("Show what is live, and where"));
+
+const secretName = {
+  name: Argument.String("name").pipe(Argument.withDescription("Such as STRIPE_SECRET_KEY")),
+};
+const secret = Command.make("secret").pipe(
+  Command.withDescription("Manage the keys and passwords that the site and Pakshi need"),
+  Command.withSubcommands([
+    Command.make(
+      "set",
+      secretName,
+      answerWith(() => import("./commands/secret.ts").then(({ setSecret }) => setSecret)),
+    ).pipe(
+      Command.withDescription("Save a secret. It asks for the value, or reads it from a pipe"),
+    ),
+    Command.make(
+      "list",
+      {},
+      answerWith(() =>
+        import("./commands/secret.ts").then(
+          ({ listSecrets }) =>
+            () =>
+              listSecrets,
+        ),
+      ),
+    ).pipe(Command.withDescription("List the names. Nobody can read the values again")),
+    Command.make(
+      "delete",
+      secretName,
+      answerWith(() => import("./commands/secret.ts").then(({ deleteSecret }) => deleteSecret)),
+    ).pipe(Command.withDescription("Delete a secret")),
+  ]),
+);
+
+const hostname = Argument.String("hostname").pipe(
+  Argument.withDescription("Such as www.example.com"),
+);
+const domain = Command.make("domain").pipe(
+  Command.withDescription("Manage the domains of the site"),
+  Command.withSubcommands([
+    Command.make(
+      "add",
+      {
+        hostname,
+        main: Flag.Boolean("main").pipe(
+          Flag.withDefault(false),
+          Flag.withDescription("Use it in emails and for the way back from a payment"),
+        ),
+      },
+      answerWith(() => import("./commands/domain.ts").then(({ addDomain }) => addDomain)),
+    ).pipe(
+      Command.withDescription("Connect a domain of the same account. The first is the main one"),
+    ),
+    Command.make(
+      "remove",
+      { hostname },
+      answerWith(() => import("./commands/domain.ts").then(({ removeDomain }) => removeDomain)),
+    ).pipe(Command.withDescription("Disconnect a domain")),
+    Command.make(
+      "list",
+      {},
+      answerWith(() =>
+        import("./commands/domain.ts").then(
+          ({ listDomains }) =>
+            () =>
+              listDomains,
+        ),
+      ),
+    ).pipe(Command.withDescription("List the domains, and whether they show the site yet")),
+  ]),
+);
+
+const destroy = Command.make(
+  "destroy",
+  {
+    confirm: Flag.String("confirm").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("The site's name, for a deletion without a question"),
+    ),
+  },
+  answerWith(() => import("./commands/destroy.ts").then(({ destroy }) => destroy)),
+).pipe(Command.withDescription("Delete the site with all of its data and files"));
+
+Command.make("pakshi").pipe(
+  Command.withDescription("Puts a Pakshi site into your own Cloudflare account"),
+  Command.withSubcommands([deploy, rollback, status, secret, domain, destroy]),
+  Command.withGlobalFlags([AsJson]),
+  Command.run({ version }),
+  Effect.provide(NodeServices.layer),
+  NodeRuntime.runMain,
+);
