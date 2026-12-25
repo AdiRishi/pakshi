@@ -198,6 +198,15 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             ON CONFLICT (about) DO UPDATE SET alert = excluded.alert, solved_at = NULL,
               at = CASE WHEN solved_at IS NULL THEN at ELSE excluded.at END`,
         ),
+      /** The same for something that goes on. It stays off the list once staff have dealt with it. */
+      alertOnce: (about: string, { payment = null, subscription = null }: About, alert: Alert) =>
+        Effect.map(
+          Clock.currentTimeMillis,
+          (now) => sql<object>`INSERT INTO payments_attention
+              (about, payment_id, subscription_id, alert, at)
+            VALUES (${about}, ${payment}, ${subscription}, ${writeAlert(alert)}, ${now})
+            ON CONFLICT (about) DO NOTHING`,
+        ),
       solved: (about: string) =>
         Effect.map(
           Clock.currentTimeMillis,

@@ -372,6 +372,13 @@ export const alertWords = (alert: Alert | null, timeZone: string): Words => {
         fr: `${provider} a remboursé ${sent.fr}, alors qu'il ne restait que ${wanted.fr} à rembourser. Comparez les remboursements de ce paiement chez ${provider}.`,
       };
     },
+    refund_slow: ({ amount, provider, since }) => {
+      const { en, fr } = sum(amount);
+      return {
+        en: `${en} has been on its way back since ${dateText(since, "en", timeZone)}. ${provider} may be waiting for money in your account there, so look at your balance.`,
+        fr: `Le remboursement de ${fr} est en route depuis le ${dateText(since, "fr", timeZone)}. ${provider} attend peut-être de l'argent sur votre compte. Vérifiez votre solde là-bas.`,
+      };
+    },
     refund_by_hand: ({ amount, provider, account }) => {
       const { en, fr } = sum(amount);
       const known = account && readableAccount(account);

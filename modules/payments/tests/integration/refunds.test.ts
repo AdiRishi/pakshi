@@ -697,6 +697,23 @@ it("keeps its tries for a bank that refuses, however often the provider doesn't 
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
+it("tells staff once about a refund that the provider holds for a week", async () => {
+  const site = await openSite({
+    bankIs: { refund: () => Effect.succeed({ state: "processing" }) },
+  });
+  const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
+  await refund(site, id);
+  await site.advance(6 * day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  await site.advance(2 * day);
+  const [alert, ...others] = await site.staff("money.alerts", {});
+  expect(others).toEqual([]);
+  expect(alert).toMatchObject({ payment: id, words: expect.stringContaining("your balance") });
+  await site.staff("money.solved", { about: alert?.about ?? "" });
+  await site.advance(5 * day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+
 it("gives money back again after the buyer's bank returned it", async () => {
   const site = await openSite();
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });

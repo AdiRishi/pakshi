@@ -90,6 +90,8 @@ export const Alert = Schema.TaggedUnion({
   /** The provider gave back another amount than it was asked for. `amount` is what is missing. */
   refund_short: { refund: Text, amount: Amount, gave: Amount, asked: Amount, provider: Text },
   refund_over: { gave: Amount, asked: Amount, provider: Text },
+  /** The provider has taken it on, and the buyer still doesn't have it. */
+  refund_slow: { amount: Amount, provider: Text, since: Schema.Int },
   /** Pakshi can't send it: the provider doesn't let it, or the payment is on another account. */
   refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
   payment_unclear: { said: Text },

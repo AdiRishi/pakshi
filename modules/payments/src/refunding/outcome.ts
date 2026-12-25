@@ -14,6 +14,9 @@ import { owedAgain, takeOut } from "./what-is-gone.ts";
 const hour = 3_600_000;
 /** A bank that refused once can say yes later, for example when the shop's balance is higher. */
 const againAfter = [1, 24, 72].map((hours) => hours * hour);
+/** Most take a few days. Stripe waits for up to 45 while the owner's balance is too low. */
+const slowAfter = 7 * 24 * hour;
+const slowAlert = (id: string) => `slow:${id}`;
 const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 
 export const sumOf = ({ amount: minor, currency }: Refund) => ({ minor, currency });
@@ -64,7 +67,7 @@ export const record = Effect.fnUntraced(function* (
   standing: RefundStanding,
   provider: string,
 ) {
-  const { save, refunds, solved, note } = yield* Books;
+  const { save, refunds, alertOnce, solved, note } = yield* Books;
   if (standing.state === "failed") return yield* fail(row, standing.reason);
   const now = yield* Clock.currentTimeMillis;
   const about = { payment: row.source };
@@ -72,11 +75,13 @@ export const record = Effect.fnUntraced(function* (
   const countsAt = row.countsAt ?? now;
   if (standing.state === "processing") {
     const lookAt = now + lookAfter(row.tries);
+    const slow = { _tag: "refund_slow", amount, provider, since: row.createdAt } as const;
     return yield* save(
       together(
         refunds.change(row, { state: "processing", tries: row.tries + 1, lookAt, countsAt }),
         yield* actAt("refund", row.id, lookAt),
         yield* solved(refundAlert(row.id)),
+        now - row.createdAt >= slowAfter && (yield* alertOnce(slowAlert(row.id), about, slow)),
       ),
     );
   }
@@ -93,6 +98,7 @@ export const record = Effect.fnUntraced(function* (
         countsAt,
       }),
       yield* solved(refundAlert(row.id)),
+      yield* solved(slowAlert(row.id)),
       row.state !== "done" && (yield* note(about, { _tag: "went_back", amount: gave })),
       gave.minor !== amount.minor && (yield* correct(row, gave, provider)),
     ),
@@ -134,7 +140,7 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
 });
 
 export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
-  const { save, refunds, alertStaff } = yield* Books;
+  const { save, refunds, alertStaff, solved } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const failures = row.failures + 1;
   const wait = againAfter[failures - 1];
@@ -150,6 +156,7 @@ export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
         // The provider answers the same question the same way for good, so the next try is a new one.
         name: yield* nameFor("refund", row.attemptId, row.id, failures),
       }),
+      yield* solved(slowAlert(row.id)),
       lookAt !== null && (yield* actAt("refund", row.id, lookAt)),
       yield* alertStaff(
         refundAlert(row.id),
