@@ -11,7 +11,7 @@ import { siteEnv as env, startDev } from "./dev-server";
 const run = promisify(execFile);
 const packages = {
   pakshi: "packages/pakshi",
-  "@pakshi/module": "packages/module",
+  "@pakshi/module": "packages/pakshi-module",
   "@pakshi/cli": "apps/cli",
 };
 const workspace = resolve(import.meta.dirname, "../../../..");

@@ -208,15 +208,15 @@ const sections: readonly Section[] = [
     title: "`@pakshi/module`",
     guide: "extensions",
     from: {
-      "../module/src/extension.ts": {
+      "../pakshi-module/src/extension.ts": {
         defineExtension: "`defineExtension(options)`",
         Own: "`own` in `setup`, beside what `site` has",
       },
-      "../module/src/email-provider.ts": {
+      "../pakshi-module/src/email-provider.ts": {
         defineEmailProvider: "`defineEmailProvider(provider)`",
         EmailProvider: "An email provider",
       },
-      "../module/src/payment-provider.ts": {
+      "../pakshi-module/src/payment-provider.ts": {
         definePaymentProvider: "`definePaymentProvider(provider)`",
         NewPaymentProvider: "A payment provider",
         Renewals: "`renewals`",
@@ -232,7 +232,7 @@ const sections: readonly Section[] = [
         TakenBack: "One item of `takenBack`",
         HistoryAnswer: "What `history` answers",
       },
-      "../module/src/testing.ts": {
+      "../pakshi-module/src/testing.ts": {
         testPaymentProvider:
           "`testPaymentProvider(provider, options)` from `@pakshi/module/testing`",
         ProviderTest: "Its options",
