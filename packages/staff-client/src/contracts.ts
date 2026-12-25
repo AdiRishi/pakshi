@@ -1,5 +1,6 @@
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { FileStaffCalls } from "@repo/files/contract";
+import type { ColourStaffCalls } from "@repo/pages/contract";
 import type { AttentionCalls } from "@repo/runtime/contract";
 import type { SignInCalls, StaffCalls } from "@repo/staff/contract";
 
@@ -12,7 +13,8 @@ export type StaffCall =
   | CallsOf<typeof StaffCalls>
   | CallsOf<typeof AttentionCalls>
   | CallsOf<typeof DataStaffCalls>
-  | CallsOf<typeof FileStaffCalls>;
+  | CallsOf<typeof FileStaffCalls>
+  | CallsOf<typeof ColourStaffCalls>;
 export type SignInCall = CallsOf<typeof SignInCalls>;
 
 interface Described {

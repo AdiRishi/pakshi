@@ -13,6 +13,7 @@
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/pages": "workspace:*",
     "@repo/runtime": "workspace:*",
     "@repo/staff": "workspace:*"
   },

@@ -1,4 +1,4 @@
-export { Colours, pagesModule } from "./colours/colours.ts";
+export { colourCallsLayer, Colours, pagesModule } from "./colours/colours.ts";
 export { palettesFor, type ChosenColours, type Palette } from "./colours/palette.ts";
 export type { NewCookie } from "./cookies.ts";
 export { Html, html, type Part } from "./html.ts";

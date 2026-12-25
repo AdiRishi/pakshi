@@ -13,6 +13,7 @@ const StoredMember = Schema.Struct({
   email: Schema.String,
   role: Role,
   hasAuthenticator: Schema.BooleanFromBit,
+  getsEmails: Schema.BooleanFromBit,
 });
 const StoredInvitation = Schema.Struct({
   id: Schema.String,
@@ -27,7 +28,7 @@ export const list = Effect.gen(function* () {
   const readMembers = SqlSchema.findAll({
     Request: Schema.Void,
     Result: StoredMember,
-    execute: () => sql`SELECT id, name, email, role,
+    execute: () => sql`SELECT id, name, email, role, getsEmails,
       coalesce(twoFactorEnabled, 0) AS hasAuthenticator FROM staff_users ORDER BY name, email`,
   });
   const readInvitations = SqlSchema.findAll({

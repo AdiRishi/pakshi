@@ -6,12 +6,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import { ChosenColours as Chosen, ColourStaffCalls } from "./contract.ts";
 import type { ChosenColours } from "./palette.ts";
 
-const Chosen = Schema.Struct({
-  accent: Schema.NullOr(Schema.String),
-  background: Schema.NullOr(Schema.String),
-});
 const isColour = (text: string | null) => text === null || /^#[\da-f]{6}$/iu.test(text);
 
 /** The colours of Pakshi's own pages, which staff choose. */
@@ -51,8 +48,17 @@ export class Colours extends Context.Service<
   );
 }
 
+/** Answers Studio. Needs `Colours`. */
+export const colourCallsLayer = ColourStaffCalls.toLayer(
+  Effect.map(Colours, ({ read, save }) => ({
+    "site.read_colours": () => read,
+    "site.save_colours": (colours: ChosenColours) => Effect.as(save(colours), null),
+  })),
+);
+
 export const pagesModule: Module = {
   id: "pages",
+  staff: ColourStaffCalls,
   migrations: [
     [
       `CREATE TABLE pages_colours (

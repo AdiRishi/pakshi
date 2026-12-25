@@ -124,6 +124,8 @@ export const StaffCalls = calls(
           email: Schema.String,
           role: Role,
           hasAuthenticator: Schema.Boolean,
+          /** Each person decides that for themselves. */
+          getsEmails: Schema.Boolean,
         }),
       ),
       invitations: Schema.Array(
