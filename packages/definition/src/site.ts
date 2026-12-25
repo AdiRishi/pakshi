@@ -91,6 +91,16 @@ export interface SiteDefinition {
     readonly account?: string;
     readonly payment?: string;
     readonly checkout?: string;
+    /** Of these pages, so that they look like the rest of the site. */
+    readonly look?: {
+      /** As in "#1d4ed8". */
+      readonly accent?: string;
+      readonly background?: string;
+      readonly text?: string;
+      /** The path of a file on the site, or names as CSS has them. */
+      readonly font?: string;
+      readonly headingFont?: string;
+    };
   };
   readonly secrets: readonly string[];
   /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */

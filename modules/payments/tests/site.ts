@@ -4,7 +4,6 @@ import { dataLayer, dataModule } from "@repo/data";
 import type { CollectionDefinition, Json, SiteDefinition, WireMoney } from "@repo/definition";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
-import { Colours, pagesModule } from "@repo/pages";
 import {
   Call,
   Database,
@@ -237,7 +236,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       }),
     ),
     Layer.provideMerge(Layer.mergeAll(noFiles, inbox, noSite, Limits.layer(Redacted.make("key")))),
-    Layer.provideMerge(Layer.mergeAll(people, Colours.layer)),
+    Layer.provideMerge(people),
     Layer.provideMerge(Database.layer(fragile(env.DB, life))),
   );
   const app = paymentsLayer.pipe(
@@ -262,7 +261,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       { module: "jobs", migrations: jobMigrations },
       { module: "limits", migrations: limitsModule.migrations },
       { module: "pretend", migrations: pretendMigrations },
-      ...[dataModule, pagesModule, accessModule, module].map(({ id, migrations }) => ({
+      ...[dataModule, accessModule, module].map(({ id, migrations }) => ({
         module: id,
         migrations,
       })),

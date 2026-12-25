@@ -52,8 +52,7 @@ const showBank = Effect.fnUntraced(function* (visit: Visit) {
   return yield* show(visit, {
     title: say.title,
     status: checkout ? 200 : 404,
-    body: html`<h1>${say.title}</h1>
-      <p class="lead">${say.lead}</p>
+    body: html`<p class="lead">${say.lead}</p>
       ${checkout && html`<p><strong>${checkout.title}: ${moneyText(checkout, tag)}</strong></p>`}
       ${isOpen ? [way("pay"), way("slow"), way("bounce")] : html`<p>${say.over}</p>`}
       ${checkout && html`<p class="others"><a href="${checkout.returnUrl}">${say.leave}</a></p>`}`,

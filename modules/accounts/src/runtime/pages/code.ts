@@ -26,8 +26,9 @@ export const detailsPath = `${signInPath}/details` as const;
 const showCodeForm = (visit: Visit, { email, return_to }: Attempt, isWrong: boolean) => {
   const say = texts[visit.language.texts];
   const parts = formParts(visit.language.texts);
-  const body = html`<h1>${say.codeTitle}</h1>
-    <p class="lead">${say.codeLead.before}<strong>${email}</strong>${say.codeLead.after}</p>
+  const body = html`<p class="lead">
+      ${say.codeLead.before}<strong>${email}</strong>${say.codeLead.after}
+    </p>
     ${formTo(
       { to: codePath },
       hidden("returnTo", return_to),

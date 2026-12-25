@@ -3,7 +3,6 @@ import { accountsModule } from "@repo/accounts/runtime";
 import { dataModule, type Collections, type Published } from "@repo/data";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
-import { pagesModule } from "@repo/pages";
 import { paymentsModule, type Providers } from "@repo/payments/runtime";
 import type { Database, Jobs, Module, Site } from "@repo/runtime";
 import {
@@ -31,7 +30,6 @@ export const modules: readonly Module<Services>[] = [
   filesModule,
   emailModule,
   dataModule,
-  pagesModule,
   accountsModule,
   accessModule,
   paymentsModule(aboutProvider),

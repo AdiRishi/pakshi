@@ -55,8 +55,7 @@ const showDetails = (
   const say = texts[language];
   const stored: Stored = {};
   const asking = { parts: formParts(language), language, timeZone, stored, form, faults };
-  const body = html`<h1>${say.detailsTitle}</h1>
-    <p class="lead">${say.detailsLead}</p>
+  const body = html`<p class="lead">${say.detailsLead}</p>
     ${formTo(
       { to: detailsPath, hasFiles: hasFiles(fields) },
       hidden("returnTo", attempt.return_to),

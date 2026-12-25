@@ -5,7 +5,6 @@ import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
-import { colourCallsLayer, Colours } from "@repo/pages";
 import {
   accountHooks as paymentHooks,
   afterDeletingLayer,
@@ -105,7 +104,6 @@ const services = Layer.mergeAll(
   accountsLayer,
   paymentsLayer,
   searchLayer,
-  colourCallsLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),
@@ -116,11 +114,7 @@ const services = Layer.mergeAll(
   Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
-    Layer.mergeAll(
-      emailLayer,
-      filesLayer({ bucket: FILES, images: IMAGES, secret: key }),
-      Colours.layer,
-    ),
+    Layer.mergeAll(emailLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
   ),
   Layer.provideMerge(Layer.mergeAll(delivery, staffAddresses)),
   Layer.provideMerge(kernel),
