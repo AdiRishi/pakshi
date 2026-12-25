@@ -53,13 +53,15 @@ It builds the site in this folder and prints an address, such as `https://marlow
 
 **A preview changes nothing.** Nothing is saved, sent or paid there, and nobody can sign in. Every page has a bar that says so. A `<Form>` answers that nothing was sent. If a server function or a server route would save something, Pakshi stops it and shows a page that says it is only a preview. You don't write code for that. Your code only has to throw what it doesn't expect, as [the guide for records](./records.mdx#refusals) says, and components have to call server functions [through `useServerFn`](./pages.mdx#rules-that-cost-people-time).
 
-- **A preview has no secrets.** A page that reads `site.secrets` fails there. If the first page does, the command says that the preview doesn't work.
+- **A preview has no secrets.** A page that reads `site.secrets` fails there. If the first page does, the command says that the preview can't show its pages. With `--json`, that is in `problem`.
 - **Pages for people with an account** send to the sign-in page, which a preview doesn't have. Try those [on your computer](#try-the-site-as-a-visitor).
 - **What your code asks from other companies without a secret still happens,** because Pakshi doesn't see it.
+- **A search that the live site doesn't have yet** can't be in a preview. Deploy it first.
+- **`site.rateLimit` counts nothing there,** so the counts of the live site stay as they are. A costly read behind it, such as a search, isn't limited in a preview.
 - **Changes of the definition** are prepared in the live database, as in a deployment. That only adds to it, and the live site goes on. A definition that doesn't fit the stored data is refused.
 - **Staff can't use it.** Studio always shows the live release. For the draft of an entry, staff have [a preview of their own](./content.mdx#what-you-get-without-code).
 
-Search engines don't list a preview. It ends with the site, when somebody deletes the project.
+Search engines don't list a preview. It ends when somebody deletes the project. It also ends when somebody who could deploy the project is removed or isn't an admin any more, and when a deploy key ends, because its code can be theirs.
 
 ### Work on it with others
 
@@ -223,7 +225,8 @@ Records, settings and accounts stay. The guides in `node_modules/pakshi/docs` th
 | `Only an admin can do this` | Ask an admin of the organization, or let them change your role. |
 | `Something else works on this project now` | A deployment or another change is running. Run the command again in a minute. |
 | `You have no project "..." on Pakshi Cloud` | Make it on the website, or correct the name in `pakshi.json`. |
-| `The preview is at ..., but it doesn't work` | Its first page fails. Often it reads a secret, and a preview has none. |
+| `It can't show its pages` | The first page of the preview fails. Often it reads a secret, and a preview has none. |
+| `has no search yet, so a preview can't show one` | Deploy the search first. |
 | `This works only on Pakshi Cloud` | A site in its owner's account has no previews. Try the change with `npm run dev`. |
 | `Pakshi Cloud can't do this yet` | It works only for a site in its owner's account. |
 | `Release 7 can't show its pages` | The site fails as soon as it answers. Its logs say why. |

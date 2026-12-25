@@ -29,7 +29,7 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 People are in an organization, or in one project of it. Whoever is in both has the higher role. One admin keeps the organization: its record points at their membership. Whoever leaves hands that over to another admin first, in one step with leaving, so there always is one, also when two leave at the same moment. If the keeper deletes their account, the organization goes with it. While a project or somebody else needs it, the database refuses, and the account page says what to do first. A deploy key ends with the admin role of whoever made it, because that person may have kept a copy.
 
-**Previews.** The project's record has one preview: its address, its build and when it ends. `src/previews.ts` writes the time first and the address last, and the job `end-old-previews` looks each hour for those whose time is over. A suspension and a deletion only set the time to now, because taking the site offline ends the preview as well. `endPreview` is the one function that ends it for any other reason.
+**Previews.** The project's record has one preview: its address, its build and when it ends. `src/previews.ts` writes it while the platform holds the project, so the page always shows what is there. The job `end-old-previews` looks every five minutes for those whose time is over. A suspension and a deletion only set the time to now, because taking the site offline ends the preview as well. `dropPreview` and `dropPreviewsOf` end it for whoever loses a project: somebody who is removed or isn't an admin any more, and a deploy key that ends. They can't be refused, and the job does later what doesn't work at once.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
@@ -100,11 +100,15 @@ A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB tog
 ### Previews
 
 ```ts
-const { address, problem } = await cloud.putPreview(project, build);
-await cloud.endPreview(project);
+const outcome = await cloud.putPreview(project, build, { claim, note });
+await cloud.endPreview(project, isOver);
 ```
 
-`putPreview` shows a build at `https://<project>--<12 random characters>.<sites domain>`, beside the live site and with its data. It is `refused` for a project that isn't online. A project has one preview. Another build replaces it at the same address, until `endPreview` ends it. `problem` says why the preview can't show its first page. It is `null` if it can.
+`putPreview` shows a build at `https://<project>--<12 random characters>.<sites domain>`, beside the live site and with its data. It is `refused` for a project that isn't online. A project has one preview. Another build replaces it at the same address, until `endPreview` ends it. `done` comes with its `address` and a `problem`, which says why it can't show its first page or that it hasn't answered yet. The preview is there all the same. `problem` is `null` if it works.
+
+Both hold the project while they change it, and the record of a preview has to change with them. So `putPreview` calls `claim` before anything is there, and `note(address)` once the build is. If one of them rejects, `putPreview` does as well. `endPreview` calls `isOver` and leaves the preview alone if that gives `false`. Without `isOver` it always ends it.
+
+A build with a search is `refused` as long as the live site has none, because the live Runtime has no index then.
 
 A preview is code that nobody deployed, next to live data. So everything is closed that isn't needed to look:
 
@@ -112,9 +116,11 @@ A preview is code that nobody deployed, next to live data. So everything is clos
 - **Its only way to the Runtime** is the edge's `PreviewToRuntime`, which opens the door `preview`. There the Runtime answers the calls that are marked with `reads`, and refuses all others. Of the addresses below `/pakshi/` it has files, the questions of a form and the number of the release. Everything else leads to a page that says that this is only a preview. A Runtime that is older than this door has nothing behind it.
 - **Nobody is signed in,** whatever cookies a request has. `site.rateLimit` counts nothing.
 - **Nothing calls it.** Jobs, workflows, the clock and the domains of customers only know the live site.
-- **The edge** says `noindex` with every answer.
+- **The edge** says `noindex` with every answer, and keeps the address from other sites with a `Referrer-Policy`.
 
-A preview takes about 7 seconds. In the first minute after a preview was made, Cloudflare goes on with the build before for a while, and then the next one takes up to a minute. `putPreview` waits until the new build answers. If that takes longer than 90 seconds, it gives `later`.
+A call that is marked with `reads` must not write anything for a preview. `cloud/edge/tests/integration/reading-calls.test.ts` asks all of them and compares the tables.
+
+A preview takes about 7 seconds. In the first minute after a preview was made, Cloudflare goes on with the build before for a while, and then the next one takes up to a minute. `putPreview` waits until the new build answers, without holding the project. It gives the release 90 seconds and then the first page 90 more, and it stops when somebody ends the preview.
 
 The name of the script is written into the project's folder in the bucket before the script is uploaded. `converge` reads it there, so no preview outlives a site that goes offline.
 
