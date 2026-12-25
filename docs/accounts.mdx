@@ -113,6 +113,8 @@ function Mine() {
 
 They have the name of the site and the colours that staff chose in Studio. Link to them with `<a href>`, because the router doesn't know them. To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it.
 
+Both are a frame with Pakshi's own page in it. So your styles don't reach them: they keep their font, and take the colours from Studio, under **Settings**. Staff choose those, so tell them which ones fit your design. The frame grows with its content and keeps a minimum height, so there can be empty space below a short page.
+
 ## Records that belong to an account
 
 `owned: true` gives each record an `accountId`, and gives the collection `mine`.
