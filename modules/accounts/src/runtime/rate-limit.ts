@@ -22,22 +22,22 @@ export const rateLimitLayer = LimitCalls.toLayer(
         function* ({ name, times, per, for: other }) {
           const { minutes, wait } = periods[per];
           const limit = (who: readonly string[], most: number) => ({
-            name: ["site", name, ...who],
+            name: ["site", name, per, ...who],
             most,
             minutes,
           });
-          const { visitor } = yield* Call;
-          const accountId = yield* account.id;
-          const ofVisitor =
-            accountId === null
-              ? [
-                  limit(["guest", visitor?.guest ?? ""], times),
-                  // Whoever deletes the cookie is somebody new each time, but comes from one place.
-                  limit(["network", networkOf(visitor?.address ?? null)], times * guestsInNetwork),
-                ]
-              : [limit(["account", accountId], times)];
+          const ofVisitor = Effect.gen(function* () {
+            const accountId = yield* account.id;
+            if (accountId !== null) return [limit(["account", accountId], times)];
+            const { visitor } = yield* Call;
+            return [
+              limit(["guest", visitor?.guest ?? ""], times),
+              // Whoever deletes the cookie is somebody new each time, but comes from one place.
+              limit(["network", networkOf(visitor?.address ?? null)], times * guestsInNetwork),
+            ];
+          });
           const allowed = yield* take(
-            other === null ? ofVisitor : [limit(["other", other], times)],
+            other === null ? yield* ofVisitor : [limit(["other", other], times)],
           );
           if (allowed) return;
           return yield* new Refusal({

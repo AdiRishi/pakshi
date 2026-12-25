@@ -56,3 +56,18 @@ it("counts for whoever the site names, wherever they call from", async () => {
   expect(await askFor("first")).toBe(false);
   expect(await askFor("second")).toBe(true);
 });
+
+it("counts a limit a minute apart from one an hour of the same name", async () => {
+  const guest = await local.visitor();
+  const order = () =>
+    guest.run(async () => {
+      await site.rateLimit("order", { times: 1, per: "minute" });
+      await site.rateLimit("order", { times: 2, per: "hour" });
+    });
+  await order();
+  await expect(order()).rejects.toThrow("too often");
+  await local.advance("2 minutes");
+  await order();
+  await local.advance("2 minutes");
+  await expect(order()).rejects.toThrow("too often");
+});
