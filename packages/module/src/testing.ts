@@ -1,4 +1,4 @@
-import { providerCases } from "@repo/payments/provider-cases";
+import { type PretendCompany, providerCases } from "@repo/payments/provider-cases";
 import { siteProvider } from "@repo/payments/site-provider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -6,21 +6,7 @@ import * as Redacted from "effect/Redacted";
 import { decode, type PaymentProvider, partsOfProvider } from "pakshi/extension";
 import { afterEach, describe, vi } from "vitest";
 
-/** Your company for a test. It answers as its documentation says, and remembers what it did. */
-export interface PretendCompany {
-  /** Gets every request that your provider makes with `fetch`. */
-  readonly answer: (request: Request) => Promise<Response>;
-  /** A buyer pays on your company's page. `false` if nobody can any more. */
-  readonly pay: (checkout: string) => boolean;
-  /** How many payments there are for the `id` of a checkout or a charge, paid or not. */
-  readonly payments: (id: string) => number;
-  /** The amount in the request for a checkout, as it was written there. */
-  readonly amountOf: (checkout: string) => string;
-  /** The message that it sends when somebody has paid. For a provider with `notices`. */
-  readonly notice?: (checkout: string) => Promise<{ headers: Headers; body: string }>;
-  /** All that it has given back. For a provider with `refunds`. */
-  readonly refunds?: readonly unknown[];
-}
+export type { PretendCompany };
 
 export interface ProviderTest {
   /** A new one for each test. */
@@ -39,19 +25,21 @@ interface Example {
 /**
  * Tests a payment provider with Vitest against a company that you pretend: the same cases that
  * Pakshi's own providers pass, as far as they fit. They cover a payment that is opened twice, an
- * answer that never arrives, a buyer who pays while the page closes, a forged notice, a wrong key and a
- * wrong amount.
+ * answer that never arrives, a company that answers with an error, a buyer who pays while the page
+ * closes, money that is on its way, a refund that is listed, a forged notice and a wrong key.
  */
 export function testPaymentProvider(
   provider: PaymentProvider,
   { company, secrets, amounts }: ProviderTest,
 ) {
-  const { about, answer } = partsOfProvider(provider);
+  const { id, about, answer } = partsOfProvider(provider);
   // SAFETY: A site reads what the Runtime sends the same way.
   const call = answer as (input: ReturnType<typeof decode>) => ReturnType<typeof answer>;
   const withKeys = (valueOf: (name: string) => string) =>
     siteProvider({
       about,
+      account: "the owner's",
+      noticesUrl: `https://walks.example/pakshi/webhooks/${id}`,
       secrets: Object.fromEntries(
         Object.keys(about.secrets).map((name) => [name, Redacted.make(valueOf(name))]),
       ),

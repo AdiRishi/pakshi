@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { stripTypeScriptTypes } from "node:module";
 import { resolve } from "node:path";
 
 import { workerTests } from "@repo/testing/workers";
@@ -11,17 +10,16 @@ const guide = resolve(import.meta.dirname, "../../docs/extensions.mdx");
 const filesOfGuide: Plugin = {
   name: "files-of-the-guide",
   enforce: "pre",
-  resolveId: (name) => {
-    const [, file] = /^guide:(.+)$/u.exec(name) ?? [];
-    return file && `\0guide/${file}`;
-  },
+  resolveId: (name) => (name.startsWith("guide:") ? `/${name}.ts` : null),
   async load(id) {
-    if (!id.startsWith("\0guide/")) return null;
-    const file = id.slice("\0guide/".length);
-    const fence = new RegExp(`^\`\`\`ts title="[^"]*/${file}\\.ts"\\n([\\s\\S]*?)^\`\`\`$`, "mu");
-    const [, code] = fence.exec(await readFile(guide, "utf8")) ?? [];
-    if (code === undefined) throw new Error(`docs/extensions.mdx has no ${file}.`);
-    return stripTypeScriptTypes(code);
+    const [, file] = /^\/guide:(.+\.ts)$/u.exec(id) ?? [];
+    if (file === undefined) return null;
+    const samples = (await readFile(guide, "utf8")).split("```");
+    const sample = samples.find(
+      (text) => text.startsWith("ts title=") && text.includes(`/${file}"\n`),
+    );
+    if (sample === undefined) throw new Error(`docs/extensions.mdx has no ${file}.`);
+    return sample.slice(sample.indexOf("\n"));
   },
 };
 

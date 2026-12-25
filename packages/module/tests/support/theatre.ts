@@ -7,8 +7,9 @@ import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls, PaymentsInput } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
 import {
-  aboutSiteProvider,
+  aboutWith,
   afterDeletingLayer,
+  findSiteProvider,
   noticeRoute,
   openSiteProvider,
   paymentRoutes,
@@ -44,7 +45,7 @@ const providers = Layer.effect(
   Providers,
   Effect.map(Effect.context<Settings | Site>(), (services) =>
     Providers.of({
-      about: aboutSiteProvider,
+      about: aboutWith(findSiteProvider),
       missing: () => Effect.succeed([]),
       get: (name) => Effect.provideContext(openSiteProvider(name), services),
     }),
@@ -108,7 +109,7 @@ export async function openTheatre() {
         vi.setSystemTime(time);
       },
     },
-    modules: [dataModule, accessModule, paymentsModule(aboutSiteProvider)],
+    modules: [dataModule, accessModule, paymentsModule(findSiteProvider)],
     layer: paymentsLayer.pipe(
       Layer.provideMerge(accessLayer),
       Layer.provideMerge(dataLayer),
@@ -135,6 +136,7 @@ export async function openTheatre() {
   return {
     company,
     line,
+    rows: opened.rows,
     staff,
     advance: (time: number) => opened.advanceTo(Date.now() + time),
     start: (sale: Sale = {}) =>
@@ -183,13 +185,15 @@ export async function openTheatre() {
       return status;
     },
     payment: async (id: string) => call("payments.get", { id }),
-    refund: async (payment: string) => {
+    /** Gives back all of it, or a part. */
+    refund: async (payment: string, minor?: number) => {
+      const part = minor === undefined ? null : { $money: [minor, "MUR"] as const };
       await call("payments.refund", {
         payment,
         record: null,
-        amount: null,
-        keep: null,
-        once: null,
+        amount: part,
+        keep: part && true,
+        once: part && `part of ${minor}`,
       });
       await opened.settle();
     },

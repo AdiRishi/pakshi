@@ -236,6 +236,8 @@ const sections: readonly Section[] = [
         testPaymentProvider:
           "`testPaymentProvider(provider, options)` from `@pakshi/module/testing`",
         ProviderTest: "Its options",
+      },
+      "../../modules/payments/src/provider-cases/pretend.ts": {
         PretendCompany: "The company that you pretend",
       },
     },

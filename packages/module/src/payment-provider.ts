@@ -1,24 +1,26 @@
-import type {
-  Agreement,
-  Amount,
-  Charge,
-  ChargeAnswer,
-  Checkout,
-  CheckoutAnswer,
-  HistoryAnswer,
-  NoticeAnswer,
-  OpenAnswer,
-  ProviderAnswer,
-  ProviderQuestions,
-  Refund,
-  RefundAnswer,
-  Refused,
-  SavedMethod,
-  TakenBack,
+import {
+  checkProvider,
+  type Agreement,
+  type Amount,
+  type Charge,
+  type ChargeAnswer,
+  type Checkout,
+  type CheckoutAnswer,
+  type HistoryAnswer,
+  type MoneyAnswer,
+  type NoticeAnswer,
+  type OpenAnswer,
+  type ProviderAnswer,
+  type ProviderQuestions,
+  type Refund,
+  type RefundAnswer,
+  type Refused,
+  type SavedMethod,
+  type TakenBack,
 } from "@repo/definition";
 import { type Currency, type PaymentProvider, paymentProviderFrom } from "pakshi/extension";
 
-export { isSigned } from "@repo/definition";
+export { decimalsOf, isSigned } from "@repo/definition";
 export type {
   Agreement,
   Amount,
@@ -27,6 +29,7 @@ export type {
   Checkout,
   CheckoutAnswer,
   HistoryAnswer,
+  MoneyAnswer,
   NoticeAnswer,
   OpenAnswer,
   PaymentProvider,
@@ -91,7 +94,7 @@ export interface NewPaymentProvider<C extends Currency, Secret extends string> {
   readonly currencies: readonly C[];
   /**
    * The keys that the owner sets, with a sentence for them on where to find each. The names begin with
-   * the id, as in `{ KITEPAY_KEY: "In Kitepay, open Settings, then Keys." }`.
+   * the `id` in capital letters, as in `{ KITEPAY_KEY: "In Kitepay, open Settings, then Keys." }`.
    */
   readonly secrets: Readonly<Record<Secret, string>>;
   /** The secret that says whose account it is. It stays the same when the owner gets a new key. */
@@ -140,12 +143,16 @@ interface Asked {
 }
 
 /** Lets a site collect money with another company than Stripe, Razorpay and mIPS. */
-export function definePaymentProvider<const C extends Currency, const Secret extends string>(
-  provider: NewPaymentProvider<C, Secret>,
-): PaymentProvider<C>;
+export function definePaymentProvider<
+  const C extends Currency,
+  const Id extends string,
+  const Secret extends `${Uppercase<Id>}_${string}`,
+>(provider: NewPaymentProvider<C, Secret> & { readonly id: Id }): PaymentProvider<C>;
 export function definePaymentProvider(provider: NewPaymentProvider<Currency, string>) {
   const { id, title, secrets, account, testKeys, least } = provider;
   const { renewals, refunds, notices, takenBack, history } = provider;
+  const problems = checkProvider(id, Object.keys(secrets));
+  if (problems.length) throw new Error(problems.join("\n"));
 
   async function answer({ question, secrets: keys }: Asked): Promise<ProviderAnswer> {
     const { ask, about } = question;
