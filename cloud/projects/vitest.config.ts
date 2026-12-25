@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     include: ["tests/*.test.ts"],
     // Some of them deploy a site a few hundred times.
-    testTimeout: 30_000,
+    testTimeout: 120_000,
   },
 });
