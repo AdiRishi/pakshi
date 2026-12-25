@@ -1,4 +1,4 @@
-import { isPlainLocalhost, readVisitorCookie, visitorCookieName } from "@repo/definition";
+import { isPlainLocalhost, readVisitorCookie, visitorCookieName } from "@repo/definition/wire";
 
 import type { Context, Visitor } from "./context.ts";
 

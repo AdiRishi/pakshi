@@ -1,5 +1,5 @@
 import { SiteCalls } from "@repo/kernel/contract";
-import { isReading } from "@repo/kernel/host";
+import { isReading } from "@repo/module/host";
 import { expect, it } from "vitest";
 
 import { live, openWalks } from "../walks.ts";

@@ -1,4 +1,4 @@
-import type { Seo } from "../data/entries.ts";
+import type { Seo } from "@repo/module/site";
 
 interface RouteHead {
   meta: { title?: string; name?: string; property?: string; content?: string }[];

@@ -1,4 +1,5 @@
-import { nameOfThing, productsCollection } from "@repo/definition";
+import { productsCollection } from "@repo/definition";
+import { nameOfThing } from "@repo/definition/values";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";

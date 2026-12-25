@@ -1,6 +1,6 @@
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import { isNothingInSql, keyOf } from "@repo/fields";
-import { Database } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { openCollections, readPlaces } from "./collections.ts";

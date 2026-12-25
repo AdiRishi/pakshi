@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 

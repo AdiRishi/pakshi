@@ -1,16 +1,17 @@
-import { createDeployers } from "@repo/definition";
-import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { createDeployers } from "@repo/definition/hosting";
+import { StoredDefinition } from "@repo/module/host";
+import {
+  type Release,
+  Database,
+  type Migrations,
+  type Module,
+  Refusal,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
-
-import type { Release } from "./calls/call.ts";
-import { Database } from "./database/database.ts";
-import type { Migrations } from "./database/migrations.ts";
-import type { Module } from "./module.ts";
-import { Refusal } from "./refusal.ts";
 
 export const releaseMigrations: Migrations = [
   [
@@ -38,14 +39,7 @@ export const releasesModule: Module = {
   backup: { without: ["pakshi_deployers"] },
 };
 
-/**
- * For a check that trusts what an earlier release had. One that visitors never got proves nothing:
- * the live site went on without its rules.
- */
-export const releasesThatWereLive = "(SELECT * FROM pakshi_releases WHERE live_at IS NOT NULL)";
-
-const Definition = Schema.fromJsonString(SiteDefinitionSchema);
-const Stored = Schema.Struct({ number: Schema.Int, definition: Definition });
+const Stored = Schema.Struct({ number: Schema.Int, definition: StoredDefinition });
 
 /** The release with this number, or the live one. */
 export const findRelease = Effect.fn("findRelease")(function* (number: number | "live") {
@@ -74,21 +68,10 @@ export const findRelease = Effect.fn("findRelease")(function* (number: number | 
   );
 });
 
-/** Of all releases that can still go online again. */
-export const storedDefinitions = Effect.gen(function* () {
-  const { sql } = yield* Database;
-  const rows = yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Schema.Struct({ definition: Definition }),
-    execute: () => sql`SELECT definition FROM pakshi_releases`,
-  })();
-  return rows.map(({ definition }) => definition);
-});
-
 /** Stores a definition as the next release. It answers from now on, but isn't live yet. */
 export const addRelease = Effect.fn("addRelease")(function* (definition: Release["definition"]) {
   const { sql } = yield* Database;
-  const text = yield* Schema.encodeEffect(Definition)(definition).pipe(Effect.orDie);
+  const text = yield* Schema.encodeEffect(StoredDefinition)(definition).pipe(Effect.orDie);
   const now = yield* Clock.currentTimeMillis;
   const [added] = yield* sql<{ number: number }>`INSERT INTO pakshi_releases
     (number, definition, prepared_at)
@@ -119,20 +102,4 @@ export const activateRelease = Effect.fn("activateRelease")(function* (
       Effect.fail(new Refusal({ code: "not_found", message: `There is no release ${number}.` })),
     ),
   );
-});
-
-/** Also how long the values are kept that only an earlier release uses. */
-export const keepReleases = 30 * 86_400_000;
-
-/**
- * A rollback to a release that was live in the last 30 days still works. Each was live until the
- * next one was, however long ago it began.
- */
-export const forgetOldReleases = Effect.gen(function* () {
-  const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const before = now - keepReleases;
-  yield* sql`DELETE FROM pakshi_releases AS r WHERE prepared_at < ${before}
-    AND (live_at IS NULL OR ${before} > coalesce(
-      (SELECT min(n.live_at) FROM pakshi_releases n WHERE n.live_at > r.live_at), ${now}))`;
 });

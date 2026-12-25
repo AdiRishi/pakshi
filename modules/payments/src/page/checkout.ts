@@ -1,4 +1,4 @@
-import { Call } from "@repo/kernel";
+import { Call } from "@repo/module/runtime";
 import { chooseLanguage, type Language } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

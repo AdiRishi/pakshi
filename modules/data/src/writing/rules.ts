@@ -1,7 +1,7 @@
 import { labelOf } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { holdsMany } from "@repo/fields";
-import { Refusal, type Words } from "@repo/kernel";
+import { Refusal, type Words } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
 import { overfull, takesNothing } from "../capacity/guards.ts";

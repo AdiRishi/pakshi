@@ -1,5 +1,5 @@
 import { mostInOneGo } from "@repo/files/sizes";
-import type { Input, Output } from "@repo/kernel/contract";
+import type { Input, Output } from "@repo/module/contract";
 
 import type { StaffCall } from "./contracts.ts";
 import { StaffCallFailed } from "./errors.ts";

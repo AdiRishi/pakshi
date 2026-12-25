@@ -1,4 +1,5 @@
-import { newSecret, type Json } from "@repo/definition";
+import { newSecret } from "@repo/definition/values";
+import { type Json } from "@repo/definition/wire";
 import {
   keyOf,
   problemsIn,

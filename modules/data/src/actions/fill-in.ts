@@ -1,4 +1,5 @@
-import type { Fields, Json } from "@repo/definition";
+import type { Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import {
   decode,
   encode,

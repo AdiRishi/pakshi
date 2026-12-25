@@ -1,4 +1,4 @@
-import { formAnchor, formInputs } from "@repo/definition";
+import { formAnchor, formInputs } from "@repo/definition/wire";
 import {
   use,
   useState,

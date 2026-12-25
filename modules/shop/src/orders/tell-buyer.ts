@@ -1,7 +1,7 @@
-import { addressLines, describeThing } from "@repo/definition";
+import { addressLines, describeThing } from "@repo/definition/values";
 import { Email } from "@repo/email";
-import { Call } from "@repo/kernel";
-import { call } from "@repo/kernel/contract";
+import { call } from "@repo/module/contract";
+import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

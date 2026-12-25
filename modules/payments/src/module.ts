@@ -1,8 +1,10 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Records } from "@repo/data";
-import { checkProviders, type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
+import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
+import { calls } from "@repo/module/contract";
 import {
   type Call,
   Database,
@@ -12,8 +14,7 @@ import {
   type Module,
   Refusal,
   type Site,
-} from "@repo/kernel";
-import { calls } from "@repo/kernel/contract";
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

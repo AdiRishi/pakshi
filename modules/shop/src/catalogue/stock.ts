@@ -1,5 +1,5 @@
 import { refuseIf } from "@repo/data";
-import { Database } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";

@@ -1,5 +1,5 @@
 import { chooseLanguage } from "@repo/data";
-import { Database, Refusal } from "@repo/kernel";
+import { Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

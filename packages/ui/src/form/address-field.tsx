@@ -1,4 +1,4 @@
-import { needsPostcode } from "@repo/definition";
+import { needsPostcode } from "@repo/definition/values";
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
 
 import { useUi } from "../app/context.ts";

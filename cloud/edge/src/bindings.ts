@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import type { WorkflowStep } from "cloudflare:workers";
 
 import type { ProjectMessage } from "./jobs.ts";

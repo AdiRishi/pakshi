@@ -1,4 +1,4 @@
-import type { OutgoingEmail } from "@repo/definition";
+import type { OutgoingEmail } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
 import { openSite } from "../site.ts";

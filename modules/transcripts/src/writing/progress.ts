@@ -1,4 +1,4 @@
-import { Database, Words } from "@repo/kernel";
+import { Database, Words } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";

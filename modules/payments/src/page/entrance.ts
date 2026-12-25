@@ -1,4 +1,4 @@
-import { Call } from "@repo/kernel";
+import { Call } from "@repo/module/runtime";
 import { html, show, type Page, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

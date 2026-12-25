@@ -1,5 +1,5 @@
 import { isAddress } from "@repo/email";
-import { Call, Database } from "@repo/kernel";
+import { Call, Database } from "@repo/module/runtime";
 import {
   button,
   cameFrom,

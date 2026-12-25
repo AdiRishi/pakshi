@@ -1,5 +1,5 @@
 import { refuseIf } from "@repo/data";
-import { Database, staffRefusal } from "@repo/kernel";
+import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 

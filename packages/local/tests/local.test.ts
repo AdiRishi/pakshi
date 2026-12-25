@@ -6,7 +6,10 @@ import { afterAll, expect, it } from "vitest";
 
 import { startLocalRuntime } from "../src/index.ts";
 
-const worker = await readFile(fileURLToPath(import.meta.resolve("@repo/runtime-worker")), "utf8");
+const worker = await readFile(
+  fileURLToPath(import.meta.resolve("@repo/runtime-bundle/worker.js")),
+  "utf8",
+);
 const ran: string[] = [];
 const runtime = await startLocalRuntime({
   worker,

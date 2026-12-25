@@ -1,6 +1,6 @@
 import { type Area, isOfShop, labelOf, shopCurrency } from "@repo/definition";
-import { Call, Site } from "@repo/kernel";
-import { needsOf, type StaffNeeds } from "@repo/kernel/contract";
+import { needsOf, type StaffNeeds } from "@repo/module/contract";
+import { Call, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { actionsOn, areaOfReport } from "../actions/actions.ts";

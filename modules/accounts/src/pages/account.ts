@@ -1,5 +1,5 @@
 import type { Reason } from "@repo/fields";
-import { Call } from "@repo/kernel";
+import { Call } from "@repo/module/runtime";
 import {
   button,
   form as formTo,

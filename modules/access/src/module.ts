@@ -1,4 +1,4 @@
-import type { Module } from "@repo/kernel";
+import type { Module } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 
 import {

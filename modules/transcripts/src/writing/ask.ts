@@ -1,6 +1,6 @@
 import { areaOf, Collections } from "@repo/data";
 import { Files } from "@repo/files";
-import { Call, Database, Jobs, staffRefusal } from "@repo/kernel";
+import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

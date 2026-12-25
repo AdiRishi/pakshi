@@ -1,9 +1,9 @@
 // For `@pakshi/module` only. A site finds everything that it needs in `pakshi`.
-export type { Collections } from "./data/collections.ts";
+export type { Collections } from "@repo/module/site";
 export { decode } from "./data/decode.ts";
-export type { New, Read } from "./data/field-values.ts";
-export type { Fields } from "./data/fields.ts";
-export type { Currency } from "./data/money.ts";
+export type { New, Read } from "@repo/module/site";
+export type { Fields } from "@repo/module/site";
+export type { Currency } from "@repo/module/site";
 export { extensionFrom, type ExtensionParts } from "./definition/extension-parts.ts";
 export type { DataCheck } from "./definition/mistakes.ts";
 export type { Extension, PaymentProvider } from "./definition/site-definition.ts";

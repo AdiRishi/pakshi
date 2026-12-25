@@ -1,4 +1,4 @@
-import type { Words } from "@repo/kernel";
+import type { Words } from "@repo/module/runtime";
 
 /** Where a piece of a recording starts. */
 export interface Place {

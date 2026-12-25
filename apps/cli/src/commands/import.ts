@@ -1,4 +1,4 @@
-import { deployPath } from "@repo/definition";
+import { deployPath } from "@repo/definition/hosting";
 import { openLiveRuntime } from "@repo/deploy";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";

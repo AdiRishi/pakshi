@@ -16,7 +16,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
-    "@repo/kernel": "workspace:*",
+    "@repo/module": "workspace:*",
     "better-auth": "catalog:",
     "effect": "catalog:",
     "zod": "catalog:"

@@ -4,7 +4,6 @@ import type { Collections, Published } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
-import type { Database, Jobs, Module, Site } from "@repo/kernel";
 import {
   allBackupRules,
   attentionModule,
@@ -13,7 +12,8 @@ import {
   releasesModule,
   siteModule,
   whenLiveOf,
-} from "@repo/kernel/host";
+} from "@repo/kernel";
+import type { Database, Jobs, Module, Site } from "@repo/module/runtime";
 import type { Providers } from "@repo/payments";
 import { paymentsModule } from "@repo/payments/runtime";
 import { searchModule, type SearchIndex } from "@repo/search/runtime";

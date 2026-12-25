@@ -1,4 +1,5 @@
-import { nameOfThing, wireMoney } from "@repo/definition";
+import { nameOfThing } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

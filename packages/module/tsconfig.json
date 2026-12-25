@@ -1,6 +1,4 @@
 {
   "extends": "@repo/typescript-config/library.json",
-  "compilerOptions": {
-    "lib": ["ESNext", "DOM", "DOM.Iterable"]
-  }
+  "compilerOptions": { "types": ["@cloudflare/workers-types"] }
 }

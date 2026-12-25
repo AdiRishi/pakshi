@@ -1,13 +1,9 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import { call, decodeInput } from "@repo/module/contract";
+import { Call, Jobs, type Module } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-
-import { Call } from "./calls/call.ts";
-import { call } from "./calls/contract.ts";
-import { decodeInput } from "./calls/dispatch.ts";
-import { Jobs } from "./jobs/jobs.ts";
-import type { Module } from "./module.ts";
 
 const job = call("release.live", { input: { module: Schema.String }, output: Schema.Void });
 const decodeJob = decodeInput(job.payloadSchema);

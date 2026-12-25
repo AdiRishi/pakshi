@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import { workerTests } from "@repo/testing/workers";
 
 const read = (file: string) => readFileSync(fileURLToPath(import.meta.resolve(file)), "utf8");
@@ -21,7 +21,11 @@ export default workerTests({
         ...workerCompatibility,
         modules: [
           { type: "ESModule", path: "index.js", contents: read("./tests/runtimes.js") },
-          { type: "ESModule", path: "runtime.js", contents: read("@repo/runtime-worker") },
+          {
+            type: "ESModule",
+            path: "runtime.js",
+            contents: read("@repo/runtime-bundle/worker.js"),
+          },
         ],
         d1Databases: { DB: "walks", SEARCH: "search-of-walks" },
         r2Buckets: ["FILES"],

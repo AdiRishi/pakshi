@@ -1,5 +1,5 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import { defineConfig } from "vitest/config";
 
 /** `@repo/testing` stands on this package, so it can't help here. */

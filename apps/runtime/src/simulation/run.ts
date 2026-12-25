@@ -1,6 +1,7 @@
-import { jobRetries } from "@repo/definition";
-import { Database } from "@repo/kernel";
-import { JobMessage, retryDelay } from "@repo/kernel/host";
+import { jobRetries } from "@repo/definition/hosting";
+import { retryDelay } from "@repo/kernel";
+import { JobMessage } from "@repo/module/host";
+import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

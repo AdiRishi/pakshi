@@ -1,13 +1,12 @@
 import {
-  collectionName,
   type CollectionDefinition,
   type FieldDefinition,
   type Fields as FieldDefinitions,
 } from "@repo/definition";
+import { collectionName } from "@repo/definition/wire";
+import type { CollectionOptions, Collections, Fields } from "@repo/module/site";
 
-import type { CollectionOptions, Collections } from "../data/collections.ts";
 import { encodeFilter } from "../data/encode.ts";
-import type { Fields } from "../data/fields.ts";
 
 /** Brings the collections of the site, or of one extension, into the form that the Runtime reads. */
 export const collectionDefinitions = (data: Collections, extension: string | null) =>

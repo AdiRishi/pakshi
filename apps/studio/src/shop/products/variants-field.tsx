@@ -1,4 +1,5 @@
-import { type FieldDefinition, type Fields, type Json } from "@repo/definition";
+import { type FieldDefinition, type Fields } from "@repo/definition";
+import { type Json } from "@repo/definition/wire";
 import clsx from "clsx";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";

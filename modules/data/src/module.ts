@@ -1,6 +1,7 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
+import { call, calls } from "@repo/module/contract";
 import {
   inModule,
   type Database,
@@ -9,8 +10,7 @@ import {
   type Module,
   type Site,
   type Studio,
-} from "@repo/kernel";
-import { call, calls } from "@repo/kernel/contract";
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

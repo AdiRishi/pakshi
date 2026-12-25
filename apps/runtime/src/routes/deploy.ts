@@ -1,9 +1,11 @@
 import { linkForAccount } from "@repo/accounts/runtime";
-import { acceptedFormats, restoringTable, type SiteDefinition } from "@repo/definition";
+import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
+import { restoringTable } from "@repo/definition/hosting";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
-import { Refusal } from "@repo/kernel";
-import { activateRelease, addRelease, findRelease, keepReleases, migrate } from "@repo/kernel/host";
+import { activateRelease, addRelease, findRelease } from "@repo/kernel";
+import { keepReleases, migrate } from "@repo/module/host";
+import { Refusal } from "@repo/module/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
 import { disconnectProviders } from "@repo/payments/runtime";
 import { linkForOwner } from "@repo/staff/runtime";

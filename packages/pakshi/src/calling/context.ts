@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { CallMessage } from "@repo/definition";
+import type { CallMessage } from "@repo/definition/wire";
 
 import type { QuestionsByForm } from "../worker/questions.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";

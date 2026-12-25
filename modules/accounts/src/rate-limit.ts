@@ -1,4 +1,4 @@
-import { Call, Limits, networkOf, Refusal } from "@repo/kernel";
+import { Call, Limits, networkOf, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { LimitCalls } from "./contract/index.ts";

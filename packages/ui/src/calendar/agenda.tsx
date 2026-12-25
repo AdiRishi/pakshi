@@ -1,4 +1,4 @@
-import { dayText, timeOfDayText } from "@repo/definition";
+import { dayText, timeOfDayText } from "@repo/definition/values";
 import { isSameMonth } from "@ui-sdk/core/date";
 
 import { PlainLink } from "../actions/text-link.tsx";

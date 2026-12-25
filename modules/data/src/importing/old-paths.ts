@@ -1,4 +1,4 @@
-import { Database } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { type ImportedEntry, normalPath } from "../contract/importing.ts";

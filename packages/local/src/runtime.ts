@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import {
   Miniflare,
   Response as WorkerResponse,

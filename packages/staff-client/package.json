@@ -17,6 +17,7 @@
     "@repo/definition": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/kernel": "workspace:*",
+    "@repo/module": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/shop": "workspace:*",
     "@repo/staff": "workspace:*",

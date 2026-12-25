@@ -1,16 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import {
-  acceptedFormats,
   createDeployers,
   type DeployerPurpose,
   findDeployer,
   hashDeployerKey,
   isSignedKeyFor,
   restoringTable,
-  type SiteDefinition,
   versionHeaderName,
-} from "@repo/definition";
+} from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 

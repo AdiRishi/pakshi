@@ -1,5 +1,5 @@
 import { keyOf } from "@repo/fields";
-import { Call, Database } from "@repo/kernel";
+import { Call, Database } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";

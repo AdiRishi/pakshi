@@ -1,6 +1,6 @@
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
-import { Call, type Database, type Events, type Limits, type Settings } from "@repo/kernel";
+import { Call, type Database, type Events, type Limits, type Settings } from "@repo/module/runtime";
 import { html, show, type PageRoute, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http/HttpClient";

@@ -1,4 +1,4 @@
-import { Call, Database, hash, Jobs, Refusal } from "@repo/kernel";
+import { Call, Database, hash, Jobs, Refusal } from "@repo/module/runtime";
 import { chooseLanguage } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

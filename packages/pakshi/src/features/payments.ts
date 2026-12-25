@@ -1,12 +1,10 @@
-import { wireDate, wireMoney } from "@repo/definition";
+import { wireDate, wireMoney } from "@repo/definition/wire";
+import type { Problem, TurnedOff, Say, Currency, Money, ValueObject } from "@repo/module/site";
 
-import type { Problem, TurnedOff, Say } from "../advice.ts";
 import type { Answer } from "../calling/calls.ts";
 import { currentContext, requireVisitor } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
 import { encodeRecord } from "../data/encode.ts";
-import type { Currency, Money } from "../data/money.ts";
-import type { ValueObject } from "../data/value.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import { collectionOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";

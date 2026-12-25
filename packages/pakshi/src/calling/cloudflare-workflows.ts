@@ -1,4 +1,4 @@
-import type { CallMessage, Json } from "@repo/definition";
+import type { CallMessage, Json } from "@repo/definition/wire";
 
 /** Where a run begins again. Cloudflare keeps the answers of the steps before it. */
 export interface StepPlace {

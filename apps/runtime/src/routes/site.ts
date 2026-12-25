@@ -1,8 +1,8 @@
 import { onlyLooks } from "@repo/data/runtime";
-import type { CallAnswer } from "@repo/definition";
 import { StaffRightsSchema } from "@repo/definition/schema";
-import { Call, checkRights, Refusal, staffRefusal } from "@repo/kernel";
-import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/kernel/host";
+import type { CallAnswer } from "@repo/definition/wire";
+import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
+import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";

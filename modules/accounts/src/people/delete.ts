@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Database, Events } from "@repo/kernel";
+import { Database, Events } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { AccountDeletion } from "../hooks.ts";

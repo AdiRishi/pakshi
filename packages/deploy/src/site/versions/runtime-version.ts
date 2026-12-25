@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { ownBindings } from "@repo/definition";
+import { ownBindings } from "@repo/definition/hosting";
 import * as Redacted from "effect/Redacted";
 
 import { fingerprint } from "../../build/fingerprint.ts";

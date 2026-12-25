@@ -1,4 +1,5 @@
-import { fieldIn, startOf, type Json } from "@repo/definition";
+import { fieldIn, startOf } from "@repo/definition";
+import { type Json } from "@repo/definition/wire";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";

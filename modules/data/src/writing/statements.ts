@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Database } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { rememberPlace } from "../capacity/guards.ts";

@@ -1,10 +1,9 @@
 import type { Change } from "@repo/data/contract";
+import { advice, refuseToRun, type ValueObject } from "@repo/module/site";
 
-import { advice, refuseToRun } from "../advice.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { requireOwner } from "./client.ts";
-import type { ValueObject } from "./value.ts";
 
 /** Collects what the callback writes and sends it as one call, which saves all of it or nothing. */
 export async function runBatch<Result>(

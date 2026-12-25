@@ -1,17 +1,13 @@
+import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
-import {
-  type HandleAnswer,
-  type HandleMessage,
-  versionHeaderName,
-  whichVersionHeaderName,
-} from "@repo/definition";
+import { type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
+import type { ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
 import { runIn, type Context } from "./calling/context.ts";
 import { rememberGuest, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
-import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { wayBack } from "./react/way-back.ts";

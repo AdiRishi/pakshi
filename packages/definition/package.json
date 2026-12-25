@@ -7,7 +7,10 @@
     ".": "./dist/index.js",
     "./check": "./dist/check.js",
     "./deployment-api": "./dist/deployment-api/index.js",
-    "./schema": "./dist/schema.js"
+    "./hosting": "./dist/hosting.js",
+    "./schema": "./dist/schema.js",
+    "./values": "./dist/values.js",
+    "./wire": "./dist/wire.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

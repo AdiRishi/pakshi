@@ -1,4 +1,4 @@
-import type { Call } from "@repo/kernel";
+import type { Call } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";

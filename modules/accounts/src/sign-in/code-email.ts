@@ -1,5 +1,5 @@
 import { Email } from "@repo/email";
-import { Call, type TextLanguage } from "@repo/kernel";
+import { Call, type TextLanguage } from "@repo/module/runtime";
 import type { Texts } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

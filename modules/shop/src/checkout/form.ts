@@ -1,4 +1,4 @@
-import { describeThing, moneyText, needsPostcode } from "@repo/definition";
+import { describeThing, moneyText, needsPostcode } from "@repo/definition/values";
 import { button, form, formParts, hidden, html, notice, type Language } from "@repo/pages";
 
 import type { Mistakes, Typed } from "./answers.ts";

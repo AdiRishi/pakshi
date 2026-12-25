@@ -1,4 +1,4 @@
-import type { Call, Refusal, RuleBroken } from "@repo/kernel";
+import type { Call, Refusal, RuleBroken } from "@repo/module/runtime";
 import type { Html, Visit } from "@repo/pages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";

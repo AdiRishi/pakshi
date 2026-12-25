@@ -1,6 +1,7 @@
-import type { Fields, Json } from "@repo/definition";
+import type { Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { refuseProblems, textIn } from "@repo/fields";
-import { Call, Refusal, type Problem as RefusedInput } from "@repo/kernel";
+import { Call, Refusal, type Problem as RefusedInput } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { readFields } from "../actions/fill-in.ts";

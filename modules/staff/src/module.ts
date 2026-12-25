@@ -1,5 +1,5 @@
-import type { Module } from "@repo/kernel";
-import { call, calls } from "@repo/kernel/contract";
+import { call, calls } from "@repo/module/contract";
+import type { Module } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";

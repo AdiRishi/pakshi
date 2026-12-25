@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { useState } from "react";
 
 import type { EditProps } from "../../fields/edit.tsx";

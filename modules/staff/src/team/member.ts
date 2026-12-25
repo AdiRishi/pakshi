@@ -1,4 +1,4 @@
-import type { Staff, TextLanguage } from "@repo/kernel";
+import type { Staff, TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 

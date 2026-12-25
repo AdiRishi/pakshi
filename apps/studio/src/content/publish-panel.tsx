@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { dayOf } from "@repo/definition";
+import { dayOf } from "@repo/definition/values";
 import { useState, type ComponentProps, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 

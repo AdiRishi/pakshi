@@ -1,14 +1,12 @@
 import {
   categoriesCollection,
   productsCollection,
-  wireMoney,
   type SiteDefinition as Definition,
 } from "@repo/definition";
+import { wireMoney } from "@repo/definition/wire";
+import type { New, Money, ValueObject } from "@repo/module/site";
 import type { createStaffClient } from "@repo/staff-client";
 
-import type { New } from "../data/field-values.ts";
-import type { Money } from "../data/money.ts";
-import type { ValueObject } from "../data/value.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import type { ProductFields } from "../features/shop.ts";
 

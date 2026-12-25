@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import { defineConfig } from "vitest/config";
 
 type Options = Exclude<Parameters<typeof cloudflareTest>[0], (context: never) => object>;

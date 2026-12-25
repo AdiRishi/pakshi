@@ -1,6 +1,13 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Files } from "@repo/files";
-import { Call, inModule, type Database, type Events, type Jobs, Refusal } from "@repo/kernel";
+import {
+  Call,
+  inModule,
+  type Database,
+  type Events,
+  type Jobs,
+  Refusal,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { ImportCalls, type ImportInput } from "../contract/importing.ts";

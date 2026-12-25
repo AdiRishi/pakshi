@@ -1,12 +1,11 @@
 {
   "name": "@repo/kernel",
   "private": true,
-  "description": "What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.",
+  "description": "What only the Runtime needs to run modules: delivery of jobs, the clock, releases and what staff should notice.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./contract": "./dist/contract.js",
-    "./host": "./dist/host.js"
+    "./contract": "./dist/contract.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
@@ -17,6 +16,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@effect/sql-d1": "catalog:",
     "@repo/definition": "workspace:*",
+    "@repo/module": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

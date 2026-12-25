@@ -1,7 +1,6 @@
-import { imageWidths } from "@repo/definition";
+import { imageWidths } from "@repo/definition/wire";
+import type { ImageValue } from "@repo/module/site";
 import type { ReactNode } from "react";
-
-import type { ImageValue } from "../data/values.ts";
 
 /** Shows a picture from Pakshi in the size that the screen needs. */
 export function Image({

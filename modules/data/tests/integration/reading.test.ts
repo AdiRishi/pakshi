@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";

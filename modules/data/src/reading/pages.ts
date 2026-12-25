@@ -1,5 +1,6 @@
-import type { Fields, Json } from "@repo/definition";
+import type { Fields } from "@repo/definition";
 import { WireText } from "@repo/definition/schema";
+import type { Json } from "@repo/definition/wire";
 import { type Stored, textOf } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

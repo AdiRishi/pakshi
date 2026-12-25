@@ -1,7 +1,7 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import type { ValueObject } from "@repo/module/site";
 
 import { readSecret } from "../calling/secrets.ts";
-import type { ValueObject } from "../data/value.ts";
 import type { PaymentProviderParts } from "../definition/payment-provider.ts";
 import type { HandlerRegistry } from "./registry.ts";
 

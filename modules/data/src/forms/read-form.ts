@@ -1,13 +1,6 @@
-import {
-  decimalsOf,
-  formInputs,
-  readDecimal,
-  wireDate,
-  wireMoney,
-  type FieldDefinition,
-  type Fields,
-  type Json,
-} from "@repo/definition";
+import { type FieldDefinition, type Fields } from "@repo/definition";
+import { decimalsOf, readDecimal } from "@repo/definition/values";
+import { formInputs, wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import { inside, momentOf, problemAt } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 

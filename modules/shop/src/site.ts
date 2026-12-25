@@ -1,5 +1,5 @@
 import { shopCurrency } from "@repo/definition";
-import { Call, Refusal } from "@repo/kernel";
+import { Call, Refusal } from "@repo/module/runtime";
 import { chooseLanguage } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

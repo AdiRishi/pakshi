@@ -1,8 +1,8 @@
 import type { Change } from "@repo/data/contract";
+import type { ValueObject } from "@repo/module/site";
 
 import { collectionOf, type Scope } from "../scope.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
-import type { ValueObject } from "./value.ts";
 
 export interface Condition {
   readonly if?: ValueObject;

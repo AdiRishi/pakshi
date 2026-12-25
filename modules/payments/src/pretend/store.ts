@@ -1,5 +1,4 @@
-import { Database } from "@repo/kernel";
-import type { Migrations } from "@repo/kernel";
+import { Database, type Migrations } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 

@@ -1,4 +1,4 @@
-import type { Json, StoredImage } from "@repo/definition";
+import type { Json, StoredImage } from "@repo/definition/wire";
 import clsx from "clsx";
 import { FileText, ImagePlus, Trash2, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";

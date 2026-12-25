@@ -1,4 +1,4 @@
-import { formInputs } from "@repo/definition";
+import { formInputs } from "@repo/definition/wire";
 
 import { openedAt } from "#form-page";
 

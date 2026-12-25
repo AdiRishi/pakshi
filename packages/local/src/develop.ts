@@ -3,7 +3,8 @@ import type { ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
+import type { SiteDefinition } from "@repo/definition";
+import type { OutgoingEmail } from "@repo/definition/wire";
 import type { Connect, EnvironmentModuleNode, HotPayload, ViteDevServer } from "vite";
 
 import { studioFiles } from "./bundled-runtime.ts";

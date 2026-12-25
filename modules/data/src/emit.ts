@@ -1,4 +1,4 @@
-import { Call, Database, Events, hash, Refusal } from "@repo/kernel";
+import { Call, Database, Events, hash, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { fillIn } from "./actions/fill-in.ts";

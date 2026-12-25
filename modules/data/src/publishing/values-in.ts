@@ -1,4 +1,5 @@
-import { fieldIn, isTranslated, type Json } from "@repo/definition";
+import { fieldIn, isTranslated } from "@repo/definition";
+import { type Json } from "@repo/definition/wire";
 import { keyOf, type Stored, storedOr } from "@repo/fields";
 
 import { fieldsOf, type Collection } from "../schema/layout.ts";

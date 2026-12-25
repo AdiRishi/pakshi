@@ -1,10 +1,6 @@
-import {
-  deployerKeyMinutes,
-  newDeployerKey,
-  type SiteDefinition,
-  versionHeaderName,
-} from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
+import { deployerKeyMinutes, newDeployerKey, versionHeaderName } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import type * as HttpBody from "effect/http/HttpBody";

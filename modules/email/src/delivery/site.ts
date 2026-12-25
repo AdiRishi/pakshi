@@ -1,6 +1,5 @@
-import type { EmailRefused } from "@repo/definition";
-import { handlerName } from "@repo/definition";
-import { Site } from "@repo/kernel";
+import { type EmailRefused, handlerName } from "@repo/definition/wire";
+import { Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

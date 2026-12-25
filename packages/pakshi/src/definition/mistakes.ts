@@ -1,8 +1,6 @@
 import type { OwnName } from "@repo/definition";
+import type { Problem, Collection, Fields, ReferenceField } from "@repo/module/site";
 
-import type { Problem } from "../advice.ts";
-import type { Collection } from "../data/collections.ts";
-import type { Fields, ReferenceField } from "../data/fields.ts";
 import type { Account } from "../features/accounts.ts";
 import type { ProductBase } from "../features/shop.ts";
 import type { Extension, PaymentProvider, SiteDefinition } from "./site-definition.ts";

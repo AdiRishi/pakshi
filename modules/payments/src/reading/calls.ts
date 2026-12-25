@@ -1,5 +1,5 @@
-import { wireDate, wireMoney } from "@repo/definition";
-import { Call, Refusal } from "@repo/kernel";
+import { wireDate, wireMoney } from "@repo/definition/wire";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";

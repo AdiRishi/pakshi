@@ -1,4 +1,4 @@
-import { dayOf, dayText, momentText, moneyText, timeText } from "@repo/definition";
+import { dayOf, dayText, momentText, moneyText, timeText } from "@repo/definition/values";
 
 import { useUi } from "./context.ts";
 import { useNow } from "./use-now.ts";

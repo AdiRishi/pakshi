@@ -1,4 +1,4 @@
-import { restoringTable } from "@repo/definition";
+import { restoringTable } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 

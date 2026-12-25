@@ -1,4 +1,4 @@
-import { dayOf, timeText } from "@repo/definition";
+import { dayOf, timeText } from "@repo/definition/values";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight, ExternalLink, Pencil } from "lucide-react";

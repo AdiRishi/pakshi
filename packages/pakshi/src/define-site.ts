@@ -1,11 +1,10 @@
 import { checkDefinition } from "@repo/definition/check";
+import { writeMoneyIn, type ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import { secretsOf } from "./calling/secrets.ts";
 import { clientOf } from "./client.ts";
 import { encodeInput } from "./data/encode.ts";
-import { writeMoneyIn } from "./data/money.ts";
-import type { ValueObject } from "./data/value.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
 import { fieldDefinitions } from "./definition/collection-definitions.ts";
 import { checkExtensions, partsOf, type ExtensionParts } from "./definition/extension-parts.ts";

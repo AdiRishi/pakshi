@@ -12,6 +12,7 @@ import { checkWaiting } from "./check/waiting.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
+export { checkProvider, checkProviders } from "./check/payments.ts";
 export { includedName } from "./check/included-name.ts";
 export { checkSchedule } from "./check/schedule.ts";
 

@@ -1,4 +1,5 @@
-import { blockLabelOf, isGallery, type Fields, type Json } from "@repo/definition";
+import { blockLabelOf, isGallery, type Fields } from "@repo/definition";
+import { type Json } from "@repo/definition/wire";
 import clsx from "clsx";
 import { CircleAlert, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";

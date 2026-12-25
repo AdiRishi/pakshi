@@ -29,16 +29,18 @@ staff ─> Studio ─> Runtime
 | Workspace                   | What it is for                                                                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `packages/pakshi`           | What a site imports: `defineSite`, the client for its data, components for React, and helpers for its tests.                   |
-| `packages/module`           | What the authors of extensions, email providers and payment providers for Pakshi import.                                       |
+| `packages/module`           | What all modules import: the services and the calls of the Runtime, and the builders of fields and collections.                |
+| `packages/pakshi-module`    | The npm package `@pakshi/module`, for the authors of extensions, email providers and payment providers.                        |
 | `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
-| `packages/kernel`           | What every module of the Runtime stands on: the database, calls, jobs, events, limits, releases and settings.                  |
+| `packages/kernel`           | What only the Runtime needs to run modules: delivery of jobs, the clock, releases, and what staff should notice.               |
+| `packages/fields`           | What the value of a field may be and how it is stored, for collections, accounts and products.                                 |
 | `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms, colours and languages.      |
 | `packages/staff-client`     | Asks the Runtime for what staff can do, with the types of every module's calls.                                                |
 | `packages/ui`               | The components that Studio is built with, on ui-sdk.                                                                           |
 | `packages/deploy`           | Puts a build into a Cloudflare account, and backs up, restores and deletes what is there.                                      |
+| `packages/runtime-bundle`   | The built Runtime with Studio's files, for whoever deploys them or runs them on a computer.                                    |
 | `packages/local`            | Runs a site with its Runtime on a developer's computer, for `vite dev`, `vite build` and tests.                                |
 | `modules/data`              | Content, singles, records and forms: everything in `data` of a site.                                                           |
-| `modules/fields`            | What the value of a field may be and how it is stored, for collections, accounts and products.                                 |
 | `modules/files`             | Photos and documents that staff and visitors upload.                                                                           |
 | `modules/email`             | Emails from the site to visitors and staff.                                                                                    |
 | `modules/accounts`          | The people who sign in on the website, and the pages where they do it.                                                         |
@@ -76,7 +78,8 @@ staff ─> Studio ─> Runtime
 
 ### Which one may use which
 
-- In the Runtime, dependencies go one way: `packages/definition` <- `packages/kernel` <- `modules/*` <- `apps/runtime`. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
+- In the Runtime, dependencies go one way: `packages/definition` <- `packages/module` <- `packages/kernel` and `modules/*` <- `apps/runtime`. Tags in `turbo.json` check it, and a lint rule keeps modules off the kernel. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
+- A module imports `@repo/module/runtime` for services, `/contract` for its calls and `/site` for fields and collections. `/host` is for whoever runs modules.
 - `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
 - `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.
 - `packages/ui` depends only on `packages/definition`. It is the only one that imports ui-sdk.
@@ -92,7 +95,7 @@ staff ─> Studio ─> Runtime
 | `index.ts`        | What other modules use, if they use any of it. Exported as `.`.                |
 | The other folders | One for each thing that the module does, such as `refunding/`.                 |
 
-`modules/fields` answers no calls, so it exports only `.`. The same is true of Stripe, Razorpay and mIPS, which implement `@repo/payments/provider`.
+Stripe, Razorpay and mIPS answer no calls, so they export only `.`. They implement `@repo/payments/provider`.
 
 ## Rules for code
 

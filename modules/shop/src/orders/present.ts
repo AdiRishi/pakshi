@@ -1,5 +1,5 @@
-import { wireDate, wireMoney } from "@repo/definition";
-import { Call, Database } from "@repo/kernel";
+import { wireDate, wireMoney } from "@repo/definition/wire";
+import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { currentBuyer, isTheirs } from "../cart/owner.ts";

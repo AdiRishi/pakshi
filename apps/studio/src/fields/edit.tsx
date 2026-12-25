@@ -1,4 +1,6 @@
-import { dayText, wireDate, type FieldDefinition, type Fields, type Json } from "@repo/definition";
+import { type FieldDefinition, type Fields } from "@repo/definition";
+import { dayText } from "@repo/definition/values";
+import { wireDate, type Json } from "@repo/definition/wire";
 import clsx from "clsx";
 import { lazy, Suspense, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";

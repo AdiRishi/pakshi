@@ -1,4 +1,5 @@
-import type { FieldDefinition, Fields, Json } from "@repo/definition";
+import type { FieldDefinition, Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, FileText } from "lucide-react";
 import type { ReactNode } from "react";

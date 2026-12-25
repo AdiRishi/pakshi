@@ -1,7 +1,6 @@
-import { decimalsOf, formInputs } from "@repo/definition";
-
-import type { Money } from "../data/money.ts";
-import type { Value, ValueObject } from "../data/value.ts";
+import { decimalsOf } from "@repo/definition/values";
+import { formInputs } from "@repo/definition/wire";
+import type { Money, Value, ValueObject } from "@repo/module/site";
 
 /** Writes values into the inputs of a form, as a visitor does in a browser, and waits long enough. */
 export function fillInForm(values: ValueObject, timeZone: string) {

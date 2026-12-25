@@ -1,6 +1,7 @@
-import { handlerName, type HandlerKind, type Handlers, type Json } from "@repo/definition";
+import { type Handlers } from "@repo/definition";
+import { handlerName, type HandlerKind, type Json } from "@repo/definition/wire";
+import type { ValueObject } from "@repo/module/site";
 
-import type { ValueObject } from "../data/value.ts";
 import type { Step } from "./workflows.ts";
 
 type Run = (input: ValueObject) => Promise<Json>;

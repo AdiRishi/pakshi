@@ -1,5 +1,5 @@
-import { formInputs } from "@repo/definition";
-import { Call, Limits, networkOf } from "@repo/kernel";
+import { formInputs } from "@repo/definition/wire";
+import { Call, Limits, networkOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

@@ -1,5 +1,5 @@
 import { refusalOf } from "@repo/data";
-import { Refusal, RuleBroken } from "@repo/kernel";
+import { Refusal, RuleBroken } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

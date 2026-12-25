@@ -6,7 +6,7 @@ import type {
   Refund,
   SavedMethod,
   TakenBack,
-} from "@repo/definition";
+} from "@repo/definition/wire";
 import type * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 

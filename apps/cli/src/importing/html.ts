@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
 
 type Html = DefaultTreeAdapterTypes.ChildNode;

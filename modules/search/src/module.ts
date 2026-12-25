@@ -1,7 +1,7 @@
 import type { Published } from "@repo/data";
-import { Database, inModule, Jobs, type Module } from "@repo/kernel";
-import { calls } from "@repo/kernel/contract";
-import { migrate } from "@repo/kernel/host";
+import { calls } from "@repo/module/contract";
+import { migrate } from "@repo/module/host";
+import { Database, inModule, Jobs, type Module } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 

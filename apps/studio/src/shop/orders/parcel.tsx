@@ -1,4 +1,4 @@
-import { nameOfThing } from "@repo/definition";
+import { nameOfThing } from "@repo/definition/values";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

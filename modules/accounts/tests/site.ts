@@ -9,8 +9,8 @@ import {
   simulatedEmails,
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Database, Settings, type Visitor } from "@repo/kernel";
-import type { Answer } from "@repo/kernel/host";
+import type { Answer } from "@repo/module/host";
+import { Database, Settings, type Visitor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";

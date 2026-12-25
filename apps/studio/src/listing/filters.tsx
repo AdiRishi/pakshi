@@ -1,5 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
-import { dayText, wireDate, type FieldDefinition, type Json } from "@repo/definition";
+import { type FieldDefinition } from "@repo/definition";
+import { dayText } from "@repo/definition/values";
+import { wireDate, type Json } from "@repo/definition/wire";
 import { ListFilter, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 

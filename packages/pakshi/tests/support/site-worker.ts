@@ -1,4 +1,5 @@
-import type { CallAnswer, CallMessage, HandleAnswer, Json, SiteDefinition } from "@repo/definition";
+import type { SiteDefinition } from "@repo/definition";
+import type { CallAnswer, CallMessage, HandleAnswer, Json } from "@repo/definition/wire";
 import { createSiteWorker } from "pakshi/worker";
 
 type Site = Parameters<typeof createSiteWorker>[0]["site"];

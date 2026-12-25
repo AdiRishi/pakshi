@@ -1,0 +1,25 @@
+{
+  "name": "@repo/fields",
+  "private": true,
+  "description": "What the value of a field may be and how it is stored, for collections, accounts and products.",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/definition": "workspace:*",
+    "@repo/files": "workspace:*",
+    "@repo/module": "workspace:*",
+    "@repo/pages": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

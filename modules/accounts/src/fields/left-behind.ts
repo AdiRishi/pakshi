@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { keyOf } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, storedDefinitions } from "@repo/kernel";
+import { Database, storedDefinitions } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { accountFields } from "./kinds.ts";

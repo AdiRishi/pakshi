@@ -1,4 +1,4 @@
-import { embedding } from "@repo/definition";
+import { embedding } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

@@ -1,4 +1,5 @@
-import type { Json, SiteDefinition } from "@repo/definition";
+import type { SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import {
   cloudflareDelivery,
   emailLayer,
@@ -7,7 +8,7 @@ import {
   simulatedEmailMigrations,
   simulatedEmails,
 } from "@repo/email/runtime";
-import type { Answer } from "@repo/kernel/host";
+import type { Answer } from "@repo/module/host";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";

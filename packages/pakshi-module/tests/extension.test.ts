@@ -1,0 +1,120 @@
+import { defineExtension } from "@pakshi/module";
+import type { CallMessage, Json } from "@repo/definition/wire";
+import { content, defineSite, field, money, records } from "pakshi";
+import { createSiteWorker } from "pakshi/worker";
+import { expect, it } from "vitest";
+
+const seats = defineExtension({
+  id: "pakshi-seats",
+  needs: ["accounts", "payments", "email"],
+  data: {
+    halls: content({ fields: { name: field.text() } }),
+    tickets: records({
+      owned: true,
+      fields: { hallId: field.reference({ to: "halls" }), row: field.number({ min: 1 }) },
+    }),
+  },
+  events: { sold: { row: field.number(), at: field.datetime() } },
+  setup(own, options: { rows: number }) {
+    own.on("payment.paid", async ({ payment, created }) => {
+      for (const { row } of created.tickets)
+        await own.emit("sold", { row, at: payment.paidAt ?? own.now() });
+    });
+    return {
+      buy: async (hallId: string, row: number) => {
+        if (row > options.rows) throw new Error(`There is no row ${row}.`);
+        return own.payments.start({
+          title: "A seat",
+          amount: money(300, "MUR"),
+          returnTo: "/",
+          creates: { tickets: { hallId, row } },
+        });
+      },
+    };
+  },
+});
+
+it("keeps an extension's data, sales and events under its own name", async () => {
+  const site = defineSite({
+    name: "Port Louis Theatre",
+    timeZone: "Indian/Mauritius",
+    languages: ["en-MU"],
+    email: { from: "tickets@theatre.example" },
+    accounts: { join: "anyone" },
+    payments: { currencies: { MUR: "mips" } },
+    data: { tickets: records({ fields: { note: field.text() } }) },
+    extensions: { seats: seats({ rows: 12 }) },
+  });
+  const sold: number[] = [];
+  site.on("seats.sold", ({ row, at }) => void sold.push(row, at.getUTCFullYear()));
+
+  const calls: CallMessage[] = [];
+  const env = {
+    PAKSHI_SECRET: "shared",
+    PAKSHI: {
+      fetch: async (request: Request) => {
+        const call: CallMessage = await request.json();
+        calls.push(call);
+        return Response.json({ ok: { id: "p1", url: "https://theatre.example/pakshi/pay/p1" } });
+      },
+    },
+  };
+  const worker = createSiteWorker({
+    site,
+    handler: { fetch: async () => Response.json(await site.extensions.seats.buy("h1", 3)) },
+  });
+  const askSite = async (path: string, body?: { handler: string; input: Json }) => {
+    const response = await worker.fetch(
+      new Request(`https://theatre.example/pakshi/${path}`, {
+        method: "POST",
+        headers: { Authorization: "Bearer shared" },
+        body: JSON.stringify({ ...body, run: "e1" }),
+      }),
+      env,
+    );
+    return response.json();
+  };
+
+  await worker.fetch(new Request("https://theatre.example/"), env);
+  await askSite("handle", {
+    handler: "pakshi-seats|event:payment.paid",
+    input: {
+      eventId: "e1",
+      payment: { paidAt: { $date: "2027-02-14T09:00:00.000Z" }, opens: null, for: null },
+      created: { "pakshi-seats/tickets": [{ id: "t1", row: 3 }] },
+    },
+  });
+  expect(calls).toMatchObject([
+    {
+      call: "payments.start",
+      extension: "pakshi-seats",
+      input: {
+        amount: { $money: [30_000, "MUR"] },
+        creates: { "pakshi-seats/tickets": [{ hallId: "h1", row: 3 }] },
+      },
+    },
+    {
+      call: "events.emit",
+      extension: "pakshi-seats",
+      input: {
+        event: "seats.sold",
+        values: { row: 3, at: { $date: "2027-02-14T09:00:00.000Z" } },
+      },
+    },
+  ]);
+
+  await askSite("handle", {
+    handler: "event:seats.sold",
+    input: { eventId: "e2", row: 3, at: { $date: "2027-02-14T09:00:00.000Z" } },
+  });
+  expect(sold).toEqual([3, 2027]);
+
+  expect(await askSite("definition")).toMatchObject({
+    collections: {
+      tickets: { fields: { note: { kind: "text" } } },
+      "pakshi-seats/halls": { made: "content" },
+      "pakshi-seats/tickets": { fields: { hallId: { to: "pakshi-seats/halls" } } },
+    },
+    handlers: { events: ["pakshi-seats|payment.paid", "seats.sold"] },
+  });
+});

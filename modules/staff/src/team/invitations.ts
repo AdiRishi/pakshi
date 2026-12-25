@@ -1,6 +1,6 @@
-import { newSecret } from "@repo/definition";
+import { newSecret } from "@repo/definition/values";
 import { Email, isAddress } from "@repo/email";
-import { Call, Database, hash, staffRefusal } from "@repo/kernel";
+import { Call, Database, hash, staffRefusal } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

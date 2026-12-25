@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
 /** What a list shows. It is in the address, so that Back and a shared link show the same. */

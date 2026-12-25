@@ -1,4 +1,4 @@
-import { onlyPreviewPath } from "@repo/definition";
+import { onlyPreviewPath } from "@repo/definition/wire";
 import { redirect } from "@tanstack/react-router";
 
 import type { Context } from "./context.ts";

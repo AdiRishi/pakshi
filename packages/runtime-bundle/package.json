@@ -1,0 +1,16 @@
+{
+  "name": "@repo/runtime-bundle",
+  "private": true,
+  "description": "The built Runtime Worker with Studio's files, for whoever deploys them or runs them on a computer.",
+  "type": "module",
+  "exports": {
+    "./worker.js": "./dist/worker.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && mkdir dist && cp node_modules/@repo/runtime/dist/worker.js dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files"
+  },
+  "devDependencies": {
+    "@repo/runtime": "workspace:*",
+    "@repo/studio": "workspace:*"
+  }
+}

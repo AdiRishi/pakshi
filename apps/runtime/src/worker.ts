@@ -1,10 +1,10 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
 import { accountPages } from "@repo/accounts/runtime";
 import { formRoutes, onlyPreviewRoute, previewRoutes, sitemapRoutes } from "@repo/data/runtime";
-import { onlyPreviewPath } from "@repo/definition";
+import { onlyPreviewPath } from "@repo/definition/wire";
 import { fileRoutes } from "@repo/files/runtime";
-import { Call } from "@repo/kernel";
-import type { JobMessage } from "@repo/kernel/host";
+import type { JobMessage } from "@repo/module/host";
+import { Call } from "@repo/module/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
 import { checkoutRoutes } from "@repo/shop/runtime";

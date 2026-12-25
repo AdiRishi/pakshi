@@ -1,4 +1,5 @@
-import type { Fields, Json, SiteDefinition } from "@repo/definition";
+import type { Fields, SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 

@@ -1,5 +1,9 @@
 import { candidateHeaderName } from "@repo/cloud-edge/names";
-import { deployerKeyMinutes, type DeployerPurpose, signDeployerKey } from "@repo/definition";
+import {
+  deployerKeyMinutes,
+  type DeployerPurpose,
+  signDeployerKey,
+} from "@repo/definition/hosting";
 import { aboutRuntime, deploymentCalls, orderHeaders, runtimeAsker } from "@repo/deploy/shared";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

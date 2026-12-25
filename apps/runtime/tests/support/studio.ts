@@ -1,4 +1,5 @@
-import type { Json, SiteDefinition } from "@repo/definition";
+import type { SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import type { Role } from "@repo/staff/contract";
 import { env, exports } from "cloudflare:workers";

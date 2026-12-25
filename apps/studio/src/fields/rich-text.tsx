@@ -1,6 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import { Toolbar } from "@base-ui/react/toolbar";
-import { blockLabelOf, type Json } from "@repo/definition";
+import { blockLabelOf } from "@repo/definition";
+import { type Json } from "@repo/definition/wire";
 import { mergeAttributes, Node } from "@tiptap/core";
 import {
   EditorContent,

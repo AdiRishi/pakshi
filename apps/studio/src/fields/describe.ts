@@ -1,11 +1,6 @@
-import {
-  dayText,
-  labelOf,
-  moneyText,
-  timeOfDayText,
-  type FieldDefinition,
-  type Json,
-} from "@repo/definition";
+import { labelOf, type FieldDefinition } from "@repo/definition";
+import { dayText, moneyText, timeOfDayText } from "@repo/definition/values";
+import { type Json } from "@repo/definition/wire";
 import { useTranslation } from "react-i18next";
 
 import type { Answer } from "../api.ts";

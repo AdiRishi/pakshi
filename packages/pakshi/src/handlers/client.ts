@@ -1,17 +1,18 @@
-import { type Area, type Permission, sha256, type Json } from "@repo/definition";
+import { type Area, type Permission } from "@repo/definition";
 import { checkSchedule } from "@repo/definition/check";
+import { sha256 } from "@repo/definition/values";
+import { type Json } from "@repo/definition/wire";
+import type { Fields, ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
 import { currentContext, workflowsOf } from "../calling/context.ts";
 import { previewRedirect } from "../calling/redirect.ts";
 import { encodeFilter, encodeInput } from "../data/encode.ts";
-import type { Fields } from "../data/fields.ts";
-import type { ValueObject } from "../data/value.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { isRefusal } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
-import { eventForOwner } from "./events.ts";
+import { eventForOwner, type EventValues } from "./events.ts";
 import { listedName, type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 
 type Awaitable<T> = T | Promise<T>;
@@ -50,7 +51,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { listed } = registry;
 
   return {
-    on(event: string, run: (event: ValueObject) => Awaitable<void>) {
+    on(event: string, run: (event: EventValues) => Awaitable<void>) {
       registry.add("event", event, extension, async (input) => {
         await run(eventForOwner(scope, input));
         return null;

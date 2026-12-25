@@ -1,4 +1,4 @@
-import { localeFor, type Clock } from "@repo/definition";
+import { localeFor, type Clock } from "@repo/definition/values";
 import { createContext, use } from "react";
 
 import { ask, type Answer } from "../api.ts";

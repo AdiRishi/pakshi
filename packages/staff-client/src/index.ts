@@ -1,4 +1,4 @@
-export type { Input, Output, Tag } from "@repo/kernel/contract";
+export type { Input, Output, Tag } from "@repo/module/contract";
 
 export { createStaffClient, type StaffClient } from "./client.ts";
 export type { StaffCall } from "./contracts.ts";

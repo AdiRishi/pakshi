@@ -1,6 +1,6 @@
 import type { Accounts } from "@repo/accounts";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal } from "@repo/kernel";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

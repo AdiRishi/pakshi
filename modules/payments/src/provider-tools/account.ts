@@ -1,4 +1,4 @@
-import { sha256 } from "@repo/definition";
+import { sha256 } from "@repo/definition/values";
 import * as Redacted from "effect/Redacted";
 
 const test = "test:";

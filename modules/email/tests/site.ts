@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Site } from "@repo/kernel";
+import { attentionLayer, attentionModule } from "@repo/kernel";
 import type { AttentionCalls } from "@repo/kernel/contract";
-import { attentionLayer, attentionModule } from "@repo/kernel/host";
+import { Site } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

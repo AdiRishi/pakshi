@@ -1,23 +1,10 @@
+import { Database, Jobs, Refusal, type Schedule } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Cron from "effect/Cron";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
-
-import { Database } from "../database/database.ts";
-import { Refusal } from "../refusal.ts";
-import { Jobs } from "./jobs.ts";
-
-export interface Schedule {
-  /** Names this schedule and no other. */
-  readonly name: string;
-  /** The job that it starts. */
-  readonly job: string;
-  readonly payload: object;
-  readonly cron: string;
-  readonly timeZone: string;
-}
 
 const Known = Schema.Struct({
   name: Schema.String,

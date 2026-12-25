@@ -1,5 +1,5 @@
 import { CurrentAccount, Accounts } from "@repo/accounts";
-import { Database, Site } from "@repo/kernel";
+import { Database, Site } from "@repo/module/runtime";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
 import { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";

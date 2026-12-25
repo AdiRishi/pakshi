@@ -1,19 +1,23 @@
+import { type FieldDefinition, type FieldKind, type Fields } from "@repo/definition";
 import {
   wireDate,
   wireMoney,
-  type FieldDefinition,
-  type FieldKind,
-  type Fields,
   type Json,
   type StoredFile,
   type StoredImage,
   type Transcript,
-} from "@repo/definition";
+} from "@repo/definition/wire";
+import type {
+  Money,
+  RichTextDocument,
+  RichTextNode,
+  StoredRichText,
+  JsonObject,
+  Value,
+  ValueObject,
+} from "@repo/module/site";
 
 import { problemWith, RefusalError } from "../refusal.ts";
-import type { Money } from "./money.ts";
-import type { RichTextDocument, RichTextNode, StoredRichText } from "./rich-text.ts";
-import type { JsonObject, Value, ValueObject } from "./value.ts";
 
 type Item = ValueObject & { readonly id?: string };
 type Definition<Kind extends FieldKind> = Extract<FieldDefinition, { kind: Kind }>;

@@ -1,4 +1,5 @@
-import { refuseToRun } from "./advice.ts";
+import { refuseToRun } from "@repo/module/site";
+
 import { currentContext, requireVisitor } from "./calling/context.ts";
 import { runBatch } from "./data/batch.ts";
 import { collectionClient } from "./data/client.ts";

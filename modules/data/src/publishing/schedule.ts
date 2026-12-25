@@ -1,6 +1,6 @@
 import { plainWords } from "@repo/fields";
-import { Database, Jobs, staffRefusal } from "@repo/kernel";
-import { call } from "@repo/kernel/contract";
+import { call } from "@repo/module/contract";
+import { Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

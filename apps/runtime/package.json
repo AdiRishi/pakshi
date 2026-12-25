@@ -1,5 +1,5 @@
 {
-  "name": "@repo/runtime-worker",
+  "name": "@repo/runtime",
   "private": true,
   "description": "The Runtime Worker: joins the modules and answers requests, queues and the clock.",
   "type": "module",
@@ -21,6 +21,7 @@
     "@repo/files": "workspace:*",
     "@repo/kernel": "workspace:*",
     "@repo/mips": "workspace:*",
+    "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/razorpay": "workspace:*",

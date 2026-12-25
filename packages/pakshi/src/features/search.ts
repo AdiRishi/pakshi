@@ -1,6 +1,5 @@
-import type { Collection } from "../data/collections.ts";
-import type { ReadOne } from "../data/entries.ts";
-import type { ValueObject } from "../data/value.ts";
+import type { Collection, ReadOne, ValueObject } from "@repo/module/site";
+
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
 import { languageOf, collectionOf, withFullNames, type Scope } from "../scope.ts";
 import type { LanguageArgs } from "./shop.ts";

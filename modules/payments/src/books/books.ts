@@ -1,4 +1,4 @@
-import { Database, RuleBroken } from "@repo/kernel";
+import { Database, RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

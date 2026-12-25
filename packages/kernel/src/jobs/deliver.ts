@@ -1,15 +1,11 @@
-import type { Json } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import type { JobMessage } from "@repo/module/host";
+import { type Call, Database, Refusal, Words } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-
-import type { Call } from "../calls/call.ts";
-import { Database } from "../database/database.ts";
-import { Refusal } from "../refusal.ts";
-import { Words } from "../words.ts";
-import type { JobMessage } from "./jobs.ts";
 
 const firstRetrySeconds = 20;
 export const retryDelay = (attempts: number) => firstRetrySeconds * 2 ** (attempts - 1);

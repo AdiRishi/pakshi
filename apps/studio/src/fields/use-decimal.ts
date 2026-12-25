@@ -1,4 +1,4 @@
-import { readDecimal } from "@repo/definition";
+import { readDecimal } from "@repo/definition/values";
 import { useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 

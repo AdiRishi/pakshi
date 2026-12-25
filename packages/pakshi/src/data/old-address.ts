@@ -1,9 +1,9 @@
+import type { ValueObject } from "@repo/module/site";
 import { redirect } from "@tanstack/react-router";
 
 import { currentContext } from "../calling/context.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import type { ReadOptions } from "./client.ts";
-import type { ValueObject } from "./value.ts";
 
 /**
  * Sends a visitor from an old address of an entry to the one that it has now. It only does that on

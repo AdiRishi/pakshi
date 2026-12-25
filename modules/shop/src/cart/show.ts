@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition";
+import { wireMoney } from "@repo/definition/wire";
 import type { Language } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

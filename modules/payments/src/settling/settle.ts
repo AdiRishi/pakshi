@@ -1,5 +1,5 @@
 import { refusalOf } from "@repo/data";
-import type { Refusal, RuleBroken } from "@repo/kernel";
+import type { Refusal, RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

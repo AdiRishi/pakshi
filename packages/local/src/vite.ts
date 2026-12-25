@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { workerCompatibility } from "@repo/definition";
+import { workerCompatibility } from "@repo/definition/hosting";
 import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
 
 import { guardBrowser } from "./browser-guard.ts";

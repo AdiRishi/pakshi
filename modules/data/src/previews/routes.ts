@@ -1,4 +1,4 @@
-import type { Database } from "@repo/kernel";
+import type { Database } from "@repo/module/runtime";
 import { goOn, html, pageRoutes, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 

@@ -1,5 +1,5 @@
 import type { Area } from "@repo/definition";
-import type { Call, Refusal, TextLanguage } from "@repo/kernel";
+import type { Call, Refusal, TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 

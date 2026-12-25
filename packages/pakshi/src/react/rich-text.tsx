@@ -1,7 +1,6 @@
+import type { RichTextMark, RichTextNode, StoredRichText, RichTextValue } from "@repo/module/site";
 import { Fragment, type ReactNode } from "react";
 
-import type { RichTextMark, RichTextNode, StoredRichText } from "../data/rich-text.ts";
-import type { RichTextValue } from "../data/values.ts";
 import { Image } from "./image.tsx";
 
 /** Shows formatted text. If the field has `blocks`, say how each one looks. */

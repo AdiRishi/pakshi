@@ -1,4 +1,4 @@
-import { deployerKeyMinutes } from "@repo/definition";
+import { deployerKeyMinutes } from "@repo/definition/hosting";
 import { backupCalls } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 

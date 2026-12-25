@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Database, forgetOldReleases } from "@repo/kernel";
+import { Database, forgetOldReleases } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

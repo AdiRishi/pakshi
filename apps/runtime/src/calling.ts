@@ -1,7 +1,7 @@
 import type { ExecutionContext } from "@cloudflare/workers-types";
 import type { StaffRights } from "@repo/definition";
-import { Call, type Release, type Staff, type Visitor } from "@repo/kernel";
-import { findRelease } from "@repo/kernel/host";
+import { findRelease } from "@repo/kernel";
+import { Call, type Release, type Staff, type Visitor } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
@@ -19,7 +19,7 @@ export class Host extends Context.Service<
     /** See `Call`. */
     readonly onlyReads: boolean;
   }
->()("@repo/runtime-worker/Host") {}
+>()("@repo/runtime/Host") {}
 
 interface Caller {
   readonly visitor?: Visitor | null;
