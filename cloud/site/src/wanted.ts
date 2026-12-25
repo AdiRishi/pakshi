@@ -40,10 +40,16 @@ const want = (
 export const suspend = (projectId: string) => want(projectId, { suspended: true });
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
 
+/** Cloudflare counts five minutes, and an hour's deployments in those would stop everybody else. */
+async function limitDeployments({ id }: Project) {
+  await limitTo(3, "deploy", id, "minute");
+  await limitTo(30, "deploy", id);
+}
+
 /** Puts a build online that `offerBuild` has taken. */
 export async function deploy(project: Project, hash: string, accountId: string) {
   const { liveBuildId } = await openToChange(project);
-  await limitTo(30, "deploy", project.id);
+  await limitDeployments(project);
   const build = await site.data.builds.get({ projectId: project.id, hash });
   if (!build)
     throw new Refused({
@@ -64,7 +70,7 @@ export async function deploy(project: Project, hash: string, accountId: string) 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
 export async function rollBack(project: Project, release: number | null) {
   const { liveBuild: live, liveRuntime } = await openToChange(project);
-  await limitTo(30, "deploy", project.id);
+  await limitDeployments(project);
   if (!live || liveRuntime === null)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,

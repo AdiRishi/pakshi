@@ -137,7 +137,16 @@ A workflow that wakes up while its site is offline waits and goes on when the si
 
 ## What a call costs
 
-Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. The Cloud site has to limit how often each account may call.
+Cloudflare's API takes 1,200 requests in five minutes, from all projects together. Above that it refuses everything for five minutes. So `openCloud` keeps the last 100 for others, and every call that needs one of them gets `later`. That protects the installation, but a customer who asks all the time can still use up what the others need. So the Cloud site limits what can be asked for one project or organization. The limits are where they are used, with `limitTo` in `cloud/site/src`.
+
+| What                          | Limit                      |
+| ----------------------------- | -------------------------- |
+| Deployments with rollbacks    | 3 a minute, and 30 an hour |
+| Offers of a build             | 120 an hour                |
+| Links for an owner            | 20 an hour                 |
+| New projects, by organization | 20 an hour                 |
+
+A run that the platform keeps failing at waits longer each time, up to four minutes.
 
 | Call                                                | Requests                             |
 | --------------------------------------------------- | ------------------------------------ |

@@ -32,7 +32,7 @@ npx pakshi deploy
 1. `pakshi login` prints a link. Open it and let the computer in, and the page shows a code. Type it when the command asks. If nobody can answer questions there, run `npx pakshi login <code>`. You need this once for each computer.
 2. `pakshi deploy` asks where the site should run and which project it is, and keeps the answer in `pakshi.json`: `{ "cloud": "marlow-dental" }`. It shows each step, and ends with the address. The first time, it also prints a link with which you become the owner of the live Studio.
 
-`pakshi status`, `pakshi rollback` and `pakshi owner` work as below. The project's page on the website shows the same as `status`. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it.
+`pakshi status`, `pakshi rollback` and `pakshi owner` work as below. The project's page on the website shows the same as `status`. After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it. A project can have 3 deployments or rollbacks a minute, and 30 an hour.
 
 `npx pakshi logout` ends the login of this computer. To end that of another one, open **Account** on the website.
 
