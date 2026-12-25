@@ -62,7 +62,7 @@ export class PretendStripe implements PretendCompany {
   readonly disputes: object[] = [];
   readonly webhooks = new Map<string, { id: string; url: string; api_version: string }>();
   /** How the bank answers the next charge without the buyer. */
-  decline: string | null = null;
+  declineCode: string | null = null;
   /** Stripe may forget the names of questions after a day. */
   readonly answered = new Map<string, { question: string; status: number; text: string }>();
   #number = 0;
@@ -187,7 +187,7 @@ export class PretendStripe implements PretendCompany {
       return Response.json(session);
     }
     if (kind === "payment_intents") {
-      const code = this.decline;
+      const code = this.declineCode;
       const payment: Payment = {
         ...this.#item("pi", form),
         status: code ? "requires_payment_method" : "succeeded",
@@ -241,6 +241,13 @@ export class PretendStripe implements PretendCompany {
     };
     this.intents.push(session.payment);
     return true;
+  };
+
+  /** A bank debit, which takes days. */
+  readonly payLater = (checkout: string) => {
+    const isPaid = this.pay(checkout);
+    Object.assign(this.#session(checkout)?.payment ?? {}, { status: "processing" });
+    return isPaid;
   };
 
   readonly payments = (id: string) =>

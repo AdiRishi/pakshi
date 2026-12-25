@@ -2,26 +2,32 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 
-/** Answers as a provider's API is documented to, and remembers what it did. */
+/** A payment company for a test. It answers as its documentation says, and remembers what it did. */
 export interface PretendCompany {
+  /** Gets every request of the provider. */
   readonly answer: (request: Request) => Promise<Response>;
-  /** The buyer pays on the provider's page. `false` if the page is closed. */
+  /** A buyer pays on the company's page. `false` if nobody can any more. */
   readonly pay: (checkout: string) => boolean;
-  /** How many payments there are for this checkout or charge, paid or not. */
+  /** A buyer pays, and the money is still on its way. For a company where that can happen. */
+  readonly payLater?: (checkout: string) => boolean;
+  /** The bank refuses the buyer's card. For a company that says so. */
+  readonly decline?: (checkout: string) => boolean;
+  /** How many payments there are for the `id` of a checkout or a charge, paid or not. */
   readonly payments: (id: string) => number;
-  /** The amount that the API was asked for, as it was written there. */
+  /** The amount in the request for a checkout, as it was written there. */
   readonly amountOf: (checkout: string) => string;
-  /** What it sends when somebody paid, unless it sends nothing. */
+  /** The message that it sends when somebody has paid. For a provider with `notices`. */
   readonly notice?: (checkout: string) => Promise<{ headers: Headers; body: string }>;
-  /** All that it has given back, if it does that for a provider. */
+  /** All that it has given back. For a provider with `refunds`. */
   readonly refunds?: readonly unknown[];
 }
 
 /**
  * `lost`: the company does what it is asked, and the answer never arrives. `unreachable`: it never
- * hears the question. Only questions that change something are affected.
+ * hears the question. `broken`: it answers 500 and does nothing. Only questions that change something
+ * are affected.
  */
-type Line = "fine" | "lost" | "unreachable";
+type Line = "fine" | "lost" | "unreachable" | "broken";
 
 /** The way to a pretend company, which a test can cut. */
 export class Connection {
@@ -57,7 +63,7 @@ export class Connection {
         );
         return yield* Effect.raceFirst(
           Effect.flip(effect),
-          this.line === "fine" ? Effect.never : cut,
+          this.line === "lost" || this.line === "unreachable" ? cut : Effect.never,
         );
       }),
     );
@@ -68,6 +74,7 @@ export class Connection {
     this.questions += 1;
     if (this.before?.question === this.questions) this.before.run();
     if (this.line === "fine" || request.method === "GET") return this.#company.answer(request);
+    if (this.line === "broken") return new Response("Something went wrong", { status: 500 });
     if (this.line === "lost") await this.#company.answer(request);
     this.#cut.resolve();
     return new Promise<Response>(() => {});

@@ -28,7 +28,9 @@ import {
 } from "../src/pretend/index.ts";
 import type { PaymentProvider } from "../src/provider/index.ts";
 import {
+  aboutWith,
   afterDeletingLayer,
+  type FindProvider,
   noticeRoute,
   paymentRoutes,
   paymentsLayer,
@@ -106,11 +108,11 @@ export const mira: Staff = {
 /** Somebody's address and account, from their first name. */
 const emailOf = (name: string) => `${name}@home.example`;
 
-const about = (_site: SiteDefinition, title: string) => ({
+const find: FindProvider = (_site, title) => ({
   title,
   settings: {},
   wantsAddress: false,
-  renews: title !== "by_link",
+  renewals: title === "by_link" ? "by_link" : "automatic",
   refunds: true,
 });
 
@@ -192,13 +194,13 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           },
         });
       return Providers.of({
-        about,
+        about: aboutWith(find),
         missing: () => Effect.succeed([]),
         get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
       });
     }),
   );
-  const module = paymentsModule(about);
+  const module = paymentsModule(find);
   /** Jobs that ended with something nobody expected. */
   const failures: string[] = [];
   /** The queue brings these again. */

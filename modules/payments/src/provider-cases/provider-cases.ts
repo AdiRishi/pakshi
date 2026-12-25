@@ -63,18 +63,22 @@ export function providerCases(
     expect(await connection.run(provider.look(checkout))).toEqual({ state: "open" });
   });
 
+  /** Nobody knows whether the company did it, so it must be neither done nor refused. */
+  const unclear = { _tag: "ProviderUnclear", keyRefused: false };
+
   it("doesn't guess after a timeout, and then finds out what happened", async () => {
     const { provider, company, connection } = start();
     const checkout = checkoutOf(currency);
     connection.line = "unreachable";
-    const error = await connection.fail(provider.open(checkout));
-    expect(error).toMatchObject({ _tag: "ProviderUnclear", keyRefused: false });
+    expect(await connection.fail(provider.open(checkout))).toMatchObject(unclear);
+    connection.line = "broken";
+    expect(await connection.fail(provider.open(checkout))).toMatchObject(unclear);
     connection.line = "fine";
     expect(await connection.run(provider.look(checkout))).toBeNull();
 
     connection.line = "lost";
     const another = await connection.fail(provider.open(checkout));
-    expect(another).toMatchObject({ _tag: "ProviderUnclear", keyRefused: false });
+    expect(another).toMatchObject(unclear);
     connection.line = "fine";
     expect(await connection.run(provider.look(checkout))).toEqual({ state: "open" });
     await connection.run(provider.open(checkout));
@@ -161,10 +165,10 @@ export function providerCases(
     const { id, buyer } = checkoutOf(currency);
     const charge = { id, buyer, amount, description: "A map", method: standing.method };
     expect(await connection.run(provider.lookCharge(charge))).toBeNull();
-    connection.line = "lost";
-    expect(await connection.fail(provider.charge(charge))).toMatchObject({
-      _tag: "ProviderUnclear",
-    });
+    for (const line of ["broken", "lost"] as const) {
+      connection.line = line;
+      expect(await connection.fail(provider.charge(charge))).toMatchObject(unclear);
+    }
     connection.line = "fine";
     for (const question of [provider.charge(charge), provider.charge(charge)])
       expect(["paid", "processing"]).toContain((await connection.run(question)).state);
@@ -186,14 +190,37 @@ export function providerCases(
       amount: { minor: 500, currency },
     };
     expect(await connection.run(provider.lookRefund(refund))).toBeNull();
-    connection.line = "lost";
-    expect(await connection.fail(provider.refund(refund))).toMatchObject({
-      _tag: "ProviderUnclear",
-    });
+    for (const line of ["broken", "lost"] as const) {
+      connection.line = line;
+      expect(await connection.fail(provider.refund(refund))).toMatchObject(unclear);
+    }
     connection.line = "fine";
     for (const question of [provider.refund(refund), provider.refund(refund)])
       expect(["done", "processing"]).toContain((await connection.run(question)).state);
+    expect(await connection.run(provider.lookRefund(refund))).not.toBeNull();
     expect(company.refunds).toHaveLength(1);
+    // Under another ID, Pakshi would count it as a second one.
+    for (const { id } of await connection.run(provider.takenBack(refund.payment)))
+      expect(id).toBe(refund.id);
+  });
+
+  it("says that it is paid only when the money can't fail to come", async ({ skip }) => {
+    const { provider, company, connection } = start();
+    if (!company.payLater) return skip("Money is never on its way there.");
+    const checkout = checkoutOf(currency);
+    await connection.run(provider.open(checkout));
+    company.payLater(checkout.id);
+    expect(await connection.run(provider.look(checkout))).toEqual({ state: "processing" });
+  });
+
+  it("doesn't take a refused card for a payment", async ({ skip }) => {
+    const { provider, company, connection } = start();
+    if (!company.decline) return skip("The company doesn't tell.");
+    const checkout = checkoutOf(currency);
+    await connection.run(provider.open(checkout));
+    company.decline(checkout.id);
+    const standing = await connection.run(provider.look(checkout));
+    expect(["open", "failed"]).toContain(standing?.state);
   });
 
   it("says what was paid lately", async ({ skip }) => {

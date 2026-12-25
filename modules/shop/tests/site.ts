@@ -21,7 +21,9 @@ import {
   pretendProvider,
 } from "@repo/payments/pretend";
 import {
+  aboutWith,
   afterDeletingLayer,
+  type FindProvider,
   paymentRoutes,
   paymentsLayer,
   paymentsModule,
@@ -50,11 +52,11 @@ import { watched } from "./watched-database.ts";
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
 const address = "https://loom.example";
-const about = (_site: SiteDefinition, title: string) => ({
+const find: FindProvider = (_site, title) => ({
   title,
   settings: {},
   wantsAddress: false,
-  renews: true,
+  renewals: "automatic",
   refunds: true,
 });
 
@@ -138,7 +140,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     Providers,
     Effect.map(inDatabase, (store) =>
       Providers.of({
-        about,
+        about: aboutWith(find),
         missing: () => Effect.succeed(missingKeys),
         get: () => Effect.succeed(pretendProvider({ bank: pretendBank(store) })),
       }),
@@ -153,7 +155,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       { id: "pretend", migrations: pretendMigrations },
       dataModule,
       accessModule,
-      paymentsModule(about),
+      paymentsModule(find),
       shopModule,
     ],
     layer: Layer.mergeAll(shopLayer, paymentsLayer).pipe(
