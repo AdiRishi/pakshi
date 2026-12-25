@@ -10,8 +10,8 @@ import { accountFields, checkFields } from "./kinds.ts";
 const encodeFields = Schema.encodeEffect(Schema.fromJsonString(FieldsSchema));
 
 /**
- * Refuses a release that promises a value which some accounts don't have. A stored release with the
- * same fields goes through, because going back to it is how somebody repairs a site.
+ * Refuses a release that promises a value which some accounts don't have. If visitors saw a release
+ * with the same fields, it goes through, because going back to it is how somebody repairs a site.
  */
 export const prepareAccounts = Effect.fn("accounts.prepare")(
   function* (site: SiteDefinition) {
@@ -21,7 +21,7 @@ export const prepareAccounts = Effect.fn("accounts.prepare")(
     const { sql, batch } = yield* Database;
     const fields = yield* Effect.orDie(encodeFields(site.accounts.fields));
     const [known] = yield* sql`SELECT 1 FROM pakshi_releases
-      WHERE definition -> '$.accounts.fields' = json(${fields}) LIMIT 1`;
+      WHERE live_at IS NOT NULL AND definition -> '$.accounts.fields' = json(${fields}) LIMIT 1`;
     if (known) return;
     const counts = yield* batch(
       needed.map(
