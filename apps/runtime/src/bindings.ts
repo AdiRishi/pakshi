@@ -21,9 +21,12 @@ export interface Bindings {
   readonly JOBS?: JobQueue;
   /** The word index of a site with a search. */
   readonly SEARCH?: D1Database;
-  /** Workers AI and Vectorize. A local Runtime has neither, and only looks for words. */
+  /** Workers AI. A local Runtime has none, so it looks only for words and listens to nothing. */
   readonly AI?: Ai;
+  /** Vectorize, on a site with a search. */
   readonly VECTORS?: Vectorize;
+  /** How long a site on Pakshi Cloud may let the AI listen to recordings. */
+  readonly HOURS_HEARD_A_DAY?: string;
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
   readonly SITE: Fetcher;

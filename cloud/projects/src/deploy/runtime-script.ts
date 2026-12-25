@@ -8,6 +8,9 @@ import { deriveSecret, namesOf, type Project, siteAddress, studioAddress } from 
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
 import { edgeOf } from "./to-edge.ts";
 
+/** The platform pays for Workers AI: about $0.03 for an hour of a recording. */
+const hoursHeardADay = 10;
+
 /** What a project's Runtime is bound to, and the label of a Runtime that has all of it. */
 export const runtimeSettingsOf = Effect.fnUntraced(function* (
   project: Project,
@@ -46,6 +49,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       EMAIL: toEdge(entrypoints.email),
       SITE: toEdge(entrypoints.toSite),
       CANDIDATE: toEdge(entrypoints.toCandidate),
+      HOURS_HEARD_A_DAY: { type: "plain_text", text: String(hoursHeardADay) },
       VERSION: { type: "json", json: { id } },
       PAKSHI_SECRET: { type: "secret_text", text: secret },
       PAKSHI_KEY: { type: "secret_text", text: key },
