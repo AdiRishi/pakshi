@@ -15,13 +15,14 @@ async function openFolder() {
   return join(parent, "shop");
 }
 
-const databaseOf = (account: ReturnType<typeof fakeAccount>, name: string) => {
+const findDatabase = (account: ReturnType<typeof fakeAccount>, name: string) => {
   const found = [...account.databases.values()].find(
     (database) => database.name === `${name}-data`,
   );
   if (!found) throw new Error(`There is no database of ${name}.`);
-  return found.sql;
+  return found;
 };
+const databaseOf = (...of: Parameters<typeof findDatabase>) => findDatabase(...of).sql;
 
 const handlers = {
   events: [],
@@ -115,4 +116,37 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
     expect(await second.page()).toMatchObject({ page: "copy", trusted: true });
     expect(account.files.size).toBe(2);
   }
+});
+
+/** A shop that had a second release and more visitors since `at`. */
+async function openRewindableShop(definition: Parameters<typeof buildOf>[1]) {
+  const shop = await openBusyShop(5);
+  const at = new Date("2027-01-01T09:00Z");
+  findDatabase(shop.account, "shop").past.push({ at: at.getTime(), content: shop.sql.serialize() });
+  const before = contentOf(shop.sql);
+  doBusiness(shop.sql, 1);
+  shop.sql
+    .prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1)")
+    .run(JSON.stringify(buildOf("shop", { handlers, ...definition }).definition));
+  return { ...shop, at, before };
+}
+
+it("goes back to earlier records, and keeps the releases that came since", async () => {
+  const { rewind, at, before, sql } = await openRewindableShop({});
+  await rewind(at);
+  expect(contentOf(sql)).toBe(before);
+  expect(sql.prepare("SELECT number FROM pakshi_releases").all()).toEqual([
+    { number: 1 },
+    { number: 2 },
+  ]);
+  expect(count(sql, "sessions")).toBe(0);
+  expect(count(sql, `pakshi_restores WHERE taken_at = ${at.getTime()}`)).toBe(1);
+});
+
+it("brings today's records back if the older ones can't fit the site", async () => {
+  // The Runtime refuses this release, because its secret is gone.
+  const shop = await openRewindableShop({ payments: { currencies: { GBP: "stripe" } } });
+  const today = contentOf(shop.sql);
+  await expect(shop.rewind(shop.at)).rejects.toThrow("STRIPE_SECRET_KEY");
+  expect(contentOf(shop.sql)).toBe(today);
 });

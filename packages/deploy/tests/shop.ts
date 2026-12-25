@@ -24,6 +24,7 @@ import {
   planDeployment,
   removeDomain,
   restoreSite,
+  rewindSite,
   rollBack,
   runtimeBuildOf,
   setSecret,
@@ -150,6 +151,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     account,
     backUp: (folder: string) => run(backUpTo(folder)),
     restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
+    rewind: (at: Date) => run(rewindSite(name, at)),
     plan: (build: SiteBuild) => run(deployment(build)),
     deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
     /** Runs a command until the process dies at one request. `false` if it was done before. */

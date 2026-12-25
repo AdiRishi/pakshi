@@ -291,10 +291,15 @@ export function fakeAccount() {
     return answer(show([hostname, service]));
   }
 
-  async function databaseApi(method: string, [id = "", part]: string[], request: Request) {
+  async function databaseApi(
+    method: string,
+    [id = "", part, action]: string[],
+    url: URL,
+    request: Request,
+  ) {
     const database = databases.get(id);
     if (!database) return refuse(404, 7404, "The database could not be found.");
-    const { sql } = database;
+    const { sql, past } = database;
     switch (part) {
       case "raw":
         return runBatch(
@@ -314,6 +319,17 @@ export function fakeAccount() {
         exports.set(bookmark, exportOf(sql));
         return answer({ status: "active", at_bookmark: bookmark });
       }
+      case "time_travel": {
+        if (action === "bookmark") {
+          const at = Date.parse(url.searchParams.get("timestamp") ?? "");
+          return answer({ bookmark: String(past.findLastIndex((state) => state.at <= at)) });
+        }
+        const state = past[Number(url.searchParams.get("bookmark"))];
+        if (!state) return refuse(400, 7500, "There is no such bookmark.");
+        const now = past.push({ at: Infinity, content: sql.serialize() }) - 1;
+        sql.deserialize(state.content);
+        return answer({ previous_bookmark: String(now) });
+      }
     }
     if (method === "GET") return answer({ file_size: sql.serialize().byteLength });
     databases.delete(id);
@@ -331,6 +347,7 @@ export function fakeAccount() {
     databases.set(uuid, {
       name,
       sql: new DatabaseSync(":memory:"),
+      past: [],
       releases: [],
       live: null,
       preparedBy: null,
@@ -409,7 +426,9 @@ export function fakeAccount() {
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
     if (product === "d1")
-      return rest.length ? databaseApi(method, rest, request) : databasesApi(method, url, request);
+      return rest.length
+        ? databaseApi(method, rest, url, request)
+        : databasesApi(method, url, request);
     if (product === "r2") return bucketsApi(method, rest, request);
     if (product === "queues")
       return queuesApi(method, kind === undefined ? [] : [kind, ...rest], url, request);

@@ -15,6 +15,8 @@ export interface FakeDatabase {
   readonly name: string;
   /** What a command writes through Cloudflare's API. */
   readonly sql: DatabaseSync;
+  /** Its earlier states, oldest first. */
+  readonly past: { readonly at: number; readonly content: Uint8Array }[];
   readonly releases: SiteDefinition[];
   live: number | null;
   /** The Runtime that made its tables last. */

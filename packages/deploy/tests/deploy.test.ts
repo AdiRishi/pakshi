@@ -198,6 +198,7 @@ it("only takes and deletes what is Pakshi's", async () => {
   const theirs = {
     name: "shop-data",
     sql: new DatabaseSync(":memory:"),
+    past: [],
     releases: [],
     live: null,
     preparedBy: null,
