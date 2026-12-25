@@ -1,14 +1,13 @@
 import type { Json } from "@repo/definition";
-import { type Stored } from "@repo/fields";
+import type { Stored } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
 import { assignment, type Collection, type StoredField } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
-import type { Edit, NewRecord, Target } from "./changes.ts";
-
-export type Bound = string | number | null;
+import type { ChangeOf, Edit, NewRecord, Target } from "./changes.ts";
+import { deleted, mustExist, targeted, type Bound, type Step } from "./steps.ts";
 
 const toColumn = (value: Json | undefined): Bound =>
   value === undefined || value === null
@@ -30,49 +29,19 @@ export function divide(fields: Iterable<StoredField>, values: Stored) {
   return { columns, more: more.length ? JSON.stringify(Object.fromEntries(more)) : null };
 }
 
-/** One statement of a batch. `values` belong to the question marks in `text`. */
-export interface Step {
-  readonly text: string;
-  readonly values: readonly Bound[];
-}
-
-/** The records that a target means, as rows of `e`. Held ones are nobody's yet. */
-export function targeted({ where, account }: Target): Condition {
-  const own = account === null ? "" : " AND e.account_id = ?";
-  return {
-    text: `${where.text} AND e.deleted_at IS NULL AND e.held_until IS NULL${own}`,
-    values: account === null ? where.values : [...where.values, account],
-  };
-}
-/** Those that somebody is still paying for. */
-export const held = ({ where }: Target): Condition => ({
-  text: `${where.text} AND e.deleted_at IS NULL AND e.held_until IS NOT NULL`,
-  values: where.values,
-});
-
-/** Those that were deleted. A hold that ran out looks the same, and was never a record. */
-const deleted = ({ where }: Target): Condition => ({
-  text: `${where.text} AND e.deleted_at IS NOT NULL AND e.held_until IS NULL`,
-  values: where.values,
-});
-
 /** Lists what was saved, for the rules that look at it when the batch is done. */
 const touch = (
   { name, table }: Collection,
   { text, values }: Condition,
   fields: readonly string[],
+  mine: string | null = null,
 ): Step => ({
-  text: `INSERT INTO pakshi_touched (collection, id, change, fields)
-    SELECT ${literal(name)}, e.id, 'saved', ? FROM ${identifier(table)} e WHERE ${text}`,
-  values: [JSON.stringify(fields), ...values],
+  text: `INSERT INTO pakshi_touched (collection, id, change, fields, mine)
+    SELECT ${literal(name)}, e.id, 'saved', ?, ? FROM ${identifier(table)} e WHERE ${text}`,
+  values: [JSON.stringify(fields), mine, ...values],
 });
 
-export function updateRecord(
-  collection: Collection,
-  target: Target,
-  edit: Edit,
-  now: number,
-): readonly Step[] {
+function update(collection: Collection, target: Target, edit: Edit, now: number): readonly Step[] {
   if (!edit.fields.length) return [];
   const { text, values } = targeted(target);
   const { columns, more } = divide(collection.fields.values(), edit.values);
@@ -105,32 +74,32 @@ export function updateRecord(
         },
       ];
     }),
-    touch(collection, { text, values }, edit.fields),
+    touch(collection, { text, values }, edit.fields, target.account),
   ];
 }
 
 /** Everything about it is checked again, because its place may be taken by now. */
 export function bringBackRecord(
-  collection: Collection,
-  target: Target,
-  version: string,
+  { collection, target, version }: ChangeOf<"bringBack">,
   now: number,
 ): readonly Step[] {
   const { text, values } = deleted(target);
   return [
-    touch(collection, { text, values }, [...collection.fields.keys(), "accountId"]),
+    touch(collection, { text, values }, ["id", "accountId", ...collection.fields.keys()]),
     {
       text: `UPDATE ${identifier(collection.table)} AS e
         SET deleted_at = NULL, version = ?, updated_at = ? WHERE ${text}`,
       values: [version, now, ...values],
     },
+    ...mustExist(collection, target, null),
   ];
 }
 
 /** With `unless`, it only saves the record if there is no such record yet. */
-export function insertRecord(
+function insert(
   collection: Collection,
   record: NewRecord,
+  mine: string | null,
   unless: Target | null,
   now: number,
 ): readonly Step[] {
@@ -167,10 +136,12 @@ export function insertRecord(
       values: [...all.map(([, value]) => value), ...(there?.values ?? [])],
     },
     ...slugs.flatMap((slug) => numberSlug(collection, slug, record)),
-    touch(collection, { text: "e.id = ?", values: [record.id] }, [
-      ...collection.fields.keys(),
-      "accountId",
-    ]),
+    touch(
+      collection,
+      { text: "e.id = ?", values: [record.id] },
+      ["id", "accountId", ...collection.fields.keys()],
+      mine,
+    ),
   ];
 }
 
@@ -191,3 +162,22 @@ function numberSlug(collection: Collection, slug: StoredField, record: NewRecord
     },
   ];
 }
+
+export const createRecord = ({ collection, record, mine }: ChangeOf<"create">, now: number) =>
+  insert(collection, record, mine, null, now);
+
+export const updateRecord = (
+  { collection, target, condition, edit }: ChangeOf<"update">,
+  now: number,
+): readonly Step[] => [
+  ...mustExist(collection, target, condition),
+  ...update(collection, target, edit, now),
+];
+
+export const upsertRecord = (
+  { collection, target, record, edit }: ChangeOf<"upsert">,
+  now: number,
+): readonly Step[] => [
+  ...update(collection, target, edit, now),
+  ...insert(collection, record, target.account, target, now),
+];

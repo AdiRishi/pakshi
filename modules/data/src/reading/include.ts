@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import type { Json } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { textOf } from "@repo/fields";
@@ -5,7 +6,6 @@ import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { Accounts } from "../accounts.ts";
 import type { Row } from "../contract/index.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { holdsMany, isContent, type Collection } from "../schema/layout.ts";

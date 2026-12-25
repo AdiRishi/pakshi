@@ -1,17 +1,9 @@
+import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { plainMessage } from "@repo/fields";
 import type { Files } from "@repo/files";
-import {
-  Refusal,
-  type Call,
-  type Database,
-  type Events,
-  type Jobs,
-  type Site,
-} from "@repo/runtime";
+import { inModule, Refusal, type Database, type Events, type Jobs, type Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
-import type { SqlError } from "effect/sql/SqlError";
 
-import type { Accounts } from "../accounts.ts";
 import { runReport } from "../actions/report.ts";
 import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
@@ -47,7 +39,7 @@ import {
 } from "./records/save.ts";
 import { openStudio } from "./site.ts";
 
-type Services = Database | Files | Accounts | Collections | Events | Jobs | Site;
+type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Site;
 
 /** The same refusal in the words of whoever clicked, without what the site's developer can do. */
 const inPlainWords = (refusal: Refusal) => {
@@ -63,19 +55,13 @@ const inPlainWords = (refusal: Refusal) => {
 
 export const staffHandlers = DataStaffCalls.toLayer(
   Effect.gen(function* () {
-    const services = yield* Effect.context<Services>();
-    const handle =
-      <Input, Output>(
-        run: (input: Input) => Effect.Effect<Output, Refusal | SqlError, Services | Call>,
-      ) =>
-      (input: Input) =>
+    const make = yield* inModule<Services>();
+    const handle = <Input, Output>(run: Parameters<typeof make<Input, Output>>[0]) =>
+      make((input: Input) =>
         run(input).pipe(
-          Effect.catchTags({
-            SqlError: Effect.die,
-            Refusal: (refusal) => Effect.fail(inPlainWords(refusal)),
-          }),
-          Effect.provideContext(services),
-        );
+          Effect.catchTag("Refusal", (refusal) => Effect.fail(inPlainWords(refusal))),
+        ),
+      );
     return {
       "studio.open": handle(openStudio),
 

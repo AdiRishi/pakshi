@@ -1,3 +1,4 @@
+import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { SpokenLanguage } from "@repo/fields";
 import type { Files } from "@repo/files";
 import type { Colours } from "@repo/pages";
@@ -7,7 +8,6 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import type { Accounts } from "../accounts.ts";
 import { currentPreview } from "../previews/previews.ts";
 import { Collections } from "../schema/collections.ts";
 import { notSent, senderOf, sent } from "./answer.ts";
@@ -16,7 +16,16 @@ import { findSpam, mayStillSend } from "./spam.ts";
 import { submit } from "./submit.ts";
 import { formTexts, type FormText } from "./texts.ts";
 
-type Services = Colours | Database | Files | Accounts | Collections | Events | Jobs | Limits;
+type Services =
+  | Colours
+  | Database
+  | Files
+  | Accounts
+  | CurrentAccount
+  | Collections
+  | Events
+  | Jobs
+  | Limits;
 
 /** All files of one form are in memory while they are saved. */
 const mostBytes = 60 * 1024 * 1024;

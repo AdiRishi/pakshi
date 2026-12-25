@@ -1,4 +1,4 @@
-import { filesIn } from "@repo/fields";
+import { namedFiles } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -9,12 +9,12 @@ import { readWhere } from "../conditions/tests.ts";
 import type { Change as Asked, Row } from "../contract/index.ts";
 import { keyCondition } from "../reading/get.ts";
 import { signedIn, type Condition } from "../reading/scope.ts";
-import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";
-import { targeted } from "./saving.ts";
+import { targeted } from "./steps.ts";
 
 /** Takes `accountId` out of the values, where the site writes it for a record of an account. */
 const ownerIn = Effect.fnUntraced(function* (
@@ -64,15 +64,15 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
   switch (asked.change) {
     case "create": {
       const { accountId, rest } = yield* ownerIn(collection, asked.values, account);
-      const record = yield* readNew(collection, { id: asked.id, values: rest, accountId });
+      const record = yield* readNew(collection, { id: asked.id, values: rest, accountId }, account);
       return {
-        change: { change: "create", collection, record } satisfies Change,
+        change: { change: "create", collection, record, mine: account } satisfies Change,
         saved: target,
         files: yield* useFiles(collection, record.id, record.values),
       };
     }
     case "update": {
-      const edit = yield* readEdit(collection, asked.values);
+      const edit = yield* readEdit(collection, asked.values, account);
       const condition = yield* readCondition(collection, asked.if);
       return {
         change: { change: "update", collection, target, condition, edit } satisfies Change,
@@ -98,7 +98,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
         { ...asked.values, ...asked.key },
         account,
       );
-      const record = yield* readNew(collection, { id: asked.id, values: rest, accountId });
+      const record = yield* readNew(collection, { id: asked.id, values: rest, accountId }, account);
       const edit = editOf(collection, record, Object.keys(asked.values));
       return {
         change: { change: "upsert", collection, target: found, record, edit } satisfies Change,
@@ -127,7 +127,7 @@ const existingId = Effect.fnUntraced(function* (
   target: Target,
   { id, values }: NewRecord,
 ) {
-  if (!filesIn(fieldsOf(collection.definition), values).length) return id;
+  if (!namedFiles(values).length) return id;
   const { sql } = yield* Database;
   const { text, values: bound } = targeted(target);
   const [row] = yield* sql.unsafe<{ id: string }>(

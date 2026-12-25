@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import { Database, Refusal, type RuleBroken } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -16,6 +17,17 @@ export const refuseIf = Effect.map(
   ({ sql, guard }) =>
     (refusal: Refusal, broken: string, values: readonly (string | number | null)[] = []) =>
       guard(write(refusal), sql.unsafe<object>(broken, values)),
+);
+
+/** Stops a batch that saves something for an account that is gone, whose data nobody would delete. */
+export const refuseWithoutAccount = Effect.map(
+  Effect.all([Database, Accounts]),
+  ([{ sql, guard }, { exists }]) =>
+    (accountId: string) =>
+      guard(
+        write(new Refusal({ code: "not_found", message: `There is no account ${accountId}.` })),
+        sql`SELECT 1 WHERE NOT EXISTS (${exists(accountId)})`,
+      ),
 );
 
 /** What a batch was refused for, if it was one of these guards that stopped it. */

@@ -1,13 +1,13 @@
+import { CurrentAccount } from "@repo/accounts";
 import { describeValue, type Scalar, toScalar } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { Accounts } from "../accounts.ts";
 import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
-import { capacitiesOf, mostAt } from "./rules.ts";
+import { capacitiesOf, isDuring, mostAt } from "./rules.ts";
 
 /** How much one more record may take. */
 export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) {
@@ -58,7 +58,7 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
   const now = yield* Clock.currentTimeMillis;
   // What the visitor holds while they pay never stands in their own way.
   const { visitor } = yield* Call;
-  const account = visitor ? yield* (yield* Accounts).current : null;
+  const account = visitor ? yield* (yield* CurrentAccount).id : null;
   const mine = JSON.stringify([account, visitor?.guest ?? null].filter((one) => one !== null));
 
   const counted = rules.filter(
@@ -91,12 +91,11 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
         values,
       );
     const [starts, ends] = rule.during;
-    const during = `${value(starts, "e")} <= moments.at AND ${value(ends, "e")} > moments.at`;
     return sql.unsafe<{ room: number }>(
       `${from}, moments AS (SELECT ${asked(starts)} AS at FROM p
           UNION SELECT ${value(starts, "e")} FROM p, ${table} e
           WHERE ${[...there, `${value(starts, "e")} > ${asked(starts)}`, `${value(starts, "e")} < ${asked(ends)}`].map((test) => `(${test})`).join(" AND ")})
-        SELECT min(${most} - ${taken([during])}) AS room FROM p, moments`,
+        SELECT min(${most} - ${taken([isDuring(capacity, "e")])}) AS room FROM p, moments`,
       values,
     );
   });

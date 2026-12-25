@@ -15,8 +15,9 @@ import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { NewRecord } from "./changes.ts";
 import { readChange } from "./read-change.ts";
-import { divide, targeted } from "./saving.ts";
+import { divide } from "./saving.ts";
 import { statementsFor } from "./statements.ts";
+import { targeted } from "./steps.ts";
 
 /** D1 runs at most 1,000 statements for one request, and a change needs up to nine. */
 const mostAtOnce = 100;

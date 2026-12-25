@@ -1,8 +1,8 @@
-import { type Scalar } from "@repo/fields";
+import { CurrentAccount } from "@repo/accounts";
+import type { Scalar } from "@repo/fields";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { Accounts } from "../accounts.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { visible } from "./rows.ts";
 
@@ -26,14 +26,7 @@ export const signedIn = Effect.fnUntraced(function* ({ name, definition }: Colle
       fix: `Add owned: true to ${name}.`,
       collection: name,
     });
-  const account = yield* (yield* Accounts).current;
-  if (account !== null) return account;
-  return yield* new Refusal({
-    code: "signed_out",
-    message: `Nobody is signed in, so there is no mine in ${name}.`,
-    fix: "Call site.accounts.require() first.",
-    collection: name,
-  });
+  return yield* (yield* CurrentAccount).require;
 });
 
 /** The language to read, which is the first one of the site unless somebody asks for another. */

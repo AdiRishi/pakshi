@@ -1,10 +1,10 @@
+import { Accounts } from "@repo/accounts";
 import { decode, filesIn, findFiles } from "@repo/fields";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { Accounts } from "../../accounts.ts";
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
 import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";

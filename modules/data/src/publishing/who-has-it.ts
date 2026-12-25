@@ -22,8 +22,9 @@ export const whoHasIt = Effect.fnUntraced(function* (
   );
   const [owner] = yield* sql<{ entry: string; slug: string }>`SELECT entry, slug
     FROM pakshi_addresses WHERE collection = ${collection} AND entry <> ${id}
-      AND (field, language, slug) IN
-        (SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(${wanted})) LIMIT 1`;
+      AND EXISTS (SELECT 1 FROM json_each(${wanted}) WHERE value ->> 0 = field
+        AND value ->> 2 = slug AND (value ->> 1 = language OR '' IN (value ->> 1, language)))
+    LIMIT 1`;
   if (!owner) return refusal;
   const all = yield* (yield* Collections).all;
   const [found] = yield* titlesOf(all, [{ to: collection, id: owner.entry }], languages[0]);

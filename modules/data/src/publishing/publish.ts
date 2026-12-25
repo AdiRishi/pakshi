@@ -10,12 +10,13 @@ import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { withoutHidden } from "../conditions/hidden.ts";
 import { Seo } from "../reading/pages.ts";
-import { orRefuse, refuseIf } from "../refusals.ts";
+import { orRefuse } from "../refusals.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
+import { toStatement } from "../writing/steps.ts";
 import { chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
 import { compareWithLive } from "./changed.ts";
 import {
@@ -28,6 +29,7 @@ import {
   type Entry,
   type EntryName,
 } from "./draft.ts";
+import { withoutDeleted } from "./existing.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { tellSite } from "./tell-site.ts";
 import { isTranslated, valuesIn } from "./values-in.ts";
@@ -58,8 +60,9 @@ export const finished = Effect.fnUntraced(function* (
     });
   // In the order of the site, so that a slug for all languages comes from the first.
   const chosen = known.filter((language) => languages.includes(language));
-  const values = new Map(
-    chosen.map((language) => [language, valuesIn(collection, draft, language, known[0])]),
+  const values = yield* withoutDeleted(
+    collection,
+    new Map(chosen.map((language) => [language, valuesIn(collection, draft, language, known[0])])),
   );
   const problems = [...values].flatMap(([language, stored]) =>
     problemsIn(fieldsOf(definition), withoutHidden(collection, stored)).map((problem) =>
@@ -109,12 +112,12 @@ const publishValues = Effect.fnUntraced(function* (
 ) {
   const { sql, batch } = yield* Database;
   const files = yield* Files;
-  const refuse = yield* refuseIf;
+  const toRun = yield* toStatement;
   const isUnchanged = yield* unchanged;
   const { staff } = yield* Call;
   const collections = yield* (yield* Collections).all;
   const now = yield* Clock.currentTimeMillis;
-  const { name, definition } = collection;
+  const { name } = collection;
   const entry = { collection: name, id };
   const table = identifier(collection.table);
   const run = (text: string, bound: readonly (string | number | null)[] = []) =>
@@ -170,13 +173,11 @@ const publishValues = Effect.fnUntraced(function* (
     sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, publish_at = NULL,
       publish_languages = NULL, publish_problem = NULL, live = ${live}, changed = ${changed}
       WHERE collection = ${name} AND id = ${id}`,
-    ...files.use(versionOwner(name, id, version), filesOfDraft(collection, draft)),
+    ...files.use(versionOwner(name, id, version), filesOfDraft(draft)),
     ...(yield* tellSite(collection, id, rows, now)),
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
-      VALUES (${name}, ${id}, 'saved', ${JSON.stringify(Object.keys(fieldsOf(definition)))})`,
-    ...savingRules(collections, collection, new Set()).map(({ refusal, broken }) =>
-      refuse(refusal, broken),
-    ),
+      VALUES (${name}, ${id}, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])})`,
+    ...savingRules(collections, collection, new Set()).map(toRun),
     run("DELETE FROM pakshi_touched"),
     run("DELETE FROM pakshi_places_before"),
   ];

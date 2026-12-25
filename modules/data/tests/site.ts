@@ -1,3 +1,4 @@
+import { Accounts, CurrentAccount } from "@repo/accounts";
 import type {
   CollectionDefinition,
   FieldDefinition,
@@ -6,7 +7,7 @@ import type {
 } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
-import { Call, Database, Events, Jobs, Site, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Refusal, Site, type Visitor } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -16,17 +17,17 @@ import {
   jobMigrations,
   migrate,
   releaseMigrations,
+  siteModule,
   type JobMessage,
 } from "@repo/runtime/host";
 import { env } from "cloudflare:workers";
-import type * as Context from "effect/Context";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import {
-  Accounts,
   DataCalls,
   dataLayer,
   dataModule,
@@ -124,6 +125,26 @@ function filesInMemory() {
   return { layer, uses };
 }
 
+/** The session of a visitor is the ID of their account here, and only "nobody" has none. */
+const accountsInMemory = Layer.effectContext(
+  Effect.map(Database, ({ sql }) => {
+    const id = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
+    const signedOut = new Refusal({ code: "signed_out", message: "Nobody is signed in." });
+    return Context.empty().pipe(
+      Context.add(CurrentAccount, {
+        id,
+        require: Effect.filterOrFail(id, Predicate.isNotNull, () => signedOut),
+        query: Effect.map(id, (known) => sql`SELECT ${known} AS account_id`),
+      }),
+      Context.add(Accounts, {
+        describe: (ids) =>
+          Effect.succeed(new Map(ids.map((one) => [one, { id: one, name: `Name of ${one}` }]))),
+        exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
+      }),
+    );
+  }),
+);
+
 /** The tests of this module send no emails and have no site. `apps/runtime` tests both. */
 const nobodyElse = Layer.mergeAll(
   Layer.succeed(Email, { send: () => Effect.die(new Error("This site sends no emails.")) }),
@@ -133,7 +154,17 @@ const nobodyElse = Layer.mergeAll(
   }),
 );
 
-type Services = Database | Jobs | Events | Files | Accounts | Collections | Records | Email | Site;
+type Services =
+  | Database
+  | Jobs
+  | Events
+  | Files
+  | Accounts
+  | CurrentAccount
+  | Collections
+  | Records
+  | Email
+  | Site;
 
 export interface Asker {
   readonly visitor?: Visitor | null;
@@ -141,7 +172,6 @@ export interface Asker {
   readonly release?: number;
 }
 type CallName = "data.get" | "data.list" | "data.count" | "data.left" | "data.write";
-/** The session of a visitor is the ID of the account here. */
 export const signedInAs = (session: string): Asker => ({
   visitor: { session, guest: null, preview: null, address: null },
 });
@@ -149,18 +179,13 @@ export const signedInAs = (session: string): Asker => ({
 export async function openSite(first: SiteDefinition) {
   const queue: JobMessage[] = [];
   const files = filesInMemory();
-  const accounts = Layer.succeed(Accounts, {
-    current: Effect.map(Call, ({ visitor }) => visitor?.session ?? null),
-    describe: (ids) =>
-      Effect.succeed(new Map(ids.map((id) => [id, { id, name: `Name of ${id}` }]))),
-  });
   const kernel = Events.layer.pipe(
     Layer.provideMerge(
       Jobs.layer({
         sendBatch: async (messages) => void queue.push(...messages.map(({ body }) => body)),
       }),
     ),
-    Layer.provideMerge(Layer.mergeAll(files.layer, accounts, nobodyElse)),
+    Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, nobodyElse)),
     Layer.provideMerge(Database.layer(env.DB)),
   );
   const context: Context.Context<Services> = await Effect.runPromise(
@@ -213,7 +238,7 @@ export async function openSite(first: SiteDefinition) {
   /** Stores a release that the database fits. The live one goes on. */
   const prepareRelease = (definition: SiteDefinition) =>
     Effect.runPromise(
-      prepare(definition).pipe(
+      Effect.andThen(siteModule.prepare?.(definition) ?? Effect.void, prepare(definition)).pipe(
         Effect.andThen(addRelease(definition)),
         Effect.provideContext(context),
       ),

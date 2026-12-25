@@ -8,6 +8,8 @@ import {
   type StoredField,
 } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
+import type { ChangeOf } from "./changes.ts";
+import { held, mustExist, targeted, type Step } from "./steps.ts";
 
 /** A field that points at entries of a collection, and what happens to its entry when they go. */
 export interface Pointer {
@@ -42,35 +44,79 @@ function pointing({ from, field, to }: Pointer) {
 }
 
 /** Takes away what `pakshi_touched` lists as deleted in this collection. */
-export function remove({ name, table, definition }: Collection, now: number) {
+function remove({ name, table, definition }: Collection, now: number): readonly Step[] {
   const ids = deletedOf(name);
   if (!isContent(definition))
     return [
-      `UPDATE ${identifier(table)} SET deleted_at = ${now}
-        WHERE id IN ${ids} AND deleted_at IS NULL`,
+      {
+        text: `UPDATE ${identifier(table)} SET deleted_at = ${now}
+          WHERE id IN ${ids} AND deleted_at IS NULL`,
+      },
     ];
   return [
-    `DELETE FROM ${identifier(table)} WHERE id IN ${ids}`,
-    `UPDATE pakshi_entries SET deleted_at = ${now}, publish_at = NULL
-      WHERE collection = ${literal(name)} AND id IN ${ids} AND deleted_at IS NULL`,
+    { text: `DELETE FROM ${identifier(table)} WHERE id IN ${ids}` },
+    {
+      text: `UPDATE pakshi_entries SET deleted_at = ${now}, publish_at = NULL
+        WHERE collection = ${literal(name)} AND id IN ${ids} AND deleted_at IS NULL`,
+    },
   ];
 }
 
+export function deleteRecords(
+  { collection, target, condition, anyway }: ChangeOf<"delete">,
+  now: number,
+): readonly Step[] {
+  const { name, table } = collection;
+  const { text, values } = targeted(target);
+  return [
+    ...(anyway ? [] : mustExist(collection, target, condition)),
+    {
+      text: `INSERT INTO pakshi_touched (collection, id, change)
+        SELECT ${literal(name)}, e.id, 'deleted' FROM ${identifier(table)} e WHERE ${text}`,
+      values,
+    },
+    ...remove(collection, now),
+  ];
+}
+
+/** Gives a held place back. */
+export function releaseHold(
+  { collection, target }: ChangeOf<"release">,
+  now: number,
+): readonly Step[] {
+  const { text, values } = held(target);
+  return [
+    {
+      text: `UPDATE ${identifier(collection.table)} AS e SET deleted_at = ? WHERE ${text}`,
+      values: [now, ...values],
+    },
+  ];
+}
+
+/** Takes away the holds that ran out. No read has ever found them. */
+export const expireHolds = ({ table }: Collection, now: number): Step => ({
+  text: `UPDATE ${identifier(table)} SET deleted_at = held_until
+    WHERE held_until <= ? AND deleted_at IS NULL`,
+  values: [now],
+});
+
 /** Lists what goes with the deleted ones of the same collection, such as replies to a reply. */
-function followOwn({ from, field, to }: Pointer) {
+function followOwn({ from, field, to }: Pointer): Step {
   const value = storedValue(field, "e");
   const isNext = holdsMany(field.field)
     ? `EXISTS (SELECT 1 FROM json_each(${value}) WHERE value = gone.id)`
     : `${value} = gone.id`;
-  return `INSERT INTO pakshi_touched (collection, id, change)
-    WITH RECURSIVE gone (id) AS (
-      SELECT id FROM ${deletedOf(to)}
-      UNION SELECT e.id FROM gone CROSS JOIN ${identifier(from.table)} e
-        WHERE ${isNext} AND ${isThere(from, "e")})
-    SELECT ${literal(to)}, id, 'deleted' FROM gone WHERE id NOT IN ${deletedOf(to)}`;
+  return {
+    text: `INSERT INTO pakshi_touched (collection, id, change)
+      WITH RECURSIVE gone (id) AS (
+        SELECT id FROM ${deletedOf(to)}
+        UNION SELECT e.id FROM gone CROSS JOIN ${identifier(from.table)} e
+          WHERE ${isNext} AND ${isThere(from, "e")})
+      SELECT ${literal(to)}, id, 'deleted' FROM gone WHERE id NOT IN ${deletedOf(to)}`,
+  };
 }
 
-function clear(pointer: Pointer, now: number) {
+function clear(pointer: Pointer, now: number): Step {
   const { from, field, to } = pointer;
   const value = holdsMany(field.field)
     ? `(SELECT json_group_array(value) FROM json_each(${storedValue(field, "e")})
@@ -79,8 +125,10 @@ function clear(pointer: Pointer, now: number) {
   const saved = isContent(from.definition)
     ? ""
     : `, version = lower(hex(randomblob(16))), updated_at = ${now}`;
-  return `UPDATE ${identifier(from.table)} AS e SET ${assignment(field, value)}${saved}
-    WHERE ${pointing(pointer)}`;
+  return {
+    text: `UPDATE ${identifier(from.table)} AS e SET ${assignment(field, value)}${saved}
+      WHERE ${pointing(pointer)}`,
+  };
 }
 
 /**
@@ -99,18 +147,18 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
   };
   for (const name of deleted) visit(name);
 
-  const statements = order.flatMap((name) => {
+  const steps = order.flatMap((name): readonly Step[] => {
     const collection = collections.get(name);
     if (!collection) return [];
     const [own, others] = [true, false].map((isOwn) =>
       deleting.filter(({ from, to }) => from.name === name && (to === name) === isOwn),
     );
     return [
-      ...(others ?? []).map(
-        (pointer) => `INSERT INTO pakshi_touched (collection, id, change)
-          SELECT DISTINCT ${literal(name)}, e.id, 'deleted' FROM ${identifier(collection.table)} e
-          WHERE ${pointing(pointer)}`,
-      ),
+      ...(others ?? []).map((pointer): Step => ({
+        text: `INSERT INTO pakshi_touched (collection, id, change)
+            SELECT DISTINCT ${literal(name)}, e.id, 'deleted' FROM ${identifier(collection.table)} e
+            WHERE ${pointing(pointer)}`,
+      })),
       ...(own ?? []).map(followOwn),
       ...remove(collection, now),
       ...pointers
@@ -122,11 +170,11 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
     ({ whenDeleted, to }) => whenDeleted === "refuse" && order.includes(to),
   );
   return {
-    statements,
+    steps,
     /** What must not find anything, once the whole batch is done. */
     stillUsed: refusing.map((pointer) => ({
       pointer,
-      broken: `SELECT 1 FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)}`,
+      text: `SELECT 1 FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)}`,
     })),
     names: order,
   };

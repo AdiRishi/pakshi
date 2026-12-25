@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import { decimalsOf, labelOf, type FieldDefinition } from "@repo/definition";
 import { asText, filesIn, keyOf, type Stored, storedOr } from "@repo/fields";
 import { Files } from "@repo/files";
@@ -8,7 +9,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { Accounts } from "../../accounts.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { answersIn } from "../../forms/answers.ts";
 import { storedIn, type SavedRow } from "../../reading/rows.ts";
