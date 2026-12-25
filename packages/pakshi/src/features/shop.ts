@@ -97,8 +97,8 @@ export interface Order {
   readonly trackingUrl: string | null;
   readonly createdAt: Date;
 }
-export type LanguageArgs<S extends SiteDefinition, O = {}> =
-  Several<S> extends true ? [options: O & { language: Language<S> }] : [options?: O];
+export type LanguageArgs<S extends SiteDefinition, O = {}, L = Language<S>> =
+  Several<S> extends true ? [options: O & { language: L }] : [options?: O];
 export interface Shop<S extends SiteDefinition> {
   readonly products: {
     get(

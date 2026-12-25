@@ -73,6 +73,7 @@ const Found = Schema.Struct({
   ok: Schema.Array(
     Schema.Struct({
       collection: Schema.String,
+      language: Schema.String,
       entry: Schema.Record(Schema.String, Schema.Json),
       passage: Schema.Struct({
         text: Schema.NullOr(Schema.String),
@@ -87,7 +88,7 @@ const readFound = Schema.decodeUnknownSync(Found);
 interface Asked {
   readonly in?: readonly string[];
   readonly limit?: number;
-  readonly language?: string;
+  readonly languages?: readonly string[];
 }
 
 /** Nobody signs in on this site, and it sends no emails and has no handlers. */
@@ -186,9 +187,9 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
   };
   await release(first);
 
-  const ask = async (call: string, input: { readonly [name: string]: Json }, asked: Asked = {}) => {
-    const { in: collections = null, limit = 10, language = null } = asked;
-    const all = { ...input, in: collections, limit, language };
+  const ask = async (call: string, input: { readonly [name: string]: Json }, asked: Asked) => {
+    const { in: collections = null, limit = 10 } = asked;
+    const all = { ...input, in: collections, limit };
     return readFound(await during(answer(call, all))).ok;
   };
 
@@ -245,9 +246,10 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
       for (const { job, payload } of searchModule.schedules?.(definition) ?? [])
         await during(jobs.run(job, { ...payload }));
     },
-    find: (words: string, asked?: Asked) => ask("search.find", { words }, asked),
-    like: (collection: string, id: string, asked?: Asked) =>
-      ask("search.like", { entry: { [collection]: id } }, asked),
+    find: (words: string, asked: Asked = {}) =>
+      ask("search.find", { words, languages: asked.languages ?? null }, asked),
+    like: (collection: string, id: string, asked: Asked = {}) =>
+      ask("search.like", { entry: { [collection]: id }, language: null }, asked),
   };
 }
 
