@@ -52,7 +52,7 @@ const Field = Schema.Union([
   }),
   kind("money", { ...common, currency: Name, default: optional(WireMoney) }),
   kind("boolean", { ...common, default: optional(Schema.Boolean) }),
-  kind("date", common),
+  kind("date", { ...common, default: optional(Schema.String) }),
   kind("datetime", common),
   kind("time", { ...common, default: optional(Schema.String) }),
   kind("select", {

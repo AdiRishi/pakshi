@@ -103,6 +103,8 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
     nextTime: async () => JSON.parse(await ask("GET", "/simulation/next")).at ?? Infinity,
     async advanceTo(time) {
       await post("/simulation/advance", JSON.stringify({ to: time.getTime() }));
+      // On the way, the Runtime may have deleted the session of an earlier day.
+      signedIn = undefined;
     },
     async askAsStaff(path, init) {
       signedIn ??= signInAsStaff();

@@ -113,8 +113,8 @@ function noPlace(collection: Collection, { place, rule }: Capacity): Words {
       ? ["", ""]
       : [` for "${labelOf(rule.name, {})}"`, ` pour « ${labelOf(rule.name, {})} »`];
   return {
-    en: `There's no place left in ${name}${en}${rule.during ? " at this time" : ""}.`,
-    fr: `Il n'y a plus de place dans ${name}${fr}${rule.during ? " à ce moment-là" : ""}.`,
+    en: `There isn't enough room in ${name}${en}${rule.during ? " at this time" : ""}.`,
+    fr: `Il n'y a pas assez de place dans ${name}${fr}${rule.during ? " à ce moment-là" : ""}.`,
   };
 }
 
