@@ -6,6 +6,9 @@ interface WrittenRedirect {
 /**
  * A server function sends a redirect as JSON, and TanStack Router takes every address of the site for
  * one of its routes. Pakshi's own pages aren't, so the browser has to load those as documents.
+ *
+ * TanStack doesn't promise the names of these headers and fields. They are as in
+ * @tanstack/start-server-core 1.169.46. Without them the redirect goes on as it came.
  */
 export async function leadToOwnPages(request: Request, response: Response) {
   const isAnswer =

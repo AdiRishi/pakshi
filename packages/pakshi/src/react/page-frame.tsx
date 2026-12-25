@@ -6,10 +6,11 @@ interface PageFrameProps {
   readonly title: string;
   /** Room for the page before it has loaded, as in CSS. It never takes less, so nothing below it moves. */
   readonly room: string;
+  readonly className?: string | undefined;
 }
 
 /** Shows one of Pakshi's pages inside a page of the site, as high as what is in it. */
-export function PageFrame({ src, title, room }: PageFrameProps): ReactNode {
+export function PageFrame({ src, title, room, className }: PageFrameProps): ReactNode {
   const frame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export function PageFrame({ src, title, room }: PageFrameProps): ReactNode {
       ref={frame}
       src={src}
       title={title}
+      className={className}
       style={{ display: "block", width: "100%", minHeight: room, border: 0 }}
     />
   );
