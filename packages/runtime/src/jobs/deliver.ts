@@ -1,0 +1,63 @@
+import type { Json } from "@repo/definition";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+
+import type { Call } from "../calls/call.ts";
+import { Database } from "../database/database.ts";
+import { Refusal } from "../refusal.ts";
+import type { JobMessage } from "./jobs.ts";
+
+const firstRetrySeconds = 20;
+export const retryDelay = (attempts: number) => firstRetrySeconds * 2 ** (attempts - 1);
+
+export interface Delivery {
+  readonly message: JobMessage;
+  readonly attempts: number;
+  /** The queue has given up and won't bring it again. */
+  readonly dead: boolean;
+}
+
+/**
+ * Runs one job from the queue. `false` asks the queue to bring it again. Staff can see a job that
+ * failed, with the error in words, from its first failure until it succeeds.
+ */
+export const deliver = Effect.fn("deliver")(
+  function* <Services>(
+    { message, attempts, dead }: Delivery,
+    run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
+  ) {
+    const { sql } = yield* Database;
+    const { id, name, payload } = message;
+    const record = Effect.fnUntraced(function* (status: "retrying" | "failed", error: string) {
+      const now = yield* Clock.currentTimeMillis;
+      // A job with a key can be saved again with newer data, so only a first attempt replaces it.
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, status, attempts, error, failed_at)
+        VALUES (${id}, ${name}, ${JSON.stringify(payload)}, ${status}, ${attempts}, ${error}, ${now})
+        ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
+          error = excluded.error, failed_at = excluded.failed_at,
+          payload = CASE WHEN ${attempts} = 1 THEN excluded.payload ELSE payload END`;
+    });
+    if (dead) {
+      yield* sql`UPDATE pakshi_jobs_failed SET status = 'failed' WHERE id = ${id}`;
+      return true;
+    }
+    const exit = yield* Effect.exit(run(name, payload));
+    if (Exit.isSuccess(exit)) {
+      if (attempts > 1) yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`;
+      return true;
+    }
+    const error = Cause.squash(exit.cause);
+    yield* Effect.logError("A job failed", exit.cause);
+    // Trying again gives the same refusal.
+    const hopeless = error instanceof Refusal;
+    yield* record(
+      hopeless ? "failed" : "retrying",
+      error instanceof Error ? error.message : String(error),
+    );
+    return hopeless;
+  },
+  (effect, { message, attempts }) =>
+    Effect.annotateLogs(effect, { job: message.name, jobId: message.id, attempt: attempts }),
+);

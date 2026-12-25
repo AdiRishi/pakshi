@@ -1,0 +1,93 @@
+import type { Fields } from "./fields.ts";
+import type { Json } from "./wire.ts";
+
+export interface CapacityRule {
+  /** A number, or one reference and the number field there. */
+  readonly max: number | { readonly [reference: string]: string };
+  readonly per?: readonly string[];
+  readonly during?: readonly [from: string, until: string];
+  readonly counts?: string;
+  readonly when?: Where;
+}
+
+/** A filter as the site wrote it, with its dates and amounts in wire form. */
+export type Where = { readonly [field: string]: Json };
+
+export interface CollectionDefinition {
+  readonly made: "content" | "single" | "records" | "form";
+  readonly fields: Fields;
+  readonly label?: string;
+  readonly path?: string;
+  readonly showIf?: { readonly [field: string]: Where };
+  readonly capacity?: readonly CapacityRule[];
+  readonly unique?: readonly (readonly string[])[];
+  readonly indexes?: readonly (readonly string[])[];
+  readonly owned?: boolean;
+  readonly staff?: "edit" | "read" | "hidden";
+  readonly staffQuestions?: boolean;
+  /** "staff", or the addresses that hear about each new entry of a form. */
+  readonly notify?: "staff" | readonly string[];
+}
+
+/**
+ * What the site's code does when something happens. The site runs it, and only its name is here. An
+ * extension's own handlers are in the same lists, with its id and `|` before the name.
+ */
+export interface Handlers {
+  /** Such as "payment.paid". */
+  readonly events: readonly string[];
+  readonly jobs: readonly { readonly name: string; readonly cron: string }[];
+  readonly actions: readonly {
+    readonly collection: string;
+    readonly name: string;
+    readonly label: string;
+    readonly confirm?: string;
+    readonly when?: Where;
+    readonly input: Fields;
+  }[];
+  readonly reports: readonly {
+    readonly name: string;
+    readonly label: string;
+    readonly help?: string;
+    readonly columns: Fields;
+  }[];
+  readonly workflows: readonly { readonly name: string; readonly input: Fields }[];
+}
+
+/** Everything that Pakshi needs to know about a site, as data. A release is one of these. */
+export interface SiteDefinition {
+  readonly name: string;
+  readonly timeZone: string;
+  readonly languages: readonly [string, ...string[]];
+  /** The site's own collections by name, and those of an extension as `<extension's id>/<name>`. */
+  readonly collections: { readonly [name: string]: CollectionDefinition };
+  readonly email?: {
+    readonly from: string;
+    /** "site" when the site brings a provider, which runs there as `provider:email.send`. */
+    readonly provider?: "site";
+  };
+  readonly accounts?: {
+    readonly join: "anyone" | "invited";
+    readonly signInWith: readonly ("email" | "google")[];
+    readonly fields: Fields;
+  };
+  readonly payments?: {
+    /** A provider's name for each currency. One by another author starts with `site:`. */
+    readonly currencies: { readonly [currency: string]: string };
+    readonly tax?: { readonly name: string; readonly percent: number; readonly number: string };
+  };
+  readonly shop?: {
+    readonly deliverTo: readonly string[];
+    readonly path?: string;
+    readonly fields: Fields;
+  };
+  readonly search?: { readonly [collection: string]: readonly string[] };
+  readonly pages: {
+    readonly signIn?: string;
+    readonly account?: string;
+    readonly payment?: string;
+    readonly checkout?: string;
+  };
+  readonly secrets: readonly string[];
+  readonly handlers: Handlers;
+}

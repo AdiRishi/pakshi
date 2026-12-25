@@ -1,0 +1,66 @@
+import { Call, Database, Refusal } from "@repo/runtime";
+import { call, calls } from "@repo/runtime/contract";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { composeEmail } from "./compose.ts";
+import { Delivery } from "./delivery/delivery.ts";
+
+export const deliverJob = call("email.deliver", {
+  input: {
+    /** Names this email to one person, also when the queue brings it twice. */
+    id: Schema.String,
+    to: Schema.String,
+    replyTo: Schema.NullOr(Schema.String),
+    subject: Schema.String,
+    text: Schema.String,
+  },
+  output: Schema.Void,
+});
+export const EmailJobs = calls(deliverJob);
+
+/** Longer than the queue or a colleague can bring an email back. */
+export const remember = 31 * 86_400_000;
+
+export const emailJobs = EmailJobs.toLayer(
+  Effect.gen(function* () {
+    const { sql } = yield* Database;
+    const { deliver } = yield* Delivery;
+
+    /** If this failed the job, everybody would get the email again. */
+    const markSent = Effect.fnUntraced(
+      function* (id: string) {
+        const now = yield* Clock.currentTimeMillis;
+        yield* sql`INSERT INTO email_sent (id, sent_at) VALUES (${id}, ${now})
+          ON CONFLICT DO NOTHING`;
+        yield* sql`DELETE FROM email_sent WHERE sent_at < ${now - remember}`;
+      },
+      Effect.retry({ times: 2 }),
+      Effect.catch((error) => Effect.logError("An email is sent, but not marked", error)),
+    );
+
+    return {
+      "email.deliver": Effect.fnUntraced(
+        function* (email) {
+          const { definition } = (yield* Call).release;
+          if (!definition.email)
+            return yield* new Refusal({
+              code: "invalid",
+              message: "The site stopped sending emails before this one went out.",
+            });
+          const [sent] = yield* sql`SELECT id FROM email_sent WHERE id = ${email.id}`;
+          if (sent) return;
+          yield* deliver(composeEmail(email, definition, definition.email.from)).pipe(
+            // The queue doesn't bring back a job that ends with a refusal.
+            Effect.catchTag("DeliveryRefused", ({ message }) =>
+              Effect.fail(new Refusal({ code: "invalid", message })),
+            ),
+          );
+          yield* markSent(email.id);
+        },
+        Effect.catchTags({ DeliveryFailed: Effect.die, SqlError: Effect.die }),
+      ),
+    };
+  }),
+);

@@ -1,0 +1,38 @@
+{
+  "name": "@pakshi/module",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "compile": "build-package",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p tests/types"
+  },
+  "devDependencies": {
+    "@repo/definition": "workspace:*",
+    "@repo/packaging": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "pakshi": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "pakshi": "workspace:^"
+  }
+}

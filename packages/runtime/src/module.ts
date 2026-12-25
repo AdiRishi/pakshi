@@ -1,0 +1,39 @@
+import type { SiteDefinition } from "@repo/definition";
+import type * as Effect from "effect/Effect";
+
+import type { Call } from "./calls/call.ts";
+import type { AnyCalls } from "./calls/dispatch.ts";
+import type { Migrations } from "./database/migrations.ts";
+import type { Schedule } from "./jobs/schedules.ts";
+import type { Refusal } from "./refusal.ts";
+
+/**
+ * One thing that Pakshi can do. The handlers of its calls and jobs are layers, which `apps/runtime`
+ * joins. This says the rest: what the module keeps, and what others can ask it for.
+ */
+export interface Module<Services = never> {
+  /** Permanent. Its migrations belong to this name. */
+  readonly id: string;
+  readonly migrations: Migrations;
+  /** What the site can ask for. */
+  readonly calls?: AnyCalls;
+  /** What staff can ask for in Studio. */
+  readonly staff?: AnyCalls;
+  /** What the queue brings. */
+  readonly jobs?: AnyCalls;
+  /**
+   * Makes the database fit a new definition, while the live release goes on. It may only add. It
+   * refuses a definition that can't work, before anything changes.
+   */
+  readonly prepare?: (next: SiteDefinition) => Effect.Effect<void, Refusal, Services>;
+  /**
+   * Makes what is outside of Pakshi fit the live release, such as the settings of a payment provider.
+   * It runs as a job each time a release goes live, so staff see it when it fails, and it is tried
+   * again. It can run more than once for a release.
+   */
+  readonly whenLive?: (site: SiteDefinition) => Effect.Effect<void, Refusal, Services | Call>;
+  /** What it does by the clock, for this site. */
+  readonly schedules?: (site: SiteDefinition) => readonly Schedule[];
+  /** The settings that this site can't run without. */
+  readonly settings?: (site: SiteDefinition) => readonly string[];
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@repo/local",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./vite": "./dist/vite.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
+    "@repo/definition": "workspace:*",
+    "miniflare": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/runtime-worker": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,5 +1,8 @@
 packages:
   - apps/*
+  - examples/*
+  - modules/*
+  - packages/*
   - tooling/*
 
 catalog:

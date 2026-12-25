@@ -1,0 +1,47 @@
+import type { SiteDefinition } from "@repo/definition";
+import * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
+
+/** One version of a site's definition. Two can answer at once while a deployment switches. */
+export interface Release {
+  readonly number: number;
+  readonly definition: SiteDefinition;
+}
+
+/** Whoever makes the request on the website. */
+export interface Visitor {
+  /** Proves who signed in. Only the accounts module reads it. */
+  readonly session: string | null;
+  /** Remembers a browser that hasn't signed in. */
+  readonly guest: string | null;
+  readonly address: string | null;
+}
+
+export interface Staff {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+}
+
+/** What belongs to one request, one job or one click in Studio. */
+export class Call extends Context.Service<
+  Call,
+  {
+    readonly release: Release;
+    /** The extension that asks, by its id. `null` is the site itself. */
+    readonly extension: string | null;
+    /** What `{ $file: n }` in the input stands for. */
+    readonly files: readonly File[];
+    /** `null` in a job or an event. */
+    readonly visitor: Visitor | null;
+    /** `null` unless somebody clicked it in Studio. */
+    readonly staff: Staff | null;
+    /**
+     * Names the event or the job that this is a part of. It stays the same when that runs again
+     * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.
+     */
+    readonly run: string | null;
+    /** Runs after the answer has gone out, so it can't change the answer any more. */
+    readonly after: (work: Effect.Effect<void>) => void;
+  }
+>()("@repo/runtime/Call") {}

@@ -9,6 +9,7 @@ dist/
 .alchemy/
 .blume/
 .wrangler/
+.cloudflare/
 apps/cloud-releases/image/
 coverage/
 .vitest/

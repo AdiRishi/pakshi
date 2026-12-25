@@ -1,0 +1,116 @@
+import type { AddressInfo } from "node:net";
+
+import type { SiteDefinition } from "@repo/definition";
+import type { ViteDevServer } from "vite";
+
+import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
+
+interface Development {
+  readonly runtime: LocalRuntime;
+  /** Where Vite serves the site. */
+  readonly address: string;
+  /** The definition that is live, as the site sent it. */
+  definition: string;
+}
+
+/** Vite makes a new server when its configuration changes, and the Runtime goes on. */
+let current: Promise<Development> | undefined;
+
+interface Options {
+  /** The Runtime Worker, built into one file. */
+  readonly worker: string;
+  readonly secret: string;
+  /** What the site's binding calls the Runtime. */
+  readonly name: string;
+}
+
+async function start({ worker, secret, name }: Options, address: string): Promise<Development> {
+  const runtime = await startLocalRuntime({
+    worker,
+    secret,
+    address,
+    storage: ".pakshi/data",
+    sharedAs: name,
+    async site(request) {
+      return fetch(request.url, {
+        method: request.method,
+        headers: request.headers,
+        body: await request.arrayBuffer(),
+      });
+    },
+  });
+  return { runtime, address, definition: "" };
+}
+
+/** The Runtime puts the site's address into emails, so it starts again if Vite takes another port. */
+async function startAt(options: Options, address: string) {
+  const running = await current;
+  if (running?.address === address) return running;
+  await running?.runtime.stop();
+  current = start(options, address);
+  return current;
+}
+
+/**
+ * Runs Pakshi beside Vite's server: the Runtime with its data in `.pakshi`, Studio, and the jobs
+ * that are due. The site's definition is read again after every change.
+ */
+export async function develop(server: ViteDevServer, options: Options) {
+  const { port: wanted } = server.config.server;
+  let development = await startAt(options, `http://localhost:${wanted}`);
+  const { logger } = server.config;
+
+  async function readDefinition() {
+    const response = await fetch(new URL("/pakshi/definition", development.address), {
+      headers: { Authorization: `Bearer ${options.secret}` },
+    });
+    const text = await response.text();
+    // Vite shows the error itself while the site can't start.
+    if (!response.ok || text === development.definition) return;
+    const definition: SiteDefinition = JSON.parse(text);
+    await development.runtime.use(definition);
+    development.definition = text;
+  }
+
+  let work = Promise.resolve();
+  /** One thing after the other, so that an older definition can't replace a newer one. */
+  const enqueue = (next: () => Promise<void>) => {
+    const last = work;
+    work = (async () => {
+      await last;
+      try {
+        await next();
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        logger.error(`Pakshi: ${reason}`, { timestamp: true });
+      }
+    })();
+  };
+
+  let changed: NodeJS.Timeout | undefined;
+  server.watcher.on("all", () => {
+    clearTimeout(changed);
+    changed = setTimeout(() => enqueue(readDefinition), 100);
+  });
+
+  const { httpServer } = server;
+  let clock: NodeJS.Timeout | undefined;
+  httpServer?.once("listening", () => {
+    // SAFETY: Vite listens on a port, and only a socket file gives a string here.
+    const { port } = httpServer.address() as AddressInfo;
+    enqueue(async () => {
+      development = await startAt(options, `http://localhost:${port}`);
+    });
+    enqueue(readDefinition);
+    clock = setInterval(() => {
+      if (development.definition) enqueue(development.runtime.settle);
+    }, 1000);
+  });
+  httpServer?.once("close", () => clearInterval(clock));
+
+  const printUrls = server.printUrls.bind(server);
+  server.printUrls = () => {
+    printUrls();
+    logger.info(`  ➜  Studio:  ${development.runtime.studio}`);
+  };
+}

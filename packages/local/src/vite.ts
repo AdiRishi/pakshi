@@ -1,0 +1,102 @@
+import { createHash, randomBytes } from "node:crypto";
+import { join, resolve } from "node:path";
+
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { workerCompatibility } from "@repo/definition";
+import type { EnvironmentModuleNode, Plugin, PluginOption } from "vite";
+
+import { runtimeWorker } from "./bundled-runtime.ts";
+import { describeBuild } from "./describe.ts";
+import { develop } from "./develop.ts";
+import { testPlugin } from "./vite-test.ts";
+
+const entry = "virtual:pakshi/worker";
+const entryCode = `
+import { createSiteWorker } from "pakshi/worker";
+import handler from "@tanstack/react-start/server-entry";
+import { site } from "/src/site.ts";
+
+import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
+
+export default createSiteWorker({ site, handler });
+`;
+
+const output = ".cloudflare/output/v1";
+const text = (value: string) => ({ type: "text" as const, value });
+
+/**
+ * Connects `src/site.ts` and `src/handlers` to TanStack Start, and builds the site's Worker. Put it
+ * first in `plugins`. `vite dev` also runs Pakshi, with its data in `.pakshi` and Studio.
+ *
+ * ```ts
+ * export default defineConfig({ plugins: [pakshi(), tanstackStart(), react()] });
+ * ```
+ */
+export function pakshi(): PluginOption {
+  if (process.env.VITEST) return testPlugin();
+
+  // A site in development and its Runtime share it. A deployment gives both another one.
+  const secret = randomBytes(32).toString("hex");
+  let isBuild = false;
+  let root = process.cwd();
+  // Two projects that run at the same time must not find each other's Runtime.
+  const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
+  const runtimeName = `pakshi-runtime-${project}`;
+
+  const joinSite: Plugin = {
+    name: "pakshi",
+    enforce: "pre",
+    config(_, { command }) {
+      isBuild = command === "build";
+    },
+    configResolved(config) {
+      root = config.root;
+    },
+    resolveId: (id) => (id === entry ? `\0${entry}` : undefined),
+    load: (id) => (id === `\0${entry}` ? entryCode : undefined),
+    transform: {
+      // TanStack Start lists each route's full path here, and Vite names the file after its contents.
+      filter: { id: /tanstack-start-manifest:v$/u },
+      handler: (code) => ({
+        code: code.replaceAll(JSON.stringify(`${root}/`).slice(1, -1), ""),
+        map: null,
+      }),
+    },
+    /** A handler registers with the site once, so the site has to start again with it. */
+    hotUpdate({ file, modules }) {
+      if (!file.startsWith(join(root, "src/handlers"))) return;
+      const site = this.environment.moduleGraph.getModulesByFile(join(root, "src/site.ts"));
+      return [...modules, ...(site ?? new Set<EnvironmentModuleNode>())];
+    },
+    async configureServer(server) {
+      await develop(server, { worker: await runtimeWorker(), secret, name: runtimeName });
+    },
+    buildApp: {
+      order: "post",
+      handler: () => describeBuild(resolve(root, output)),
+    },
+  };
+
+  return [
+    joinSite,
+    cloudflare({
+      inspectorPort: false,
+      persistState: false,
+      remoteBindings: false,
+      config: ({ worker, ...rest }) => ({
+        ...rest,
+        worker: {
+          ...worker,
+          name: `pakshi-site-${project}`,
+          entrypoint: entry,
+          ...workerCompatibility,
+          env: {
+            ASSETS: { type: "assets" },
+            PAKSHI: { type: "worker", worker: runtimeName, exportName: "SiteApi" },
+            ...(!isBuild && { PAKSHI_SECRET: text(secret) }),
+          },
+        },
+      }),
+    }),
+  ];
+}

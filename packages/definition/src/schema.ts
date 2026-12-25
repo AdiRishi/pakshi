@@ -1,0 +1,161 @@
+import * as Schema from "effect/Schema";
+
+import type { FieldDefinition, Fields } from "./fields.ts";
+import type { CollectionDefinition, Handlers, SiteDefinition } from "./site.ts";
+import { WireMoney } from "./wire-schema.ts";
+
+const optional = Schema.optionalKey;
+const Name = Schema.NonEmptyString;
+const Names = Schema.Array(Name);
+const Path = Schema.String.check(Schema.isStartingWith("/"));
+const Where = Schema.Record(Schema.String, Schema.Json);
+
+const label = { label: optional(Schema.String) };
+const common = {
+  ...label,
+  help: optional(Schema.String),
+  optional: optional(Schema.Boolean),
+  private: optional(Schema.Boolean),
+  readOnly: optional(Schema.Boolean),
+};
+const translated = { translated: optional(Schema.Boolean) };
+
+const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
+  Name,
+  Schema.suspend((): Schema.Codec<FieldDefinition> => Field),
+);
+const BlockTypes = Schema.Record(Name, FieldsSchema);
+
+const kind = <const Kind extends FieldDefinition["kind"], const Rest extends Schema.Struct.Fields>(
+  name: Kind,
+  rest: Rest,
+) => Schema.Struct({ kind: Schema.Literal(name), ...rest });
+
+const Field = Schema.Union([
+  kind("text", {
+    ...common,
+    ...translated,
+    default: optional(Schema.String),
+    multiline: optional(Schema.Boolean),
+    format: optional(Schema.Literals(["email", "url", "phone"])),
+    maxLength: optional(Schema.Int),
+  }),
+  kind("slug", { ...label, ...translated, from: Name }),
+  kind("richText", { ...common, ...translated, blocks: optional(BlockTypes) }),
+  kind("number", {
+    ...common,
+    default: optional(Schema.Finite),
+    min: optional(Schema.Finite),
+    max: optional(Schema.Finite),
+    decimals: optional(Schema.Int),
+  }),
+  kind("money", { ...common, currency: Name, default: optional(WireMoney) }),
+  kind("boolean", { ...common, default: optional(Schema.Boolean) }),
+  kind("date", common),
+  kind("datetime", common),
+  kind("select", {
+    ...common,
+    options: Names,
+    many: optional(Schema.Boolean),
+    default: optional(Schema.Union([Schema.String, Names])),
+  }),
+  kind("image", common),
+  kind("file", { ...common, types: optional(Names), maxMb: optional(Schema.Finite) }),
+  kind("transcript", { ...common, ...translated, from: optional(Name) }),
+  kind("reference", {
+    ...common,
+    to: Name,
+    many: optional(Schema.Boolean),
+    whenDeleted: optional(Schema.Literals(["refuse", "delete", "clear"])),
+  }),
+  kind("privateLink", { ...label, path: Path }),
+  kind("list", {
+    ...common,
+    fields: FieldsSchema,
+    min: optional(Schema.Int),
+    max: optional(Schema.Int),
+  }),
+  kind("blocks", { ...common, types: BlockTypes }),
+]);
+
+const Capacity = Schema.Struct({
+  max: Schema.Union([Schema.Int, Schema.Record(Name, Name)]),
+  per: optional(Names),
+  during: optional(Schema.Tuple([Name, Name])),
+  counts: optional(Name),
+  when: optional(Where),
+});
+
+const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
+  made: Schema.Literals(["content", "single", "records", "form"]),
+  fields: FieldsSchema,
+  label: optional(Schema.String),
+  path: optional(Path),
+  showIf: optional(Schema.Record(Name, Where)),
+  capacity: optional(Schema.Array(Capacity)),
+  unique: optional(Schema.Array(Names)),
+  indexes: optional(Schema.Array(Names)),
+  owned: optional(Schema.Boolean),
+  staff: optional(Schema.Literals(["edit", "read", "hidden"])),
+  staffQuestions: optional(Schema.Boolean),
+  notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
+});
+
+const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
+  events: Names,
+  jobs: Schema.Array(Schema.Struct({ name: Name, cron: Name })),
+  actions: Schema.Array(
+    Schema.Struct({
+      collection: Name,
+      name: Name,
+      label: Schema.String,
+      confirm: optional(Schema.String),
+      when: optional(Where),
+      input: FieldsSchema,
+    }),
+  ),
+  reports: Schema.Array(
+    Schema.Struct({
+      name: Name,
+      label: Schema.String,
+      help: optional(Schema.String),
+      columns: FieldsSchema,
+    }),
+  ),
+  workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
+});
+
+/**
+ * A new Runtime also reads the releases that an older version of Pakshi stored, so a key that comes
+ * later must be optional.
+ */
+export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct({
+  name: Name,
+  timeZone: Name,
+  languages: Schema.NonEmptyArray(Name),
+  collections: Schema.Record(Name, Collection),
+  email: optional(Schema.Struct({ from: Name, provider: optional(Schema.Literal("site")) })),
+  accounts: optional(
+    Schema.Struct({
+      join: Schema.Literals(["anyone", "invited"]),
+      signInWith: Schema.Array(Schema.Literals(["email", "google"])),
+      fields: FieldsSchema,
+    }),
+  ),
+  payments: optional(
+    Schema.Struct({
+      currencies: Schema.Record(Name, Name),
+      tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite, number: Schema.String })),
+    }),
+  ),
+  shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),
+  search: optional(Schema.Record(Name, Names)),
+  pages: Schema.Struct({
+    signIn: optional(Path),
+    account: optional(Path),
+    payment: optional(Path),
+    checkout: optional(Path),
+  }),
+  secrets: Names,
+  handlers: HandlersSchema,
+});

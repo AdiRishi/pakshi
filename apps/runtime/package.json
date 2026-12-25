@@ -1,0 +1,31 @@
+{
+  "name": "@repo/runtime-worker",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/worker.js"
+  },
+  "scripts": {
+    "compile": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/definition": "workspace:*",
+    "@repo/email": "workspace:*",
+    "@repo/files": "workspace:*",
+    "@repo/runtime": "workspace:*",
+    "@repo/staff": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/staff-client": "workspace:*",
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

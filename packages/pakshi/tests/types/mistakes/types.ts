@@ -1,0 +1,399 @@
+// What the inferred types must be, exactly.
+import type { RecordOf } from "pakshi";
+
+import { site as food } from "../sites/foodbank/src/site";
+import { site as paper } from "../sites/newspaper/src/site";
+import { site as school } from "../sites/school/src/site";
+
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+const is = <_T extends true>() => {};
+/** Uses a value, so that a line can be only about its type. */
+const look = <Value>(_value: Value) => {};
+
+type Course = RecordOf<typeof school.data.courses>;
+is<
+  Same<
+    Course["cover"],
+    { url: string; alt: string; width: number; height: number } | null
+  > extends true
+    ? true
+    : null extends Course["cover"]
+      ? true
+      : false
+>();
+is<Same<keyof Course["modules"][number]["lessons"][number], "id" | "title">>();
+type Lesson = RecordOf<
+  typeof school.data.courses,
+  { withPrivate: true }
+>["modules"][number]["lessons"][number];
+is<Same<Lesson["video"], string>>();
+is<null extends Lesson["pdf"] ? true : false>();
+is<Same<RecordOf<typeof food.data.referrals>["status"], "waiting" | "packed" | "collected">>();
+is<Same<RecordOf<typeof food.data.referrals>["needs"], string | null>>();
+is<Same<RecordOf<typeof food.data.referrals>["accountId"], string>>();
+
+const article = await paper.data.articles.get(
+  { slug: "x" },
+  { language: "fr", include: { section: true } },
+);
+is<Same<NonNullable<NonNullable<typeof article>["section"]>["name"], string>>();
+// @ts-expect-error `authors` wasn't asked for
+look(article?.authors);
+
+const owned = await food.data.referrals.list({ include: { account: true } });
+is<Same<NonNullable<(typeof owned.items)[number]["account"]>["school"], string>>();
+school.on("access.ended", ({ reason, account }) => {
+  is<Same<typeof account.email, string>>();
+  look(reason);
+});
+// An unowned collection doesn't ask for an owner, and `upsert` knows the unique rules.
+await food.data.stock.create({ name: "Beans", left: 3 });
+await food.data.stock.upsert({ name: "Beans" }, { left: 3 });
+// @ts-expect-error `left` isn't unique
+await food.data.stock.get({ left: 3 });
+// @ts-expect-error `lesson` is only unique together with the account
+await school.data.finishedLessons.get({ lesson: "x" });
+await school.data.finishedLessons.get({ accountId: "a", lesson: "x" });
+await school.data.finishedLessons.mine.upsert({ lesson: "x" }, { courseId: "c" });
+
+// A filter that is built in parts still works.
+const family = Math.random() > 0.5 ? "Okafor" : null;
+await food.data.referrals.list({ where: { status: "waiting", ...(family && { family }) } });
+// A batch returns what its callback returns.
+const newId = await food.batch((data) => data.stock.create({ name: "Rice", left: 1 }));
+is<Same<typeof newId, string>>();
+
+// Draft 3
+import { defineSite, single, field, form, money, records, content } from "pakshi";
+
+import { site as cookery } from "../sites/cookery/src/site";
+const hall = defineSite({
+  name: "Hall",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "x@example.com" },
+  data: {
+    rooms: content({
+      fields: {
+        name: field.text(),
+        desks: field.number(),
+        price: field.money({ currency: "GBP" }),
+      },
+    }),
+    hires: records({
+      fields: {
+        roomId: field.reference({ to: "rooms" }),
+        day: field.date(),
+        people: field.number({ min: 1, default: 1 }),
+        status: field.select({ options: ["new", "agreed", "done"], default: "new" }),
+        photos: field.list({ fields: { image: field.image(), caption: field.text() } }),
+        code: field.text({ readOnly: true, optional: true }),
+      },
+      unique: ["code", ["roomId", "day"]],
+      capacity: { max: { roomId: "desks" }, per: ["day"], counts: "people" },
+    }),
+    visits: records({
+      fields: { day: field.date(), secret: field.number({ readOnly: true }) },
+      staff: "read",
+      capacity: { max: 3, per: ["day"] },
+    }),
+  },
+  payments: { currencies: { GBP: "stripe" } },
+});
+is<
+  Same<
+    Parameters<typeof hall.data.hires.left>[0],
+    { readonly roomId: string; readonly day: string }
+  >
+>();
+is<Same<Parameters<typeof hall.data.visits.left>[0], { readonly day: string }>>();
+await hall.data.hires.list({ where: { status: { in: ["new", "agreed"] }, paymentId: null } });
+await hall.data.rooms.list({
+  where: { price: { lte: money(20, "GBP") } },
+  orderBy: { price: "asc" },
+});
+const hire = (await hall.data.hires.get({ code: "x" }))!;
+await hall.data.hires.update(hire.id, {
+  photos: hire.photos.map((photo) => ({ ...photo, caption: "New" })),
+});
+await hall.data.hires.upsert({ code: "x" }, { roomId: "r", day: "2027-01-01", photos: [] });
+await hall.payments.start({
+  title: "Desk",
+  amount: money(10, "GBP"),
+  returnTo: "/",
+  every: "month",
+  creates: { hires: { roomId: "r", day: "2027-01-01", photos: [] } },
+});
+await hall.payments.refund({ hires: hire.id }, { amount: money(3, "GBP"), keep: false });
+await hall.payments.refund(
+  { hires: hire.id },
+  { amount: money(3, "GBP"), keep: true, once: "cold shower" },
+);
+await hall.payments.refund({ hires: hire.id });
+if (hire.paymentId) await hall.payments.refund(hire.paymentId, { keep: true });
+await hall.payments.start({
+  title: "The rest",
+  amount: money(3, "GBP"),
+  returnTo: "/",
+  for: { hires: hire.id },
+  once: `rest:${hire.id}`,
+});
+await hall.email.send({ to: "staff", subject: "x", text: "x" });
+await cookery.data.bookings.mine.get({ classId: "x" });
+await cookery.batch((data) => {
+  data.bookings.mine.delete("x");
+});
+await cookery.payments.start({
+  title: "Three",
+  amount: money(1, "GBP"),
+  returnTo: "/",
+  opens: { recipes: ["a", "b"] },
+  until: new Date(),
+});
+const court = records({
+  fields: { from: field.datetime(), until: field.datetime() },
+  capacity: { max: 1, during: ["from", "until"] },
+});
+const club = defineSite({
+  name: "Club",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  data: { court },
+});
+is<
+  Same<Parameters<typeof club.data.court.left>[0], { readonly from: Date; readonly until: Date }>
+>();
+
+// Draft 5
+import { site as bunkhouse } from "../sites/bunkhouse/src/site";
+is<Same<number, Awaited<ReturnType<typeof bunkhouse.data.lockers.left>>>>();
+await bunkhouse.data.lockers.left();
+const monthly = Math.random() > 0.5;
+await bunkhouse.payments.start({
+  title: "Gift",
+  amount: money(5, "GBP"),
+  returnTo: "/",
+  ...(monthly && { every: "month" as const }),
+});
+await bunkhouse.payments.start({
+  title: "Locker",
+  amount: money(8, "GBP"),
+  returnTo: "/",
+  every: "month",
+  for: { lockers: "id" },
+});
+await bunkhouse.payments.refund({ stays: "id" }, { amount: money(0, "GBP"), keep: false });
+is<Same<ReturnType<typeof bunkhouse.at>, Date>>();
+bunkhouse.on("payment.paid", ({ payment, created }) => {
+  is<Same<NonNullable<typeof payment.for>["stays"], string | undefined>>();
+  look(created.stays[0]?.link.url);
+});
+const words = ["a", "b"];
+await bunkhouse.payments.start({
+  title: "Two",
+  amount: money(5, "GBP"),
+  returnTo: "/",
+  creates: { lockers: words.map((name) => ({ name })) },
+});
+
+// Draft 6
+const [plan] = await bunkhouse.payments.subscriptions();
+is<Same<NonNullable<NonNullable<typeof plan>["for"]>["lockers"], string | undefined>>();
+await cookery.payments.start({
+  title: "Club",
+  amount: money(5, "GBP"),
+  returnTo: "/",
+  every: "year",
+  for: { bookings: "id" },
+  opens: { recipes: "all" },
+});
+const paid = await bunkhouse.payments.list({ stays: "id" });
+is<Same<(typeof paid)[number]["amount"]["currency"], "GBP">>();
+await bunkhouse.payments.refund(paid[0]!.id, {
+  amount: money.times(paid[0]!.amount, 0.5),
+  once: "late",
+});
+const listed = defineSite({
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  data: {
+    menus: records({
+      fields: {
+        dishes: field.list({
+          fields: { name: field.text(), sold: field.number({ readOnly: true, default: 0 }) },
+        }),
+      },
+    }),
+  },
+});
+look(listed);
+
+// Draft 7
+const lessons = defineSite({
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe", EUR: "stripe" } },
+  data: {
+    teachers: content({ fields: { name: field.text() } }),
+    lessons: records({
+      owned: true,
+      unique: ["accountId"],
+      fields: {
+        teacherId: field.reference({ to: "teachers" }),
+        starts: field.datetime(),
+        ends: field.datetime(),
+      },
+      capacity: [
+        { max: 1, per: ["teacherId"], during: ["starts", "ends"] },
+        { max: 2, during: ["starts", "ends"] },
+      ],
+    }),
+  },
+});
+is<
+  Same<
+    Parameters<typeof lessons.data.lessons.left>[0],
+    { readonly teacherId: string; readonly starts: Date; readonly ends: Date }
+  >
+>();
+await lessons.data.lessons.mine.upsert(
+  {},
+  { teacherId: "a", starts: new Date(), ends: new Date() },
+);
+let sum = money(0, "GBP");
+for (const { amount, refunded } of await lessons.payments.list({ lessons: "id" })) {
+  if (amount.currency === "GBP") sum = money.add(sum, amount);
+  if (refunded?.currency === "GBP") sum = money.subtract(sum, refunded);
+}
+const [running] = await lessons.payments.subscriptions();
+if (running?.for && running.opens)
+  await lessons.payments.start({
+    title: running.title,
+    amount: money(60, "GBP"),
+    every: "year",
+    for: running.for,
+    opens: running.opens,
+    returnTo: "/",
+  });
+const [openBill] = await bunkhouse.payments.bills({ stays: "id" });
+is<Same<NonNullable<typeof openBill>["url"], string>>();
+
+// Draft 8
+const gym = defineSite({
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  accounts: { join: "anyone" },
+  data: {
+    swims: records({
+      fields: {
+        lane: field.number(),
+        starts: field.datetime(),
+        ends: field.datetime(),
+        people: field.number(),
+      },
+      capacity: [
+        { max: 1, per: ["lane"], during: ["starts", "ends"] },
+        { max: 20, during: ["starts", "ends"], counts: "people" },
+      ],
+    }),
+    profiles: records({
+      owned: true,
+      unique: ["accountId"],
+      fields: { phone: field.text(), link: field.privateLink({ path: "/p/$token" }) },
+    }),
+  },
+});
+is<Same<number, Awaited<ReturnType<typeof gym.data.swims.left>>>>();
+await gym.data.profiles.mine.get({});
+await gym.data.profiles.mine.get("id");
+await gym.data.profiles.mine.get({ link: "token" }, { withPrivate: true });
+await gym.data.profiles.get({ accountId: "a" });
+
+// Draft 10
+import { RichText, seoHead } from "pakshi/react";
+const piece = (await paper.data.articles.get("id", { language: "en" }))!;
+is<Same<typeof piece.url, string>>();
+seoHead(piece.seo);
+is<Same<typeof piece.opinionBy, string | null>>();
+look(
+  RichText({
+    value: piece.body,
+    blocks: { photo: ({ photo }) => photo.url, quote: ({ who }) => who },
+  }),
+);
+look(RichText({ value: (await cookery.data.recipes.get("id"))!.ingredients }));
+
+// Draft 11
+const physio = records({
+  fields: {
+    personId: field.reference({ to: "people" }),
+    roomId: field.reference({ to: "rooms", optional: true }),
+    starts: field.datetime(),
+    ends: field.datetime(),
+  },
+  capacity: [
+    { max: 1, per: ["personId"], during: ["starts", "ends"] },
+    { max: 1, per: ["roomId"], during: ["starts", "ends"] },
+  ],
+});
+look(physio);
+const about = defineSite({
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  data: { about: single({ path: "/about", fields: { story: field.richText() } }) },
+  search: { about: ["story"] },
+});
+is<Same<Awaited<ReturnType<typeof about.search.find>>[number]["entry"]["url"], string>>();
+const koz = defineSite({
+  name: "x",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  payments: { currencies: { MUR: "mips" } },
+  shop: { deliverTo: ["MU"], path: "/shop/$slug" },
+  data: {
+    evenings: content({
+      path: "/evenings/$slug",
+      fields: {
+        film: field.text(),
+        slug: field.slug({ from: "film" }),
+        format: field.select({ options: ["In the hall", "Online"] }),
+        starts: field.datetime(),
+        ends: field.datetime(),
+      },
+      capacity: { max: 1, during: ["starts", "ends"], when: { format: "In the hall" } },
+    }),
+    talks: content({
+      path: "/talks/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        video: field.file({ private: true }),
+        words: field.transcript({ from: "video", private: true }),
+      },
+    }),
+    links: content({ fields: { url: field.text({ format: "url" }) } }),
+    enquiries: form({ fields: { message: field.text() }, notify: "staff" }),
+  },
+  search: { talks: ["title", "words"], evenings: ["film"] },
+});
+is<
+  Same<Parameters<typeof koz.data.evenings.left>[0], { readonly starts: Date; readonly ends: Date }>
+>();
+for (const found of await koz.search.find("shoes")) {
+  if (found.collection === "talks") is<Same<typeof found.passage.text, string | null>>();
+  else is<Same<typeof found.passage.text, string>>();
+}
+is<Same<NonNullable<Awaited<ReturnType<typeof koz.shop.products.get>>>["url"], string>>();
+look((await koz.data.talks.get("id", { withPrivate: true }))!.words.lines);
+look((await koz.data.links.get("id"))!.url);

@@ -1,0 +1,235 @@
+import { DatabaseSync } from "node:sqlite";
+
+import { expect, it } from "vitest";
+
+import { writeLabel } from "../src/site/label.ts";
+import { fakeAccount } from "./fake-account.ts";
+import { address, buildOf, openShop } from "./shop.ts";
+
+const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
+
+it("puts a site online, and says before what it will do", async () => {
+  const shop = openShop();
+  const plan = await shop.plan(buildOf("one"));
+  expect(plan.missing).toHaveLength(6);
+  expect(shop.account.workers.size).toBe(0);
+
+  expect(await shop.deploy(buildOf("one"))).toEqual({ release: 1, address, changed: true });
+  expect(await shop.page()).toEqual(online("one", 1));
+  expect(shop.activated()).toBe(1);
+  expect(shop.account.workers.get("shop-runtime")?.cron).toEqual(["* * * * *"]);
+  expect([...shop.account.queues.values()]).toEqual([
+    { name: "shop-jobs", consumer: "shop-runtime", deadQueue: "shop-jobs-dead" },
+    { name: "shop-jobs-dead", consumer: "shop-runtime" },
+  ]);
+  expect(await shop.deploy(buildOf("one"))).toEqual({ release: 1, address, changed: false });
+});
+
+it("keeps the scripts of the release before, and nothing else of it", async () => {
+  const shop = openShop();
+  for (const page of ["one", "two", "three"]) await shop.deploy(buildOf(page));
+  const status = async (path: string) => (await shop.account.visit(address + path)).status;
+  expect(await status("/assets/three.js")).toBe(200);
+  expect(await status("/assets/two.js")).toBe(200);
+  expect(await status("/assets/one.js")).toBe(404);
+});
+
+it("deploys without the old scripts if Cloudflare no longer has them", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  shop.account.uploaded.clear();
+  await shop.deploy(buildOf("two"));
+  expect(await shop.page()).toEqual(online("two", 2));
+});
+
+/**
+ * Stops a deployment at each of its requests in turn, before or after Cloudflare did what it asks.
+ * Visitors must have a whole release at that moment, and the same command must finish the work.
+ */
+async function stopEverywhere(first: boolean, applied: boolean) {
+  for (let at = 1; ; at += 1) {
+    const shop = openShop();
+    if (!first) await shop.deploy(buildOf("old"), "old");
+    const died = await shop.dieAt(at, applied, buildOf("new"));
+    // A first deployment has nothing to show yet.
+    expect(first ? "new" : (await shop.page())?.page).toMatch(/^(?:old|new)$/u);
+
+    await shop.deploy(buildOf("new"), "new");
+    const page = await shop.page();
+    expect(page, `stopped at request ${at}`).toMatchObject({ page: "new", trusted: true });
+    expect(page?.release).toBe(shop.activated());
+    expect(shop.preparedBy()).toBe(shop.settingOfRuntime("PAKSHI_VERSION"));
+    const { workers, databases, buckets, queues } = shop.account;
+    expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
+    expect([...queues.values()].map(({ consumer }) => consumer)).toEqual([
+      "shop-runtime",
+      "shop-runtime",
+    ]);
+    expect(workers.get("shop-runtime")?.cron).toHaveLength(1);
+    if (!died) return at;
+  }
+}
+
+it.each([
+  { first: true, applied: false },
+  { first: true, applied: true },
+  { first: false, applied: false },
+  { first: false, applied: true },
+])("finishes a deployment that stopped anywhere ($first, $applied)", async (when) => {
+  expect(await stopEverywhere(when.first, when.applied)).toBeGreaterThan(20);
+});
+
+/** Moments of a deployment: before it uploads the site, before it tests it, and after that. */
+const moments = ["/deploy/prepare", "/shop/versions", "/pakshi/release"];
+
+it.each(moments)("never undoes a secret that is saved meanwhile (%s)", async (moment) => {
+  const shop = openShop();
+  const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });
+  await shop.setSecret("CRM_KEY", "first", ["CRM_KEY"]);
+  await shop.deploy(build("one"));
+  shop.account.before(moment, () => shop.setSecret("CRM_KEY", "second", ["CRM_KEY"]));
+  await expect(shop.deploy(build("two"))).rejects.toThrow("Run it again");
+  expect(await shop.page()).toMatchObject({ page: "one", secrets: { CRM_KEY: "second" } });
+  await shop.deploy(build("two"));
+  expect(await shop.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "second" } });
+});
+
+it.each(moments)("never undoes another deployment (%s)", async (moment) => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"), "old");
+  shop.account.before(moment, async () => {
+    await shop.deploy(buildOf("theirs"), "new");
+  });
+  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toThrow("Run it again");
+  const page = await shop.page();
+  expect(page).toMatchObject({ page: "theirs", trusted: true });
+  expect(shop.activated()).toBe(page?.release);
+});
+
+it("changes nothing for a definition that the Runtime refuses", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"), "old");
+  const selling = buildOf("two", { payments: { currencies: { GBP: "stripe" } } });
+  const runtime = shop.account.liveVersion("shop-runtime");
+  await expect(shop.deploy(selling, "new")).rejects.toThrow("pakshi secret set STRIPE_SECRET_KEY");
+  expect(await shop.page()).toEqual(online("one", 1));
+  expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
+  expect(shop.activated()).toBe(1);
+
+  // What the message says is enough, although the newest version of the Runtime isn't the live one.
+  await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
+  await shop.deploy(selling, "new");
+  expect(await shop.page()).toMatchObject({ page: "two", secrets: {} });
+});
+
+it.each(["throw", "broken page"])(
+  "leaves the live release alone if the new one fails (%s)",
+  async (code) => {
+    const shop = openShop();
+    await shop.deploy(buildOf("one"));
+    await expect(shop.deploy(buildOf(code))).rejects.toThrow(
+      "visitors still get what was live before",
+    );
+    expect(await shop.page()).toEqual(online("one", 1));
+    await shop.deploy(buildOf("three"));
+    // Release 2 was never live, so the release before the third is the first.
+    expect(await shop.rollBack()).toEqual({ release: 1, from: 3 });
+  },
+);
+
+it("goes back to an earlier release with the secrets of today", async () => {
+  const shop = openShop();
+  await shop.setSecret("CRM_KEY", "first", ["CRM_KEY"]);
+  const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });
+  await shop.deploy(build("one"));
+  await shop.deploy(build("two"));
+  await shop.setSecret("CRM_KEY", "second", ["CRM_KEY"]);
+  expect(await shop.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "second" } });
+
+  expect(await shop.rollBack()).toEqual({ release: 1, from: 2 });
+  expect(await shop.page()).toMatchObject({
+    page: "one",
+    release: 1,
+    secrets: { CRM_KEY: "second" },
+    trusted: true,
+  });
+  expect(shop.activated()).toBe(1);
+  await expect(shop.rollBack(7)).rejects.toThrow("You can go back to 2.");
+});
+
+const unpaired = { build: "one", release: 1, secrets: 0, pair: "other" };
+
+it("never changes the key that sessions and signed addresses depend on", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"), "old");
+  const key = shop.settingOfRuntime("PAKSHI_KEY");
+  expect(key).toHaveLength(64);
+  // The site and the Runtime no longer match, as after a deployment that stopped halfway.
+  const site = shop.account.liveVersion("shop");
+  Object.assign(site ?? {}, { annotations: { "workers/tag": writeLabel(unpaired) } });
+  await shop.deploy(buildOf("two"), "new");
+  expect(shop.settingOfRuntime("PAKSHI_KEY")).toBe(key);
+});
+
+it("asks for a secret that the site reads before it changes anything", async () => {
+  const shop = openShop();
+  const build = buildOf("one", { secrets: ["CRM_KEY"] });
+  await expect(shop.deploy(build)).rejects.toThrow("pakshi secret set CRM_KEY");
+  expect(shop.account.workers.size).toBe(0);
+});
+
+it("tells the Runtime the main address, and another one when that is gone", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  await shop.addDomain("shop.example");
+  await shop.addDomain("www.shop.example");
+  expect(await shop.page("https://shop.example")).toEqual(online("one", 1));
+  expect(shop.settingOfRuntime("SITE_ADDRESS")).toBe("https://shop.example");
+  await shop.deploy(buildOf("two"), "new");
+  expect(shop.settingOfRuntime("SITE_ADDRESS")).toBe("https://shop.example");
+  await shop.removeDomain("shop.example");
+  expect(shop.settingOfRuntime("SITE_ADDRESS")).toBe("https://www.shop.example");
+  expect(await shop.page("https://shop.example")).toBeNull();
+});
+
+it("only takes and deletes what is Pakshi's", async () => {
+  const account = fakeAccount();
+  const shop = openShop(account);
+  const theirs = {
+    name: "shop-data",
+    sql: new DatabaseSync(":memory:"),
+    releases: [],
+    live: null,
+    preparedBy: null,
+  };
+  account.databases.set("theirs", theirs);
+  await expect(shop.deploy(buildOf("one"))).rejects.toThrow("a database called shop-data");
+  await expect(shop.destroy()).rejects.toThrow("Nothing was deleted");
+  expect([...account.databases.values()]).toEqual([theirs]);
+  expect(account.workers.size).toBe(0);
+
+  account.databases.set("theirs", { ...theirs, name: "shop-data-2" });
+  account.buckets.add("shop");
+  const worker = { tags: [], versions: [], deployments: [], unsettled: 0, cron: [] };
+  account.workers.set("shop-admin", { ...worker, name: "shop-admin" });
+  await shop.deploy(buildOf("one"));
+  await shop.destroy();
+  expect([...account.workers.keys()]).toEqual(["shop-admin"]);
+  expect([...account.databases.keys()]).toEqual(["theirs"]);
+  expect([...account.buckets]).toEqual(["shop"]);
+  expect(account.queues.size).toBe(0);
+});
+
+it.each([{ applied: false }, { applied: true }])(
+  "finishes a deletion that stopped anywhere ($applied)",
+  async ({ applied }) => {
+    for (let at = 1, died = true; died; at += 1) {
+      const shop = openShop();
+      await shop.deploy(buildOf("one"));
+      died = await shop.dieAt(at, applied, "destroy");
+      if (shop.account.workers.size) await shop.destroy();
+      const { workers, databases, buckets, queues } = shop.account;
+      expect([workers.size, databases.size, buckets.size, queues.size]).toEqual([0, 0, 0, 0]);
+    }
+  },
+);

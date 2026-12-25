@@ -1,0 +1,75 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+
+import type { SiteDefinition } from "@repo/definition";
+import { afterAll, expect, it } from "vitest";
+
+import { startLocalRuntime } from "../src/index.ts";
+
+const worker = await readFile(fileURLToPath(import.meta.resolve("@repo/runtime-worker")), "utf8");
+const ran: string[] = [];
+const runtime = await startLocalRuntime({
+  worker,
+  address: "http://localhost:3000",
+  site: async (request) => {
+    ran.push(await request.text());
+    return Response.json({ ok: null });
+  },
+});
+afterAll(() => runtime.stop());
+
+const definition: SiteDefinition = {
+  name: "A site",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  collections: {},
+  pages: {},
+  secrets: [],
+  handlers: {
+    events: [],
+    jobs: [{ name: "daily", cron: "0 9 * * *" }],
+    actions: [],
+    reports: [],
+    workflows: [],
+  },
+};
+
+it("lets a site in this process answer the Runtime, and ask it", async () => {
+  await runtime.use(definition);
+  await runtime.settle();
+  await runtime.advanceTo(new Date(Date.now() + 26 * 3_600_000));
+  expect(ran.join()).toContain("job:daily");
+  const answer = await runtime.ask(
+    new Request("https://runtime/call", {
+      method: "POST",
+      body: JSON.stringify({
+        call: "nothing",
+        input: {},
+        visitor: null,
+        extension: null,
+        run: null,
+      }),
+    }),
+  );
+  expect(await answer.json()).toEqual({
+    refused: { _tag: "Refusal", code: "invalid", message: 'There is no call "nothing".' },
+  });
+});
+
+it("opens Studio without a password, and only for a browser that asked for it", async () => {
+  await runtime.use(definition);
+  const ask = async (cookie: string) => {
+    const answer = await fetch(new URL("/staff/call", runtime.url), {
+      method: "POST",
+      headers: { Origin: new URL(runtime.url).origin, Cookie: cookie },
+      body: JSON.stringify({ call: "staff.me", input: {} }),
+    });
+    return answer.json();
+  };
+  expect(await ask("")).toMatchObject({ refused: { code: "signed_out" } });
+  const opened = await fetch(runtime.studio, { redirect: "manual" });
+  const cookies = opened.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
+  expect(await ask(cookies.join("; "))).toMatchObject({
+    ok: { role: "owner", passedSecondStep: true },
+  });
+});

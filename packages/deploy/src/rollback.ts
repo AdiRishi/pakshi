@@ -1,0 +1,55 @@
+import * as Effect from "effect/Effect";
+
+import { listLiveVersions, listVersions } from "./cloudflare/workers.ts";
+import { Progress } from "./progress.ts";
+import { copyVersion } from "./site/copy-version.ts";
+import { NoSuchRelease } from "./site/errors.ts";
+import { readLabel, writeLabel } from "./site/label.ts";
+import { lookAtLiveSite } from "./site/look.ts";
+import { openRuntime } from "./site/runtime-client.ts";
+import { switchTo } from "./site/switch.ts";
+
+/**
+ * Goes back to an earlier release, or to the one before the live one. Data stays as it is, because
+ * a release only ever adds to the database.
+ */
+export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
+  const { site, runtime, database, release: live } = yield* lookAtLiveSite(name);
+  const report = yield* Progress;
+  const client = (yield* openRuntime(runtime, database))(runtime.live);
+  if (wanted === live) {
+    yield* client.activate(live);
+    return { release: live, from: live };
+  }
+
+  const [all, wereLive] = yield* Effect.all([listVersions(name), listLiveVersions(name)], {
+    concurrency: "unbounded",
+  });
+  // The newest version of a release comes first, and it has the latest secrets of its time. A
+  // version that failed its test was never live, and nobody should go back to it.
+  const versions = all
+    .filter(({ id }) => wereLive.includes(id))
+    .flatMap((version) => {
+      const label = readLabel(version);
+      return label?.release === undefined ? [] : [{ version, label, release: label.release }];
+    });
+  const available = [...new Set(versions.map(({ release }) => release))]
+    .filter((release) => release !== live)
+    .toSorted((a, b) => b - a);
+  const chosen = wanted ?? available.find((release) => release < live);
+  const target = versions.find(({ release }) => release === chosen);
+  if (!target) return yield* new NoSuchRelease({ release: wanted, available });
+
+  const { release, label } = target;
+  const sameSecrets = label.secrets === site.label.secrets && label.pair === site.label.pair;
+  if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);
+  const version = sameSecrets
+    ? target.version
+    : yield* copyVersion(name, target.version, {
+        secretsOf: site.live,
+        change: new Map(),
+        tag: writeLabel({ ...label, secrets: site.label.secrets, pair: site.label.pair }),
+      });
+  yield* switchTo(site, { version, release }, client);
+  return { release, from: live };
+});

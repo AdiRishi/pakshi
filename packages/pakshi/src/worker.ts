@@ -1,0 +1,95 @@
+// For the Worker that the Vite plugin builds. A site never imports it.
+import type { HandleAnswer, HandleMessage } from "@repo/definition";
+
+import { decode } from "./data/decode.ts";
+import type { ValueObject } from "./data/value.ts";
+import { partsOfSite, type AnySite } from "./define-site.ts";
+import { signInPath } from "./features/accounts.ts";
+import { callerOf } from "./runtime/calls.ts";
+import { runIn, type Context } from "./runtime/context.ts";
+import { rememberGuest, visitorOf } from "./runtime/cookies.ts";
+import { pageOf } from "./worker/page.ts";
+import { questionsFor } from "./worker/questions.ts";
+import { knowsSecret } from "./worker/secret.ts";
+
+/** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
+export interface SiteBindings {
+  /** The Runtime Worker. */
+  readonly PAKSHI: { readonly fetch: (request: Request) => Promise<Response> };
+  /** The site and the Runtime both have it, and nobody else. */
+  readonly PAKSHI_SECRET: string;
+  /** Which version of this Worker runs. Local development has none. */
+  readonly VERSION?: { readonly id: string };
+}
+
+interface SiteWorker {
+  readonly site: AnySite;
+  /** TanStack Start, or the site's own `src/server.ts`. */
+  readonly handler: { readonly fetch: (request: Request) => Promise<Response> | Response };
+}
+
+/** Joins a site with its pages and with the Runtime. */
+export function createSiteWorker({ site, handler }: SiteWorker) {
+  const { definition, registry } = partsOfSite(site);
+  const ask = callerOf(null, signInPath(definition));
+
+  async function handle(request: Request, context: Context): Promise<HandleAnswer> {
+    // SAFETY: It had the secret, so it's the Runtime, which sends only this.
+    const { handler: name, input, run } = (await request.json()) as HandleMessage;
+    try {
+      // SAFETY: Every handler gets an object.
+      const values = decode(input) as ValueObject;
+      return { ok: await runIn({ ...context, run }, () => registry.run(name, values)) };
+    } catch (error) {
+      console.error(`${name} failed.`, error);
+      return { failed: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  return {
+    async fetch(request: Request, env: SiteBindings): Promise<Response> {
+      const { pathname, origin } = new URL(request.url);
+      const context: Context = {
+        askRuntime: (call) => env.PAKSHI.fetch(call),
+        findSecret: (name) => findText(env, name),
+        origin,
+        page: pageOf(request),
+        visitor: null,
+        questions: {},
+        guestIsUsed: false,
+        run: null,
+      };
+
+      if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
+        if (!knowsSecret(request, env.PAKSHI_SECRET))
+          return new Response("Not found", { status: 404 });
+        return Response.json(
+          pathname === "/pakshi/definition" ? definition : await handle(request, context),
+        );
+      }
+      if (pathname.startsWith("/pakshi/")) return env.PAKSHI.fetch(request);
+
+      const visitor = visitorOf(request);
+      const questions = await runIn({ ...context, visitor }, () =>
+        questionsFor(request, definition, ask),
+      );
+      const visit = { ...context, visitor, questions };
+      const response = await runIn(visit, () => handler.fetch(request));
+      return nameVersion(request, env, rememberGuest(visit, response));
+    },
+  };
+}
+
+/** Cloudflare can answer from another version than a deployment asks for, so it asks who answered. */
+function nameVersion(request: Request, { VERSION }: SiteBindings, response: Response) {
+  if (!VERSION || !request.headers.has("Pakshi-Which-Version")) return response;
+  const named = new Response(response.body, response);
+  named.headers.set("Pakshi-Version", VERSION.id);
+  return named;
+}
+
+function findText(env: SiteBindings, name: string) {
+  // SAFETY: Cloudflare gives a secret as text, and only the names in the definition's `secrets` are asked for.
+  const texts = env as SiteBindings & { readonly [name: string]: string | undefined };
+  return texts[name];
+}

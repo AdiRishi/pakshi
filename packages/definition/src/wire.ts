@@ -1,0 +1,127 @@
+/**
+ * How values cross between the site and the Runtime. Both sides speak JSON, and what JSON can't say
+ * is an object with one key that starts with `$`.
+ */
+export type Json =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly Json[]
+  | { readonly [key: string]: Json };
+
+export type WireDate = { readonly $date: string };
+/** Smallest units of the currency, such as pence, and its code. */
+export type WireMoney = { readonly $money: readonly [minor: number, currency: string] };
+/** Stands for a file that travels beside the JSON, by its place in the request. */
+export type WireFile = { readonly $file: number };
+
+export const wireDate = (date: Date): WireDate => ({ $date: date.toISOString() });
+export const wireMoney = (minor: number, currency: string): WireMoney => ({
+  $money: [minor, currency],
+});
+
+/** The number of decimals that people use for a currency. */
+export function decimalsOf(currency: string) {
+  return (
+    new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2
+  );
+}
+
+export interface StoredImage {
+  readonly id: string;
+  readonly url: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+}
+export interface StoredFile {
+  readonly id: string;
+  readonly url: string;
+  readonly name: string;
+  readonly type: string;
+  readonly bytes: number;
+}
+export interface PrivateLink {
+  readonly token: string;
+  readonly url: string;
+}
+/** Formatted text as TipTap's JSON. The blocks between its paragraphs hold wire values. */
+export interface RichText {
+  readonly document: Json;
+  readonly plain: string;
+}
+export interface Transcript {
+  readonly lines: readonly { readonly at: number; readonly text: string }[];
+  readonly plain: string;
+  readonly url: string;
+}
+
+/** Values that arrive as objects with methods or types of their own on the site. */
+export type WireValue =
+  | WireDate
+  | WireMoney
+  | WireFile
+  | { readonly $image: StoredImage }
+  | { readonly $stored: StoredFile }
+  | { readonly $link: PrivateLink }
+  | { readonly $text: RichText }
+  | { readonly $transcript: Transcript };
+
+/**
+ * What the site sends to the Runtime, as `POST https://runtime/call`. With files, it is the part
+ * `call` of a multipart form, and each `{ $file: n }` is the part named n.
+ */
+export interface CallMessage {
+  /** Such as "data.list". */
+  readonly call: string;
+  readonly input: Json;
+  /** `null` in a job, an event or anything else without a visitor. */
+  readonly visitor: {
+    readonly session: string | null;
+    readonly guest: string | null;
+    readonly address: string | null;
+  } | null;
+  /** The extension that asks, by its id, or `null` for the site itself. */
+  readonly extension: string | null;
+  /** The `run` of the handler that asks, or `null` for a visitor. */
+  readonly run: string | null;
+}
+
+export interface WireRefusal {
+  readonly _tag: "Refusal";
+  readonly code: string;
+  readonly message: string;
+  readonly fix?: string;
+  readonly collection?: string;
+  readonly fields?: readonly string[];
+}
+
+export type CallAnswer =
+  | { readonly ok: Json }
+  | { readonly refused: WireRefusal }
+  | { readonly failed: string };
+
+/** What the Runtime sends to the site, as `POST /pakshi/handle` with the secret they share. */
+export interface HandleMessage {
+  /** From `handlerName`. */
+  readonly handler: string;
+  readonly input: Json;
+  /** Names one event or job, and stays the same when it runs again. `null` for anything else. */
+  readonly run: string | null;
+}
+export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
+
+export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
+
+/**
+ * The name of one handler, such as `event:payment.paid`, or `pakshi-seats|event:payment.paid` for an
+ * extension's own.
+ */
+export const handlerName = (kind: HandlerKind, name: string, extension: string | null = null) =>
+  `${extension === null ? "" : `${extension}|`}${kind}:${name}`;
+
+/** The name of a collection in `SiteDefinition.collections`. */
+export const collectionName = (name: string, extension: string | null = null) =>
+  extension === null ? name : `${extension}/${name}`;

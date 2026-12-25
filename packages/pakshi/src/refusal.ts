@@ -1,0 +1,67 @@
+export type RefusalCode =
+  /** A value breaks a rule of its field. `fields` says which. */
+  | "invalid"
+  /** A `unique` rule already has a record with these values, or someone is paying for one. */
+  | "duplicate"
+  /** `if` didn't match, usually because someone else was first. */
+  | "condition"
+  /** A number would pass its `min` or `max`. */
+  | "out_of_range"
+  /** The collection's `capacity` is reached. */
+  | "full"
+  | "not_found"
+  /** Something else still points at it. */
+  | "in_use"
+  /** From `site.rateLimit`. */
+  | "too_many";
+
+/** An error that a visitor or a colleague caused. Nothing was saved. */
+export interface Refusal<C extends RefusalCode = RefusalCode> extends Error {
+  readonly code: C;
+  /** What to do about it, for you and not for the visitor. */
+  readonly fix: string;
+  /** The collection that refused, which is useful after `site.batch`. */
+  readonly collection: string | null;
+  /** What is wrong, by field. Empty when no field is to blame. */
+  readonly fields: { readonly [name: string]: string };
+}
+
+interface Reason<C extends RefusalCode> {
+  readonly code: C;
+  readonly message: string;
+  readonly fix?: string;
+  readonly collection?: string;
+  readonly fields?: { readonly [name: string]: string };
+}
+
+export class RefusalError<C extends RefusalCode> extends Error implements Refusal<C> {
+  override readonly name = "Refusal";
+  readonly code: C;
+  readonly fix: string;
+  readonly collection: string | null;
+  readonly fields: { readonly [name: string]: string };
+
+  constructor({ code, message, fix = "", collection, fields = {} }: Reason<C>) {
+    super(message);
+    this.code = code;
+    this.fix = fix;
+    this.collection = collection ?? null;
+    this.fields = fields;
+  }
+}
+
+/**
+ * Tells a refusal from a fault, in a `catch`. Name the codes that you handle, and throw everything
+ * else again.
+ */
+export function refused<const C extends RefusalCode>(
+  error: unknown,
+  ...codes: [C, ...C[]]
+): error is Refusal<C> {
+  // By name, because a site can end up with two copies of this package.
+  return (
+    error instanceof Error &&
+    error.name === "Refusal" &&
+    codes.some((code) => "code" in error && error.code === code)
+  );
+}

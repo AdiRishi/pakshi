@@ -1,0 +1,26 @@
+// What `<Form>` needs to know about its page, in the browser.
+import { formPath, saysSent, type Question } from "./react/questions.ts";
+
+const asked = new Map<string, Promise<readonly Question[]>>();
+
+/** The server wrote the questions into the form. Only after a navigation does the browser ask. */
+export function questionsOf(form: string): readonly Question[] | Promise<readonly Question[]> {
+  const rendered = document.querySelector<HTMLFormElement>(
+    `form[action="${CSS.escape(formPath(form))}"]`,
+  );
+  const written = rendered?.dataset["questions"];
+  if (written !== undefined) return JSON.parse(written);
+  const questions = asked.get(form) ?? askFor(form);
+  asked.set(form, questions);
+  return questions;
+}
+
+async function askFor(form: string) {
+  const response = await fetch(formPath(form), { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error(`The questions of ${form} didn't load.`);
+  // SAFETY: The Runtime answers this address with the same questions that the server renders.
+  const { questions } = (await response.json()) as { questions: readonly Question[] };
+  return questions;
+}
+
+export const wasSent = (form: string) => saysSent(location.search, form);

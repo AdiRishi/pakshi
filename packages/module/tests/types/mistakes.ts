@@ -1,0 +1,60 @@
+// Every mistake here must fail to compile. The numbers go on from the ones in `packages/pakshi`,
+// which has all the mistakes that need no extension.
+import { defineExtension } from "@pakshi/module";
+import { defineSite, field, records } from "pakshi";
+
+import { seats as seatPackage } from "./seats-package/index";
+import { site as seats } from "./seats-site/src/site";
+
+const basics = {
+  name: "x",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+} as const;
+
+// 23. A wrong argument of an outside feature
+// @ts-expect-error
+await seats.extensions.seats.buy({ event: "show", row: "12" });
+// 59. An extension without the features that it needs
+defineSite({
+  ...basics,
+  data: {},
+  accounts: { join: "anyone" },
+  // @ts-expect-error
+  extensions: { seats: seatPackage({ rows: 1, perRow: 1 }) },
+});
+// 83. An extension with owned records that doesn't ask for accounts
+defineExtension({
+  id: "x",
+  // @ts-expect-error
+  data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+  // @ts-expect-error
+  setup: (_own, _options: {}) => ({}),
+});
+const ping = defineExtension({
+  id: "ping",
+  data: {},
+  setup: (_own, _options: {}) => ({ now: () => 1 }),
+});
+const pinged = defineSite({ ...basics, data: {}, extensions: { ping: ping({}) } });
+// 84. An event that an extension doesn't have
+// @ts-expect-error
+pinged.on("ping.anything", () => {});
+// 98. An extension that adds accounts
+defineExtension({
+  id: "x",
+  needs: ["accounts"],
+  data: {},
+  // @ts-expect-error
+  setup: (own, _options: {}) => ({ invite: (email: string) => own.accounts.add({ email }) }),
+});
+// 128. An extension that sends emails without asking for it
+defineExtension({
+  id: "x",
+  data: {},
+  setup: (own, _options: {}) => ({
+    // @ts-expect-error
+    hello: () => own.email.send({ to: "staff", subject: "x", text: "x" }),
+  }),
+});

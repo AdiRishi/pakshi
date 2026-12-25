@@ -1,0 +1,84 @@
+import { Database, Refusal } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+
+import { countAttempt } from "../browser/attempts.ts";
+import { Browser, type AuthRefused } from "../browser/browser.ts";
+import { readKnownBrowser, rememberBrowser } from "../browser/known-browser.ts";
+
+/** The same for an address that nobody has, which Better Auth also takes as long to refuse. */
+const wrongPassword = () =>
+  new Refusal({ code: "invalid", message: "The email address or the password isn't right." });
+
+/** Better Auth makes a new session each time, so nobody can choose the session of another person. */
+export const signInWithPassword = Effect.fnUntraced(function* (email: string, password: string) {
+  const { ask } = yield* Browser;
+  const answer = yield* ask((api, headers) =>
+    api.signInEmail({ body: { email, password }, headers, returnHeaders: true }),
+  ).pipe(Effect.catchTag("AuthRefused", wrongPassword));
+  if ("twoFactorRedirect" in answer) return { needsCode: true };
+  yield* rememberBrowser(answer.user.id);
+  return { needsCode: false };
+});
+
+export const start = Effect.fn("sign_in.start")(function* (input: {
+  readonly email: string;
+  readonly password: string;
+}) {
+  const email = input.email.trim().toLowerCase();
+  const attempt = yield* countAttempt(email);
+  const signedIn = yield* signInWithPassword(email, input.password);
+  // Somebody who knows the password must not get endless codes to guess, so this one still counts.
+  if (!signedIn.needsCode) yield* attempt.forgive;
+  return signedIn;
+});
+
+/**
+ * Better Auth stops all codes for an account for 15 minutes after ten wrong ones, which protects six
+ * digits from a thief with the password. It must not stop the person themselves, so a browser that
+ * they have used starts again from zero. It has a count of its own.
+ */
+const unlockForKnownBrowser = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const known = yield* readKnownBrowser;
+  if (known)
+    yield* sql`UPDATE staff_authenticators SET failedVerificationCount = 0, lockedUntil = NULL
+      WHERE userId = ${known.userId}`.pipe(Effect.orDie);
+});
+
+/** What Better Auth says about a code, in words. */
+export const explainCode = ({ code }: AuthRefused) => {
+  switch (code) {
+    case "INVALID_TWO_FACTOR_COOKIE":
+    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+      return new Refusal({
+        code: "signed_out",
+        message: "Start again with your email address and your password.",
+      });
+    case "ACCOUNT_TEMPORARILY_LOCKED":
+      return new Refusal({
+        code: "too_many",
+        message: "There were too many wrong codes. Wait 15 minutes, or choose a new password.",
+      });
+    default:
+      return new Refusal({
+        code: "invalid",
+        message: "This code isn't right. Use the newest one that the app shows.",
+        fields: ["code"],
+      });
+  }
+};
+
+/** The second step, for whoever connected an authenticator app. */
+export const finish = Effect.fn("sign_in.finish")(function* (input: { readonly code: string }) {
+  const { ask } = yield* Browser;
+  const attempt = yield* countAttempt(null);
+  yield* unlockForKnownBrowser;
+  const code = input.code.replaceAll(/\s/gu, "");
+  const { user } = yield* ask((api, headers) => {
+    const request = { body: { code }, headers, returnHeaders: true } as const;
+    return /^\d+$/u.test(code) ? api.verifyTOTP(request) : api.verifyBackupCode(request);
+  }).pipe(Effect.catchTag("AuthRefused", explainCode));
+  yield* attempt.forgive;
+  yield* rememberBrowser(user.id);
+  return null;
+});

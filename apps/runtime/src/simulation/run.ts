@@ -1,0 +1,80 @@
+import { jobRetries } from "@repo/definition";
+import { Database } from "@repo/runtime";
+import { retryDelay, type JobMessage } from "@repo/runtime/host";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import { runClock, runJob } from "../background.ts";
+import { atSimulatedTime, moveClockTo } from "./clock.ts";
+
+const Message: Schema.Codec<JobMessage> = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  payload: Schema.Json,
+});
+const Queued = Schema.Struct({
+  id: Schema.Int,
+  message: Schema.fromJsonString(Message),
+  attempts: Schema.Int,
+});
+
+/** Runs what waits in the simulated queue, and what that adds, until nothing is due. */
+const drain = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const takeNext = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Queued,
+    execute: () =>
+      Effect.flatMap(
+        Clock.currentTimeMillis,
+        (now) => sql`DELETE FROM simulated_queue WHERE id = (
+          SELECT id FROM simulated_queue WHERE due_at <= ${now} ORDER BY id LIMIT 1) RETURNING *`,
+      ),
+  });
+  for (;;) {
+    const [next] = yield* takeNext();
+    if (!next) return;
+    const attempts = next.attempts + 1;
+    const finished = yield* runJob(next.message, attempts, attempts > jobRetries);
+    if (finished) continue;
+    const due = (yield* Clock.currentTimeMillis) + retryDelay(attempts) * 1000;
+    yield* sql`INSERT INTO simulated_queue (message, attempts, due_at)
+      VALUES (${JSON.stringify(next.message)}, ${attempts}, ${due})`;
+  }
+});
+
+/** What Cloudflare does by itself for a deployed site: the clock, then the queue. */
+export const settle = atSimulatedTime(Effect.andThen(runClock, drain));
+
+const Due = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
+
+/** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
+const mostStops = 1000;
+
+/** Moves the clock to a time, and stops on the way wherever something falls due. */
+export const advanceTo = Effect.fn("advanceTo")(function* (time: number) {
+  const { sql } = yield* Database;
+  const readNextDue = SqlSchema.findOne({
+    Request: Schema.Void,
+    Result: Due,
+    execute: () => sql`SELECT min(at) AS at FROM (
+      SELECT next_at AS at FROM pakshi_schedules
+      UNION ALL SELECT due_at FROM pakshi_jobs_saved
+      UNION ALL SELECT due_at FROM simulated_queue)`,
+  });
+  yield* settle;
+  let reached = yield* atSimulatedTime(Clock.currentTimeMillis);
+  const step = (time - reached) / mostStops;
+  for (;;) {
+    const { at } = yield* readNextDue();
+    if (at === null) break;
+    reached = Math.max(at, Math.ceil(reached + step));
+    if (reached >= time) break;
+    yield* moveClockTo(reached);
+    yield* settle;
+  }
+  yield* moveClockTo(time);
+  yield* settle;
+});

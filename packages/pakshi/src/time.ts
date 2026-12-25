@@ -1,0 +1,42 @@
+import { RefusalError } from "./refusal.ts";
+
+let ahead = 0;
+/** For `pakshi/testing`, which moves the time of the site and of the Runtime together. */
+export const moveClock = (milliseconds: number) => {
+  ahead = milliseconds;
+};
+
+/** The time that a site sees. */
+export const now = () => new Date(Date.now() + ahead);
+
+const zoned = (timeZone: string) =>
+  Temporal.Instant.fromEpochMilliseconds(now().getTime()).toZonedDateTimeISO(timeZone);
+
+/** A date such as "2027-02-14", as the calendar in that time zone says now. */
+export const today = (timeZone: string, { days }: { readonly days: number } = { days: 0 }) =>
+  zoned(timeZone).toPlainDate().add({ days }).toString();
+
+/** The moment when a clock in that time zone shows this time. */
+export function at(timeZone: string, day: string, time: string) {
+  const shown = readClock(day, time);
+  // The first of two, and for a time that is skipped, one that a clock shows differently.
+  const moment = shown.toZonedDateTime(timeZone, { disambiguation: "earlier" });
+  if (!moment.toPlainDateTime().equals(shown))
+    throw invalid(`The clocks skip ${time} on ${day}. Choose another time.`);
+  return new Date(moment.epochMilliseconds);
+}
+
+function readClock(day: string, time: string) {
+  try {
+    return Temporal.PlainDate.from(day).toPlainDateTime(Temporal.PlainTime.from(time));
+  } catch {
+    throw invalid(`"${day}" and "${time}" aren't a day and a time.`);
+  }
+}
+
+const invalid = (message: string) =>
+  new RefusalError({
+    code: "invalid",
+    message,
+    fix: 'Pass a day and a time, as in site.at("2027-06-01", "09:00").',
+  });

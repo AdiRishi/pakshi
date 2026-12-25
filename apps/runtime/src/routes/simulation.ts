@@ -1,0 +1,38 @@
+import { simulatedEmails } from "@repo/email/runtime";
+import { decodeInput } from "@repo/runtime/host";
+import { signInDeveloper } from "@repo/staff/runtime";
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+
+import { advanceTo, settle } from "../simulation/run.ts";
+import { onlyDeployer } from "./only-deployer.ts";
+
+const decodeTime = decodeInput(Schema.Struct({ to: Schema.Int }));
+const done = Effect.succeed(HttpServerResponse.empty());
+
+/** For `pakshi/testing` and local development. A deployed site doesn't have them. */
+export const simulationRoutes = Layer.mergeAll(
+  HttpRouter.add(
+    "GET",
+    "/simulation/emails",
+    onlyDeployer(Effect.map(simulatedEmails, (emails) => HttpServerResponse.jsonUnsafe(emails))),
+  ),
+  HttpRouter.add("GET", "/simulation/studio", signInDeveloper),
+  HttpRouter.add("POST", "/simulation/settle", onlyDeployer(Effect.andThen(settle, done))),
+  HttpRouter.add(
+    "POST",
+    "/simulation/advance",
+    onlyDeployer(
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const { to } = yield* decodeTime(yield* request.json);
+        yield* advanceTo(to);
+        return yield* done;
+      }),
+    ),
+  ),
+);

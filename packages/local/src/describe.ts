@@ -1,0 +1,61 @@
+import { randomBytes } from "node:crypto";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+
+import { workerCompatibility } from "@repo/definition";
+import { Miniflare, Response as WorkerResponse } from "miniflare";
+
+const secret = randomBytes(32).toString("hex");
+
+/** Vite's output for the site's Worker, as Cloudflare's Build Output describes it. */
+const bundleOf = (output: string) => join(output, "workers/default/bundle");
+
+/**
+ * Starts a site that was just built, asks it for its definition, and writes that beside the build. So
+ * a site that can't start fails here, and not when it is deployed.
+ */
+export async function describeBuild(output: string) {
+  const bundle = bundleOf(output);
+  const files = await readdir(bundle, { recursive: true, withFileTypes: true });
+  const modules = Object.fromEntries(
+    await Promise.all(
+      files
+        .filter((file) => file.isFile() && file.name.endsWith(".js"))
+        .map(async ({ parentPath, name }) => {
+          const path = join(parentPath, name);
+          const contents = await readFile(path, "utf8");
+          return [relative(bundle, path), { type: "esm" as const, contents }] as const;
+        }),
+    ),
+  );
+  const miniflare = new Miniflare({
+    cf: false,
+    workers: [
+      {
+        config: {
+          name: "site",
+          ...workerCompatibility,
+          manifest: { mainModule: "index.js", modules },
+          env: {
+            PAKSHI_SECRET: { type: "text", value: secret },
+            PAKSHI: {
+              type: "fetcher",
+              handler: () => new WorkerResponse("The site is only being built.", { status: 503 }),
+            },
+          },
+        },
+      },
+    ],
+  });
+  try {
+    const worker = await miniflare.getWorker("site");
+    const response = await worker.fetch("https://site/pakshi/definition", {
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+    const answer = await response.text();
+    if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
+    await writeFile(join(output, "definition.json"), `${answer}\n`);
+  } finally {
+    await miniflare.dispose();
+  }
+}
