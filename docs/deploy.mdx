@@ -24,8 +24,8 @@ The live site starts empty. What you wrote in Studio on your computer stays ther
 
 - **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
 - **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
-- **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in.
-- **An API token,** if you use one, with these permissions for the account: Workers Scripts, D1, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read.
+- **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
+- **An API token,** if you use one, with these permissions for the account: Workers Scripts, D1, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read.
 
 ## Secrets
 

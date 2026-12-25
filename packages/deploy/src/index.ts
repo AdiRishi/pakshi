@@ -13,5 +13,6 @@ export { type Deployment, describePlan, planDeployment } from "./plan.ts";
 export { Progress } from "./progress.ts";
 export { rollBack } from "./rollback.ts";
 export { deleteSecret, listSecrets, SecretName, setSecret } from "./secrets.ts";
+export { checkSender } from "./sender.ts";
 export { SiteName } from "./site/names.ts";
 export { readStatus } from "./status.ts";

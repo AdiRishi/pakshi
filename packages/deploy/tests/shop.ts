@@ -14,6 +14,7 @@ import { fingerprint } from "../src/build/fingerprint.ts";
 import {
   Account,
   addDomain,
+  checkSender,
   Cloudflare,
   Credentials,
   deploySite,
@@ -126,6 +127,7 @@ export function openShop(account: FakeAccount = fakeAccount()) {
   return {
     account,
     plan: (build: SiteBuild) => run(deployment(build)),
+    checkSender: ({ definition }: SiteBuild) => run(checkSender(definition)),
     deploy: (build: SiteBuild, runtime?: string) => run(deploy(build, runtime)),
     /** Runs a command until the process dies at one request. `false` if it was done before. */
     async dieAt(at: number, applied: boolean, command: "destroy" | SiteBuild) {
