@@ -1,11 +1,12 @@
 import { Access } from "@repo/access";
+import { newSecret } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { actAt } from "../act.ts";
 import type { Books } from "../books/books.ts";
-import { nameFor, newSecret } from "../books/names.ts";
+import { nameFor } from "../books/names.ts";
 import { buyerOf, plansOf } from "../books/plans.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
 import type { SavedMethod } from "../provider/index.ts";
@@ -138,7 +139,7 @@ export const beginPlan = Effect.fnUntraced(function* (
   const { row: subscription, job } = yield* withNextStep({
     id: yield* nameFor("subscription", payment.id),
     extension: payment.extension,
-    secret: newSecret(),
+    secret: newSecret(20),
     title: payment.title,
     price: payment.price,
     currency: payment.currency,

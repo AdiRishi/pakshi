@@ -1,11 +1,11 @@
 import { Access } from "@repo/access";
 import { refusalOf } from "@repo/data";
+import { newSecret } from "@repo/definition";
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
-import { newSecret } from "../books/names.ts";
 import { plansOf } from "../books/plans.ts";
 import type { Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
@@ -232,7 +232,7 @@ const newPayment = (
 ): Payment => ({
   ...more,
   id: crypto.randomUUID(),
-  secret: newSecret(),
+  secret: newSecret(20),
   title: sale.title,
   price: sale.amount.minor,
   amount: sale.amount.minor,

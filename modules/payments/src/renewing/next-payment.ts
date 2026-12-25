@@ -1,7 +1,8 @@
+import { newSecret } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import type { Books } from "../books/books.ts";
-import { nameFor, newSecret } from "../books/names.ts";
+import { nameFor } from "../books/names.ts";
 import { recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import { endOf, next } from "../rules/periods.ts";
 import { graceDays } from "../rules/renewals.ts";
@@ -24,7 +25,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (books: Books, one: Sub
     id,
     purchase: null,
     extension: one.extension,
-    secret: newSecret(),
+    secret: newSecret(20),
     title: one.title,
     price: one.price,
     amount: one.price,
