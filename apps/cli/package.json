@@ -8,7 +8,6 @@
   },
   "type": "module",
   "exports": {
-    "./local": "./dist/local.js",
     "./vite": "./dist/vite.js"
   },
   "publishConfig": {
@@ -17,12 +16,13 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js",
+    "compile": "build-package && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/local/dist/test-worker.js dist/",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "@cloudflare/vitest-plugin": "catalog:",
     "cf": "catalog:",
     "miniflare": "catalog:"
   },
@@ -47,7 +47,13 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "vite": "^8.0.0"
+    "vite": "^8.0.0",
+    "vitest": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=24"

@@ -14,7 +14,7 @@ const packages = {
 };
 /** Without this, Vite would take the site for one that is being tested. */
 const env = { ...process.env, VITEST: "", NO_COLOR: "1" };
-const workspace = resolve(import.meta.dirname, "../../..");
+const workspace = resolve(import.meta.dirname, "../../../..");
 
 const siteCode = `
 import { content, defineSite, field, single } from "pakshi";

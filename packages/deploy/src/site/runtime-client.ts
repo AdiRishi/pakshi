@@ -1,3 +1,5 @@
+import { openAsBlob } from "node:fs";
+
 import {
   deployerKeyMinutes,
   newDeployerKey,
@@ -5,11 +7,16 @@ import {
   versionHeaderName,
 } from "@repo/definition";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
-import { runStatements } from "../cloudflare/storage.ts";
+import { AboutRuntime } from "../backup/rules.ts";
+import { askDatabase } from "../cloudflare/database.ts";
 import { type Version, versionHeader } from "../cloudflare/workers.ts";
 import { DefinitionRefused, RuntimeFailed } from "./errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
@@ -25,7 +32,10 @@ const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
 /** Lets whoever has it give orders to the Runtime for some minutes. */
 export const writeKey = Effect.fnUntraced(function* (database: string) {
   const { key, statements } = yield* Effect.promise(newDeployerKey);
-  yield* runStatements(database, statements);
+  yield* askDatabase(
+    database,
+    statements.map((sql) => ({ sql })),
+  );
   return Redacted.make(key);
 });
 
@@ -44,6 +54,28 @@ export const openRuntime = Effect.fnUntraced(function* (
 export type OpenRuntime = Effect.Success<ReturnType<typeof openRuntime>>;
 export type RuntimeClient = ReturnType<OpenRuntime>;
 
+const fileRequest = (method: "GET" | "PUT", key: string) =>
+  HttpClientRequest.make(method)(`/deploy/file?key=${encodeURIComponent(key)}`);
+
+/** Writes an answer into a file, which only gets its name once it is whole. */
+const download = Effect.fnUntraced(
+  function* (request: HttpClientRequest.HttpClientRequest, path: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const client = yield* HttpClient.HttpClient;
+    const unfinished = `${path}.part`;
+    const response = yield* client.execute(request);
+    if (response.status === 410) return false;
+    if (response.status !== 200) return yield* new NotYet({ last: `HTTP ${response.status}` });
+    yield* Stream.run(response.stream, fs.sink(unfinished, { mode: 0o600 }));
+    yield* fs.rename(unfinished, path);
+    return true;
+  },
+  // A connection that breaks is tried again from the start of the file.
+  Effect.catchTag("HttpClientError", () =>
+    Effect.fail(new NotYet({ last: "a connection that broke" })),
+  ),
+);
+
 /** Every request names the version that must answer, and any other one says 404. */
 function runtimeClient<E, R>(
   { name, url }: Pick<FoundWorker, "name" | "url">,
@@ -52,30 +84,34 @@ function runtimeClient<E, R>(
   live: boolean,
   key: Effect.Effect<Redacted.Redacted, E, R>,
 ) {
+  const who = live ? "Pakshi's Runtime" : "The new version of Pakshi's Runtime";
+  const address = (request: HttpClientRequest.HttpClientRequest) =>
+    Effect.map(key, (key) =>
+      request.pipe(
+        HttpClientRequest.prependUrl(url),
+        HttpClientRequest.bearerToken(key),
+        HttpClientRequest.setHeader(versionHeaderName, version.id),
+        HttpClientRequest.setHeaders(live ? {} : versionHeader(name, version.id)),
+      ),
+    );
+
   const ask = <A>(
     doing: string,
     request: HttpClientRequest.HttpClientRequest,
     answer: Schema.Codec<A, unknown>,
   ) =>
     keepAsking(
-      live ? "Pakshi's Runtime" : "The new version of Pakshi's Runtime",
+      who,
       Effect.gen(function* () {
-        const { status, text } = yield* askWorker(
-          request.pipe(
-            HttpClientRequest.prependUrl(url),
-            HttpClientRequest.bearerToken(yield* key),
-            HttpClientRequest.setHeader(versionHeaderName, version.id),
-            HttpClientRequest.setHeaders(live ? {} : versionHeader(name, version.id)),
-          ),
-          "2 minutes",
-        );
+        const { status, text } = yield* askWorker(yield* address(request), "2 minutes");
         if (status === 422) {
           const { refused } = yield* Schema.decodeEffect(Refused)(text).pipe(
             Effect.mapError(() => new RuntimeFailed({ doing, detail: "It refused, but not why." })),
           );
           return yield* new DefinitionRefused({ reason: refused });
         }
-        // Its own failures are 500. Cloudflare and the placeholder have other numbers.
+        // For a while, some of Cloudflare's servers don't know a new Worker and show a page of theirs.
+        if (text.startsWith("<")) return yield* new NotYet({ last: `Cloudflare's HTTP ${status}` });
         if (status === 500)
           return yield* new RuntimeFailed({ doing, detail: text.slice(0, 300) || "HTTP 500." });
         if (status !== 200) return yield* new NotYet({ last: `HTTP ${status}` });
@@ -111,5 +147,29 @@ function runtimeClient<E, R>(
         HttpClientRequest.post("/deploy/owner").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
         Link,
       ),
+    /** What a backup and a restore have to know about this version. */
+    about: ask("say what it keeps", HttpClientRequest.get("/deploy/backup"), AboutRuntime),
+    /** The keys of these files that the bucket has. */
+    knownFiles: (keys: readonly string[]) =>
+      ask(
+        "look for the files",
+        HttpClientRequest.post("/deploy/files/known").pipe(HttpClientRequest.bodyJsonUnsafe(keys)),
+        Schema.Array(Schema.String),
+      ),
+    /** Saves a file on this computer. `false` if the bucket doesn't have it. */
+    readFile: (file: string, path: string) =>
+      keepAsking(
+        who,
+        Effect.flatMap(address(fileRequest("GET", file)), (r) => download(r, path)),
+      ),
+    writeFile: (file: string, path: string) =>
+      Effect.gen(function* () {
+        // Node reads it while it sends it.
+        const content = yield* Effect.promise(() => openAsBlob(path));
+        const request = fileRequest("PUT", file).pipe(
+          HttpClientRequest.setBody(HttpBody.raw(content)),
+        );
+        yield* ask("save a file", request, Schema.Unknown);
+      }),
   };
 }

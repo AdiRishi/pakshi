@@ -29,6 +29,7 @@ export { simulatedSession } from "./sessions/sessions.ts";
 export const accountsModule: Module<Database> = {
   id: "accounts",
   migrations,
+  backup: { without: ["accounts_sessions", "accounts_sign_ins"] },
   calls: AccountsCalls.merge(LimitCalls),
   staff: AccountsStaffCalls,
   jobs: AccountsJobs,

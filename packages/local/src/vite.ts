@@ -9,17 +9,32 @@ import { runtimeWorker } from "./bundled-runtime.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { readSecrets } from "./secrets.ts";
-import { testPlugin } from "./vite-test.ts";
 
 const entry = "virtual:pakshi/worker";
 const entryCode = `
+import { WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import { createSiteWorker } from "pakshi/worker";
 import handler from "@tanstack/react-start/server-entry";
 import { site } from "/src/site.ts";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
 
-export default createSiteWorker({ site, handler });
+const worker = createSiteWorker({ site, handler });
+
+export default class extends WorkerEntrypoint {
+  fetch(request) {
+    return worker.fetch(request, this.env);
+  }
+  // Pakshi Cloud calls it. A Worker in a dispatch namespace can't have a workflow of its own.
+  runWorkflow(event, step) {
+    return worker.runWorkflow(event, step, this.env);
+  }
+}
+export class Workflows extends WorkflowEntrypoint {
+  run(event, step) {
+    return worker.runWorkflow(event, step, this.env);
+  }
+}
 `;
 
 const output = ".cloudflare/output/v1";
@@ -39,7 +54,7 @@ const text = (value: string) => ({ type: "text" as const, value });
  * ```
  */
 export function pakshi(): PluginOption {
-  if (process.env.VITEST) return testPlugin();
+  if (process.env.VITEST) return import("./vite-test.ts").then(({ testPlugins }) => testPlugins());
 
   let isBuild = false;
   let root = process.cwd();
@@ -48,12 +63,14 @@ export function pakshi(): PluginOption {
   const runtimeName = `pakshi-runtime-${project}`;
   // A change of the file starts Vite's server again, and that comes here again.
   const secrets = readSecrets(root);
+  const siteName = `pakshi-site-${project}`;
 
   const joinSite: Plugin = {
     name: "pakshi",
     enforce: "pre",
     config(_, { command }) {
       isBuild = command === "build";
+      return { server: { watch: { ignored: ["**/.pakshi/**"] } } };
     },
     configResolved(config) {
       root = config.root;
@@ -92,13 +109,13 @@ export function pakshi(): PluginOption {
     joinSite,
     cloudflare({
       inspectorPort: false,
-      persistState: false,
+      persistState: { path: ".pakshi/site" },
       remoteBindings: false,
       config: ({ worker, ...rest }) => ({
         ...rest,
         worker: {
           ...worker,
-          name: `pakshi-site-${project}`,
+          name: siteName,
           entrypoint: entry,
           ...workerCompatibility,
           env: {
@@ -108,6 +125,12 @@ export function pakshi(): PluginOption {
             ...(!isBuild && {
               ...Object.fromEntries([...secrets].map(([name, value]) => [name, text(value)])),
               PAKSHI_SECRET: text(secret),
+              WORKFLOWS: {
+                type: "workflow" as const,
+                name: "workflows",
+                worker: siteName,
+                exportName: "Workflows",
+              },
             }),
           },
         },

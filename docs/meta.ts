@@ -23,6 +23,7 @@ export default defineMeta({
     "studio",
     "testing",
     "deploy",
+    "recover-a-site",
     "extensions",
     "reference",
   ],

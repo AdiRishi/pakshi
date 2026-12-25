@@ -77,27 +77,9 @@ To rename a field and keep its values, add the new field, copy the values with a
 
 `npx pakshi status` shows what is live, and where.
 
-## Back up and restore
+## Undo a mistake, back up and restore
 
-Cloudflare keeps the database of the last 30 days. For everything else, make a backup now and then, and before a large change:
-
-```sh
-npx pakshi backup ../clinic-backup
-```
-
-The folder has the records, files, staff and accounts, so it has the data of real people. Keep it outside the project, never commit it, and delete it when nobody needs it.
-
-A backup doesn't have:
-
-- the code of the site, or the values of its secrets
-- [workflows](./events-and-jobs.mdx#do-something-over-several-days) that are still waiting. Cloudflare keeps those and gives out no copy. The command names them.
-
-| You need | Run |
-| --- | --- |
-| The site again, after it was lost or in another account | `npx pakshi restore ../clinic-backup`. It never overwrites a site, so choose another name in `pakshi.json` if one is there. |
-| The records as they were an hour ago, after a mistake | `npx pakshi rewind 2027-03-04T09:00`. It takes away everything that was saved after that, also bookings and payments. |
-
-After both, everybody signs in again.
+[Recover a site](./recover-a-site.mdx) says how to take the records back to an earlier time, make a backup and bring a whole site back.
 
 `npx pakshi destroy` deletes the site with all its data and files, for good.
 

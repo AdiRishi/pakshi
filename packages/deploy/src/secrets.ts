@@ -8,14 +8,14 @@ import { writeLabel } from "./site/label.ts";
 import { checkOwner, lookAtSite } from "./site/look.ts";
 import { replaceLive } from "./site/replace-live.ts";
 import { openRuntime } from "./site/runtime-client.ts";
-import { ownBindings, sharedSecret } from "./site/runtime-version.ts";
+import { isOwnSecret } from "./site/runtime-version.ts";
 
 export const SecretName = Schema.String.check(
   Schema.isPattern(/^[A-Z][A-Z0-9_]*$/u, {
     message: "Use capital letters, numbers and underscores, such as STRIPE_SECRET_KEY",
   }),
   Schema.makeFilter((name) =>
-    ownBindings.includes(name) || name.startsWith("PAKSHI_") ? "Pakshi sets this one itself" : true,
+    isOwnSecret(name) || name.startsWith("PAKSHI_") ? "Pakshi sets this one itself" : true,
   ),
 );
 
@@ -77,7 +77,7 @@ const hasSecret = (worker: { readonly live: ClaimedWorker["live"] | null } | nul
 export const listSecrets = Effect.fn("listSecrets")(function* (site: string) {
   const found = yield* openWorkers(site);
   const namesIn = (worker: typeof found.site) =>
-    worker?.live ? secretNames(worker.live).filter((name) => name !== sharedSecret) : [];
+    worker?.live ? secretNames(worker.live).filter((name) => !isOwnSecret(name)) : [];
   return { site: namesIn(found.site), runtime: namesIn(found.runtime) };
 });
 

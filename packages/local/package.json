@@ -5,15 +5,17 @@
   "exports": {
     ".": "./dist/index.js",
     "./key-file": "./dist/key-file.js",
+    "./runtime-client": "./dist/runtime-client.js",
     "./vite": "./dist/vite.js"
   },
   "scripts": {
-    "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js",
+    "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp src/test-worker.js dist/",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "dependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "@cloudflare/vitest-plugin": "catalog:",
     "@repo/definition": "workspace:*",
     "miniflare": "catalog:"
   },
