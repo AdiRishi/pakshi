@@ -6,12 +6,24 @@ import {
   findFiles,
   keyOf,
   problemsIn,
+  refuseProblems,
   type Stored,
   storedOr,
 } from "@repo/fields";
 import * as Effect from "effect/Effect";
 
 import type { Row } from "../contract/index.ts";
+
+/**
+ * Checks values that somebody gives to one of the site's handlers, and gives them back as the handler
+ * gets them: with the defaults, and `null` for what was left out. `name` is what they are for.
+ */
+export const fillIn = Effect.fnUntraced(function* (name: string, fields: Fields, given: Row) {
+  const { stored, problems } = yield* readFields(fields, given);
+  yield* refuseProblems(name, problems);
+  const [filledIn = {}] = yield* showFields(fields, [stored]);
+  return filledIn;
+});
 
 /** Reads values that belong to no collection, with the defaults of what is left out. */
 export const readFields = Effect.fnUntraced(function* (fields: Fields, given: Row) {

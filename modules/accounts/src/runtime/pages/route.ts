@@ -1,7 +1,7 @@
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { html, show, type PageRoute, type Visit } from "@repo/pages";
-import { Call, type Database, type Events, type Settings } from "@repo/runtime";
+import { Call, type Database, type Events, type Limits, type Settings } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { HttpClient } from "effect/http/HttpClient";
 
@@ -11,6 +11,7 @@ import type { AccountDeletion, AccountSections, GuestMoves } from "../../hooks.t
 export type PageServices =
   | Database
   | Events
+  | Limits
   | Email
   | Files
   | Settings

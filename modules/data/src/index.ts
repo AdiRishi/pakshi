@@ -11,5 +11,6 @@ export { unpublish } from "./publishing/unpublish.ts";
 export { listVersions, restoreVersion } from "./publishing/versions.ts";
 export { refusalOf } from "./refusals.ts";
 export { dropUnused } from "./schema/drop-unused.ts";
+export { sitemapRoutes } from "./sitemap/routes.ts";
 export { Collections } from "./schema/collections.ts";
 export { Records, type RecordName, type RecordToMake } from "./writing/records.ts";

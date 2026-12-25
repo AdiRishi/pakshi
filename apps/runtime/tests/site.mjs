@@ -20,6 +20,7 @@ export default {
       return Response.json({ failed: "Not yet." });
     }
     seen.push(handler);
+    if (handler === "job:broken") return Response.json({ failed: "It is broken." });
     return Response.json({ ok: answers[handler]?.(input) ?? null });
   },
 };

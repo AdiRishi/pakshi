@@ -34,6 +34,22 @@ export const AccountsCalls = calls(
   }),
 );
 
+/** What `site.rateLimit` asks. This module answers it, because it knows who is visiting. */
+export const LimitCalls = calls(
+  /** Refuses with `too_many`. */
+  call("limits.take", {
+    input: {
+      /** Chosen by the site. Each name has a count of its own. */
+      name: Schema.String,
+      times: Schema.Int.check(Schema.isGreaterThan(0)),
+      per: Schema.Literals(["minute", "hour", "day"]),
+    },
+    output: Schema.Void,
+    // A page that counts its visitors must still open in a preview.
+    reads: true,
+  }),
+);
+
 /** What staff ask for in Studio. */
 export const AccountsStaffCalls = calls(
   /** Deletes an account with everything that belongs to it. */

@@ -30,11 +30,13 @@ export class Events extends Context.Service<
     /**
      * Gives you the statements for the batch that makes it happen. There are none if nobody
      * listens. `extension` is the owner of what it is about, and hears it instead of the site.
+     * `eventId` is for an event that can be saved again, so that it stays the same one.
      */
     readonly save: (
       event: string,
       payload: EventPayload,
       extension?: string | null,
+      eventId?: string,
     ) => Effect.Effect<readonly Statement<object>[], never, Call>;
   }
 >()("@repo/runtime/Events") {
@@ -43,11 +45,15 @@ export class Events extends Context.Service<
     Effect.gen(function* () {
       const jobs = yield* Jobs;
       return Events.of({
-        save: Effect.fnUntraced(function* (event, payload, extension = null) {
+        save: Effect.fnUntraced(function* (
+          event,
+          payload,
+          extension = null,
+          eventId = crypto.randomUUID(),
+        ) {
           const { release } = yield* Call;
           const listed = extension === null ? event : `${extension}|${event}`;
           if (!release.definition.handlers.events.includes(listed)) return [];
-          const eventId = crypto.randomUUID();
           return [
             yield* jobs.save(
               runHandler,

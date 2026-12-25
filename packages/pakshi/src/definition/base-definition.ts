@@ -7,7 +7,7 @@ import type { SiteDefinition } from "./site-definition.ts";
 /** The definition as the Runtime reads it. Only the handlers are missing, which files add later. */
 export function baseDefinition(
   site: SiteDefinition,
-  extensions: readonly ExtensionParts[],
+  extensions: readonly (readonly [key: string, ExtensionParts])[],
 ): Omit<Definition, "handlers"> {
   const { name, timeZone, languages, data, email, accounts, payments, shop, search } = site;
   return {
@@ -16,10 +16,20 @@ export function baseDefinition(
     languages,
     collections: Object.assign(
       collectionDefinitions(data, null),
-      ...extensions.map((extension) => collectionDefinitions(extension.data, extension.id)),
+      ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
     ),
     pages: { ...site.pages },
     secrets: [...new Set([...(site.secrets ?? []), ...(email?.provider?.secrets ?? [])])],
+    ...(extensions.length > 0 && {
+      extensionEvents: Object.fromEntries(
+        extensions.flatMap(([key, { id, events }]) =>
+          Object.entries(events).map(([event, fields]) => [
+            `${key}.${event}`,
+            { extension: id, fields: fieldDefinitions(fields, id) },
+          ]),
+        ),
+      ),
+    }),
     ...(email && {
       email: { from: email.from, ...(email.provider && { provider: "site" }) },
     }),

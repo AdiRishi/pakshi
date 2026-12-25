@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { left } from "./capacity/left.ts";
 import { DataCalls } from "./contract/index.ts";
 import { DataStaffCalls } from "./contract/staff.ts";
+import { emit } from "./events/emit.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
@@ -75,6 +76,7 @@ const CallsLayer = DataCalls.toLayer(
     "data.left": handle(left),
     "data.write": handle(write),
     "data.preview": handle(() => currentPreview),
+    "events.emit": handle(emit),
     "forms.questions": handle(questionsOf),
   })),
 );

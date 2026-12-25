@@ -31,10 +31,14 @@ export class Limits extends Context.Service<
   Limits,
   {
     /**
-     * Counts one more for each of these, and says whether all of them still allow it. It counts
-     * first, so that many requests at the same moment can't all pass.
+     * Counts one more for each limit in turn, and says whether all of them allow it. It stops at the
+     * first that doesn't, so whoever is over a limit of their own doesn't use up the next one, which
+     * they share with others. It counts first, so that many requests at the same moment can't all
+     * pass.
      */
     readonly take: (limits: readonly Limit[]) => Effect.Effect<boolean, SqlError>;
+    /** Takes one off each count again, where only what fails should count. */
+    readonly giveBack: (limits: readonly Limit[]) => Effect.Effect<void, SqlError>;
   }
 >()("@repo/runtime/Limits") {
   static readonly layer = (secret: Redacted.Redacted) =>
@@ -42,25 +46,33 @@ export class Limits extends Context.Service<
       Limits,
       Effect.gen(function* () {
         const { sql, batch } = yield* Database;
+        const keysOf = (limits: readonly Limit[]) =>
+          Effect.promise(() => Promise.all(limits.map(({ name }) => hash(secret, name))));
         return Limits.of({
           take: Effect.fn("Limits.take")(function* (limits) {
             const now = yield* Clock.currentTimeMillis;
-            const keys = yield* Effect.promise(() =>
-              Promise.all(limits.map(({ name }) => hash(secret, name))),
-            );
-            const counted = yield* batch([
+            const keys = yield* keysOf(limits);
+            const earlier = (index: number) =>
+              JSON.stringify(limits.slice(0, index).map(({ most }, place) => [keys[place], most]));
+            const [, ...counted] = yield* batch([
               sql`DELETE FROM pakshi_limits WHERE until <= ${now}`,
               ...limits.map(
                 ({ minutes }, index) => sql<{ count: number }>`INSERT INTO pakshi_limits
-                  (key, count, until) VALUES (${keys[index]}, 1, ${now + minutes * 60_000})
+                  (key, count, until) SELECT ${keys[index]}, 1, ${now + minutes * 60_000}
+                  WHERE NOT EXISTS (SELECT 1 FROM json_each(${earlier(index)}) AS earlier
+                    JOIN pakshi_limits AS taken ON taken.key = earlier.value ->> 0
+                    WHERE taken.count > earlier.value ->> 1)
                   ON CONFLICT (key) DO UPDATE SET count = count + 1 RETURNING count`,
               ),
             ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
-            const [, ...counts] = counted;
             return limits.every(({ most }, index) => {
-              const [row] = counts[index] ?? [];
+              const [row] = counted[index] ?? [];
               return row !== undefined && row.count <= most;
             });
+          }),
+          giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
+            yield* sql`UPDATE pakshi_limits SET count = count - 1
+              WHERE ${sql.in("key", yield* keysOf(limits))}`;
           }),
         });
       }),

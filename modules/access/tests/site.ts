@@ -3,7 +3,7 @@ import { AccountsCalls, AccountsStaffCalls } from "@repo/accounts/contract";
 import { accountsLayer, accountsModule, signedInLayer } from "@repo/accounts/runtime";
 import type { CollectionDefinition, Json, SiteDefinition } from "@repo/definition";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Call, Database, Events, Jobs, type RuleBroken } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Limits, type RuleBroken } from "@repo/runtime";
 import {
   deliver,
   dispatcherOf,
@@ -86,6 +86,7 @@ export async function openSite() {
     Layer.provideMerge(
       filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
     ),
+    Layer.provideMerge(Limits.layer(Redacted.make("secret"))),
     Layer.provideMerge(Events.layer),
     Layer.provideMerge(
       Jobs.layer({

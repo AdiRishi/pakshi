@@ -52,19 +52,19 @@ export const migrate = Effect.fn("migrate")(function* (modules: readonly Migrati
       });
     for (const [index, statements] of migrations.entries()) {
       const number = index + 1;
-      const digest = yield* hash(...statements);
+      const checksum = yield* hash(...statements);
       const known = installed.get(`${module} ${number}`);
-      if (known === undefined) pending.push({ module, number, statements, digest });
-      else if (known !== digest)
+      if (known === undefined) pending.push({ module, number, statements, checksum });
+      else if (known !== checksum)
         return yield* new MigrationFailed({
           message: `Migration ${number} of ${module} was changed after it ran. Add a new one instead.`,
         });
     }
   }
-  for (const { module, number, statements, digest } of pending) {
+  for (const { module, number, statements, checksum } of pending) {
     yield* batch([
       // First, so that the primary key stops a second one before it repeats the work.
-      sql`INSERT INTO pakshi_migrations VALUES (${module}, ${number}, ${digest})`,
+      sql`INSERT INTO pakshi_migrations VALUES (${module}, ${number}, ${checksum})`,
       ...statements.map((statement) => sql.unsafe<object>(statement)),
     ]).pipe(
       Effect.catchTag("RuleBroken", (broken) =>

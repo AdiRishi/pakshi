@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
-import { storedIn, type SavedRow } from "./rows.ts";
+import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
 
 export interface Shown {
   readonly withPrivate: boolean;
@@ -15,11 +15,6 @@ export interface Shown {
 }
 
 const parseSeo = Schema.decodeUnknownSync(Schema.fromJsonString(Seo));
-const parseLanguages = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Array(Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Schema.String])),
-  ),
-);
 
 /** Turns rows into what the site gets, in the same order. */
 export const present = Effect.fnUntraced(function* (
@@ -56,7 +51,7 @@ export const present = Effect.fnUntraced(function* (
         ...values,
       };
 
-    const all = parseLanguages(row.languages ?? "[]");
+    const all = parseAddresses(row.languages ?? "[]");
     const published = languages
       .map((one) => all.find(([language]) => language === one))
       .filter((found) => found !== undefined);
