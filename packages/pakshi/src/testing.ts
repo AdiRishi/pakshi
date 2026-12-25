@@ -164,6 +164,7 @@ export async function startTestSite<S extends AnySite>(
   const { definition } = partsOfSite(site);
   const secrets = Object.fromEntries(definition.secrets.map((name) => [name, `test-${name}`]));
   const runs = new WorkflowRuns(stage.bindings.WORKFLOWS);
+  const hasWorkflows = definition.handlers.workflows.length > 0;
   const bindings = { ...stage.bindings, ...secrets, WORKFLOWS: runs.binding };
   const worker = createSiteWorker({ site, handler: stage.handler });
   stage.site = {
@@ -360,13 +361,17 @@ export async function startTestSite<S extends AnySite>(
       const distance = Number(amount) * milliseconds[unit as keyof typeof milliseconds];
       const end = time instanceof Date ? time.getTime() : reached + distance;
       const shortest = (end - reached) / mostStops;
+      let due = await runtime.nextTime();
       // One stop at a time, because the site's own clock has to move along.
       while (reached < end) {
-        const next = Math.min(await runtime.nextTime(), runs.nextTime);
+        const next = Math.min(due, runs.nextTime);
         reached = Math.min(end, Math.max(next, Math.ceil(reached + shortest)));
         moveClock(reached - Date.now());
-        await runtime.advanceTo(new Date(reached));
+        due = await runtime.stepTo(new Date(reached));
+        // The Runtime has done all that it can. What a workflow does comes on top.
+        if (!hasWorkflows) continue;
         await settle();
+        due = await runtime.nextTime();
       }
     },
     // Vitest stops everything with the Worker in which the file runs.

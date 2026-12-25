@@ -36,6 +36,11 @@ export interface RuntimeClient {
   readonly settle: () => Promise<void>;
   /** When something falls due next, in milliseconds since 1970. */
   readonly nextTime: () => Promise<number>;
+  /**
+   * Moves the clock there in one step and runs what is due then. It says when something falls due next,
+   * in milliseconds since 1970.
+   */
+  readonly stepTo: (time: Date) => Promise<number>;
   /** Moves the clock, and runs what falls due on the way. */
   readonly advanceTo: (time: Date) => Promise<void>;
   /** Asks what Studio asks, as the developer who is signed in there. */
@@ -44,6 +49,9 @@ export interface RuntimeClient {
 
 /** Opens Studio as an owner, without a password. It works on this computer only. */
 export const studioOf = (address: string) => new URL("/simulation/studio", address).href;
+
+/** Nothing may ever fall due. */
+const timeIn = (answer: string): number => JSON.parse(answer).at ?? Infinity;
 
 export function connectToRuntime({ send, address, write }: Connection): RuntimeClient {
   let known = { key: "", until: 0 };
@@ -80,6 +88,13 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
       .join("; ");
   };
 
+  const moveTo = async (how: "step" | "advance", time: Date) => {
+    const answer = await post(`/simulation/${how}`, JSON.stringify({ to: time.getTime() }));
+    // On the way, the Runtime may have deleted the session of an earlier day.
+    signedIn = undefined;
+    return answer;
+  };
+
   return {
     deployerKey,
     use: async (definition, { now } = {}) => {
@@ -100,11 +115,10 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
     async settle() {
       await post("/simulation/settle");
     },
-    nextTime: async () => JSON.parse(await ask("GET", "/simulation/next")).at ?? Infinity,
+    nextTime: async () => timeIn(await ask("GET", "/simulation/next")),
+    stepTo: async (time) => timeIn(await moveTo("step", time)),
     async advanceTo(time) {
-      await post("/simulation/advance", JSON.stringify({ to: time.getTime() }));
-      // On the way, the Runtime may have deleted the session of an earlier day.
-      signedIn = undefined;
+      await moveTo("advance", time);
     },
     async askAsStaff(path, init) {
       signedIn ??= signInAsStaff();
