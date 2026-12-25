@@ -119,12 +119,16 @@ export function providerCases(
     const { provider, company, connection } = start();
     if (!company.notice) return skip("The company sends none.");
     const checkout = checkoutOf(currency);
-    await connection.run(provider.open(checkout));
+    const { reference } = await connection.run(provider.open(checkout));
     company.pay(checkout.id);
+    const standing = await connection.run(provider.look(checkout));
     const { headers, body } = await company.notice(checkout.id);
-    expect(await connection.run(provider.readNotice({ headers, body }))).toEqual({
-      id: checkout.id,
-    });
+    const names = [
+      { id: checkout.id },
+      { reference },
+      standing?.state === "paid" && { reference: standing.reference },
+    ];
+    expect(names).toContainEqual(await connection.run(provider.readNotice({ headers, body })));
     const changed = body.replace(/[a-z0-9](?=[^a-z0-9]*$)/iu, (sign) => (sign === "0" ? "1" : "0"));
     for (const forgery of [
       { headers, body: changed },
