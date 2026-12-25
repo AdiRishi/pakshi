@@ -21,7 +21,7 @@ function barIn(language: string, { isWhole }: Preview) {
   const speech = language.startsWith("fr") ? "fr" : "en";
   const { text, unfinished, close } = words[speech];
   const all = isWhole ? text : `${text} ${unfinished}`;
-  return `<div role="status" lang="${speech}" style="position:fixed;inset:auto 0 0;z-index:2147483647;display:flex;gap:1rem;justify-content:center;padding:.6rem 1rem;background:#1f2937;color:#fff;font:14px/1.4 system-ui,sans-serif">${all}<a href="/pakshi/preview/end" style="color:inherit">${close}</a></div>`;
+  return `<div role="status" lang="${speech}" style="position:fixed;inset:auto 0 0;z-index:2147483647;display:flex;gap:1rem;justify-content:center;padding:.6rem 1rem;background:#1f2937;color:#fff;font:14px/1.4 system-ui,sans-serif">${all}<a href="/pakshi/preview/end" style="color:inherit;white-space:nowrap">${close}</a></div>`;
 }
 
 /** Adds the bar in the language that the page says it is in, once the whole page has gone by. */
