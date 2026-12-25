@@ -31,6 +31,7 @@ const News = Schema.Struct({
       amount: Schema.optionalKey(Schema.Int),
       first: Schema.optionalKey(Schema.Boolean),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
+      disputed: Schema.optionalKey(Schema.Boolean),
     }),
   ),
   told_at: Schema.NullOr(Schema.Int),
@@ -170,10 +171,13 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
           ] satisfies Written)
         : null;
     case "refunded": {
-      const { amount = 0 } = news.details;
-      return amount > 0
-        ? ([say.back(title), say.backWhy(money(amount), title)] satisfies Written)
-        : null;
+      const { amount = 0, disputed = false } = news.details;
+      if (amount === 0) return null;
+      return (
+        disputed
+          ? [say.disputed(title), say.disputedWhy(money(amount), title)]
+          : [say.back(title), say.backWhy(money(amount), title)]
+      ) satisfies Written;
     }
     case "came_too_late":
       return [say.back(title), say.late(money(news.details.amount ?? 0), title)] satisfies Written;
