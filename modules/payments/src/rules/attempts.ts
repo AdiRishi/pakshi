@@ -29,6 +29,10 @@ export const isWatched = isIn(watchedStates);
 export const wasTried = ({ kind, state }: Pick<AttemptState, "kind" | "state">) =>
   kind === "charge" || state === "processing";
 
+/** Whether money can arrive without the buyer doing anything more. */
+export const isOnItsWay = ({ kind, state }: Pick<AttemptState, "kind" | "state">) =>
+  state === "processing" || (kind === "charge" && state === "asked");
+
 /**
  * Whether money that arrived is what a payment waits for. Otherwise it was paid a second time, or
  * after it was over, or for a price that has changed since.

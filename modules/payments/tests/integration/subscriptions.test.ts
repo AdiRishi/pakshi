@@ -758,6 +758,46 @@ it("gives back a renewal that was asked for before the buyer stopped the plan", 
   await booksAgree(site, 1);
 });
 
+/** Pakshi has asked for the money of the next month, which begins on 10 April at 8:00. */
+async function askedEarly(plan: typeof silver | typeof gold, chargeDays = 2) {
+  const site = await openSite({ bankIs: warnsFirst });
+  const asha = browserOf(site, "asha");
+  await asha.buy(plan);
+  await site.bank.feel({ chargeDays });
+  await site.advanceTo(at("2027-04-09T02:00"));
+  expect(await charged(site)).toEqual([plan.amount]);
+  expect(await site.bank.charges()).toHaveLength(1);
+  return { site, asha };
+}
+
+it("counts money that is still on its way when the buyer stops a plan and then keeps it", async () => {
+  const { site, asha } = await askedEarly(silver);
+  const manage = (await asha.plans())[0]?.manageUrl ?? "";
+  await asha.send(manage, [["do", "stop"]]);
+  await site.advance(day / 2);
+  await asha.send(manage, [["do", "keep"]]);
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(await asha.plans()).toMatchObject([
+    { renewal: "automatic", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
+  ]);
+  expect(await charged(site)).toEqual([1200, 1200]);
+  await booksAgree(site);
+});
+
+it("asks for the money again if it had gone back before the buyer kept the plan", async () => {
+  const { site, asha } = await askedEarly(silver, 1);
+  const manage = (await asha.plans())[0]?.manageUrl ?? "";
+  await asha.send(manage, [["do", "stop"]]);
+  await site.advanceTo(at("2027-04-10T02:00"));
+  expect(await site.bank.refunds()).toHaveLength(1);
+  await asha.send(manage, [["do", "keep"]]);
+  await site.advanceTo(at("2027-04-20T09:00"));
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
+  expect(await charged(site)).toEqual([1200, 1200, 1200]);
+  await booksAgree(site, 1);
+});
+
 it("makes no charge that the bank never heard of once the buyer has stopped the plan", async () => {
   const site = await openSite({ bankIs: warnsFirst });
   const asha = browserOf(site, "asha");
