@@ -203,6 +203,27 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await expect(page.getByRole("link", { name: /Léa/u })).toBeVisible();
 });
 
+it("opens what somebody clicks while their search is still on its way", async () => {
+  await addPerson({ email: "yusuf@example.com", name: "Yusuf Aydin", phone: "+44 20 7946 0001" });
+  const page = await openStudio();
+  await page.clock.install();
+  await page.getByRole("link", { name: "People" }).click();
+  const person = page.getByRole("link", { name: "Yusuf Aydin" });
+  await expect(person).toBeVisible();
+  const arrived = Promise.withResolvers<undefined>();
+  await page.route("**/person-page*.js", async (route) => {
+    await arrived.promise;
+    await route.continue();
+  });
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.getByRole("textbox", { name: "Search People" }).fill("yusuf");
+  await person.click();
+  await page.clock.runFor(1_000);
+  arrived.resolve(undefined);
+  await page.clock.resume();
+  await expect(page.getByRole("link", { name: "+44 20 7946 0001" })).toBeVisible();
+});
+
 it("adds and invites a parent, and says which club they run", async () => {
   const clubId = await addClub();
   const page = await openStudio();
