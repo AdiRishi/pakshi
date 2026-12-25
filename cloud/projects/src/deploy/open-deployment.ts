@@ -39,7 +39,7 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
     { concurrency: "unbounded" },
   );
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
-  yield* checkBuild(project, manifest, runtime, found.site, required);
+  yield* checkBuild(manifest, runtime, found.site, required);
   const names = yield* namesOf(project);
   const known = yield* findDatabases(project);
   const database =

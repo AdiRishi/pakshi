@@ -102,6 +102,12 @@ export const readRuntime = Effect.fn("readRuntime")(function* (version: string) 
 });
 export type StoredRuntime = Effect.Success<ReturnType<typeof readRuntime>>;
 
+/** The formats of a build with which a version works. */
+export const findFormats = Effect.fn("findFormats")(function* (version: string) {
+  const { accepts } = yield* readRuntime(version);
+  return accepts;
+});
+
 /** The files of Studio that a version has, or none if nobody knows that version any more. */
 export const listStudio = (version: string) =>
   Effect.map(read(keysOf(version).about, About), (about) => about?.studio ?? []);

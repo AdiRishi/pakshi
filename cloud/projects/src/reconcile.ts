@@ -8,7 +8,8 @@ import { listHostnames } from "./account/hostnames.ts";
 import { listScripts } from "./account/scripts.ts";
 import { listFolderOwners } from "./builds/store.ts";
 import { listClaims } from "./claims.ts";
-import { readOwner, readSiteLabel } from "./deploy/labels.ts";
+import { readOwner, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
+import { type Seen, seenIn } from "./deploy/look.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
 
@@ -79,6 +80,19 @@ export interface Thing {
 /** What each project that is online has. Only its build says whether it needs a search. */
 const needed = ["site", "runtime", "database", "bucket", "clock"] as const;
 
+function isAsWanted(wanted: Wanted, { live, known, goesAt }: Seen) {
+  if (known > wanted.known) return false;
+  switch (wanted.state) {
+    case "online":
+      return live?.build === wanted.build && live.runtime === wanted.runtime;
+    case "restoring":
+      return live === null;
+    case "offline":
+    case "deleted":
+      return live === null && goesAt === wanted.goesAt;
+  }
+}
+
 /**
  * Compares Cloudflare with the records of the Cloud site, which can be older after a restore. It
  * changes nothing.
@@ -90,10 +104,11 @@ export const reconcile = Effect.fn("reconcile")(function* (
   const start = `${platform.prefix}-`;
   const scripts = (kind: Kind, found: Effect.Success<ReturnType<typeof listScripts>>) =>
     found.map(({ name, tags }): Thing => ({ kind, name, owner: readOwner(tags)?.project ?? null }));
-  const sites = (yield* listScripts(platform.sites)).map((script) => ({
-    ...script,
-    live: readSiteLabel(script.tags),
-  }));
+  const sites = (yield* listScripts(platform.sites)).map((script) => {
+    const owner = readOwner(script.tags)?.project ?? null;
+    const seen = seenIn(readSiteLabel(script.tags), readSiteMark(script.tags));
+    return { ...script, owner, seen };
+  });
   const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
   const byName = new Map(projects.map((project) => [project.name, project]));
   const claims = yield* listClaims;
@@ -104,11 +119,11 @@ export const reconcile = Effect.fn("reconcile")(function* (
       Effect.succeed([
         ...scripts(
           "site",
-          sites.filter(({ live }) => live),
+          sites.filter(({ seen }) => seen.live),
         ),
         ...scripts(
           "placeholder",
-          sites.filter(({ live }) => !live),
+          sites.filter(({ seen }) => !seen.live),
         ),
       ]),
       Effect.map(listScripts(platform.runtimes), (found) => scripts("runtime", found)),
@@ -160,7 +175,14 @@ export const reconcile = Effect.fn("reconcile")(function* (
     const project = owner === null ? undefined : byId.get(owner);
     return !!project && (!named.has(kind) || project.name === name);
   };
-  const liveByOwner = new Map(sites.flatMap(({ live }) => (live ? [[live.project, live]] : [])));
+  const seenOf = new Map(sites.map(({ owner, seen }) => [owner, seen]));
+  const behind = projects.flatMap(({ id, name, wanted }) => {
+    const seen = seenOf.get(id);
+    // One that never was online only misses its site.
+    const isNew = !seen || (!seen.live && !seen.known && wanted.state === "online");
+    return isNew || isAsWanted(wanted, seen) ? [] : [{ id, name, seen }];
+  });
+  const isBehind = new Set(behind.map(({ id }) => id));
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));
   return {
     /** Things without a project. Look at each before you delete it. */
@@ -168,20 +190,12 @@ export const reconcile = Effect.fn("reconcile")(function* (
     /** `converge` brings these back, except the data. */
     missing: projects.flatMap(({ id, name, wanted }) => {
       const things = needed.filter((kind) => !known.has(`${kind} ${id}`));
-      return wanted.state === "online" && things.length ? [{ id, name, things }] : [];
-    }),
-    /** Projects of which visitors get something else than is wanted, with what they get. */
-    behind: projects.flatMap(({ id, name, wanted }) => {
-      const live = liveByOwner.get(id);
-      const isAsWanted =
-        wanted.state === "online" &&
-        live?.build === wanted.build &&
-        live.runtime === wanted.runtime &&
-        live.release <= wanted.known;
-      return live && !isAsWanted
-        ? [{ id, name, live: { build: live.build, runtime: live.runtime, release: live.release } }]
+      return wanted.state === "online" && things.length && !isBehind.has(id)
+        ? [{ id, name, things }]
         : [];
     }),
+    /** Projects that are something else than is wanted, with what they are. */
+    behind,
   };
 });
 export type Reconciled = Effect.Success<ReturnType<typeof reconcile>>;

@@ -20,9 +20,10 @@ import * as Scheduler from "effect/Scheduler";
 import { BucketKeys } from "./account/bucket.ts";
 import { exportDatabase, fillDatabase, listBackupFiles, planBackup } from "./backup.ts";
 import { offerBuild } from "./builds/offer.ts";
-import { listRuntimes, publishRuntime } from "./builds/runtimes.ts";
+import { findFormats, listRuntimes, publishRuntime } from "./builds/runtimes.ts";
 import { converge } from "./deploy/converge.ts";
-import { findLive, isNameTaken } from "./deploy/look.ts";
+import { refuseUpgrade } from "./deploy/check-build.ts";
+import { findLive, isNameTaken, type Seen } from "./deploy/look.ts";
 import { planDeployment } from "./deploy/plan.ts";
 import { NoteRelease, type Wanted } from "./deploy/step.ts";
 import { domainRecords, removeDomain, setDomain } from "./domains.ts";
@@ -30,15 +31,16 @@ import { type DoorPurpose, linkForAccount, linkForOwner, openDoor } from "./live
 import { outcomeOf } from "./outcome.ts";
 import { DatabaseIds, type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
-import { findMoment, returnTo, rewind } from "./rewind.ts";
+import { lastTime, noteTime } from "./last-time.ts";
+import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
 
-export { describeLeftWebhooks };
+export { describeLeftWebhooks, refuseUpgrade };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
 export type { DatabaseStatement } from "@repo/deploy/shared";
 export type { Wanted, Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
-export type { Reconciled };
+export type { Reconciled, Seen };
 export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
 export type { SecretReader } from "./secrets.ts";
@@ -124,8 +126,8 @@ export function openCloud(settings: CloudSettings) {
           Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
         ),
       ),
-    /** What visitors get now, whatever was wanted. */
-    findLive: (project: Project) => answer(Effect.map(findLive(project), (live) => ({ live }))),
+    /** What a project is now, whatever was wanted. */
+    findLive: (project: Project) => answer(findLive(project)),
     /** What a deployment of this build with this Runtime would do. See `plan.ts`. */
     planDeployment: (project: Project, manifest: BuildManifest, runtime: string) =>
       answer(planDeployment(project, manifest, runtime)),
@@ -174,12 +176,15 @@ export function openCloud(settings: CloudSettings) {
           Effect.provideService(Progress, (step) => Effect.promise(() => report(step))),
         ),
       ),
-    returnTo: (project: Project, wayBack: string) => answer(returnTo(project, wayBack)),
     reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>
       answer(reconcile(projects)),
-    /** These two ask only R2, and reject if that fails. */
+    /** These ask only R2, and reject if that fails. */
     publishRuntime: (build: RuntimeBuild) => runtime.runPromise(publishRuntime(build)),
     listRuntimes: () => runtime.runPromise(listRuntimes()),
+    findFormats: (version: string) => runtime.runPromise(findFormats(version)),
+    /** See `last-time.ts`. */
+    lastTime: () => runtime.runPromise(lastTime()),
+    noteTime: (time: Date) => runtime.runPromise(noteTime(time)),
   };
 }
 export type Cloud = ReturnType<typeof openCloud>;

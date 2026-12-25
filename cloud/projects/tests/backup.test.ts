@@ -217,26 +217,30 @@ it("takes the records back once, also after a try that stopped anywhere", async 
     sql.prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1)").run(JSON.stringify(definition));
 
     const { bookmark } = foundBy(await cloud.findMoment(project, at));
-    let wayBack: string | null = null;
     const rewind = (on: Walks["cloud"]) =>
       on.rewind(project, {
+        id: "r1",
         at,
         bookmark,
-        wayBack,
-        note: async (current) => void (wayBack = current),
+        note: async () => {},
         report: async () => {},
       });
     const died = await walks.dieAt(request, true, rewind);
     await walks.forgetTheDead();
-    expect(await rewind(cloud)).toEqual({ status: "done", problem: null, isBack: false });
+    expect(await rewind(cloud)).toEqual({ status: "done", problem: null });
     expect(contentOf(sql), `stopped at ${request}`).toBe(before);
+    // As for a record of the Cloud site from before the rewind.
+    doBusiness(sql, 2);
+    const later = contentOf(sql);
+    expect(await rewind(cloud)).toEqual({ status: "done", problem: null });
+    expect(contentOf(sql)).toBe(later);
     expect(sql.prepare("SELECT number FROM pakshi_releases").all()).toHaveLength(2);
     return died;
   });
   expect(times).toBeGreaterThan(10);
 });
 
-it("says when a rewind left the earlier records, and brings today's back", async () => {
+it("goes on until today's records are back after a rewind that failed", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("hosted"));
   const { account, project } = walks;
@@ -260,16 +264,16 @@ it("says when a rewind left the earlier records, and brings today's back", async
     return account.fetch(input, init);
   });
   const { bookmark } = foundBy(await cloud.findMoment(project, at));
-  let wayBack = "";
-  const outcome = await cloud.rewind(project, {
-    at,
-    bookmark,
-    wayBack: null,
-    note: async (before) => void (wayBack = before),
-    report: async () => {},
-  });
-  expect(outcome).toMatchObject({ problem: expect.any(String), isBack: false });
+  const rewind = () =>
+    cloud.rewind(project, {
+      id: "r1",
+      at,
+      bookmark,
+      note: async () => {},
+      report: async () => {},
+    });
+  expect(await rewind()).toMatchObject({ status: "later" });
   expect(contentOf(sql)).not.toBe(today);
-  expect(await cloud.returnTo(project, wayBack)).toEqual({ status: "done" });
+  expect(await rewind()).toMatchObject({ problem: expect.stringContaining("problem of its own") });
   expect(contentOf(sql)).toBe(today);
 });

@@ -4,28 +4,32 @@ import * as Effect from "effect/Effect";
 
 import type { StoredRuntime } from "../builds/runtimes.ts";
 import { Refused } from "../outcome.ts";
-import type { Project } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
+
+type Formats = StoredRuntime["accepts"];
+
+/**
+ * Why a live release can't get another Runtime, or `null`. It runs with that one until visitors get
+ * the next release.
+ */
+export function refuseUpgrade(format: number, { oldest, newest }: Formats) {
+  if (format < oldest)
+    return "Its live release is too old for the new version of Pakshi's Runtime. Deploy the site with a newer version of `pakshi` first.";
+  if (format > newest)
+    return "Its live release is too new for this earlier version of Pakshi's Runtime. Keep the version that the project has.";
+  return null;
+}
 
 /** Refuses a build that can't run with this Runtime or without a secret, before anything changes. */
 export const checkBuild = Effect.fn("checkBuild")(function* (
-  project: Project,
   { definition }: BuildManifest,
   { accepts }: StoredRuntime,
   live: SiteLabel | null,
   missingSecrets: readonly string[],
 ) {
-  const reason = refuseFormat(definition.format, accepts);
+  const reason =
+    refuseFormat(definition.format, accepts) ?? (live && refuseUpgrade(live.format, accepts));
   if (reason !== null) return yield* new Refused({ reason });
-  // It runs with the new Runtime until visitors get the next release.
-  if (live && live.format < accepts.oldest)
-    return yield* new Refused({
-      reason: `The live release of ${project.name} is too old for the new version of Pakshi's Runtime. Deploy the site with a newer version of \`pakshi\` first.`,
-    });
-  if (live && live.format > accepts.newest)
-    return yield* new Refused({
-      reason: `The live release of ${project.name} is too new for this earlier version of Pakshi's Runtime. Keep the version that the project has.`,
-    });
   if (missingSecrets.length) {
     const it = missingSecrets.length === 1 ? "it" : "them";
     return yield* new Refused({

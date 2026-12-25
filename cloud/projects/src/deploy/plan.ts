@@ -26,7 +26,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
     [readRuntime(version), listSecrets(project), findDatabases(project), listFiles(project)],
     { concurrency: "unbounded" },
   );
-  yield* checkBuild(project, manifest, runtime, site, []);
+  yield* checkBuild(manifest, runtime, site, []);
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
   const missing = filesMissing(manifest, files).length;
   const isLive = site?.build === build && site.runtime === version;

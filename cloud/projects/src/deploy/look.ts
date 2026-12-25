@@ -4,7 +4,14 @@ import { findTags } from "../account/scripts.ts";
 import { findDeleted } from "../claims.ts";
 import { Refused } from "../outcome.ts";
 import { Platform, type Project } from "../platform.ts";
-import { readOwner, readRuntimeLabel, readSiteLabel, readSiteMark } from "./labels.ts";
+import {
+  readOwner,
+  readRuntimeLabel,
+  readSiteLabel,
+  readSiteMark,
+  type SiteLabel,
+  type SiteMark,
+} from "./labels.ts";
 
 /** The four scripts of a project. Each has the project's name, in a namespace of its own. */
 export const scriptsOf = ({ name }: Pick<Project, "name">) =>
@@ -57,10 +64,25 @@ export const lookAt = Effect.fn("lookAt")(function* (project: Project) {
 
 export type Found = Effect.Success<ReturnType<typeof lookAt>>;
 
-/** The release that visitors of a project get now, or `null` if its site isn't online. */
+/** What the site's script says about a project, for a record that should say the same. */
+export const seenIn = (site: SiteLabel | null, mark: SiteMark | null) => ({
+  /** What visitors get. `null` for a site that isn't online. */
+  live: site && {
+    build: site.build,
+    format: site.format,
+    runtime: site.runtime,
+    release: site.release,
+  },
+  /** The highest release that visitors ever got, or 0. */
+  known: mark?.release ?? 0,
+  /** When the data goes, in milliseconds, if somebody has deleted the project. */
+  goesAt: mark?.goesAt ?? null,
+});
+export type Seen = ReturnType<typeof seenIn>;
+
 export const findLive = Effect.fn("findLive")(function* (project: Project) {
-  const { site } = yield* lookAt(project);
-  return site && { build: site.build, runtime: site.runtime, release: site.release };
+  const { site, mark } = yield* lookAt(project);
+  return seenIn(site, mark);
 });
 
 /** Refuses the name of a deleted project. A project that has a script has its name already. */

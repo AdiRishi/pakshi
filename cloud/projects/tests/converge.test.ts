@@ -388,5 +388,5 @@ it("never touches a project with the same name, and finds what has no record", a
   const builds = { kind: "builds", name: "other-id", owner: "other-id" };
   expect(await find()).toMatchObject({ unknown: [builds], missing: [], behind: [] });
   await walks.wantBuild(buildOf("two"));
-  expect(await find()).toMatchObject({ behind: [{ name: "walks", live: { release: 1 } }] });
+  expect(await find()).toMatchObject({ behind: [{ name: "walks", seen: { live: { release: 1 } } }] });
 });
