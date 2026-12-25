@@ -1,5 +1,5 @@
 import type { StoredFile, StoredImage } from "@repo/definition";
-import type { Refusal } from "@repo/runtime";
+import type { Call, Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -31,19 +31,22 @@ export class Files extends Context.Service<
     readonly save: (file: File, accepts: Accepts) => Effect.Effect<string, Refusal>;
     /**
      * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
-     * uses any more is deleted later. No IDs means that the owner is gone.
+     * uses any more is deleted a day later. No IDs means that the owner is gone. An unknown ID stops
+     * the batch with `RuleBroken` of the kind "foreign".
      */
     readonly use: (owner: FileOwner, ids: readonly string[]) => readonly Statement<object>[];
     /**
      * Looks files up to show them. A private one gets an address that works for an hour, only in the
-     * browser of the visitor or the member of staff who asked. An unknown ID is left out.
+     * browser of the visitor or the member of staff who asked. In a job nobody asks, so there it gets
+     * one that opens for nobody. An unknown ID is left out.
      */
     readonly describe: (
       ids: readonly string[],
       options: { readonly private: boolean },
     ) => Effect.Effect<
       ReadonlyMap<string, StoredFile & Pick<StoredImage, "width" | "height">>,
-      SqlError
+      SqlError,
+      Call
     >;
   }
 >()("@repo/files/Files") {}
