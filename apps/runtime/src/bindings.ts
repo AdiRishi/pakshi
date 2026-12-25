@@ -1,0 +1,29 @@
+import type { D1Database, Fetcher } from "@cloudflare/workers-types";
+import type { JobQueue } from "@repo/runtime/host";
+import { env } from "cloudflare:workers";
+import * as Predicate from "effect/Predicate";
+
+/** What a deployment gives to the Runtime Worker. Its other text bindings are settings. */
+export interface Bindings {
+  readonly DB: D1Database;
+  readonly JOBS?: JobQueue;
+  readonly SITE: Fetcher;
+  /** The site and the Runtime both have it, and nobody else. */
+  readonly PAKSHI_SECRET: string;
+  /** For whoever deploys. */
+  readonly DEPLOY_TOKEN: string;
+  /** Pakshi's version, with a hash of this Worker's code. */
+  readonly PAKSHI_VERSION: string;
+  /** "true" on a developer's computer and in tests. Nothing then leaves the computer. */
+  readonly SIMULATED?: string;
+}
+
+// SAFETY: A deployment and local development both set these, and nothing else starts this Worker.
+export const bindings = env as Bindings;
+
+/** Secrets are text. `Settings` only looks up the names that a module asks for. */
+export const settingValues = Object.fromEntries(
+  Object.entries(bindings).flatMap(([name, value]) =>
+    Predicate.isString(value) ? [[name, value]] : [],
+  ),
+);

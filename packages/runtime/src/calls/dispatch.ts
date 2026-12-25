@@ -51,7 +51,7 @@ const describe = (issue: SchemaIssue.Issue) =>
 /** Checks what somebody sent and refuses properties that the schema doesn't have. */
 export const decodeInput = <Input>(schema: Schema.Codec<Input, unknown>) => {
   const decode = Schema.decodeUnknownEffect(schema, { onExcessProperty: "error", errors: "all" });
-  return (value: Json) =>
+  return (value: Json | File) =>
     decode(value).pipe(
       Effect.mapError(({ issue }) => new Refusal({ code: "invalid", message: describe(issue) })),
     );

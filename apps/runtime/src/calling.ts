@@ -1,0 +1,66 @@
+import type { ExecutionContext } from "@cloudflare/workers-types";
+import { Call, type Release, type Staff, type Visitor } from "@repo/runtime";
+import { findRelease } from "@repo/runtime/host";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+
+import { bindings } from "./bindings.ts";
+import { context as services } from "./services.ts";
+import { atSimulatedTime } from "./simulation/clock.ts";
+
+/** What Cloudflare says about this one event. */
+export class Host extends Context.Service<
+  Host,
+  {
+    readonly context: ExecutionContext;
+    /** The release that the site's binding names, if a site asks. */
+    readonly release: number | null;
+  }
+>()("@repo/runtime-worker/Host") {}
+
+interface Caller {
+  readonly visitor?: Visitor | null;
+  readonly staff?: Staff | null;
+  readonly extension?: string | null;
+  readonly files?: readonly File[];
+}
+
+/** A release never changes once it has a number, so an isolate reads each one once. */
+const releases = new Map<number, Release>();
+
+const readRelease = Effect.fnUntraced(function* (number: number | "live") {
+  const known = number === "live" ? undefined : releases.get(number);
+  if (known) return known;
+  const release = yield* findRelease(number);
+  releases.set(release.number, release);
+  return release;
+});
+
+const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  bindings.SIMULATED ? atSimulatedTime(work) : work;
+
+/**
+ * Runs something for one caller, with the release that they see. What it leaves for `after` starts
+ * once it is done, and Cloudflare keeps the Worker alive for it.
+ */
+export const calling = <A, E, R>(
+  { visitor = null, staff = null, extension = null, files = [] }: Caller,
+  work: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const { context, release: asked } = yield* Host;
+    const release = yield* readRelease(asked ?? "live");
+    const later: Effect.Effect<void>[] = [];
+    const call = { release, visitor, staff, extension, files };
+    const result = yield* work.pipe(
+      Effect.provideService(Call, { ...call, after: (next) => void later.push(next) }),
+      Effect.annotateLogs({ release: release.number }),
+    );
+    if (later.length)
+      context.waitUntil(
+        Effect.runPromiseWith(services)(
+          inTime(Effect.all(later, { discard: true, concurrency: 4 })),
+        ),
+      );
+    return result;
+  }).pipe(inTime);
