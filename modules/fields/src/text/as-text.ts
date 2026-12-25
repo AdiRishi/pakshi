@@ -12,11 +12,11 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { storedOr } from "../stored/decode.ts";
+import { keyOf } from "../stored/keys.ts";
+import { textOf } from "../stored/scalars.ts";
+import type { Stored } from "../stored/values.ts";
 import { clockTimeOf } from "./clock-time.ts";
-import { storedOr } from "./decode.ts";
-import { keyOf } from "./keys.ts";
-import { textOf } from "./scalars.ts";
-import type { Stored } from "./values.ts";
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.Json));

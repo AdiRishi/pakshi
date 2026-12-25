@@ -6,12 +6,19 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import {
+  inside,
+  itemOf,
+  partOf,
+  problemAt,
+  type Place,
+  type Problem,
+} from "../checking/problems.ts";
+import { changeParts, partsIn, plainText, type Part } from "../text/rich-text.ts";
+import { toSlug } from "../text/slugs.ts";
+import { decodeSubtitles, readSubtitles, toWebVtt } from "../text/subtitles.ts";
 import { keyOf } from "./keys.ts";
-import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
-import { changeParts, partsIn, plainText, type Part } from "./rich-text.ts";
 import { toScalar } from "./scalars.ts";
-import { toSlug } from "./slugs.ts";
-import { decodeSubtitles, readSubtitles, toWebVtt } from "./subtitles.ts";
 import type { Stored, Values } from "./values.ts";
 
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));

@@ -2,8 +2,8 @@ import { blockLabelOf, labelOf, type FieldDefinition } from "@repo/definition";
 import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
+import type { Part } from "../text/rich-text.ts";
 import { forDeveloper, wordsFor, type Reason } from "./reasons.ts";
-import type { Part } from "./rich-text.ts";
 
 /** One mistake in some values. */
 export interface Problem {

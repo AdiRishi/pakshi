@@ -1,6 +1,6 @@
 /** What the value of a field may be, and how it is stored: for collections, accounts and products. */
-export { asText, textIn } from "./as-text.ts";
-export { problemsIn } from "./check.ts";
+export { asText, textIn } from "./text/as-text.ts";
+export { problemsIn } from "./checking/check.ts";
 export {
   type FileUse,
   type FoundFile,
@@ -11,8 +11,8 @@ export {
   readText,
   readTranscript,
   storedOr,
-} from "./decode.ts";
-export { encode } from "./encode.ts";
+} from "./stored/decode.ts";
+export { encode } from "./stored/encode.ts";
 export {
   type Filtered,
   type Test,
@@ -21,16 +21,16 @@ export {
   conditionsOf,
   isComparable,
   readTests,
-} from "./filters.ts";
-export { findFiles } from "./find-files.ts";
-export { plainText } from "./rich-text.ts";
-export { withoutUnfinished } from "./unfinished.ts";
-export type { Stored, Values } from "./values.ts";
-export { clockTimeOf, momentOf } from "./clock-time.ts";
-export { keyOf, nameFromSql, nameInSql } from "./keys.ts";
-export { inPlainWords, plainWords } from "./plain-words.ts";
-export { type Problem, inside, problemAt, refuseProblems } from "./problems.ts";
-export { wordsFor, type Reason } from "./reasons.ts";
+} from "./stored/filters.ts";
+export { findFiles } from "./stored/find-files.ts";
+export { plainText } from "./text/rich-text.ts";
+export { withoutUnfinished } from "./checking/unfinished.ts";
+export type { Stored, Values } from "./stored/values.ts";
+export { clockTimeOf, momentOf } from "./text/clock-time.ts";
+export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
+export { inPlainWords, plainWords } from "./checking/plain-words.ts";
+export { type Problem, inside, problemAt, refuseProblems } from "./checking/problems.ts";
+export { wordsFor, type Reason } from "./checking/reasons.ts";
 export {
   type Scalar,
   adviceForMissing,
@@ -42,7 +42,7 @@ export {
   needsValue,
   textOf,
   toScalar,
-} from "./scalars.ts";
-export { toSlug } from "./slugs.ts";
-export { readAll, readGiven } from "./read.ts";
-export { canNameFiles, namedFiles } from "./named-files.ts";
+} from "./stored/scalars.ts";
+export { toSlug } from "./text/slugs.ts";
+export { readAll, readGiven } from "./checking/read.ts";
+export { canNameFiles, namedFiles } from "./stored/named-files.ts";

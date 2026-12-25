@@ -1,10 +1,10 @@
 import type { FieldDefinition, Fields, Json } from "@repo/definition";
 
+import { insideOf, readItems, readText } from "../stored/decode.ts";
+import { keyOf } from "../stored/keys.ts";
+import type { Stored } from "../stored/values.ts";
+import { changeParts } from "../text/rich-text.ts";
 import { problemsIn } from "./check.ts";
-import { insideOf, readItems, readText } from "./decode.ts";
-import { keyOf } from "./keys.ts";
-import { changeParts } from "./rich-text.ts";
-import type { Stored } from "./values.ts";
 
 /**
  * The same values without the items, blocks and pictures that aren't finished, so that a page can

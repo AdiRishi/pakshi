@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
 import type { Words } from "@repo/runtime";
 
-import { describeValue } from "./scalars.ts";
+import { describeValue } from "../stored/scalars.ts";
 
 /** What is wrong with a value. It becomes a sentence for each kind of reader. */
 export type Reason =

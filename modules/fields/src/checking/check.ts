@@ -1,13 +1,13 @@
 import type { FieldDefinition, Fields, Json } from "@repo/definition";
 import * as Predicate from "effect/Predicate";
 
-import { readItems, readText, storedOr } from "./decode.ts";
-import { keyOf } from "./keys.ts";
+import { readItems, readText, storedOr } from "../stored/decode.ts";
+import { keyOf } from "../stored/keys.ts";
+import { isOptional, textOf } from "../stored/scalars.ts";
+import type { Stored } from "../stored/values.ts";
+import { partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
-import { partsIn } from "./rich-text.ts";
-import { isOptional, textOf } from "./scalars.ts";
-import type { Stored } from "./values.ts";
 
 const formats = {
   email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/u,

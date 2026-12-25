@@ -1,11 +1,11 @@
 import type { Fields, Json } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
+import { storedOr } from "../stored/decode.ts";
+import { encode } from "../stored/encode.ts";
+import { keyOf } from "../stored/keys.ts";
+import type { Stored, Values } from "../stored/values.ts";
 import { problemsIn } from "./check.ts";
-import { storedOr } from "./decode.ts";
-import { encode } from "./encode.ts";
-import { keyOf } from "./keys.ts";
-import type { Stored, Values } from "./values.ts";
 
 /** Reads and checks the values that somebody changes. The other fields stay as they are. */
 export const readGiven = Effect.fnUntraced(function* (fields: Fields, values: Values) {

@@ -2,8 +2,8 @@ import type { FieldDefinition, Fields, Json, StoredFile, StoredImage } from "@re
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { changeParts, partsIn } from "../text/rich-text.ts";
 import { keyOf } from "./keys.ts";
-import { changeParts, partsIn } from "./rich-text.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
 

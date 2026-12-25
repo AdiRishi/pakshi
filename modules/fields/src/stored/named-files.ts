@@ -2,7 +2,7 @@ import type { Json } from "@repo/definition";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { partsIn } from "./rich-text.ts";
+import { partsIn } from "../text/rich-text.ts";
 import { textOf } from "./scalars.ts";
 import type { Stored } from "./values.ts";
 
