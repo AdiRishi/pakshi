@@ -1,4 +1,11 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { DatabaseSync } from "node:sqlite";
+
+import {
+  findDeployer,
+  hashDeployerKey,
+  type SiteDefinition,
+  versionHeaderName,
+} from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
@@ -6,6 +13,8 @@ import { bindingOf, codeOf, type FakeVersion } from "./fake-account.ts";
 
 export interface FakeDatabase {
   readonly name: string;
+  /** What a command writes through Cloudflare's API. */
+  readonly sql: DatabaseSync;
   readonly releases: SiteDefinition[];
   live: number | null;
   /** The Runtime that made its tables last. */
@@ -17,16 +26,22 @@ export const runtimeCode = (note: string) =>
   Buffer.from(`export class SiteApi {} export default { fetch() {}, queue() {} } // ${note}`);
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class SiteApi");
 
+function isAllowed({ sql }: FakeDatabase, hash: string) {
+  const table = sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_deployers'").get();
+  return table !== undefined && sql.prepare(findDeployer).get(hash) !== undefined;
+}
+
 /** The deployment API of the Runtime Worker, with one rule of a payments module. */
 export async function fakeRuntime(
   version: FakeVersion,
   database: FakeDatabase | undefined,
   request: Request,
 ) {
-  const token = bindingOf(version, "DEPLOY_TOKEN")?.text;
-  if (request.headers.get("authorization") !== `Bearer ${token}`)
-    return new Response("Not found", { status: 404 });
   if (!database) return new Response("The database is gone.", { status: 500 });
+  const key = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
+  const hash = await hashDeployerKey(key);
+  if (request.headers.get(versionHeaderName) !== version.id || !isAllowed(database, hash))
+    return new Response("Not found", { status: 404 });
   const own = bindingOf(version, "PAKSHI_VERSION")?.text ?? null;
   const refuse = (refused: string) => Response.json({ refused }, { status: 422 });
   switch (new URL(request.url).pathname) {

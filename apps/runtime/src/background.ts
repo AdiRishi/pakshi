@@ -1,15 +1,15 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
+import { deadQueueEnding, type Json } from "@repo/definition";
 import { Call } from "@repo/runtime";
 import { deliver, dispatcherOf, retryDelay, tick, type JobMessage } from "@repo/runtime/host";
 import * as Effect from "effect/Effect";
 
 import { calling } from "./calling.ts";
-import { modules } from "./modules.ts";
+import { modules, whenLive } from "./modules.ts";
 
-const { run } = dispatcherOf(modules.flatMap(({ jobs }) => jobs ?? []));
-
-/** The queue whose name ends like this holds the jobs that another queue gave up on. */
-export const deadQueueSuffix = "-dead";
+const jobs = dispatcherOf(modules.flatMap(({ jobs }) => jobs ?? []));
+const run = (name: string, payload: Json) =>
+  name === whenLive.job ? whenLive.run(payload) : jobs.run(name, payload);
 
 /** One job from a queue, for the live release. `false` asks the queue to bring it again. */
 export const runJob = (message: JobMessage, attempts: number, dead: boolean) =>
@@ -23,7 +23,7 @@ export const runBatch = ({ queue, messages }: MessageBatch<JobMessage>) =>
     messages,
     Effect.fnUntraced(function* (message) {
       const { body, attempts } = message;
-      const finished = yield* runJob(body, attempts, queue.endsWith(deadQueueSuffix));
+      const finished = yield* runJob(body, attempts, queue.endsWith(deadQueueEnding));
       if (finished) message.ack();
       else message.retry({ delaySeconds: retryDelay(attempts) });
     }),

@@ -4,6 +4,13 @@ export {
   visitorCookieName,
   type VisitorCookie,
 } from "./cookies.ts";
+export {
+  deployerKeyMinutes,
+  findDeployer,
+  hashDeployerKey,
+  newDeployerKey,
+  versionHeaderName,
+} from "./deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./email.ts";
 export type { FieldDefinition, FieldKind, Fields } from "./fields.ts";
 export type {
@@ -13,7 +20,7 @@ export type {
   SiteDefinition,
   Where,
 } from "./site.ts";
-export { workerCompatibility } from "./workers.ts";
+export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
   decimalsOf,

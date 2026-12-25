@@ -1,25 +1,26 @@
 import { randomBytes } from "node:crypto";
 
+import { jobRetries } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
 import { uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket, createDatabase } from "./cloudflare/storage.ts";
-import {
-  deployVersion,
-  type NewBinding,
-  readVersion,
-  setSchedule,
-  uploadVersion,
-} from "./cloudflare/workers.ts";
+import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
 import { assetsToKeep, writeAssetsRecord } from "./site/assets-record.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
 import { writeLabel } from "./site/label.ts";
 import type { FoundSite } from "./site/look.ts";
-import { runtimeClient } from "./site/runtime-client.ts";
+import {
+  checkStillLive,
+  replaceLive,
+  testBesideLive,
+  uploadOverLive,
+} from "./site/replace-live.ts";
+import { openRuntime } from "./site/runtime-client.ts";
 import {
   addressBinding,
   readText,
@@ -28,9 +29,6 @@ import {
   sharedSecret,
 } from "./site/runtime-version.ts";
 import { switchTo } from "./site/switch.ts";
-
-/** The queue gives a job this many tries before it goes to the queue of failed jobs. */
-const jobRetries = 10;
 
 const createStorage = ({ names, database, bucket, jobs, deadJobs }: FoundSite) =>
   Effect.all(
@@ -70,14 +68,16 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   const { build, runtime: code, found, uploadRuntime } = plan;
   const { site, runtime } = workers;
   const report = yield* Progress;
+  const open = yield* openRuntime(runtime, database);
   if (!uploadRuntime) {
     yield* report("Preparing the database");
-    const client = runtimeClient(runtime, runtime.live, true);
+    yield* checkStillLive(runtime);
+    const client = open(runtime.live);
     return { client, release: yield* client.prepare(build.definition) };
   }
   yield* report("Uploading Pakshi's Runtime");
-  const version = yield* uploadVersion(
-    runtime.name,
+  const version = yield* uploadOverLive(
+    runtime,
     runtimeVersion(found.names, code, {
       live: runtime.live,
       database,
@@ -90,11 +90,14 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
       },
     }),
   );
-  yield* deployVersion(runtime.name, runtime.live.id, version.id);
   yield* report("Preparing the database");
-  const release = yield* runtimeClient(runtime, version, false).prepare(build.definition);
-  yield* deployVersion(runtime.name, version.id);
-  const client = runtimeClient(runtime, version, true);
+  const release = yield* testBesideLive(
+    runtime,
+    version,
+    open(version, { live: false }).prepare(build.definition),
+  );
+  yield* replaceLive(runtime, version);
+  const client = open(version);
   yield* client.status;
   return { client, release };
 });
@@ -142,7 +145,9 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
   if (unchanged) {
     yield* connectRuntime(plan, storage);
     if (unchanged.activate)
-      yield* runtimeClient(runtime, runtime.live, true).activate(unchanged.release);
+      yield* (yield* openRuntime(runtime, storage.database))(runtime.live).activate(
+        unchanged.release,
+      );
     return { release: unchanged.release, address, changed: false };
   }
 
@@ -158,7 +163,7 @@ export const deploySite = Effect.fn("deploySite")(function* (plan: Plan) {
   );
 
   yield* report("Uploading the site");
-  const version = yield* uploadVersion(site.name, {
+  const version = yield* uploadOverLive(site, {
     main: build.main,
     modules: [...build.modules, writeAssetsRecord(build.assets, kept)],
     compatibility: build.compatibility,

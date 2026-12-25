@@ -26,7 +26,7 @@ async function viteBuild(home: string) {
   onTestFinished(() => rm(directory, { recursive: true }));
   const files = {
     "config.json": "{}",
-    "pakshi.json": JSON.stringify({ definition }),
+    "definition.json": JSON.stringify(definition),
     "workers/default/worker.config.json": JSON.stringify({
       name: "shop",
       compatibilityDate: "2026-12-01",

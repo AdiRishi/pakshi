@@ -106,9 +106,10 @@ const isLive = (worker: FoundWorker | null): worker is LiveWorker =>
 /** A site that visitors can see. */
 export const lookAtLiveSite = Effect.fn("lookAtLiveSite")(function* (name: string) {
   const state = yield* lookAtSite(name);
-  const { site, runtime } = state;
-  if (!isLive(site) || !isLive(runtime) || site.label.release === undefined)
+  const { site, runtime, database } = state;
+  const release = isLive(site) ? site.label.release : undefined;
+  if (!isLive(site) || !isLive(runtime) || release === undefined || database === null)
     return yield* new NotDeployed({ site: name });
-  return { ...state, site, runtime, release: site.label.release };
+  return { ...state, site, runtime, database, release };
 });
 export type LiveSite = Effect.Success<ReturnType<typeof lookAtLiveSite>>;

@@ -3,6 +3,8 @@ import { createStaffClient, StaffRefusal } from "@repo/staff-client";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { openDeployer } from "./deployer.ts";
+
 const definition: SiteDefinition = {
   name: "A site",
   timeZone: "Europe/London",
@@ -14,17 +16,6 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 const origin = "https://studio.example";
-
-const deploy = async <Answer>(path: string, body: string) => {
-  const response = await exports.default.fetch(
-    new Request(origin + path, {
-      method: "POST",
-      headers: { Authorization: "Bearer deployer" },
-      body,
-    }),
-  );
-  return response.json<Answer>();
-};
 
 /** A browser that keeps its cookies, with Studio open. */
 function openStudio() {
@@ -55,16 +46,16 @@ function openStudio() {
 }
 
 async function openSite() {
-  await deploy("/deploy/prepare", JSON.stringify(definition));
-  await deploy("/deploy/activate", JSON.stringify({ release: 1 }));
+  const deployer = await openDeployer(origin);
+  await deployer.post("/deploy/prepare", JSON.stringify(definition));
+  await deployer.post("/deploy/activate", JSON.stringify({ release: 1 }));
+  return deployer;
 }
 
 it("lets the first owner in with a link from the command line", async () => {
-  await openSite();
-  const { url } = await deploy<{ url: string }>(
-    "/deploy/owner",
-    JSON.stringify({ email: "olga@site.example" }),
-  );
+  const { post } = await openSite();
+  const link = await post("/deploy/owner", JSON.stringify({ email: "olga@site.example" }));
+  const { url } = await link.json<{ url: string }>();
   const studio = openStudio();
   await expect(studio.call("staff.me", {})).rejects.toMatchObject({ code: "signed_out" });
   await studio.signIn("sign_in.accept_invitation", {

@@ -142,8 +142,9 @@ export function openShop(account: FakeAccount = fakeAccount()) {
       return result;
     },
     rollBack: (release: number | null = null) => run(rollBack("shop", release)),
-    setSecret: (name: string, value: string, ofSite: readonly string[] = []) =>
-      run(setSecret("shop", { name, value: Redacted.make(value) }, ofSite)),
+    setSecret: async (name: string, value: string, ofSite: readonly string[] = []) => {
+      await run(setSecret("shop", { name, value: Redacted.make(value) }, ofSite));
+    },
     addDomain: (hostname: string) => run(addDomain("shop", hostname, { main: false })),
     removeDomain: (hostname: string) => run(removeDomain("shop", hostname)),
     destroy: () => run(destroy),

@@ -2,12 +2,13 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 
-import { deployVersion, type Version, versionHeader } from "../cloudflare/workers.ts";
+import { type Version, versionHeader } from "../cloudflare/workers.ts";
 import { Progress } from "../progress.ts";
 import type { ClaimedWorker } from "./claim.ts";
 import { NotActivated, SiteCrashed } from "./errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
-import type { runtimeClient } from "./runtime-client.ts";
+import { replaceLive, testBesideLive } from "./replace-live.ts";
+import type { RuntimeClient } from "./runtime-client.ts";
 
 /** The site passes this on to the Runtime, which answers with the props of the site's binding. */
 export const releasePath = "/pakshi/release";
@@ -94,20 +95,22 @@ const checkHomePage = Effect.fnUntraced(function* (
 export const switchTo = Effect.fn("switchTo")(function* (
   worker: ClaimedWorker,
   { version, release }: { readonly version: Version; readonly release: number },
-  { activate }: Pick<ReturnType<typeof runtimeClient>, "activate">,
+  { activate }: Pick<RuntimeClient, "activate">,
 ) {
-  const { name, url, live, label } = worker;
+  const { name, url, label } = worker;
   const report = yield* Progress;
   yield* report(`Testing release ${release} before visitors get it`);
-  yield* deployVersion(name, live.id, version.id);
-  yield* waitForRelease("The new version of the site", {
-    url,
-    release,
-    headers: versionHeader(name, version.id),
-  });
-  yield* checkHomePage(worker, version, release);
+  yield* testBesideLive(
+    worker,
+    version,
+    waitForRelease("The new version of the site", {
+      url,
+      release,
+      headers: versionHeader(name, version.id),
+    }).pipe(Effect.andThen(checkHomePage(worker, version, release))),
+  );
   yield* report(`Switching visitors to release ${release}`);
-  yield* deployVersion(name, version.id);
+  yield* replaceLive(worker, version);
   yield* activate(release).pipe(
     Effect.mapError(({ message }) => new NotActivated({ release, reason: message })),
   );

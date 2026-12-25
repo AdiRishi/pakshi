@@ -8,7 +8,6 @@ import type { NewBinding, NewVersion, Version } from "../cloudflare/workers.ts";
 import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
 import type { Names } from "./names.ts";
-import { tokenBinding } from "./runtime-client.ts";
 
 export const sharedSecret = "PAKSHI_SECRET";
 /** The main address of the site, for links in email and for the way back from a payment. */
@@ -20,14 +19,7 @@ export const addressBinding = "SITE_ADDRESS";
  */
 const lastingKey = "PAKSHI_KEY";
 
-const random = () => randomBytes(32).toString("hex");
-const newKey = () => Redacted.make(random());
-
-export const newToken = (): NewBinding => ({
-  type: "plain_text",
-  name: tokenBinding,
-  text: random(),
-});
+const newKey = () => Redacted.make(randomBytes(32).toString("hex"));
 
 /** The names that a secret can't have, because Pakshi sets them. */
 export const ownBindings = [
@@ -43,7 +35,6 @@ export const ownBindings = [
   "PAKSHI_KEY",
   "SIMULATED",
   sharedSecret,
-  tokenBinding,
   addressBinding,
   "PAKSHI_VERSION",
 ];
@@ -87,7 +78,7 @@ export function runtimeVersion(
       { type: "service", name: "SITE", service: names.site },
       { type: "plain_text", name: "PAKSHI_VERSION", text: build.version },
       { type: "plain_text", name: addressBinding, text: address },
-      newToken(),
+      { type: "version_metadata", name: "VERSION" },
       ...inherited.map((name): NewBinding => ({ type: "inherit", name, version_id: live.id })),
       ...(secret ? [{ type: "secret_text", name: sharedSecret, text: secret } as const] : []),
       ...(inherited.includes(lastingKey)

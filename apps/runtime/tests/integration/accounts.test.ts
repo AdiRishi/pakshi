@@ -2,6 +2,8 @@ import type { Json, SiteDefinition } from "@repo/definition";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
+import { openDeployer } from "./deployer.ts";
+
 const asha = "asha@home.example";
 const definition: SiteDefinition = {
   name: "A site",
@@ -20,13 +22,6 @@ const definition: SiteDefinition = {
     workflows: [],
   },
 };
-
-const deployer = { Authorization: "Bearer deployer" };
-const runtime = async (path: string, body?: string) => {
-  const init = { headers: deployer, ...(body !== undefined && { method: "POST", body }) };
-  return (await exports.default.fetch(new Request(`https://runtime${path}`, init))).text();
-};
-const settle = () => runtime("/simulation/settle", "");
 
 const cookies = new Map<string, string>();
 /** What a browser on the site asks for under `/pakshi/`. */
@@ -63,14 +58,18 @@ async function ask(call: string, input: Json) {
 const heard = async () => (await env.SITE.fetch("https://site/seen")).json<string[]>();
 
 it("carries an account from its first code to its last event", async () => {
-  const { release } = JSON.parse(await runtime("/deploy/prepare", JSON.stringify(definition)));
-  await runtime("/deploy/activate", JSON.stringify({ release }));
+  const deployer = await openDeployer();
+  const settle = () => deployer.post("/simulation/settle", "");
+  const emails = async () =>
+    (await deployer.get("/simulation/emails")).json<readonly { readonly text: string }[]>();
+  const prepared = await deployer.post("/deploy/prepare", JSON.stringify(definition));
+  await deployer.post("/deploy/activate", await prepared.text());
 
   await visit("/sign-in", { email: asha, returnTo: "/courses" });
   const code = await vi.waitFor(async () => {
     await settle();
-    const [email] = JSON.parse(await runtime("/simulation/emails"));
-    return /\d{4} \d{4}/u.exec(email.text)?.[0] ?? "";
+    const [email] = await emails();
+    return /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0] ?? "";
   });
   const signedIn = await visit("/sign-in/code", { code });
   expect(signedIn.headers.get("Location")).toBe("https://site.example/courses");
@@ -86,7 +85,7 @@ it("carries an account from its first code to its last event", async () => {
     await settle();
     expect(await heard()).toEqual(["event:account.created", "event:access.started"]);
   });
-  await runtime("/simulation/advance", JSON.stringify({ to: Date.now() + 2 * 86_400_000 }));
+  await deployer.post("/simulation/advance", JSON.stringify({ to: Date.now() + 2 * 86_400_000 }));
   expect(await ask("access.has", yoga)).toEqual({ ok: false });
   expect((await heard()).slice(2)).toEqual(["event:access.ended"]);
 
@@ -97,8 +96,8 @@ it("carries an account from its first code to its last event", async () => {
   await visit("/sign-in", { email: asha, returnTo: "/pakshi/account/delete" });
   const again = await vi.waitFor(async () => {
     await settle();
-    const [, email] = JSON.parse(await runtime("/simulation/emails"));
-    return /\d{4} \d{4}/u.exec(email.text)?.[0] ?? "";
+    const [, email] = await emails();
+    return /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0] ?? "";
   });
   await visit("/sign-in/code", { code: again });
   expect(cookies.get("__Host-pakshi-session")).not.toBe(old);

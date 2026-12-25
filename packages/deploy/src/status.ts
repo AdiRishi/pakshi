@@ -2,14 +2,15 @@ import * as Effect from "effect/Effect";
 
 import { listDomains } from "./cloudflare/domains.ts";
 import { lookAtLiveSite } from "./site/look.ts";
-import { runtimeClient } from "./site/runtime-client.ts";
+import { openRuntime } from "./site/runtime-client.ts";
 import { addressBinding, readText } from "./site/runtime-version.ts";
 
 /** What is live, from the point of view of visitors and of the Runtime. */
 export const readStatus = Effect.fn("readStatus")(function* (name: string) {
-  const { site, runtime, release } = yield* lookAtLiveSite(name);
+  const { site, runtime, database, release } = yield* lookAtLiveSite(name);
+  const open = yield* openRuntime(runtime, database);
   const [{ version, live }, domains] = yield* Effect.all(
-    [runtimeClient(runtime, runtime.live, true).status, listDomains(name)],
+    [open(runtime.live).status, listDomains(name)],
     { concurrency: "unbounded" },
   );
   return {

@@ -5,7 +5,7 @@ import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
 import { pagesModule } from "@repo/pages";
 import type { Database, Module } from "@repo/runtime";
-import { jobMigrations, releaseMigrations, siteModule } from "@repo/runtime/host";
+import { jobMigrations, releaseMigrations, siteModule, whenLiveOf } from "@repo/runtime/host";
 import { staffModule } from "@repo/staff/runtime";
 
 /** Everything that Pakshi can do, in the order in which their tables are made. */
@@ -21,3 +21,5 @@ export const modules: readonly Module<Database>[] = [
   accessModule,
   staffModule,
 ];
+
+export const whenLive = whenLiveOf(modules);
