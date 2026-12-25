@@ -1,12 +1,11 @@
 import { html, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "./books/books.ts";
-import { actAt } from "./jobs.ts";
+import { together } from "./books/change.ts";
 import { writingFor } from "./page/look.ts";
 import { everyWord } from "./page/page-words.ts";
-import { closeNextPayment } from "./renewing/stop.ts";
+import { endNow } from "./renewing/over.ts";
 import { manageUrl } from "./starting/addresses.ts";
 
 /** What this module does when somebody signs in, looks at their account or deletes it. */
@@ -29,39 +28,26 @@ export const accountHooks = {
 
   /** Its subscriptions are over, and nobody can pay what is open. The books stay as they are. */
   deleted: Effect.fnUntraced(function* (accountId: string) {
-    const books = yield* Books;
-    const { sql, now, unchanged, update } = books;
-    const all = yield* books.subscriptions(sql`account_id = ${accountId}
+    const { sql, subscriptions } = yield* Books;
+    const all = yield* subscriptions.find(sql`account_id = ${accountId}
       AND state IN ('active', 'waiting')`);
-    const statements: Statement<object>[] = [
+    const { checks, writes } = together(
       sql`UPDATE payments SET state = 'closed', closed_because = 'account_deleted',
         version = version + 1 WHERE account_id = ${accountId} AND state = 'open'`,
-    ];
-    for (const one of all)
-      statements.push(
-        unchanged("payments_subscriptions", one),
-        update("payments_subscriptions", one.id, {
-          state: "ended",
-          endedBecause: "removed",
-          endedAt: now,
-          changing: null,
-          nextAt: now,
-        }),
-        yield* actAt("subscription", one.id),
-        ...(yield* closeNextPayment(books, one)),
-      );
-    return statements;
+      yield* Effect.forEach(all, (one) => endNow(one, "removed")),
+    );
+    return [...checks, ...writes];
   }),
 
   show: Effect.fnUntraced(function* (accountId: string, visit: Visit) {
     const books = yield* Books;
     const { sql } = books;
     const { say, money, date } = yield* writingFor(visit);
-    const payments = yield* books.newestPayments(
+    const payments = yield* books.payments.newest(
       sql`account_id = ${accountId} AND state IN ('paid', 'processing') AND amount > 0`,
       50,
     );
-    const plans = yield* books.subscriptions(sql`account_id = ${accountId}
+    const plans = yield* books.subscriptions.find(sql`account_id = ${accountId}
       AND state IN ('active', 'waiting') AND replaced_by IS NULL`);
     const planLines = yield* Effect.forEach(plans, (one) =>
       Effect.map(

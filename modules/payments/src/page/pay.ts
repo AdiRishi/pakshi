@@ -26,8 +26,8 @@ const patience = minute;
 const secretIn = ({ url }: Visit) => url.pathname.split("/")[3] ?? "";
 
 const findPayment = Effect.fnUntraced(function* (visit: Visit) {
-  const books = yield* Books;
-  const [payment] = yield* books.payments(books.sql`secret = ${secretIn(visit)}`);
+  const { sql, payments } = yield* Books;
+  const [payment] = yield* payments.find(sql`secret = ${secretIn(visit)}`);
   return payment ?? null;
 });
 
@@ -170,25 +170,22 @@ const stopOwned = Effect.fnUntraced(function* (
 
 /** Looks at everything that this payment waits for. */
 const look = Effect.fnUntraced(function* (payment: Payment) {
-  const books = yield* Books;
-  const attempts = yield* books.attempts(
-    books.sql`payment_id = ${payment.id} AND ${books.watched}`,
-  );
+  const { sql, payments, attempts, watched } = yield* Books;
+  const waiting = yield* attempts.find(sql`payment_id = ${payment.id} AND ${watched}`);
   const outcomes: Outcome[] = [];
-  for (const { id } of attempts) outcomes.push(yield* settle(id));
-  const latest = attempts.at(-1);
+  for (const { id } of waiting) outcomes.push(yield* settle(id));
+  const now = yield* Clock.currentTimeMillis;
   return {
-    latest: yield* books.payment(payment.id),
+    latest: yield* payments.one(payment.id),
     outcomes,
-    waitsFor: latest ? books.now - latest.createdAt : 0,
+    waitsFor: now - (waiting.at(-1)?.createdAt ?? now),
   };
 });
 
 /** Whether nothing could be delivered for the money, so that all of it went back. */
 const wentBackAtOnce = Effect.fnUntraced(function* ({ paidBy }: Payment) {
-  const books = yield* Books;
-  const refunds = yield* books.refunds(books.sql`attempt_id = ${paidBy} AND kind = 'undelivered'`);
-  return refunds.length > 0;
+  const { sql, refunds } = yield* Books;
+  return (yield* refunds.find(sql`attempt_id = ${paidBy} AND kind = 'undelivered'`)).length > 0;
 });
 
 /** Where the buyer comes back to, paid or not. It asks the provider, and believes nothing else. */

@@ -3,6 +3,7 @@ import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { again, Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import type { Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { actAt } from "../jobs.ts";
@@ -58,13 +59,12 @@ export const startRefund = (request: RefundRequest) =>
 
 const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, keep, once, why } = request;
-  const books = yield* Books;
+  const { sql, save, payments, refunds } = yield* Books;
   const records = yield* Records;
   const name =
     "record" in target ? `${target.record.collection} ${target.record.id}` : target.payment;
   if (once !== null) {
-    const { sql } = books;
-    const [before] = yield* books.refunds(sql`target = ${name} AND once = ${once}`);
+    const [before] = yield* refunds.find(sql`target = ${name} AND once = ${once}`);
     if (before && before.asked === (amount?.minor ?? null)) return;
     if (before)
       return yield* invalid(
@@ -73,7 +73,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
       );
   }
 
-  let subject: Parameters<typeof readFacts>[1];
+  let subject: Parameters<typeof readFacts>[0];
   if ("record" in target) {
     const found = yield* records.find(target.record);
     if (!found)
@@ -86,19 +86,19 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     if (found.isDeleted) return;
     subject = target;
   } else {
-    const payment = yield* books.payment(target.payment);
+    const payment = yield* payments.one(target.payment);
     const { extension } = yield* Call;
     if (!payment || payment.extension !== extension)
       return yield* new Refusal({
         code: "not_found",
         message: "There is no payment with this ID.",
       });
-    if (payment.state !== "paid") return yield* stopPayment(books, payment, amount !== null);
+    if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
     if (payment.refunded > 0 && payment.refunded === payment.amount && amount === null) return;
     subject = { payment };
   }
 
-  const facts = yield* readFacts(books, subject);
+  const facts = yield* readFacts(subject);
   const plan = yield* planOrRefuse(
     {
       target,
@@ -109,41 +109,33 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     },
     facts,
   );
-  const statements = yield* carryOut(books, facts, plan, {
-    request: crypto.randomUUID(),
-    why,
-    target: name,
-    once,
-    asked: amount?.minor ?? null,
-  });
-  if (statements.length) yield* books.batch(statements);
+  yield* save(
+    yield* carryOut(facts, plan, {
+      request: crypto.randomUUID(),
+      why,
+      target: name,
+      once,
+      asked: amount?.minor ?? null,
+    }),
+  );
 });
 
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */
-const stopPayment = Effect.fnUntraced(function* (books: Books, payment: Payment, isPart: boolean) {
+const stopPayment = Effect.fnUntraced(function* (payment: Payment, isPart: boolean) {
   if (payment.state === "closed") return;
   if (isPart) return yield* invalid("The money for this payment hasn't arrived yet.");
-  const records = yield* Records;
-  const one =
-    payment.subscriptionId === null ? null : yield* books.subscription(payment.subscriptionId);
-  if (one?.state === "waiting")
-    return yield* Effect.asVoid(books.batch(yield* endNow(books, one, "refunded")));
+  const { sql, save, payments, subscriptions, attempts, watched, note } = yield* Books;
+  const one = yield* subscriptions.one(payment.subscriptionId);
+  if (one?.state === "waiting") return yield* save(yield* endNow(one, "refunded"));
   if (one?.state === "active")
-    return yield* Effect.asVoid(
-      books.batch([...(yield* stopRenewing(books, one)), ...(yield* closeNextPayment(books, one))]),
-    );
-  const attempts = yield* books.attempts(
-    books.sql`payment_id = ${payment.id} AND ${books.watched}`,
+    return yield* save(together(yield* stopRenewing(one), yield* closeNextPayment(one)));
+  const waiting = yield* attempts.find(sql`payment_id = ${payment.id} AND ${watched}`);
+  yield* save(
+    together(
+      payments.change(payment, { state: "closed", closedBecause: "cancelled", heldUntil: null }),
+      yield* (yield* Records).release(payment.creates),
+      yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id)),
+      yield* note({ payment: payment.id }, "It was cancelled before it was paid."),
+    ),
   );
-  yield* books.batch([
-    books.unchanged("payments", payment),
-    books.update("payments", payment.id, {
-      state: "closed",
-      closedBecause: "cancelled",
-      heldUntil: null,
-    }),
-    ...(yield* records.release(payment.creates)),
-    ...(yield* Effect.forEach(attempts, ({ id }) => actAt("attempt", id))),
-    books.note({ payment: payment.id }, "It was cancelled before it was paid."),
-  ]);
 });

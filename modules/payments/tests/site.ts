@@ -41,6 +41,7 @@ import {
 import type { PaymentProvider } from "../src/provider/index.ts";
 import {
   afterDeletingLayer,
+  Books,
   noticeRoute,
   paymentRoutes,
   paymentsLayer,
@@ -224,6 +225,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     Layer.provideMerge(dataLayer),
     Layer.provideMerge(afterDeletingLayer),
     Layer.provideMerge(providers),
+    Layer.provideMerge(Books.layer),
     Layer.provideMerge(kernel),
   );
   type Services = Layer.Success<typeof app>;

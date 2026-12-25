@@ -2,7 +2,7 @@ import { button, form, goOn, hidden, html, pageRoutes, show, type Visit } from "
 import * as Effect from "effect/Effect";
 
 import { moneyText } from "../money-text.ts";
-import { siteAddress } from "../providers.ts";
+import { siteAddress } from "../site.ts";
 import { onSite } from "../starting/addresses.ts";
 import { pretendBank } from "./bank.ts";
 import { inDatabase } from "./store.ts";

@@ -8,7 +8,8 @@ import {
   type RecordName,
   type RunningPlan,
 } from "../rules/taking-over.ts";
-import type { Books } from "./books.ts";
+import { siteTimeZone } from "../site.ts";
+import { Books } from "./books.ts";
 import { recordOf, type Payment, type Subscription } from "./rows.ts";
 
 export const buyerOf = ({
@@ -18,21 +19,22 @@ export const buyerOf = ({
 
 /** The plans of a buyer, and that of anybody for the same record, as the rules want them. */
 export const runningPlansOf = Effect.fnUntraced(function* (
-  { sql, subscriptions, payments, holdings, timeZone }: Books,
   buyer: Buyer,
   record: RecordName | null,
 ) {
-  const found = yield* subscriptions(sql`state IN ('active', 'waiting') AND (
+  const { sql, subscriptions, payments, holdings } = yield* Books;
+  const timeZone = yield* siteTimeZone;
+  const found = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND (
     account_id = ${buyer.accountId} OR lower(buyer_email) = ${buyer.email?.toLowerCase() ?? null}
     OR (record_collection = ${record?.collection ?? null} AND record_id = ${record?.id ?? null}))`);
   // Those that wait for each other can have different buyers.
   const ids = found.map(({ id }) => id);
-  const linked = yield* subscriptions(sql`state IN ('active', 'waiting') AND (
+  const linked = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND (
     ${sql.in("replaced_by", [...ids, ""])}
     OR ${sql.in("id", [...found.flatMap(({ replacedBy }) => replacedBy ?? []), ""])})`);
   const all = new Map([...found, ...linked].map((one) => [one.id, one]));
 
-  const paying = yield* payments(sql`state = 'processing' AND
+  const paying = yield* payments.find(sql`state = 'processing' AND
     ${sql.in("id", [...[...all.values()].flatMap(({ nextPayment }) => nextPayment ?? []), ""])}`);
   const onItsWay = new Set(paying.map(({ subscriptionId }) => subscriptionId));
   const worth = yield* holdings([...all.values()].flatMap(({ lastPayment }) => lastPayment ?? []));

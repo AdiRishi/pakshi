@@ -24,8 +24,8 @@ const missing = (message: string) => new Refusal({ code: "not_found", message })
 export const payAsBuyer = Effect.fnUntraced(function* (url: string, outcome: Outcome) {
   const { searchParams, pathname } = new URL(url);
   const secret = searchParams.get("pay") ?? pathname.split("/")[3] ?? "";
-  const books = yield* Books;
-  const [payment] = yield* books.payments(books.sql`secret = ${secret}`);
+  const { sql, payments } = yield* Books;
+  const [payment] = yield* payments.find(sql`secret = ${secret}`);
   // With nothing to pay, the address is the site's own page.
   if (!payment) {
     if (pathname.startsWith("/pakshi/")) return yield* missing(`There is no payment at ${url}.`);
@@ -36,7 +36,7 @@ export const payAsBuyer = Effect.fnUntraced(function* (url: string, outcome: Out
       "The buyer must sign in on this page, so start the payment as a visitor.",
     );
   yield* agree(payment, outcome);
-  const latest = yield* (yield* Books).payment(payment.id);
+  const latest = yield* payments.one(payment.id);
   const isPaid = latest?.state !== "open" && latest?.state !== "closed";
   return withoutPayment(new URL(isPaid ? payment.returnTo : payment.cameFrom, url).href);
 });
@@ -65,9 +65,9 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
   if (next === "gone") return yield* missing("Somebody else has the place, so nobody can pay.");
   if (next !== "provider" || !("entrance" in way)) return;
   const bank = pretendBank(yield* inDatabase);
-  const [attempt] = (yield* (yield* Books).attempts(
-    (yield* Books).sql`payment_id = ${payment.id} AND ${(yield* Books).payable}`,
-  )).toReversed();
+  const { sql, attempts, payable } = yield* Books;
+  const open = yield* attempts.find(sql`payment_id = ${payment.id} AND ${payable}`);
+  const attempt = open.at(-1);
   if (!attempt) return;
   if (outcome === "paid") yield* bank.pay(attempt.id);
   yield* settle(attempt.id);
@@ -75,7 +75,7 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
 
 /** Gives back all of a payment, as `site.payments.refund(id)` does. */
 export const refundAsStaff = Effect.fnUntraced(function* (id: string) {
-  const payment = yield* (yield* Books).payment(id);
+  const payment = yield* (yield* Books).payments.one(id);
   if (!payment) return yield* missing(`There is no payment ${id}.`);
   const call = yield* Call;
   yield* startRefund({

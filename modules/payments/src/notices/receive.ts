@@ -1,4 +1,5 @@
 import { Call, Jobs, Limits, networkOf } from "@repo/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -6,11 +7,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import { isOurs } from "../books/names.ts";
 import { actAt, compareJob } from "../jobs.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
-import { isWatched } from "../rules/attempts.ts";
 
 /** Real ones are a few kilobytes. */
 const mostBytes = 256_000;
@@ -60,49 +61,51 @@ export const noticeRoute = HttpRouter.add(
 
 /** Saves the job that asks the provider, so that the provider gets its answer at once. */
 const lookBecause = Effect.fnUntraced(function* (notice: Notice) {
-  const books = yield* Books;
-  const { sql, batch } = books;
+  const { sql, save, attempts, refunds } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   if (notice.about === "payment") {
-    const [attempt] = yield* books.attempts(sql`reference = ${notice.reference}`);
-    if (attempt) yield* batch([yield* actAt("taken_back", attempt.id)]);
+    const [attempt] = yield* attempts.find(sql`reference = ${notice.reference}`);
+    if (attempt) yield* save(together(yield* actAt("taken_back", attempt.id)));
     return;
   }
   if (notice.about === "refund") {
-    const [refund] = yield* books.refunds(sql`name = ${notice.id}`);
-    if (refund)
-      yield* batch([
+    const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
+    if (!refund) return;
+    return yield* save(
+      together(
         // A bank can send money back after the provider has called the refund done.
-        ...(refund.state === "done"
-          ? [books.update("payments_refunds", refund.id, { lookAt: books.now })]
-          : []),
+        refund.state === "done" && refunds.update(refund.id, { lookAt: now }),
         yield* actAt("refund", refund.id),
-      ]);
-    return;
+      ),
+    );
   }
-  const attempt = yield* books.attempt(notice.id);
+  const attempt = yield* attempts.one(notice.id);
   if (attempt)
-    yield* batch([
-      // The provider can know more than Pakshi did when it gave this one up.
-      ...(!isWatched(attempt) && attempt.state !== "paid"
-        ? [books.update("payments_attempts", attempt.id, { state: "late", lookAt: books.now })]
-        : []),
-      yield* actAt("attempt", attempt.id),
-    ]);
+    yield* save(
+      together(
+        // The provider can know more than Pakshi did when it gave this one up.
+        attempt.state === "failed" && attempts.update(attempt.id, { state: "late", lookAt: now }),
+        yield* actAt("attempt", attempt.id),
+      ),
+    );
   // The database is older than this payment.
   else if (yield* isOurs(notice.id))
-    yield* batch([yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })]);
+    yield* save(together(yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })));
 });
 
 const keep = Effect.fnUntraced(function* (provider: string, headers: Headers, body: string) {
-  const { sql, batch, now } = yield* Books;
+  const { sql, save } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const [waiting] = yield* sql<{ count: number }>`SELECT count(*) AS count FROM payments_notices`;
   if ((waiting?.count ?? 0) >= mostWaiting) return false;
   const id = crypto.randomUUID();
-  yield* batch([
-    sql`INSERT INTO payments_notices (id, provider, headers, body, arrived_at)
-      VALUES (${id}, ${provider}, ${JSON.stringify([...headers])}, ${body}, ${now})`,
-    yield* actAt("notice", id, now + 60_000),
-  ]);
+  yield* save(
+    together(
+      sql`INSERT INTO payments_notices (id, provider, headers, body, arrived_at)
+        VALUES (${id}, ${provider}, ${JSON.stringify([...headers])}, ${body}, ${now})`,
+      yield* actAt("notice", id, now + 60_000),
+    ),
+  );
   return true;
 });
 
@@ -118,7 +121,7 @@ const readKept = Schema.decodeUnknownEffect(Kept);
 
 /** Tries once more to open a message that the provider couldn't open before. */
 export const readAgain = Effect.fnUntraced(function* (id: string) {
-  const { sql, batch, now } = yield* Books;
+  const { sql, save } = yield* Books;
   const [kept] = yield* Effect.orDie(
     readKept(yield* sql<object>`SELECT * FROM payments_notices WHERE id = ${id}`),
   );
@@ -131,8 +134,10 @@ export const readAgain = Effect.fnUntraced(function* (id: string) {
     notice._tag === "Success" || Schema.is(NoticeForged)(notice.failure) || kept.tries >= mostTries;
   yield* isDone
     ? sql`DELETE FROM payments_notices WHERE id = ${id}`
-    : batch([
-        sql`UPDATE payments_notices SET tries = tries + 1 WHERE id = ${id}`,
-        yield* actAt("notice", id, now + 2 ** kept.tries * 60_000),
-      ]);
+    : save(
+        together(
+          sql`UPDATE payments_notices SET tries = tries + 1 WHERE id = ${id}`,
+          yield* actAt("notice", id, (yield* Clock.currentTimeMillis) + 2 ** kept.tries * 60_000),
+        ),
+      );
 });

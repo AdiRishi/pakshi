@@ -1,4 +1,5 @@
 import { button, form, goOn, hidden, html, notice, show, type Visit } from "@repo/pages";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { again, Books } from "../books/books.ts";
@@ -14,8 +15,8 @@ import { everyWord } from "./page-words.ts";
 
 const secretIn = ({ url }: Visit) => url.pathname.split("/")[3] ?? "";
 const find = Effect.fnUntraced(function* (visit: Visit) {
-  const books = yield* Books;
-  const [one] = yield* books.subscriptions(books.sql`secret = ${secretIn(visit)}`);
+  const { sql, subscriptions } = yield* Books;
+  const [one] = yield* subscriptions.find(sql`secret = ${secretIn(visit)}`);
   return one ?? null;
 });
 type Said = "stopped" | "kept" | "cardSaved" | "cardOnceWhy" | "tryLater";
@@ -44,8 +45,8 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const { price, currency, paidUntil, renews, state, failedAt, method } = one;
   const amount = money(price, currency);
   const path = `/pakshi/subscriptions/${one.secret}`;
-  const books = yield* Books;
-  const due = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
+  const now = yield* Clock.currentTimeMillis;
+  const due = yield* (yield* Books).payments.one(one.nextPayment);
   const isCharged = (yield* hoursToCharge(one)) !== null;
   const canNow = (yield* canChangeCard(one)).now;
   const action = (what: string, words: string, look: "main" | "second" | "danger" = "second") =>
@@ -80,13 +81,13 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
                       <p class="help">${say.cardOnceWhy}</p>`)
               }`
           : html`<p>${say.off(date(paidUntil))}</p>
-              ${paidUntil > books.now && one.replacedBy === null && action("keep", say.keep, "main")}`
+              ${paidUntil > now && one.replacedBy === null && action("keep", say.keep, "main")}`
       }
     </section>
     ${
       renews &&
       html`<section>
-        <p>${say.stopWhy(date(Math.max(paidUntil, books.now)))}</p>
+        <p>${say.stopWhy(date(Math.max(paidUntil, now)))}</p>
         ${action("stop", say.stop, "danger")}
       </section>`
     }`;
@@ -94,8 +95,8 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
 
 const listPayments = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const { say, money, date } = yield* writingFor(visit);
-  const books = yield* Books;
-  const payments = yield* books.payments(books.sql`subscription_id = ${one.id}
+  const { sql, payments: all } = yield* Books;
+  const payments = yield* all.find(sql`subscription_id = ${one.id}
     AND state IN ('paid', 'processing')`);
   return html`<section>
     <h2>${say.payments}</h2>
@@ -143,9 +144,9 @@ export const cardGiven = Effect.fnUntraced(function* (visit: Visit) {
   const one = yield* find(visit);
   const path = `/pakshi/subscriptions/${secretIn(visit)}`;
   if (!one) return yield* goOn(visit, path);
-  const books = yield* Books;
-  const attempts = yield* books.attempts(books.sql`subscription_id = ${one.id}
-    AND kind = 'card' AND ${books.watched}`);
+  const { sql, attempts: all, watched } = yield* Books;
+  const attempts = yield* all.find(sql`subscription_id = ${one.id}
+    AND kind = 'card' AND ${watched}`);
   let isSaved = false;
   for (const { id } of attempts) isSaved = (yield* settle(id)) === "paid" || isSaved;
   return yield* goOn(visit, isSaved ? `${path}?done=cardSaved` : path);

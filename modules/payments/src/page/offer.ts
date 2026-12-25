@@ -1,13 +1,13 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
-import { Books } from "../books/books.ts";
 import type { Deal, Payment } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { nothingToPay } from "../rules/purchase.ts";
 import { decide, type RecordName } from "../rules/taking-over.ts";
+import { siteTimeZone } from "../site.ts";
 import { saleOf } from "../starting/sale.ts";
 
 /** A plan that the page names, without who pays for it. */
@@ -45,7 +45,6 @@ export type Shown =
  * for the same moment when the buyer confirms.
  */
 export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: number) {
-  const books = yield* Books;
   const provider = yield* (yield* Providers).get(yield* providerNameFor(payment.currency));
   const alone = chargesAlone(provider, { minor: payment.price, currency: payment.currency });
   const isAutomatic = alone !== null;
@@ -79,7 +78,6 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
   }
 
   const { plans, subscriptions } = yield* runningPlansOf(
-    books,
     { accountId, email: buyerEmail },
     sale.for,
   );
@@ -94,7 +92,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
       buyer: { accountId, email: buyerEmail },
     },
     plans,
-    { now: at, timeZone: books.timeZone, owns, least: provider.least(payment.currency) },
+    { now: at, timeZone: yield* siteTimeZone, owns, least: provider.least(payment.currency) },
   );
   const named = (id: string): Named => {
     const one = subscriptions.get(id);

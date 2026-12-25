@@ -2,10 +2,11 @@ import { Access } from "@repo/access";
 import { refusalOf } from "@repo/data";
 import { newSecret } from "@repo/definition";
 import { Call } from "@repo/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import type { Payment } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
 import type { PaymentsInput } from "../contract/index.ts";
@@ -16,6 +17,7 @@ import { opensOf } from "../rules/opens.ts";
 import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
 import { deliver } from "../settling/arrive.ts";
+import { siteTimeZone } from "../site.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
 import { closePages, hold, releaseOthers } from "./hold.ts";
@@ -68,8 +70,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
   if (sale.every === null) return null;
-  const books = yield* Books;
-  const { plans, subscriptions } = yield* runningPlansOf(books, buyer, sale.for);
+  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for);
   const decision = decide(
     {
       opens: sale.opens,
@@ -81,7 +82,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
       creates: sale.creates.length > 0,
     },
     plans,
-    { now: books.now, timeZone: books.timeZone, owns, least: 0 },
+    { now: yield* Clock.currentTimeMillis, timeZone: yield* siteTimeZone, owns, least: 0 },
   );
   if (decision.kind === "owned" && !decision.stops.length) return { payment: crypto.randomUUID() };
   if (decision.kind !== "same") return null;
@@ -94,14 +95,14 @@ const open = Effect.fnUntraced(function* (
   sale: Sale,
   buyer: KnownBuyer,
 ) {
-  const books = yield* Books;
+  const { sql, save, payments, note } = yield* Books;
   const { extension } = yield* Call;
-  yield* checkCurrency(books, sale);
+  yield* checkCurrency(sale);
   const names = (sale.for ? [null] : purchasersOf(buyer)).flatMap(
     (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
   );
   const known = names.length
-    ? yield* books.payments(books.sql`${books.sql.in("purchase", names)}
+    ? yield* payments.find(sql`${sql.in("purchase", names)}
         AND state IN ('open', 'processing', 'waiting', 'paid')`)
     : [];
   const settled = known.find((payment) => answersAgain(payment, sale));
@@ -119,38 +120,35 @@ const open = Effect.fnUntraced(function* (
       return { id: found.id, url: yield* returnUrl(input.returnTo, found.id) };
   }
 
-  const fresh = found ? yield* Books : books;
-  const latest = kept ? yield* fresh.payment(kept.id) : null;
+  const latest = kept ? yield* payments.one(kept.id) : null;
   const row = latest
     ? nextTerms(latest, input, sale, buyer)
     : newPayment(input, sale, buyer, {
         purchase: names[0] ?? null,
         extension,
-        createdAt: fresh.now,
+        createdAt: yield* Clock.currentTimeMillis,
         // The page knows better which language its buyer reads.
         language: (yield* Call).release.definition.languages[0],
       });
-  const statements: Statement<object>[] = [];
-  if (found && !latest)
-    statements.push(
-      fresh.unchanged("payments", found),
-      fresh.update("payments", found.id, { state: "closed", closedBecause: "other_buyer" }),
-    );
-  if (latest) {
-    const { id, version: _, ...changes } = row;
-    statements.push(fresh.unchanged("payments", latest), fresh.update("payments", id, changes));
-  } else statements.push(fresh.insert("payments", row));
-  statements.push(...(yield* hold(row, sale, latest, fresh.now)));
-  if (!latest)
-    statements.push(fresh.note({ payment: row.id }, `Somebody wants to buy "${row.title}".`));
+  const { version: _, ...terms } = row;
+  const change = together(
+    found && !latest && payments.change(found, { state: "closed", closedBecause: "other_buyer" }),
+    latest
+      ? payments.change(latest, terms)
+      : [
+          payments.insert(row),
+          yield* note({ payment: row.id }, `Somebody wants to buy "${row.title}".`),
+        ],
+    yield* hold(row, sale, latest),
+  );
 
-  yield* fresh.batch(statements).pipe(
+  yield* save(change).pipe(
     Effect.catchTag("RuleBroken", (error) =>
       // Another payment of theirs may have the place, and that one never stops them.
       refusalOf(error) === undefined
         ? Effect.fail(error)
         : Effect.flatMap(releaseOthers(row, buyer), (released) =>
-            released ? fresh.batch(statements) : Effect.fail(error),
+            released ? save(change) : Effect.fail(error),
           ),
     ),
   );
@@ -161,18 +159,19 @@ const open = Effect.fnUntraced(function* (
 
 /** Records are saved at once, and `payment.paid` is sent. */
 const saveForNothing = Effect.fnUntraced(function* (id: string) {
-  const books = yield* Books;
-  const payment = yield* books.payment(id);
+  const { save, payments } = yield* Books;
+  const payment = yield* payments.one(id);
   if (!payment) return;
-  const statements = yield* deliver(books, payment, null, null).pipe(
+  const change = yield* deliver(payment, null, null).pipe(
     Effect.catchTag("NotAsAgreed", ({ why }) => Effect.fail(invalid(`It wasn't saved: ${why}.`))),
   );
-  yield* books.batch(statements);
+  yield* save(change);
 });
 
 /** Everything for one record is paid in one currency, so that it can be added up. */
-const checkCurrency = Effect.fnUntraced(function* ({ sql }: Books, sale: Sale) {
+const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
   if (!sale.for) return;
+  const { sql } = yield* Books;
   const { collection, id } = sale.for;
   const [other] = yield* sql<{ currency: string }>`SELECT currency FROM payments
     WHERE state IN ('processing', 'paid') AND currency <> ${sale.amount.currency}

@@ -1,7 +1,7 @@
 import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { siteAddress } from "../providers.ts";
+import { siteAddress } from "../site.ts";
 
 /** Pakshi's own page for a payment, or the page of the site that shows it inside. */
 export const payUrl = Effect.fnUntraced(function* ({ secret }: { readonly secret: string }) {

@@ -13,10 +13,10 @@ import { totalOf } from "../rules/money.ts";
 const pageSize = 50;
 
 /** Writes payments as lines, with what the accounts that got the money say about them. */
-const paymentLines = Effect.fnUntraced(function* (books: Books, payments: readonly Payment[]) {
-  const { sql } = books;
+const paymentLines = Effect.fnUntraced(function* (payments: readonly Payment[]) {
+  const { sql, attempts: all } = yield* Books;
   const paidBy = payments.flatMap((payment) => payment.paidBy ?? []);
-  const attempts = yield* books.attempts(sql`${sql.in("id", [...paidBy, ""])}`);
+  const attempts = yield* all.find(sql`${sql.in("id", [...paidBy, ""])}`);
   const tests = new Set(
     attempts.filter(({ account }) => isTestAccount(account)).map(({ id }) => id),
   );
@@ -68,10 +68,9 @@ const pageOf = <Row extends { readonly createdAt: number; readonly id: string }>
   return { items, nextCursor };
 };
 
-const matching = (
-  { sql }: Books,
-  { search, cursor }: { search: string; cursor: string | null },
-) => {
+type Sql = Pick<Books["Service"], "sql">;
+
+const matching = ({ sql }: Sql, { search, cursor }: { search: string; cursor: string | null }) => {
   const words = search.trim();
   const [time = "", id = ""] = cursor?.split(" ") ?? [];
   // `instr` has no signs with a meaning of their own, as LIKE has.
@@ -84,7 +83,7 @@ const matching = (
 };
 
 /** How `statusOf` reads in SQL. */
-const hasStatus = ({ sql }: Books, status: PaymentLine["status"]): Statement<object> => {
+const hasStatus = ({ sql }: Sql, status: PaymentLine["status"]): Statement<object> => {
   const isBack = sql`((amount > 0 AND refunded >= amount)
     OR (amount = 0 AND cancelled_at IS NOT NULL))`;
   switch (status) {
@@ -103,9 +102,9 @@ const hasStatus = ({ sql }: Books, status: PaymentLine["status"]): Statement<obj
 
 export const searchPayments = Effect.fnUntraced(function* (input: StaffInput<"money.payments">) {
   const books = yield* Books;
-  const { sql, newestPayments } = books;
+  const { sql, payments } = books;
   const { status, from, until } = input;
-  const rows = yield* newestPayments(
+  const rows = yield* payments.newest(
     sql`${matching(books, input)}
       AND ${status === null ? sql`1` : hasStatus(books, status)}
       AND coalesce(paid_at, created_at) >= ${from ?? 0}
@@ -113,14 +112,14 @@ export const searchPayments = Effect.fnUntraced(function* (input: StaffInput<"mo
     pageSize + 1,
   );
   const { items, nextCursor } = pageOf(rows);
-  return { items: yield* paymentLines(books, items), nextCursor };
+  return { items: yield* paymentLines(items), nextCursor };
 });
 
 export const searchSubscriptions = Effect.fnUntraced(function* (
   input: StaffInput<"money.subscriptions">,
 ) {
   const books = yield* Books;
-  const { sql, newestSubscriptions } = books;
+  const { sql, subscriptions } = books;
   const states = {
     waiting: sql`state = 'waiting'`,
     active: sql`state = 'active' AND renews = 1 AND replaced_by IS NULL AND failed_at IS NULL`,
@@ -129,7 +128,7 @@ export const searchSubscriptions = Effect.fnUntraced(function* (
     cancelled: sql`state = 'active' AND (renews = 0 OR replaced_by IS NOT NULL)`,
     over: sql`state IN ('ended', 'replaced')`,
   } satisfies { readonly [State in SubscriptionLine["state"]]: Statement<object> };
-  const rows = yield* newestSubscriptions(
+  const rows = yield* subscriptions.newest(
     sql`${matching(books, input)} AND ${input.state === null ? sql`1` : states[input.state]}`,
     pageSize + 1,
   );
@@ -137,7 +136,7 @@ export const searchSubscriptions = Effect.fnUntraced(function* (
   return { items: items.map(subscriptionLine), nextCursor };
 });
 
-const storyOf = ({ sql }: Books, about: Statement<object>) =>
+const storyOf = ({ sql }: Sql, about: Statement<object>) =>
   sql<{ at: number; words: string }>`SELECT at, words FROM payments_story WHERE ${about}
     ORDER BY number`;
 
@@ -146,12 +145,12 @@ const missing = () => new Refusal({ code: "not_found", message: "There is nothin
 export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"money.payment">) {
   const books = yield* Books;
   const { sql } = books;
-  const payment = yield* books.payment(id);
+  const payment = yield* books.payments.one(id);
   if (!payment) return yield* missing();
   const { currency, credit, creates, metadata, paidBy } = payment;
   const left = (yield* books.holdings([id])).get(id) ?? [];
-  const attempt = paidBy === null ? null : yield* books.attempt(paidBy);
-  const refunds = yield* books.refunds(sql`source = ${id} OR payment_id = ${id}`);
+  const attempt = yield* books.attempts.one(paidBy);
+  const refunds = yield* books.refunds.find(sql`source = ${id} OR payment_id = ${id}`);
   return {
     ...paymentLine(payment, attempt !== null && isTestAccount(attempt.account)),
     left: wireMoney(totalOf(left), currency),
@@ -179,13 +178,13 @@ export const showSubscription = Effect.fnUntraced(function* ({
 }: StaffInput<"money.subscription">) {
   const books = yield* Books;
   const { sql } = books;
-  const one = yield* books.subscription(id);
+  const one = yield* books.subscriptions.one(id);
   if (!one) return yield* missing();
-  const payments = yield* books.payments(sql`subscription_id = ${id}`);
+  const payments = yield* books.payments.find(sql`subscription_id = ${id}`);
   return {
     ...subscriptionLine(one),
     card: one.method?.label ?? null,
-    payments: yield* paymentLines(books, payments),
+    payments: yield* paymentLines(payments),
     story: yield* storyOf(books, sql`subscription_id = ${id}`),
   };
 });

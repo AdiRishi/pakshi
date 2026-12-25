@@ -1,16 +1,18 @@
 import type { Language } from "@repo/pages";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
-import type { Attempt, Subscription } from "../books/rows.ts";
+import { newAttempt, type Subscription } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
-import { moneyText } from "../money-text.ts";
 import type { Checkout } from "../provider/index.ts";
-import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
+import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { siteAddress } from "../site.ts";
+import { agreementFor, pageStaysFor } from "./checkout.ts";
 import { enter } from "./confirm.ts";
-import { everyWord } from "./page-words.ts";
 
 const minute = 60_000;
 
@@ -27,43 +29,42 @@ export const canChangeCard = Effect.fnUntraced(function* ({
 
 /** Opens the provider's page for another card. Nothing is charged there. */
 export const changeCard = Effect.fnUntraced(function* (one: Subscription, language: Language) {
-  const books = yield* Books;
+  const { sql, save, subscriptions, attempts, note } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const { name, provider, now: canNow } = yield* canChangeCard(one);
   if (!canNow) {
     // The next payment comes with a link, and the buyer chooses the card there.
-    yield* books.batch([
-      books.unchanged("payments_subscriptions", one),
-      ...(yield* saveSubscription(books, one, { method: null })),
-      books.note({ subscription: one.id }, "The buyer uses another card for the next payment."),
-    ]);
+    yield* save(
+      together(
+        yield* saveSubscription(one, { method: null }),
+        yield* note({ subscription: one.id }, "The buyer uses another card for the next payment."),
+      ),
+    );
     return { next: "later" } as const;
   }
   const { currency, every, price, title } = one;
-  const before = yield* books.attempts(books.sql`subscription_id = ${one.id} AND kind = 'card'`);
-  const amount = { minor: price, currency };
-  const expiresAt = books.now + 35 * minute;
+  const before = yield* attempts.find(sql`subscription_id = ${one.id} AND kind = 'card'`);
+  const number = before.length;
+  const id = yield* nameFor("card", one.id, number);
+  const nothing = { minor: 0, currency };
+  const expiresAt = now + pageStaysFor;
   const asked: Checkout = {
-    id: yield* nameFor("card", one.id, before.length),
-    amount: { minor: 0, currency },
-    lines: [{ title, amount: { minor: 0, currency } }],
+    id,
+    amount: nothing,
+    lines: [{ title, amount: nothing }],
     buyer: { email: one.buyerEmail, name: one.buyerName },
     returnUrl: new URL(`/pakshi/subscriptions/${one.secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),
     language: language.tag,
-    agreement: {
-      every,
-      amount,
-      most: amount,
-      description: `${title}, ${moneyText(amount, language.tag)} ${everyWord(every, language)}`,
-    },
+    agreement: agreementFor(title, every, { minor: price, currency }, language),
     reference: null,
   };
-  const attempt: Attempt = {
-    id: asked.id,
+  const attempt = newAttempt({
+    id,
     paymentId: null,
     subscriptionId: one.id,
     kind: "card",
-    number: before.length,
+    number,
     provider: name,
     account: provider.account,
     amount: 0,
@@ -71,20 +72,16 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     asked: JSON.stringify(asked),
     terms: 0,
     deal: null,
-    state: "asked",
-    theirs: null,
-    reference: null,
-    reason: null,
     expiresAt,
-    lookAt: books.now + minute,
-    looks: 0,
-    createdAt: books.now,
-    paidAt: null,
-  };
-  yield* books.batch([
-    books.unchanged("payments_subscriptions", one),
-    books.insert("payments_attempts", attempt),
-    yield* actAt("attempt", attempt.id, attempt.lookAt),
-  ]);
+    lookAt: now + minute,
+    createdAt: now,
+  });
+  yield* save(
+    together(
+      subscriptions.unchanged(one),
+      attempts.insert(attempt),
+      yield* actAt("attempt", id, attempt.lookAt),
+    ),
+  );
   return yield* enter(provider, attempt);
 });

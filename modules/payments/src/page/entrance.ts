@@ -3,7 +3,7 @@ import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Entrance, ScriptOptions } from "../provider/index.ts";
-import { siteAddress } from "../providers.ts";
+import { siteAddress } from "../site.ts";
 import { writingFor } from "./look.ts";
 
 /** JSON inside a script can't end it. */

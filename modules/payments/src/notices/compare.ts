@@ -1,14 +1,16 @@
 import { Call } from "@repo/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import { isOurs, nameFor } from "../books/names.ts";
-import type { Attempt, Payment } from "../books/rows.ts";
+import { newAttempt, type Payment } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
+import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
 import type { History, PaymentProvider } from "../provider/index.ts";
-import { connectProvider, Providers, siteAddress } from "../providers.ts";
+import { connectProvider, Providers } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -32,18 +34,22 @@ const providerNames = Effect.map(Call, ({ release }) => [
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
-  const { alertStaff, solved } = yield* Books;
-  for (const name of yield* providerNames)
-    yield* compare(name).pipe(
-      Effect.andThen(solved(`keys:${name}`)),
+  const { save, alertStaff, solved } = yield* Books;
+  for (const name of yield* providerNames) {
+    const compared = yield* compare(name).pipe(
+      Effect.as(null),
       Effect.catchTag("ProviderUnclear", (error) =>
         // Its time stays as it was, so the next run looks at everything since then.
-        Effect.andThen(
+        Effect.as(
           Effect.logWarning("Pakshi couldn't compare its books with a provider", error),
-          error.keyRefused ? alertStaff(`keys:${name}`, {}, error.message) : Effect.void,
+          error,
         ),
       ),
     );
+    if (compared === null) yield* save(together(yield* solved(`keys:${name}`)));
+    else if (compared.keyRefused)
+      yield* save(together(yield* alertStaff(`keys:${name}`, {}, compared.message)));
+  }
 });
 
 /**
@@ -61,7 +67,8 @@ export const compareAfterRestore = Effect.fnUntraced(function* (name: string) {
 
 const compare = Effect.fnUntraced(function* (name: string) {
   const provider = yield* (yield* Providers).get(name);
-  const { sql, now, alertStaff } = yield* Books;
+  const { sql, save, attempts, alertStaff } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const { account } = provider;
   const [last] = yield* sql<{ until: number }>`SELECT until FROM payments_compared
     WHERE provider = ${name} AND account = ${account}`;
@@ -89,14 +96,18 @@ const compare = Effect.fnUntraced(function* (name: string) {
     }
     for (const one of left) yield* again(reportUnknown(provider, one));
     for (const reference of takenBack) {
-      const [attempt] = yield* (yield* Books).attempts(sql`reference = ${reference}`);
+      const [attempt] = yield* attempts.find(sql`reference = ${reference}`);
       if (attempt) yield* compareTakenBack(attempt);
     }
   } else if (restore?.from != null)
-    yield* alertStaff(
-      `compare:${name}`,
-      {},
-      `This database was put back, and ${provider.name} can't say what was paid since ${new Date(restore.from).toISOString()}. Compare its list with this one.`,
+    yield* save(
+      together(
+        yield* alertStaff(
+          `compare:${name}`,
+          {},
+          `This database was put back, and ${provider.name} can't say what was paid since ${new Date(restore.from).toISOString()}. Compare its list with this one.`,
+        ),
+      ),
     );
   yield* sql`INSERT INTO payments_compared (provider, account, until)
     VALUES (${name}, ${account}, ${now})
@@ -112,19 +123,20 @@ interface Meaning {
 
 /** Works out the names of all payments that could have been made since a backup. */
 const namesOfWhatIsOpen = Effect.fnUntraced(function* (paid: readonly Paid[]) {
-  const books = yield* Books;
-  const { sql } = books;
-  const unknown = [];
-  for (const one of paid)
-    if (!(yield* books.attempt(one.id)) && (yield* isOurs(one.id))) unknown.push(one);
+  const { sql, payments, subscriptions, attempts } = yield* Books;
+  const unknown = yield* Effect.filter(paid, ({ id }) =>
+    Effect.gen(function* () {
+      return !(yield* attempts.one(id)) && (yield* isOurs(id));
+    }),
+  );
   const meanings = new Map<string, Meaning>();
   if (!unknown.length) return meanings;
-  const open = (yield* books.payments(
+  const open = (yield* payments.find(
     sql`state IN ('open', 'waiting', 'processing') OR closed_because = 'failed'`,
   )).map((payment) => ({ payment, isNew: false }));
-  const plans = yield* books.subscriptions(sql`state IN ('active', 'waiting')
+  const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
-  const renewals = yield* Effect.forEach(plans, (one) => nextPaymentOf(books, one));
+  const renewals = yield* Effect.forEach(plans, nextPaymentOf);
   for (const candidate of [...open, ...renewals])
     for (const about of ["checkout", "charge"])
       for (let number = 0; number < mostTries; number += 1)
@@ -140,16 +152,15 @@ const recognize = Effect.fnUntraced(function* (
   names: ReadonlyMap<string, Meaning>,
 ) {
   if (!(yield* isOurs(paid.id))) return true;
-  const books = yield* Books;
-  const known = yield* books.attempt(paid.id);
+  const { save, attempts } = yield* Books;
+  const known = yield* attempts.one(paid.id);
   if (known) {
     if (known.state === "paid") return true;
     // It counted as unpaid, and the provider knows better.
     if (!isWatched(known))
-      yield* books.batch([
-        books.attemptUnchanged(known),
-        books.update("payments_attempts", known.id, { state: "late", lookAt: books.now }),
-      ]);
+      yield* save(
+        attempts.change(known, { state: "late", lookAt: yield* Clock.currentTimeMillis }),
+      );
     yield* settle(known.id);
     return true;
   }
@@ -167,79 +178,65 @@ const writeDownAgain = Effect.fnUntraced(function* (
   { about, id, reference, amount }: Paid,
   { payment, isNew, number }: Meaning,
 ) {
-  const books = yield* Books;
-  const { now, insert, update, note } = books;
+  const { save, payments, subscriptions, attempts, note } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const shown =
     payment.every !== null && payment.subscriptionId === null
       ? yield* offerFor(payment, now)
       : null;
   const deal = shown?.kind === "offer" ? shown.offer.deal : payment.deal;
-  const one =
-    payment.subscriptionId === null ? null : yield* books.subscription(payment.subscriptionId);
-  const buyer = { email: payment.buyerEmail, name: payment.buyerName };
-  const asked = {
-    id,
-    amount,
-    buyer,
-    ...(about === "charge"
-      ? { description: payment.title, method: one?.method ?? { reference: "", label: "" } }
-      : {
-          lines: [{ title: payment.title, amount }],
-          returnUrl: new URL(`/pakshi/pay/${payment.secret}/back`, yield* siteAddress).href,
-          expiresAt: new Date(now),
+  const one = yield* subscriptions.one(payment.subscriptionId);
+  const asked =
+    about === "charge"
+      ? {
+          id,
+          amount,
+          buyer: { email: payment.buyerEmail, name: payment.buyerName },
+          description: payment.title,
+          method: one?.method ?? { reference: "", label: "" },
+        }
+      : yield* checkoutFor(payment, {
+          id,
+          amount,
+          expiresAt: now,
+          keepsCard: payment.every !== null,
           language: payment.language,
-          agreement:
-            payment.every === null
-              ? null
-              : {
-                  every: payment.every,
-                  amount: { minor: payment.price, currency: payment.currency },
-                  most: { minor: payment.price, currency: payment.currency },
-                  description: payment.title,
-                },
-          reference: null,
+        });
+  yield* save(
+    together(
+      isNew && [
+        payments.insert({ ...payment, state: "processing" }),
+        one && subscriptions.change(one, { nextPayment: payment.id }),
+      ],
+      payment.state === "closed" &&
+        payments.update(payment.id, { state: "open", closedBecause: null }),
+      attempts.insert(
+        newAttempt({
+          id,
+          paymentId: payment.id,
+          subscriptionId: payment.subscriptionId,
+          kind: about,
+          number,
+          provider: providerName,
+          account: provider.account,
+          amount: amount.minor,
+          currency: amount.currency,
+          asked: JSON.stringify(asked),
+          terms: payment.terms,
+          deal,
+          // Not "asked", so that nobody asks for this charge a second time.
+          state: "processing",
+          theirs: reference,
+          lookAt: now,
+          createdAt: now,
         }),
-  };
-  yield* books.batch([
-    ...(isNew ? [insert("payments", { ...payment, state: "processing" })] : []),
-    ...(one && isNew
-      ? [
-          books.unchanged("payments_subscriptions", one),
-          update("payments_subscriptions", one.id, { nextPayment: payment.id }),
-        ]
-      : []),
-    ...(!isNew && payment.state === "closed"
-      ? [update("payments", payment.id, { state: "open", closedBecause: null })]
-      : []),
-    insert("payments_attempts", {
-      id,
-      paymentId: payment.id,
-      subscriptionId: payment.subscriptionId,
-      kind: about,
-      number,
-      provider: providerName,
-      account: provider.account,
-      amount: amount.minor,
-      currency: amount.currency,
-      asked: JSON.stringify(asked),
-      terms: payment.terms,
-      deal,
-      // Not "asked", so that nobody asks for this charge a second time.
-      state: "processing",
-      theirs: reference,
-      reference: null,
-      reason: null,
-      expiresAt: null,
-      lookAt: now,
-      looks: 0,
-      createdAt: now,
-      paidAt: null,
-    } satisfies Attempt),
-    note(
-      { payment: payment.id, subscription: payment.subscriptionId },
-      `${provider.name} says that this was paid, and Pakshi's database didn't know. It may be from before a restore.`,
+      ),
+      yield* note(
+        { payment: payment.id, subscription: payment.subscriptionId },
+        `${provider.name} says that this was paid, and Pakshi's database didn't know. It may be from before a restore.`,
+      ),
     ),
-  ]);
+  );
 });
 
 /**
@@ -250,28 +247,25 @@ const reportUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   { id, amount, email }: Paid,
 ) {
-  const books = yield* Books;
-  const { sql, batch, alertStaff, note, unchanged } = books;
+  const { sql, save, subscriptions, alertStaff, note } = yield* Books;
   const about = `unknown:${id}`;
   if ((yield* sql`SELECT 1 FROM payments_attention WHERE about = ${about}`).length) return;
-  const plans = yield* books.subscriptions(sql`state IN ('active', 'waiting') AND renews = 1
+  const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND renews = 1
     AND needs_buyer = 0 AND lower(buyer_email) = ${email?.toLowerCase() ?? null}`);
-  const statements: Statement<object>[] = [];
-  for (const one of plans)
-    statements.push(
-      unchanged("payments_subscriptions", one),
-      ...(yield* saveSubscription(books, one, { needsBuyer: true })),
-      note(
-        { subscription: one.id },
-        "The buyer paid for something that this database doesn't know, so they approve the next payment themselves.",
+  yield* save(
+    together(
+      yield* Effect.forEach(plans, (one) => saveSubscription(one, { needsBuyer: true })),
+      yield* Effect.forEach(plans, (one) =>
+        note(
+          { subscription: one.id },
+          "The buyer paid for something that this database doesn't know, so they approve the next payment themselves.",
+        ),
       ),
-    );
-  yield* batch([
-    ...statements,
-    alertStaff(
-      about,
-      {},
-      `${email ?? "Somebody"} paid ${moneyText(amount, "en")} with ${provider.name}, and this database doesn't know what for. That happens after a restore. Look for ${id} there. Give the money back, or give them what they bought.`,
+      yield* alertStaff(
+        about,
+        {},
+        `${email ?? "Somebody"} paid ${moneyText(amount, "en")} with ${provider.name}, and this database doesn't know what for. That happens after a restore. Look for ${id} there. Give the money back, or give them what they bought.`,
+      ),
     ),
-  ]);
+  );
 });

@@ -1,4 +1,4 @@
-import { Call, Refusal, Site } from "@repo/runtime";
+import { Call, Refusal } from "@repo/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -9,6 +9,7 @@ import type {
   ProviderRefused,
   ProviderUnclear,
 } from "./provider/index.ts";
+import { siteAddress } from "./site.ts";
 
 /** The companies that collect money, by the name that `payments.currencies` gives them. */
 export class Providers extends Context.Service<
@@ -26,9 +27,6 @@ export class Providers extends Context.Service<
     ) => Effect.Effect<void, ProviderRefused | ProviderUnclear | SqlError>;
   }
 >()("@repo/payments/Providers") {}
-
-/** Where the site is, such as "https://millstreet.example". Its payment pages are there too. */
-export const siteAddress = Effect.map(Site, ({ address }) => new URL(address));
 
 /** Checks the keys of a provider, and tells it where this site wants its notices. */
 export const connectProvider = Effect.fnUntraced(function* (name: string) {

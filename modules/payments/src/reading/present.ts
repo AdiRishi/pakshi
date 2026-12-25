@@ -1,7 +1,7 @@
 import { wireDate, wireMoney } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
-import type { Books } from "../books/books.ts";
+import { Books } from "../books/books.ts";
 import { recordFor, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import type * as Contract from "../contract/index.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
@@ -51,10 +51,10 @@ export const buyerOfRow = ({
   email: buyerEmail ?? "",
 });
 
-export const presentPayment = Effect.fnUntraced(function* (books: Books, payment: Payment) {
+export const presentPayment = Effect.fnUntraced(function* (payment: Payment) {
   const { id, title, amount, currency, refunded, paidAt, accountId, opens, once } = payment;
   const { metadata, subscriptionId, renewal } = payment;
-  const one = subscriptionId === null ? null : yield* books.subscription(subscriptionId);
+  const one = yield* (yield* Books).subscriptions.one(subscriptionId);
   return {
     id,
     title,

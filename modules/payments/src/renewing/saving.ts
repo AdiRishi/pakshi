@@ -1,45 +1,49 @@
 import * as Effect from "effect/Effect";
 
-import type { Books } from "../books/books.ts";
+import { Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import type { Subscription } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
 import { hoursToCharge, stepOf } from "./calendar.ts";
 
 /** Works out when the clock has to look at a subscription again, and saves it with the job. */
-export const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
+const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
   if (one.state === "ended" || one.state === "replaced")
-    return { row: { ...one, nextAt: null }, job: [] };
+    return { row: { ...one, nextAt: null }, job: null };
   const hours = yield* hoursToCharge(one).pipe(
     // The clock looks again and tells staff what is missing.
     Effect.orElseSucceed(() => null),
   );
   const { at } = stepOf(one, hours);
-  return { row: { ...one, nextAt: at }, job: [yield* actAt("subscription", one.id, at)] };
+  return { row: { ...one, nextAt: at }, job: yield* actAt("subscription", one.id, at) };
 });
 
 /** Writes down that the provider has this card, so that Pakshi can tell it to forget it. */
-export const keepCard = (sql: Books["sql"], { method, provider, account }: Subscription) =>
-  method
-    ? [
-        sql<object>`INSERT INTO payments_cards (method, provider, account)
-          VALUES (${JSON.stringify(method)}, ${provider}, ${account}) ON CONFLICT DO NOTHING`,
-      ]
-    : [];
+const keepCard = Effect.fnUntraced(function* ({ method, provider, account }: Subscription) {
+  const { sql } = yield* Books;
+  return (
+    method &&
+    sql`INSERT INTO payments_cards (method, provider, account)
+      VALUES (${JSON.stringify(method)}, ${provider}, ${account}) ON CONFLICT DO NOTHING`
+  );
+});
 
-/** Saves the changed parts of a subscription, and when to look at it next. */
+/** Changes a subscription that is still as it was read, and saves when to look at it next. */
 export const saveSubscription = Effect.fnUntraced(function* (
-  { sql, update }: Books,
   one: Subscription,
   changes: Partial<Subscription>,
 ) {
+  const { subscriptions } = yield* Books;
   const { row, job } = yield* withNextStep({ ...one, ...changes });
-  return [
-    update("payments_subscriptions", one.id, { ...changes, nextAt: row.nextAt }),
-    ...(changes.method ? keepCard(sql, row) : []),
-    ...job,
-  ];
+  return together(
+    subscriptions.change(one, { ...changes, nextAt: row.nextAt }),
+    changes.method ? yield* keepCard(row) : null,
+    job,
+  );
 });
 
-/** Why somebody has access, as the access module names it. */
-export const reasonFor = (accountId: string, id: string) =>
-  ({ accountId, kind: "subscription", id }) as const;
+export const saveNewSubscription = Effect.fnUntraced(function* (one: Subscription) {
+  const { subscriptions } = yield* Books;
+  const { row, job } = yield* withNextStep(one);
+  return together(subscriptions.insert(row), yield* keepCard(row), job);
+});

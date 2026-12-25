@@ -1,6 +1,4 @@
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as String from "effect/String";
 
 import { attemptKinds, attemptStates } from "../rules/attempts.ts";
 
@@ -224,20 +222,48 @@ export const Refund = Schema.Struct({
 });
 export type Refund = typeof Refund.Type;
 
-/** Reads rows as this module names their columns. A row that doesn't fit is a mistake of ours. */
-export const rowsOf = <Row>(schema: Schema.Codec<Row, unknown>) => {
-  const decode = Schema.decodeUnknownEffect(Schema.Array(schema));
-  return (rows: readonly object[]) =>
-    Effect.orDie(
-      decode(
-        rows.map((row) =>
-          Object.fromEntries(
-            Object.entries(row).map(([name, value]) => [String.snakeToCamel(name), value]),
-          ),
-        ),
-      ),
-    );
-};
+type Given<Row, Defaults extends keyof Row> = Omit<Row, Defaults> & Partial<Pick<Row, Defaults>>;
+
+/** A question to a provider that nobody has asked yet. */
+export const newAttempt = (
+  attempt: Given<
+    Attempt,
+    "state" | "theirs" | "reference" | "reason" | "expiresAt" | "looks" | "paidAt"
+  >,
+): Attempt => ({
+  state: "asked",
+  theirs: null,
+  reference: null,
+  reason: null,
+  expiresAt: null,
+  looks: 0,
+  paidAt: null,
+  ...attempt,
+});
+
+/** Money that Pakshi gives back, and that it hasn't asked the provider for. */
+export const newRefund = (
+  refund: Given<
+    Omit<Refund, "name">,
+    "target" | "once" | "asked" | "state" | "tries" | "reason" | "doneAt"
+  >,
+): Refund => ({
+  name: refund.id,
+  target: null,
+  once: null,
+  asked: null,
+  state: "asked",
+  tries: 0,
+  reason: null,
+  doneAt: null,
+  ...refund,
+});
+
+/**
+ * What the buyer said yes to. An attempt keeps the deal that they saw on the page, and a payment for
+ * the next period has one before anybody is asked.
+ */
+export const dealOf = (payment: Payment, attempt: Attempt) => attempt.deal ?? payment.deal;
 
 export const recordFor = ({ forCollection, forId }: Pick<Payment, "forCollection" | "forId">) =>
   forCollection !== null && forId !== null ? { collection: forCollection, id: forId } : null;

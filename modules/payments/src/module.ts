@@ -136,6 +136,7 @@ export const paymentsModule = (
 
 /** What this module uses of others. */
 export type PaymentsServices =
+  | Books
   | Database
   | Records
   | Access
@@ -191,8 +192,7 @@ const staffCalls = PaymentsStaffCalls.toLayer(
 );
 
 const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
-  const { attempt } = yield* Books;
-  const found = yield* attempt(id);
+  const found = yield* (yield* Books).attempts.one(id);
   if (found) yield* compareTakenBack(found);
 });
 

@@ -1,7 +1,7 @@
 import { Records, type RecordName } from "@repo/data";
 import * as Effect from "effect/Effect";
 
-import type { Books } from "../books/books.ts";
+import { Books } from "../books/books.ts";
 import { recordFor, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import {
   recordsOf,
@@ -26,15 +26,14 @@ const listed = (records: readonly RecordName[]) =>
  * that was asked for by itself is there even if nothing of it is left.
  */
 export const readFacts = Effect.fnUntraced(function* (
-  books: Books,
   target: { readonly payment: Payment } | { readonly record: RecordName },
 ) {
   const records = yield* Records;
-  const { sql } = books;
+  const { sql, payments: allPayments, subscriptions, holdings: holdingsOf } = yield* Books;
 
   const runningFor = Effect.fnUntraced(function* (found: readonly Subscription[]) {
     const ids = found.map(({ id }) => id);
-    const olds = yield* books.subscriptions(
+    const olds = yield* subscriptions.find(
       sql`${sql.in("replaced_by", [...ids, ""])} AND state = 'active'`,
     );
     return found.flatMap((one): PaidSubscription[] => {
@@ -55,7 +54,7 @@ export const readFacts = Effect.fnUntraced(function* (
   });
   const subscriptionsAbout = Effect.fnUntraced(function* (goes: readonly RecordName[]) {
     const payment = "payment" in target ? target.payment : null;
-    const found = yield* books.subscriptions(sql`state IN ('active', 'waiting') AND (
+    const found = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND (
       last_payment = ${payment?.id ?? null}
       OR id = (SELECT replaced_by FROM payments_subscriptions
         WHERE last_payment = ${payment?.id ?? null} AND state = 'active')
@@ -71,22 +70,22 @@ export const readFacts = Effect.fnUntraced(function* (
     "record" in target
       ? [target.record]
       : recordsOf(
-          arrived(target.payment, [], yield* createdBy(books, [target.payment.id])),
+          arrived(target.payment, [], yield* createdBy([target.payment.id])),
           yield* runningFor(yield* subscriptionsAbout([])),
         );
   const goes = first.length ? yield* records.goingWith(first) : [];
   const about = yield* subscriptionsAbout(goes);
   const running = yield* runningFor(about);
   const lasts = running.flatMap(({ lastPayments }) => lastPayments);
-  const payments = yield* books.payments(sql`state = 'paid' AND (
+  const payments = yield* allPayments.find(sql`state = 'paid' AND (
     ${sql.in("id", [...lasts, "payment" in target ? target.payment.id : ""])}
     OR (subscription_id IS NULL AND EXISTS (SELECT 1 FROM json_each(${listed(goes)})
       WHERE value ->> 0 = for_collection AND value ->> 1 = for_id))
     OR id IN (SELECT payment_id FROM payments_created c JOIN json_each(${listed(goes)})
       ON value ->> 0 = c.collection AND value ->> 1 = c.record_id))`);
   const ids = payments.map(({ id }) => id);
-  const holdings = yield* books.holdings(ids);
-  const created = yield* createdBy(books, ids);
+  const holdings = yield* holdingsOf(ids);
+  const created = yield* createdBy(ids);
   return {
     goes,
     payments: payments.map((payment) => arrived(payment, holdings.get(payment.id) ?? [], created)),
@@ -100,7 +99,8 @@ export const readFacts = Effect.fnUntraced(function* (
 
 type Created = ReadonlyMap<string, readonly RecordName[]>;
 
-const createdBy = Effect.fnUntraced(function* ({ sql }: Books, payments: readonly string[]) {
+const createdBy = Effect.fnUntraced(function* (payments: readonly string[]) {
+  const { sql } = yield* Books;
   const rows = yield* sql<{ payment_id: string; collection: string; id: string }>`
     SELECT payment_id, collection, record_id AS id FROM payments_created
     WHERE ${sql.in("payment_id", [...payments, ""])}`;

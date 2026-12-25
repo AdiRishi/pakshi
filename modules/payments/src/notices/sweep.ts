@@ -1,15 +1,16 @@
-import { Records } from "@repo/data";
 import { Call } from "@repo/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { Statement } from "effect/sql/Statement";
 
-import { again, Books } from "../books/books.ts";
+import { Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import { Method } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
 import { Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { remindsBefore } from "../rules/renewals.ts";
+import { freePlaces } from "../settling/places.ts";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -27,7 +28,8 @@ interface Named {
  * crash, a restored backup or a deleted record left behind.
  */
 export const sweep = Effect.gen(function* () {
-  const { sql, batch, now } = yield* Books;
+  const { sql, save } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const due = {
     attempt: sql<Named>`SELECT id FROM payments_attempts WHERE look_at <= ${now} LIMIT ${atOnce}`,
     subscription: sql<Named>`SELECT id FROM payments_subscriptions WHERE next_at <= ${now}
@@ -38,9 +40,7 @@ export const sweep = Effect.gen(function* () {
   } as const;
   for (const what of ["attempt", "subscription", "refund", "news", "notice"] as const) {
     const rows = yield* due[what];
-    const jobs: Statement<object>[] = [];
-    for (const { id } of rows) jobs.push(yield* actAt(what, id));
-    if (jobs.length) yield* batch(jobs);
+    yield* save(together(yield* Effect.forEach(rows, ({ id }) => actAt(what, id))));
   }
   yield* closeForgotten;
   yield* lookAtMoved;
@@ -49,24 +49,21 @@ export const sweep = Effect.gen(function* () {
 });
 
 const closeForgotten = Effect.gen(function* () {
-  const books = yield* Books;
-  const { sql, now } = books;
-  const old = yield* books.payments(sql`state = 'open' AND for_id IS NULL
-    AND subscription_id IS NULL AND created_at < ${now - forgetOpenAfter}
+  const { sql, save, payments, watched } = yield* Books;
+  const latest = (yield* Clock.currentTimeMillis) - forgetOpenAfter;
+  const old = yield* payments.find(sql`state = 'open' AND for_id IS NULL
+    AND subscription_id IS NULL AND created_at < ${latest}
     AND id NOT IN (SELECT payment_id FROM payments_attempts
-      WHERE ${books.watched} AND payment_id IS NOT NULL)`);
-  const records = yield* Records;
+      WHERE ${watched} AND payment_id IS NOT NULL)`);
   for (const payment of old.slice(0, atOnce))
-    yield* again(
-      Effect.gen(function* () {
-        yield* books.batch([
-          books.unchanged("payments", payment),
-          books.update("payments", payment.id, { state: "closed", closedBecause: "forgotten" }),
-          ...(yield* records
-            .release(payment.creates)
-            .pipe(Effect.catchTag("Refusal", () => Effect.succeed([])))),
-        ]);
-      }),
+    yield* save(
+      together(
+        payments.change(payment, { state: "closed", closedBecause: "forgotten" }),
+        yield* freePlaces(payment),
+      ),
+    ).pipe(
+      // Somebody came back at this moment.
+      Effect.catchTag("RuleBroken", () => Effect.void),
     );
 });
 
@@ -79,17 +76,13 @@ const lookAtMoved = Effect.gen(function* () {
   for (const [currency, name] of Object.entries(payments?.currencies ?? {})) {
     const provider = yield* Effect.option((yield* Providers).get(name));
     if (provider._tag === "None") continue;
-    const books = yield* Books;
-    const { sql, batch, unchanged } = books;
-    const moved = yield* books.subscriptions(sql`state = 'active' AND renews = 1
+    const { sql, save, subscriptions } = yield* Books;
+    const moved = yield* subscriptions.find(sql`state = 'active' AND renews = 1
       AND method IS NOT NULL AND replaced_by IS NULL AND currency = ${currency} AND reminders = 0
       AND (provider <> ${name} OR account <> ${provider.value.account})
       AND next_at > paid_until - ${remindsBefore}`);
     for (const one of moved.slice(0, atOnce))
-      yield* batch([
-        unchanged("payments_subscriptions", one),
-        ...(yield* saveSubscription(books, one, {})),
-      ]);
+      yield* Effect.flatMap(saveSubscription(one, {}), save);
   }
 });
 
@@ -99,7 +92,7 @@ const readMethod = (text: string) =>
 /** A provider keeps a card only while something renews with it. */
 const forgetCards = Effect.gen(function* () {
   const { payments } = (yield* Call).release.definition;
-  const { sql, batch } = yield* Books;
+  const { sql, save } = yield* Books;
   for (const name of new Set(Object.values(payments?.currencies ?? {}))) {
     const provider = yield* (yield* Providers).get(name);
     const unused = yield* sql<{ method: string }>`SELECT method FROM payments_cards c
@@ -109,11 +102,13 @@ const forgetCards = Effect.gen(function* () {
       LIMIT ${atOnce}`;
     for (const { method } of unused) {
       yield* provider.forget(yield* readMethod(method));
-      yield* batch([
-        sql`UPDATE payments_subscriptions SET method = NULL WHERE method = ${method}`,
-        sql`DELETE FROM payments_cards WHERE method = ${method} AND provider = ${name}
+      yield* save(
+        together(
+          sql`UPDATE payments_subscriptions SET method = NULL WHERE method = ${method}`,
+          sql`DELETE FROM payments_cards WHERE method = ${method} AND provider = ${name}
           AND account = ${provider.account}`,
-      ]);
+        ),
+      );
     }
   }
 }).pipe(

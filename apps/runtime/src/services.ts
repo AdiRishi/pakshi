@@ -9,6 +9,7 @@ import { Colours } from "@repo/pages";
 import {
   accountHooks as paymentHooks,
   afterDeletingLayer,
+  Books,
   paymentsLayer,
   type PaymentsServices,
 } from "@repo/payments/runtime";
@@ -95,7 +96,9 @@ const services = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(accountHooks),
   Layer.provideMerge(Layer.mergeAll(accessLayer, dataLayer)),
-  Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers(Boolean(SIMULATED)))),
+  Layer.provideMerge(
+    Layer.mergeAll(afterDeletingLayer, Books.layer, providers(Boolean(SIMULATED))),
+  ),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
     Layer.mergeAll(

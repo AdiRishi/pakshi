@@ -2,10 +2,12 @@ import { Records, type RecordName } from "@repo/data";
 import { Email } from "@repo/email";
 import { chooseLanguage } from "@repo/pages";
 import { Call, Events, type EventPayload } from "@repo/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Books, newsKinds } from "../books/books.ts";
+import { Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
 import { everyWord } from "../page/page-words.ts";
@@ -13,6 +15,7 @@ import { buyerOfRow, presentPayment, presentSubscription } from "../reading/pres
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
+import { newsKinds } from "./announce.ts";
 import { receiptWords } from "./email-words.ts";
 
 const day = 86_400_000;
@@ -43,26 +46,26 @@ interface Subject {
 
 /** Tells the site's handlers and the buyer what happened, each of them once. */
 export const sendNews = Effect.fnUntraced(function* (id: string) {
-  const books = yield* Books;
-  const { sql, batch, now, changedIf } = books;
+  const { sql, save, payments, subscriptions, changedIf } = yield* Books;
   const [news] = yield* Effect.orDie(
     readNews(yield* sql<object>`SELECT * FROM payments_news WHERE id = ${id}`),
   );
   if (!news || news.told_at !== null) return;
-  const payment = news.payment_id === null ? null : yield* books.payment(news.payment_id);
-  const one =
-    news.subscription_id === null ? null : yield* books.subscription(news.subscription_id);
+  const payment = yield* payments.one(news.payment_id);
+  const one = yield* subscriptions.one(news.subscription_id);
   const subject = { news, payment, one };
   // The email service sends each of these once, so a crash after it repeats nothing.
   yield* sendEmail(subject);
-  const event = yield* eventAbout(books, subject);
+  const event = yield* eventAbout(subject);
   const extension = (payment ?? one)?.extension ?? null;
   const events = event ? yield* (yield* Events).save(event.name, event.payload, extension) : [];
-  yield* batch([
-    changedIf(sql`SELECT 1 FROM payments_news WHERE id = ${id} AND told_at IS NOT NULL`),
-    sql`UPDATE payments_news SET told_at = ${now} WHERE id = ${id}`,
-    ...events,
-  ]).pipe(Effect.catchTag("RuleBroken", () => Effect.void));
+  yield* save(
+    together(
+      changedIf(sql`SELECT 1 FROM payments_news WHERE id = ${id} AND told_at IS NOT NULL`),
+      sql`UPDATE payments_news SET told_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`,
+      events,
+    ),
+  ).pipe(Effect.catchTag("RuleBroken", () => Effect.void));
 });
 
 const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[]) {
@@ -70,17 +73,17 @@ const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[
 });
 
 /** The event for the site's handlers, or `null` if only the buyer hears of it. */
-const eventAbout = Effect.fnUntraced(function* (books: Books, { news, payment, one }: Subject) {
+const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
   const event = (name: string, payload: EventPayload) => ({ name, payload });
   const { removed = [], first = false } = news.details;
   if (payment && news.what === "paid")
     return event("payment.paid", {
-      payment: yield* presentPayment(books, payment),
+      payment: yield* presentPayment(payment),
       created: payment.renewal ? {} : yield* describeRecords(payment.creates),
     });
   if (payment && news.what === "refunded")
     return event("payment.refunded", {
-      payment: yield* presentPayment(books, payment),
+      payment: yield* presentPayment(payment),
       removed: yield* describeRecords(removed),
     });
   if (!one) return null;

@@ -1,49 +1,16 @@
-import type { Json } from "@repo/definition";
-import { Call, Database, RuleBroken } from "@repo/runtime";
+import { Database, RuleBroken } from "@repo/runtime";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 import * as String from "effect/String";
+import * as Struct from "effect/Struct";
 
 import { payableStates, watchedStates } from "../rules/attempts.ts";
-import {
-  Attempt,
-  Payment,
-  Refund,
-  rowsOf,
-  Subscription,
-  type Attempt as AttemptRow,
-  type Payment as PaymentRow,
-  type Refund as RefundRow,
-  type Subscription as SubscriptionRow,
-} from "./rows.ts";
-
-export interface Tables {
-  readonly payments: PaymentRow;
-  readonly payments_subscriptions: SubscriptionRow;
-  readonly payments_attempts: AttemptRow;
-  readonly payments_refunds: RefundRow;
-}
-type ValueOf<Row> = Row extends Row ? Row[keyof Row] : never;
-type Value = ValueOf<Tables[keyof Tables]>;
-type Bound = string | number | null;
-
-/** Everything that isn't a text, a number or a yes or no is JSON in the database. */
-function toColumn(value: Value): Bound {
-  if (value === null || Predicate.isString(value) || Predicate.isNumber(value)) return value;
-  return Predicate.isBoolean(value) ? Number(value) : JSON.stringify(value);
-}
-const columnsOf = (values: Partial<Tables[keyof Tables]>) =>
-  Object.entries(values).map(
-    ([name, value]: [string, Value]) => [String.camelToSnake(name), toColumn(value)] as const,
-  );
-
-const readPayments = rowsOf(Payment);
-const readSubscriptions = rowsOf(Subscription);
-const readAttempts = rowsOf(Attempt);
-const readRefunds = rowsOf(Refund);
+import { together, type Change } from "./change.ts";
+import { Attempt, Payment, Refund, Subscription } from "./rows.ts";
 
 /** The rule that stops a batch when something changed after it was read. */
 const changed = "payments.changed";
@@ -63,187 +30,151 @@ export interface About {
   readonly subscription?: string | null;
 }
 
-/** Reads and writes the rows of this module. The writes are statements for one batch. */
-export const Books = Effect.gen(function* () {
-  const { sql, batch: save, guard } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
-  const { timeZone } = (yield* Call).release.definition;
+interface Columns {
+  readonly [name: string]: string | number | null;
+}
+const renamed = (names: Columns, rename: (name: string) => string) =>
+  Object.fromEntries(Object.entries(names).map(([name, value]) => [rename(name), value]));
 
-  const insert = <Table extends keyof Tables>(table: Table, row: Tables[Table]) => {
-    const columns = columnsOf(row);
-    return sql.unsafe<object>(
-      `INSERT INTO ${table} (${columns.map(([name]) => name).join(", ")})
-        VALUES (${columns.map(() => "?").join(", ")})`,
-      columns.map(([, value]) => value),
-    );
-  };
-  const update = <Table extends keyof Tables>(
-    table: Table,
-    id: string,
-    changes: Partial<Tables[Table]>,
-  ) => {
-    const columns = columnsOf(changes);
-    const hasVersion = table === "payments" || table === "payments_subscriptions";
-    const set = columns.map(([name]) => `${name} = ?`);
-    return sql.unsafe<object>(
-      `UPDATE ${table} SET ${[...set, ...(hasVersion ? ["version = version + 1"] : [])].join(", ")}
-        WHERE id = ?`,
-      [...columns.map(([, value]) => value), id],
-    );
-  };
+/** Reads and writes the rows of this module. A write is a part of a batch, for `save`. */
+export class Books extends Context.Service<Books>()("@repo/payments/Books", {
+  make: Effect.gen(function* () {
+    const { sql, batch, guard } = yield* Database;
 
-  const isAsRead = new WeakSet<Statement<object>>();
-  const mustBeAsRead = (different: Statement<object>) => {
-    const check = guard(changed, different);
-    isAsRead.add(check);
-    return check;
-  };
-  /**
-   * Saves everything or nothing. What must be as it was read is checked first, before a statement
-   * of the same batch changes it.
-   */
-  const batch = (statements: readonly Statement<object>[]) =>
-    save([
-      ...statements.filter((statement) => isAsRead.has(statement)),
-      ...statements.filter((statement) => !isAsRead.has(statement)),
-    ]);
-  /** Stops the batch if this row isn't as it was read, and then everything is decided again. */
-  const unchanged = (
-    table: "payments" | "payments_subscriptions",
-    { id, version }: { readonly id: string; readonly version: number },
-  ) =>
-    mustBeAsRead(
-      sql.unsafe<object>(
-        `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND version = ?)`,
-        [id, version],
+    /** Stops the batch if this finds something, so that everything is decided again. */
+    const changedIf = (found: Statement<object>) => guard(changed, found);
+
+    const tableOf = <Row extends { readonly id: string }>(
+      name: string,
+      row: Schema.Codec<Row, Columns>,
+      some: Schema.Codec<Partial<Row>, Columns>,
+      /** What is different once somebody has changed the row. */
+      { isSame, counts }: { isSame: (row: Row) => Statement<object>; counts: boolean },
+    ) => {
+      const table = sql(name);
+      const decode = Schema.decodeUnknownEffect(Schema.Array(row));
+      const encode = Schema.encodeSync(row);
+      const encodeSome = Schema.encodeSync(some);
+      /** A row that doesn't fit is a mistake of ours. */
+      const read = (rows: Statement<Columns>) =>
+        Effect.flatMap(rows, (found) =>
+          Effect.orDie(decode(found.map((one) => renamed(one, String.snakeToCamel)))),
+        );
+
+      const find = (where: Statement<object>) =>
+        read(sql<Columns>`SELECT * FROM ${table} WHERE ${where} ORDER BY created_at, rowid`);
+      const update = (id: string, changes: Partial<Row>) =>
+        sql<object>`UPDATE ${table}
+          SET ${sql.update(renamed(encodeSome(changes), String.camelToSnake))}
+            ${sql.literal(counts ? ", version = version + 1" : "")}
+          WHERE id = ${id}`;
+      const unchanged = (one: Row): Change => ({
+        checks: [
+          changedIf(sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ${table}
+            WHERE id = ${one.id} AND ${isSame(one)})`),
+        ],
+        writes: [],
+      });
+      return {
+        /** The oldest first. */
+        find,
+        one: (id: string | null) =>
+          id === null
+            ? Effect.succeed(null)
+            : Effect.map(find(sql`id = ${id}`), ([found]) => found ?? null),
+        /** For lists that staff page through. */
+        newest: (where: Statement<object>, limit: number) =>
+          read(sql<Columns>`SELECT * FROM ${table} WHERE ${where}
+            ORDER BY created_at DESC, id DESC LIMIT ${limit}`),
+        insert: (one: Row) =>
+          sql<object>`INSERT INTO ${table} ${sql.insert(renamed(encode(one), String.camelToSnake))}`,
+        update,
+        /** Stops the batch if this row isn't as it was read, and then everything is decided again. */
+        unchanged,
+        /** Updates a row that must still be as it was read. */
+        change: (one: Row, changes: Partial<Row>) =>
+          together(unchanged(one), update(one.id, changes)),
+      };
+    };
+    const byVersion = {
+      isSame: ({ version }: { readonly version: number }) => sql`version = ${version}`,
+      counts: true,
+    };
+
+    return {
+      sql,
+      /** Saves everything or nothing. */
+      save: ({ checks, writes }: Change) =>
+        writes.length ? Effect.asVoid(batch([...checks, ...writes])) : Effect.void,
+      changedIf,
+      payments: tableOf(
+        "payments",
+        Payment,
+        Payment.mapFields(Struct.map(Schema.optionalKey)),
+        byVersion,
       ),
-    );
-  /** Stops the batch if this finds something, so that everything is decided again. */
-  const changedIf = (found: Statement<object>) => guard(changed, found);
-  const attemptUnchanged = ({ id, state, looks }: AttemptRow) =>
-    mustBeAsRead(
-      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments_attempts
-        WHERE id = ${id} AND state = ${state} AND looks = ${looks})`,
-    );
-  const refundUnchanged = ({ id, state, tries }: RefundRow) =>
-    mustBeAsRead(
-      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments_refunds
-        WHERE id = ${id} AND state = ${state} AND tries = ${tries})`,
-    );
+      subscriptions: tableOf(
+        "payments_subscriptions",
+        Subscription,
+        Subscription.mapFields(Struct.map(Schema.optionalKey)),
+        byVersion,
+      ),
+      attempts: tableOf(
+        "payments_attempts",
+        Attempt,
+        Attempt.mapFields(Struct.map(Schema.optionalKey)),
+        {
+          isSame: ({ state, looks }) => sql`state = ${state} AND looks = ${looks}`,
+          counts: false,
+        },
+      ),
+      refunds: tableOf(
+        "payments_refunds",
+        Refund,
+        Refund.mapFields(Struct.map(Schema.optionalKey)),
+        {
+          isSame: ({ state, tries }) => sql`state = ${state} AND tries = ${tries}`,
+          counts: false,
+        },
+      ),
+      /** For attempts, as `canBePaid` and `isWatched` say it. */
+      payable: sql`${sql.in("state", payableStates)}`,
+      watched: sql`${sql.in("state", watchedStates)}`,
+      /** The money that these payments have, the newest first. */
+      holdings: Effect.fnUntraced(function* (ids: readonly string[]) {
+        const rows = yield* sql<{ payment_id: string; source: string; amount: number }>`
+          SELECT h.payment_id, h.source, h.amount FROM payments_holdings h
+          LEFT JOIN payments s ON s.id = h.source
+          WHERE ${sql.in("h.payment_id", [...ids, ""])} AND h.amount > 0
+          ORDER BY s.paid_at DESC, h.source`;
+        return Map.groupBy(rows, (row) => row.payment_id);
+      }),
 
-  /** Adds a sentence to the story that staff read. */
-  const note = ({ payment = null, subscription = null }: About, words: string) =>
-    sql`INSERT INTO payments_story (payment_id, subscription_id, at, words)
-      VALUES (${payment}, ${subscription}, ${now}, ${words})`;
-  /** Puts something in front of staff until it is solved. */
-  const alertStaff = (
-    about: string,
-    { payment = null, subscription = null }: About,
-    words: string,
-  ) =>
-    sql`INSERT INTO payments_attention (about, payment_id, subscription_id, words, at, solved_at)
-      VALUES (${about}, ${payment}, ${subscription}, ${words}, ${now}, NULL)
-      ON CONFLICT (about) DO UPDATE SET words = excluded.words, solved_at = NULL,
-        at = CASE WHEN solved_at IS NULL THEN at ELSE excluded.at END`;
-  const solved = (about: string) =>
-    sql`UPDATE payments_attention SET solved_at = ${now} WHERE about = ${about}
-      AND solved_at IS NULL`;
-
-  const payments = (where: Statement<object>) =>
-    Effect.flatMap(
-      sql<object>`SELECT * FROM payments WHERE ${where} ORDER BY created_at, rowid`,
-      readPayments,
-    );
-  const subscriptions = (where: Statement<object>) =>
-    Effect.flatMap(
-      sql<object>`SELECT * FROM payments_subscriptions WHERE ${where} ORDER BY created_at, rowid`,
-      readSubscriptions,
-    );
-  const attempts = (where: Statement<object>) =>
-    Effect.flatMap(
-      sql<object>`SELECT * FROM payments_attempts WHERE ${where} ORDER BY created_at, number, id`,
-      readAttempts,
-    );
-  const refunds = (where: Statement<object>) =>
-    Effect.flatMap(
-      sql<object>`SELECT * FROM payments_refunds WHERE ${where} ORDER BY created_at, rowid`,
-      readRefunds,
-    );
-  /** For lists that staff page through. */
-  const newestPayments = (where: Statement<object>, limit: number) =>
-    Effect.flatMap(
-      sql<object>`SELECT * FROM payments WHERE ${where} ORDER BY created_at DESC, id DESC
-        LIMIT ${limit}`,
-      readPayments,
-    );
-  const newestSubscriptions = (where: Statement<object>, limit: number) =>
-    Effect.flatMap(
-      sql<object>`SELECT * FROM payments_subscriptions WHERE ${where}
-        ORDER BY created_at DESC, id DESC LIMIT ${limit}`,
-      readSubscriptions,
-    );
-  const first = <Row, E, R>(rows: Effect.Effect<readonly Row[], E, R>) =>
-    Effect.map(rows, ([row]) => row ?? null);
-
-  return {
-    sql,
-    batch,
-    now,
-    timeZone,
-    /** For attempts, as `canBePaid` and `isWatched` say it. */
-    payable: sql`${sql.in("state", payableStates)}`,
-    watched: sql`${sql.in("state", watchedStates)}`,
-    insert,
-    update,
-    unchanged,
-    changedIf,
-    attemptUnchanged,
-    refundUnchanged,
-    note,
-    alertStaff,
-    solved,
-    payments,
-    subscriptions,
-    attempts,
-    refunds,
-    newestPayments,
-    newestSubscriptions,
-    payment: (id: string) => first(payments(sql`id = ${id}`)),
-    subscription: (id: string) => first(subscriptions(sql`id = ${id}`)),
-    attempt: (id: string) => first(attempts(sql`id = ${id}`)),
-    refund: (id: string) => first(refunds(sql`id = ${id}`)),
-    /** Says that the site or the buyer has something to hear. The caller saves the job for it. */
-    news: (id: string, what: News["what"], about: About, details: Json) =>
-      sql`INSERT INTO payments_news (id, what, payment_id, subscription_id, details, created_at)
-        VALUES (${id}, ${what}, ${about.payment ?? null}, ${about.subscription ?? null},
-          ${JSON.stringify(details)}, ${now}) ON CONFLICT DO NOTHING`,
-    /** What a payment has, the newest money first. */
-    holdings: Effect.fnUntraced(function* (ids: readonly string[]) {
-      const rows = yield* sql<{ payment_id: string; source: string; amount: number }>`
-        SELECT h.payment_id, h.source, h.amount FROM payments_holdings h
-        LEFT JOIN payments s ON s.id = h.source
-        WHERE ${sql.in("h.payment_id", [...ids, ""])} AND h.amount > 0
-        ORDER BY s.paid_at DESC, h.source`;
-      return Map.groupBy(rows, (row) => row.payment_id);
-    }),
-  };
-});
-export type Books = Effect.Success<typeof Books>;
-
-export const newsKinds = [
-  /** Money arrived, or a sale for nothing was saved. */
-  "paid",
-  /** They took a plan that starts when an older one ends. */
-  "starts_later",
-  "refunded",
-  "payment_failed",
-  /** The buyer has to pay this one through a link. */
-  "to_pay",
-  "cancelled",
-  "ended",
-  /** The money came for something that is gone, and all of it goes back. */
-  "came_too_late",
-] as const;
-export interface News {
-  readonly what: (typeof newsKinds)[number];
+      /** Adds a sentence to the story that staff read. */
+      note: ({ payment = null, subscription = null }: About, words: string) =>
+        Effect.map(
+          Clock.currentTimeMillis,
+          (now) => sql<object>`INSERT INTO payments_story (payment_id, subscription_id, at, words)
+            VALUES (${payment}, ${subscription}, ${now}, ${words})`,
+        ),
+      /** Puts something in front of staff until it is solved. `about` names it, so it is there once. */
+      alertStaff: (about: string, { payment = null, subscription = null }: About, words: string) =>
+        Effect.map(
+          Clock.currentTimeMillis,
+          (now) => sql<object>`INSERT INTO payments_attention
+              (about, payment_id, subscription_id, words, at, solved_at)
+            VALUES (${about}, ${payment}, ${subscription}, ${words}, ${now}, NULL)
+            ON CONFLICT (about) DO UPDATE SET words = excluded.words, solved_at = NULL,
+              at = CASE WHEN solved_at IS NULL THEN at ELSE excluded.at END`,
+        ),
+      solved: (about: string) =>
+        Effect.map(
+          Clock.currentTimeMillis,
+          (now) => sql<object>`UPDATE payments_attention SET solved_at = ${now}
+            WHERE about = ${about} AND solved_at IS NULL`,
+        ),
+    };
+  }),
+}) {
+  static readonly layer = Layer.effect(Books, Books.make);
 }

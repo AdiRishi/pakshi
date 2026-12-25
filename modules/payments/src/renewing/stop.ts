@@ -1,59 +1,54 @@
-import { Access } from "@repo/access";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { Books } from "../books/books.ts";
+import { Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import type { Subscription } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
 import { hasBegun } from "../rules/renewals.ts";
+import { changeAccess } from "./access.ts";
 import { periodOf, periodWhileCharging } from "./calendar.ts";
-import { reasonFor, saveSubscription } from "./saving.ts";
+import { saveSubscription } from "./saving.ts";
 
 /** Nobody pays for the next period any more. What is on its way already goes back when it arrives. */
-export const closeNextPayment = Effect.fnUntraced(function* (
-  { sql, watched }: Books,
-  { nextPayment }: Pick<Subscription, "nextPayment">,
-) {
+export const closeNextPayment = Effect.fnUntraced(function* ({
+  nextPayment,
+}: Pick<Subscription, "nextPayment">) {
   if (nextPayment === null) return [];
-  const attempts = yield* sql<{ id: string }>`SELECT id FROM payments_attempts
-    WHERE payment_id = ${nextPayment} AND ${watched}`;
+  const { sql, attempts, watched } = yield* Books;
+  const waiting = yield* attempts.find(sql`payment_id = ${nextPayment} AND ${watched}`);
   return [
     sql<object>`UPDATE payments SET state = 'closed', closed_because = 'not_needed',
       version = version + 1
       WHERE id = ${nextPayment} AND state IN ('open', 'waiting', 'processing')`,
-    ...(yield* Effect.forEach(attempts, ({ id }) => actAt("attempt", id))),
+    ...(yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id))),
   ];
 });
 
 /** Closes the payment for the next period unless its money is on its way and still pays for it. */
-export const closeUnpaid = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
-  const isOnItsWay = payment?.state === "processing" && hasBegun(one, books.now);
-  return {
-    isOnItsWay,
-    statements: isOnItsWay ? [] : yield* closeNextPayment(books, one),
-    nextPayment: isOnItsWay ? one.nextPayment : null,
-  };
+export const closeUnpaid = Effect.fnUntraced(function* (one: Subscription) {
+  const payment = yield* (yield* Books).payments.one(one.nextPayment);
+  const isOnItsWay =
+    payment?.state === "processing" && hasBegun(one, yield* Clock.currentTimeMillis);
+  return { isOnItsWay, closed: isOnItsWay ? [] : yield* closeNextPayment(one) };
 });
 
 /** It lasts until what is paid for ends, and doesn't renew. */
-export const stopRenewing = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const access = yield* Access;
-  const { unchanged, now } = books;
-  const stopped = { ...one, renews: false };
+export const stopRenewing = Effect.fnUntraced(function* (one: Subscription) {
   // The first payment of a plan that waits belongs to it, and nobody charges it.
-  if (one.state !== "active")
-    return [
-      unchanged("payments_subscriptions", one),
-      ...(yield* saveSubscription(books, one, { renews: false })),
-    ];
-  const { statements, nextPayment, isOnItsWay } = yield* closeUnpaid(books, one);
-  const period = isOnItsWay ? periodWhileCharging(one, now) : periodOf(stopped);
-  return [
-    unchanged("payments_subscriptions", one),
-    ...(yield* saveSubscription(books, one, { renews: false, nextPayment })),
-    ...statements,
-    ...(one.accountId !== null && one.opens
-      ? yield* access.change(reasonFor(one.accountId, one.id), period)
-      : []),
-  ];
+  if (one.state !== "active") return yield* saveSubscription(one, { renews: false });
+  const { closed, isOnItsWay } = yield* closeUnpaid(one);
+  return together(
+    yield* saveSubscription(one, {
+      renews: false,
+      nextPayment: isOnItsWay ? one.nextPayment : null,
+    }),
+    closed,
+    yield* changeAccess(
+      one,
+      isOnItsWay
+        ? periodWhileCharging(one, yield* Clock.currentTimeMillis)
+        : periodOf({ ...one, renews: false }),
+    ),
+  );
 });

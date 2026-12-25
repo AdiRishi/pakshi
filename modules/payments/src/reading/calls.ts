@@ -23,27 +23,25 @@ const isTheirs = Effect.gen(function* () {
 });
 
 export const getPayment = Effect.fnUntraced(function* ({ id }: PaymentsInput<"payments.get">) {
-  const books = yield* Books;
-  const payment = yield* books.payment(id);
+  const payment = yield* (yield* Books).payments.one(id);
   if (!payment || !(yield* isTheirs)(payment)) return null;
-  return yield* presentPayment(books, payment);
+  return yield* presentPayment(payment);
 });
 
 /** The money for a record that arrived or is on its way, the oldest first. */
 export const listPayments = Effect.fnUntraced(function* ({
   record,
 }: PaymentsInput<"payments.list">) {
-  const books = yield* Books;
-  const { sql } = books;
+  const { sql, payments: all } = yield* Books;
   const { collection, id } = nameOf(record);
   const mine = yield* isTheirs;
   const { visitor } = yield* Call;
-  const payments = yield* books.payments(sql`state IN ('processing', 'paid')
+  const payments = yield* all.find(sql`state IN ('processing', 'paid')
     AND ((for_collection = ${collection} AND for_id = ${id})
       OR id IN (SELECT payment_id FROM payments_created
         WHERE collection = ${collection} AND record_id = ${id}))`);
   return yield* Effect.forEach(payments, (payment) =>
-    Effect.map(presentPayment(books, payment), (shown) => {
+    Effect.map(presentPayment(payment), (shown) => {
       if (visitor === null || mine(payment)) return shown;
       const { id: name, title, amount, status, refunded, paidAt } = shown;
       return { id: name, title, amount, status, refunded, paidAt, buyer: null };
@@ -52,9 +50,9 @@ export const listPayments = Effect.fnUntraced(function* ({
 });
 
 export const listBills = Effect.fnUntraced(function* ({ record }: PaymentsInput<"payments.bills">) {
-  const books = yield* Books;
+  const { sql, payments: all } = yield* Books;
   const { collection, id } = nameOf(record);
-  const payments = yield* books.payments(books.sql`state = 'open' AND once IS NOT NULL
+  const payments = yield* all.find(sql`state = 'open' AND once IS NOT NULL
     AND for_collection = ${collection} AND for_id = ${id}`);
   return yield* Effect.forEach(payments, (payment) =>
     Effect.map(payUrl(payment), (url) => ({
@@ -69,20 +67,19 @@ export const listBills = Effect.fnUntraced(function* ({ record }: PaymentsInput<
 export const listSubscriptions = Effect.fnUntraced(function* ({
   accountId,
 }: PaymentsInput<"payments.subscriptions">) {
-  const books = yield* Books;
-  const { sql } = books;
+  const { sql, subscriptions } = yield* Books;
   const { visitor, extension } = yield* Call;
   const person = accountId === null ? yield* currentPerson : null;
   const account = visitor === null ? accountId : (person?.id ?? null);
-  const all = yield* books.subscriptions(sql`state IN ('active', 'waiting') AND replaced_by IS NULL
+  const all = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND replaced_by IS NULL
     AND (account_id = ${account} OR guest = ${visitor?.guest ?? null})`);
   const own = all.filter((one) => one.extension === extension);
   return yield* Effect.forEach(own, presentSubscription);
 });
 
 export const cancel = Effect.fnUntraced(function* ({ id }: PaymentsInput<"payments.cancel">) {
-  const books = yield* Books;
-  const one = yield* books.subscription(id);
+  const { subscriptions } = yield* Books;
+  const one = yield* subscriptions.one(id);
   const isOver = one?.state === "ended" || one?.state === "replaced" || one?.replacedBy != null;
   if (!one || isOver || !(yield* isTheirs)(one))
     return yield* new Refusal({
@@ -90,6 +87,6 @@ export const cancel = Effect.fnUntraced(function* ({ id }: PaymentsInput<"paymen
       message: "There is no subscription with this ID.",
     });
   yield* cancelRenewal(id, "The site stopped it.");
-  const latest = yield* (yield* Books).subscription(id);
+  const latest = yield* subscriptions.one(id);
   return yield* presentSubscription(latest ?? one);
 });

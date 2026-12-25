@@ -1,26 +1,25 @@
 import { refusalOf } from "@repo/data";
 import type { Language } from "@repo/pages";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
+import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
-import type { Attempt, Deal, Payment, Subscription } from "../books/rows.ts";
+import { newAttempt, type Attempt, type Deal, type Payment } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
-import { moneyText } from "../money-text.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
-import type { Checkout, Entrance, PaymentProvider } from "../provider/index.ts";
-import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
+import type { Entrance, PaymentProvider } from "../provider/index.ts";
+import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { canBePaid } from "../rules/attempts.ts";
 import { deliver } from "../settling/arrive.ts";
 import { checkoutOf } from "../settling/asked.ts";
-import { close, holdLonger, settle } from "../settling/settle.ts";
+import { holdLonger } from "../settling/places.ts";
+import { close, settle } from "../settling/settle.ts";
+import { checkoutFor, pageStaysFor } from "./checkout.ts";
 import { offerFor, textOf, type Offer } from "./offer.ts";
-import { everyWord } from "./page-words.ts";
 
 const minute = 60_000;
-/** Stripe keeps a page open for at least 30 minutes. */
-const pageStaysFor = 35 * minute;
 const holdAfter = 5 * minute;
 /** An amount holds for as long as the page that shows it can reasonably be open. */
 const offerHolds = 60 * minute;
@@ -72,9 +71,8 @@ const agree = Effect.fnUntraced(function* (
   id: string,
   { at, seen, accountId, email, name, beside, language }: Confirmation,
 ) {
-  const books = yield* Books;
-  const { now } = books;
-  const found = yield* books.payment(id);
+  const now = yield* Clock.currentTimeMillis;
+  const found = yield* (yield* Books).payments.one(id);
   if (!found || found.state === "closed") return { next: "gone" } as const;
   if (found.state !== "open") return { next: "wait" } as const;
   const payment = {
@@ -94,34 +92,35 @@ const agree = Effect.fnUntraced(function* (
     ...offer.deal,
     cancels: beside === "stop" ? offer.beside.map((one) => one.id) : [],
   };
-  return yield* prepare(books, found, payment, offer, deal, language);
+  return yield* prepare(found, payment, offer, deal, language);
 });
 
 /** Opens a page of the provider, or saves it at once if the provider has nothing to do. */
 const prepare = Effect.fnUntraced(function* (
-  books: Books,
   found: Payment,
   payment: Payment,
   offer: Offer,
   deal: Deal | null,
   language: Language,
 ) {
+  const { sql, save, payments, subscriptions, attempts } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const name = yield* providerNameFor(payment.currency);
   const provider = yield* (yield* Providers).get(name);
   const alone = chargesAlone(provider, { minor: payment.price, currency: payment.currency });
   const amount = deal?.waits ? 0 : offer.due;
   const keepsCard = payment.every !== null && alone !== null;
 
-  const before = yield* books.attempts(books.sql`payment_id = ${payment.id}`);
+  const before = yield* attempts.find(sql`payment_id = ${payment.id}`);
   for (const attempt of before.filter(canBePaid)) {
     const isHere = attempt.provider === name && attempt.account === provider.account;
-    if (isHere && isTheSame(attempt, payment, deal, amount, books.now))
+    if (isHere && isTheSame(attempt, payment, deal, amount, now))
       return yield* enter(provider, attempt);
     // Nobody can start a second payment while the first one could still be paid.
     const outcome =
       attempt.kind === "charge" || !isHere || attempt.state === "processing"
         ? yield* settle(attempt.id)
-        : yield* close(books, provider, attempt);
+        : yield* close(provider, attempt);
     if (outcome === "failed") return { next: "look_again" } as const;
     return { next: outcome === "unknown" ? "try_later" : "wait" } as const;
   }
@@ -133,41 +132,52 @@ const prepare = Effect.fnUntraced(function* (
     language: language.tag,
   };
   if (amount === 0 && !(keepsCard && alone.savesForNothing)) {
-    const statements = yield* deliver(books, { ...found, ...who }, null, deal).pipe(
+    const change = yield* deliver({ ...found, ...who }, null, deal).pipe(
       Effect.catchTag("NotAsAgreed", () => Effect.succeed(null)),
     );
-    if (!statements) return { next: "look_again" } as const;
-    yield* books.batch([...statements, books.update("payments", payment.id, who)]);
+    if (!change) return { next: "look_again" } as const;
+    yield* save(together(change, payments.update(payment.id, who)));
     return { next: "wait" } as const;
   }
 
   const number = before.filter(({ kind }) => kind === "checkout").length;
-  const attempt = yield* newCheckout(payment, {
-    provider,
-    providerName: name,
-    amount,
-    deal,
-    number,
-    now: books.now,
+  const id = yield* nameFor("checkout", payment.id, number);
+  const { currency } = payment;
+  const expiresAt = now + pageStaysFor;
+  const asked = yield* checkoutFor(payment, {
+    id,
+    amount: { minor: amount, currency },
+    expiresAt,
     keepsCard,
-    language,
+    language: language.tag,
   });
-  const expiresAt = attempt.expiresAt ?? books.now;
-  const changing: Statement<object>[] = (deal?.stops ?? []).flatMap(({ id, renewsAs }) =>
-    [...new Set([id, renewsAs])].map((one) =>
-      books.update("payments_subscriptions", one, {
-        changing: attempt.id,
-      } satisfies Partial<Subscription>),
+  const attempt = newAttempt({
+    id,
+    paymentId: payment.id,
+    subscriptionId: payment.subscriptionId,
+    kind: "checkout",
+    number,
+    provider: name,
+    account: provider.account,
+    amount,
+    currency,
+    asked: JSON.stringify(asked),
+    terms: payment.terms,
+    deal,
+    expiresAt,
+    lookAt: now + minute,
+    createdAt: now,
+  });
+  const changing = new Set((deal?.stops ?? []).flatMap((stop) => [stop.id, stop.renewsAs]));
+  yield* save(
+    together(
+      payments.change(found, who),
+      yield* holdLonger({ ...found, ...who }, expiresAt + holdAfter),
+      attempts.insert(attempt),
+      yield* actAt("attempt", id, attempt.lookAt),
+      [...changing].map((one) => subscriptions.update(one, { changing: id })),
     ),
   );
-  yield* books.batch([
-    books.unchanged("payments", found),
-    books.update("payments", payment.id, who),
-    ...(yield* holdLonger(books, { ...found, ...who }, expiresAt + holdAfter)),
-    books.insert("payments_attempts", attempt),
-    yield* actAt("attempt", attempt.id, attempt.lookAt),
-    ...changing,
-  ]);
   return yield* enter(provider, attempt);
 });
 
@@ -185,67 +195,6 @@ const isTheSame = (
   JSON.stringify(attempt.deal) === JSON.stringify(deal) &&
   checkoutOf(attempt).buyer.email === buyerEmail &&
   (attempt.expiresAt ?? 0) > now + holdAfter;
-
-interface CheckoutTerms {
-  readonly provider: PaymentProvider;
-  readonly providerName: string;
-  readonly amount: number;
-  readonly deal: Deal | null;
-  readonly number: number;
-  readonly now: number;
-  readonly keepsCard: boolean;
-  readonly language: Language;
-}
-
-const newCheckout = Effect.fnUntraced(function* (
-  payment: Payment,
-  { provider, providerName, amount, deal, number, now, keepsCard, language }: CheckoutTerms,
-) {
-  const { currency, every, price, title } = payment;
-  const expiresAt = now + pageStaysFor;
-  const asked: Checkout = {
-    id: yield* nameFor("checkout", payment.id, number),
-    amount: { minor: amount, currency },
-    lines: [{ title, amount: { minor: amount, currency } }],
-    buyer: { email: payment.buyerEmail, name: payment.buyerName },
-    returnUrl: new URL(`/pakshi/pay/${payment.secret}/back`, yield* siteAddress).href,
-    expiresAt: new Date(expiresAt),
-    language: language.tag,
-    agreement:
-      keepsCard && every
-        ? {
-            every,
-            amount: { minor: price, currency },
-            most: { minor: price, currency },
-            description: `${title}, ${moneyText({ minor: price, currency }, language.tag)} ${everyWord(every, language)}`,
-          }
-        : null,
-    reference: null,
-  };
-  return {
-    id: asked.id,
-    paymentId: payment.id,
-    subscriptionId: payment.subscriptionId,
-    kind: "checkout",
-    number,
-    provider: providerName,
-    account: provider.account,
-    amount,
-    currency,
-    asked: JSON.stringify(asked),
-    terms: payment.terms,
-    deal,
-    state: "asked",
-    theirs: null,
-    reference: null,
-    reason: null,
-    expiresAt,
-    lookAt: now + minute,
-    looks: 0,
-    createdAt: now,
-    paidAt: null,
-  } satisfies Attempt;
-});
 
 /** Asks the provider for its page. Asking again for the same attempt gives the same page. */
 export const enter = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: Attempt) {
@@ -269,17 +218,19 @@ const refusedBy = Effect.fnUntraced(function* (
   attempt: Attempt,
   message: string,
 ) {
-  const books = yield* Books;
-  yield* books.batch([
-    books.sql`UPDATE payments_attempts SET state = 'failed', reason = ${message}, look_at = NULL
-      WHERE id = ${attempt.id} AND state IN ('asked', 'open')`,
-    books.sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
-      WHERE changing = ${attempt.id}`,
-    books.alertStaff(
-      `refused:${attempt.provider}`,
-      { payment: attempt.paymentId, subscription: attempt.subscriptionId },
-      `${provider.name} refused to open a payment page, so nobody can pay. ${message}`,
+  const { sql, save, alertStaff } = yield* Books;
+  yield* save(
+    together(
+      sql`UPDATE payments_attempts SET state = 'failed', reason = ${message}, look_at = NULL
+        WHERE id = ${attempt.id} AND state IN ('asked', 'open')`,
+      sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
+        WHERE changing = ${attempt.id}`,
+      yield* alertStaff(
+        `refused:${attempt.provider}`,
+        { payment: attempt.paymentId, subscription: attempt.subscriptionId },
+        `${provider.name} refused to open a payment page, so nobody can pay. ${message}`,
+      ),
     ),
-  ]);
+  );
   return { next: "try_later" } as const satisfies Confirmed;
 });

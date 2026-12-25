@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import type { StaffInput } from "../contract/staff.ts";
+import { siteTimeZone } from "../site.ts";
 
 const heads = [
   "Date",
@@ -47,7 +48,8 @@ export const exportPayments = Effect.fnUntraced(function* ({
   from,
   until,
 }: StaffInput<"money.export">) {
-  const { sql, timeZone } = yield* Books;
+  const { sql } = yield* Books;
+  const timeZone = yield* siteTimeZone;
   const lines = yield* sql<Line>`SELECT * FROM (
       SELECT a.paid_at AS at, 'payment' AS kind, a.amount, a.currency, p.title, p.buyer_name,
         p.buyer_email, a.provider, a.reference, p.id

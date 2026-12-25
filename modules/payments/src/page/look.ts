@@ -1,16 +1,15 @@
 import { notice, html, leave, show, type Html, type Visit } from "@repo/pages";
-import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
-import { siteAddress } from "../providers.ts";
+import { siteAddress, siteTimeZone } from "../site.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
 import { words } from "./page-words.ts";
 
 /** How amounts, dates and texts are written for one visitor. */
 export const writingFor = Effect.fnUntraced(function* ({ language }: Visit) {
-  const { timeZone } = (yield* Call).release.definition;
+  const timeZone = yield* siteTimeZone;
   return {
     say: words[language.texts],
     money: (minor: number, currency: string) => moneyText({ minor, currency }, language.tag),
