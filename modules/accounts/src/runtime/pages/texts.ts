@@ -9,6 +9,7 @@ const en = {
   email: "Email address",
   emailWrong: "Write an email address, such as asha@example.com.",
   emailCode: "Email me a code",
+  linkLead: { before: "This link signs you in as ", after: "." },
   or: "or",
   google: "Continue with Google",
   googleFailed: "Signing in with Google didn't work. Try again, or use a code by email.",
@@ -68,6 +69,7 @@ const fr: typeof en = {
   email: "Adresse e-mail",
   emailWrong: "Écrivez une adresse e-mail, comme asha@example.com.",
   emailCode: "Recevoir un code",
+  linkLead: { before: "Ce lien vous connecte en tant que ", after: "." },
   or: "ou",
   google: "Continuer avec Google",
   googleFailed:

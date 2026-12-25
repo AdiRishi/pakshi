@@ -36,6 +36,7 @@ import {
   accountPages,
   accountsLayer,
   accountsModule,
+  linkForAccount,
   signedInLayer,
 } from "../src/runtime/index.ts";
 import { Browser } from "./browser.ts";
@@ -227,6 +228,14 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
     },
     ask: (call: string, input: Json, visitor: Visitor | null = null, files?: readonly File[]) =>
       during(calls.answer(call, input), visitor, files) satisfies Promise<Answer>,
+    /** What the command line prints: a link, or why there is none. */
+    linkFor: (email: string) =>
+      during(
+        linkForAccount(email).pipe(
+          Effect.map(({ url }) => url),
+          Effect.catchTag("Refusal", ({ message }) => Effect.succeed(message)),
+        ),
+      ),
     /** What the site's handlers hear, the oldest first. */
     events: async () => {
       await emails();
