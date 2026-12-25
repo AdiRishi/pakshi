@@ -5,7 +5,7 @@ import { deleteObject, listObjects } from "../account/bucket.ts";
 import { lookAt } from "../deploy/look.ts";
 import { findPreview } from "../deploy/preview.ts";
 import type { Project } from "../platform.ts";
-import { buildKey, buildsFolder, fileKey, filesFolder, readBuild } from "./store.ts";
+import { buildKey, buildsFolder, fileKey, listFiles, readBuild } from "./store.ts";
 
 /** Beside the live one, which a rollback can have made much older. */
 const keptForRollback = 10;
@@ -23,11 +23,10 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   project: Project,
   offered: { readonly build: string; readonly manifest: BuildManifest },
 ) {
-  const [builds, files] = yield* Effect.all(
-    [listObjects(buildsFolder(project)), listObjects(filesFolder(project))],
+  const [builds, stored] = yield* Effect.all(
+    [listObjects(buildsFolder(project)), listFiles(project)],
     { concurrency: "unbounded" },
   );
-  const stored = new Map(files.map(({ key, size }) => [key, size]));
   const coming = [...filesOf(offered.manifest)].filter(([hash]) => !stored.has(hash));
   const bytes = sumOf(stored.values()) + sumOf(coming.map(([, { size }]) => size));
   if (builds.length <= keptForRollback + 1 && bytes <= mostBytes) return stored;

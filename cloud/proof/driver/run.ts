@@ -1,5 +1,5 @@
 // The Worker of `in-a-worker.ts`. It does what the Cloud site will do in a `site.workflow`.
-import { openCloud, type Installation, type Project, type Wanted } from "@repo/cloud-projects";
+import { openCloud, type Installation, type Project, type Wish } from "@repo/cloud-projects";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
 import { askBucket, isBucketAddress } from "./bucket.ts";
@@ -17,10 +17,10 @@ interface Bindings {
 
 export class Run extends WorkflowEntrypoint<
   Bindings,
-  { readonly project: Project; readonly wanted: Wanted }
+  { readonly project: Project; readonly wanted: Wish }
 > {
   override async run(
-    { payload }: Readonly<WorkflowEvent<{ readonly project: Project; readonly wanted: Wanted }>>,
+    { payload }: Readonly<WorkflowEvent<{ readonly project: Project; readonly wanted: Wish }>>,
     step: WorkflowStep,
   ) {
     const { EDGE, BUILDS, TOKEN, MASTER_SECRET, ACCOUNT, BUCKET_KEYS, INSTALLATION } = this.env;
@@ -43,7 +43,10 @@ export class Run extends WorkflowEntrypoint<
     });
     for (let round = 1; ; round += 1) {
       const outcome = await step.do(`converge ${round}`, () =>
-        cloud.converge(payload.project, { wanted: async () => payload.wanted }),
+        cloud.converge(payload.project, {
+          // Nobody else has deployed it.
+          wanted: async () => ({ ...payload.wanted, known: Number.MAX_SAFE_INTEGER }),
+        }),
       );
       if (outcome.status !== "later") return outcome;
       await step.sleep(`wait ${round}`, "1 minute");

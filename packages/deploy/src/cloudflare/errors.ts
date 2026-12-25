@@ -19,6 +19,15 @@ export class CloudflareError extends Schema.TaggedError<
   }
 }
 
+/** D1 keeps the history of a database for 30 days, and starts it some minutes after the first record. */
+export class NoHistory extends Schema.TaggedError<NoHistory, { readonly brand: unique symbol }>(
+  "@repo/deploy/NoHistory",
+)("NoHistory", { at: Schema.Date }) {
+  override get message() {
+    return `Cloudflare has no records from ${this.at.toISOString()}. It keeps them for 30 days, or for 7 on its free plan, and starts some minutes after a site is new. Nothing was changed.`;
+  }
+}
+
 export class PermissionMissing extends Schema.TaggedError<
   PermissionMissing,
   { readonly brand: unique symbol }

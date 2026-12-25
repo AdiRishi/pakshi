@@ -18,6 +18,7 @@ import { Route as OrganizationsIdRouteImport } from './routes/organizations.$id'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
+import { Route as ProjectsNameDataRouteImport } from './routes/projects.$name.data'
 import { Route as ProjectsNameDeleteRouteImport } from './routes/projects.$name.delete'
 import { Route as ProjectsNameDomainsRouteImport } from './routes/projects.$name.domains'
 import { Route as ProjectsNameHandOverRouteImport } from './routes/projects.$name.hand-over'
@@ -72,6 +73,11 @@ const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
+const ProjectsNameDataRoute = ProjectsNameDataRouteImport.update({
+  id: '/data',
+  path: '/data',
+  getParentRoute: () => ProjectsNameRoute,
+} as any)
 const ProjectsNameDeleteRoute = ProjectsNameDeleteRouteImport.update({
   id: '/delete',
   path: '/delete',
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/organizations/$id': typeof OrganizationsIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
   '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/organizations/$id': typeof OrganizationsIdRoute
   '/projects': typeof ProjectsIndexRoute
+  '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
   '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   '/organizations/$id': typeof OrganizationsIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
   '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
@@ -181,6 +190,7 @@ export interface FileRouteTypes {
     | '/organizations/$id'
     | '/projects/$name'
     | '/projects/'
+    | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
     | '/projects/$name/hand-over'
@@ -199,6 +209,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/organizations/$id'
     | '/projects'
+    | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
     | '/projects/$name/hand-over'
@@ -218,6 +229,7 @@ export interface FileRouteTypes {
     | '/organizations/$id'
     | '/projects/$name'
     | '/projects/'
+    | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
     | '/projects/$name/hand-over'
@@ -306,6 +318,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameIndexRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
+    '/projects/$name/data': {
+      id: '/projects/$name/data'
+      path: '/data'
+      fullPath: '/projects/$name/data'
+      preLoaderRoute: typeof ProjectsNameDataRouteImport
+      parentRoute: typeof ProjectsNameRoute
+    }
     '/projects/$name/delete': {
       id: '/projects/$name/delete'
       path: '/delete'
@@ -366,6 +385,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface ProjectsNameRouteChildren {
+  ProjectsNameDataRoute: typeof ProjectsNameDataRoute
   ProjectsNameDeleteRoute: typeof ProjectsNameDeleteRoute
   ProjectsNameDomainsRoute: typeof ProjectsNameDomainsRoute
   ProjectsNameHandOverRoute: typeof ProjectsNameHandOverRoute
@@ -377,6 +397,7 @@ interface ProjectsNameRouteChildren {
 }
 
 const ProjectsNameRouteChildren: ProjectsNameRouteChildren = {
+  ProjectsNameDataRoute: ProjectsNameDataRoute,
   ProjectsNameDeleteRoute: ProjectsNameDeleteRoute,
   ProjectsNameDomainsRoute: ProjectsNameDomainsRoute,
   ProjectsNameHandOverRoute: ProjectsNameHandOverRoute,

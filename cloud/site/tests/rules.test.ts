@@ -2,9 +2,9 @@ import { Refused } from "@repo/cloud-contract";
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
-import { listKept } from "../src/members";
-import { addOrganization, listOrganizations } from "../src/people";
-import { addProject } from "../src/projects";
+import { listKept } from "../src/people/members";
+import { addOrganization, listOrganizations } from "../src/people/people";
+import { addProject } from "../src/projects/projects";
 import { site } from "../src/site";
 import { invite, local } from "./cloud";
 

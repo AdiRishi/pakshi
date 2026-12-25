@@ -1,10 +1,10 @@
 import { linkForAccount } from "@repo/accounts/runtime";
-import { acceptedFormats, type SiteDefinition } from "@repo/definition";
+import { acceptedFormats, restoringTable, type SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
 import { disconnectProviders } from "@repo/payments/runtime";
-import { Refusal } from "@repo/runtime";
+import { Database, Refusal } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -66,6 +66,18 @@ const status = HttpRouter.add(
   ),
 );
 
+/** Half of a site's data looks like all of it, so nothing goes online with that. */
+const refuseHalfRestored = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const found = yield* sql`SELECT 1 FROM sqlite_schema WHERE name = ${restoringTable}`;
+  if (found.length)
+    return yield* new Refusal({
+      code: "invalid",
+      message: "A restore into this site hasn't finished, so not all of its data is there.",
+      fix: "Run `npx pakshi restore` again with the same folder, or delete this site and make another one.",
+    });
+});
+
 /** Makes the database fit a definition and stores it. The live release goes on as before. */
 const prepare = HttpRouter.add(
   "POST",
@@ -74,6 +86,7 @@ const prepare = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const definition = yield* decodeDefinition(yield* request.json);
+      yield* refuseHalfRestored;
       const simulation = {
         id: "simulation",
         migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],

@@ -61,6 +61,6 @@ export async function showPreview({ installation, editions, runtimes, open, say 
   say("Nobody finds it any more", isGone.isRight, isGone.seconds);
 
   await put(two);
-  project.want({ state: "offline" });
+  project.want({ state: "offline", goesAt: null });
   say("Offline", (await project.measure()).steps);
 }

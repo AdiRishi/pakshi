@@ -1,7 +1,7 @@
 import { hashOf, LoginNeeded } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { allowComputer, listComputers } from "../src/logins";
+import { allowComputer, listComputers } from "../src/command/logins";
 import { site } from "../src/site";
 import { commandOf, invite, local } from "./cloud";
 

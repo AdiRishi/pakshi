@@ -1,5 +1,11 @@
 import * as Schema from "effect/Schema";
 
+/** Every error says in its message what happened and what to do. */
+export interface KnownError {
+  readonly _tag: string;
+  readonly message: string;
+}
+
 export class BackupFailed extends Schema.TaggedError<
   BackupFailed,
   { readonly brand: unique symbol }
@@ -19,6 +25,19 @@ export class FolderRefused extends Schema.TaggedError<
 }) {
   override get message() {
     return `${this.folder} ${this.detail} Nothing was changed.`;
+  }
+}
+
+/** The database has records of an earlier time that don't fit the site, and today's have to come back. */
+export class NotTakenBack extends Schema.TaggedError<
+  NotTakenBack,
+  { readonly brand: unique symbol }
+>("@repo/deploy/NotTakenBack")("NotTakenBack", {
+  /** Why the rewind failed. */
+  reason: Schema.String,
+}) {
+  override get message() {
+    return `The records are those of the earlier time, and don't fit the site. ${this.reason}`;
   }
 }
 

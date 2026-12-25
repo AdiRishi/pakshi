@@ -178,6 +178,19 @@ it("sends a batch as one call, in which a later change can name an earlier recor
   });
 });
 
+it("gives a record the ID that something else knows it by", async () => {
+  const site = makeSite();
+  const { visit, calls } = openSite(site, { answer: () => [{ id: "v1" }] });
+  const values = {
+    photo: new File([""], "x.jpg"),
+    paid: money(0, "INR"),
+    starts: new Date(0),
+    people: 1,
+  };
+  await visit(() => site.data.visits.mine.create(values, { id: "from-before" }));
+  expect(calls[0]?.input).toMatchObject({ changes: [{ change: "create", id: "from-before" }] });
+});
+
 it("stops a filter that would match everything by mistake", async () => {
   const site = makeSite();
   const { visit, calls } = openSite(site);

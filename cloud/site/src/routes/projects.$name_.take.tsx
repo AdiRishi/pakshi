@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Action, Problem, typedIn, useTask } from "../components";
-import { openOffer, take } from "../transfer-pages";
+import { openOffer, take } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name_/take")({
   loader: ({ params }) => openOffer({ data: params }),
@@ -73,6 +73,12 @@ function Offer({ by, until, ends, isOnline, host, hasDomain, secrets, homes }: O
           keys end.
         </li>
         <Secrets secrets={secrets} />
+        {isOnline && (
+          <li>
+            Whoever could deploy it could read all of its data, and an admin could make a backup of
+            it. Ask {by} who still has a copy.
+          </li>
+        )}
         {isOnline && (
           <li>
             Whoever has an account in Studio keeps it, until an owner of the website removes it

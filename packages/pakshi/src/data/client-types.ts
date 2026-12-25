@@ -111,6 +111,13 @@ type Forever = {
    */
   forever?: boolean;
 };
+type GivenId = {
+  /**
+   * Only for a record that something else knows by an ID already: one that you move here, or one that
+   * a caller may send twice. The second time is refused as "duplicate". Leave it out otherwise.
+   */
+  id?: string;
+};
 type NewOf<F extends Fields, O, Mine> = Simplify<
   New<F> &
     (O extends true ? (Mine extends true ? unknown : { readonly accountId: string }) : unknown)
@@ -122,7 +129,7 @@ export type Without<K, Names extends PropertyKey> = K extends unknown
 /** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
 interface Writes<C, F extends Fields, O, Mine, L> {
   /** Refusals: "invalid", "out_of_range", "duplicate", "full". */
-  create(values: NewOf<F, O, Mine>): Promise<ReadOne<C, false, L>>;
+  create(values: NewOf<F, O, Mine>, options?: GivenId): Promise<ReadOne<C, false, L>>;
   /** Fields that you leave out stay as they are. Refusals: those of `create`, "not_found" and "condition". */
   update<const W extends WhereOf<C>>(
     id: string,
@@ -172,7 +179,7 @@ export type DataClient<D extends Collections, Account, L, Needs> = {
 /** Writes inside `site.batch`. Nothing is saved until the end, and there are no reads. */
 interface BatchWrites<C, F extends Fields, O, Mine = false> {
   /** Returns the ID it will have, so that later writes can point at it. */
-  create(values: NewOf<F, O, Mine>): string;
+  create(values: NewOf<F, O, Mine>, options?: GivenId): string;
   update<const W extends WhereOf<C>>(
     id: string,
     changes: Changes<F>,

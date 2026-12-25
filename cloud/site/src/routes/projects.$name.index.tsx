@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { Action, Command, Problem, Quiet, State, useChange } from "../components";
 import { publishPreview, stopPreview } from "../pages";
-import { undoDeletion } from "../settings-pages";
+import { undoDeletion } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/")({ component: Status });
 
@@ -45,12 +45,14 @@ function Status() {
     working,
     refused,
     missingKeys,
+    restoring,
+    notices,
     preview,
     earlier,
   } = project.useLoaderData();
   useFreshStatus(working !== null);
   const isOffline = suspended || dataGoesAt !== null;
-  const isNew = !live && !working && !refused && !isOffline;
+  const isNew = !live && !working && !refused && !isOffline && !restoring;
   return (
     <>
       <p className="mt-6 text-lg">
@@ -95,6 +97,17 @@ function Status() {
             <p className="mt-2 break-words whitespace-pre-wrap">{refused.reason}</p>
           </section>
         )}
+        {notices.map(({ title, text, command }) => (
+          <section key={title} className="mt-8 max-w-xl">
+            <h2>{title}</h2>
+            <p className="mt-2 break-words">{text}</p>
+            {command !== null && (
+              <div className="mt-3">
+                <Command>{command}</Command>
+              </div>
+            )}
+          </section>
+        ))}
       </div>
 
       {offer && (
@@ -274,6 +287,13 @@ const FirstDeployment = ({ name }: { readonly name: string }) => (
     </ol>
     <p className="text-muted mt-6">
       The last command ends with a link with which you become the owner of the site’s Studio.
+    </p>
+    <p className="text-muted mt-3">
+      A site that has data already can{" "}
+      <Link to="/projects/$name/data" params={{ name }} className="link">
+        bring it along
+      </Link>
+      .
     </p>
   </section>
 );

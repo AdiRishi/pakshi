@@ -363,7 +363,12 @@ export function fakeAccount() {
       }
       case "time_travel": {
         if (action === "bookmark") {
-          const at = Date.parse(url.searchParams.get("timestamp") ?? "");
+          const time = url.searchParams.get("timestamp");
+          if (time === null)
+            return answer({
+              bookmark: String(past.push({ at: Infinity, content: sql.serialize() }) - 1),
+            });
+          const at = Date.parse(time);
           return answer({ bookmark: String(past.findLastIndex((state) => state.at <= at)) });
         }
         const state = past[Number(url.searchParams.get("bookmark"))];

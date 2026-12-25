@@ -1,25 +1,27 @@
-import { openKey, orderHeaders } from "@repo/deploy/shared";
+import type { DeployerPurpose } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
+import { readRuntimeLabel } from "./deploy/labels.ts";
 import { lookAt } from "./deploy/look.ts";
-import { openRuntime } from "./deploy/runtime-client.ts";
-import { runtimeVersionOf } from "./deploy/runtime-script.ts";
+import { headersOf, openRuntime, signKey } from "./deploy/runtime-client.ts";
 import { Refused } from "./outcome.ts";
 import { findDatabases, type Project, studioAddress } from "./platform.ts";
 
-const findLiveRuntime = Effect.fnUntraced(function* (project: Project) {
-  const { runtime } = yield* lookAt(project);
+const notDeployed = () =>
+  new Refused({ reason: "Deploy the site first. It has no Studio and no data before that." });
+
+/** What a project has once it was deployed. `site` is `null` while it is offline. */
+export const openLive = Effect.fn("openLive")(function* (project: Project) {
+  const { site, runtime: label } = yield* lookAt(project);
   const { database } = yield* findDatabases(project);
-  if (!runtime || database === null)
-    return yield* new Refused({ reason: "Deploy the site first. It has no Studio before that." });
-  return { label: runtime, database };
+  if (!label || database === null) return yield* notDeployed();
+  const open = yield* openRuntime(project);
+  return { site, database, runtime: open(label, { live: true }) };
 });
 
 /** A link with which somebody becomes an owner in the project's Studio. */
 export const linkForOwner = Effect.fn("linkForOwner")(function* (project: Project, email: string) {
-  const { label, database } = yield* findLiveRuntime(project);
-  const open = yield* openRuntime(project, database);
-  return yield* open(label, { live: true }).linkForOwner(email);
+  return yield* (yield* openLive(project)).runtime.linkForOwner(email);
 });
 
 /** A link with which somebody signs in on the project's site without a code. */
@@ -27,21 +29,21 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
   project: Project,
   email: string,
 ) {
-  const { label, database } = yield* findLiveRuntime(project);
-  const open = yield* openRuntime(project, database);
-  return yield* open(label, { live: true }).linkForAccount(email);
+  return yield* (yield* openLive(project)).runtime.linkForAccount(email);
 });
 
+export type DoorPurpose = Exclude<DeployerPurpose, "everything">;
+
 /**
- * Where the project's Runtime is, and the headers with which it takes orders, as `openLiveRuntime`
- * in `@repo/deploy` gives them for a site in its owner's account. Whoever has them can do everything
- * that a deployment can, for 15 minutes. A command that takes longer asks again after 10.
+ * Where the project's Runtime is, and the headers with which it takes orders for one purpose, for 15
+ * minutes. A command that takes longer asks again after 10. A restore goes to the candidate, because
+ * the project has no other Runtime yet.
  */
-export const openLiveRuntime = Effect.fn("openLiveRuntime")(function* (project: Project) {
-  const { label, database } = yield* findLiveRuntime(project);
-  const key = yield* yield* openKey(database);
-  return {
-    url: yield* studioAddress(project),
-    headers: orderHeaders(key, runtimeVersionOf(label)),
-  };
+export const openDoor = Effect.fn("openDoor")(function* (project: Project, purpose: DoorPurpose) {
+  const { tags, runtime } = yield* lookAt(project);
+  const live = purpose !== "restore";
+  const label = live ? runtime : tags.runtimeCandidate && readRuntimeLabel(tags.runtimeCandidate);
+  if (!label) return yield* notDeployed();
+  const key = yield* signKey(project, purpose);
+  return { url: yield* studioAddress(project), headers: headersOf(key, label, { live }) };
 });

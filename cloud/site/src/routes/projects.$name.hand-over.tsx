@@ -2,7 +2,7 @@ import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Action, Code, Command, Field, Problem, Quiet, typedIn, useChange } from "../components";
-import { offer, takeBack } from "../transfer-pages";
+import { offer, takeBack } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name/hand-over")({
   head: ({ params }) => ({ meta: [{ title: `Hand over ${params.name} | Pakshi Cloud` }] }),
@@ -50,6 +50,10 @@ function Offer() {
           them to replace it.
         </li>
         <li>They get the source of the website, with everything in it.</li>
+        <li>
+          A backup that somebody has made stays where it is, and has all of the data. Agree with
+          them whether you delete yours.
+        </li>
       </ul>
       <form
         className="mt-8 max-w-md"

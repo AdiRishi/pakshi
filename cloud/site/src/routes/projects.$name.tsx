@@ -10,6 +10,7 @@ export const Route = createFileRoute("/projects/$name")({
 
 const parts = [
   { to: "/projects/$name", words: "Status" },
+  { to: "/projects/$name/data", words: "Data" },
   { to: "/projects/$name/domains", words: "Domains" },
   { to: "/projects/$name/secrets", words: "Secrets" },
   { to: "/projects/$name/people", words: "People" },
@@ -25,7 +26,7 @@ function Project() {
       <h1 className="break-words">{name}</h1>
       <nav
         aria-label={name}
-        className="border-line mt-4 -mb-px flex flex-wrap gap-x-4 border-b text-[0.95rem] font-medium sm:gap-x-6 sm:text-[1.0625rem]"
+        className="border-line mt-4 -mb-px flex flex-wrap gap-x-3 border-b text-[0.95rem] font-medium sm:gap-x-6 sm:text-[1.0625rem]"
       >
         {parts.map(({ to, words }) => (
           <Link

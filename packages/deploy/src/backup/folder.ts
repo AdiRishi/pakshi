@@ -74,6 +74,7 @@ export const claimFolder = Effect.fnUntraced(function* (
   { account, site }: Pick<Backup, "account" | "site">,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const found = yield* readAbout(at);
   if (found && (found.account !== account || found.site !== site))
     return yield* new FolderRefused({
@@ -86,6 +87,8 @@ export const claimFolder = Effect.fnUntraced(function* (
     return yield* new FolderRefused({ folder: at.folder, detail: "has other files in it." });
   yield* fs.makeDirectory(at.files, { recursive: true });
   yield* fs.chmod(at.folder, 0o700);
+  // It has everybody's data, and could be in the folder of a site whose source is saved.
+  yield* fs.writeFileString(path.join(at.folder, ".gitignore"), "*\n");
   // From now on the folder is known as one that a backup started in.
   yield* fs.writeFileString(marker, "", { mode: 0o600 });
 });
@@ -93,7 +96,7 @@ export const claimFolder = Effect.fnUntraced(function* (
 export const finishBackup = Effect.fnUntraced(function* (at: BackupFolder, backup: Backup) {
   const fs = yield* FileSystem.FileSystem;
   const marker = `${at.about}.part`;
-  const text = yield* Schema.encodeEffect(BackupFile)(backup);
+  const text = yield* Effect.orDie(Schema.encodeEffect(BackupFile)(backup));
   yield* fs.writeFileString(marker, `${JSON.stringify(JSON.parse(text), null, 2)}\n`, {
     mode: 0o600,
   });

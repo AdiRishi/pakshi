@@ -17,9 +17,11 @@ function describe({
   preview,
   address,
   studio,
+  restoring,
+  notices,
   earlier,
 }: ProjectStatus) {
-  if (!live && !working && !refused && !suspended && !dataGoesAt)
+  if (!live && !working && !refused && !restoring && !suspended && !dataGoesAt)
     return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
     dataGoesAt
@@ -32,6 +34,9 @@ function describe({
     ...(live ? [`Studio is at ${studio}.`] : []),
     ...(working ? [`Something is happening now: ${working}.`] : []),
     ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
+    ...notices.map(
+      ({ title, text, command }) => `${title}. ${text}${command === null ? "" : `\n  ${command}`}`,
+    ),
     ...(preview ? [`A preview is at ${preview.address} until ${day(preview.until)} UTC.`] : []),
     ...(live && !dataGoesAt ? describeMissingKeys(missingKeys) : []),
     ...(earlier.length && !suspended && !dataGoesAt
@@ -67,6 +72,12 @@ export const status = withSiteOrProject(
       data: {
         ...found,
         dataGoesAt: found.dataGoesAt?.toISOString() ?? null,
+        rewind: found.rewind && {
+          ...found.rewind,
+          to: found.rewind.to.toISOString(),
+          doneAt: found.rewind.doneAt?.toISOString() ?? null,
+          undo: found.rewind.undo?.toISOString() ?? null,
+        },
         preview: found.preview && {
           ...found.preview,
           until: found.preview.until.toISOString(),

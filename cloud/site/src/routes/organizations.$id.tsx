@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Field, Problem, Quiet, typedIn, useChange } from "../components";
-import { Invite, People } from "../people-list";
-import { openOrganizationPeople, rename } from "../people-pages";
+import { Invite, People } from "../people/people-list";
+import { openOrganizationPeople, rename } from "../people/people-pages";
 
 export const Route = createFileRoute("/organizations/$id")({
   loader: ({ params }) => openOrganizationPeople({ data: params }),

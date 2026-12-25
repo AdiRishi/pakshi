@@ -1,0 +1,144 @@
+import { type RecordOf, refused } from "pakshi";
+
+import { listAdmins } from "../people/members";
+import { previewWith } from "../projects/previews";
+import type { Project } from "../projects/projects";
+import { atRest } from "../projects/record";
+import { start } from "../projects/wanted";
+import { site } from "../site";
+import { followUp, listReleased, refuseVersion } from "./runtimes";
+
+/** So many projects get a new version at the same time. Each needs about 30 requests of Cloudflare's 1,200. */
+const atOnce = 4;
+/** One look finds so many, because some of them can't get the version. */
+const lookAt = 50;
+
+type Runtime = RecordOf<typeof site.data.runtimes>;
+
+/** Gives a version to one project. `false` if something else happens to the project now. */
+async function upgrade(
+  project: RecordOf<typeof site.data.projects>,
+  version: string,
+  { isTrial }: { readonly isTrial: boolean },
+) {
+  try {
+    await start(
+      project.id,
+      {
+        wantedRuntime: version,
+        triedRuntime: isTrial ? version : null,
+        refusedRuntime: null,
+        refusedRuntimeWhy: null,
+        skippedRuntime: null,
+        skippedRuntimeWhy: null,
+        trouble: null,
+        ...(await previewWith(project, version)),
+      },
+      { if: atRest },
+    );
+    return true;
+  } catch (error) {
+    if (refused(error, "condition")) return false;
+    throw error;
+  }
+}
+
+export async function tryRuntime(runtime: Runtime, projectId: string) {
+  const { name: version } = runtime;
+  const project = await site.data.projects.get(projectId, { include: { liveBuild: true } });
+  if (!project) return "This project isn't there any more.";
+  if (project.liveRuntime === version) return `${project.name} has this version already.`;
+  const reason = refuseVersion(project.liveBuild?.format, runtime);
+  if (reason !== null) return `${project.name} can't get it. ${reason}`;
+  return (await upgrade(project, version, { isTrial: true }))
+    ? `${project.name} gets it now. Look at the project in a minute: it says which version it has, or why it kept the one before.`
+    : `${project.name} isn't online, or something else happens to it now. Choose another one, or try again in a minute.`;
+}
+
+/** Gives a version to all projects from now on, some of them each minute. */
+export async function releaseRuntime({ id, name, storedAt }: Runtime) {
+  await site.data.runtimes.update(id, { releasedAt: site.now(), stopped: false });
+  // What went wrong before is over. A project that failed with this version keeps what it has, until
+  // somebody deploys it again.
+  for await (const project of site.data.projects.all({ where: { triedRuntime: { not: null } } }))
+    await site.data.projects.update(project.id, { triedRuntime: null });
+  for await (const project of site.data.projects.all({ where: { refusedRuntime: { not: null } } }))
+    await site.data.projects.update(project.id, {
+      refusedRuntime: null,
+      refusedRuntimeWhy: null,
+      ...(project.refusedRuntime === name && {
+        skippedRuntime: name,
+        skippedRuntimeWhy: project.refusedRuntimeWhy,
+      }),
+    });
+  for await (const other of site.data.runtimes.all())
+    await site.data.runtimes.update(other.id, {
+      problem: null,
+      refusedBy: null,
+      projectsWaiting: null,
+      isOlder: other.storedAt < storedAt,
+    });
+}
+
+/** Its admins hear of it once, and not again with each version. */
+async function skip(
+  project: Project,
+  { name: version, oldestFormat }: Runtime,
+  { reason, format }: { readonly reason: string; readonly format: number | null | undefined },
+) {
+  await site.data.projects.update(project.id, {
+    skippedRuntime: version,
+    skippedRuntimeWhy: reason,
+  });
+  if (format == null || format >= oldestFormat) return;
+  const { id, name } = project;
+  for (const to of await listAdmins(project))
+    await site.email.send({
+      to,
+      subject: `${name} needs a newer version of Pakshi`,
+      text: `Pakshi Cloud has a new version of Pakshi, and ${name} can't get it. The live release was built with a version of \`pakshi\` that is too old for it. Visitors notice nothing, and the site keeps the version that it has.\n\nIn the folder of the website, update the packages \`pakshi\` and \`@pakshi/cli\`, and deploy:\n\nnpx pakshi deploy`,
+      once: `old-format:${id}:${format}:${to}`,
+    });
+}
+
+/** Counts how far the version is that all projects get, and the last ones that some of them try. */
+async function followVersions() {
+  const [newest] = await listReleased();
+  const { items: trials } = await site.data.runtimes.list({
+    where: { releasedAt: null },
+    orderBy: { storedAt: "desc" },
+    limit: 5,
+  });
+  for (const runtime of trials) await followUp(runtime);
+  return newest && followUp(newest);
+}
+
+/** Lets some more projects have the version that is for all. */
+export async function rollOut() {
+  const newest = await followVersions();
+  if (!newest || newest.stopped) return;
+  const { name: version } = newest;
+  let free =
+    atOnce -
+    (await site.data.projects.count({
+      where: { wantedRuntime: version, liveRuntime: { not: version }, run: { not: null } },
+    }));
+  if (free <= 0) return;
+  const { items } = await site.data.projects.list({
+    where: {
+      ...atRest,
+      wantedRuntime: { not: version },
+      triedRuntime: null,
+      refusedRuntime: { not: version },
+      skippedRuntime: { not: version },
+    },
+    include: { liveBuild: true },
+    limit: lookAt,
+  });
+  for (const project of items) {
+    const format = project.liveBuild?.format;
+    const reason = refuseVersion(format, newest);
+    if (reason !== null) await skip(project, newest, { reason, format });
+    else if (free > 0 && (await upgrade(project, version, { isTrial: false }))) free -= 1;
+  }
+}

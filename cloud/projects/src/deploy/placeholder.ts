@@ -3,7 +3,7 @@ import { runtimeCompatibility } from "@repo/deploy/shared";
 
 import { type Script, uploadScript } from "../account/scripts.ts";
 import type { Project } from "../platform.ts";
-import { writeOwner } from "./labels.ts";
+import { type SiteMark, writeSiteMark } from "./labels.ts";
 
 const code = `import { WorkerEntrypoint } from "cloudflare:workers";
 
@@ -18,7 +18,11 @@ export default class extends WorkerEntrypoint {
 }`;
 
 /** Keeps the name and the secrets of a script that has no code yet, or no longer. */
-export const uploadPlaceholder = (project: Project, script: Script) =>
+export const uploadPlaceholder = (
+  { id: project }: Project,
+  script: Script,
+  mark: Omit<SiteMark, "project"> = {},
+) =>
   uploadScript(script, {
     main: "placeholder.js",
     modules: [
@@ -30,5 +34,5 @@ export const uploadPlaceholder = (project: Project, script: Script) =>
     ],
     compatibility: runtimeCompatibility,
     bindings: [],
-    tags: writeOwner(project.id),
+    tags: writeSiteMark({ project, ...mark }),
   });

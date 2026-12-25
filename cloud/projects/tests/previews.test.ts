@@ -57,7 +57,8 @@ it.each(["offline", "deleted"] as const)(
     const walks = await openWalks();
     await walks.deploy(buildOf("one"));
     await preview(walks, "two");
-    walks.want({ state });
+    if (state === "deleted") await walks.wantGone();
+    else walks.want({ state, goesAt: null });
     expect(await walks.converge()).toMatchObject({ status: "done" });
     expect(previewsOf(walks)).toEqual([]);
     await expect(preview(walks, "two")).rejects.toThrow("isn't online");

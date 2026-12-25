@@ -2,17 +2,18 @@ import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { answerOf, openForVisitor, orNotFound, problemOf } from "./answers";
-import { connection } from "./connection";
-import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./logins";
-import { listKept } from "./members";
-import { addOrganization, listOrganizations, openOrganizationFor } from "./people";
+import { answerOf, openForVisitor, orNotFound, problemOf } from "./command/answers";
+import { connection } from "./command/connection";
+import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "./command/logins";
+import { rewindCommand } from "./data/notices";
+import { listKept } from "./people/members";
+import { addOrganization, listOrganizations, openOrganizationFor } from "./people/people";
 import { sitesDomain } from "./platform";
-import { endPreview } from "./previews";
-import { listProjects, addProject, readStatus } from "./projects";
+import { endPreview } from "./projects/previews";
+import { listProjects, addProject, readStatus } from "./projects/projects";
+import { findOffer, takeAddress } from "./projects/transfer";
+import { deploy } from "./projects/wanted";
 import { site } from "./site";
-import { findOffer, takeAddress } from "./transfer";
-import { deploy } from "./wanted";
 import { say } from "./words";
 
 /** For a list, where one word has to do. */
@@ -33,7 +34,7 @@ function stateOf({
   return liveBuildId === null ? "new" : "online";
 }
 
-export const openDoor = createServerFn().handler(async () => ({
+export const findVisitor = createServerFn().handler(async () => ({
   signedIn: (await site.accounts.current()) !== null,
 }));
 
@@ -97,6 +98,12 @@ export const openProject = createServerFn()
     return {
       ...status,
       isAdmin,
+      rewind: status.rewind?.undo &&
+        status.rewind.doneAt && {
+          to: say(status.rewind.to),
+          done: say(status.rewind.doneAt),
+          undo: rewindCommand(status.rewind.undo),
+        },
       /** Who can take the project over now. */
       offer: offer && {
         to: offer.to.email,

@@ -2,7 +2,7 @@ import { type RuntimeBuild, runtimeCompatibility } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { readObject, writeObject } from "../account/bucket.ts";
+import { listObjects, readObject, writeObject } from "../account/bucket.ts";
 
 const Asset = Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Int });
 
@@ -31,9 +31,12 @@ const Files = Schema.fromJsonString(
     studio: Schema.Array(Schema.Struct({ ...Asset.fields, bytes: Schema.Uint8ArrayFromBase64 })),
   }),
 );
+const folder = "runtimes/";
+const filesEnding = ".files.json";
+const aboutEnding = ".json";
 const keysOf = (version: string) => ({
-  about: `runtimes/${version}.json`,
-  files: `runtimes/${version}.files.json`,
+  about: folder + version + aboutEnding,
+  files: folder + version + filesEnding,
 });
 
 const write = Effect.fnUntraced(function* <A>(
@@ -73,6 +76,16 @@ export const publishRuntime = Effect.fn("publishRuntime")(function* ({
   yield* write(keys.about, About, { accepts, compatibility: runtimeCompatibility, main, studio });
 });
 
+/** All versions that `publishRuntime` has stored, in no order. */
+export const listRuntimes = Effect.fn("listRuntimes")(function* () {
+  const stored = yield* listObjects(folder);
+  return stored.flatMap(({ key, writtenAt }) =>
+    key.endsWith(filesEnding)
+      ? []
+      : [{ version: key.slice(0, -aboutEnding.length), publishedAt: new Date(writtenAt) }],
+  );
+});
+
 export const readRuntime = Effect.fn("readRuntime")(function* (version: string) {
   const keys = keysOf(version);
   const about = yield* read(keys.about, About);
@@ -88,6 +101,12 @@ export const readRuntime = Effect.fn("readRuntime")(function* (version: string) 
   };
 });
 export type StoredRuntime = Effect.Success<ReturnType<typeof readRuntime>>;
+
+/** The formats of a build with which a version works. */
+export const findFormats = Effect.fn("findFormats")(function* (version: string) {
+  const { accepts } = yield* readRuntime(version);
+  return accepts;
+});
 
 /** The files of Studio that a version has, or none if nobody knows that version any more. */
 export const listStudio = (version: string) =>

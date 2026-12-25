@@ -75,9 +75,10 @@ it("tells the Runtime the project's own domain", async () => {
 
 it("lets somebody else give orders to the live Runtime", async () => {
   const walks = await openWalks();
-  expect(await walks.cloud.openLiveRuntime(walks.project)).toMatchObject({ status: "refused" });
+  const open = (purpose: "import" | "backup") => walks.cloud.openDoor(walks.project, purpose);
+  expect(await open("backup")).toMatchObject({ status: "refused" });
   await walks.deploy(buildOf("one"));
-  const { url, headers } = foundBy(await walks.cloud.openLiveRuntime(walks.project));
+  const { url, headers } = foundBy(await open("backup"));
   expect(url).toBe("https://walks.studio.example");
   expect((await walks.askRuntime("/deploy/backup", { headers })).status).toBe(200);
   expect((await walks.askRuntime("/deploy/backup")).status).toBe(404);
@@ -149,7 +150,7 @@ it.each([
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
   const outcome = await walks.deploy(buildOf(code));
-  expect(outcome).toEqual({ status: "refused", reason: expect.stringContaining(words) });
+  expect(outcome).toMatchObject({ status: "refused", reason: expect.stringContaining(words) });
   expect(await walks.page()).toEqual(online("one", 1));
   expect(walks.activated()).toBe(1);
 });
@@ -170,7 +171,7 @@ it("asks for a secret before it changes anything, and keeps it from then on", as
   await walks.deploy(build("two"));
   expect(await walks.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "b" } });
 
-  walks.want({ state: "offline" });
+  walks.want({ state: "offline", goesAt: null });
   expect(await walks.converge()).toEqual({ status: "done", state: "offline", release: null });
   expect(walks.account.visit("walks").status).toBe(503);
   expect(walks.account.directory.size).toBe(0);
@@ -284,7 +285,7 @@ it("leaves the last requests of Cloudflare's limit to others, whatever is asked"
 it("deletes a large project in several runs", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
-  walks.want({ state: "deleted" });
+  await walks.wantGone();
   walks.account.deleteSlowly(true);
   expect(await walks.converge()).toMatchObject({ status: "later" });
   walks.account.deleteSlowly(false);
@@ -295,15 +296,49 @@ it("deletes a project whose Runtime doesn't answer, and says that it may have we
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
   walks.account.silenceRuntimes();
-  walks.want({ state: "deleted" });
+  await walks.wantGone();
   expect(await walks.converge()).toMatchObject({ status: "done", webhooks: null });
   expect([walks.account.scripts.size, walks.account.databases.size]).toEqual([0, 0]);
+});
+
+it("changes nothing for a record that is older than Cloudflare", async () => {
+  const outdated = { status: "done", state: "outdated", release: null };
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  await walks.deploy(buildOf("two"));
+  await walks.wantBuild(buildOf("one"));
+  walks.forgetReleases(1);
+  expect(await walks.converge()).toEqual(outdated);
+  walks.want({ state: "offline", goesAt: null });
+  expect(await walks.converge()).toEqual(outdated);
+  expect(await walks.page()).toMatchObject({ page: "two" });
+});
+
+it("deletes no data after somebody has brought the project back, also if it never went online", async () => {
+  const outdated = { status: "done", state: "outdated", release: null };
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  const gone = { state: "deleted", goesAt: 1 } as const;
+  walks.want({ state: "offline", goesAt: 1 });
+  await walks.converge();
+  walks.want({ state: "offline", goesAt: null });
+  await walks.converge();
+  walks.want(gone);
+  expect(await walks.converge()).toEqual(outdated);
+
+  walks.want({ state: "offline", goesAt: 1 });
+  await walks.converge();
+  await walks.wantBuild(buildOf("broken page"));
+  expect(await walks.converge()).toMatchObject({ status: "refused" });
+  walks.want(gone);
+  expect(await walks.converge()).toEqual(outdated);
+  expect(walks.account.databases.size).toBe(1);
 });
 
 it("never gives away the name of a deleted project", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
-  walks.want({ state: "deleted" });
+  await walks.wantGone();
   await walks.converge();
   expect(await walks.cloud.isNameTaken("walks")).toMatchObject({ isTaken: true });
   const later = await openWalks(walks.account, "later-id");
@@ -326,14 +361,14 @@ it("never touches a project with the same name, and finds what has no record", a
   });
   const secret = { name: "CRM_KEY", value: "theirs", reader: "site" } as const;
   expect(await other.cloud.setSecret(other.project, secret)).toMatchObject({ status: "refused" });
-  other.want({ state: "deleted" });
+  other.want({ state: "deleted", goesAt: 1 });
   expect(await other.converge()).toMatchObject({ status: "refused" });
   expect(await walks.page()).toEqual(online("one", 1));
 
   const { unknown, missing } = foundBy(
     await walks.cloud.reconcile([
       { ...other.project, wanted: walks.wanted() },
-      { id: "songs-id", name: "songs", wanted: { state: "offline" } },
+      { id: "songs-id", name: "songs", wanted: { state: "offline", goesAt: null, known: 0 } },
     ]),
   );
   expect(unknown.map(({ kind, owner }) => [kind, owner])).toEqual(
@@ -353,16 +388,17 @@ it("never touches a project with the same name, and finds what has no record", a
       "domain claim",
     ].map((kind) => [kind, "walks-id"]),
   );
-  expect(missing.map(({ kind }) => kind)).toEqual(["site", "runtime", "database", "bucket"]);
+  expect(missing).toMatchObject([{ things: ["site", "runtime", "database", "bucket"] }]);
   const find = () => walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }]);
   // The other project never got further than uploading its build.
   const builds = { kind: "builds", name: "other-id", owner: "other-id" };
   expect(await find()).toMatchObject({ unknown: [builds], missing: [], behind: [] });
   await walks.wantBuild(buildOf("two"));
-  expect(await find()).toMatchObject({ behind: ["walks"], problems: [] });
+  const behind = [{ name: "walks", seen: { live: { release: 1 } } }];
+  expect(await find()).toMatchObject({ behind, problems: [] });
   walks.account.forbidArtifacts();
   expect(await find()).toMatchObject({
-    behind: ["walks"],
+    behind,
     problems: [expect.stringContaining("Artifacts: Edit")],
   });
 });

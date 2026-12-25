@@ -1,0 +1,43 @@
+import { describeLeftWebhooks, type LeftWebhooks } from "@repo/cloud-projects";
+
+import { listAdmins } from "../people/members";
+import { mainAddressOf } from "../platform";
+import { site } from "../site";
+import type { Project } from "./projects";
+
+/** Whoever deleted it, or the admins if that person has left. */
+async function findReaders(project: Project, deletedBy: string | null) {
+  const account = deletedBy === null ? null : await site.accounts.get(deletedBy);
+  return account ? [account.email] : listAdmins(project);
+}
+
+/**
+ * Nothing of the project is left in Cloudflare, so its record goes too. The platform keeps the name
+ * from others.
+ */
+export async function forget(projectId: string, webhooks: LeftWebhooks) {
+  const project = await site.data.projects.get(projectId, { include: { mainDomain: true } });
+  if (!project) return;
+  const { name, mainDomain, deletedBy } = project;
+  const byHand = describeLeftWebhooks(webhooks, mainAddressOf(name, mainDomain));
+  if (byHand.length)
+    for (const email of await findReaders(project, deletedBy))
+      await site.email.send({
+        to: email,
+        subject: `${name} is deleted, and something is left to do`,
+        text: [`The data of ${name} is gone for good.`, ...byHand].join("\n\n"),
+        once: `deleted:${projectId}:${email}`,
+      });
+  await site.batch((data) => {
+    // Its builds and rewinds go with it, and nothing may point at them then.
+    data.projects.update(projectId, {
+      wantedBuildId: null,
+      liveBuildId: null,
+      refusedBuildId: null,
+      previewBuildId: null,
+      rewindId: null,
+      run: null,
+    });
+    data.projects.delete(projectId);
+  });
+}

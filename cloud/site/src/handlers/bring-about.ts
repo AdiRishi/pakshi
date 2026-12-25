@@ -1,6 +1,6 @@
 import { field } from "pakshi";
 
-import { converge } from "../converge";
+import { converge } from "../projects/converge";
 import { site } from "../site";
 
 /** After about an hour, the job for runs that died starts another one. */

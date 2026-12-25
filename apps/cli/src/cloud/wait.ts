@@ -1,6 +1,8 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 import { Progress } from "@repo/deploy";
+import type { KnownError } from "@repo/deploy";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 
 import type { CloudProject } from "./site.ts";
 
@@ -45,3 +47,18 @@ export const waitUntilLive = Effect.fnUntraced(function* (project: CloudProject,
     });
   return { ...status, release: live.release };
 });
+
+/** Asks again each minute while Pakshi Cloud has too much to do, in the middle of longer work. */
+export const patiently = <A, E extends KnownError, R>(call: Effect.Effect<A, E, R>) =>
+  call.pipe(
+    Effect.tapError(
+      Effect.fnUntraced(function* (error) {
+        if (error._tag === "NotNow")
+          yield* (yield* Progress)(`${error.message} This command does that by itself`);
+      }),
+    ),
+    Effect.retry({
+      while: ({ _tag }) => _tag === "NotNow",
+      schedule: Schedule.spaced("1 minute").pipe(Schedule.upTo({ duration: "15 minutes" })),
+    }),
+  );

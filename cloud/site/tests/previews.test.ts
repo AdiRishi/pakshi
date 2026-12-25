@@ -1,25 +1,23 @@
 import { expect, it } from "vitest";
 
-import { addKey, endKey, listKeys } from "../src/keys";
-import { inviteToOrganization, listMembers, removeMember } from "../src/members";
-import { dropPreview } from "../src/previews";
+import { addKey, endKey, listKeys } from "../src/command/keys";
+import { inviteToOrganization, listMembers, removeMember } from "../src/people/members";
+import { dropPreview } from "../src/projects/previews";
 import { site } from "../src/site";
-import { before, invite, local } from "./cloud";
+import { before, type Invited, invite, local, openRuntime, outside, publish } from "./cloud";
 
-type Person = Awaited<ReturnType<typeof invite>>;
-
-const show = async ({ ask, params, upload }: Person, page: "one" | "two" | "broken") => {
+const show = async ({ ask, params, upload }: Invited, page: "one" | "two" | "broken") => {
   const build = await upload(page);
   return ask((cloud) => cloud.project.preview({ params, payload: { build } }));
 };
-const end = ({ ask, params }: Person) => ask((cloud) => cloud.project.endPreview({ params }));
+const end = ({ ask, params }: Invited) => ask((cloud) => cloud.project.endPreview({ params }));
 /** What somebody reads who has the link. */
 const read = async (address: string) => {
   const answer = await fetch(address);
   return answer.ok ? (await answer.json()).page : null;
 };
 /** A week is too long for a test, because the clock stops for every job. */
-const letItsTimePass = async ({ visitor, projectId }: Person) => {
+const letItsTimePass = async ({ visitor, projectId }: Invited) => {
   await visitor.run(() =>
     site.data.projects.update(projectId, { previewUntil: new Date(site.now().getTime() + 60_000) }),
   );
@@ -129,4 +127,53 @@ it("makes one preview for two who ask at the same moment, and knows it", async (
   expect(made).toHaveLength(1);
   expect(await read(made[0] ?? "")).toBe("two");
   expect((await leo.status()).preview).toMatchObject({ address: made[0] });
+});
+
+it("keeps a preview through a deployment and a new Runtime, if that takes its build", async () => {
+  const uma = await invite("uma");
+  await uma.deploy("one");
+  const { address } = await show(uma, "two");
+  // The preview has release 2, which is no sign of a record that is too old.
+  await uma.deploy("two");
+  expect(await uma.status()).toMatchObject({ live: { release: 3 }, preview: { address } });
+  const rows = await local.report("cloudflare");
+  expect(rows.filter(({ project }) => project === "uma-site")).toEqual([]);
+  const upgrade = async (version: string) => {
+    await publish(uma, version);
+    await local.advance("2 minutes");
+    const { id } = await openRuntime(uma, version);
+    await local.press("runtimes", "try", id, { projectId: uma.projectId });
+    expect(await uma.record()).toMatchObject({ liveRuntime: version, trouble: null });
+  };
+  await upgrade("7.0.0-next");
+  expect([await uma.page(), await read(address)]).toEqual(["two", "two"]);
+  expect((await uma.status()).preview).toMatchObject({ address });
+
+  // As a build from long ago that somebody looks at again.
+  expect((await show(uma, "one")).address).toBe(address);
+  await uma.visitor.run(async () => {
+    const id = (await site.data.projects.get(uma.projectId))?.previewBuildId ?? "";
+    await site.data.builds.update(id, { format: 0 });
+  });
+  await upgrade("8.0.0-next");
+  expect((await uma.status()).preview).toBeNull();
+  await local.advance("6 minutes");
+  expect(await read(address)).toBeNull();
+});
+
+it("ends a preview when the records of the project go back", async () => {
+  const oskar = await invite("oskar");
+  const { params, ask } = oskar;
+  await oskar.deploy("one");
+  const { address } = await show(oskar, "two");
+  const to = new Date("2026-12-01T09:00Z");
+  await outside({ history: to });
+  await ask((cloud) => cloud.data.rewind({ params, payload: { id: crypto.randomUUID(), to } }));
+  await local.advance("6 minutes");
+  expect(await oskar.status()).toMatchObject({
+    live: { release: 1 },
+    rewind: { undo: expect.any(Date), problem: null },
+    preview: null,
+  });
+  expect(await read(address)).toBeNull();
 });

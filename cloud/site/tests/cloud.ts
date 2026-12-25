@@ -7,19 +7,32 @@ import { startTestSite, type TestVisitor } from "pakshi/testing";
 import { afterAll, inject } from "vitest";
 import { z } from "zod";
 
-import { allowComputer } from "../src/logins";
-import { addOrganization, listOrganizations } from "../src/people";
-import { addProject } from "../src/projects";
+import { allowComputer } from "../src/command/logins";
+import { addOrganization, listOrganizations } from "../src/people/people";
+import { openPlatform } from "../src/platform";
+import { addProject } from "../src/projects/projects";
 import { site } from "../src/site";
 
 const Answer = z.object({ page: z.string() });
 type Page = "one" | "two" | "broken" | "shop";
 
-const { address, domains, secrets } = inject("cloud");
+const { address, domains, runtime, secrets } = inject("cloud");
 passOn({ to: address, domains });
 
 export const local = await startTestSite(site, { secrets });
 afterAll(() => local.stop());
+
+// All test files share one account, and one of them publishes a version that doesn't work.
+const operator = await local.visitor();
+await operator.run(() =>
+  site.data.runtimes.create({
+    name: runtime,
+    storedAt: site.now(),
+    releasedAt: site.now(),
+    oldestFormat: 1,
+    newestFormat: 1,
+  }),
+);
 
 /** Does something else right before the next request to an address with these letters. */
 export function before(address: string, work: () => Promise<void>) {
@@ -55,6 +68,7 @@ export const outside = (happens: {
   readonly records?: readonly { readonly name: string; readonly value: string }[];
   readonly hostnames?: "active" | "pending" | "renewing";
   readonly webhooks?: readonly { provider: string; account: string; url: string }[];
+  readonly history?: Date;
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
 
 /** Lets the visitor's computer in, as `pakshi login` does, and gives its command. */
@@ -90,6 +104,8 @@ export async function invite(name: string) {
     token,
     params,
     ask,
+    /** What the operator sees. */
+    record: () => visitor.run(async () => site.data.projects.get(projectId)),
     status: () => ask((cloud) => cloud.project.status({ params })),
     upload: (page: Page) => upload(ask, params, page),
     want,
@@ -125,3 +141,35 @@ export async function upload(
   if (missing.length) throw new Error("The platform didn't get all files.");
   return build;
 }
+
+export type Invited = Awaited<ReturnType<typeof invite>>;
+
+/** Publishes a version as the operator's script does. Every build here has the format 1. */
+export const publish = (
+  { visitor }: Invited,
+  version: string,
+  accepts = { oldest: 1, newest: 1 },
+) =>
+  visitor.run(async () => {
+    const code = `export default class Runtime { fetch() {} queue() {} } // ${version}`;
+    await openPlatform().publishRuntime({
+      version,
+      fingerprint: version,
+      accepts,
+      main: "worker.js",
+      modules: [
+        {
+          name: "worker.js",
+          content_type: "application/javascript+module",
+          content_base64: btoa(code),
+        },
+      ],
+      studio: [],
+    });
+  });
+
+export const openRuntime = async ({ visitor }: Invited, name: string) => {
+  const runtime = await visitor.run(() => site.data.runtimes.get({ name }));
+  if (!runtime) throw new Error(`The site doesn't know the Runtime ${name}.`);
+  return runtime;
+};

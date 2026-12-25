@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { openCloud, type Installation, type Project, type Wanted } from "@repo/cloud-projects";
+import { openCloud, type Installation, type Project, type Wish } from "@repo/cloud-projects";
 import type { packBuild } from "@repo/deploy";
 
 import { account, bucketKeys, token } from "./account.ts";
@@ -16,7 +16,8 @@ export interface Place {
 /** One project, as the later Cloud site will know it: its record, and what may be asked of it. */
 export function openProject({ installation, masterSecret, passOn }: Place, name: string) {
   const project: Project = { id: randomUUID(), name };
-  let wanted: Wanted = { state: "offline" };
+  let wanted: Wish = { state: "offline", goesAt: null };
+  let known = 0;
   let calls = 0;
   const cloud = openCloud({
     installation,
@@ -32,7 +33,11 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
   const at = (path: string) => `https://${name}.${installation.sitesDomain}${path}`;
 
   const converge = (report?: (step: string) => Promise<void>) =>
-    cloud.converge(project, { wanted: async () => wanted, ...(report && { report }) });
+    cloud.converge(project, {
+      wanted: async () => ({ ...wanted, known }),
+      noteRelease: async (release) => void (known = release),
+      ...(report && { report }),
+    });
 
   /** Does something, and says how long it took and how often it asked Cloudflare. */
   const count = async <Outcome>(work: () => Promise<Outcome>) => {
@@ -47,7 +52,7 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     cloud,
     converge,
     count,
-    want: (next: Wanted) => {
+    want: (next: Wish) => {
       wanted = next;
     },
     /** What the CLI does: it offers the build, uploads what is missing, and offers it again. */

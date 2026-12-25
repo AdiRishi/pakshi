@@ -9,6 +9,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
+import { AboutRuntime } from "../../backup/rules.ts";
 import { askDatabase } from "../../cloudflare/database.ts";
 import { DefinitionRefused, RuntimeFailed } from "../errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
@@ -53,25 +54,19 @@ export const orderHeaders = (key: Redacted.Redacted, version: string) => ({
   [versionHeaderName]: version,
 });
 
-export interface RuntimeAddress<E, R> {
+export interface RuntimeDoor<E, R> {
   /** Such as "The new version of Pakshi's Runtime". */
   readonly who: string;
   readonly url: string;
-  /** The version that must answer. */
-  readonly version: string;
-  /** What leads a request to this version while visitors get another one. */
-  readonly headers: { readonly [name: string]: string };
-  readonly key: Effect.Effect<Redacted.Redacted, E, R>;
+  /** From `orderHeaders`, and what leads a request to a version that visitors don't get yet. */
+  readonly headers: Effect.Effect<{ readonly [name: string]: string }, E, R>;
 }
 
 /** Asks one version of a site's Runtime what only a deployer may ask. */
-export function runtimeAsker<E, R>({ who, url, version, headers, key }: RuntimeAddress<E, R>) {
+export function runtimeAsker<E, R>({ who, url, headers }: RuntimeDoor<E, R>) {
   const address = (request: HttpClientRequest.HttpClientRequest) =>
-    Effect.map(key, (key) =>
-      request.pipe(
-        HttpClientRequest.prependUrl(url),
-        HttpClientRequest.setHeaders({ ...orderHeaders(key, version), ...headers }),
-      ),
+    Effect.map(headers, (current) =>
+      request.pipe(HttpClientRequest.prependUrl(url), HttpClientRequest.setHeaders(current)),
     );
 
   const ask = <A>(
@@ -104,6 +99,10 @@ export function runtimeAsker<E, R>({ who, url, version, headers, key }: RuntimeA
   return { who, address, ask };
 }
 export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
+
+/** What a backup and a restore have to know about a Runtime first. */
+export const aboutRuntime = <E, R>({ ask }: RuntimeAsker<E, R>) =>
+  ask("say what it keeps", HttpClientRequest.get("/deploy/backup"), AboutRuntime);
 
 /** Longer than one try with a provider that never answers. A broken site has to go all the same. */
 const patienceWithProviders = "40 seconds";

@@ -38,6 +38,7 @@ export const importRoutes = Layer.mergeAll(
         const { call, input } = message;
         return HttpServerResponse.jsonUnsafe(yield* calling({ staff, files }, answer(call, input)));
       }).pipe(Effect.catchTag("Refusal", refused)),
+      "import",
     ),
   ),
   HttpRouter.add(
@@ -48,6 +49,7 @@ export const importRoutes = Layer.mergeAll(
         Effect.map((answer) => HttpServerResponse.jsonUnsafe(answer)),
         Effect.catchTag("Refusal", refused),
       ),
+      "import",
     ),
   ),
 );

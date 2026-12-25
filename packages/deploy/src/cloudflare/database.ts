@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
 import { call } from "./client.ts";
-import { CloudflareError } from "./errors.ts";
+import { CloudflareError, NoHistory } from "./errors.ts";
 
 export interface DatabaseStatement {
   readonly sql: string;
@@ -84,30 +84,42 @@ export const exportDatabase = Effect.fn("exportDatabase")(function* (database: s
   return answer.result.signed_url;
 });
 
-/** The name of the database's state at a time, or at the last moment before it that D1 kept. */
-export const findBookmark = Effect.fn("findBookmark")(function* (database: string, at: Date) {
+const askForBookmark = Effect.fnUntraced(function* (database: string, at: Date | null) {
   const { id } = yield* Account;
   const { bookmark } = yield* call({
-    doing: `find the database as it was at ${at.toISOString()}`,
+    doing: "find an earlier state of the database",
     permission: "D1: Edit",
     method: "GET",
     path: `/accounts/${id}/d1/database/${database}/time_travel/bookmark`,
-    query: { timestamp: at.toISOString() },
+    query: { ...(at && { timestamp: at.toISOString() }) },
     answer: Schema.Struct({ bookmark: Schema.String }),
   });
   return bookmark;
 });
 
-/** Takes the whole database back, and returns the way to the state that it had until now. */
+/** The name of the state that the database has now. */
+export const currentBookmark = (database: string) => askForBookmark(database, null);
+
+/** The name of the database's state at a time, or at the last moment before it that D1 kept. */
+export const findBookmark = Effect.fn("findBookmark")((database: string, at: Date) =>
+  askForBookmark(database, at).pipe(
+    Effect.catchIf(
+      // D1 says "too old" as a 400, and has an "internal error" for a time before its history starts.
+      (error) => error._tag === "CloudflareError" && [400, 500].includes(error.status),
+      () => Effect.fail(new NoHistory({ at })),
+    ),
+  ),
+);
+
+/** Takes the whole database back, or forward again, to a state that `findBookmark` has named. */
 export const travelTo = Effect.fn("travelTo")(function* (database: string, bookmark: string) {
   const { id } = yield* Account;
-  const { previous_bookmark } = yield* call({
+  yield* call({
     doing: "take the database back",
     permission: "D1: Edit",
     method: "POST",
     path: `/accounts/${id}/d1/database/${database}/time_travel/restore`,
     query: { bookmark },
-    answer: Schema.Struct({ previous_bookmark: Schema.String }),
+    answer: Schema.Unknown,
   });
-  return previous_bookmark;
 });

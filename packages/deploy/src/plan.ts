@@ -135,15 +135,23 @@ export function describePlan({
   return steps;
 }
 
+/** Which secrets have no value yet, one text for each reason. */
+export const secretWarnings = ({
+  required,
+  payments,
+}: {
+  readonly required: MissingSecrets["required"];
+  readonly payments: readonly { readonly title: string; readonly keys: readonly string[] }[];
+}) => [
+  ...(required.length ? [new SecretsMissing({ names: required }).message] : []),
+  ...payments.map(({ title, keys }) => describeNoPayments(title, keys)),
+];
+
 /**
  * What the owner still has to do, one text for each thing. A site goes online without all of it,
  * except for the secrets that its own code or its sign-in reads.
  */
 export const findWarnings = Effect.fn("findWarnings")(function* ({ secrets, build }: Plan) {
   const sender = yield* checkSender(build.definition);
-  return [
-    ...(secrets.required.length ? [new SecretsMissing({ names: secrets.required }).message] : []),
-    ...secrets.payments.map(({ title, keys }) => describeNoPayments(title, keys)),
-    ...(sender === null ? [] : [sender]),
-  ];
+  return [...secretWarnings(secrets), ...(sender === null ? [] : [sender])];
 });

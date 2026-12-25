@@ -1,11 +1,21 @@
-import { CloudflareError, DefinitionRefused, NoAnswer } from "@repo/deploy/shared";
+import {
+  CloudflareError,
+  DefinitionRefused,
+  NoAnswer,
+  NoHistory,
+  RestoreRefused,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 /** What was asked for can't be done. The reason is for the person who asked, and says what to do. */
 export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>(
   "@repo/cloud-projects/Refused",
-)("Refused", { reason: Schema.String }) {
+)("Refused", {
+  reason: Schema.String,
+  /** The new version of the site was there, and didn't work. */
+  isTried: Schema.optionalKey(Schema.Literal(true)),
+}) {
   override get message() {
     return this.reason;
   }
@@ -23,12 +33,17 @@ export class Later extends Schema.TaggedError<Later, { readonly brand: unique sy
 export type Outcome<Found = unknown> =
   | ({ readonly status: "done" } & Found)
   /** This passes by itself, as a rule. Ask for the same again in a minute, and count how often. */
-  | { readonly status: "later"; readonly reason: string }
+  | { readonly status: "later"; readonly reason: string; readonly isTried?: true }
   /** It can't be done, and nothing changed for visitors. `reason` is for whoever asked. */
-  | { readonly status: "refused"; readonly reason: string };
+  | { readonly status: "refused"; readonly reason: string; readonly isTried?: true };
+// With `isTried`, a new version of the site or its Runtime ran and failed. Without it, whatever is
+// wrong was there before.
 
-const isRefusal = (error: { readonly message: string }) =>
-  error instanceof Refused || error instanceof DefinitionRefused;
+export const isRefusal = (error: { readonly message: string }) =>
+  error instanceof Refused ||
+  error instanceof DefinitionRefused ||
+  error instanceof RestoreRefused ||
+  error instanceof NoHistory;
 
 const isPassing = (error: { readonly message: string }) =>
   error instanceof Later ||
@@ -36,6 +51,11 @@ const isPassing = (error: { readonly message: string }) =>
   // It didn't answer, had enough, or had a problem of its own.
   (error instanceof CloudflareError &&
     (error.status === 0 || error.status === 429 || error.status >= 500));
+
+const isTried = (error: { readonly message: string }) =>
+  error instanceof NoAnswer ||
+  error instanceof DefinitionRefused ||
+  (error instanceof Refused && error.isTried === true);
 
 /** Puts the answer in the form that every call has. What is left fails, and only we can mend it. */
 export const outcomeOf = <Found extends object, E extends { readonly message: string }, R>(
@@ -49,6 +69,7 @@ export const outcomeOf = <Found extends object, E extends { readonly message: st
         Effect.succeed<Outcome<Found>>({
           status: isPassing(error) ? "later" : "refused",
           reason: error.message,
+          ...(isTried(error) && { isTried: true }),
         }),
     ),
   );

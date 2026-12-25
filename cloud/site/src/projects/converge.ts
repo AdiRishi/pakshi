@@ -1,0 +1,192 @@
+import { takeBack } from "../data/rewinds";
+import { olderThanCloudflare } from "../operator/write-down";
+import { openPlatform } from "../platform";
+import { site } from "../site";
+import { forget } from "./deletion";
+import {
+  isOffline,
+  noteLive,
+  openRun,
+  type Run,
+  type RunningProject,
+  saveFor,
+  wantedOf,
+} from "./record";
+
+/** The operator gives it another Runtime. Visitors have the same build already, and nobody deployed. */
+const isUpgrade = ({ wantedBuild, wantedRuntime, liveBuildId, liveRuntime }: RunningProject) =>
+  wantedBuild !== null && wantedBuild.id === liveBuildId && wantedRuntime !== liveRuntime;
+
+/** One that has to wait means nothing. After so many, some ten minutes, something is wrong that doesn't pass. */
+const patience = 5;
+
+/** How often a site that goes offline, or a rewind, is tried again within seconds. */
+const shortWaits = 3;
+
+/** For a site that was live and can't come back. Nothing is, until somebody deploys again. */
+const gone = {
+  wantedBuildId: null,
+  wantedRuntime: null,
+  liveBuildId: null,
+  liveRuntime: null,
+} as const;
+
+const noRun = { run: null, step: null, trouble: null } as const;
+
+/** A release that visitors get has to be in the record first. See `known` in cloud/projects. */
+const noteRelease = (projectId: string) => async (release: number) => {
+  await site.data.projects.update(projectId, { newestRelease: release });
+};
+
+/** Asks the platform for what is wanted. For an upgrade, any failure is a refusal: the site has to go on. */
+async function bringAbout(
+  run: Run,
+  project: RunningProject,
+  round: number,
+  report: (step: string) => Promise<void>,
+) {
+  const ask = () =>
+    openPlatform().converge(project, {
+      wanted: async () => {
+        const now = await openRun(run);
+        return now && wantedOf(now);
+      },
+      noteRelease: noteRelease(project.id),
+      report,
+    });
+  if (!isUpgrade(project) || isOffline(project)) return ask();
+  try {
+    const outcome = await ask();
+    // It only waits as long as something else is in the way, such as Cloudflare's own limit.
+    if (outcome.status !== "later" || !outcome.isTried || round < patience) return outcome;
+    return { status: "refused", reason: outcome.reason, isTried: true } as const;
+  } catch (error) {
+    console.error(`An upgrade of project ${project.name} failed.`, error);
+    return {
+      status: "refused",
+      reason: error instanceof Error ? error.message : String(error),
+      isTried: true,
+    } as const;
+  }
+}
+
+/** Nobody wanted now what an old record says. Whoever has just deployed has to hear of it. */
+async function stopForOldRecord(
+  run: Run,
+  { wantedBuild, liveBuildId, ...project }: RunningProject,
+) {
+  const hasDeployed = wantedBuild !== null && wantedBuild.id !== liveBuildId && !isOffline(project);
+  if (hasDeployed)
+    await site.data.builds.update(wantedBuild.id, {
+      problem:
+        "Pakshi Cloud was brought back from a backup and doesn't know the last releases of this project yet. Your site and its data are as they were. We look at it, and then you can deploy again.",
+    });
+  await saveFor(run, {
+    ...noRun,
+    trouble: olderThanCloudflare,
+    ...(hasDeployed && { refusedBuildId: wantedBuild.id }),
+  });
+}
+
+type Done = Extract<Awaited<ReturnType<typeof bringAbout>>, { readonly status: "done" }>;
+
+/** Writes down that Cloudflare has what was wanted. */
+async function finish(run: Run, project: RunningProject, outcome: Done) {
+  if (outcome.state === "deleted") return forget(project.id, outcome.webhooks);
+  if (outcome.state === "outdated") return stopForOldRecord(run, project);
+  const wanted = wantedOf(project);
+  if (outcome.state !== "online" || wanted.state !== "online") return saveFor(run, noRun);
+  const { release, payments } = outcome;
+  const missingKeys = payments.flatMap(({ title, keys }) =>
+    keys.map((name) => ({ company: title, name })),
+  );
+  await saveFor(run, {
+    ...(await noteLive(project.id, { ...wanted, release })),
+    ...noRun,
+    missingKeys,
+  });
+}
+
+interface Refusal {
+  readonly reason: string;
+  /** The new version ran, and failed. */
+  readonly isTried?: true;
+}
+
+/**
+ * After a refusal, what visitors get is wanted again, or what they got before a suspension. That may
+ * not be online, or the switch to it stopped halfway, so the next round brings it about.
+ */
+async function goBack(run: Run, project: RunningProject, { reason, isTried }: Refusal) {
+  const { wantedBuild, wantedRuntime, liveBuildId, liveRuntime } = project;
+  if (isOffline(project) || !wantedBuild) throw new Error(reason);
+  const found = await openPlatform().findLive(project);
+  if (found.status === "later") return found;
+  const online = found.status === "done" ? found.live : null;
+  const live = online ? await noteLive(project.id, online) : { liveBuildId, liveRuntime };
+  const wasLive = live.liveBuildId === wantedBuild.id && live.liveRuntime === wantedRuntime;
+  const isOfRuntime = isUpgrade(project) && !wasLive;
+  // Only the first refusal is about what somebody asked for.
+  if (!isOfRuntime && project.refusedBuildId === null)
+    await site.data.builds.update(wantedBuild.id, { problem: reason });
+  const changes = {
+    ...live,
+    wantedBuildId: live.liveBuildId,
+    wantedRuntime: live.liveRuntime,
+    restoring: null,
+    ...(!isOfRuntime
+      ? { refusedBuildId: project.refusedBuildId ?? wantedBuild.id }
+      : isTried
+        ? { triedRuntime: null, refusedRuntime: wantedRuntime, refusedRuntimeWhy: reason }
+        : { triedRuntime: null, skippedRuntime: wantedRuntime, skippedRuntimeWhy: reason }),
+  };
+  if (live.liveBuildId === null || wasLive) {
+    await saveFor(run, {
+      ...changes,
+      ...noRun,
+      ...(wasLive && !online && { ...gone, trouble: reason }),
+    });
+    return { status: "done" } as const;
+  }
+  await saveFor(run, { ...changes, step: "Going back to what was live", progressAt: site.now() });
+  return { status: "more" } as const;
+}
+
+/**
+ * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
+ * `round` has to come `soon` or `later`.
+ */
+export async function converge(
+  run: Run,
+  round: number,
+): Promise<"done" | "more" | "soon" | "later"> {
+  const project = await openRun(run);
+  if (!project) return "done";
+  const report = (step: string) => saveFor(run, { step, progressAt: site.now() });
+  try {
+    const outcome =
+      (await takeBack(project, report)) ?? (await bringAbout(run, project, round, report));
+    if (outcome.status === "done") {
+      await finish(run, project, outcome);
+      return "done";
+    }
+    const next = outcome.status === "refused" ? await goBack(run, project, outcome) : outcome;
+    if (next.status !== "later") return next.status;
+    await saveFor(run, {
+      step: next.reason,
+      progressAt: site.now(),
+      ...(round >= patience && { trouble: next.reason }),
+    });
+    // The run before this one stops at its next step. Visitors shouldn't get the site any more, or
+    // somebody waits for the records.
+    return round <= shortWaits && (isOffline(project) || project.rewind) ? "soon" : "later";
+  } catch (error) {
+    console.error(`The platform failed at project ${project.name}.`, error);
+    await saveFor(run, {
+      step: "Pakshi Cloud has a problem of its own. It tries again every few minutes",
+      progressAt: site.now(),
+      trouble: error instanceof Error ? error.message : String(error),
+    });
+    return "later";
+  }
+}

@@ -16,14 +16,19 @@ export {
   type Clock,
 } from "./values/dates.ts";
 export {
+  createDeployers,
   deployerKeyMinutes,
+  type DeployerPurpose,
   findDeployer,
   hashDeployerKey,
+  isSignedKeyFor,
   newDeployerKey,
+  signDeployerKey,
   versionHeaderName,
   whichVersionHeaderName,
 } from "./hosting/deployers.ts";
 export type { EmailRefused, OutgoingEmail } from "./wire/email.ts";
+export { restoringTable } from "./hosting/restoring.ts";
 export { exportWaitSeconds } from "./hosting/export-wait.ts";
 export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";

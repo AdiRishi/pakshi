@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
-import { packBuild, runtimeBuildOf } from "@repo/deploy";
+import { packBuild, runtimeBuildOf, type SiteBuild } from "@repo/deploy";
 import { accountId, dyingConnection, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 
-import { type Cloud, openCloud, type Outcome, type Wanted } from "../src/index.ts";
+import { type Cloud, openCloud, type Outcome, type Wish } from "../src/index.ts";
 import { fakeCloud, type FakeCloud } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 
@@ -20,13 +20,13 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-/** A build whose home page says `page`, with scripts that have the page's name in their own. */
-export function buildOf(
+/** A site whose home page says `page`, with scripts that have the page's name in their own. */
+export function siteOf(
   page: string,
   change: Partial<SiteDefinition> = {},
   { flags = ["nodejs_compat"], scripts = 1 } = {},
-) {
-  return packBuild({
+): SiteBuild {
+  return {
     definition: { ...definition, ...change },
     fingerprint: page,
     main: "index.js",
@@ -41,10 +41,17 @@ export function buildOf(
     assets: Array.from({ length: scripts }, (_, index) => {
       const name = index ? `${page}-${index}` : page;
       const bytes = Buffer.from(`the script of ${name}`);
-      return { path: `/assets/${name}.js`, hash: "", size: bytes.byteLength, bytes };
+      return {
+        path: `/assets/${name}.js`,
+        hash: createHash("sha256").update(bytes).digest("hex").slice(0, 32),
+        size: bytes.byteLength,
+        bytes,
+      };
     }),
-  });
+  };
 }
+/** The same as the platform gets it. */
+export const buildOf = (...site: Parameters<typeof siteOf>) => packBuild(siteOf(...site));
 type Build = ReturnType<typeof buildOf>;
 
 const Page = Schema.Struct({
@@ -53,6 +60,10 @@ const Page = Schema.Struct({
   secrets: Schema.Record(Schema.String, Schema.String),
   trusted: Schema.Boolean,
 });
+
+/** What a home page says, or `null` if there is none. */
+export const readPage = async (response: Response) =>
+  response.ok ? Schema.decodeUnknownSync(Page)(await response.json()) : null;
 
 export const runtimeOf = (note: string) =>
   runtimeBuildOf("1.0.0", runtimeCode(note), [
@@ -75,8 +86,14 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     });
   const cloud = cloudWith(account.fetch);
   for (const note of ["first", "second"]) await cloud.publishRuntime(runtimeOf(note));
-  let wanted: Wanted | null = null;
-  const converge = () => cloud.converge(project, { wanted: async () => wanted });
+  let wanted: Wish | null = null;
+  let known = 0;
+  /** What the Cloud site has written down for the project. */
+  const record = {
+    wanted: async () => wanted && { ...wanted, known },
+    noteRelease: async (release: number) => void (known = release),
+  };
+  const converge = () => cloud.converge(project, record);
 
   /** Uploads what is missing, and says what was. */
   async function upload({ manifest, files }: Build) {
@@ -102,14 +119,23 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     cloud,
     cloudWith,
     converge,
+    record,
+    /** The record as it was before some releases, as after a restore of the Cloud site. */
+    forgetReleases: (last: number) => void (known = last),
     upload,
     wantBuild,
     wanted: () => {
       if (!wanted) throw new Error("Nothing is wanted.");
-      return wanted;
+      return { ...wanted, known };
     },
-    want: (next: Wanted | null) => {
+    want: (next: Wish | null) => {
       wanted = next;
+    },
+    /** The project has been offline for a week, and its data goes now. */
+    async wantGone() {
+      wanted = { state: "offline", goesAt: 1 };
+      await converge();
+      wanted = { state: "deleted", goesAt: 1 };
     },
     /** An earlier build, as for a rollback. */
     wantAgain: (build: string) => {
@@ -133,19 +159,16 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     async dieAt(
       at: number,
       applied: boolean,
-      work = (dying: Cloud): Promise<Outcome> =>
-        dying.converge(project, { wanted: async () => wanted }),
+      work = (dying: Cloud, _fetch: typeof globalThis.fetch): Promise<object> =>
+        dying.converge(project, record),
     ) {
       const { fetch, died } = dyingConnection(account.fetch, at, applied);
-      return Promise.race([died.then(() => true), work(cloudWith(fetch)).then(() => false)]);
+      return Promise.race([died.then(() => true), work(cloudWith(fetch), fetch).then(() => false)]);
     },
     /** By then, nobody waits any more for a run that died. */
     forgetTheDead: () => account.wait("61 seconds"),
     /** The home page, or `null` if there is none. */
-    async page() {
-      const response = account.visit(name);
-      return response.ok ? Schema.decodeUnknownSync(Page)(await response.json()) : null;
-    },
+    page: async () => readPage(account.visit(name)),
     /** Asks the project's Runtime at its own address. */
     askRuntime: (path: string, init?: RequestInit) =>
       account.fetch(`https://${name}.studio.example${path}`, init),

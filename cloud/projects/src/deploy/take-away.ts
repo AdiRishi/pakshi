@@ -20,7 +20,7 @@ import { type Found, scriptsOf } from "./look.ts";
 import { uploadPlaceholder } from "./placeholder.ts";
 import { findPreview, removePreview } from "./preview.ts";
 import { openRuntime } from "./runtime-client.ts";
-import type { Step } from "./step.ts";
+import type { Step, WantedOffline } from "./step.ts";
 
 /** Without the site, its preview must not be there either. */
 const takePreviewAway = Effect.fnUntraced(function* (project: Project, step: Step) {
@@ -30,15 +30,23 @@ const takePreviewAway = Effect.fnUntraced(function* (project: Project, step: Ste
 
 /**
  * Shows visitors that there is no site. Everything else stays, so that the project can come back as
- * it was, with the secrets that nobody could give it again.
+ * it was, with the secrets that nobody could give it again. The script says when the data goes.
  */
 export const takeOffline = Effect.fn("takeOffline")(function* (
   project: Project,
+  { goesAt }: WantedOffline,
   step: Step,
-  { site }: Found,
+  { site, mark }: Found,
 ) {
   const scripts = yield* scriptsOf(project);
-  if (site) yield* step("Taking the site offline", uploadPlaceholder(project, scripts.site));
+  if (site || (mark?.goesAt ?? null) !== goesAt)
+    yield* step(
+      "Taking the site offline",
+      uploadPlaceholder(project, scripts.site, {
+        ...(mark?.release !== undefined && { release: mark.release }),
+        ...(goesAt !== null && { goesAt }),
+      }),
+    );
   yield* takePreviewAway(project, step);
   yield* step("Stopping the clock", stopClock(project.name));
 });
@@ -57,7 +65,7 @@ const disconnect = Effect.fnUntraced(function* (project: Project, { runtime }: F
   if (!runtime) return [];
   const { database } = yield* findDatabases(project);
   if (database === null) return null;
-  const open = yield* openRuntime(project, database);
+  const open = yield* openRuntime(project);
   return yield* open(runtime, { live: true }).disconnect.pipe(
     // Whatever is wrong with the Runtime, the project has to go.
     Effect.catchTags({

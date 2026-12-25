@@ -1,0 +1,56 @@
+import { Refused } from "@repo/cloud-contract";
+import { fillSite, openBackup, Progress, secretsToSet, type SiteBuild } from "@repo/deploy";
+import * as Effect from "effect/Effect";
+
+import { upload } from "./deploy.ts";
+import { openBackupCalls } from "./runtime.ts";
+import type { CloudProject } from "./site.ts";
+import { saveSource } from "./source/save.ts";
+import { patiently, waitUntilDone, waitUntilLive } from "./wait.ts";
+
+/**
+ * Puts a backup into a project that has no data yet, and then the site online. It can stop anywhere,
+ * and the same command goes on.
+ */
+export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
+  project: CloudProject,
+  buildSite: Effect.Effect<SiteBuild, E, R>,
+  folder: string,
+) {
+  const { cloud, params } = project;
+  // Before the build, which takes long, so that a wrong name or folder shows at once.
+  yield* cloud.project.status({ params });
+  const backup = yield* openBackup(folder);
+  const { id, takenAt, workflows } = backup.about;
+  const build = yield* upload(project, yield* buildSite);
+  yield* (yield* Progress)("Saving the source");
+  const { commit, problem } = yield* saveSource(project, build);
+  const secrets = yield* cloud.data.startRestore({
+    params,
+    payload: { build, backup: id, ...(commit !== null && { commit }) },
+  });
+  const { refused, restoring } = yield* waitUntilDone(project, build);
+  if (refused?.build === build) return yield* new Refused(refused);
+  if (!restoring)
+    return yield* new Refused({
+      reason: `Something else was wanted for ${project.name} while this command waited. Run it again.`,
+    });
+
+  yield* fillSite(
+    {
+      ask: (statements) => patiently(cloud.data.fillDatabase({ params, payload: { statements } })),
+      runtime: yield* openBackupCalls(patiently(cloud.data.openRestoreDoor({ params }))),
+    },
+    backup,
+  );
+  yield* cloud.data.finishRestore({ params });
+  const { address, release } = yield* waitUntilLive(project, build);
+  return {
+    address,
+    release,
+    takenAt,
+    workflows,
+    sourceProblem: problem,
+    missingSecrets: secretsToSet(backup, [...secrets.site, ...secrets.runtime]),
+  };
+});

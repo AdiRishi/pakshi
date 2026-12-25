@@ -7,6 +7,8 @@ import { promisify } from "node:util";
 import { type Browser, type BrowserContext, chromium, expect } from "@playwright/test";
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
+import type { SiteDefinition } from "@repo/definition";
+import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
 
 import { copySite, startDev, workspace } from "./dev-server";
@@ -38,6 +40,17 @@ export default { ...config, plugins: [...config.plugins, redirect] };
   return { ...dev, account: cloud.account, redirect };
 }
 
+const definition: SiteDefinition = {
+  format: 1,
+  name: "Walks",
+  timeZone: "UTC",
+  languages: ["en"],
+  collections: {},
+  pages: {},
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+};
+
 /** The folder of somebody's website, whose build is there already, and the command in it. */
 async function openFolder(cloud: string, redirect: string) {
   const computer = await mkdtemp(join(tmpdir(), "pakshi-e2e-"));
@@ -48,18 +61,11 @@ async function openFolder(cloud: string, redirect: string) {
     await writeFile(join(folder, path), text);
   };
   await write("../redirect.mjs", redirect);
-  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+  await write(
+    "package.json",
+    JSON.stringify({ scripts: { build: "true" }, dependencies: { pakshi: "1.0.0" } }),
+  );
   const build = ".cloudflare/output/v1";
-  const definition = {
-    format: 1,
-    name: "Walks",
-    timeZone: "UTC",
-    languages: ["en"],
-    collections: {},
-    pages: {},
-    secrets: [],
-    handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
-  };
   await write(`${build}/definition.json`, JSON.stringify(definition));
   const worker = { compatibilityDate: "2026-12-01", manifest: { mainModule: "index.js" } };
   await write(`${build}/workers/default/worker.config.json`, JSON.stringify(worker));
@@ -141,14 +147,14 @@ async function connect(person: BrowserContext, { pakshi }: Awaited<ReturnType<ty
   return page;
 }
 
-it("takes somebody from an invitation to a site online, and lets them look after it", async () => {
+it("takes somebody from an invitation to a site online, lets them look after it, and moves its data", async () => {
   const cloud = await startCloudSite();
   const { address, see, printed, account, redirect } = cloud;
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const { person, page } = await invite(browser, cloud, "walks");
   const site = await openFolder(address, redirect);
-  const { computer, write, writePage, pakshi } = site;
+  const { computer, folder, write, writePage, pakshi } = site;
   const terminal = await connect(person, site);
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
@@ -214,7 +220,50 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await page.getByRole("link", { name: "Status" }).click();
   await page.getByRole("button", { name: "Bring it back" }).click();
   await expect(page.getByText("Release 4 has been online")).toBeVisible();
+  const databaseOf = (id: number) => {
+    const found = [...account.databases.values()][id];
+    if (!found) throw new Error(`There is no database ${id}.`);
+    return found;
+  };
+  await expect
+    .poll(async () => (await pakshi("status")).answer, { timeout: 20_000 })
+    .not.toContain("happening now");
+  const { sql, past, live } = databaseOf(0);
+  fillShop(sql, account.files, 20, definition);
+  // As the Runtime writes down the live release. The fake one has no table for it.
+  sql
+    .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0)")
+    .run(live, JSON.stringify(definition));
+  const records = contentOf(sql);
+  const earlier = "2026-12-25T09:00:00.000Z";
+  past.push({ at: Date.parse(earlier), content: sql.serialize() });
+  doBusiness(sql, 1);
+  const rewound = await pakshi("rewind", earlier, "--confirm", "walks");
+  expect(contentOf(sql)).toBe(records);
+  expect(rewound.answer).toMatch(/npx pakshi rewind 20\S+Z/u);
+  await comeBack();
+  await expect(page.getByText("The records were taken back")).toBeVisible();
 
+  // In the folder of the site, where its source is saved from.
+  const copy = join(folder, "copy");
+  expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
+  await page.goto(`${address}/projects`);
+  await page.getByLabel("Name").fill("hills");
+  await page.getByRole("button", { name: "Make the project" }).click();
+  await expect(page.getByText("Not online yet")).toBeVisible();
+  await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
+  expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
+  expect((await pakshi("restore", copy)).answer).toContain(
+    "https://hills.sites.example has the records and files",
+  );
+  expect(contentOf(databaseOf(1).sql)).toBe(records);
+  const pulled = join(computer, "hills");
+  await pakshi("pull", "hills", pulled);
+  await expect(stat(join(pulled, "copy"))).rejects.toThrow("ENOENT");
+  await comeBack();
+  await expect(page.getByText("Release 1 has been online")).toBeVisible();
+
+  await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   const { answer: offered } = await pakshi("transfer", "owner@walks.example", "--confirm", "walks");
   const [link = ""] = /http\S+\/take/u.exec(offered) ?? [];
   const owner = await (await browser.newContext()).newPage();

@@ -8,26 +8,21 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
 import { Account } from "../cloudflare/account.ts";
-import { askDatabase, exportDatabase, readAs, readDatabaseSize } from "../cloudflare/database.ts";
+import { readDatabaseSize } from "../cloudflare/database.ts";
 import { Progress } from "../progress.ts";
-import { openRuntime, type RuntimeClient } from "../site/asking/runtime-client.ts";
+import { type BackupCalls, openRuntime } from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
 import { isOwnSecret } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
-import { BackupFailed } from "./errors.ts";
+import { BackupFailed, type KnownError } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
 import { loadExport } from "./load-export.ts";
+import { exportNow, listFiles, WantedFile } from "./read-database.ts";
+import type { BackupRules } from "./rules.ts";
 import { quoted } from "./tables.ts";
 
-const readFileRows = readAs(Schema.Tuple([Schema.String, Schema.Int]));
-const WantedFiles = Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int }));
-type WantedFile = (typeof WantedFiles.Type)[number];
-
-/** One statement with one row and one column. */
-const Moment = Schema.Tuple([Schema.Tuple([Schema.Tuple([Schema.Int])])]);
-
 const InCopy = Schema.Struct({
-  wanted: WantedFiles,
+  wanted: Schema.Array(WantedFile),
   definition: Schema.fromJsonString(SiteDefinitionSchema),
 });
 
@@ -38,9 +33,9 @@ const atOnce = 8;
  * Downloads the files that the folder doesn't have. A file never changes, so one of an earlier
  * backup, or of one that was stopped, is still right. Returns the keys that the bucket doesn't have.
  */
-const downloadFiles = Effect.fnUntraced(function* (
+const downloadFiles = Effect.fnUntraced(function* <E, R>(
   { fileOf }: BackupFolder,
-  client: RuntimeClient,
+  runtime: Pick<BackupCalls<E, R>, "readFile">,
   wanted: readonly WantedFile[],
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -57,7 +52,7 @@ const downloadFiles = Effect.fnUntraced(function* (
       done += 1;
       if ((yield* sizeOf(key)) === bytes) return [];
       if (done % 100 === 0) yield* report(`Downloading file ${done} of ${wanted.length}`);
-      if (!(yield* client.readFile(key, fileOf(key)))) return [key];
+      if (!(yield* runtime.readFile(key, fileOf(key)))) return [key];
       if ((yield* sizeOf(key)) !== bytes)
         return yield* new BackupFailed({ detail: `The file ${key} didn't arrive whole.` });
       return [];
@@ -78,46 +73,63 @@ const removeOthers = Effect.fnUntraced(function* (
     if (!names.has(name)) yield* fs.remove(`${files}/${name}`);
 });
 
-/** Says how long visitors will wait for a backup. Nothing has been changed when it exists. */
-export const planBackup = Effect.fn("planBackup")(function* (name: string) {
-  const live = yield* lookAtLiveSite(name);
-  const bytes = yield* readDatabaseSize(live.database);
+/** A live site, wherever it runs. Nothing has been changed when this exists. */
+export interface SiteToBackUp<E, R> {
+  /** What the backup says about where it is from. */
+  readonly from: Pick<Backup, "account" | "site" | "release" | "secrets">;
+  /** The size of the database. */
+  readonly bytes: number;
+  readonly runtime: Pick<BackupCalls<E, R>, "about" | "readFile">;
+  readonly listFiles: (rules: BackupRules) => Effect.Effect<readonly WantedFile[], E, R>;
+  /** Stops the site while Cloudflare copies its database. */
+  readonly exportNow: Effect.Effect<{ readonly takenAt: number; readonly address: string }, E, R>;
+}
+
+/** How long visitors wait while Cloudflare exports a database of this size. */
+export function pauseOf({ bytes }: Pick<SiteToBackUp<never, never>, "bytes">) {
   // Measured on 25 Dec 2026 with 5 to 310 MB: up to four seconds, and one for each 10 to 20 MB.
   const seconds = Math.ceil(4 + bytes / 10_000_000);
-  return { name, live, bytes, seconds, showsErrors: seconds > exportWaitSeconds };
+  return { seconds, showsErrors: seconds > exportWaitSeconds };
+}
+
+const ownNames = (names: readonly string[]) => names.filter((name) => !isOwnSecret(name));
+
+export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
+  const { site, runtime, database, release } = yield* lookAtLiveSite(name);
+  const { id: account } = yield* Account;
+  return {
+    from: {
+      account,
+      site: name,
+      release,
+      secrets: {
+        site: ownNames(secretNames(site.live)),
+        runtime: ownNames(secretNames(runtime.live)),
+      },
+    },
+    bytes: yield* readDatabaseSize(database),
+    runtime: (yield* openRuntime(runtime, database))(runtime.live),
+    listFiles: (rules: BackupRules) => listFiles(database, rules),
+    exportNow: exportNow(database),
+  };
 });
 
 /** Copies the data of a live site into a folder on this computer. */
 export const backUp = Effect.fn("backUp")(
-  function* ({ name, live }: Effect.Success<ReturnType<typeof planBackup>>, folder: string) {
-    const { id: account } = yield* Account;
-    const { site, runtime, database, release } = live;
-    const client = (yield* openRuntime(runtime, database))(runtime.live);
-    const { version, migrations, rules } = yield* client.about;
+  function* <E extends KnownError, R>(site: SiteToBackUp<E, R>, folder: string) {
+    const { version, migrations, rules } = yield* site.runtime.about;
     const at = yield* openFolder(folder);
-    yield* claimFolder(at, { account, site: name });
+    yield* claimFolder(at, site.from);
     const report = yield* Progress;
 
     // Before the rows, because a file can be deleted soon after they are copied.
     yield* report("Downloading files");
-    const now = yield* askDatabase(
-      database,
-      rules.files.map((sql) => ({ sql })),
-    );
-    const files = yield* readFileRows(now.flat());
-    yield* downloadFiles(
-      at,
-      client,
-      files.map(([key, bytes]) => ({ key, bytes })),
-    );
+    yield* downloadFiles(at, site.runtime, yield* site.listFiles(rules));
 
     const unfinished = `${at.database}.part`;
     const id = randomUUID();
     yield* report("Cloudflare exports the database, and the site waits");
-    const [[[takenAt]]] = yield* Schema.decodeUnknownEffect(Moment)(
-      yield* askDatabase(database, [{ sql: "SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER)" }]),
-    );
-    const address = yield* exportDatabase(database);
+    const { takenAt, address } = yield* site.exportNow;
     yield* report("The site goes on. Downloading the records");
     yield* loadExport(address, unfinished);
     const { wanted, definition } = yield* Effect.sync(() => {
@@ -131,35 +143,31 @@ export const backUp = Effect.fn("backUp")(
       const found = rules.files.flatMap((sql) => copy.prepare(sql).all());
       const stored = copy
         .prepare("SELECT definition FROM pakshi_releases WHERE number = ?")
-        .get(release);
+        .get(site.from.release);
       copy.close();
       return { wanted: found, definition: stored?.["definition"] };
-    }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(InCopy)));
+    }).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(InCopy)),
+      Effect.catchTag("SchemaError", Effect.die),
+    );
     yield* report("Downloading files that were new");
-    const missing = yield* downloadFiles(at, client, wanted);
+    const missing = yield* downloadFiles(at, site.runtime, wanted);
     yield* removeOthers(at, wanted);
 
     const backup: Backup = {
       format: 1,
       id,
-      account,
-      site: name,
+      ...site.from,
       takenAt,
       runtime: version,
       migrations,
-      release,
-      secrets: {
-        site: secretNames(site.live).filter((secret) => !isOwnSecret(secret)),
-        runtime: secretNames(runtime.live).filter((secret) => !isOwnSecret(secret)),
-      },
       files: wanted.length - missing.length,
       workflows: definition.handlers.workflows.map((workflow) => workflow.name),
     };
     yield* finishBackup(at, backup);
     return { ...backup, missingFiles: missing };
   },
-  Effect.catchTags({
-    PlatformError: ({ message }) => Effect.fail(new BackupFailed({ detail: `${message}.` })),
-    SchemaError: Effect.die,
-  }),
+  Effect.catchTag("PlatformError", ({ message }) =>
+    Effect.fail(new BackupFailed({ detail: `${message}.` })),
+  ),
 );

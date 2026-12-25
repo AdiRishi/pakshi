@@ -14,7 +14,7 @@ it.each([{ applied: false }, { applied: true }])(
       const webhooks = [{ provider: "Stripe", account: "acct_1", url }];
       for (const database of walks.account.databases.values()) database.webhooks = webhooks;
       await walks.cloud.openSource(walks.project);
-      walks.want({ state: "deleted" });
+      await walks.wantGone();
       const died = await walks.dieAt(at, applied);
       await walks.forgetTheDead();
       expect(await walks.converge()).toEqual({

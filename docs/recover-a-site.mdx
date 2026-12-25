@@ -3,7 +3,7 @@ title: "Recover a site"
 description: "Undo a mistake in the records, keep backups, and bring a whole site back"
 ---
 
-Run these commands in the site's folder. They use the account and the name in `pakshi.json`.
+Run these commands in the site's folder. They work for the site in `pakshi.json`, in a Cloudflare account or on Pakshi Cloud.
 
 | What happened | What to do | How far back it goes |
 | --- | --- | --- |
@@ -25,7 +25,9 @@ This takes all records of the site back to that time, in a few seconds. The time
 - Files that were deleted since then don't come back.
 - Something that was planned for a time in between, such as publishing a page, happens again.
 
-The command prints another one that returns to the records from before. Keep it until you are sure.
+The command prints another one that returns to the records from before. Keep it until you are sure. For a site on Pakshi Cloud, the project's page shows it too.
+
+A site that is only some minutes old may not have a history yet. Then the command says that Cloudflare has no records from that time, and changes nothing.
 
 ## Make a backup
 
@@ -33,13 +35,13 @@ You don't need a backup to undo a mistake. Cloudflare keeps the history of the r
 
 - The site or the whole Cloudflare account is deleted, or you lose access to it.
 - You notice a mistake after more than 30 days, or after 7 on the free plan.
-- You want to copy the site to another name or account.
+- You want to copy the site to another name or account, or [to Pakshi Cloud](#move-a-site).
 
 ```sh
 npx pakshi backup ../shop-backup
 ```
 
-The folder gets the records as they were at one moment, and every file that they need. Run it again with the same folder to bring it up to date. It then only downloads files that are new. If the connection breaks, run it again too.
+The folder gets the records as they were at one moment, and every file that they need. Git ignores it, so it never gets into a repository or into the source on Pakshi Cloud. Run it again with the same folder to bring it up to date. It then only downloads files that are new. If the connection breaks, run it again too.
 
 **The site can't read or save records while Cloudflare exports its database.** The command first says how large the database is and how long that takes.
 
@@ -67,7 +69,7 @@ These are not in it:
 
 A backup only goes into a site that has no data yet.
 
-1. Open the site's folder. To keep an old site beside the new one, choose another `name` in `pakshi.json`.
+1. Open the site's folder. To keep an old site beside the new one, choose another `name` in `pakshi.json`. On Pakshi Cloud, make a new project on the website and write its name there.
 2. If the site's code reads secrets, set them with `npx pakshi secret set <name>`. The command in the next step says which are missing.
 3. Put the site online with the data:
 
@@ -77,8 +79,25 @@ A backup only goes into a site that has no data yet.
 
 4. Set the other secrets that the command lists at the end, and connect the domain with `npx pakshi domain add`.
 
-If it stops, run the same command again, and it goes on. A backup from an older version of Pakshi works too, because the command brings its records up to date.
+If it stops, run the same command again, and it goes on. On Pakshi Cloud, nobody can deploy the project until all data is there. A backup from an older version of Pakshi works too, because the command brings its records up to date.
 
 Visitors and staff sign in again. Staff keep their passwords, but **have to set up their authenticator apps again**. Their codes were locked with a key that only the old site had, and that key is in no backup.
 
 Don't let the old site and the new one both work for real customers. Each of them sends the emails and does the planned work that it knows about.
+
+## Move a site
+
+A backup is the same for a site in a Cloudflare account and one on Pakshi Cloud. So this moves a site to Pakshi Cloud, and the other way round:
+
+1. Tell people that the site is closed for an hour. What they save after the backup stays in the old site.
+2. Run `npx pakshi backup ../shop-backup` in the site's folder.
+3. Change `pakshi.json` to `{ "cloud": "my-shop" }` for a new project on Pakshi Cloud, or to `{ "account": "<account ID>", "name": "my-shop" }` for a Cloudflare account.
+4. Run `npx pakshi restore ../shop-backup`, set the secrets that it lists, and try the new site.
+5. Move the domain, and delete the old site. Payment companies tell both sites about payments until the old one is deleted, so don't wait long.
+
+These things are different on Pakshi Cloud:
+
+- Studio has another address. `npx pakshi status` shows it. Staff keep their passwords.
+- Emails come from an address of Pakshi Cloud, unless the site sends them with a provider of its own.
+- `request.cf` is missing in the site's code, so it doesn't know a visitor's city or time zone. The country is still in the header `CF-IPCountry`.
+- A CI needs a [deploy key](./deploy.mdx#deploy-from-a-ci) in place of a Cloudflare token.

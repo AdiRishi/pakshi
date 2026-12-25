@@ -13,10 +13,20 @@ import {
   projectPath,
   WithLogin,
 } from "./access.ts";
+import { data } from "./data.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
 import { deletion, domains, secrets, transfer } from "./settings.ts";
 import { Commit, source } from "./source.ts";
+
+/** Something about the project's data that whoever works on it should know, in words for them. */
+const Notice = Schema.Struct({
+  title: Schema.String,
+  text: Schema.String,
+  /** What to run next. */
+  command: Schema.NullOr(Schema.String),
+});
+export type Notice = typeof Notice.Type;
 
 export const ProjectStatus = Schema.Struct({
   name: Schema.String,
@@ -42,6 +52,22 @@ export const ProjectStatus = Schema.Struct({
   working: Schema.NullOr(Schema.String),
   /** Why the last deployment didn't work. A newer one takes it away. */
   refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
+  /** The project waits for the data of a backup. */
+  restoring: Schema.Boolean,
+  /** The last time that somebody took the records back, or tried to. `null` if D1 can't undo it any more. */
+  rewind: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      to: Schema.Date,
+      /** `null` for one that hasn't happened yet. */
+      doneAt: Schema.NullOr(Schema.Date),
+      /** Taking them back to this moment brings today's records again. `null` if nothing was changed. */
+      undo: Schema.NullOr(Schema.Date),
+      /** Why the records are as they were before. */
+      problem: Schema.NullOr(Schema.String),
+    }),
+  ),
+  notices: Schema.Array(Notice),
   /** A build beside the live one. The page can put it online with `deploy`. */
   preview: Schema.NullOr(
     Schema.Struct({ address: Schema.String, build: Schema.String, until: Schema.Date }),
@@ -93,6 +119,24 @@ const project = HttpApiGroup.make("project")
             url: Schema.String,
             headers: Schema.Record(Schema.String, Schema.String),
           }),
+        ),
+      }),
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "deployer"),
+    /** What a deployment of this build would do. Nothing is changed or kept. */
+    HttpApiEndpoint.post("plan", "/plan", {
+      params,
+      payload: Schema.Struct({ manifest: BuildManifest }),
+      success: Schema.Struct({
+        /** The release that visitors get now. */
+        live: Schema.NullOr(Schema.Int),
+        /** In words for a person, and none if it would change nothing. */
+        steps: Schema.Array(Schema.String),
+        /** Secrets without which it would be refused. */
+        required: Schema.Array(Schema.String),
+        /** Companies with which nobody could pay yet, each with the names of the missing keys. */
+        payments: Schema.Array(
+          Schema.Struct({ title: Schema.String, keys: Schema.Array(Schema.String) }),
         ),
       }),
       error: [Refused, NotNow],
@@ -153,6 +197,6 @@ const project = HttpApiGroup.make("project")
 
 /** Everything that the `pakshi` command asks the Cloud site. */
 export const CloudApi = HttpApi.make("pakshi-cloud")
-  .add(login, account, project, source, secrets, domains, transfer, deletion)
+  .add(login, account, project, source, secrets, domains, transfer, deletion, data)
   .middleware(FromCommand)
   .prefix(apiPath);

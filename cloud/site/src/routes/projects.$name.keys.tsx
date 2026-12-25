@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
 import { Action, Code, Command, Field, Problem, Sure, typedIn, useChange } from "../components";
-import { newKey, openKeys, stopKey } from "../settings-pages";
+import { newKey, openKeys, stopKey } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/keys")({
   loader: ({ params }) => openKeys({ data: params }),

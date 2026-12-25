@@ -1,8 +1,8 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { endKey, listKeys, addKey } from "../src/keys";
-import { changeRole, inviteToOrganization, listMembers } from "../src/members";
+import { endKey, listKeys, addKey } from "../src/command/keys";
+import { changeRole, inviteToOrganization, listMembers } from "../src/people/members";
 import { commandOf, invite, local, upload } from "./cloud";
 
 it("lets a deploy key deploy its own project and read the status, and nothing else", async () => {
@@ -23,6 +23,13 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
 
   await expect(ci((cloud) => cloud.secrets.list({ params }))).rejects.toThrow("can only deploy");
   await expect(ci((cloud) => cloud.deletion.start({ params }))).rejects.toThrow("can only deploy");
+  await expect(ci((cloud) => cloud.data.openImportDoor({ params }))).rejects.toThrow(
+    "can only deploy",
+  );
+  await expect(ci((cloud) => cloud.data.planBackup({ params }))).rejects.toThrow("can only deploy");
+  await expect(ci((cloud) => cloud.data.openRestoreDoor({ params }))).rejects.toThrow(
+    "can only deploy",
+  );
   await expect(ci((cloud) => cloud.account.projects())).rejects.toThrow("can only deploy");
   await expect(ci((cloud) => cloud.project.status({ params: lou.params }))).rejects.toThrow(
     NoProject,

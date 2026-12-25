@@ -2,19 +2,19 @@ import { NoProject } from "@repo/cloud-contract";
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
-import { addKey } from "../src/keys";
+import { addKey } from "../src/command/keys";
 import {
   changeRole,
   inviteToOrganization,
   inviteToProject,
   listMembers,
   listProjectMembers,
-} from "../src/members";
-import { listOrganizations } from "../src/people";
-import { addProject } from "../src/projects";
+} from "../src/people/members";
+import { listOrganizations } from "../src/people/people";
+import { addProject } from "../src/projects/projects";
+import { findOfferFor, takeOver } from "../src/projects/transfer";
+import { cancelDeletion } from "../src/projects/wanted";
 import { site } from "../src/site";
-import { findOfferFor, takeOver } from "../src/transfer";
-import { cancelDeletion } from "../src/wanted";
 import { commandOf, invite, local, login } from "./cloud";
 
 type Giver = Awaited<ReturnType<typeof invite>>;

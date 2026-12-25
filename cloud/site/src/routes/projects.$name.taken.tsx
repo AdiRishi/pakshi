@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
 import { Action, Command, Problem, useTask } from "../components";
-import { becomeOwner, openTaken } from "../transfer-pages";
+import { becomeOwner, openTaken } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name/taken")({
   loader: ({ params }) => openTaken({ data: params }),

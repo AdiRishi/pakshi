@@ -1,9 +1,12 @@
 import { field } from "pakshi";
 
-import { lookAtMainDomains } from "../domains";
-import { endOldPreviews } from "../previews";
+import { answerFor } from "../operator/answer-for";
+import { addFromCloudflare, lookAndWriteDown } from "../operator/write-down";
+import { lookAtMainDomains } from "../projects/domains";
+import { endOldPreviews } from "../projects/previews";
+import { moveProject } from "../projects/transfer";
+import { bringBack, deleteForGood, followRecord, start, suspend } from "../projects/wanted";
 import { site } from "../site";
-import { bringBack, deleteForGood, start, suspend } from "../wanted";
 
 /** A run that lives says something before each wait, and waits at most four minutes. */
 const silence = 5 * 60 * 1000;
@@ -31,7 +34,7 @@ site.action("projects", "suspend", {
   confirm:
     "Visitors then find no site, and nobody can deploy. The data, the files and Studio stay.",
   async run({ record }) {
-    await suspend(record.id);
+    await suspend(record);
     return `${record.name} goes offline now.`;
   },
 });
@@ -46,6 +49,46 @@ site.action("projects", "bring-back", {
   },
 });
 
+// These two are for a project whose record and Cloudflare say different things.
+
+site.action("projects", "write-down", {
+  label: "Write down what visitors get",
+  when: { trouble: { not: null }, run: null },
+  confirm: "The record says then what Cloudflare has now. Nothing changes for visitors.",
+  run: ({ record }) =>
+    answerFor(async () => {
+      const { live } = await lookAndWriteDown(record);
+      return live
+        ? `Visitors of ${record.name} get release ${live.release}, and the record says so now.`
+        : `Visitors of ${record.name} get no site, and the record says so now.`;
+    }),
+});
+
+site.action("projects", "make-as-recorded", {
+  label: "Make Cloudflare as the record says",
+  when: { trouble: { not: null }, run: null },
+  confirm:
+    "This brings back what is missing there. If visitors have a newer release than the record knows, they get the earlier one.",
+  run: ({ record }) =>
+    answerFor(async () => {
+      await followRecord(record);
+      return `${record.name} is compared and mended now.`;
+    }),
+});
+
+site.action("projects", "move", {
+  label: "Move it to another organization",
+  confirm:
+    "Nobody in the organization that it is in now can open it any more, and its deploy keys and its preview end. The site stays as it is.",
+  input: { organizationId: field.reference({ to: "organizations", label: "Organization" }) },
+  run: ({ record, input }) =>
+    answerFor(async () => {
+      if (input.organizationId === record.organizationId) return "It is there already.";
+      await moveProject(record, input.organizationId);
+      return `${record.name} has moved.`;
+    }),
+});
+
 site.action("organizations", "limit", {
   label: "Set how many projects it can have",
   confirm: "Projects that are there already stay, also if this is less.",
@@ -54,4 +97,19 @@ site.action("organizations", "limit", {
     await site.data.organizations.update(record.id, input);
     return `${record.name} can have ${input.projectLimit} projects.`;
   },
+});
+
+site.action("organizations", "take-from-cloudflare", {
+  label: "Take a project from Cloudflare",
+  confirm:
+    "For a site that no project has after a restore. Its people can manage it again. Nothing changes for visitors.",
+  input: {
+    name: field.text({ label: "Project", help: 'As in "Compare with Cloudflare".' }),
+    id: field.text({ label: "ID" }),
+  },
+  run: ({ record, input }) =>
+    answerFor(async () => {
+      await addFromCloudflare(record.id, input);
+      return `${record.name} has the project ${input.name} now.`;
+    }),
 });

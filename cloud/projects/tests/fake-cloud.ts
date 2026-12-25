@@ -351,10 +351,11 @@ export function fakeCloud() {
       workerFirst: script.assets?.config.run_worker_first === true,
       modules: [],
       annotations: { "workers/tag": "" },
-      bindings: script.bindings.map(({ name, type, text }) => ({
+      bindings: script.bindings.map(({ name, type, text, bucket_name }) => ({
         name,
         type,
         ...(text && { text }),
+        ...(bucket_name && { bucket_name }),
       })),
     };
     if (url.pathname.startsWith("/studio/")) {
@@ -399,6 +400,7 @@ export function fakeCloud() {
     if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
     if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
     if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) return bucketApi(request, url);
+    if (url.hostname === "exports.example") return account.fetch(request);
     if (url.hostname === `${accountId}.artifacts.cloudflare.net`)
       return artifacts.git(request, url);
     if (url.hostname === "cloudflare-dns.com") {
@@ -425,6 +427,7 @@ export function fakeCloud() {
     hostnames,
     texts,
     databases: account.databases,
+    files: account.files,
     buckets: account.buckets,
     indexes: account.indexes,
     /** The IDs of the projects whose source is there. */

@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { type ReactNode, useState } from "react";
 
 import { Action, Code, Field, Problem, Quiet, Sure, typedIn, useChange } from "../components";
-import { forgetSecret, openSecrets, save } from "../settings-pages";
+import { forgetSecret, openSecrets, save } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/secrets")({
   loader: ({ params }) => openSecrets({ data: params }),
