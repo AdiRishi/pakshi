@@ -155,7 +155,9 @@ function Waiting({ items }: { items: readonly Item[] }) {
                         : t(`today.${section === "problem" ? "problem" : "toDo"}`)}
                   </span>
                 </span>
-                <ChevronRight aria-hidden className="text-control size-5 shrink-0" />
+                {linkOf(item, site) && (
+                  <ChevronRight aria-hidden className="text-control size-5 shrink-0" />
+                )}
               </Row>
             </li>
           );

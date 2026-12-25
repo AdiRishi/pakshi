@@ -1,10 +1,10 @@
-import type { StaffRefusal } from "@repo/staff-client";
 import clsx from "clsx";
 import { Languages as LanguagesIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 import { Menu, MenuItem } from "../components/menu.tsx";
+import type { Problem } from "../fields/editing.ts";
 import { useSiteLanguageName, useSite } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 
@@ -12,7 +12,7 @@ interface LanguagesProps {
   value: string;
   compared: string | undefined;
   state: EntryState | null;
-  problems: StaffRefusal["problems"];
+  problems: readonly Problem[];
   onChange: (language: string) => void;
   onCompare: (language: string | undefined) => void;
 }

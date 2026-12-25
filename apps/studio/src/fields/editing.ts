@@ -48,11 +48,11 @@ export function useProblem(path: string, value: Json | undefined) {
 export const problemsBelow = (problems: Editing["problems"], path: string) =>
   [...problems.keys()].some((place) => place === path || place.startsWith(`${path}.`));
 
-export const problemsOf = (error: Error | null | undefined, language?: string) =>
-  new Map(
-    error instanceof StaffRefusal
-      ? error.problems
-          .filter((problem) => (problem.language ?? language) === language)
-          .map((problem) => [problem.path, problem])
-      : [],
-  );
+/** What a refusal says about each field. A field that somebody has changed since then is left out. */
+export const problemsOf = (
+  error: Error | null | undefined,
+  isAsBefore: (problem: Problem) => boolean = () => true,
+): readonly Problem[] => (error instanceof StaffRefusal ? error.problems.filter(isAsBefore) : []);
+
+export const byPath = (problems: readonly Problem[]) =>
+  new Map(problems.map((problem) => [problem.path, problem]));

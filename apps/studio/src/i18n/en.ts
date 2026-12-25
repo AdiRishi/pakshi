@@ -510,6 +510,7 @@ export const en = {
     byItself: "As planned",
     restore: "Bring back",
     undo: "Undo my changes",
+    newest: "The newest",
   },
   sharing: {
     title: "In search results and shared links",

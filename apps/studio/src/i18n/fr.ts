@@ -517,6 +517,7 @@ export const fr: typeof en = {
     byItself: "Comme prévu",
     restore: "Récupérer",
     undo: "Annuler mes modifications",
+    newest: "La plus récente",
   },
   sharing: {
     title: "Dans les résultats de recherche et les liens partagés",

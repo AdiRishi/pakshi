@@ -9,10 +9,18 @@ export const optionClass =
 
 type MenuProps = Pick<ComponentProps<typeof BaseMenu.Positioner>, "side" | "align"> & {
   trigger: ComponentProps<typeof BaseMenu.Trigger>["render"];
+  /** `false` if what somebody chooses moves the focus itself. */
+  finalFocus?: false;
   children: ReactNode;
 };
 
-export const Menu = ({ trigger, side = "bottom", align = "start", children }: MenuProps) => (
+export const Menu = ({
+  trigger,
+  side = "bottom",
+  align = "start",
+  finalFocus,
+  children,
+}: MenuProps) => (
   <BaseMenu.Root>
     <BaseMenu.Trigger render={trigger} />
     <BaseMenu.Portal>
@@ -24,6 +32,7 @@ export const Menu = ({ trigger, side = "bottom", align = "start", children }: Me
         className="z-50 outline-none"
       >
         <BaseMenu.Popup
+          finalFocus={finalFocus}
           className={`${popupClass} max-h-(--available-height) min-w-52 overflow-y-auto p-1.5`}
         >
           {children}

@@ -11,12 +11,14 @@ import { useSiteLanguageName, useClock, useSite } from "../shell/site.ts";
 interface VersionsProps {
   entry: { collection: string; id: string };
   pending: number | undefined;
+  /** The draft says something else than what is online. */
+  isChanged: boolean;
   onRestore: (number: number) => void;
   onClose: () => void;
 }
 
 /** Each time that it went online, with a way back. */
-export function Versions({ entry, pending, onRestore, onClose }: VersionsProps) {
+export function Versions({ entry, pending, isChanged, onRestore, onClose }: VersionsProps) {
   const { t } = useTranslation();
   const clock = useClock();
   const { languages } = useSite();
@@ -43,13 +45,17 @@ export function Versions({ entry, pending, onRestore, onClose }: VersionsProps) 
                   .join(", ")}
               </p>
             </div>
-            <Button
-              pending={pending === version.number}
-              disabled={pending !== undefined}
-              onClick={() => onRestore(version.number)}
-            >
-              {t(index === 0 ? "versions.undo" : "versions.restore")}
-            </Button>
+            {index === 0 && !isChanged ? (
+              <span className="text-muted">{t("versions.newest")}</span>
+            ) : (
+              <Button
+                pending={pending === version.number}
+                disabled={pending !== undefined}
+                onClick={() => onRestore(version.number)}
+              >
+                {t(index === 0 ? "versions.undo" : "versions.restore")}
+              </Button>
+            )}
           </li>
         ))}
       </ol>

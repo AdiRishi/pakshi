@@ -46,6 +46,9 @@ import { Group } from "./group.tsx";
 import { completeAddress, isSafeAddress } from "./links.ts";
 import { readImage, readObject, readRichText, readText } from "./values.ts";
 
+/** Parts that somebody has just inserted, by their ID. They go on writing in there. */
+const fresh = new Set<string>();
+
 /** The site's own parts that can stand between two paragraphs, by their name. */
 const Parts = createContext<Readonly<Record<string, Fields>>>({});
 
@@ -78,6 +81,23 @@ const part = (name: string, attributes: readonly string[], view: typeof PictureV
     addNodeView: () => ReactNodeViewRenderer(view, { stopEvent: () => true }),
   });
 
+/**
+ * What the editor calls a `block` of the site. In its schema, "block" is already the name for
+ * everything that isn't inside a line.
+ */
+const sitePart = "sitePart";
+
+function renameNodes(value: Json, from: string, to: string): Json {
+  if (Array.isArray(value)) return value.map((one) => renameNodes(one, from, to));
+  const node = readObject(value);
+  if (!node) return value;
+  return {
+    ...node,
+    ...(node.type === from && { type: to }),
+    ...(node.content !== undefined && { content: renameNodes(node.content, from, to) }),
+  };
+}
+
 const extensions = [
   StarterKit.configure({
     code: false,
@@ -94,12 +114,15 @@ const extensions = [
     },
   }),
   part("image", ["image"], PictureView),
-  part("block", ["id", "block", "values"], BlockView),
+  part(sitePart, ["id", "block", "values"], BlockView),
 ];
 
 /** TipTap checks the text against the schema itself, and shows an empty one if it doesn't fit. */
 const contentOf = (document: Json): JSONContent =>
-  readObject(document) ?? { type: "doc", content: [{ type: "paragraph" }] };
+  readObject(renameNodes(document, "block", sitePart)) ?? {
+    type: "doc",
+    content: [{ type: "paragraph" }],
+  };
 
 export function RichTextField(props: EditProps<"richText">) {
   const frame = useFrame(props);
@@ -143,7 +166,7 @@ function RichTextEditor({ field, value, onChange, labelId, isWrong }: EditorProp
     },
     onUpdate: ({ editor: current }) => {
       // SAFETY: TipTap builds this from the schema above, whose attributes are JSON.
-      const next = current.getJSON() as Json;
+      const next = renameNodes(current.getJSON() as Json, sitePart, "block");
       shown.current = next;
       onChange({
         $text: { document: next, plain: current.getText({ blockSeparator: "\n" }) },
@@ -177,6 +200,9 @@ const toolLook =
   "text-muted hover:bg-wash hover:text-ink aria-pressed:bg-accent-wash aria-pressed:text-accent data-popup-open:bg-wash rounded-md transition-colors duration-150 data-disabled:opacity-40 [&_svg]:size-4.5";
 const toolClass = `${toolLook} grid size-10 place-items-center lg:size-8`;
 
+/** A press on a button leaves the cursor in the text. */
+const keepWriting = (event: { preventDefault: () => void }) => event.preventDefault();
+
 interface ToolProps {
   icon: LucideIcon;
   label: string;
@@ -191,6 +217,7 @@ const Tool = ({ icon: Icon, label, pressed, disabled = false, onClick }: ToolPro
     aria-pressed={pressed}
     title={label}
     disabled={disabled}
+    onMouseDown={keepWriting}
     onClick={onClick}
     className={toolClass}
   >
@@ -223,7 +250,7 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
   return (
     <Toolbar.Root
       aria-label={t("text.tools")}
-      className="border-line bg-raised sticky top-[var(--bar-height,0px)] z-10 mx-px mt-px flex flex-wrap gap-0.5 rounded-t-[7px] border-b p-1"
+      className="border-line bg-raised sticky top-[var(--bar-height,0px)] z-10 m-0.5 mb-0 flex flex-wrap gap-0.5 rounded-t-[7px] border-b p-1"
     >
       <Tool
         icon={Bold}
@@ -278,6 +305,7 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
       />
       {Object.keys(parts).length > 0 && (
         <Menu
+          finalFocus={false}
           trigger={
             <Toolbar.Button className={`${toolLook} flex h-10 items-center gap-1.5 px-2.5 lg:h-8`}>
               <Plus aria-hidden />
@@ -288,7 +316,14 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
           {Object.keys(parts).map((name) => (
             <MenuItem
               key={name}
-              onClick={() => insert("block", { id: crypto.randomUUID(), block: name, values: {} })}
+              onClick={() => {
+                const id = crypto.randomUUID();
+                fresh.add(id);
+                editor.commands.insertContent({
+                  type: sitePart,
+                  attrs: { id, block: name, values: {} },
+                });
+              }}
             >
               {labelOf(name, {})}
             </MenuItem>
@@ -487,20 +522,28 @@ function BlockView(view: NodeViewProps) {
   const editing = useEditing();
   const parts = use(Parts);
   const name = readText(view.node.attrs.block) ?? "";
+  const id = readText(view.node.attrs.id) ?? "";
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (fresh.delete(id))
+      frame.current?.querySelector<HTMLElement>("input, textarea, select, button")?.focus();
+  }, [id]);
   const values = readObject(view.node.attrs.values) ?? {};
   // Its problems name the whole text, so the frame of the field shows them.
   const inside = useMemo(() => ({ ...editing, problems: new Map() }), [editing]);
   return (
     <PartFrame title={labelOf(name, {})} view={view}>
-      <EditingProvider value={inside}>
-        <FieldList
-          fields={parts[name] ?? {}}
-          values={values}
-          onChange={(field, value) =>
-            view.updateAttributes({ values: { ...values, [field]: value } })
-          }
-        />
-      </EditingProvider>
+      <div ref={frame}>
+        <EditingProvider value={inside}>
+          <FieldList
+            fields={parts[name] ?? {}}
+            values={values}
+            onChange={(field, value) =>
+              view.updateAttributes({ values: { ...values, [field]: value } })
+            }
+          />
+        </EditingProvider>
+      </div>
     </PartFrame>
   );
 }

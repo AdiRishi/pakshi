@@ -12,7 +12,7 @@ import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 import type { Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
-import { EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
+import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { daysIn, isBlank, type Values } from "../fields/values.ts";
 import { useSite, type Action, type Collection } from "../shell/site.ts";
 
@@ -143,7 +143,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
     problems: tries
       ? new Map([
           ...missing.map(([field]) => [field, { field, path: field, message: "" }] as const),
-          ...refused,
+          ...byPath(refused),
         ])
       : new Map(),
     tries,
@@ -172,7 +172,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
         <h2 className="text-lg">{action.label}</h2>
         {action.confirm && <p className="mt-1 text-pretty">{action.confirm}</p>}
       </div>
-      {run.error && refused.size === 0 && <Alert>{explain(run.error)}</Alert>}
+      {run.error && refused.length === 0 && <Alert>{explain(run.error)}</Alert>}
       <EditingProvider value={editing}>
         <FieldList
           fields={action.input}

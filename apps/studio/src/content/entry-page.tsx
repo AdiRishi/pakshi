@@ -27,11 +27,12 @@ import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
 import { nameOf, useDescribe } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
-import { EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
+import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import type { Values } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
 import { BackLink, Page } from "../layout/page.tsx";
 import { Clashes } from "../saving/clashes.tsx";
+import { isSame } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import {
   useSiteLanguageName,
@@ -119,6 +120,8 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   const [open, setOpen] = useState<"versions" | "delete" | "offline">();
   const [isBeside, setIsBeside] = useState(() => localStorage.getItem(besideKey) !== "no");
   const [tries, setTries] = useState(0);
+  /** What it said when somebody last tried to publish it. */
+  const [tried, setTried] = useState<Values>({});
 
   const [draft] = useState(
     () =>
@@ -173,9 +176,11 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
 
   const steps = useSteps(draft, entry);
   const refused = stepError(steps.error);
-  const problems = problemsOf(refused, languages.length > 1 ? language : undefined);
-
   const now = { ...saved, ...edits };
+  const problems = problemsOf(refused, ({ field, language: where }) => {
+    const key = keyFor(fields, field, where ?? languages[0]);
+    return isSame(now[key], tried[key]);
+  });
   const valuesIn = (one: string): Values =>
     Object.fromEntries(
       Object.keys(fields).map((field) => [field, now[keyFor(fields, field, one)] ?? null]),
@@ -206,13 +211,14 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
     area: "content",
     language,
     titles,
-    problems,
+    problems: byPath(problems.filter((one) => (one.language ?? language) === language)),
     tries,
     readOnly: false,
     attach: draft.attach,
   };
 
   function start(step: Step, onDone?: () => void) {
+    setTried(now);
     steps.mutate(step, {
       onSuccess: () => onDone?.(),
       onError: (problem) => {
@@ -416,7 +422,9 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             )}
             {refused &&
               (refused instanceof StaffRefusal && refused.problems.length > 0 ? (
-                <Alert>{t("content.unfinished", { count: refused.problems.length })}</Alert>
+                problems.length > 0 && (
+                  <Alert>{t("content.unfinished", { count: problems.length })}</Alert>
+                )
               ) : (
                 <Alert>{explain(refused)}</Alert>
               ))}
@@ -460,7 +468,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
               value={language}
               compared={compared}
               state={state}
-              problems={refused instanceof StaffRefusal ? refused.problems : []}
+              problems={problems}
               onChange={setLanguage}
               onCompare={setCompared}
             />
@@ -525,6 +533,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
       {open === "versions" && (
         <Versions
           entry={entry}
+          isChanged={isEdited}
           pending={
             steps.isPending && steps.variables.kind === "restore"
               ? steps.variables.number

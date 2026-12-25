@@ -15,11 +15,11 @@ import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 import { nameOf, type Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
-import { EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
+import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import type { Values } from "../fields/values.ts";
 import { Page } from "../layout/page.tsx";
 import { Clashes } from "../saving/clashes.tsx";
-import { clashesOf, unsaved } from "../saving/merge.ts";
+import { clashesOf, isSame, unsaved } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, type Collection } from "../shell/site.ts";
 import { recordQuery, refreshRecords, type SavedRecord } from "./data.ts";
@@ -117,13 +117,15 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
     },
   });
 
-  const problems = problemsOf(save.error);
+  const problems = problemsOf(save.error, ({ field }) =>
+    isSame(edits[field], save.variables?.[field]),
+  );
   const editing: Editing = {
     collection: collection.name,
     area: "records",
     language: languages[0],
     titles,
-    problems,
+    problems: byPath(problems),
     tries,
     readOnly: false,
     attach: (file) => files.current.push(file) - 1,
@@ -156,7 +158,7 @@ export function RecordForm({ collection, record, titles, onDone }: RecordFormPro
 
   return (
     <form ref={form} noValidate onSubmit={submit} className="grid grid-cols-1 gap-6">
-      {save.error && problems.size === 0 && <Alert>{explain(save.error)}</Alert>}
+      {save.error && problemsOf(save.error).length === 0 && <Alert>{explain(save.error)}</Alert>}
       {clash && (
         <Clashes
           by={null}
