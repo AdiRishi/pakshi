@@ -1,10 +1,12 @@
+import type { SiteDefinition } from "@repo/definition";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { backupRules } from "../../src/modules.ts";
 import { openDeployer } from "./deployer.ts";
 
-const definition = {
+const definition: SiteDefinition = {
+  format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

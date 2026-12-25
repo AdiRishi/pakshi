@@ -1,4 +1,4 @@
-import type { SiteDefinition as Definition } from "@repo/definition";
+import { type SiteDefinition as Definition, siteFormat } from "@repo/definition";
 
 import { collectionDefinitions, fieldDefinitions } from "./collection-definitions.ts";
 import type { ExtensionParts } from "./extension-parts.ts";
@@ -11,6 +11,7 @@ export function baseDefinition(
 ): Omit<Definition, "handlers"> {
   const { name, timeZone, languages, data, email, accounts, payments, shop, search } = site;
   return {
+    format: siteFormat,
     name,
     timeZone,
     languages,

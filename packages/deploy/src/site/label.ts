@@ -9,6 +9,8 @@ const Label = Schema.Struct({
   build: Schema.String,
   /** Only a version of the site is a release. */
   release: Schema.optionalKey(Schema.FiniteFromString),
+  /** The format of a release's definition. */
+  format: Schema.optionalKey(Schema.FiniteFromString),
   /** How often the secrets were changed before this version. */
   secrets: Schema.FiniteFromString,
   /** Names the secret that the site and the Runtime share, without telling it. */

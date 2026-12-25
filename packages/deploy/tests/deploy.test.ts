@@ -165,6 +165,25 @@ it("goes back to an earlier release with the secrets of today", async () => {
   await expect(shop.rollBack(7)).rejects.toThrow("You can go back to 2.");
 });
 
+it("changes nothing for a release that the Runtime can't work with", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  const first = shop.account.liveVersion("shop");
+  await shop.deploy(buildOf("two"));
+  const fromAnotherTime = (version: typeof first) =>
+    Object.assign(version ?? {}, {
+      annotations: { "workers/tag": writeLabel({ ...unpaired, format: 0 }) },
+    });
+  fromAnotherTime(first);
+  await expect(shop.rollBack(1)).rejects.toThrow("Update `pakshi` in the site");
+  expect(await shop.page()).toMatchObject({ page: "two" });
+
+  fromAnotherTime(shop.account.liveVersion("shop"));
+  const runtime = shop.account.liveVersion("shop-runtime");
+  await expect(shop.deploy(buildOf("three"), "new")).rejects.toThrow("Nothing was changed");
+  expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
+});
+
 const unpaired = { build: "one", release: 1, secrets: 0, pair: "other" };
 
 it("never changes the key that sessions and signed addresses depend on", async () => {

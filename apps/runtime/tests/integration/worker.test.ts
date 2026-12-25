@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { openDeployer } from "./deployer.ts";
 
 const definition = (jobs: SiteDefinition["handlers"]["jobs"]): SiteDefinition => ({
+  format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
@@ -27,9 +28,9 @@ it("keeps the live release until the next one is activated", async () => {
   const { get, post } = await openDeployer();
   await post("/deploy/prepare", JSON.stringify(definition([])));
   const live = async () => (await get("/deploy/status")).json();
-  expect(await live()).toEqual({ version: "test", live: 1 });
+  expect(await live()).toMatchObject({ version: "test", live: 1 });
   await post("/deploy/activate", JSON.stringify({ release: 2 }));
-  expect(await live()).toEqual({ version: "test", live: 2 });
+  expect(await live()).toMatchObject({ version: "test", live: 2 });
 });
 
 const asSite = (request: Request) =>

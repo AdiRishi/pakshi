@@ -9,6 +9,7 @@ const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
+  format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en-GB"],

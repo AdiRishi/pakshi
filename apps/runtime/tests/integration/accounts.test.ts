@@ -6,6 +6,7 @@ import { openDeployer } from "./deployer.ts";
 
 const asha = "asha@home.example";
 const definition: SiteDefinition = {
+  format: 1,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

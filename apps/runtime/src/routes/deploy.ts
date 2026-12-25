@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import type { Refusal } from "@repo/runtime";
@@ -49,7 +49,11 @@ const status = HttpRouter.add(
         SqlError: () => Effect.succeed(null),
       }),
       Effect.map((live) =>
-        HttpServerResponse.jsonUnsafe({ version: bindings.PAKSHI_VERSION, live }),
+        HttpServerResponse.jsonUnsafe({
+          version: bindings.PAKSHI_VERSION,
+          accepts: acceptedFormats,
+          live,
+        }),
       ),
     ),
   ),

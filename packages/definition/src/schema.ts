@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import type { FieldDefinition, Fields } from "./fields.ts";
+import { acceptedFormats, refuseFormat } from "./format.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site.ts";
 import { WireMoney } from "./wire-schema.ts";
 
@@ -130,6 +131,10 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
  * later must be optional.
  */
 export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct({
+  // First, so that a release from another time is refused for its format and not for a detail.
+  format: Schema.Int.check(
+    Schema.makeFilter((format) => refuseFormat(format, acceptedFormats) ?? true),
+  ),
   name: Name,
   timeZone: Name,
   languages: Schema.NonEmptyArray(Name),

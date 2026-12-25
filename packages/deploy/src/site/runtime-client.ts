@@ -22,7 +22,11 @@ import { DefinitionRefused, RuntimeFailed } from "./errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
 import type { FoundWorker } from "./look.ts";
 
-const Status = Schema.Struct({ version: Schema.String, live: Schema.NullOr(Schema.Int) });
+const Status = Schema.Struct({
+  version: Schema.String,
+  accepts: Schema.Struct({ oldest: Schema.Int, newest: Schema.Int }),
+  live: Schema.NullOr(Schema.Int),
+});
 const Prepared = Schema.Struct({ release: Schema.Int });
 const Activated = Schema.Unknown;
 const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));

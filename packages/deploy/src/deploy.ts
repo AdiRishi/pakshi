@@ -221,6 +221,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     tag: writeLabel({
       build: build.fingerprint,
       release,
+      format: build.definition.format,
       secrets: site.label?.secrets ?? 0,
       pair: pair.id,
     }),

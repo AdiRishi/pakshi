@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import {
+  acceptedFormats,
   findDeployer,
   hashDeployerKey,
   type SiteDefinition,
@@ -76,7 +77,7 @@ export async function fakeRuntime(
       return Response.json({});
     }
     case "/deploy/status":
-      return Response.json({ version: own, live: database.live });
+      return Response.json({ version: own, accepts: acceptedFormats, live: database.live });
     case "/deploy/prepare": {
       const definition = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(
         await request.json(),

@@ -1,10 +1,11 @@
+import { refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
 import type { RuntimeBuild } from "./build/runtime-build.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { secretNames } from "./site/copy-version.ts";
-import { SecretsMissing } from "./site/errors.ts";
+import { LiveReleaseRefused, SecretsMissing } from "./site/errors.ts";
 import { checkOwner, type FoundSite, lookAtSite } from "./site/look.ts";
 import { openRuntime } from "./site/runtime-client.ts";
 import { runtimeFingerprint } from "./site/runtime-version.ts";
@@ -51,6 +52,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||
     database === null ||
     boundDatabase !== database;
+
+  // The live release runs with the new Runtime until visitors get the next one.
+  const liveFormat = site?.label?.format;
+  if (liveFormat !== undefined && refuseFormat(liveFormat, deployment.runtime.accepts) !== null)
+    return yield* new LiveReleaseRefused({ site: name });
 
   const release = site?.label?.release;
   // A new Runtime can need new tables, and it only makes them for a new release.
