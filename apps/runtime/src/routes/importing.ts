@@ -13,7 +13,13 @@ import { calling } from "../calling.ts";
 import { onlyDeployer } from "./only-deployer.ts";
 
 /** What staff see in Studio as the author of what was imported. */
-const staff: Staff = { id: "import", name: "Import", email: "", areas: ["content"] };
+const staff: Staff = {
+  id: "import",
+  name: "Import",
+  email: "",
+  areas: ["content"],
+  language: "en",
+};
 
 const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
 const { answer } = dispatcherOf([ImportCalls, FileStaffCalls]);

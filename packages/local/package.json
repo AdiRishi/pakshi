@@ -22,6 +22,7 @@
   "devDependencies": {
     "@repo/runtime-worker": "workspace:*",
     "@repo/studio": "workspace:*",
+    "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",

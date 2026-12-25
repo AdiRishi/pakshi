@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./node": "./src/node.ts",
     "./workers": "./src/workers.ts"
   },
   "scripts": {
