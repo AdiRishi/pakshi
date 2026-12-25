@@ -1,0 +1,82 @@
+import { Database, Events } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { valueOf } from "../conditions/sql.ts";
+import { present } from "../reading/present.ts";
+import { slugsInPath, type SavedRow } from "../reading/rows.ts";
+import { ownerOf, type Collection } from "../schema/layout.ts";
+import { identifier } from "../schema/text.ts";
+import { textOf } from "../values/scalars.ts";
+import type { divide } from "../writing/saving.ts";
+import { isTranslated } from "./draft.ts";
+
+interface PublishedRow {
+  readonly language: string;
+  readonly columns: ReturnType<typeof divide>["columns"];
+  readonly more: string;
+  readonly seo: string;
+}
+
+/** One `content.published` for each language, with the entry as it will be. */
+export const tellSite = Effect.fnUntraced(function* (
+  collection: Collection,
+  id: string,
+  rows: readonly PublishedRow[],
+  now: number,
+) {
+  const { sql } = yield* Database;
+  const events = yield* Events;
+  const { name } = collection;
+  const { extension, name: ownName } = ownerOf(collection);
+  const slugs = slugsInPath(collection);
+  const names = slugs.map((slug) => `, ${valueOf(collection, slug, "e")}`).join("");
+  const there = yield* sql.unsafe<{ language: string; published_at: number; address: string }>(
+    `SELECT e.language, e.published_at, json_array(e.language${names}) AS address
+      FROM ${identifier(collection.table)} e WHERE e.id = ?`,
+    [id],
+  );
+  const before = yield* sql<{ language: string }>`SELECT DISTINCT value AS language
+    FROM pakshi_versions, json_each(pakshi_versions.languages)
+    WHERE collection = ${name} AND entry = ${id}`;
+
+  const keys = slugs.flatMap((slug) => collection.fields.get(slug)?.key ?? []);
+  const own = rows.map(({ language, columns, more }): readonly string[] => {
+    const known = new Map([...columns, ...Object.entries(parseMore(more))]);
+    return [language, ...keys.map((key) => textOf(known.get(key)) || id)];
+  });
+  const isShared = slugs.map((slug) => {
+    const field = collection.fields.get(slug)?.field;
+    return field !== undefined && !isTranslated(field);
+  });
+  const others = there
+    .filter(({ language }) => !rows.some((row) => row.language === language))
+    .map(({ address }) =>
+      parseAddress(address).map((part, index) =>
+        isShared[index - 1] ? (own[0]?.[index] ?? part) : part,
+      ),
+    );
+
+  const statements = yield* Effect.forEach(
+    rows,
+    Effect.fnUntraced(function* ({ language, columns, more, seo }) {
+      const row: SavedRow = {
+        ...Object.fromEntries(columns),
+        id,
+        language,
+        published_at: there.find((one) => one.language === language)?.published_at ?? now,
+        more,
+        seo,
+        languages: JSON.stringify([...own, ...others]),
+      };
+      const [shown] = yield* present(collection, [row], { withPrivate: true, whole: true });
+      const first = !before.some((one) => one.language === language);
+      const payload = { collection: ownName, entry: shown ?? {}, language, first };
+      return yield* events.save("content.published", payload, extension);
+    }),
+  );
+  return statements.flat();
+});
+
+const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));
+const parseAddress = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
