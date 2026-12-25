@@ -1,14 +1,14 @@
+import { dayOf, timeText } from "@repo/definition";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronRight, ExternalLink, Pencil } from "lucide-react";
 import { lazy, Suspense, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ask, type Answer } from "../api.ts";
 import { buttonClass } from "../components/button.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
-import { dayOf } from "../format/clock.ts";
-import { formatRecent, formatTime, nameDay } from "../format/dates.ts";
+import { formatRecent, nameDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
 import { useMe } from "../shell/me.ts";
 import { useMenu } from "../shell/menu.ts";
@@ -153,7 +153,15 @@ function Waiting({ items }: { items: readonly Item[] }) {
                       : "bg-beak-wash text-beak-ink grid h-12 min-w-12 shrink-0 place-items-center rounded-full px-2 text-xl font-bold"
                   }
                 >
-                  {section === "problem" ? "!" : (count ?? 1) < 100 ? (count ?? 1) : "99+"}
+                  {section === "problem" ? (
+                    "!"
+                  ) : count === null ? (
+                    <Pencil className="size-5" />
+                  ) : count < 100 ? (
+                    count
+                  ) : (
+                    "99+"
+                  )}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-lg leading-snug font-semibold wrap-anywhere">
@@ -203,7 +211,7 @@ function Next({ items }: { items: readonly Item[] }) {
                 <li key={keyOf(item)}>
                   <Row item={item} className="-mx-3 flex gap-4 rounded-lg px-3 py-2.5">
                     <span className="min-w-12 shrink-0 font-semibold">
-                      {formatTime(item.at ?? 0, clock)}
+                      {timeText(item.at ?? 0, clock)}
                     </span>
                     <span className="wrap-anywhere">
                       {t("today.goesOnline", { title: item.title || t("common.untitled") })}

@@ -38,7 +38,8 @@ const findMember = SqlSchema.findOneOption({
     Effect.flatMap(Database, ({ sql }) => sql`SELECT id FROM staff_users WHERE email = ${email}`),
 });
 
-const sendPasswordLink = Effect.fnUntraced(function* (origin: string, email: string) {
+const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
+  const { origin, language } = yield* Browser;
   const { definition } = (yield* Call).release;
   const member = yield* findMember(email);
   if (Option.isNone(member)) return;
@@ -46,10 +47,19 @@ const sendPasswordLink = Effect.fnUntraced(function* (origin: string, email: str
   // out, and it keeps a stranger from filling their inbox.
   if (!(yield* mayAsk({ name: ["staff", "password link", email], most: 3, minutes: 60 }))) return;
   const { url } = yield* addPasswordLink(origin, member.value.id, emailedPasswordLinkLasts);
-  yield* (yield* Email).send({
+  yield* (yield* Email).sendToStaff({
     to: email,
-    subject: `Choose a new password for ${definition.name}`,
-    text: `Somebody asked for a new password for your account at ${definition.name}. If it was you, choose one here within an hour:\n\n${url}\n\nIf it wasn't you, you can ignore this email. Your password stays as it is.`,
+    texts: {
+      en: {
+        subject: `Choose a new password for ${definition.name}`,
+        text: `Somebody asked for a new password for your account at ${definition.name}. If it was you, choose one here within an hour:\n\n${url}\n\nIf it wasn't you, you can ignore this email. Your password stays as it is.`,
+      },
+      fr: {
+        subject: `Choisissez un nouveau mot de passe pour ${definition.name}`,
+        text: `Quelqu'un a demandé un nouveau mot de passe pour votre compte chez ${definition.name}. Si c'était vous, choisissez-en un ici dans l'heure :\n\n${url}\n\nSi ce n'était pas vous, vous pouvez ignorer cet e-mail. Votre mot de passe ne change pas.`,
+      },
+    },
+    otherwise: language,
   });
 });
 
@@ -66,7 +76,7 @@ export const forgotPassword = Effect.fn("sign_in.forgot_password")(function* (in
       en: "This site doesn't send emails. Ask an owner of the site for a link to choose a new password.",
       fr: "Ce site n'envoie pas d'e-mails. Demandez à un propriétaire du site un lien pour choisir un nouveau mot de passe.",
     });
-  const { origin, address } = yield* Browser;
+  const { address } = yield* Browser;
   const network = ["staff", "password links", networkOf(address)];
   if (!(yield* mayAsk({ name: network, most: 20, minutes: 60 })))
     return yield* staffRefusal("too_many", {
@@ -75,7 +85,7 @@ export const forgotPassword = Effect.fn("sign_in.forgot_password")(function* (in
     });
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof sendPasswordLink>>>();
   call.after(
-    sendPasswordLink(origin, input.email.trim().toLowerCase()).pipe(
+    sendPasswordLink(input.email.trim().toLowerCase()).pipe(
       Effect.catchCause((cause) => Effect.logError("A password link was not sent", cause)),
       Effect.provide(services),
     ),

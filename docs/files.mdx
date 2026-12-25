@@ -81,6 +81,7 @@ function Sightings() {
 
 - **A picture** has `url`, `alt`, `width` and `height`. `<Image>` loads the size that the screen needs. Set `sizes` to how wide it is on the page, and `priority` on the first large picture.
 - **A file** has `url`, `name`, `type` and `bytes`, as in `<a href={paper.url}>{paper.name}</a>`.
+- **A recording or a video** is a file too. Studio plays it for staff. With `types`, as in `field.file({ types: ["audio/mpeg", "audio/mp4", "audio/webm"] })`, staff can also play it from the list, one after the other.
 - **A transcript** has `lines` with times, `plain`, and a `url` for `<track kind="captions" src={words.url} />`. Only `get` brings it, because it is long. Staff upload subtitles, or let Pakshi write down what is said in the field that `from` names.
 
 ## Rules that cost people time

@@ -116,6 +116,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
       database,
       search,
       address: readText(runtime.live, addressBinding) ?? site.url,
+      studioAddress: runtime.url,
       secret: pair.secret,
       label: {
         build: runtimeFingerprint(code),

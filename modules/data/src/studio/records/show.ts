@@ -11,7 +11,7 @@ import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
+import { readersClock, titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
 
 /** What `showRecords` needs of a row `e`. */
 export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {
@@ -31,7 +31,8 @@ export const showRecords = Effect.fnUntraced(function* (
   rows: readonly SavedRow[],
   whole: boolean,
 ) {
-  const { timeZone, languages } = (yield* Call).release.definition;
+  const { languages } = (yield* Call).release.definition;
+  const clock = yield* readersClock;
   const fields = fieldsOf(collection.definition);
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
   const fileOf = yield* findFiles(all.flatMap(({ stored }) => filesIn(fields, stored, true)));
@@ -44,7 +45,7 @@ export const showRecords = Effect.fnUntraced(function* (
     return {
       id: String(row.id),
       version: String(row.version),
-      title: titleFrom(collection, row.title ?? null, timeZone),
+      title: titleFrom(collection, row.title ?? null, clock),
       values: decode(fields, stored, { withPrivate: true, whole, fileOf }, true),
       createdAt: Number(row.created_at),
       updatedAt: Number(row.updated_at),

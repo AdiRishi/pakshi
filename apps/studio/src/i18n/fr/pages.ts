@@ -191,6 +191,12 @@ export const pages: typeof english = {
     addressFollows: "Créée à partir du titre",
   },
   files: {
+    cantPlay: "Ce navigateur ne peut pas le lire. Ouvrez plutôt le fichier.",
+    play: "Écouter : {{what}}",
+    stop: "Arrêter : {{what}}",
+    playing: "En cours de lecture",
+    previous: "Le précédent",
+    next: "Le suivant",
     sending: "Envoi du fichier",
     choosePicture: "Choisir une image",
     otherPicture: "En choisir une autre",

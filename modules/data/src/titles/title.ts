@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition";
+import { localeFor, type Clock, type Json, type SiteDefinition } from "@repo/definition";
 import { asText, holdsMany, isOptional, type Stored } from "@repo/fields";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -37,30 +37,45 @@ export function titleColumn(collection: Collection, alias: string) {
     FROM json_each(${alias}.anywhere) WHERE title IS NOT NULL LIMIT 1))`;
 }
 
+/** How a member of staff reads a title that is a date or an amount. */
+export const clockOf = (language: string, { languages, timeZone }: SiteDefinition): Clock => ({
+  locale: localeFor(language, languages),
+  timeZone,
+});
+
+/** The same for whoever asks. Without a member of staff, it is the main language of the site. */
+export const readersClock = Effect.map(Call, ({ staff, release: { definition } }) =>
+  clockOf(staff?.language ?? definition.languages[0], definition),
+);
+
 /** Turns a value of that column into words. */
-export const titleFrom = (collection: Collection, value: Json, timeZone: string) => {
+export const titleFrom = (collection: Collection, value: Json, clock: Clock) => {
   const field = titleField(collection)?.field;
-  return field ? asText(field, value, { timeZone, nameOf: () => undefined }) : "";
+  return field ? asText(field, value, { ...clock, nameOf: () => undefined }) : "";
 };
 
 /** The same for values that aren't in the database, such as those of a draft. */
-export const titleOfValues = (collection: Collection, values: Stored, timeZone: string) => {
+export const titleOfValues = (collection: Collection, values: Stored, clock: Clock) => {
   const field = titleField(collection);
-  return field ? titleFrom(collection, values[field.key] ?? null, timeZone) : "";
+  return field ? titleFrom(collection, values[field.key] ?? null, clock) : "";
 };
 
 /** What to read titles from: the drafts of content, because staff know an entry by those. */
 export const titleSource = (collection: Collection, language: string) =>
   isContent(collection.definition) ? draftsOf(collection, language) : collection;
 
-/** The titles of what some references point at. Something that was deleted has none. */
+/**
+ * The titles of what some references point at, for whoever asks or for another `reader`. Something
+ * that was deleted has none.
+ */
 export const titlesOf = Effect.fnUntraced(function* (
   collections: SiteCollections,
   references: readonly Reference[],
   language: string,
+  reader?: Clock,
 ) {
   const { batch, sql } = yield* Database;
-  const { timeZone } = (yield* Call).release.definition;
+  const clock = reader ?? (yield* readersClock);
   const wanted = Map.groupBy(references, ({ to }) => to);
   const targets = [...wanted].flatMap(([to, all]) => {
     const collection = collections.get(to);
@@ -81,7 +96,7 @@ export const titlesOf = Effect.fnUntraced(function* (
     (found[index] ?? []).map(({ id, title }) => ({
       collection: collection.name,
       id,
-      title: titleFrom(collection, title, timeZone),
+      title: titleFrom(collection, title, clock),
     })),
   );
 });

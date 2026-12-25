@@ -1,11 +1,9 @@
-import { isTranslated } from "@repo/definition";
-import { needsValue, toScalar } from "@repo/fields";
+import { toScalar } from "@repo/fields";
 import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
-import { showIfOf } from "../conditions/tests.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
@@ -13,6 +11,7 @@ import { include } from "./include.ts";
 import { present } from "./present.ts";
 import { columnsOf, parseMore, type SavedRow } from "./rows.ts";
 import { chooseLanguage, scopeOf, type Condition } from "./scope.ts";
+import { missingIn, unknownIn } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
@@ -111,7 +110,7 @@ export const keyCondition = Effect.fnUntraced(function* (
  */
 const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: string | null) {
   const { sql } = yield* Database;
-  const { name, fields } = collection;
+  const { name } = collection;
   const language = yield* chooseLanguage(asked);
   const [row] = yield* sql.unsafe<SavedRow>(
     `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
@@ -120,10 +119,7 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
   );
   if (row?.language === language) return row;
 
-  const unknown = [...fields.values()].filter(({ field }) => !row || isTranslated(field));
-  const missing = unknown.find(
-    ({ name: field, field: options }) => needsValue(options) && !showIfOf(collection, field),
-  );
+  const missing = missingIn(collection, row ? [String(row.language)] : [], language);
   if (missing)
     return yield* new Refusal({
       code: "not_found",
@@ -132,7 +128,7 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
       collection: name,
       fields: [missing.name],
     });
-  const keys = new Set(unknown.map(({ key }) => key));
+  const keys = new Set(unknownIn(collection, row !== undefined).map(({ key }) => key));
   const more = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));
   return {
     published_at: yield* Clock.currentTimeMillis,

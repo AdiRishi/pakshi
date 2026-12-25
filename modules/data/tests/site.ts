@@ -7,7 +7,7 @@ import type {
 } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
-import { Call, Database, Events, Jobs, Refusal, Site, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Refusal, Site, Studio, type Visitor } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -151,7 +151,11 @@ const accountsInMemory = Layer.effectContext(
 
 /** The tests of this module send no emails and have no site. `apps/runtime` tests both. */
 const nobodyElse = Layer.mergeAll(
-  Layer.succeed(Email, { send: () => Effect.die(new Error("This site sends no emails.")) }),
+  Layer.succeed(Email, {
+    send: () => Effect.die(new Error("This site sends no emails.")),
+    sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+  }),
+  Studio.layer("https://studio.example"),
   Layer.succeed(Site, {
     address: "https://site.example",
     run: () => Effect.die(new Error("There is no site to run this.")),
@@ -168,7 +172,8 @@ type Services =
   | Collections
   | Records
   | Email
-  | Site;
+  | Site
+  | Studio;
 
 export interface Asker {
   readonly visitor?: Visitor | null;

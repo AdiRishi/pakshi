@@ -7,7 +7,7 @@ import { capacitiesOf } from "../capacity/rules.ts";
 import { withoutHidden } from "../conditions/hidden.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { titleColumn, titleFrom } from "../titles/title.ts";
+import { clockOf, titleColumn, titleFrom } from "../titles/title.ts";
 
 /** Adds the names of the entries that already have the place, so that staff know what to move. */
 export const inTheWay = Effect.fnUntraced(function* (
@@ -18,7 +18,8 @@ export const inTheWay = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
-  const { languages, timeZone } = (yield* Call).release.definition;
+  const { definition } = (yield* Call).release;
+  const { languages } = definition;
   const [[language, first] = [languages[0], {}]] = values;
   const stored = withoutHidden(collection, first, language);
   const read = (name: string): Json => {
@@ -53,7 +54,9 @@ export const inTheWay = Effect.fnUntraced(function* (
   const { code, collection: name, message, words = { en: message, fr: message } } = refusal;
   const taken = (language: TextLanguage, quote: (title: string) => string) =>
     new Intl.ListFormat(language).format(
-      found.map((entry) => quote(titleFrom(collection, entry.title, timeZone))),
+      found.map((entry) =>
+        quote(titleFrom(collection, entry.title, clockOf(language, definition))),
+      ),
     );
   return staffRefusal(
     code,

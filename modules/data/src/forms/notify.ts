@@ -1,8 +1,8 @@
 import { labelOf } from "@repo/definition";
 import { Email, isAddress } from "@repo/email";
-import { filesIn, keyOf, textIn, textOf } from "@repo/fields";
+import { filesIn, keyOf, textIn, textOf, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Jobs } from "@repo/runtime";
+import { Call, Database, Jobs, Studio, type TextLanguage } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -13,7 +13,7 @@ import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { referencesIn } from "../titles/references.ts";
-import { titleColumn, titleFrom, titlesOf } from "../titles/title.ts";
+import { clockOf, titleColumn, titleFrom, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
@@ -32,43 +32,69 @@ export const notifyAbout = Effect.fnUntraced(function* (
   return [yield* (yield* Jobs).save(notifyJob, { collection: name, id }, { key: id })];
 });
 
+const own = {
+  en: {
+    inStudio: "in Studio",
+    open: "Open it in Studio:",
+    title: (form: string, name: string) => `${form}: ${name}`,
+  },
+  fr: {
+    inStudio: "dans Studio",
+    open: "À ouvrir dans Studio :",
+    title: (form: string, name: string) => `${form} : ${name}`,
+  },
+};
+
 /** The email holds everything, because whoever reads it on a phone wants to answer at once. */
-const compose = Effect.fnUntraced(function* (collection: Collection, row: SavedRow) {
-  const { name, definition, fields } = collection;
-  const { timeZone, languages } = (yield* Call).release.definition;
+const compose = Effect.fnUntraced(function* (
+  collection: Collection,
+  row: SavedRow,
+  language: TextLanguage,
+) {
+  const { name, definition } = collection;
+  const site = (yield* Call).release.definition;
+  const clock = clockOf(language, site);
+  const say = own[language];
   const stored = storedIn(collection, row);
-  const collections = yield* (yield* Collections).all;
   const titles = yield* titlesOf(
-    collections,
+    yield* (yield* Collections).all,
     referencesIn(definition.fields, stored),
-    languages[0],
+    site.languages[0],
+    clock,
   );
   const ids = filesIn(definition.fields, stored, true).map((file) => file.id);
   const files = yield* (yield* Files).describe(ids, { private: true });
   const names = new Map([
     ...titles.map(({ id, title }) => [id, title] as const),
-    ...[...files].map(([id, file]) => [id, `${file.name} (open it in Studio)`] as const),
+    ...[...files].map(([id, file]) => [id, `${file.name} (${say.inStudio})`] as const),
   ]);
-  const words = { timeZone, nameOf: (id: string) => names.get(id) };
+  const reading = { ...clock, nameOf: (id: string) => names.get(id) };
   const lines = [
     ...Object.entries(definition.fields).map(([field, options]) => ({
       question: labelOf(field, options),
-      answer: textIn(field, options, stored, words),
+      answer: textIn(field, options, stored, reading),
     })),
     ...answersIn(stored),
   ].filter(({ answer }) => answer);
+  const title = titleFrom(collection, row.title ?? null, clock);
+  const page = (yield* Studio).linkTo(`/messages/${encodeURIComponent(name)}/${String(row.id)}`);
+  return {
+    subject: say.title(labelOf(name, definition), title),
+    text: [
+      ...lines.map(({ question, answer }) => `${question}\n${answer}`),
+      `${say.open}\n${page}`,
+    ].join("\n\n"),
+  };
+});
 
+/** The visitor's address, so that an answer goes to them. */
+function replyAddress({ fields }: Collection, stored: Stored) {
   const email = [...fields.values()].find(
     ({ field }) => field.kind === "text" && field.format === "email",
   );
-  const replyTo = email ? textOf(stored[keyOf(email.name, email.field)]) : "";
-  const title = titleFrom(collection, row.title ?? null, timeZone);
-  return {
-    subject: `${labelOf(name, definition)}: ${title}`,
-    text: lines.map(({ question, answer }) => `${question}\n${answer}`).join("\n\n") || title,
-    replyTo: isAddress(replyTo) ? replyTo : undefined,
-  };
-});
+  const address = email ? textOf(stored[keyOf(email.name, email.field)]) : "";
+  return isAddress(address) ? address : undefined;
+}
 
 export const notify = Effect.fn("data.notify")(function* ({
   collection: name,
@@ -84,12 +110,22 @@ export const notify = Effect.fn("data.notify")(function* ({
     [id],
   );
   if (!row) return;
-  const email = yield* compose(collection, row);
-  const { send } = yield* Email;
+  const texts = yield* Effect.all({
+    en: compose(collection, row, "en"),
+    fr: compose(collection, row, "fr"),
+  });
+  const replyTo = replyAddress(collection, storedIn(collection, row));
+  const { sendToStaff } = yield* Email;
   // One wrong address must not keep the others from hearing about it.
   const results = yield* Effect.forEach(to === "staff" ? ["staff"] : to, (address) =>
     Effect.exit(
-      send({ ...email, to: address, area: "records", once: `data:notify:${id}:${address}` }),
+      sendToStaff({
+        to: address,
+        area: "records",
+        texts,
+        replyTo,
+        once: `data:notify:${id}:${address}`,
+      }),
     ),
   );
   const failed = results.find(Exit.isFailure);

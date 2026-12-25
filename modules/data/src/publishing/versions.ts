@@ -7,7 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import type { Collection } from "../schema/layout.ts";
-import { titleOfValues } from "../titles/title.ts";
+import { clockOf, titleOfValues } from "../titles/title.ts";
 import {
   Draft,
   filesOfDraft,
@@ -44,10 +44,11 @@ export const keepVersion = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const files = yield* Files;
   const { staff, release } = yield* Call;
-  const { languages, timeZone } = release.definition;
+  const { languages } = release.definition;
   const { name } = collection;
   const values = valuesIn(collection, draft, publishedIn?.[0] ?? languages[0], languages[0]);
-  const title = titleOfValues(collection, values, timeZone);
+  // Everybody reads it later, in whatever language.
+  const title = titleOfValues(collection, values, clockOf(languages[0], release.definition));
   const version = crypto.randomUUID();
   return [
     sql`INSERT INTO pakshi_versions

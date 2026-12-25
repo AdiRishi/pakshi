@@ -87,7 +87,7 @@ export async function openSite() {
     Layer.provideMerge(
       Layer.mergeAll(
         filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
-        Layer.succeed(Email, { send: () => Effect.void }),
+        Layer.succeed(Email, { send: () => Effect.void, sendToStaff: () => Effect.void }),
         Site.layer({
           send: () => Promise.reject(new Error("No handler runs here.")),
           secret: "secret",

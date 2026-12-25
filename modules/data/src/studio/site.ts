@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import { actionsOn } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf } from "../schema/layout.ts";
+import { titleField } from "../titles/title.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, isForContent, isForRecords } from "./find.ts";
 
@@ -34,6 +35,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         path: definition.path ?? null,
         owned: definition.owned === true,
         showIf: definition.showIf ?? {},
+        title: titleField(collection)?.name ?? null,
         columns: columnsFor(collection),
         filters: filtersFor(collection),
         waiting: definition.waiting ?? null,

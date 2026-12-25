@@ -43,7 +43,11 @@ function Records({ collection }: { collection: Collection }) {
   const show = view.show === "deleted" ? "deleted" : "all";
   const query = useInfiniteQuery(recordsQuery(name, show, view));
   const { items, titles } = query.data ?? { items: [], titles: [] };
-  const { title, columns, pictureOf } = useFieldColumns(collection, items, titles, 4);
+  const { title, columns, pictureOf } = useFieldColumns<(typeof items)[number]>(
+    collection,
+    titles,
+    4,
+  );
 
   return (
     <ListPage

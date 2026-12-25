@@ -14,4 +14,5 @@ export { Refusal, staffRefusal, type Problem } from "./refusal.ts";
 export { forgetOldReleases } from "./releases.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site.ts";
+export { Studio } from "./studio.ts";
 export type { TextLanguage, Words } from "./words.ts";
