@@ -8,12 +8,12 @@ import * as Schema from "effect/Schema";
 import { Books, newsKinds } from "../books/books.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
-import { everyWord } from "../page/words.ts";
+import { everyWord } from "../page/page-words.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
-import { receiptWords } from "./words.ts";
+import { receiptWords } from "./email-words.ts";
 
 const day = 86_400_000;
 
@@ -42,7 +42,7 @@ interface Subject {
 }
 
 /** Tells the site's handlers and the buyer what happened, each of them once. */
-export const tellNews = Effect.fnUntraced(function* (id: string) {
+export const sendNews = Effect.fnUntraced(function* (id: string) {
   const books = yield* Books;
   const { sql, batch, now, changedIf } = books;
   const [news] = yield* Effect.orDie(
@@ -152,7 +152,7 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
         manage,
       ] satisfies Written;
     }
-    case "agreed":
+    case "starts_later":
       return payment && one
         ? ([
             say.starts(title),
@@ -166,7 +166,7 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
         ? ([say.back(title), say.backWhy(money(amount), title)] satisfies Written)
         : null;
     }
-    case "sent_back":
+    case "came_too_late":
       return [say.back(title), say.late(money(news.details.amount ?? 0), title)] satisfies Written;
     case "payment_failed": {
       if (!payment) return null;

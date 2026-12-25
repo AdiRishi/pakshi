@@ -1,29 +1,19 @@
 import { Access } from "@repo/access";
 import { newSecret } from "@repo/definition";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "../act.ts";
 import type { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { buyerOf, plansOf } from "../books/plans.ts";
-import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
+import { recordFor, recordOf, type Deal, type Payment } from "../books/rows.ts";
+import { buyerOf, runningPlansOf } from "../books/running-plans.ts";
 import type { SavedMethod } from "../provider/index.ts";
-import {
-  hoursToCharge,
-  periodOf,
-  periodUntilReplaced,
-  periodWhileCharging,
-  stepOf,
-} from "../renewing/calendar.ts";
 import { take, totalOf } from "../rules/money.ts";
-import { decide } from "../rules/plans.ts";
-
-/** Something changed since the buyer agreed, so this isn't what they pay for any more. */
-export class NotAsAgreed extends Schema.TaggedError<NotAsAgreed, { readonly brand: unique symbol }>(
-  "@repo/payments/NotAsAgreed",
-)("NotAsAgreed", { why: Schema.String }) {}
+import { decide } from "../rules/taking-over.ts";
+import { NotAsAgreed } from "../settling/not-as-agreed.ts";
+import { periodOf, periodUntilReplaced, periodWhileCharging } from "./calendar.ts";
+import { keepCard, reasonFor, saveSubscription, withNextStep } from "./saving.ts";
+import { closeNextPayment, closeUnpaid, stopRenewing } from "./stop.ts";
 
 /** Who charges the next period, and with what. */
 export interface Collector {
@@ -31,41 +21,6 @@ export interface Collector {
   readonly account: string;
   readonly method: SavedMethod | null;
 }
-
-/** Works out when the clock has to look at a subscription again, and saves it with the job. */
-const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
-  if (one.state === "ended" || one.state === "replaced")
-    return { row: { ...one, nextAt: null }, job: [] };
-  const hours = yield* hoursToCharge(one).pipe(
-    // The clock looks again and tells staff what is missing.
-    Effect.orElseSucceed(() => null),
-  );
-  const { at } = stepOf(one, hours);
-  return { row: { ...one, nextAt: at }, job: [yield* actAt("subscription", one.id, at)] };
-});
-
-/** Writes down that the provider has this card, so that Pakshi can tell it to forget it. */
-const keepCard = (sql: Books["sql"], { method, provider, account }: Subscription) =>
-  method
-    ? [
-        sql<object>`INSERT INTO payments_cards (method, provider, account)
-          VALUES (${JSON.stringify(method)}, ${provider}, ${account}) ON CONFLICT DO NOTHING`,
-      ]
-    : [];
-
-/** Saves the changed parts of a subscription, and when to look at it next. */
-export const saveSubscription = Effect.fnUntraced(function* (
-  { sql, update }: Books,
-  one: Subscription,
-  changes: Partial<Subscription>,
-) {
-  const { row, job } = yield* withNextStep({ ...one, ...changes });
-  return [
-    update("payments_subscriptions", one.id, { ...changes, nextAt: row.nextAt }),
-    ...(changes.method ? keepCard(sql, row) : []),
-    ...job,
-  ];
-});
 
 /** Moves what unused time was worth from the payment that brought it to the one that uses it. */
 export const moveCredit = Effect.fnUntraced(function* (
@@ -98,7 +53,11 @@ const stoppedBy = Effect.fnUntraced(function* (
   deal: Deal,
   every: NonNullable<Payment["every"]>,
 ) {
-  const { subscriptions, plans } = yield* plansOf(books, buyerOf(payment), recordFor(payment));
+  const { subscriptions, plans } = yield* runningPlansOf(
+    books,
+    buyerOf(payment),
+    recordFor(payment),
+  );
   const decision = decide(
     {
       opens: payment.opens,
@@ -117,10 +76,10 @@ const stoppedBy = Effect.fnUntraced(function* (
   if (decision.stops.some(({ id }) => !deal.stops.some((stop) => stop.id === id)))
     return yield* new NotAsAgreed({ why: "another plan for the same thing began in the meantime" });
 
-  return yield* Effect.forEach(deal.stops, ({ id, agreement, at, credit }) => {
+  return yield* Effect.forEach(deal.stops, ({ id, renewsAs, at, credit }) => {
     const old = subscriptions.get(id);
-    const still = old?.state === "active" && (old.replacedBy ?? old.id) === agreement;
-    if (still) return Effect.succeed({ old, agreed: subscriptions.get(agreement), at, credit });
+    const still = old?.state === "active" && (old.replacedBy ?? old.id) === renewsAs;
+    if (still) return Effect.succeed({ old, waiting: subscriptions.get(renewsAs), at, credit });
     if (credit > 0)
       return new NotAsAgreed({ why: "the plan that it replaces changed in the meantime" });
     return Effect.succeed(null);
@@ -128,7 +87,7 @@ const stoppedBy = Effect.fnUntraced(function* (
 });
 
 /**
- * Starts the plan that a payment is the first one of, or agrees that it starts later. The older plans
+ * Starts the plan that a payment is the first one of, or writes down that it starts later. The older plans
  * that it replaces stop in the same batch.
  */
 export const beginPlan = Effect.fnUntraced(function* (
@@ -145,8 +104,8 @@ export const beginPlan = Effect.fnUntraced(function* (
   const stops = all.filter((stop) => stop !== null);
   const record = recordFor(payment) ?? payment.creates[0] ?? null;
   const inherits = stops.some(
-    ({ old, agreed }) =>
-      recordOf(old)?.id === record?.id && (old.madeRecord || agreed?.madeRecord === true),
+    ({ old, waiting }) =>
+      recordOf(old)?.id === record?.id && (old.madeRecord || waiting?.madeRecord === true),
   );
 
   const { row: subscription, job } = yield* withNextStep({
@@ -219,9 +178,9 @@ export const beginPlan = Effect.fnUntraced(function* (
     );
   }
 
-  const agreements = new Map(
-    stops.flatMap(({ old, agreed }) =>
-      agreed && agreed.id !== old.id ? [[agreed.id, agreed]] : [],
+  const waitingPlans = new Map(
+    stops.flatMap(({ old, waiting }) =>
+      waiting && waiting.id !== old.id ? [[waiting.id, waiting]] : [],
     ),
   );
   for (const { old, at } of stops) {
@@ -250,16 +209,16 @@ export const beginPlan = Effect.fnUntraced(function* (
     );
   }
   // A plan that waited for the same ones never starts.
-  for (const agreed of agreements.values())
+  for (const waiting of waitingPlans.values())
     statements.push(
-      unchanged("payments_subscriptions", agreed),
-      update("payments_subscriptions", agreed.id, {
+      unchanged("payments_subscriptions", waiting),
+      update("payments_subscriptions", waiting.id, {
         state: "replaced",
         replacedBy: subscription.id,
         endedAt: now,
         nextAt: null,
       }),
-      ...(yield* closeNextPayment(books, agreed)),
+      ...(yield* closeNextPayment(books, waiting)),
     );
   for (const old of yield* books.subscriptions(
     books.sql`${books.sql.in("id", [...deal.cancels, ""])} AND state IN ('active', 'waiting')
@@ -267,61 +226,4 @@ export const beginPlan = Effect.fnUntraced(function* (
   ))
     statements.push(...(yield* stopRenewing(books, old)));
   return { statements, subscription };
-});
-
-export const reasonFor = (accountId: string, id: string) =>
-  ({ accountId, kind: "subscription", id }) as const;
-
-/** Nobody pays for the next period any more. What is on its way already goes back when it arrives. */
-export const closeNextPayment = Effect.fnUntraced(function* (
-  { sql }: Books,
-  { nextPayment }: Pick<Subscription, "nextPayment">,
-) {
-  if (nextPayment === null) return [];
-  const attempts = yield* sql<{ id: string }>`SELECT id FROM payments_attempts
-    WHERE payment_id = ${nextPayment} AND look_at IS NOT NULL`;
-  return [
-    sql<object>`UPDATE payments SET state = 'closed', closed_because = 'not_needed',
-      version = version + 1
-      WHERE id = ${nextPayment} AND state IN ('open', 'agreed', 'processing')`,
-    ...(yield* Effect.forEach(attempts, ({ id }) => actAt("attempt", id))),
-  ];
-});
-
-/**
- * Closes the payment for the next period unless its money is on its way and that period has begun,
- * because then it is paid for as soon as the bank answers. Some banks are asked days ahead, and money
- * for a period that hasn't begun goes back when it arrives.
- */
-const closeUnpaid = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const payment = one.nextPayment === null ? null : yield* books.payment(one.nextPayment);
-  const isOnItsWay = payment?.state === "processing" && books.now >= one.paidUntil;
-  return {
-    isOnItsWay,
-    statements: isOnItsWay ? [] : yield* closeNextPayment(books, one),
-    nextPayment: isOnItsWay ? one.nextPayment : null,
-  };
-});
-
-/** It lasts until what is paid for ends, and doesn't renew. */
-export const stopRenewing = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const access = yield* Access;
-  const { unchanged, now } = books;
-  const stopped = { ...one, renews: false };
-  // The first payment of a plan that waits is a part of the agreement, and nobody charges it.
-  if (one.state !== "active")
-    return [
-      unchanged("payments_subscriptions", one),
-      ...(yield* saveSubscription(books, one, { renews: false })),
-    ];
-  const { statements, nextPayment, isOnItsWay } = yield* closeUnpaid(books, one);
-  const period = isOnItsWay ? periodWhileCharging(one, now) : periodOf(stopped);
-  return [
-    unchanged("payments_subscriptions", one),
-    ...(yield* saveSubscription(books, one, { renews: false, nextPayment })),
-    ...statements,
-    ...(one.accountId !== null && one.opens
-      ? yield* access.change(reasonFor(one.accountId, one.id), period)
-      : []),
-  ];
 });

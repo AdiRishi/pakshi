@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { sweepJob } from "../act.ts";
+import { sweepJob } from "../jobs.ts";
 
 /**
  * What happens to money when a record goes, whoever deletes it. In the same batch its open bills
@@ -25,7 +25,7 @@ export const afterDeletingLayer = Layer.effect(
           FROM ${deletedRecords}`),
         sql<object>`UPDATE payments SET state = 'closed', closed_because = 'record_deleted',
           version = version + 1
-          WHERE state IN ('open', 'agreed', 'processing') AND ${isGone("for_collection", "for_id")}`,
+          WHERE state IN ('open', 'waiting', 'processing') AND ${isGone("for_collection", "for_id")}`,
         sql<object>`UPDATE payments_attempts SET look_at = ${now} WHERE look_at > ${now}
           AND payment_id IN (SELECT id FROM payments
             WHERE state = 'closed' AND ${isGone("for_collection", "for_id")})`,

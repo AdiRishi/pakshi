@@ -197,7 +197,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
             openCheckout: (checkout) => lasts(bank.openCheckout(checkout)),
             closeCheckout: (id) => lasts(bank.closeCheckout(id)),
             makeCharge: (charge) => lasts(bank.makeCharge(charge)),
-            giveBack: (refund) => lasts(bank.giveBack(refund)),
+            refund: (refund) => lasts(bank.refund(refund)),
           },
         });
       return Providers.of({

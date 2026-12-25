@@ -2,16 +2,16 @@ import { Records, refusalOf } from "@repo/data";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import type { PaymentsInput } from "../contract/index.ts";
+import { actAt } from "../jobs.ts";
 import { endNow } from "../renewing/over.ts";
-import type { RecordName } from "../rules/plans.ts";
-import { closeNextPayment, stopRenewing } from "../settling/plan.ts";
+import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
+import type { RecordName } from "../rules/taking-over.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
+import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { readFacts } from "./facts.ts";
-import { carryOut, planOrRefuse } from "./give-back.ts";
 
 /** What the site or a member of staff asks for. */
 export interface RefundRequest {
@@ -38,7 +38,7 @@ export const refund = Effect.fn("payments.refund")(function* (
     );
   if (record && keep && !amount)
     return yield* invalid("Pass the amount that goes back.", "Use { amount, keep: true, once }.");
-  yield* giveBack({
+  yield* startRefund({
     target: record ? { record: nameOf(record) } : { payment: payment ?? "" },
     amount: amount && { minor: amount.$money[0], currency: amount.$money[1] },
     keep,
@@ -48,7 +48,7 @@ export const refund = Effect.fn("payments.refund")(function* (
 });
 
 /** Saves a refund before any money moves. Asking again for the same changes nothing. */
-export const giveBack = (request: RefundRequest) =>
+export const startRefund = (request: RefundRequest) =>
   again(refundOnce(request)).pipe(
     Effect.catchTag("RuleBroken", (error) => {
       const refusal = refusalOf(error);
@@ -144,6 +144,6 @@ const stopPayment = Effect.fnUntraced(function* (books: Books, payment: Payment,
     }),
     ...(yield* records.release(payment.creates)),
     ...(yield* Effect.forEach(attempts, ({ id }) => actAt("attempt", id))),
-    books.tell({ payment: payment.id }, "It was cancelled before it was paid."),
+    books.note({ payment: payment.id }, "It was cancelled before it was paid."),
   ]);
 });

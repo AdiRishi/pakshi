@@ -3,11 +3,12 @@ import { Records, type RecordName } from "@repo/data";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "../act.ts";
 import type { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { recordOf, type Subscription } from "../books/rows.ts";
-import { closeNextPayment, reasonFor, saveSubscription } from "../settling/plan.ts";
+import { actAt } from "../jobs.ts";
+import { reasonFor, saveSubscription } from "./saving.ts";
+import { closeNextPayment } from "./stop.ts";
 
 /** Marks a subscription as over. `finish` does the rest, now or when the clock finds it. */
 export const endNow = Effect.fnUntraced(function* (
@@ -34,7 +35,7 @@ export const endNow = Effect.fnUntraced(function* (
 
 /** Ends the access of a subscription that is over, deletes the record it made, and says so. */
 export const finish = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const { batch, unchanged, update, subscriptions, sql, news, tell } = books;
+  const { batch, unchanged, update, subscriptions, sql, news, note } = books;
   const access = yield* Access;
   const records = yield* Records;
   const record = recordOf(one);
@@ -63,7 +64,7 @@ export const finish = Effect.fnUntraced(function* (books: Books, one: Subscripti
     ...(goes.length && record ? yield* records.delete([record]).pipe(Effect.orDie) : []),
     news(id, "ended", { subscription: one.id }, { removed: removed.map((name) => ({ ...name })) }),
     yield* actAt("news", id),
-    tell({ subscription: one.id }, `It is over (${because}).`),
+    note({ subscription: one.id }, `It is over (${because}).`),
   ]);
 });
 

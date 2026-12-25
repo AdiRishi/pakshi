@@ -6,7 +6,7 @@ import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { confirm } from "../page/confirm.ts";
 import { offerFor, textOf } from "../page/offer.ts";
-import { giveBack } from "../refunding/refund.ts";
+import { startRefund } from "../refunding/refund.ts";
 import { settle } from "../settling/settle.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { saleOf } from "../starting/sale.ts";
@@ -78,7 +78,7 @@ export const refundAsStaff = Effect.fnUntraced(function* (id: string) {
   const payment = yield* (yield* Books).payment(id);
   if (!payment) return yield* missing(`There is no payment ${id}.`);
   const call = yield* Call;
-  yield* giveBack({
+  yield* startRefund({
     target: { payment: id },
     amount: null,
     keep: false,

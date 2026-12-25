@@ -8,8 +8,8 @@ import type { TakenBack } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { take, totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
+import { carryOut } from "./carry-out.ts";
 import { readFacts, type ReadFacts } from "./facts.ts";
-import { carryOut } from "./give-back.ts";
 
 /**
  * Compares what went back for one payment with our books. What Pakshi didn't ask for is a dispute, or
@@ -25,7 +25,7 @@ export const compareTakenBack = Effect.fnUntraced(function* (attempt: Attempt) {
 
 const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBack) {
   const books = yield* Books;
-  const { sql, batch, now, insert, tell, askStaff } = books;
+  const { sql, batch, now, insert, note, alertStaff } = books;
   const known = yield* books.refunds(
     sql`attempt_id = ${attempt.id} AND (id = ${taken.id} OR name = ${taken.id})`,
   );
@@ -77,10 +77,10 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
       ({ source: holder, amount }) => sql<object>`UPDATE payments_holdings
         SET amount = amount - ${amount} WHERE payment_id = ${holder} AND source = ${payment.id}`,
     ),
-    tell({ payment: payment.id }, words),
+    note({ payment: payment.id }, words),
     ...(taken.why === "dispute"
       ? [
-          askStaff(
+          alertStaff(
             `dispute:${taken.id}`,
             { payment: payment.id },
             `${words} You can answer it at the payment provider.${isAll ? "" : " They keep what they bought."}`,

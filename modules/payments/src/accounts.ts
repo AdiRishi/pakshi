@@ -2,11 +2,11 @@ import { html, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "./act.ts";
 import { Books } from "./books/books.ts";
+import { actAt } from "./jobs.ts";
 import { writingFor } from "./page/look.ts";
-import { everyWord } from "./page/words.ts";
-import { closeNextPayment } from "./settling/plan.ts";
+import { everyWord } from "./page/page-words.ts";
+import { closeNextPayment } from "./renewing/stop.ts";
 import { manageUrl } from "./starting/addresses.ts";
 
 /** What this module does when somebody signs in, looks at their account or deletes it. */

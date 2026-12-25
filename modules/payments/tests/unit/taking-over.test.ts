@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
 import { opensOf, type Opens } from "../../src/rules/opens.ts";
-import { decide, type NewPlan, type RunningPlan } from "../../src/rules/plans.ts";
-import { moment, newPlan, now, running } from "./plans.ts";
+import { decide, type NewPlan, type RunningPlan } from "../../src/rules/taking-over.ts";
+import { moment, newPlan, now, running } from "./made-plans.ts";
 
 /** What a buyer would say happened. */
 function told(plan: NewPlan, olds: readonly RunningPlan[], owns: Opens = {}) {

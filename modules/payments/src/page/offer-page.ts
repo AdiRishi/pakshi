@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import type { Payment } from "../books/rows.ts";
 import { cameFrom, toReturn, trouble, writingFor } from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
-import { everyWord, listOf } from "./words.ts";
+import { everyWord, listOf } from "./page-words.ts";
 
 /** What the buyer typed or left out before, and what was wrong. */
 export interface Tried {
@@ -101,7 +101,7 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
   const { deal, credit, due, after, isAutomatic, stops, asksToStop } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say.dueOn(date(deal.starts)) : say.dueNow;
-  const plansOf = (all: Offer["stops"]) =>
+  const runningPlansOf = (all: Offer["stops"]) =>
     listOf(
       all.map(({ title }) => title),
       language,
@@ -138,7 +138,7 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
     }
     ${
       asksToStop
-        ? html`<p>${say.stopsOthers(plansOf(stops))}</p>`
+        ? html`<p>${say.stopsOthers(runningPlansOf(stops))}</p>`
         : stops.map(
             (stop) =>
               html`<p>

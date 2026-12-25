@@ -2,7 +2,12 @@ import * as Effect from "effect/Effect";
 
 import { totalOf } from "../rules/money.ts";
 import { next, endOf } from "../rules/periods.ts";
-import { isSameBuyer, type Buyer, type RecordName, type RunningPlan } from "../rules/plans.ts";
+import {
+  isSameBuyer,
+  type Buyer,
+  type RecordName,
+  type RunningPlan,
+} from "../rules/taking-over.ts";
 import type { Books } from "./books.ts";
 import { recordOf, type Payment, type Subscription } from "./rows.ts";
 
@@ -12,7 +17,7 @@ export const buyerOf = ({
 }: Pick<Payment, "accountId" | "buyerEmail">): Buyer => ({ accountId, email: buyerEmail });
 
 /** The plans of a buyer, and that of anybody for the same record, as the rules want them. */
-export const plansOf = Effect.fnUntraced(function* (
+export const runningPlansOf = Effect.fnUntraced(function* (
   { sql, subscriptions, payments, holdings, timeZone }: Books,
   buyer: Buyer,
   record: RecordName | null,
@@ -34,9 +39,9 @@ export const plansOf = Effect.fnUntraced(function* (
 
   const plans = [...all.values()].flatMap((one): RunningPlan[] => {
     if (one.state !== "active") return [];
-    const agreed = one.replacedBy === null ? one : all.get(one.replacedBy);
+    const renewal = one.replacedBy === null ? one : all.get(one.replacedBy);
     // It runs out beside a plan that has started already, and nobody pays for it again.
-    const terms = agreed?.state === "waiting" || agreed === one ? agreed : null;
+    const terms = renewal?.state === "waiting" || renewal === one ? renewal : null;
     if (!terms) return [];
     const coming = onItsWay.has(one.id);
     const calendar = { from: one.countedFrom, periods: one.periods };
@@ -45,7 +50,7 @@ export const plansOf = Effect.fnUntraced(function* (
       {
         ...termsOf(terms),
         id: one.id,
-        agreement: terms.id,
+        renewsAs: terms.id,
         renews: terms.renews,
         lastPaymentFailed: one.failedAt !== null,
         paid: {

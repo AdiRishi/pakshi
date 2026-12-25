@@ -1,5 +1,5 @@
 import { take, totalOf, type Holding } from "./money.ts";
-import { isSameRecord, type RecordName } from "./plans.ts";
+import { isSameRecord, type RecordName } from "./taking-over.ts";
 
 /** A payment whose money has arrived, with what is left of it. */
 export interface ArrivedPayment {

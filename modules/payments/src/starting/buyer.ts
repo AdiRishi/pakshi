@@ -2,8 +2,8 @@ import { Records } from "@repo/data";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import type { RecordName } from "../rules/plans.ts";
 import type { Purchaser, Sale } from "../rules/purchase.ts";
+import type { RecordName } from "../rules/taking-over.ts";
 import { currentPerson, personOf } from "./people.ts";
 
 /** Who buys, as far as anybody knows before they pay. */

@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import { recordFor, type Payment } from "../books/rows.ts";
 import type { OneRecord, PaymentsInput } from "../contract/index.ts";
 import { opensOf } from "../rules/opens.ts";
-import type { RecordName } from "../rules/plans.ts";
 import type { Sale } from "../rules/purchase.ts";
+import type { RecordName } from "../rules/taking-over.ts";
 
 export const invalid = (message: string, fix?: string) =>
   new Refusal({ code: "invalid", message, ...(fix !== undefined && { fix }) });

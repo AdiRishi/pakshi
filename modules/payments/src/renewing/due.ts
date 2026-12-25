@@ -2,27 +2,27 @@ import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Charge } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { afterReminder } from "../rules/renewals.ts";
 import { deliver } from "../settling/arrive.ts";
-import { reasonFor, saveSubscription } from "../settling/plan.ts";
 import { close, settle } from "../settling/settle.ts";
 import { hoursToCharge, periodOf, stepOf } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
 import { endNow, finish } from "./over.ts";
+import { reasonFor, saveSubscription } from "./saving.ts";
 
 const hour = 3_600_000;
 /** An attempt has a clock of its own, and its answer sets the next step. This is for one that got lost. */
 const untilAnswered = 24 * hour;
 
 /** Does what is due for a subscription: charge it, send a link, start it or end it. */
-export const actOnSubscription = (id: string) =>
+export const doWhatIsDue = (id: string) =>
   again(
     Effect.gen(function* () {
       const books = yield* Books;
@@ -65,7 +65,7 @@ const isChanging = Effect.fnUntraced(function* (books: Books, one: Subscription)
 });
 
 const charge = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const { batch, now, insert, update, unchanged, attempts, sql, tell } = books;
+  const { batch, now, insert, update, unchanged, attempts, sql, note } = books;
   const { payment, isNew } = yield* nextPaymentOf(books, one);
   const before = isNew ? [] : yield* attempts(sql`payment_id = ${payment.id}`);
   const running = before.find(({ lookAt, state }) => lookAt !== null && state !== "late");
@@ -128,7 +128,7 @@ const charge = Effect.fnUntraced(function* (books: Books, one: Subscription) {
       paidAt: null,
     }),
     yield* actAt("attempt", id),
-    tell(about, `Pakshi asked for the money with ${method.label}.`),
+    note(about, `Pakshi asked for the money with ${method.label}.`),
   ]);
   yield* settle(id);
 });
@@ -139,7 +139,7 @@ const payNothing = Effect.fnUntraced(function* (books: Books, payment: Payment) 
 });
 
 const remind = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const { batch, now, insert, update, unchanged, news, tell } = books;
+  const { batch, now, insert, update, unchanged, news, note } = books;
   const { payment, isNew } = yield* nextPaymentOf(books, one);
   const reminders = afterReminder(one, now);
   const id = yield* nameFor("news", payment.id, "to_pay", reminders);
@@ -152,19 +152,19 @@ const remind = Effect.fnUntraced(function* (books: Books, one: Subscription) {
     ...(yield* saveSubscription(books, one, { nextPayment: payment.id, reminders })),
     news(id, "to_pay", about, { first: reminders === 1 }),
     yield* actAt("news", id),
-    tell(about, "The buyer got a link to pay for the next period."),
+    note(about, "The buyer got a link to pay for the next period."),
   ]);
 });
 
 /** The time of the older plans is over, and this one takes their place. */
 const start = Effect.fnUntraced(function* (books: Books, one: Subscription) {
-  const { batch, now, unchanged, subscriptions, sql, tell } = books;
+  const { batch, now, unchanged, subscriptions, sql, note } = books;
   const access = yield* Access;
   const olds = yield* subscriptions(sql`replaced_by = ${one.id} AND state = 'active'`);
   const statements: Statement<object>[] = [
     unchanged("payments_subscriptions", one),
     ...(yield* saveSubscription(books, one, { state: "active" })),
-    tell({ subscription: one.id }, "It took the place of the older plan."),
+    note({ subscription: one.id }, "It took the place of the older plan."),
   ];
   if (one.accountId !== null && one.opens)
     statements.push(

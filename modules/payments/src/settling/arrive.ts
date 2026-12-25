@@ -3,7 +3,6 @@ import { Records } from "@repo/data";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "../act.ts";
 import type { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import {
@@ -13,10 +12,13 @@ import {
   type Payment,
   type Subscription,
 } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
+import { beginPlan, moveCredit } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
+import { reasonFor, saveSubscription } from "../renewing/saving.ts";
 import { covers, opensOf } from "../rules/opens.ts";
-import { beginPlan, moveCredit, NotAsAgreed, reasonFor, saveSubscription } from "./plan.ts";
+import { NotAsAgreed } from "./not-as-agreed.ts";
 
 /** Money that a provider has for us. */
 export interface Arrived {
@@ -36,7 +38,7 @@ export const deliver = Effect.fnUntraced(function* (
   arrived: Arrived | null,
   deal: Deal | null,
 ) {
-  const { sql, now, unchanged, update, attemptUnchanged, tell } = books;
+  const { sql, now, unchanged, update, attemptUnchanged, note } = books;
   const records = yield* Records;
   if (payment.state === "paid") return yield* new NotAsAgreed({ why: "it was paid already" });
   if (payment.state === "closed")
@@ -49,7 +51,7 @@ export const deliver = Effect.fnUntraced(function* (
   const paidAt = arrived?.at ?? now;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   const news = yield* nameFor("news", payment.id, "paid");
-  const agreed = yield* nameFor("news", payment.id, "agreed");
+  const later = yield* nameFor("news", payment.id, "starts_later");
   const statements: Statement<object>[] = [
     unchanged("payments", payment),
     ...(arrived
@@ -79,8 +81,8 @@ export const deliver = Effect.fnUntraced(function* (
     method: arrived.method,
   };
   let subscriptionId = payment.subscriptionId;
-  /** They agreed to a plan that starts later, and nothing was charged. */
-  const isAgreed = payment.every !== null && subscriptionId === null && deal?.waits === true;
+  /** They took a plan that starts later, and nothing was charged. */
+  const startsLater = payment.every !== null && subscriptionId === null && deal?.waits === true;
   if (payment.every === null) {
     statements.push(...(yield* openOnce(payment)));
   } else if (payment.subscriptionId === null) {
@@ -103,13 +105,13 @@ export const deliver = Effect.fnUntraced(function* (
           VALUES (${payment.id}, ${collection}, ${id})`,
       ),
     );
-  if (isAgreed)
+  if (startsLater)
     return [
       ...statements,
-      update("payments", payment.id, { state: "agreed", amount: deal.due, deal, subscriptionId }),
-      tell({ ...about, subscription: subscriptionId }, "They agreed to a plan that starts later."),
-      books.news(agreed, "agreed", { ...about, subscription: subscriptionId }, {}),
-      yield* actAt("news", agreed),
+      update("payments", payment.id, { state: "waiting", amount: deal.due, deal, subscriptionId }),
+      note({ ...about, subscription: subscriptionId }, "They took a plan that starts later."),
+      books.news(later, "starts_later", { ...about, subscription: subscriptionId }, {}),
+      yield* actAt("news", later),
     ];
   statements.push(
     update("payments", payment.id, {
@@ -122,7 +124,7 @@ export const deliver = Effect.fnUntraced(function* (
       heldUntil: null,
       subscriptionId,
     }),
-    tell(
+    note(
       { ...about, subscription: subscriptionId },
       arrived ? "The money arrived." : "There was nothing to charge.",
     ),
@@ -208,18 +210,18 @@ const renew = Effect.fnUntraced(function* (
  * Money that nobody can deliver anything for goes back, all of it. If it was for this payment and
  * not a second time, the payment is written down as paid and refunded.
  */
-export const sendBack = Effect.fnUntraced(function* (
+export const refundAtOnce = Effect.fnUntraced(function* (
   books: Books,
   payment: Payment,
   { attempt, at, reference }: Arrived,
   why: string,
 ) {
-  const { now, unchanged, update, insert, attemptUnchanged, sql, tell } = books;
+  const { now, unchanged, update, insert, attemptUnchanged, sql, note } = books;
   const records = yield* Records;
   const id = yield* nameFor("refund", attempt.id, "all");
   const counts =
     payment.state !== "paid" && payment.state !== "closed" && payment.terms === attempt.terms;
-  const news = yield* nameFor("news", attempt.id, "sent_back");
+  const news = yield* nameFor("news", attempt.id, "came_too_late");
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   return [
     unchanged("payments", payment),
@@ -235,7 +237,7 @@ export const sendBack = Effect.fnUntraced(function* (
             refunded: attempt.amount,
             paidAt: at,
             paidBy: attempt.id,
-            closedBecause: "sent_back",
+            closedBecause: "came_too_late",
             heldUntil: null,
           }),
           ...(yield* records.release(payment.creates).pipe(
@@ -267,10 +269,10 @@ export const sendBack = Effect.fnUntraced(function* (
             doneAt: null,
           }),
           yield* actAt("refund", id),
-          books.news(news, "sent_back", about, { amount: attempt.amount }),
+          books.news(news, "came_too_late", about, { amount: attempt.amount }),
           yield* actAt("news", news),
         ]
       : []),
-    tell(about, `The money arrived, but ${why}. All of it goes back.`),
+    note(about, `The money arrived, but ${why}. All of it goes back.`),
   ];
 });

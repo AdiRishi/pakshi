@@ -1,16 +1,16 @@
 import type { Language } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
-import { actAt } from "../act.ts";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Attempt, Subscription } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import { moneyText } from "../money-text.ts";
 import type { Checkout } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers, siteAddress } from "../providers.ts";
-import { saveSubscription } from "../settling/plan.ts";
+import { saveSubscription } from "../renewing/saving.ts";
 import { enter } from "./confirm.ts";
-import { everyWord } from "./words.ts";
+import { everyWord } from "./page-words.ts";
 
 const minute = 60_000;
 
@@ -34,7 +34,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     yield* books.batch([
       books.unchanged("payments_subscriptions", one),
       ...(yield* saveSubscription(books, one, { method: null })),
-      books.tell({ subscription: one.id }, "The buyer uses another card for the next payment."),
+      books.note({ subscription: one.id }, "The buyer uses another card for the next payment."),
     ]);
     return { next: "later" } as const;
   }

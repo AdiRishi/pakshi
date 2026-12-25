@@ -95,9 +95,9 @@ const hasStatus = ({ sql }: Books, status: PaymentLine["status"]): Statement<obj
     case "processing":
       return sql`state = 'processing'`;
     case "failed":
-      return sql`(state = 'closed' OR (state IN ('open', 'agreed') AND failed_at IS NOT NULL))`;
+      return sql`(state = 'closed' OR (state IN ('open', 'waiting') AND failed_at IS NOT NULL))`;
     case "unpaid":
-      return sql`state IN ('open', 'agreed') AND failed_at IS NULL`;
+      return sql`state IN ('open', 'waiting') AND failed_at IS NULL`;
   }
 };
 

@@ -24,7 +24,7 @@ export const migrations: Migrations = [
       buyer_name TEXT, buyer_email TEXT, account_id TEXT, guest TEXT,
       metadata TEXT NOT NULL, return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       language TEXT NOT NULL,
-      state TEXT NOT NULL CHECK (state IN ('open', 'agreed', 'processing', 'paid', 'closed')),
+      state TEXT NOT NULL CHECK (state IN ('open', 'waiting', 'processing', 'paid', 'closed')),
       failed_at INTEGER, closed_because TEXT, subscription_id TEXT,
       renewal INTEGER NOT NULL DEFAULT 0, deal TEXT, paid_by TEXT,
       created_at INTEGER NOT NULL, paid_at INTEGER, version INTEGER NOT NULL DEFAULT 0) STRICT`,
@@ -67,7 +67,7 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_attempts_reference ON payments_attempts (reference)
       WHERE reference IS NOT NULL`,
 
-    /* The agreement to pay again. The end of each period is counted from `counted_from`. While it
+    /* What a buyer pays for again and again. The end of each period is counted from `counted_from`. While it
        waits for older plans to end, they name it in `replaced_by`, and `starts_at` says when. */
     `CREATE TABLE payments_subscriptions (
       id TEXT PRIMARY KEY, extension TEXT, secret TEXT NOT NULL UNIQUE,

@@ -27,7 +27,7 @@ export const Deal = Schema.Struct({
   stops: Schema.Array(
     Schema.Struct({
       id: Schema.String,
-      agreement: Schema.String,
+      renewsAs: Schema.String,
       at: Time,
       credit: Schema.Int,
     }),
@@ -67,7 +67,8 @@ export const Payment = Schema.Struct({
   returnTo: Schema.String,
   cameFrom: Schema.String,
   language: Schema.String,
-  state: Schema.Literals(["open", "agreed", "processing", "paid", "closed"]),
+  /** `waiting`: the first payment of a plan that starts when older ones end. */
+  state: Schema.Literals(["open", "waiting", "processing", "paid", "closed"]),
   /** The last try failed, and the buyer can try again. */
   failedAt: Maybe,
   closedBecause: Text,

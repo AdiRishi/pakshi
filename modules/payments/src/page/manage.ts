@@ -10,7 +10,7 @@ import { payUrl } from "../starting/addresses.ts";
 import { canChangeCard, changeCard } from "./card.ts";
 import { showEntrance } from "./entrance.ts";
 import { message, trouble, writingFor } from "./look.ts";
-import { everyWord } from "./words.ts";
+import { everyWord } from "./page-words.ts";
 
 const secretIn = ({ url }: Visit) => url.pathname.split("/")[3] ?? "";
 const find = Effect.fnUntraced(function* (visit: Visit) {

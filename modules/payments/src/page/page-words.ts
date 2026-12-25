@@ -37,8 +37,8 @@ const en = {
   gone: "This is no longer available",
   goneWhy: "Somebody else was faster, or it was cancelled. You haven't been charged.",
   goneBack: "Go back to the website",
-  sentBack: "Your money goes back",
-  sentBackWhy:
+  tooLate: "Your money goes back",
+  tooLateWhy:
     "You paid, but it was no longer available when the money arrived. You get all of it back, and an email about it.",
   closed: "This payment was cancelled",
   closedWhy: "There is nothing to pay here any more.",
@@ -128,8 +128,8 @@ const fr: typeof en = {
   gone: "Ce n'est plus disponible",
   goneWhy: "Quelqu'un d'autre a été plus rapide, ou c'est annulé. Rien n'a été débité.",
   goneBack: "Revenir au site",
-  sentBack: "Vous êtes remboursé",
-  sentBackWhy:
+  tooLate: "Vous êtes remboursé",
+  tooLateWhy:
     "Vous avez payé, mais ce n'était plus disponible à l'arrivée de l'argent. Tout vous est rendu, et vous recevrez un e-mail à ce sujet.",
   closed: "Ce paiement a été annulé",
   closedWhy: "Il n'y a plus rien à payer ici.",

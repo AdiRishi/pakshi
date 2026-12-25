@@ -3,9 +3,9 @@ import { Records, refusalOf } from "@repo/data";
 import type { Refusal, RuleBroken } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import type { Attempt, Payment } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import {
   type ChargeStanding,
   type PaymentProvider,
@@ -14,10 +14,10 @@ import {
 } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { periodWhileCharging } from "../renewing/calendar.ts";
-import { deliver, sendBack, type Arrived } from "./arrive.ts";
+import { reasonFor, saveSubscription } from "../renewing/saving.ts";
+import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
-import { reasonFor, saveSubscription } from "./plan.ts";
 
 const minute = 60_000;
 /** Money can come days later, so it looks for as long as anything can still change. */
@@ -77,7 +77,7 @@ const outcomeOf = (attempt: Attempt | null): Outcome =>
 
 /** Nobody knows, so nothing changes, and staff hear of it if that goes on. */
 const postpone = Effect.fnUntraced(function* (
-  { batch, now, update, attemptUnchanged, askStaff }: Books,
+  { batch, now, update, attemptUnchanged, alertStaff }: Books,
   attempt: Attempt,
   { message, keyRefused }: { readonly message: string; readonly keyRefused: boolean },
 ) {
@@ -89,7 +89,7 @@ const postpone = Effect.fnUntraced(function* (
     yield* actAt("attempt", attempt.id, lookAt),
     ...(keyRefused || looks >= patience
       ? [
-          askStaff(
+          alertStaff(
             `attempt:${attempt.id}`,
             { payment: attempt.paymentId, subscription: attempt.subscriptionId },
             `Pakshi can't find out whether this was paid. ${message}`,
@@ -224,19 +224,19 @@ const receive = Effect.fnUntraced(function* (
   if (!payment) return yield* Effect.die(new Error(`Attempt ${arrived.attempt.id} pays nothing.`));
   const { batch, solved } = books;
   const known = solved(`attempt:${arrived.attempt.id}`);
-  const giveBack = (why: string) =>
-    Effect.flatMap(sendBack(books, payment, arrived, why), (all) => batch([known, ...all]));
+  const refundAll = (why: string) =>
+    Effect.flatMap(refundAtOnce(books, payment, arrived, why), (all) => batch([known, ...all]));
   yield* deliver(books, payment, arrived, arrived.attempt.deal ?? payment.deal).pipe(
     Effect.flatMap((all) => batch([known, ...all])),
     Effect.catchIf(
       (error) => !broken(error) || refusalOf(error) !== undefined,
       (error) => {
         if (error._tag === "SqlError") return Effect.fail(error);
-        if (error._tag === "NotAsAgreed") return giveBack(error.why);
+        if (error._tag === "NotAsAgreed") return refundAll(error.why);
         const refusal: Refusal | undefined = broken(error) ? refusalOf(error) : error;
         return refusal?.code === "full" || refusal?.code === "duplicate"
-          ? giveBack("the place was gone")
-          : giveBack(`it can't be delivered any more. ${refusal?.message ?? ""}`.trim());
+          ? refundAll("the place was gone")
+          : refundAll(`it can't be delivered any more. ${refusal?.message ?? ""}`.trim());
       },
     ),
   );
@@ -244,15 +244,15 @@ const receive = Effect.fnUntraced(function* (
 
 /** The buyer has paid, and the bank takes its time. Their place is kept, and nothing else renews. */
 const onItsWay = Effect.fnUntraced(function* (books: Books, payment: Payment) {
-  const { update, unchanged, tell } = books;
+  const { update, unchanged, note } = books;
   // The clock asked for this charge, and that is written down already.
   if (payment.state === "processing") return yield* keepAccess(books, payment);
-  if (payment.state !== "open" && payment.state !== "agreed") return [];
+  if (payment.state !== "open" && payment.state !== "waiting") return [];
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   return [
     unchanged("payments", payment),
     update("payments", payment.id, { state: "processing" }),
-    tell(about, "The money is on its way from the bank."),
+    note(about, "The money is on its way from the bank."),
     ...(yield* keepAccess(books, payment)),
   ];
 });
@@ -303,7 +303,7 @@ const saveCard = Effect.fnUntraced(function* (books: Books, { attempt, at, metho
             method,
             needsBuyer: false,
           })),
-          books.tell({ subscription: one.id }, `The buyer changed the card to ${method.label}.`),
+          books.note({ subscription: one.id }, `The buyer changed the card to ${method.label}.`),
         ]),
   ]);
 });

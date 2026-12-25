@@ -3,19 +3,19 @@ import { Records } from "@repo/data";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "../act.ts";
 import type { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { recordFor, type Attempt, type Payment, type Subscription } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import { periodOf } from "../renewing/calendar.ts";
+import { reasonFor, saveSubscription } from "../renewing/saving.ts";
 import { endOf } from "../rules/periods.ts";
-import { reasonFor, saveSubscription } from "./plan.ts";
 
 export interface Failure {
   readonly reason: string;
   /** The bank wants the buyer to approve this one. */
   readonly needsBuyer?: true;
-  /** The agreement is over, so nobody can use the card again. */
+  /** The buyer or the bank ended it, so nobody can use the card again. */
   readonly revoked?: true;
 }
 
@@ -26,7 +26,7 @@ export const giveUp = Effect.fnUntraced(function* (
   payment: Payment | null,
   failure: Failure,
 ) {
-  const { sql, update, attemptUnchanged, tell } = books;
+  const { sql, update, attemptUnchanged, note } = books;
   const statements: Statement<object>[] = [
     attemptUnchanged(attempt),
     update("payments_attempts", attempt.id, {
@@ -41,9 +41,9 @@ export const giveUp = Effect.fnUntraced(function* (
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   // Leaving a page is no failure. The page can be opened again.
   const wasTried = attempt.kind === "charge" || attempt.state === "processing";
-  if (!wasTried) return [...statements, tell(about, `Nobody paid. ${failure.reason}`)];
+  if (!wasTried) return [...statements, note(about, `Nobody paid. ${failure.reason}`)];
 
-  statements.push(tell(about, failure.reason), books.unchanged("payments", payment));
+  statements.push(note(about, failure.reason), books.unchanged("payments", payment));
   const one =
     payment.subscriptionId === null ? null : yield* books.subscription(payment.subscriptionId);
   if (one && one.nextPayment === payment.id)

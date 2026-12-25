@@ -1,11 +1,12 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
-import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { reasonFor, saveSubscription, stopRenewing } from "../settling/plan.ts";
+import { actAt } from "../jobs.ts";
 import { periodOf } from "./calendar.ts";
+import { reasonFor, saveSubscription } from "./saving.ts";
+import { stopRenewing } from "./stop.ts";
 
 /** The buyer, the site or staff stop the next renewal. What is paid lasts until its end. */
 export const cancelRenewal = (id: string, why = "The buyer stopped it.") =>
@@ -20,7 +21,7 @@ export const cancelRenewal = (id: string, why = "The buyer stopped it.") =>
         ...(yield* stopRenewing(books, one)),
         books.news(news, "cancelled", { subscription: one.id }, {}),
         yield* actAt("news", news),
-        books.tell({ subscription: one.id }, `It won't renew. ${why}`),
+        books.note({ subscription: one.id }, `It won't renew. ${why}`),
       ]);
     }),
   );
@@ -43,7 +44,7 @@ export const renewAfterAll = (id: string) =>
               periodOf({ ...one, renews: true }),
             )
           : []),
-        books.tell({ subscription: one.id }, "The buyer keeps it after all."),
+        books.note({ subscription: one.id }, "The buyer keeps it after all."),
       ]);
     }),
   );

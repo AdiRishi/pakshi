@@ -3,10 +3,10 @@ import type { Language } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Attempt, Deal, Payment, Subscription } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import { moneyText } from "../money-text.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Checkout, Entrance, PaymentProvider } from "../provider/index.ts";
@@ -15,7 +15,7 @@ import { deliver } from "../settling/arrive.ts";
 import { checkoutOf } from "../settling/asked.ts";
 import { close, holdLonger, settle } from "../settling/settle.ts";
 import { offerFor, textOf, type Offer } from "./offer.ts";
-import { everyWord } from "./words.ts";
+import { everyWord } from "./page-words.ts";
 
 const minute = 60_000;
 /** Stripe keeps a page open for at least 30 minutes. */
@@ -152,8 +152,8 @@ const prepare = Effect.fnUntraced(function* (
     language,
   });
   const expiresAt = attempt.expiresAt ?? books.now;
-  const changing: Statement<object>[] = (deal?.stops ?? []).flatMap(({ id, agreement }) =>
-    [...new Set([id, agreement])].map((one) =>
+  const changing: Statement<object>[] = (deal?.stops ?? []).flatMap(({ id, renewsAs }) =>
+    [...new Set([id, renewsAs])].map((one) =>
       books.update("payments_subscriptions", one, {
         changing: attempt.id,
       } satisfies Partial<Subscription>),
@@ -274,7 +274,7 @@ const refusedBy = Effect.fnUntraced(function* (
       WHERE id = ${attempt.id} AND state IN ('asked', 'open')`,
     books.sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
       WHERE changing = ${attempt.id}`,
-    books.askStaff(
+    books.alertStaff(
       `refused:${attempt.provider}`,
       { payment: attempt.paymentId, subscription: attempt.subscriptionId },
       `${provider.name} refused to open a payment page, so nobody can pay. ${message}`,

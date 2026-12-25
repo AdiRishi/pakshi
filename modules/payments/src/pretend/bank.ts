@@ -135,7 +135,7 @@ export function pretendBank(store: Store) {
   });
   const refundsMade = Effect.map(store.all("refund"), (all) => all.map(refunds.read));
 
-  const giveBack = Effect.fnUntraced(function* (refund: Omit<Refund, "at">) {
+  const refund = Effect.fnUntraced(function* (refund: Omit<Refund, "at">) {
     const paid = (yield* paymentsMade).find(({ reference }) => reference === refund.payment);
     const back = (yield* refundsMade)
       .filter(({ payment, fails, id }) => payment === refund.payment && !fails && id !== refund.id)
@@ -161,7 +161,7 @@ export function pretendBank(store: Store) {
     makeCharge: (charge: Charge) => store.add("charge", charge.id, charges.write(charge)),
     paymentsMade,
     refundsMade,
-    giveBack,
+    refund,
     checkoutsMade: Effect.map(store.all("checkout"), (all) => all.map(checkouts.read)),
     chargesMade: Effect.map(store.all("charge"), (all) => all.map(charges.read)),
 
@@ -174,7 +174,7 @@ export function pretendBank(store: Store) {
     }),
     /** The buyer asks their bank for the money, or staff give it back in the bank's dashboard. */
     takeBack: (payment: string, why: Refund["why"], minor: number, currency: string) =>
-      giveBack({ id: crypto.randomUUID(), payment, minor, currency, why, fails: false }),
+      refund({ id: crypto.randomUUID(), payment, minor, currency, why, fails: false }),
     /** The buyer's bank sends a refund back that had arrived there. */
     returnRefund: Effect.fnUntraced(function* (id: string) {
       const was = yield* store.get("refund", id);

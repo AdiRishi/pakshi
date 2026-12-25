@@ -2,12 +2,12 @@ import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { plansOf } from "../books/plans.ts";
 import type { Deal, Payment } from "../books/rows.ts";
+import { runningPlansOf } from "../books/running-plans.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
-import { decide, type RecordName } from "../rules/plans.ts";
 import { nothingToPay } from "../rules/purchase.ts";
+import { decide, type RecordName } from "../rules/taking-over.ts";
 import { saleOf } from "../starting/sale.ts";
 
 /** A plan that the page names, without who pays for it. */
@@ -78,7 +78,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
     return { kind: "offer", offer: { ...once, deal, after } } as const;
   }
 
-  const { plans, subscriptions } = yield* plansOf(
+  const { plans, subscriptions } = yield* runningPlansOf(
     books,
     { accountId, email: buyerEmail },
     sale.for,
@@ -98,7 +98,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
   );
   const named = (id: string): Named => {
     const one = subscriptions.get(id);
-    const older = plans.filter(({ agreement }) => agreement === id);
+    const older = plans.filter(({ renewsAs }) => renewsAs === id);
     const until = Math.max(one?.paidUntil ?? at, ...older.map(({ paid }) => paid.until));
     return { id, title: one?.title ?? "", until };
   };
@@ -115,7 +115,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
     credit,
     deal: { starts, until, calendar, waits, due, stops: [...stops], cancels: [] },
     stops: stops.map((stop) => ({
-      ...named(stop.agreement),
+      ...named(stop.renewsAs),
       until: stop.at,
       now: !waits && stop.at <= at,
     })),

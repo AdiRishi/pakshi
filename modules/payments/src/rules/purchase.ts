@@ -2,7 +2,7 @@ import type { Json } from "@repo/definition";
 
 import { covers, type Opens } from "./opens.ts";
 import type { Every } from "./periods.ts";
-import type { RecordName } from "./plans.ts";
+import type { RecordName } from "./taking-over.ts";
 
 /** What somebody buys, and what it costs. */
 export interface Sale {

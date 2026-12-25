@@ -11,7 +11,7 @@ import type { History, PaymentProvider } from "../provider/index.ts";
 import { connectProvider, Providers, siteAddress } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentOf } from "../renewing/next-payment.ts";
-import { saveSubscription } from "../settling/plan.ts";
+import { saveSubscription } from "../renewing/saving.ts";
 import { settle } from "../settling/settle.ts";
 
 const hour = 3_600_000;
@@ -31,7 +31,7 @@ const providerNames = Effect.map(Call, ({ release }) => [
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
-  const { askStaff, solved } = yield* Books;
+  const { alertStaff, solved } = yield* Books;
   for (const name of yield* providerNames)
     yield* compare(name).pipe(
       Effect.andThen(solved(`keys:${name}`)),
@@ -39,7 +39,7 @@ export const compareAll = Effect.gen(function* () {
         // Its time stays as it was, so the next run looks at everything since then.
         Effect.andThen(
           Effect.logWarning("Pakshi couldn't compare its books with a provider", error),
-          error.keyRefused ? askStaff(`keys:${name}`, {}, error.message) : Effect.void,
+          error.keyRefused ? alertStaff(`keys:${name}`, {}, error.message) : Effect.void,
         ),
       ),
     );
@@ -60,7 +60,7 @@ export const compareAfterRestore = Effect.fnUntraced(function* (name: string) {
 
 const compare = Effect.fnUntraced(function* (name: string) {
   const provider = yield* (yield* Providers).get(name);
-  const { sql, now, askStaff } = yield* Books;
+  const { sql, now, alertStaff } = yield* Books;
   const { account } = provider;
   const [last] = yield* sql<{ until: number }>`SELECT until FROM payments_compared
     WHERE provider = ${name} AND account = ${account}`;
@@ -86,13 +86,13 @@ const compare = Effect.fnUntraced(function* (name: string) {
       if (missing.length === left.length) break;
       left = missing;
     }
-    for (const one of left) yield* again(tellStaff(provider, one));
+    for (const one of left) yield* again(reportUnknown(provider, one));
     for (const reference of takenBack) {
       const [attempt] = yield* (yield* Books).attempts(sql`reference = ${reference}`);
       if (attempt) yield* compareTakenBack(attempt);
     }
   } else if (restore?.from != null)
-    yield* askStaff(
+    yield* alertStaff(
       `compare:${name}`,
       {},
       `This database was put back, and ${provider.name} can't say what was paid since ${new Date(restore.from).toISOString()}. Compare its list with this one.`,
@@ -119,7 +119,7 @@ const namesOfWhatIsOpen = Effect.fnUntraced(function* (paid: readonly Paid[]) {
   const meanings = new Map<string, Meaning>();
   if (!unknown.length) return meanings;
   const open = (yield* books.payments(
-    sql`state IN ('open', 'agreed', 'processing') OR closed_because = 'failed'`,
+    sql`state IN ('open', 'waiting', 'processing') OR closed_because = 'failed'`,
   )).map((payment) => ({ payment, isNew: false }));
   const plans = yield* books.subscriptions(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
@@ -167,7 +167,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
   { payment, isNew, number }: Meaning,
 ) {
   const books = yield* Books;
-  const { now, insert, update, tell } = books;
+  const { now, insert, update, note } = books;
   const shown =
     payment.every !== null && payment.subscriptionId === null
       ? yield* offerFor(payment, now)
@@ -234,7 +234,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       createdAt: now,
       paidAt: null,
     } satisfies Attempt),
-    tell(
+    note(
       { payment: payment.id, subscription: payment.subscriptionId },
       `${provider.name} says that this was paid, and Pakshi's database didn't know. It may be from before a restore.`,
     ),
@@ -245,12 +245,12 @@ const writeDownAgain = Effect.fnUntraced(function* (
  * Nobody can know what this was for. It may have been another plan, so nothing is charged to this
  * buyer any more without their approval.
  */
-const tellStaff = Effect.fnUntraced(function* (
+const reportUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   { id, amount, email }: Paid,
 ) {
   const books = yield* Books;
-  const { sql, batch, askStaff, tell, unchanged } = books;
+  const { sql, batch, alertStaff, note, unchanged } = books;
   const about = `unknown:${id}`;
   if ((yield* sql`SELECT 1 FROM payments_attention WHERE about = ${about}`).length) return;
   const plans = yield* books.subscriptions(sql`state IN ('active', 'waiting') AND renews = 1
@@ -260,14 +260,14 @@ const tellStaff = Effect.fnUntraced(function* (
     statements.push(
       unchanged("payments_subscriptions", one),
       ...(yield* saveSubscription(books, one, { needsBuyer: true })),
-      tell(
+      note(
         { subscription: one.id },
         "The buyer paid for something that this database doesn't know, so they approve the next payment themselves.",
       ),
     );
   yield* batch([
     ...statements,
-    askStaff(
+    alertStaff(
       about,
       {},
       `${email ?? "Somebody"} paid ${moneyText(amount, "en")} with ${provider.name}, and this database doesn't know what for. That happens after a restore. Look for ${id} there. Give the money back, or give them what they bought.`,

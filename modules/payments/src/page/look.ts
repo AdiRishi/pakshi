@@ -6,7 +6,7 @@ import type { Payment } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
 import { siteAddress } from "../providers.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
-import { words } from "./words.ts";
+import { words } from "./page-words.ts";
 
 /** How amounts, dates and texts are written for one visitor. */
 export const writingFor = Effect.fnUntraced(function* ({ language }: Visit) {

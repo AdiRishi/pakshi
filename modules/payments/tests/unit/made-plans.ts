@@ -1,5 +1,5 @@
 import { opensOf, type Opens } from "../../src/rules/opens.ts";
-import type { NewPlan, RunningPlan } from "../../src/rules/plans.ts";
+import type { NewPlan, RunningPlan } from "../../src/rules/taking-over.ts";
 
 export const day = 86_400_000;
 export const now = Date.parse("2027-03-11T09:00:00Z");
@@ -56,7 +56,7 @@ export function running(
   return {
     ...agreed,
     id,
-    agreement: id,
+    renewsAs: id,
     renews,
     lastPaymentFailed: failed,
     paid: {

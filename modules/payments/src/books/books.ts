@@ -131,11 +131,15 @@ export const Books = Effect.gen(function* () {
     );
 
   /** Adds a sentence to the story that staff read. */
-  const tell = ({ payment = null, subscription = null }: About, words: string) =>
+  const note = ({ payment = null, subscription = null }: About, words: string) =>
     sql`INSERT INTO payments_story (payment_id, subscription_id, at, words)
       VALUES (${payment}, ${subscription}, ${now}, ${words})`;
   /** Puts something in front of staff until it is solved. */
-  const askStaff = (about: string, { payment = null, subscription = null }: About, words: string) =>
+  const alertStaff = (
+    about: string,
+    { payment = null, subscription = null }: About,
+    words: string,
+  ) =>
     sql`INSERT INTO payments_attention (about, payment_id, subscription_id, words, at, solved_at)
       VALUES (${about}, ${payment}, ${subscription}, ${words}, ${now}, NULL)
       ON CONFLICT (about) DO UPDATE SET words = excluded.words, solved_at = NULL,
@@ -191,8 +195,8 @@ export const Books = Effect.gen(function* () {
     changedIf,
     attemptUnchanged,
     refundUnchanged,
-    tell,
-    askStaff,
+    note,
+    alertStaff,
     solved,
     payments,
     subscriptions,
@@ -225,16 +229,16 @@ export type Books = Effect.Success<typeof Books>;
 export const newsKinds = [
   /** Money arrived, or a sale for nothing was saved. */
   "paid",
-  /** A plan is agreed that starts later. */
-  "agreed",
+  /** They took a plan that starts when an older one ends. */
+  "starts_later",
   "refunded",
   "payment_failed",
   /** The buyer has to pay this one through a link. */
   "to_pay",
   "cancelled",
   "ended",
-  /** The money came too late, or for something that is gone, and goes back. */
-  "sent_back",
+  /** The money came for something that is gone, and all of it goes back. */
+  "came_too_late",
 ] as const;
 export interface News {
   readonly what: (typeof newsKinds)[number];

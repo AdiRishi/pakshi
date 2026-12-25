@@ -18,21 +18,21 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { actJob, compareJob, sweepJob } from "./act.ts";
 import { Books } from "./books/books.ts";
 import { migrations } from "./books/tables.ts";
 import { PaymentsCalls } from "./contract/index.ts";
 import { PaymentsStaffCalls } from "./contract/staff.ts";
+import { actJob, compareJob, sweepJob } from "./jobs.ts";
 import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
 import { connectProvider, type Providers } from "./providers.ts";
 import { cancel, getPayment, listBills, listPayments, listSubscriptions } from "./reading/calls.ts";
-import { tellNews } from "./receipts/tell.ts";
+import { sendNews } from "./receipts/news.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
 import { compareTakenBack } from "./refunding/taken-back.ts";
-import { actOnSubscription } from "./renewing/act.ts";
+import { doWhatIsDue } from "./renewing/due.ts";
 import { settle } from "./settling/settle.ts";
 import {
   cancelByStaff,
@@ -203,13 +203,13 @@ const jobs = PaymentsJobs.toLayer(
         case "attempt":
           return Effect.asVoid(settle(id, { scheduled: true }));
         case "subscription":
-          return Effect.asVoid(actOnSubscription(id));
+          return Effect.asVoid(doWhatIsDue(id));
         case "refund":
           return Effect.asVoid(sendRefund(id));
         case "taken_back":
           return lookAtTakenBack(id);
         case "news":
-          return tellNews(id);
+          return sendNews(id);
         case "notice":
           return readAgain(id);
       }

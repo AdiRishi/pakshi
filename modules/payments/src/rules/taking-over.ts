@@ -34,10 +34,10 @@ export interface RunningPlan extends Plan {
   /** The subscription whose time runs now. */
   readonly id: string;
   /**
-   * The subscription that was agreed to. It is another one while a plan waits for older ones to end,
-   * and there is one of these for each of them.
+   * The subscription that renews it. That is another one while a plan waits for older ones to end, and
+   * then several of these have the same.
    */
-  readonly agreement: string;
+  readonly renewsAs: string;
   readonly renews: boolean;
   readonly lastPaymentFailed: boolean;
   /**
@@ -63,7 +63,7 @@ export interface RunningPlan extends Plan {
 /** An older plan that stops because of the new one. */
 export interface Stop {
   readonly id: string;
-  readonly agreement: string;
+  readonly renewsAs: string;
   readonly at: number;
   /** What its unused time is worth, taken off the first charge of the new plan. */
   readonly credit: number;
@@ -89,7 +89,7 @@ export interface Beginning {
 export type Decision =
   /** They have the same plan, and it renews. */
   | { readonly kind: "same"; readonly plan: string }
-  /** They own what it opens. The agreements in `stops` renew for nothing, and the buyer can stop them. */
+  /** They own what it opens. The plans in `stops` renew for nothing, and the buyer can stop them. */
   | { readonly kind: "owned"; readonly stops: readonly string[] }
   | ({ readonly kind: "begins" } & Beginning);
 
@@ -144,15 +144,15 @@ interface Moment {
 /** What happens to the older plans when somebody takes a new one, and what they pay when. */
 export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Moment): Decision {
   const { now, owns } = moment;
-  const agreements = new Set(
-    olds.filter((old) => takesOver(plan, old)).map(({ agreement }) => agreement),
+  const takenNames = new Set(
+    olds.filter((old) => takesOver(plan, old)).map(({ renewsAs }) => renewsAs),
   );
-  const taken = olds.filter(({ agreement }) => agreements.has(agreement));
+  const taken = olds.filter(({ renewsAs }) => takenNames.has(renewsAs));
   const onlyOpens = !plan.creates && plan.record === null && plan.opens !== null;
   if (onlyOpens && covers(owns, plan.opens))
-    return { kind: "owned", stops: agreementsIn(taken.filter(({ renews }) => renews)) };
+    return { kind: "owned", stops: namesIn(taken.filter(({ renews }) => renews)) };
   const same = olds.find((old) => isSamePlan(plan, old));
-  if (same) return { kind: "same", plan: same.agreement };
+  if (same) return { kind: "same", plan: same.renewsAs };
 
   const hasTime = ({ paid }: RunningPlan) => paid.until > now;
   const canCredit = (old: RunningPlan) =>
@@ -181,7 +181,7 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
         ? { ...namesOf(old), at: starts, credit: unusedOf(old, starts) }
         : { ...namesOf(old), at: Math.max(now, old.paid.until), credit: 0 },
     ),
-    beside: agreementsIn(
+    beside: namesIn(
       olds.filter(
         (old) =>
           !taken.includes(old) &&
@@ -192,13 +192,13 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
           (sharesCollection(plan.opens, old.opens) || sharesCollection(plan.opens, old.paid.opens)),
       ),
     ),
-    asksToStop: onlyOpens && agreements.size > 1 && taken.every((old) => oldCovers(old, plan)),
+    asksToStop: onlyOpens && takenNames.size > 1 && taken.every((old) => oldCovers(old, plan)),
   };
 }
 
-const namesOf = ({ id, agreement }: RunningPlan) => ({ id, agreement });
-const agreementsIn = (plans: readonly RunningPlan[]) => [
-  ...new Set(plans.map(({ agreement }) => agreement)),
+const namesOf = ({ id, renewsAs }: RunningPlan) => ({ id, renewsAs });
+const namesIn = (plans: readonly RunningPlan[]) => [
+  ...new Set(plans.map(({ renewsAs }) => renewsAs)),
 ];
 
 /** What a part of a time costs, rounded down. A price times milliseconds is too large for a number. */

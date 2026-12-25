@@ -191,9 +191,9 @@ export const comeBack = Effect.fnUntraced(function* (visit: Visit) {
   if (!payment) return yield* nowhere(visit);
   const { latest, outcomes, waitsFor } = yield* look(payment);
   if (!latest) return yield* nowhere(visit);
-  if (latest.closedBecause === "sent_back")
-    return yield* message(visit, say.sentBack, say.sentBackWhy);
-  if (latest.state === "paid" || latest.state === "agreed" || latest.state === "processing")
+  if (latest.closedBecause === "came_too_late")
+    return yield* message(visit, say.tooLate, say.tooLateWhy);
+  if (latest.state === "paid" || latest.state === "waiting" || latest.state === "processing")
     return yield* toReturn(visit, latest);
   if (latest.state === "closed") return yield* instead(visit, latest);
   if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));

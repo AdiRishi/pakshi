@@ -5,7 +5,7 @@ import type { Books } from "../books/books.ts";
 import { recordFor, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import type * as Contract from "../contract/index.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
-import type { RecordName } from "../rules/plans.ts";
+import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
 
 const oneRecord = (record: RecordName | null) => record && { [record.collection]: record.id };

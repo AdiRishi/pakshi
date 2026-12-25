@@ -6,15 +6,15 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
-import { plansOf } from "../books/plans.ts";
 import type { Payment } from "../books/rows.ts";
+import { runningPlansOf } from "../books/running-plans.ts";
 import type { PaymentsInput } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
 import { providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
-import { decide } from "../rules/plans.ts";
 import { nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
+import { decide } from "../rules/taking-over.ts";
 import { deliver } from "../settling/arrive.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
@@ -69,7 +69,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
   if (sale.every === null) return null;
   const books = yield* Books;
-  const { plans, subscriptions } = yield* plansOf(books, buyer, sale.for);
+  const { plans, subscriptions } = yield* runningPlansOf(books, buyer, sale.for);
   const decision = decide(
     {
       opens: sale.opens,
@@ -102,7 +102,7 @@ const open = Effect.fnUntraced(function* (
   );
   const known = names.length
     ? yield* books.payments(books.sql`${books.sql.in("purchase", names)}
-        AND state IN ('open', 'processing', 'agreed', 'paid')`)
+        AND state IN ('open', 'processing', 'waiting', 'paid')`)
     : [];
   const isGift = !sale.for && !sale.creates.length && !sale.opens;
   const settled = known.find(({ state, amount, refunded, credit }) =>
@@ -148,7 +148,7 @@ const open = Effect.fnUntraced(function* (
   } else statements.push(fresh.insert("payments", row));
   statements.push(...(yield* hold(row, sale, latest, fresh.now)));
   if (!latest)
-    statements.push(fresh.tell({ payment: row.id }, `Somebody wants to buy "${row.title}".`));
+    statements.push(fresh.note({ payment: row.id }, `Somebody wants to buy "${row.title}".`));
 
   yield* fresh.batch(statements).pipe(
     Effect.catchTag("RuleBroken", (error) =>

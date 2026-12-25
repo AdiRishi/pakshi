@@ -1,11 +1,11 @@
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { actAt } from "../act.ts";
 import { again, Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { giveBack } from "../refunding/refund.ts";
+import { actAt } from "../jobs.ts";
+import { startRefund } from "../refunding/refund.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 
 const byWhom = Effect.map(Call, ({ staff }) => staff?.name ?? "A colleague");
@@ -22,7 +22,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     return yield* new Refusal({ code: "not_found", message: "There is no such payment." });
   // Staff can refund what an extension sold too.
   const call = yield* Call;
-  yield* giveBack({
+  yield* startRefund({
     target: { payment },
     amount: amount && { minor: amount.$money[0], currency: amount.$money[1] },
     keep,
@@ -66,7 +66,7 @@ export const refundIsDone = (input: StaffInput<"money.refund_is_done">) =>
           lookAt: null,
         }),
         books.solved(`refund:${refund.id}`),
-        books.tell({ payment: refund.source }, `${yield* byWhom} gave the money back by hand.`),
+        books.note({ payment: refund.source }, `${yield* byWhom} gave the money back by hand.`),
       ]);
       return null;
     }),

@@ -4,12 +4,14 @@ import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { actAt } from "../act.ts";
 import type { About, Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Subscription } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import { moneyText } from "../money-text.ts";
 import { endNow } from "../renewing/over.ts";
+import { reasonFor } from "../renewing/saving.ts";
+import { closeNextPayment } from "../renewing/stop.ts";
 import {
   planReturn,
   type ReturnPart,
@@ -17,7 +19,6 @@ import {
   type ReturnRefusal,
   type ReturnRequest,
 } from "../rules/returns.ts";
-import { closeNextPayment, reasonFor } from "../settling/plan.ts";
 import type { ReadFacts } from "./facts.ts";
 
 const refusals = {
@@ -72,13 +73,13 @@ export const carryOut = Effect.fnUntraced(function* (
   plan: ReturnPlan,
   asked: Asked,
 ) {
-  const { sql, unchanged, tell } = books;
+  const { sql, unchanged, note } = books;
   const access = yield* Access;
   const records = yield* Records;
   const { rows, goes } = facts;
   const statements: Statement<object>[] = [
     ...[...rows.payments.values()].map((payment) => unchanged("payments", payment)),
-    ...(yield* moveOut(books, plan.parts, asked)),
+    ...(yield* writeRefunds(books, plan.parts, asked)),
   ];
 
   for (const id of plan.ends) {
@@ -128,10 +129,10 @@ export const carryOut = Effect.fnUntraced(function* (
   );
   statements.push(...news.flat());
   for (const { payment } of new Map(plan.parts.map((part) => [part.payment, part])).values())
-    statements.push(tell({ payment }, describe(facts, plan.parts, payment, asked.why)));
+    statements.push(note({ payment }, describe(facts, plan.parts, payment, asked.why)));
   if (!plan.parts.length)
     for (const id of plan.closes)
-      statements.push(tell({ payment: id }, `It was cancelled. ${asked.why}`));
+      statements.push(note({ payment: id }, `It was cancelled. ${asked.why}`));
   return statements;
 });
 
@@ -157,7 +158,7 @@ const describe = (
 };
 
 /** Takes the money out of the books, and makes a job for each card that gets some of it. */
-const moveOut = Effect.fnUntraced(function* (
+const writeRefunds = Effect.fnUntraced(function* (
   books: Books,
   parts: readonly ReturnPart[],
   { request, why, target, once, asked }: Asked,

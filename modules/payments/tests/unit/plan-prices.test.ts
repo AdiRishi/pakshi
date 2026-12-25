@@ -1,7 +1,12 @@
 import { expect, it } from "vitest";
 
-import { decide, type Beginning, type NewPlan, type RunningPlan } from "../../src/rules/plans.ts";
-import { ann, day, moment, newPlan, now, running } from "./plans.ts";
+import {
+  decide,
+  type Beginning,
+  type NewPlan,
+  type RunningPlan,
+} from "../../src/rules/taking-over.ts";
+import { ann, day, moment, newPlan, now, running } from "./made-plans.ts";
 
 const silver = { videos: "all" };
 const gold = { videos: "all", workshops: "all" };
@@ -145,7 +150,7 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
       member.have = {
         ...plan,
         id: "plan",
-        agreement: "plan",
+        renewsAs: "plan",
         renews: true,
         lastPaymentFailed: false,
         paid: {

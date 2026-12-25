@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 
-import type { RecordName } from "../../src/rules/plans.ts";
 import {
   planReturn,
   recordsOf,
@@ -9,6 +8,7 @@ import {
   type ReturnFacts,
   type ReturnRequest,
 } from "../../src/rules/returns.ts";
+import type { RecordName } from "../../src/rules/taking-over.ts";
 
 const stay: RecordName = { collection: "stays", id: "stay" };
 const repair: RecordName = { collection: "repairs", id: "repair" };
