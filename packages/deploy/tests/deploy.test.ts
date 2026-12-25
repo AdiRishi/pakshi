@@ -84,16 +84,37 @@ it("lets another command give orders to the live Runtime", async () => {
 });
 
 it("says what is missing until the site's emails can go out", async () => {
-  const { account, checkSender } = openShop();
+  const { account, warnings } = openShop();
   const from = (address: string) => buildOf("one", { email: { from: address } });
-  expect(await checkSender(buildOf("one"))).toBeNull();
-  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toContain(
-    "The domain mail.shop.example of email.from can't send yet",
-  );
+  expect(await warnings(buildOf("one"))).toEqual([]);
+  expect(await warnings(from("Shop <hello@mail.shop.example>"))).toEqual([
+    expect.stringContaining("The domain mail.shop.example of email.from can't send yet"),
+  ]);
   account.zones.get("shop.example")?.add("mail.shop.example");
-  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toBeNull();
-  expect(await checkSender(from("hello@shop.example"))).toContain("can't send yet");
-  expect(await checkSender(from("hello@other.example"))).toContain("doesn't have the domain");
+  expect(await warnings(from("Shop <hello@mail.shop.example>"))).toEqual([]);
+  expect(await warnings(from("hello@shop.example"))).toEqual([
+    expect.stringContaining("can't send yet"),
+  ]);
+  expect(await warnings(from("hello@other.example"))).toEqual([
+    expect.stringContaining("doesn't have the domain"),
+  ]);
+});
+
+it("puts a site online without its payment keys, and connects them when they are set", async () => {
+  const shop = openShop();
+  const selling = buildOf("one", { payments: { currencies: { GBP: "stripe", EUR: "stripe" } } });
+  await shop.setSecret("STRIPE_ACCOUNT", "acct_1");
+  expect(await shop.warnings(selling)).toEqual([
+    expect.stringMatching(
+      /pay in GBP or EUR yet.*Stripe.*:\n {2}pakshi secret set STRIPE_SECRET_KEY$/u,
+    ),
+  ]);
+  await shop.deploy(selling);
+  expect(await shop.page()).toEqual(online("one", 1));
+
+  await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
+  expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
+  expect(await shop.warnings(selling)).toEqual([]);
 });
 
 /**
@@ -178,17 +199,18 @@ it.each(moments)("never undoes another deployment (%s)", async (moment) => {
 it("changes nothing for a definition that the Runtime refuses", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"), "old");
-  const selling = buildOf("two", { payments: { currencies: { GBP: "stripe" } } });
+  const selling = buildOf("two", { payments: { currencies: { GBP: "strype" } } });
   const runtime = shop.account.liveVersion("shop-runtime");
-  await expect(shop.deploy(selling, "new")).rejects.toThrow("pakshi secret set STRIPE_SECRET_KEY");
+  await expect(shop.deploy(selling, "new")).rejects.toThrow("strype");
   expect(await shop.page()).toEqual(online("one", 1));
   expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
   expect(shop.activated()).toBe(1);
 
-  // What the message says is enough, although the newest version of the Runtime isn't the live one.
+  // The newest version of the Runtime isn't the live one now, and a secret still goes to that.
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
-  await shop.deploy(selling, "new");
+  await shop.deploy(buildOf("two"), "new");
   expect(await shop.page()).toMatchObject({ page: "two", secrets: {} });
+  expect(shop.settingOfRuntime("STRIPE_SECRET_KEY")).toBe("sk_1");
 });
 
 it.each(["throw", "broken page"])(
@@ -240,10 +262,15 @@ it("never changes the key that sessions and signed addresses depend on", async (
   expect(shop.settingOfRuntime("PAKSHI_KEY")).toBe(key);
 });
 
-it("asks for a secret that the site reads before it changes anything", async () => {
+it("asks for the secrets that the site needs before it changes anything", async () => {
   const shop = openShop();
-  const build = buildOf("one", { secrets: ["CRM_KEY"] });
-  await expect(shop.deploy(build)).rejects.toThrow("pakshi secret set CRM_KEY");
+  const build = buildOf("one", {
+    secrets: ["CRM_KEY"],
+    accounts: { join: "anyone", signInWith: ["google"], fields: {} },
+  });
+  const asked = /CRM_KEY\n.*GOOGLE_CLIENT_ID\n.*GOOGLE_CLIENT_SECRET$/u;
+  expect(await shop.warnings(build)).toEqual([expect.stringMatching(asked)]);
+  await expect(shop.deploy(build)).rejects.toThrow(asked);
   expect(shop.account.workers.size).toBe(0);
 });
 

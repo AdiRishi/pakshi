@@ -19,6 +19,8 @@ export interface FakeDatabase {
   readonly past: { readonly at: number; readonly content: Uint8Array }[];
   readonly releases: SiteDefinition[];
   live: number | null;
+  /** The version of the Runtime that connected the site's payment providers last. */
+  activatedBy?: string;
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
 }
@@ -81,9 +83,9 @@ export async function fakeRuntime(
       const definition = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(
         await request.json(),
       );
-      if (definition.payments && !bindingOf(version, "STRIPE_SECRET_KEY"))
+      if (definition.payments?.currencies["GBP"] === "strype")
         return refuse(
-          "STRIPE_SECRET_KEY has no value. Set it with: pakshi secret set STRIPE_SECRET_KEY",
+          'payments.currencies names "strype", and Pakshi can\'t collect money with that.',
         );
       database.preparedBy = own;
       return Response.json({ release: database.releases.push(definition) });
@@ -94,6 +96,7 @@ export async function fakeRuntime(
       );
       if (release > database.releases.length) return refuse(`There is no release ${release}.`);
       database.live = release;
+      database.activatedBy = version.id;
       return Response.json({ live: release });
     }
     default:
