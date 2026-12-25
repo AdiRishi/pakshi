@@ -5,7 +5,7 @@ import { packBuild, runtimeBuildOf } from "@repo/deploy";
 import { accountId, dyingConnection, runtimeCode } from "@repo/deploy/testing";
 import * as Schema from "effect/Schema";
 
-import { openCloud, type Wanted } from "../src/index.ts";
+import { type Cloud, openCloud, type Outcome, type Wanted } from "../src/index.ts";
 import { fakeCloud, type FakeCloud } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 
@@ -123,15 +123,15 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       await wantBuild(build, runtime);
       return converge();
     },
-    /** Runs `converge` until its process dies at one request. `false` if it was done before. */
-    async dieAt(at: number, applied: boolean) {
+    /** Runs `converge`, or other work, until its process dies at one request. `false` if it was done before. */
+    async dieAt(
+      at: number,
+      applied: boolean,
+      work = (dying: Cloud): Promise<Outcome> =>
+        dying.converge(project, { wanted: async () => wanted }),
+    ) {
       const { fetch, died } = dyingConnection(account.fetch, at, applied);
-      return Promise.race([
-        died.then(() => true),
-        cloudWith(fetch)
-          .converge(project, { wanted: async () => wanted })
-          .then(() => false),
-      ]);
+      return Promise.race([died.then(() => true), work(cloudWith(fetch)).then(() => false)]);
     },
     /** By then, nobody waits any more for a run that died. */
     forgetTheDead: () => account.wait("61 seconds"),
@@ -148,6 +148,8 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       account.scripts
         .get(`runtimes/${project.name}`)
         ?.bindings.find((binding) => binding.name === name),
+    /** The version of the Runtime that connected the payment companies last. */
+    connectedBy: () => [...account.databases.values()][0]?.activatedBy,
     /** The release that Studio and jobs follow. */
     activated: () => [...account.databases.values()][0]?.live,
   };

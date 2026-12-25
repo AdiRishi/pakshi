@@ -22,14 +22,14 @@ export const runtimeSettings = Effect.fnUntraced(function* (
     database,
     searchDatabase,
     domain,
-    secrets,
+    secretsChange,
   }: {
     readonly version: string;
     readonly database: string;
     readonly searchDatabase: string | null;
     readonly domain: string | null;
-    /** The names of those that somebody set. */
-    readonly secrets: readonly string[];
+    /** From `lastChange`. */
+    readonly secretsChange: string;
   },
 ) {
   const { edge } = yield* Platform;
@@ -61,9 +61,9 @@ export const runtimeSettings = Effect.fnUntraced(function* (
   const label: RuntimeLabel = {
     project: project.id,
     runtime: version,
-    // With the names of its secrets, because a payment company is only connected when a release goes
-    // live, and that must be a Runtime with the new key. Their values aren't in it.
-    settings: fingerprint([JSON.stringify([bindingsOf(""), secrets.toSorted()])]),
+    // With the last change of its secrets, because a payment company is only connected when a release
+    // goes live, and that must be a Runtime with the new key.
+    settings: fingerprint([JSON.stringify([bindingsOf(""), secretsChange])]),
   };
   return { bindings: bindingsOf(runtimeVersionOf(label)), label };
 });

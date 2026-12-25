@@ -6,7 +6,7 @@ import { readRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { Later } from "../outcome.ts";
 import { namesOf, type Project, siteAddress } from "../platform.ts";
-import { listSecrets } from "../secrets.ts";
+import { lastChange, listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
 import { deployRelease } from "./deploy-release.ts";
 import { claimName, type Found, lookAt } from "./look.ts";
@@ -32,8 +32,13 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   atFirst: Found,
 ) {
   yield* claimName(project, atFirst);
-  const [manifest, runtime, secrets] = yield* Effect.all(
-    [readBuild(project, want.build), readRuntime(want.runtime), listSecrets(project)],
+  const [manifest, runtime, secrets, secretsChange] = yield* Effect.all(
+    [
+      readBuild(project, want.build),
+      readRuntime(want.runtime),
+      listSecrets(project),
+      lastChange(project),
+    ],
     { concurrency: "unbounded" },
   );
   yield* checkBuild(project, manifest, runtime, atFirst.site, secrets);
@@ -54,7 +59,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     database,
     searchDatabase,
     domain: want.domain,
-    secrets: secrets.runtime,
+    secretsChange,
   });
   const siteWants = yield* siteSettings(project, manifest);
   const open = yield* openRuntime(project, database);

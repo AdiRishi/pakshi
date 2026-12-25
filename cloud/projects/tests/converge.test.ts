@@ -214,8 +214,41 @@ it("brings a site online without its payment keys, and never shows them to its c
 
   const key = { name: "STRIPE_SECRET_KEY", value: "sk_1", reader: "runtime" } as const;
   await walks.cloud.setSecret(walks.project, key);
-  expect(await walks.converge()).toMatchObject({ status: "done" });
+  expect(await walks.converge()).toEqual(done(2));
   expect(await walks.page()).toMatchObject({ page: "one", secrets: {} });
+});
+
+it("connects a payment company again once its key has a new value", async () => {
+  const walks = await openWalks();
+  const setKey = (value: string) =>
+    walks.cloud.setSecret(walks.project, { name: "STRIPE_SECRET_KEY", value, reader: "runtime" });
+  await setKey("sk_1");
+  await walks.deploy(buildOf("one", { payments: { currencies: { GBP: "stripe" } } }));
+  const before = walks.connectedBy();
+  await setKey("sk_2");
+  await walks.converge();
+  expect(walks.boundTo("STRIPE_SECRET_KEY")?.text).toBe("sk_2");
+  // An isolate that still has the old key has the old version.
+  expect(walks.connectedBy()).not.toBe(before);
+  expect(walks.connectedBy()).toBe(walks.boundTo("VERSION")?.json?.id);
+
+  // Nothing has changed since.
+  expect(await walks.converge()).toEqual(done(2));
+});
+
+it("never deploys code without a secret that it reads, wherever setting it stopped", async () => {
+  await dieEverywhere(async (at) => {
+    const walks = await openWalks();
+    const secret = { name: "CRM_KEY", value: "a", reader: "site" } as const;
+    const died = await walks.dieAt(at, true, (cloud) => cloud.setSecret(walks.project, secret));
+    await walks.forgetTheDead();
+    const { status } = await walks.deploy(buildOf("one", { secrets: ["CRM_KEY"] }));
+    const secrets = (await walks.page())?.secrets;
+    expect([status, secrets]).toEqual(
+      status === "done" ? ["done", { CRM_KEY: "a" }] : ["refused", undefined],
+    );
+    return died;
+  });
 });
 
 it("deletes a secret everywhere, and refuses names that it can't keep", async () => {
