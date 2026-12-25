@@ -17,8 +17,10 @@ export interface Connection {
 export interface RuntimeClient {
   /** Makes this definition live. It throws with the reason if it can't work. */
   readonly use: (definition: SiteDefinition) => Promise<void>;
-  /** What the site has sent, the oldest first. */
-  readonly emails: () => Promise<readonly OutgoingEmail[]>;
+  /** With this key, the Runtime takes orders as from a deployment. It is another one after a while. */
+  readonly deployerKey: () => Promise<string>;
+  /** What the site has sent, the oldest first, after the first `skip` ones. */
+  readonly emails: (skip?: number) => Promise<readonly OutgoingEmail[]>;
   /** Signs in to the site's own account, and gives the value of the session's cookie. */
   readonly signIn: (accountId: string) => Promise<string>;
   /** Runs the jobs that are due. */
@@ -37,7 +39,7 @@ export const studioOf = (address: string) => new URL("/simulation/studio", addre
 export function connectToRuntime({ send, address, write }: Connection): RuntimeClient {
   let known = { key: "", until: 0 };
   /** The Runtime takes orders from whoever can write into its database, as when it is deployed. */
-  const readKey = async () => {
+  const deployerKey = async () => {
     if (known.until > Date.now()) return known.key;
     const { key, statements } = await newDeployerKey();
     await write(statements);
@@ -49,7 +51,7 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
     const response = await send(
       new Request(new URL(path, address), {
         method,
-        headers: { Authorization: `Bearer ${await readKey()}` },
+        headers: { Authorization: `Bearer ${await deployerKey()}` },
         ...(body !== undefined && { body }),
       }),
     );
@@ -70,11 +72,12 @@ export function connectToRuntime({ send, address, write }: Connection): RuntimeC
   };
 
   return {
+    deployerKey,
     use: async (definition) => {
       const prepared = await post("/deploy/prepare", JSON.stringify(definition));
       await post("/deploy/activate", prepared);
     },
-    emails: async () => JSON.parse(await ask("GET", "/simulation/emails")),
+    emails: async (skip = 0) => JSON.parse(await ask("GET", `/simulation/emails?skip=${skip}`)),
     signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
     async settle() {
       await post("/simulation/settle");

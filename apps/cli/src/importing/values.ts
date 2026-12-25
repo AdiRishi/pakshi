@@ -1,0 +1,196 @@
+import { decimalsOf, type FieldDefinition, type Fields, type Json } from "@repo/definition";
+import { momentOf } from "@repo/fields";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+
+import { referredId } from "./entry-id.ts";
+import { readHtml } from "./html.ts";
+
+interface Values {
+  readonly [name: string]: Json;
+}
+const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
+const readFileName = Schema.decodeUnknownOption(
+  Schema.Struct({ file: Schema.String, alt: Schema.optionalKey(Schema.String) }),
+  { onExcessProperty: "error" },
+);
+const readNames = Schema.decodeUnknownOption(Schema.Array(Schema.String));
+const readList = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
+
+export type FileField = Extract<FieldDefinition, { readonly kind: "image" | "file" }>;
+const picture: FileField = { kind: "image" };
+
+/** A name in a reference, and the entry that it stands for. */
+export interface NamedReference {
+  readonly to: string;
+  readonly id: string;
+  readonly name: string;
+  readonly path: string;
+}
+
+export interface Conversion {
+  readonly timeZone: string;
+  /** The ID of a file beside the entry, for the field that names it. `null` if it can't be used. */
+  readonly idOf: (file: string, field: FileField, report: (why: string) => void) => string | null;
+  /** `path` is a place in the entry, such as "sections.2.title". */
+  readonly report: (path: string, mistake: string) => void;
+  readonly refer: (reference: NamedReference) => void;
+}
+
+/** A page writes a space in the name of a picture as `%20`. */
+function fileIn(source: string) {
+  try {
+    return decodeURI(source);
+  } catch {
+    return source;
+  }
+}
+
+/** A time such as "2019-05-04T09:30". Without an offset it is what a clock on the site shows. */
+export function readTime(text: string, timeZone: string) {
+  const written = text.trim().replace(" ", "T");
+  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/u.test(written)) {
+    const moment = Date.parse(written);
+    return Number.isNaN(moment) ? undefined : moment;
+  }
+  return momentOf(/^\d{4}-\d{2}-\d{2}$/u.test(written) ? `${written}T00:00` : written, timeZone);
+}
+
+/** Turns the values of a file into what the Runtime takes, and reports everything that is wrong. */
+export function convertFields(
+  fields: Fields,
+  values: Values,
+  conversion: Conversion,
+  around = "",
+): Values {
+  const converted = Object.entries(values).flatMap(([name, value]): [string, Json][] => {
+    const path = around + name;
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    if (!field) {
+      conversion.report(path, `isn't a field. There are ${Object.keys(fields).join(", ")}.`);
+      return [];
+    }
+    const wire = value === null ? null : convertValue(field, value, path, conversion);
+    return wire === undefined ? [] : [[name, wire]];
+  });
+  return Object.fromEntries(converted);
+}
+
+/** `undefined` if the value is wrong. Then it has been reported. */
+function convertValue(
+  field: FieldDefinition,
+  value: Json,
+  path: string,
+  conversion: Conversion,
+): Json | undefined {
+  const { timeZone, idOf, report, refer } = conversion;
+  const needs = (what: string) => {
+    report(path, `needs ${what}.`);
+    return undefined;
+  };
+  const pointAt = (to: string) => (name: string) => {
+    const id = referredId(to, name);
+    refer({ to, id, name, path });
+    return id;
+  };
+  const items = (convertItem: (item: Json, path: string) => Json | undefined) => {
+    const list = Option.getOrUndefined(readList(value));
+    if (!list) return needs("a list");
+    return list.flatMap((item, index) => convertItem(item, `${path}.${index + 1}`) ?? []);
+  };
+
+  switch (field.kind) {
+    case "text":
+    case "slug":
+      return Predicate.isString(value) ? value : needs("a text");
+    case "number":
+      return Predicate.isNumber(value) ? value : needs("a number");
+    case "boolean":
+      return Predicate.isBoolean(value) ? value : needs("true or false");
+    case "date":
+      return Predicate.isString(value) && /^\d{4}-\d{2}-\d{2}$/u.test(value)
+        ? value
+        : needs('a day, such as "2019-05-04"');
+    case "datetime": {
+      const time = Predicate.isString(value) ? readTime(value, timeZone) : undefined;
+      return time === undefined
+        ? needs('a time, such as "2019-05-04T09:30"')
+        : { $date: new Date(time).toISOString() };
+    }
+    case "money": {
+      const unit = 10 ** decimalsOf(field.currency);
+      const minor = Predicate.isNumber(value) ? Math.round(value * unit) : -1;
+      return minor >= 0 && minor / unit === value
+        ? { $money: [minor, field.currency] }
+        : needs(`an amount in ${field.currency} as a number, such as 25`);
+    }
+    case "select": {
+      const chosen = Option.getOrUndefined(readNames(field.many ? value : [value]));
+      if (!chosen) return needs(field.many ? "a list of options" : "one of the options");
+      return field.many ? chosen : value;
+    }
+    case "reference": {
+      const names = Option.getOrUndefined(readNames(field.many ? value : [value]));
+      if (!names)
+        return needs(
+          field.many
+            ? `a list of names of files in ${field.to}`
+            : `the name of a file in ${field.to}`,
+        );
+      const ids = names.map(pointAt(field.to));
+      return field.many ? ids : ids[0];
+    }
+    case "image":
+    case "file": {
+      const named = Option.getOrUndefined(readFileName(value));
+      if (!named)
+        return needs(
+          field.kind === "image"
+            ? '{ "file": "photo.jpg", "alt": "What it shows" }'
+            : '{ "file": "menu.pdf" }',
+        );
+      const id = idOf(named.file, field, (why) => report(path, why));
+      if (id === null) return undefined;
+      return field.kind === "image"
+        ? { $image: { id, alt: named.alt ?? "" } }
+        : { $stored: { id } };
+    }
+    case "richText": {
+      if (!Predicate.isString(value)) return needs("HTML as a text");
+      const document = readHtml(value, {
+        pictureOf: (source, alt) => {
+          const id = idOf(fileIn(source), picture, (why) => report(path, why));
+          return id === null ? null : { $image: { id, alt } };
+        },
+        report: (mistake) => report(path, mistake),
+      });
+      return { $text: { document } };
+    }
+    case "list":
+      return items((item, place) => {
+        const values = Option.getOrUndefined(readObject(item));
+        if (values) return convertFields(field.fields, values, conversion, `${place}.`);
+        report(place, `needs an object with ${Object.keys(field.fields).join(", ")}.`);
+        return undefined;
+      });
+    case "blocks":
+      return items((item, place) => {
+        const { type, ...values } = Option.getOrElse(readObject(item), (): Values => ({}));
+        const known =
+          Predicate.isString(type) && Object.hasOwn(field.types, type)
+            ? field.types[type]
+            : undefined;
+        if (known && type !== undefined)
+          return { ...convertFields(known, values, conversion, `${place}.`), type };
+        report(place, `needs a "type": ${Object.keys(field.types).join(", ")}.`);
+        return undefined;
+      });
+    case "transcript":
+      report(path, "can't be imported. Staff upload subtitles in Studio.");
+      return undefined;
+    case "privateLink":
+      report(path, "is made by Pakshi. Leave it out.");
+      return undefined;
+  }
+}

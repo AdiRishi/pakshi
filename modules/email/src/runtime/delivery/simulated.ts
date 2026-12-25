@@ -36,13 +36,13 @@ export const simulatedDelivery = Layer.effect(
   }),
 );
 
-/** What a simulated site has sent, the oldest first. */
-export const simulatedEmails = Effect.gen(function* () {
+/** What a simulated site has sent, the oldest first, after the first `skip` ones. */
+export const simulatedEmails = Effect.fnUntraced(function* (skip: number) {
   const { sql } = yield* Database;
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Schema.Struct({ email: Stored }),
-    execute: () => sql`SELECT email FROM email_simulated ORDER BY number`,
+    execute: () => sql`SELECT email FROM email_simulated ORDER BY number LIMIT -1 OFFSET ${skip}`,
   });
   return (yield* read()).map(({ email }) => email);
 });

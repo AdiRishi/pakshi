@@ -92,6 +92,13 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       );
       const visit = { ...context, visitor, questions };
       const response = await runIn(visit, () => handler.fetch(request));
+      if (response.status === 404 && (request.method === "GET" || request.method === "HEAD")) {
+        const { search } = new URL(request.url);
+        const moved = await runIn(visit, () =>
+          ask<string | null>("data.find_moved", { path: pathname + search }),
+        );
+        if (moved !== null) return movedTo(new URL(moved, origin));
+      }
       if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
       const shown = isPreview ? asPreview(response) : response;
       return nameVersion(request, env, rememberGuest(visit, shown));
@@ -104,6 +111,10 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
     },
   };
 }
+
+/** Staff can give the old address up, so a browser has to ask again. */
+const movedTo = ({ href }: URL) =>
+  new Response(null, { status: 301, headers: { Location: href, "Cache-Control": "no-cache" } });
 
 const madeByPakshi = new Set(["/sitemap.xml", "/robots.txt"]);
 /** A page means that a route for any address answered, or that there is none. */

@@ -17,6 +17,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "create-pakshi": "workspace:*",
     "pakshi": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",

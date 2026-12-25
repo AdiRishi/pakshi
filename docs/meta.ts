@@ -8,6 +8,7 @@ export default defineMeta({
     "what-to-use",
     "pages",
     "content",
+    "import",
     "records",
     "forms",
     "files",

@@ -1,3 +1,4 @@
+import type { ImportCalls } from "@repo/data/contract/importing";
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { FileStaffCalls } from "@repo/files/contract";
 import type { AttentionCalls } from "@repo/runtime/contract";
@@ -12,7 +13,9 @@ export type StaffCall =
   | CallsOf<typeof StaffCalls>
   | CallsOf<typeof AttentionCalls>
   | CallsOf<typeof DataStaffCalls>
-  | CallsOf<typeof FileStaffCalls>;
+  | CallsOf<typeof FileStaffCalls>
+  // Only `pakshi import` can ask these. Studio's own address doesn't answer them.
+  | CallsOf<typeof ImportCalls>;
 export type SignInCall = CallsOf<typeof SignInCalls>;
 
 interface Described {

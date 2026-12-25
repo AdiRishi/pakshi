@@ -1,4 +1,4 @@
-// Makes `dist`, which is what gets published: the program, and what a new site is copied from.
+// Puts beside the program what a new site is copied from.
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -33,16 +33,3 @@ const newSite: Manifest = {
   devDependencies: await installed(site.devDependencies),
 };
 await writeFile(join(template, "package.json"), JSON.stringify(newSite));
-
-// Without the packages that only exist in this workspace.
-const own: Partial<Manifest> = await readManifest(".");
-const published = {
-  ...own,
-  bin: "./index.js",
-  scripts: undefined,
-  devDependencies: undefined,
-  publishConfig: undefined,
-};
-await writeFile("dist/package.json", `${JSON.stringify(published, null, 2)}\n`);
-await cp("README.md", "dist/README.md");
-await cp("../../LICENSE", "dist/LICENSE");

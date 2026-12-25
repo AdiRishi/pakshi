@@ -135,6 +135,8 @@ export function fakeAccount() {
   /** The Worker that has the class of each one. */
   const workflows = new Map<string, string>();
   const domains = new Map<string, string>();
+  /** The zones of the account, each with its domains that can send email. */
+  const zones = new Map([["shop.example", new Set<string>()]]);
   const uploaded = new Set<string>();
   const manifests = new Map<string, ReadonlyMap<string, string>>();
   let ids = 0;
@@ -419,6 +421,18 @@ export function fakeAccount() {
     return answer(null);
   }
 
+  /** The ID of a zone is its name. */
+  function zonesApi(id: string | undefined, url: URL) {
+    if (id === undefined) {
+      const name = url.searchParams.get("name") ?? "";
+      return answer(zones.has(name) ? [{ id: name, name_servers: ["ns.example"] }] : []);
+    }
+    const sending = zones.get(id);
+    return sending
+      ? answer([...sending].map((name) => ({ name, enabled: true })))
+      : refuse(403, 10000, "Authentication error");
+  }
+
   async function workflowsApi(method: string, name: string, request: Request) {
     if (method === "PUT") {
       const { script_name } = await Schema.decodeUnknownPromise(Bodies.workflow)(
@@ -443,7 +457,7 @@ export function fakeAccount() {
     const isUpload = url.pathname.endsWith("/assets/upload");
     if (!isUpload && request.headers.get("authorization") !== `Bearer ${token}`)
       return refuse(401, 10000, "Authentication error");
-    if (path[0] === "zones") return answer([{ name_servers: ["ns.example"] }]);
+    if (path[0] === "zones") return zonesApi(path[1], url);
     if (path[0] !== "accounts" || path[1] !== accountId) return notFound();
     const [, , product, kind, ...rest] = path;
     const { method } = request;
@@ -563,6 +577,7 @@ export function fakeAccount() {
     queues,
     workflows,
     domains,
+    zones,
     liveVersion,
     uploaded,
     /** What a visitor gets once Cloudflare's servers agree again. */

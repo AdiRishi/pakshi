@@ -42,6 +42,28 @@ it("deploys without the old scripts if Cloudflare no longer has them", async () 
   expect(await shop.page()).toEqual(online("two", 2));
 });
 
+it("lets another command give orders to the live Runtime", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  // Some requests still meet the version before, as they do for a few seconds at Cloudflare.
+  await expect
+    .poll(async () => (await shop.askRuntime("/deploy/status")).text())
+    .toContain('"live":1');
+});
+
+it("says what is missing until the site's emails can go out", async () => {
+  const { account, checkSender } = openShop();
+  const from = (address: string) => buildOf("one", { email: { from: address } });
+  expect(await checkSender(buildOf("one"))).toBeNull();
+  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toContain(
+    "The domain mail.shop.example of email.from can't send yet",
+  );
+  account.zones.get("shop.example")?.add("mail.shop.example");
+  expect(await checkSender(from("Shop <hello@mail.shop.example>"))).toBeNull();
+  expect(await checkSender(from("hello@shop.example"))).toContain("can't send yet");
+  expect(await checkSender(from("hello@other.example"))).toContain("doesn't have the domain");
+});
+
 /**
  * Stops a deployment at each of its requests in turn, before or after Cloudflare did what it asks.
  * Visitors must have a whole release at that moment, and the same command must finish the work.
