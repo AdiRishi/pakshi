@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,6 +13,7 @@ import { useSite, type Site } from "../../shell/site.ts";
 import { useCountryName } from "../countries.ts";
 import type { Delivery } from "../data.ts";
 import { DeliveryForm } from "./delivery-form.tsx";
+import { PriceRow } from "./price-row.tsx";
 import { PriceTabs } from "./tabs.tsx";
 
 export function DeliveriesPage() {
@@ -57,9 +58,7 @@ function Deliveries({ shop }: { shop: NonNullable<Site["shop"]> }) {
           )}
           <ul className="divide-line border-line divide-y border-y">
             {deliveries.map((delivery) => (
-              <li key={delivery.id}>
-                <Row delivery={delivery} onOpen={() => setOpen(delivery)} />
-              </li>
+              <Row key={delivery.id} delivery={delivery} onOpen={() => setOpen(delivery)} />
             ))}
           </ul>
         </>
@@ -85,24 +84,12 @@ function Row({ delivery, onOpen }: { delivery: Delivery; onOpen: () => void }) {
     ? t("deliveries.collected")
     : new Intl.ListFormat(i18n.language).format(countries.map(countryName));
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="hover:bg-wash flex w-full items-center gap-4 rounded-lg px-2 py-3.5 text-left -outline-offset-2"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold wrap-anywhere">{name[languages[0]]}</span>
-        <span className="text-muted block text-pretty">{where}</span>
-      </span>
-      <span className="shrink-0 text-right">
-        {price.$money[0] ? money(price) : t("deliveries.free")}
-        {freeFrom && (
-          <span className="text-muted block text-sm">
-            {t("deliveries.freeFrom", { amount: money(freeFrom) })}
-          </span>
-        )}
-      </span>
-      <ChevronRight aria-hidden className="text-control size-4.5 shrink-0" />
-    </button>
+    <PriceRow
+      title={name[languages[0]]}
+      help={where}
+      end={price.$money[0] ? money(price) : t("deliveries.free")}
+      below={freeFrom && t("deliveries.freeFrom", { amount: money(freeFrom) })}
+      onOpen={onOpen}
+    />
   );
 }

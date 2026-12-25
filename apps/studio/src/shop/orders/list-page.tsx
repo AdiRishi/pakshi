@@ -77,7 +77,7 @@ function Orders() {
             )
             .map((value) => ({
               value,
-              label: value === "all" ? t("listing.all") : t(`orders.show.${value}`),
+              label: value === "all" ? t("listing.all") : t(`orders.status.${value}`),
               count:
                 value === "paid" || value === "ready" ? counts?.[value] || undefined : undefined,
             }))}

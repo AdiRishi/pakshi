@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,6 +15,7 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite, type Site } from "../../shell/site.ts";
 import { codesQuery, type Code } from "../data.ts";
 import { CodeForm } from "./code-form.tsx";
+import { PriceRow } from "./price-row.tsx";
 import { PriceTabs } from "./tabs.tsx";
 
 const route = getRouteApi("/studio/shop/codes");
@@ -54,9 +55,7 @@ function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
       >
         <ul className="divide-line border-line max-w-[52rem] divide-y border-y">
           {codes.map((code) => (
-            <li key={code.code}>
-              <Row code={code} onOpen={() => setOpen(code)} />
-            </li>
+            <Row key={code.code} code={code} onOpen={() => setOpen(code)} />
           ))}
         </ul>
       </ListPage>
@@ -93,24 +92,14 @@ function Row({ code, onOpen }: { code: Code; onOpen: () => void }) {
     until !== null && t("codes.untilShort", { day: nameDay(until - 1, clock) }),
   ].filter(Boolean);
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="hover:bg-wash flex w-full items-center gap-4 rounded-lg px-2 py-3.5 text-left -outline-offset-2"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold wrap-anywhere">{code.code}</span>
-        <span className="text-muted block text-pretty">{terms.join(", ")}</span>
-      </span>
-      <span className="shrink-0 text-right">
-        <Mark tone={tones[standing]}>{t(`codes.standing.${standing}`)}</Mark>
-        <span className="text-muted block text-sm">
-          {most === null
-            ? t("codes.used", { count: used })
-            : t("codes.usedOf", { count: used, most })}
-        </span>
-      </span>
-      <ChevronRight aria-hidden className="text-control size-4.5 shrink-0" />
-    </button>
+    <PriceRow
+      title={code.code}
+      help={terms.join(", ")}
+      end={<Mark tone={tones[standing]}>{t(`codes.standing.${standing}`)}</Mark>}
+      below={
+        most === null ? t("codes.used", { count: used }) : t("codes.usedOf", { count: used, most })
+      }
+      onOpen={onOpen}
+    />
   );
 }

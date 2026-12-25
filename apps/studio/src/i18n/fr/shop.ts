@@ -8,13 +8,6 @@ export const shop: typeof english = {
     things: "Quoi",
     delivery: "Livraison",
     total: "Total",
-    show: {
-      paid: "À préparer",
-      ready: "Prêtes",
-      sent: "Envoyées",
-      collected: "Retirées",
-      cancelled: "Annulées",
-    },
     status: {
       paid: "À préparer",
       ready: "Prête, à retirer",
@@ -184,7 +177,6 @@ export const shop: typeof english = {
     saved_other: "{{count}} nombres sont enregistrés",
     productHelp:
       "Ceci ne fait pas partie du brouillon. Les acheteurs voient tout de suite un nouveau nombre.",
-    sameForAll: "Tous ont maintenant le même prix",
   },
   product: {
     price: "Prix",
@@ -192,6 +184,7 @@ export const shop: typeof english = {
     sku: "Votre référence",
     columns: "Ce que vous remplissez",
     all: "Tous",
+    sameForAll: "Tous ont maintenant le même prix",
     choicesHelp:
       "Existe-t-il en plusieurs tailles ou couleurs ? Ajoutez-les ici. Sinon, indiquez le prix.",
     addChoice: "Ajouter des tailles ou des couleurs",

@@ -104,7 +104,7 @@ function Others({ count, at, before, next }: Queue) {
   const { t } = useTranslation();
   const iconClass = buttonClass({ variant: "quiet", iconOnly: true });
   return (
-    <nav aria-label={t("orders.show.paid")} className="flex items-center gap-1">
+    <nav aria-label={t("orders.status.paid")} className="flex items-center gap-1">
       {before && (
         <Link
           to="/shop/orders/$id"

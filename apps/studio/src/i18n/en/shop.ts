@@ -7,13 +7,6 @@ export const shop = {
     things: "What",
     delivery: "Delivery",
     total: "Total",
-    show: {
-      paid: "To pack",
-      ready: "Ready to collect",
-      sent: "Sent",
-      collected: "Collected",
-      cancelled: "Cancelled",
-    },
     status: {
       paid: "To pack",
       ready: "Ready to collect",
@@ -179,7 +172,6 @@ export const shop = {
     saved_one: "One number is saved",
     saved_other: "{{count}} numbers are saved",
     productHelp: "This isn't part of the draft. Buyers see a new number at once.",
-    sameForAll: "All of them have the same price now",
   },
   product: {
     price: "Price",
@@ -187,6 +179,7 @@ export const shop = {
     sku: "Your own code",
     columns: "What to fill in",
     all: "All",
+    sameForAll: "All of them have the same price now",
     choicesHelp:
       "Does it come in several sizes or colours? Add them here. Otherwise fill in the price.",
     addChoice: "Add sizes or colours",
