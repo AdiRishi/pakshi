@@ -67,7 +67,7 @@ export const rebuild = Effect.fn("search.rebuild")(function* (site: SiteDefiniti
   yield* (yield* Jobs).send(fillJob, { madeFor, collection, after: null });
 });
 
-const entriesAtOnce = 40;
+const entriesAtOnce = 50;
 
 /** One job after the other, because Vectorize refuses more than a few writes at a time. */
 export const fill = Effect.fn("search.fill")(function* ({

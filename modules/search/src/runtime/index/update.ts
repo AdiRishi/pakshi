@@ -99,6 +99,9 @@ const addPassages = Effect.fnUntraced(function* (added: readonly NewPassage[]) {
   ]);
 });
 
+/** Vectorize refuses more than about ten at a time, and people publish while this runs. */
+const writesAtOnce = 4;
+
 /** Only what changed is read by the model, so an entry that stayed the same costs nothing. */
 export const update = Effect.fn("search.update")(function* (asked: Entries) {
   const { sql } = (yield* openIndex).passages;
@@ -109,7 +112,10 @@ export const update = Effect.fn("search.update")(function* (asked: Entries) {
         AND entry IN (SELECT value FROM json_each(${JSON.stringify(asked.entries)}))`;
     const known = new Set(there.map(({ id }) => id));
     const added = [...wanted.values()].filter(({ id }) => !known.has(id));
-    for (const some of Arr.chunksOf(added, savedAtOnce)) yield* addPassages(some);
+    yield* Effect.forEach(Arr.chunksOf(added, savedAtOnce), addPassages, {
+      concurrency: writesAtOnce,
+      discard: true,
+    });
     yield* removePassages([...known].filter((id) => !wanted.has(id)));
 
     // Somebody can publish one again in the meantime, and then another job works beside this one.
