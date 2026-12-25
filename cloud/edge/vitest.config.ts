@@ -15,7 +15,7 @@ export default workerTests({
     durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
     queueProducers: { JOBS: "jobs" },
     workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },
-    d1Databases: { DB: "walks" },
+    d1Databases: { DB: "walks", SEARCH: "search-of-walks" },
     serviceBindings: { RUNTIMES: "runtimes" },
     workers: [
       {
@@ -25,7 +25,7 @@ export default workerTests({
           { type: "ESModule", path: "index.js", contents: read("./tests/runtimes.js") },
           { type: "ESModule", path: "runtime.js", contents: read("@repo/runtime-worker") },
         ],
-        d1Databases: { DB: "walks" },
+        d1Databases: { DB: "walks", SEARCH: "search-of-walks" },
         r2Buckets: ["FILES"],
         images: { binding: "IMAGES" },
         queueProducers: { JOBS: "jobs-of-walks" },

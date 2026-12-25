@@ -45,12 +45,16 @@ async function askSite(request: Request, namespace: DispatchNamespace, name: str
   }
 }
 
-/** Whatever a build says about itself, no search engine finds its preview, not even a picture there. */
+/**
+ * The address is all that keeps others out. So whatever a build says about itself, no search engine
+ * finds its preview, not even a picture there, and no other site hears where a visitor comes from.
+ */
 async function showPreview(request: Request, { PREVIEWS }: Addresses, name: string) {
   const answer = await askSite(request, PREVIEWS, name);
   if (!answer) return null;
   const shown = new Response(answer.body, answer);
   shown.headers.set("X-Robots-Tag", "noindex");
+  shown.headers.set("Referrer-Policy", "same-origin");
   return shown;
 }
 

@@ -24,10 +24,10 @@ export interface ProjectProps {
 }
 
 /**
- * The name of a preview's script, which is the start of its address. A project's name never has two
- * hyphens, so it can't be the address of a project. `secret` has 12 characters that nobody can guess.
+ * A name for the script of a preview, which is the start of its address. A project's name never has
+ * two hyphens, so it can't be the address of a project. Nobody can guess the end.
  */
-export const previewName = (project: string, secret: string) => `${project}--${secret}`;
+export const newPreviewName = (project: string) => `${project}--${crypto.randomUUID().slice(-12)}`;
 export const isPreviewName = (name: string) => /^[a-z0-9-]+--[0-9a-f]{12}$/u.test(name);
 
 /** The keys of the KV namespace. */

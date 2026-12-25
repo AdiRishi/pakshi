@@ -1,6 +1,6 @@
-import { newDeployerKey } from "@repo/definition";
+import { type CallAnswer, type Json, newDeployerKey } from "@repo/definition";
 import { env, exports } from "cloudflare:workers";
-import { defineSite, field, form, money, records } from "pakshi";
+import { content, defineSite, field, form, money, records } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
 
 import { visit } from "../src/visitors.ts";
@@ -13,10 +13,14 @@ const site = defineSite({
   email: { from: "hello@walks.example" },
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"] },
+  search: { routes: ["title"] },
   data: {
     bookings: records({
       fields: { name: field.text(), photo: field.image({ optional: true }) },
+      capacity: { max: 100 },
     }),
+    routes: content({ fields: { title: field.text() } }),
     letters: records({ owned: true, fields: { text: field.text() } }),
     questions: form({ fields: { question: field.text() } }),
   },
@@ -96,6 +100,19 @@ async function readDefinition() {
   return (await worker.fetch(asked, bindings)).text();
 }
 
+async function readTables(database: D1Database) {
+  const { results } = await database
+    .prepare(
+      "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
+    )
+    .all<{ name: string }>();
+  const tables = results.map(({ name }) => name);
+  const all = await database.batch<Record<string, Json>>(
+    tables.map((name) => database.prepare(`SELECT * FROM "${name}"`)),
+  );
+  return Object.fromEntries(tables.map((name, index) => [name, all[index]?.results]));
+}
+
 /** The project "walks" with release 1 online, and release 2 as its preview. */
 export async function openWalks() {
   const order = await openDeployer();
@@ -130,6 +147,13 @@ export async function openWalks() {
     /** What the preview's own code can ask, whatever Pakshi would let it. */
     askRuntime: (path: string, init?: RequestInit) =>
       PAKSHI.preview.fetch(new Request(`https://runtime${path}`, init)),
+    /** One call of the preview's own code. */
+    async call(call: string, input: Json) {
+      const visitor = { session: null, guest: "a guest", preview: null, address: null };
+      const body = JSON.stringify({ call, input, visitor, extension: null, run: null });
+      const request = new Request("https://runtime/call", { method: "POST", body });
+      return (await PAKSHI.preview.fetch(request)).json<CallAnswer>();
+    },
     open: ask,
     /** The cookies of somebody who has signed in on the live site. */
     async signIn(email: string) {
@@ -142,16 +166,7 @@ export async function openWalks() {
       });
       return headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
     },
-    /** Everything that is in the project's database. */
-    async readAll() {
-      const { results } = await env.DB.prepare(
-        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE '\\_cf%' ESCAPE '\\'",
-      ).all<{ name: string }>();
-      const tables = results.map(({ name }) => name);
-      const all = await env.DB.batch(
-        tables.map((name) => env.DB.prepare(`SELECT * FROM "${name}"`)),
-      );
-      return Object.fromEntries(tables.map((name, index) => [name, all[index]?.results]));
-    },
+    /** Everything that is in the project's databases. */
+    readAll: async () => ({ data: await readTables(env.DB), search: await readTables(env.SEARCH) }),
   };
 }

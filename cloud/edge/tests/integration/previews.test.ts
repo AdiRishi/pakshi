@@ -1,4 +1,3 @@
-import type { Json } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { live, openWalks, preview } from "../walks.ts";
@@ -21,7 +20,10 @@ it("shows what the live site has, to nobody's search engine", async () => {
   expect(page).toContain(`Asha https://${preview}/pakshi/files/`);
   expect(page).toContain("Nothing is saved, sent or paid here.");
   expect(answer.headers.get("X-Robots-Tag")).toBe("noindex");
+  // The address is all that keeps others out, so no other site may hear it.
+  expect(answer.headers.get("Referrer-Policy")).toBe("same-origin");
   expect(await (await walks.open(live)).text()).not.toContain("preview");
+  expect((await walks.open(live, "/pakshi/preview/only")).status).toBe(404);
   expect((await walks.open("walks--ba9876543210.sites.example")).status).toBe(404);
 });
 
@@ -91,14 +93,9 @@ it("has no page of Pakshi where something can be changed", async () => {
 it("lets the code of the build ask only for what changes nothing", async () => {
   const walks = await openWalks();
   const before = await walks.readAll();
-  const call = async (name: string, input: Json) => {
-    const visitor = { session: null, guest: null, preview: null, address: null };
-    const body = JSON.stringify({ call: name, input, visitor, extension: null, run: "a job" });
-    return (await walks.askRuntime("/call", { method: "POST", body })).json();
-  };
   const refused = { refused: { code: "preview" } };
-  expect(await call("events.emit", { name: "booked", payload: {} })).toMatchObject(refused);
-  expect(await call("a call of a later Pakshi", {})).toMatchObject(refused);
+  expect(await walks.call("events.emit", { name: "booked", payload: {} })).toMatchObject(refused);
+  expect(await walks.call("a call of a later Pakshi", {})).toMatchObject(refused);
   for (const path of ["/job", "/clock", "/deploy/prepare", "/staff/call", "/simulation/settle"])
     expect((await walks.askRuntime(path, { method: "POST", redirect: "manual" })).status).toBe(303);
   expect(await walks.readAll()).toEqual(before);
