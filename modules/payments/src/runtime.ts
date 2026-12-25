@@ -4,6 +4,7 @@ export { Books } from "./books/books.ts";
 export { Goods, type GoodsKeeper, type Sold } from "./goods.ts";
 export { paymentsLayer, paymentsModule, type PaymentsServices } from "./module.ts";
 export { noticeRoute } from "./notices/receive.ts";
+export { disconnectProviders } from "./notices/webhooks.ts";
 export { paymentRoutes } from "./page/routes.ts";
 export { type AboutProvider, checkKeys, Providers } from "./providers.ts";
 export { afterDeletingLayer } from "./refunding/after-deleting.ts";

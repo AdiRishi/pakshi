@@ -26,7 +26,8 @@ import { actJob, compareJob, sweepJob } from "./jobs.ts";
 import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
-import { connectProvider, Providers, providersIn } from "./providers.ts";
+import { connectProvider } from "./notices/webhooks.ts";
+import { Providers, providersIn } from "./providers.ts";
 import {
   cancel,
   getPayment,
