@@ -1,5 +1,5 @@
 import { refuseFormat } from "@repo/definition";
-import { type BuildManifest, SecretsMissing } from "@repo/deploy/shared";
+import { type BuildManifest, setCommands } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import type { StoredRuntime } from "../builds/runtimes.ts";
@@ -26,5 +26,10 @@ export const checkBuild = Effect.fn("checkBuild")(function* (
     return yield* new Refused({
       reason: `The live release of ${project.name} is too new for this earlier version of Pakshi's Runtime. Keep the version that the project has.`,
     });
-  if (missingSecrets.length) return yield* new SecretsMissing({ names: missingSecrets });
+  if (missingSecrets.length) {
+    const it = missingSecrets.length === 1 ? "it" : "them";
+    return yield* new Refused({
+      reason: `The site needs ${missingSecrets.join(", ")}, and Pakshi Cloud has no value for ${it}. ${live ? "Visitors still get what was live before. " : ""}Give ${it} on the project's page under Secrets, or like this, and the deployment goes on by itself:\n${setCommands(missingSecrets)}`,
+    });
+  }
 });

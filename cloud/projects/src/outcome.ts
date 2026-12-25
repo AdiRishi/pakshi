@@ -1,4 +1,4 @@
-import { CloudflareError, DefinitionRefused, NoAnswer, SecretsMissing } from "@repo/deploy/shared";
+import { CloudflareError, DefinitionRefused, NoAnswer } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -28,7 +28,7 @@ export type Outcome<Found = unknown> =
   | { readonly status: "refused"; readonly reason: string };
 
 const isRefusal = (error: { readonly message: string }) =>
-  error instanceof Refused || error instanceof DefinitionRefused || error instanceof SecretsMissing;
+  error instanceof Refused || error instanceof DefinitionRefused;
 
 const isPassing = (error: { readonly message: string }) =>
   error instanceof Later ||

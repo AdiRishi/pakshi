@@ -127,9 +127,7 @@ it("puts a site online without its payment keys, and connects them when they are
   const selling = buildOf("one", { payments: { currencies: { GBP: "stripe", EUR: "stripe" } } });
   await shop.setSecret("STRIPE_ACCOUNT", "acct_1");
   expect(await shop.warnings(selling)).toEqual([
-    expect.stringMatching(
-      /pay in GBP or EUR yet.*Stripe.*:\n {2}pakshi secret set STRIPE_SECRET_KEY$/u,
-    ),
+    expect.stringMatching(/pay with Stripe yet.*:\n {2}npx pakshi secret set STRIPE_SECRET_KEY$/u),
   ]);
   await shop.deploy(selling);
   expect(await shop.page()).toEqual(online("one", 1));

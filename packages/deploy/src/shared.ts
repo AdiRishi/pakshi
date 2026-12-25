@@ -54,7 +54,7 @@ export {
   DefinitionRefused,
   NoAnswer,
   RuntimeFailed,
-  SecretsMissing,
+  setCommands,
   SiteCrashed,
 } from "./site/errors.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";

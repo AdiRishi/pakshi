@@ -62,9 +62,17 @@ export const setSecret = Effect.fnUntraced(function* ({ name }: Named) {
       const reader = definition.secrets.includes(name) ? "site" : "runtime";
       const { cloud, params } = project;
       const before = yield* cloud.project.status({ params });
-      yield* cloud.secrets.set({ params: { ...params, name }, payload: { value, reader } });
+      const { missing } = yield* cloud.secrets.set({
+        params: { ...params, name },
+        payload: { value, reader },
+      });
       const after = yield* waitUntilDone(project);
       const { text, data } = saved(reader);
+      if (missing.length)
+        return {
+          text: `${text}\n\nThe last deployment goes on once it also has:\n${Site.setCommands(missing)}`,
+          data: { ...data, missingSecrets: missing },
+        };
       const waiting = before.refused;
       if (!waiting || after.refused?.reason === waiting.reason) return { text, data };
       // It was the last one that the refused deployment needed, so that went on.

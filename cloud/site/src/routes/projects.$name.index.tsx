@@ -2,7 +2,7 @@ import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-r
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect } from "react";
 
-import { Code, Command, Problem, Quiet, State, useChange } from "../components";
+import { Command, Problem, Quiet, State, useChange } from "../components";
 import { undoDeletion } from "../settings-pages";
 
 export const Route = createFileRoute("/projects/$name/")({ component: Status });
@@ -38,6 +38,7 @@ function Status() {
     studio,
     suspended,
     dataGoesAt,
+    deletedBy,
     live,
     working,
     refused,
@@ -52,7 +53,8 @@ function Status() {
       <p className="mt-6 text-lg">
         {dataGoesAt ? (
           <State tone="deleted">
-            Deleted. Visitors find no site, and the data goes on {dataGoesAt}.
+            Deleted{deletedBy !== null && ` by ${deletedBy}`}. Visitors find no site, and the data
+            goes on {dataGoesAt}.
           </State>
         ) : suspended ? (
           <State tone="suspended">
@@ -88,13 +90,6 @@ function Status() {
           <section className="border-danger mt-8 border-l-4 pl-5">
             <h2>The last deployment was refused</h2>
             <p className="mt-2 break-words whitespace-pre-wrap">{refused.reason}</p>
-            <p className="text-muted mt-2">
-              Mend it and run <Code>npx pakshi deploy</Code> again. If a secret is missing,{" "}
-              <Link to="/projects/$name/secrets" params={{ name }} className="link">
-                give it here
-              </Link>
-              , and the deployment goes on.
-            </p>
           </section>
         )}
       </div>

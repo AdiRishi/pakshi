@@ -25,6 +25,8 @@ export const secrets = HttpApiGroup.make("secrets")
     HttpApiEndpoint.put("set", "/secrets/:name", {
       params: secretParams,
       payload: Schema.Struct({ value: Schema.String, reader: SecretReader }),
+      /** What a deployment that was refused still needs. With the last one, it goes on. */
+      success: Schema.Struct({ missing: Schema.Array(Schema.String) }),
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "admin"),
     HttpApiEndpoint.delete("delete", "/secrets/:name", {

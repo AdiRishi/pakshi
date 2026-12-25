@@ -35,7 +35,7 @@ async function startRuntimeAgain(projectId: string, isLive: boolean) {
 
 /**
  * Several at once, because the project is busy for some seconds after each change. A deployment that
- * was refused goes on once it has the last one that it needs.
+ * was refused goes on once it has the last one that it needs. Gives those that it still needs.
  */
 export async function saveSecrets(
   project: Project,
@@ -46,22 +46,25 @@ export async function saveSecrets(
   }[],
 ) {
   const { liveBuildId, refusedBuild } = await openToChange(project);
+  await limitChanges(project);
   const required = refusedBuild ? await requiredFor(project, refusedBuild.hash) : [];
-  const isForRuntime = secrets.some(({ reader }) => reader === "runtime");
+  const saved = new Set<string>();
+  let isForRuntime = false;
   try {
     for (const secret of secrets) {
-      await limitChanges(project);
       foundIn(await openPlatform().setSecret(project, secret));
+      saved.add(secret.name);
+      isForRuntime ||= secret.reader === "runtime";
     }
   } catch (error) {
-    // The first ones are saved.
     if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);
     throw error;
   }
-  const isComplete =
-    required.length > 0 && required.every((name) => secrets.some((secret) => secret.name === name));
-  if (refusedBuild && isComplete) await wantBuild(project.id, refusedBuild.id);
+  const missing = required.filter((name) => !saved.has(name));
+  if (refusedBuild && required.length && !missing.length)
+    await wantBuild(project.id, refusedBuild.id);
   else if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);
+  return { missing };
 }
 
 export async function deleteSecret(project: Project, name: string) {
