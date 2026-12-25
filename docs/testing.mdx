@@ -125,7 +125,7 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
 - **Test what would cost the owner money or trust:** a limit when two people book at once, who may open something, what a refund does, and that a reminder is sent once. Don't test that a page has a heading.
 - **After `advance`, a job sees the time at the end of the step,** also if it was due earlier. To test a reminder at six in the evening, advance to a minute past six, with a `Date` from `site.at`.
-- **Publish what you need before you call `advance`.** Staff are signed out when much time passes.
+- **`advance` takes a second or two for each day.** For weeks, give the test more time, as in `it("...", run, 120_000)`. Publish what you need before it, because staff are signed out after two weeks.
 - **`publish` can't write formatted text,** because only Studio makes it. An entry with a required `field.richText` can't be published from a test.
 - **`fetch` in your code reaches the internet in a test too.** Keep the call to another service in one function, and pass a stand-in for it.
 
