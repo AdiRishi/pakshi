@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { type CodeRow, takesOf } from "../cart/code.ts";
 import { listDeliveries } from "../checkout/deliveries.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { after, pageOf, pageSize } from "../finding/pages.ts";
+import { older, pageOf, pageSize } from "../finding/pages.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 
@@ -84,7 +84,7 @@ export const listCodes = Effect.fnUntraced(function* ({
   const start = nameOfCode(search);
   const rows = yield* sql<CodeRow & { created_at: number }>`SELECT * FROM shop_codes
     WHERE currency = ${currency}
-      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`} AND ${after(sql, cursor, { time: "created_at", id: "code" })}
+      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`} AND ${older(sql, cursor, { time: "created_at", id: "code" })}
     ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`;
   const { items, nextCursor } = pageOf(rows, (row) => [row.created_at, row.code]);
   return {

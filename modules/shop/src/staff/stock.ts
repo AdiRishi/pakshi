@@ -8,24 +8,52 @@ import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { pageOf, pageSize } from "../finding/pages.ts";
 import { refuseWith, saveOnce } from "./refuse.ts";
 
+type Standing = StaffOutput<"shop.stock">[number];
+type StockRow = Pick<Standing, "product" | "variant" | "stock" | "held" | "toSend"> & {
+  readonly counted: number;
+  readonly onSale: number;
+};
+
 /** What staff see of a variant `v`. */
 const standing = Effect.fnUntraced(function* () {
   const { sql } = yield* Database;
-  return sql`v.product, v.id AS variant, v.stock,
+  return sql`v.product, v.id AS variant, v.stock, v.counted, v.on_sale AS "onSale",
     coalesce((SELECT sum(quantity) FROM shop_held h
       WHERE h.variant = v.id AND h.until > ${yield* Clock.currentTimeMillis}), 0) AS held,
     coalesce((SELECT sum(to_send) FROM shop_order_lines l
       WHERE l.variant = v.id AND l.to_send > 0), 0) AS "toSend"`;
 });
 
-export const showStock = Effect.fnUntraced(function* ({ products }: StaffInput<"shop.stock">) {
-  const { sql } = yield* Database;
-  return yield* sql<StaffOutput<"shop.stock">[number]>`SELECT ${yield* standing()}
-    FROM json_each(${JSON.stringify(products)}) wanted
-      JOIN shop_variants v ON v.product = wanted.value`;
+/** What visitors see of these, in the first language of the site or in another one. */
+const offeredOf = Effect.fnUntraced(function* (rows: readonly StockRow[]) {
+  const [language] = (yield* Call).release.definition.languages;
+  return yield* offeredBy(
+    rows.map(({ product }) => product),
+    language,
+  );
 });
 
-type Low = StaffOutput<"shop.low_stock">["items"][number];
+const present = <Row extends StockRow>(
+  { counted, onSale, ...row }: Row,
+  offered: Effect.Success<ReturnType<typeof offeredOf>>,
+) => {
+  const { title = "", options = {} } = offered.get(row.variant) ?? {};
+  return { ...row, isCounted: counted === 1, isOnSale: onSale === 1, title, options };
+};
+
+export const showStock = Effect.fnUntraced(function* ({ products }: StaffInput<"shop.stock">) {
+  const { sql } = yield* Database;
+  const rows = yield* sql<StockRow>`SELECT ${yield* standing()}
+    FROM json_each(${JSON.stringify(products)}) wanted
+      JOIN shop_variants v ON v.product = wanted.value`;
+  const offered = yield* offeredOf(rows);
+  // As staff put them in order in each product, and then what isn't on sale.
+  const places = new Map([...offered.keys()].map((variant, index) => [variant, index]));
+  const placeOf = ({ variant }: StockRow) => places.get(variant) ?? places.size;
+  return rows
+    .toSorted((one, other) => placeOf(one) - placeOf(other))
+    .map((row) => present(row, offered));
+});
 
 export const listLowStock = Effect.fnUntraced(function* ({
   atMost,
@@ -33,8 +61,8 @@ export const listLowStock = Effect.fnUntraced(function* ({
 }: StaffInput<"shop.low_stock">) {
   const { sql } = yield* Database;
   const [counted = "", stock = "", last = ""] = cursor?.split(" ") ?? [];
-  const rows = yield* sql<Omit<Low, "title" | "options" | "isCounted"> & { counted: number }>`
-    SELECT ${yield* standing()}, v.counted FROM shop_variants v
+  const rows = yield* sql<StockRow & { readonly stock: number }>`
+    SELECT ${yield* standing()} FROM shop_variants v
     WHERE v.on_sale = 1 AND v.stock IS NOT NULL AND (v.counted, v.stock) <= (1, ${atMost})
       AND ${
         cursor === null
@@ -43,18 +71,8 @@ export const listLowStock = Effect.fnUntraced(function* ({
       }
     ORDER BY v.counted, v.stock, v.id LIMIT ${pageSize + 1}`;
   const { items, nextCursor } = pageOf(rows, (row) => [row.counted, row.stock, row.variant]);
-  const [language] = (yield* Call).release.definition.languages;
-  const offered = yield* offeredBy(
-    items.map(({ product }) => product),
-    language,
-  );
-  return {
-    items: items.map(({ counted: isCounted, ...row }): Low => {
-      const { title = "", options = {} } = offered.get(row.variant) ?? {};
-      return { ...row, isCounted: isCounted === 1, title, options };
-    }),
-    nextCursor,
-  };
+  const offered = yield* offeredOf(items);
+  return { items: items.map((row) => present(row, offered)), nextCursor };
 });
 
 export const changeStock = Effect.fnUntraced(function* ({

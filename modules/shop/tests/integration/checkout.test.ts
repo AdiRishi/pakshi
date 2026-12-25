@@ -107,7 +107,7 @@ it("shows a new price before anybody pays it", async () => {
   await asha.comeBack(payment);
   expect(
     (await shop.staff("shop.orders", { status: null, search: "", cursor: null })).items,
-  ).toEqual([expect.objectContaining({ total: pounds(2495), count: 1 })]);
+  ).toEqual([expect.objectContaining({ total: pounds(2495) })]);
 });
 
 it("delivers only where staff set a price, and asks for what is missing", async () => {

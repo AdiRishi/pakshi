@@ -58,7 +58,8 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 - The search and the categories follow a few seconds after somebody publishes, through the job `shop.write_terms`. The list of all products and the product itself are right at once.
 - The names of options, such as "Size" and "S", are the same in every language.
 - A shop sells in the first currency of `payments.currencies`.
-- A buyer who collects an order gets no email when it is ready. The way of delivery says where and when.
+- `ready_at` is only for staff: the order is packed, and the buyer has an email with the place and the times of the delivery. The site still sees it as `paid`.
+- Orders that wait come with the oldest first, and all other lists of orders with the newest first.
 - `shop.tidy` deletes carts that nobody touched for 30 days, and the orders and payments that nobody made of them.
 - `src/pretend.ts` fills in the page for `pakshi/testing`.
 - An account makes one order at a time. If a guest signs in to an account that has an open order, the guest's order keeps its goods only while they pay for it.
@@ -66,13 +67,13 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 
 ## Folders
 
-| Folder      | What it does                                                               |
-| ----------- | -------------------------------------------------------------------------- |
-| `contract`  | The calls of the site and of staff                                         |
-| `rules`     | Totals, codes and shares, without I/O                                      |
-| `catalogue` | Products as the site sees them, how they are found, and the stock          |
-| `cart`      | The cart and its code, and what signing in does to it                      |
-| `finding`   | The search by words, and the pages of a list                               |
-| `checkout`  | The page for the address and the delivery, and the way to the payment      |
-| `orders`    | Orders, what their payment does to them, and the email that they were sent |
-| `staff`     | Everything that staff do                                                   |
+| Folder      | What it does                                                          |
+| ----------- | --------------------------------------------------------------------- |
+| `contract`  | The calls of the site and of staff                                    |
+| `rules`     | Totals, codes and shares, without I/O                                 |
+| `catalogue` | Products as the site sees them, how they are found, and the stock     |
+| `cart`      | The cart and its code, and what signing in does to it                 |
+| `finding`   | The search by words, and the pages of a list                          |
+| `checkout`  | The page for the address and the delivery, and the way to the payment |
+| `orders`    | Orders, what their payment does to them, and the emails about them    |
+| `staff`     | Everything that staff do                                              |

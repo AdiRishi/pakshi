@@ -16,10 +16,9 @@ import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
 import { getOrder, listMine } from "./orders/present.ts";
-import { sentJob, tellSent } from "./orders/tell-buyer.ts";
+import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention } from "./staff/attention.ts";
 import { copyProduct } from "./staff/copy.ts";
-import { exportOrders } from "./staff/export.ts";
 import { countOrders, listAwaited, listOrders, showOrder } from "./staff/orders.ts";
 import {
   deleteCode,
@@ -30,19 +29,21 @@ import {
   showDeliveries,
 } from "./staff/prices.ts";
 import { priceThings, takeBack, takeBackAndRefund } from "./staff/returns.ts";
+import { exportOrders, showSales } from "./staff/sales.ts";
 import {
   cancelOrder,
   changeBuyer,
   correctSent,
   markCollected,
   markNotSent,
+  markReady,
   markSent,
 } from "./staff/send.ts";
 import { changeStock, listLowStock, listStockChanges, showStock } from "./staff/stock.ts";
 import { migrations } from "./tables.ts";
 import { tidy, tidyJob } from "./tidy.ts";
 
-const ShopJobs = calls(termsJob, sentJob, tidyJob);
+const ShopJobs = calls(termsJob, tellBuyerJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
 export const shopModule: Module<Database> = {
@@ -53,12 +54,12 @@ export const shopModule: Module<Database> = {
   jobs: ShopJobs,
   attention: findAttention,
   explainJob: (name) =>
-    name === sentJob._tag
+    name === tellBuyerJob._tag
       ? {
           area: "records",
           title: {
-            en: "A buyer didn't get the email that their order was sent",
-            fr: "Un acheteur n'a pas reçu l'e-mail d'envoi de sa commande",
+            en: "A buyer didn't get the email about their order",
+            fr: "Un acheteur n'a pas reçu l'e-mail au sujet de sa commande",
           },
         }
       : {
@@ -122,11 +123,13 @@ const StaffLayer = ShopStaffCalls.toLayer(
     "shop.correct_sent": handle(correctSent),
     "shop.mark_not_sent": handle(markNotSent),
     "shop.change_buyer": handle(changeBuyer),
+    "shop.mark_ready": handle(markReady),
     "shop.mark_collected": handle(markCollected),
     "shop.price_things": handle(priceThings),
     "shop.take_back": handle(takeBack),
     "shop.take_back_and_refund": handle(takeBackAndRefund),
     "shop.cancel_order": handle(cancelOrder),
+    "shop.sales": handle(showSales),
     "shop.export_orders": handle(exportOrders),
   })),
 );
@@ -134,7 +137,7 @@ const StaffLayer = ShopStaffCalls.toLayer(
 const JobsLayer = ShopJobs.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
     "shop.write_terms": handle(writeTerms),
-    "shop.tell_sent": handle(tellSent),
+    "shop.tell_buyer": handle(tellBuyer),
     "shop.tidy": handle(tidy),
   })),
 );

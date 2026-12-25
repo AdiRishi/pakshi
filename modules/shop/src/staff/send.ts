@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import { missingIn } from "../checkout/answers.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { writeAddress } from "../orders/rows.ts";
-import { sentJob } from "../orders/tell-buyer.ts";
+import { tellBuyerJob, type About } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { countToSend } from "../orders/to-send.ts";
 import { placedOrder } from "./orders.ts";
@@ -36,8 +36,8 @@ const readTracking = Effect.fnUntraced(function* (trackingUrl: string | null) {
   });
 });
 
-const emailBuyer = Effect.fnUntraced(function* (order: string) {
-  return yield* (yield* Jobs).save(sentJob, { order, mail: crypto.randomUUID() });
+const emailBuyer = Effect.fnUntraced(function* (order: string, about: About) {
+  return yield* (yield* Jobs).save(tellBuyerJob, { order, about, mail: crypto.randomUUID() });
 });
 
 export const markSent = Effect.fn("shop.markSent")(function* ({
@@ -51,20 +51,24 @@ export const markSent = Effect.fn("shop.markSent")(function* ({
     sql`UPDATE shop_orders SET state = 'sent', sent_at = ${yield* Clock.currentTimeMillis},
       tracking_url = ${tracking} WHERE id = ${id}`,
     countToSend(sql, id),
-    yield* emailBuyer(id),
+    yield* emailBuyer(id, "sent"),
   ]);
   return null;
 });
 
-const isSent = Effect.fnUntraced(function* (id: string, state: "sent" | "sent or collected") {
+const stillHas = Effect.fnUntraced(function* (
+  id: string,
+  state: "state = 'sent'" | "(state IN ('sent', 'collected') OR ready_at IS NOT NULL)",
+) {
   const refuse = yield* refuseWith;
   return refuse(
     {
-      en: "This order isn't marked as sent any more. Look at it again.",
-      fr: "Cette commande n'est plus marquée comme envoyée. Vérifiez-la à nouveau.",
+      en: "Somebody has changed this order in the meantime. Look at it again.",
+      fr: "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
     },
-    `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE id = ? AND state IN ('sent', ?))`,
-    [id, state === "sent" ? "sent" : "collected"],
+    `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM shop_orders
+      WHERE id = ? AND state <> 'cancelled' AND ${state})`,
+    [id],
   );
 });
 
@@ -76,9 +80,9 @@ export const correctSent = Effect.fn("shop.correctSent")(function* ({
   const { sql } = yield* Database;
   const tracking = yield* readTracking(trackingUrl);
   yield* saveOnce([
-    yield* isSent(id, "sent"),
+    yield* stillHas(id, "state = 'sent'"),
     sql`UPDATE shop_orders SET tracking_url = ${tracking} WHERE id = ${id}`,
-    ...(tellBuyer ? [yield* emailBuyer(id)] : []),
+    ...(tellBuyer ? [yield* emailBuyer(id, "sent")] : []),
   ]);
   return null;
 });
@@ -88,8 +92,9 @@ export const markNotSent = Effect.fn("shop.markNotSent")(function* ({
 }: StaffInput<"shop.mark_not_sent">) {
   const { sql } = yield* Database;
   yield* saveOnce([
-    yield* isSent(id, "sent or collected"),
-    sql`UPDATE shop_orders SET state = 'paid', sent_at = NULL, tracking_url = NULL WHERE id = ${id}`,
+    yield* stillHas(id, "(state IN ('sent', 'collected') OR ready_at IS NOT NULL)"),
+    sql`UPDATE shop_orders SET ready_at = CASE state WHEN 'paid' THEN NULL ELSE ready_at END,
+      state = 'paid', sent_at = NULL, tracking_url = NULL WHERE id = ${id}`,
     countToSend(sql, id),
   ]);
   return null;
@@ -133,6 +138,18 @@ export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
     ...writeOrderTerms(sql, { ...order, name, email }),
     // Emails about the money go there too.
     payments.update(order.payment_id ?? "", { buyerName: name, buyerEmail: email }),
+  ]);
+  return null;
+});
+
+export const markReady = Effect.fn("shop.markReady")(function* ({
+  id,
+}: StaffInput<"shop.mark_ready">) {
+  const { sql } = yield* Database;
+  yield* saveOnce([
+    yield* stillWaits(id, true),
+    sql`UPDATE shop_orders SET ready_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`,
+    yield* emailBuyer(id, "ready"),
   ]);
   return null;
 });

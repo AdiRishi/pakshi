@@ -2,7 +2,7 @@ import { productsCollection } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
-import { openShop, pounds } from "../site.ts";
+import { day, openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -148,8 +148,61 @@ it("shows staff whose money is on its way, and how many orders there are", async
   expect(await shop.staff("shop.count_orders", {})).toEqual({
     processing: 1,
     paid: 1,
+    ready: 0,
     sent: 0,
     collected: 0,
     cancelled: 0,
+  });
+});
+
+it("tells a buyer when and where to collect their order, and takes it off the list to pack", async () => {
+  const { shop, asha, jumper, subjects } = await sellOne();
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.buy({ delivery: "collect" });
+  const numbers = async (status: "paid" | "ready") =>
+    (await shop.staff("shop.orders", { status, search: "", cursor: null })).items.map(
+      ({ number }) => number,
+    );
+  expect(await numbers("paid")).toEqual(["1001", "1002"]);
+  await shop.staff("shop.mark_ready", { id });
+  expect([await numbers("paid"), await numbers("ready")]).toEqual([["1001"], ["1002"]]);
+  expect((await subjects()).at(-1)).toBe("asha@home.example: Your order 1002 is ready");
+  expect(shop.emails.at(-1)?.text).toContain("Collect it in Hebden\nTwo to three days.");
+  // The site only knows that it is paid.
+  expect(await asha.order(id)).toMatchObject({ status: "paid" });
+
+  await shop.staff("shop.mark_collected", { id });
+  await shop.staff("shop.mark_not_sent", { id });
+  expect(await numbers("ready")).toEqual(["1002"]);
+  await shop.staff("shop.mark_not_sent", { id });
+  expect(await numbers("paid")).toEqual(["1001", "1002"]);
+});
+
+it("adds up what was sold in a time, without what was cancelled or came back", async () => {
+  const { shop, jumper, asha } = await sellOne();
+  const { ids } = await addProduct(shop, { title: "Scarf", sizes: { "": [3000, 9] } });
+  await asha.add(ids[""] ?? "", 3);
+  await asha.add(jumper.ids["S"] ?? "");
+  const second = await asha.buy(post);
+  await asha.add(jumper.ids["S"] ?? "");
+  await shop.staff("shop.cancel_order", { id: await asha.buy(post) });
+  const [scarves] = (await shop.staff("shop.order", { id: second })).lines;
+  await shop.staff("shop.take_back_and_refund", {
+    id: second,
+    once: "one",
+    things: [{ line: scarves?.id ?? "", quantity: 1, restock: true }],
+    amount: pounds(3000),
+  });
+  const until = shop.now() + 1;
+  expect(await shop.staff("shop.sales", { from: until - day, until })).toEqual({
+    orders: 2,
+    // Delivery is free for the second one.
+    total: pounds(12_995),
+    delivery: pounds(395),
+    refunded: pounds(3000),
+    things: [
+      { title: "Scarf", options: {}, quantity: 2, total: pounds(6000) },
+      { title: "Moor jumper", options: { Size: "S" }, quantity: 2, total: pounds(3600) },
+    ],
   });
 });
