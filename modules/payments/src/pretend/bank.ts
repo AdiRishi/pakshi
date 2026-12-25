@@ -175,6 +175,17 @@ export function pretendBank(store: Store) {
     /** The buyer asks their bank for the money, or staff give it back in the bank's dashboard. */
     takeBack: (payment: string, why: Refund["why"], minor: number, currency: string) =>
       giveBack({ id: crypto.randomUUID(), payment, minor, currency, why, fails: false }),
+    /** The buyer's bank sends a refund back that had arrived there. */
+    returnRefund: Effect.fnUntraced(function* (id: string) {
+      const was = yield* store.get("refund", id);
+      if (was !== null)
+        yield* store.change(
+          "refund",
+          id,
+          was,
+          refunds.write({ ...refunds.read(was), fails: true }),
+        );
+    }),
   };
 }
 export type PretendBank = ReturnType<typeof pretendBank>;

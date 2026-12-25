@@ -165,3 +165,25 @@ export async function checkBooks(site: TestSite) {
   const ours = Object.fromEntries(rows.map((row) => [row["reference"], row["amount"]]));
   return { bank: Object.fromEntries(kept), ours };
 }
+
+/** Sends a notice as the pretend bank does, and says how Pakshi answered. */
+export async function notify(
+  site: TestSite,
+  notice: { readonly about: string; readonly id: string },
+  { provider = "pretend", signedWith = "pretend" } = {},
+) {
+  const body = JSON.stringify(notice);
+  const encoder = new TextEncoder();
+  const algorithm = { name: "HMAC", hash: "SHA-256" };
+  const key = await crypto.subtle.importKey("raw", encoder.encode(signedWith), algorithm, false, [
+    "sign",
+  ]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
+  const request = new Request(`https://school.example/pakshi/webhooks/${provider}`, {
+    method: "POST",
+    body,
+    headers: { "pretend-signature": new Uint8Array(signature).toHex() },
+  });
+  const visitor = { session: null, guest: null, address: "203.0.113.7", preview: null };
+  return (await site.fetchPage(request, visitor)).status;
+}

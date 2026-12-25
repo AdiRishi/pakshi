@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { browserOf, checkBooks, createRecord, listOf } from "../people.ts";
+import { browserOf, checkBooks, createRecord, listOf, notify } from "../people.ts";
 import { day, definition, money, openSite, type TestSite } from "../site.ts";
 
 const place = { creates: { bookings: [{ day: "2027-04-01" }] } };
@@ -283,35 +283,16 @@ it("reads notices from the provider, and nothing from anybody else", async () =>
   const { id, url } = await guest.start({ ...place, email });
   const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
   await site.bank.pay(checkout);
-  const body = JSON.stringify({ about: "checkout", id: checkout });
-  const notify = (signature: string, provider = "pretend") =>
-    site.fetchPage(
-      new Request(`https://school.example/pakshi/webhooks/${provider}`, {
-        method: "POST",
-        body,
-        headers: { "pretend-signature": signature },
-      }),
-      guest.visitor,
-    );
-  expect((await notify("0".repeat(64))).status).toBe(400);
-  expect((await notify(await signatureOf(body), "stripe")).status).toBe(404);
+  const about = { about: "checkout", id: checkout };
+  expect(await notify(site, about, { signedWith: "guessed" })).toBe(400);
+  expect(await notify(site, about, { provider: "stripe" })).toBe(404);
   await site.settleDown();
   expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
-  for (let time = 0; time < 3; time += 1)
-    expect((await notify(await signatureOf(body))).status).toBe(200);
+  for (let time = 0; time < 3; time += 1) expect(await notify(site, about)).toBe(200);
   await site.settleDown();
   expect(await guest.payment(id)).toMatchObject({ status: "paid" });
   expect(site.events).toHaveLength(1);
 });
-
-async function signatureOf(body: string) {
-  const encoder = new TextEncoder();
-  const algorithm = { name: "HMAC", hash: "SHA-256" };
-  const key = await crypto.subtle.importKey("raw", encoder.encode("pretend"), algorithm, false, [
-    "sign",
-  ]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(body))).toHex();
-}
 
 it("speaks French to somebody who reads it", async () => {
   const site = await openSite();
@@ -460,14 +441,42 @@ it("looks again when the bank reports money for a page that Pakshi had given up"
   const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
   await site.advance(3 * day);
   await site.bank.pay(checkout);
-  const body = JSON.stringify({ about: "checkout", id: checkout });
-  const notice = new Request("https://school.example/pakshi/webhooks/pretend", {
-    method: "POST",
-    body,
-    headers: { "pretend-signature": await signatureOf(body) },
-  });
-  expect((await site.fetchPage(notice, guest.visitor)).status).toBe(200);
+  expect(await notify(site, { about: "checkout", id: checkout })).toBe(200);
   await site.settleDown();
   expect(await guest.payment(id)).toMatchObject({ status: "paid" });
   await booksAgree(site);
+});
+
+it("opens only so many messages that anybody could have sent", async () => {
+  // Like mIPS, which signs nothing and has to be asked about each message.
+  const site = await openSite({ bankIs: { asksToReadNotices: true } });
+  const answers: number[] = [];
+  for (let sent = 0; sent < 61; sent += 1)
+    answers.push(await notify(site, { about: "checkout", id: "x" }, { signedWith: "guessed" }));
+  expect(answers.slice(-2)).toEqual([400, 429]);
+});
+
+it("tells a payment with test keys from a real one", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  site.useAccount("test:first");
+  const trial = await asha.buy({ title: "A trial", every: "month", opens: { videos: "all" } });
+  site.useAccount("first");
+  await site.advance(day);
+  const sale = await asha.buy({ title: "A sale" });
+  const all = { search: "", cursor: null };
+  const times = { status: null, from: null, until: null };
+  expect(await site.staff("money.payments", { ...all, ...times })).toMatchObject({
+    items: [
+      { id: sale, isTest: false },
+      { id: trial, isTest: true },
+    ],
+  });
+  expect(await site.staff("money.subscriptions", { ...all, state: null })).toMatchObject({
+    items: [{ title: "A trial", isTest: true }],
+  });
+  const time = { from: 0, until: site.now() + day };
+  expect(await site.staff("money.export", time)).toMatchObject({
+    csv: expect.not.stringContaining("A trial"),
+  });
 });

@@ -384,6 +384,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       feel: (mood: Partial<Mood>) => runtime(bank.feel(mood)),
       takeBack: (payment: string, why: "refund" | "dispute", minor: number, currency = "GBP") =>
         runtime(bank.takeBack(payment, why, minor, currency)),
+      returnRefund: (id: string) => runtime(bank.returnRefund(id)),
       payments: () => runtime(bank.paymentsMade),
       refunds: () => runtime(bank.refundsMade),
       checkouts: () => runtime(bank.checkoutsMade),

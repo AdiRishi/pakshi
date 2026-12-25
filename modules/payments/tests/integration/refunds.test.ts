@@ -2,7 +2,7 @@ import type { Json } from "@repo/definition";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
-import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
+import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
 const email = "asha@home.example";
@@ -182,6 +182,23 @@ it("tries again when a bank refuses, and tells staff", async () => {
   expect((await site.bank.refunds()).filter(({ fails }) => !fails)).toMatchObject([
     { minor: 1000 },
   ]);
+  expect(await site.staff("money.attention", {})).toEqual([]);
+  await booksAgree(site);
+});
+
+it("gives money back again after the buyer's bank returned it", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
+  await refund(site, id);
+  const [first] = await site.bank.refunds();
+  await site.bank.returnRefund(first?.id ?? "");
+  expect(await notify(site, { about: "refund", id: first?.id ?? "" })).toBe(200);
+  await site.settleDown();
+  expect(await site.staff("money.attention", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("Pakshi tries again") },
+  ]);
+  await site.advance(day / 12);
+  expect((await site.bank.refunds()).map(({ fails }) => fails)).toEqual([true, false]);
   expect(await site.staff("money.attention", {})).toEqual([]);
   await booksAgree(site);
 });

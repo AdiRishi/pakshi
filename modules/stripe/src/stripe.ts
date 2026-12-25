@@ -40,8 +40,8 @@ export function make(settings: StripeSettings): PaymentProvider {
     thanks: "",
     check: Effect.gen(function* () {
       const account = Redacted.value(settings.STRIPE_ACCOUNT).trim();
-      if (id !== account)
       const { id } = yield* api.get("account", Account);
+      if (id !== account)
         return yield* new ProviderRefused({
           message: `STRIPE_SECRET_KEY belongs to ${id}, and STRIPE_ACCOUNT says ${account}.`,
         });

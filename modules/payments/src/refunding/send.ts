@@ -84,6 +84,8 @@ const record = Effect.fnUntraced(function* (
   standing: RefundStanding,
 ) {
   const { batch, now, update, refundUnchanged, askStaff, solved, tell } = books;
+  if (standing.state === "done" && row.state === "done")
+    return yield* update("payments_refunds", row.id, { lookAt: null });
   if (standing.state === "done")
     return yield* batch([
       refundUnchanged(row),

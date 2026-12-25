@@ -68,7 +68,14 @@ const lookBecause = Effect.fnUntraced(function* (notice: Notice) {
   }
   if (notice.about === "refund") {
     const [refund] = yield* books.refunds(sql`name = ${notice.id}`);
-    if (refund) yield* batch([yield* actAt("refund", refund.id)]);
+    if (refund)
+      yield* batch([
+        // A bank can send money back after the provider has called the refund done.
+        ...(refund.state === "done"
+          ? [books.update("payments_refunds", refund.id, { lookAt: books.now })]
+          : []),
+        yield* actAt("refund", refund.id),
+      ]);
     return;
   }
   const attempt = yield* books.attempt(notice.id);

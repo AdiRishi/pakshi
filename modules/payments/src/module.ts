@@ -141,10 +141,10 @@ export type PaymentsServices =
   | Access
   | Accounts
   | CurrentAccount
-  | Limits
   | Email
   | Events
   | Jobs
+  | Limits
   | Providers
   | Site;
 
