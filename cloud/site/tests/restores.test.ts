@@ -1,11 +1,13 @@
-import { expect, it } from "vitest";
+import { commitMessageOf } from "@repo/cloud-contract";
+import { expect, it, onTestFinished, vi } from "vitest";
 
+import { addKey } from "../src/command/keys";
+import { takeOver } from "../src/projects/transfer";
 import { site } from "../src/site";
-import { invite, local } from "./cloud";
+import { type Invited, invite, local, login } from "./cloud";
 
 // This site is brought back from a backup, and projects have changed since.
 
-type Invited = Awaited<ReturnType<typeof invite>>;
 type Record = NonNullable<Awaited<ReturnType<Invited["record"]>>>;
 
 /** Makes the record of a project as it was at the time of a backup. */
@@ -53,7 +55,7 @@ it("follows no run of an old record, and lets people deploy once it is up to dat
     reason: expect.stringContaining("brought back from a backup"),
   });
 
-  await local.press("projects", "take-over", freya.projectId);
+  await local.press("projects", "write-down", freya.projectId);
   expect(await freya.status()).toMatchObject({ live: { release: 2 }, working: null });
   await freya.deploy("one");
   expect(await freya.page()).toBe("one");
@@ -73,8 +75,8 @@ it("deletes no project that was brought back, also if it is offline now", async 
   for (const person of [umar, tariq])
     expect(await person.record()).toMatchObject({ run: null, trouble: expect.any(String) });
 
-  await local.press("projects", "take-over", umar.projectId);
-  await local.press("projects", "take-over", tariq.projectId);
+  await local.press("projects", "write-down", umar.projectId);
+  await local.press("projects", "write-down", tariq.projectId);
   expect(await umar.record()).toMatchObject({ dataGoesAt: null, suspended: false });
   expect(await tariq.record()).toMatchObject({ dataGoesAt: null, suspended: true });
   await local.press("projects", "bring-back", tariq.projectId);
@@ -120,7 +122,7 @@ it("notices a restore, and helps with what came after the backup", async () => {
   );
 
   const id = restore?.id ?? "";
-  await local.press("restores", "take-over-all", id);
+  await local.press("restores", "write-down-all", id);
   expect(await vikram.status()).toMatchObject({ live: { release: 2 } });
   await local.press("organizations", "take-from-cloudflare", wanda.organizationId, {
     name: "wanda-site",
@@ -138,4 +140,86 @@ it("notices a restore, and helps with what came after the backup", async () => {
   expect(told).toEqual([
     expect.objectContaining({ text: expect.stringContaining("deploy keys that you ended") }),
   ]);
+});
+
+/** The site finds out by itself that its records are from before. */
+const restoreEverything = async ({ visitor }: Invited) => {
+  await local.advance("5 minutes");
+  await visitor.run(() =>
+    site.data.lastTime.update("only", { time: new Date("2026-12-01T09:00Z") }),
+  );
+  await local.advance("5 minutes");
+};
+
+it("ends the previews and offers that an old record has wrong, and finds the source", async () => {
+  const hugo = await invite("hugo");
+  const { params, ask, visitor, projectId } = hugo;
+  await hugo.deploy("one");
+  const old = await recordOf(hugo);
+  const build = await hugo.deploy("two");
+  const { address } = await ask((cloud) => cloud.project.preview({ params, payload: { build } }));
+  await ask((cloud) => cloud.transfer.offer({ params, payload: { email: "ines@example.com" } }));
+  await goBackTo(hugo, old);
+  await visitor.run(async () => {
+    const none = { previewAddress: null, previewBuildId: null, previewUntil: null };
+    await site.data.projects.update(projectId, none);
+    // The builds that came later aren't in the backup.
+    const { items } = await site.data.builds.list({ where: { projectId, hash: build } });
+    for (const { id } of items) await site.data.builds.delete(id, { forever: true });
+  });
+  await restoreEverything(hugo);
+  await local.advance("6 minutes");
+  expect((await fetch(address)).ok).toBe(false);
+  expect(await hugo.record()).toMatchObject({ offeredTo: null, trouble: expect.any(String) });
+
+  const commit = "d".repeat(40);
+  const tree = { treeHash: "e".repeat(40), parents: [], committedAt: 1 };
+  const works = globalThis.fetch;
+  onTestFinished(() => void vi.stubGlobal("fetch", works));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    const result = pathname.endsWith(`/repos/${projectId}/refs`)
+      ? { refs: [{ name: "refs/heads/main", hash: commit }] }
+      : pathname.endsWith(`/commit/${commit}`)
+        ? { ...tree, message: commitMessageOf(build) }
+        : null;
+    return result ? Response.json({ success: true, errors: [], result }) : works(input, init);
+  });
+  await local.press("projects", "write-down", projectId);
+  expect(await ask((cloud) => cloud.source.find({ params, payload: { release: null } }))).toEqual({
+    release: 2,
+    isLive: true,
+    commit,
+  });
+});
+
+it("gives a project to whoever had taken it over since the backup", async () => {
+  const jules = await invite("jules");
+  const { params, projectId, organizationId, visitor, accountId } = jules;
+  await jules.deploy("one");
+  const { until } = await jules.ask((cloud) =>
+    cloud.transfer.offer({ params, payload: { email: "kaya@example.com" } }),
+  );
+  const kaya = await local.visitor({ email: "kaya@example.com" });
+  const owner = await login(kaya, "a laptop");
+  const status = ({ ask }: Pick<Invited, "ask">) =>
+    ask((cloud) => cloud.project.status({ params }));
+  await kaya.run(async () =>
+    takeOver(await site.accounts.require(), params.project, {
+      until,
+      organizationId: null,
+      keepsGiver: false,
+    }),
+  );
+  const taken = await recordOf(jules);
+  await visitor.run(async () => {
+    await site.data.projects.update(projectId, { organizationId });
+    await addKey({ id: projectId, name: params.project, organizationId }, "CI", accountId);
+  });
+  await expect(status(owner)).rejects.toThrow("You have no project");
+
+  await local.press("projects", "move", projectId, { organizationId: taken.organizationId });
+  expect(await status(owner)).toMatchObject({ live: { release: 1 } });
+  await expect(status(jules)).rejects.toThrow("You have no project");
+  expect(await visitor.run(() => site.data.deployKeys.count({ where: { projectId } }))).toBe(0);
 });

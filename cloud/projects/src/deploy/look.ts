@@ -65,7 +65,12 @@ export const lookAt = Effect.fn("lookAt")(function* (project: Project) {
 export type Found = Effect.Success<ReturnType<typeof lookAt>>;
 
 /** What the site's script says about a project, for a record that should say the same. */
-export const seenIn = (site: SiteLabel | null, mark: SiteMark | null) => ({
+export const seenIn = (
+  site: SiteLabel | null,
+  mark: SiteMark | null,
+  /** The address of its preview. */
+  preview: string | null,
+) => ({
   /** What visitors get. `null` for a site that isn't online. */
   live: site && {
     build: site.build,
@@ -77,13 +82,9 @@ export const seenIn = (site: SiteLabel | null, mark: SiteMark | null) => ({
   known: mark?.release ?? 0,
   /** When the data goes, in milliseconds, if somebody has deleted the project. */
   goesAt: mark?.goesAt ?? null,
+  preview,
 });
 export type Seen = ReturnType<typeof seenIn>;
-
-export const findLive = Effect.fn("findLive")(function* (project: Project) {
-  const { site, mark } = yield* lookAt(project);
-  return seenIn(site, mark);
-});
 
 /** Refuses the name of a deleted project. A project that has a script has its name already. */
 export const refuseUsedName = Effect.fnUntraced(function* ({ name }: Project, tags: Found["tags"]) {

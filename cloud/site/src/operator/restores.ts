@@ -1,5 +1,6 @@
 import { listAllAdmins } from "../people/members";
 import { openPlatform } from "../platform";
+import { noOffer } from "../projects/transfer";
 import { site } from "../site";
 import { say } from "../words";
 import { markDifferences } from "./reconcile";
@@ -21,7 +22,16 @@ export async function lookForRestore() {
     else data.lastTime.create({ time }, { id: only });
   });
   await platform.noteTime(time);
-  if (wasRestored) await markDifferences();
+  if (!wasRestored) return;
+  await endOffers();
+  await markDifferences();
+}
+
+/** Somebody can have taken one back since, or have taken the project over. */
+async function endOffers() {
+  const offered = { offeredTo: { not: null } };
+  for await (const { id } of site.data.projects.all({ where: offered }))
+    await site.data.projects.update(id, noOffer);
 }
 
 /** Tells every admin what they have to look at again. It is safe to repeat. */
@@ -40,7 +50,7 @@ export async function tellAdmins({
     await site.email.send({
       to,
       subject: "Look at your people and your deploy keys on Pakshi Cloud",
-      text: `We had to bring Pakshi Cloud back from a backup, so it is ${day}. Your websites and their data weren't touched.\n\nWhatever somebody changed on Pakshi Cloud itself between then and ${say(until)} is gone. So people whom you removed can be in your organization again, and deploy keys that you ended can work again. Whoever you invited, and each deploy key and domain that you added, may be missing.\n\nPlease look at your organization, and at the people, keys and domains of each project:\n\n${site.url("/projects")}\n\nIf \`npx pakshi\` says that a computer isn't connected, run \`npx pakshi login\` there again.`,
+      text: `We had to bring Pakshi Cloud back from a backup, so it is ${day}. Your websites and their data weren't touched.\n\nWhatever somebody changed on Pakshi Cloud itself between then and ${say(until)} is gone. So people whom you removed can be in your organization again, and deploy keys that you ended can work again. Whoever you invited, and each deploy key and domain that you added, may be missing. A project that you handed over is in your organization again, although it belongs to somebody else. Hand it over to them again. Offers that nobody had taken have ended.\n\nPlease look at your organization, and at the people, keys and domains of each project:\n\n${site.url("/projects")}\n\nIf \`npx pakshi\` says that a computer isn't connected, run \`npx pakshi login\` there again.`,
       once: `restored:${id}:${to}`,
     });
   await site.data.restores.update(id, { toldAt: site.now() });

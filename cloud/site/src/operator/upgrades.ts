@@ -1,6 +1,7 @@
 import { type RecordOf, refused } from "pakshi";
 
 import { listAdmins } from "../people/members";
+import { previewWith } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { atRest } from "../projects/record";
 import { start } from "../projects/wanted";
@@ -16,7 +17,7 @@ type Runtime = RecordOf<typeof site.data.runtimes>;
 
 /** Gives a version to one project. `false` if something else happens to the project now. */
 async function upgrade(
-  project: Project,
+  project: RecordOf<typeof site.data.projects>,
   version: string,
   { isTrial }: { readonly isTrial: boolean },
 ) {
@@ -31,6 +32,7 @@ async function upgrade(
         skippedRuntime: null,
         skippedRuntimeWhy: null,
         trouble: null,
+        ...(await previewWith(project, version)),
       },
       { if: atRest },
     );

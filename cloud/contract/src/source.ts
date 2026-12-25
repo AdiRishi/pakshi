@@ -35,6 +35,9 @@ export function textOfCommit({
   ].join("\n");
 }
 
+/** What a commit says that has the source of this build. */
+export const commitMessageOf = (build: string) => `Build ${build}`;
+
 /** What `git` does with a source: `save` is a push, and `read` a clone. */
 export type GitUse = "save" | "read";
 const gitPath = (use: GitUse) => `/source/${use}` as const;

@@ -1,5 +1,5 @@
 import { takeBack } from "../data/rewinds";
-import { olderThanCloudflare } from "../operator/take-over";
+import { olderThanCloudflare } from "../operator/write-down";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 import { forget } from "./deletion";

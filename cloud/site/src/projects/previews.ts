@@ -1,6 +1,7 @@
 import { Refused } from "@repo/cloud-contract";
-import { refused } from "pakshi";
+import { type RecordOf, refused } from "pakshi";
 
+import { refuseVersion } from "../operator/runtimes";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { findBuild, openToChange, type Project } from "./projects";
@@ -13,6 +14,23 @@ const none = { previewAddress: null, previewBuildId: null } as const;
  * whether something is left in Cloudflare.
  */
 export const previewIsOver = () => ({ ...none, previewUntil: site.now() });
+
+/**
+ * What changes about the preview of a project that gets this version of the Runtime. It reads through
+ * the project's Runtime, so it ends if the new one can't work with its build.
+ */
+export async function previewWith(
+  { previewBuildId, liveRuntime }: PreviewedProject,
+  version: string,
+) {
+  if (previewBuildId === null || version === liveRuntime) return {};
+  const [build, runtime] = await Promise.all([
+    site.data.builds.get(previewBuildId),
+    site.data.runtimes.get({ name: version }),
+  ]);
+  return build && runtime && refuseVersion(build.format, runtime) !== null ? previewIsOver() : {};
+}
+type PreviewedProject = Pick<RecordOf<typeof site.data.projects>, "previewBuildId" | "liveRuntime">;
 
 /** Writes into the record, or gives `false` if somebody has changed it so that this isn't right. */
 async function writeIf(...change: Parameters<typeof site.data.projects.update>) {

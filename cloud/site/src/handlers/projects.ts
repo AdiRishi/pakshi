@@ -1,9 +1,10 @@
 import { field } from "pakshi";
 
 import { answerFor } from "../operator/answer-for";
-import { addFromCloudflare, takeOver } from "../operator/take-over";
+import { addFromCloudflare, lookAndWriteDown } from "../operator/write-down";
 import { lookAtMainDomains } from "../projects/domains";
 import { endOldPreviews } from "../projects/previews";
+import { moveProject } from "../projects/transfer";
 import { bringBack, deleteForGood, followRecord, start, suspend } from "../projects/wanted";
 import { site } from "../site";
 
@@ -50,13 +51,13 @@ site.action("projects", "bring-back", {
 
 // These two are for a project whose record and Cloudflare say different things.
 
-site.action("projects", "take-over", {
+site.action("projects", "write-down", {
   label: "Write down what visitors get",
   when: { trouble: { not: null }, run: null },
   confirm: "The record says then what Cloudflare has now. Nothing changes for visitors.",
   run: ({ record }) =>
     answerFor(async () => {
-      const { live } = await takeOver(record);
+      const { live } = await lookAndWriteDown(record);
       return live
         ? `Visitors of ${record.name} get release ${live.release}, and the record says so now.`
         : `Visitors of ${record.name} get no site, and the record says so now.`;
@@ -72,6 +73,19 @@ site.action("projects", "make-as-recorded", {
     answerFor(async () => {
       await followRecord(record);
       return `${record.name} is compared and mended now.`;
+    }),
+});
+
+site.action("projects", "move", {
+  label: "Move it to another organization",
+  confirm:
+    "Nobody in the organization that it is in now can open it any more, and its deploy keys and its preview end. The site stays as it is.",
+  input: { organizationId: field.reference({ to: "organizations", label: "Organization" }) },
+  run: ({ record, input }) =>
+    answerFor(async () => {
+      if (input.organizationId === record.organizationId) return "It is there already.";
+      await moveProject(record, input.organizationId);
+      return `${record.name} has moved.`;
     }),
 });
 

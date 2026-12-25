@@ -1,10 +1,11 @@
 import { Refused } from "@repo/cloud-contract";
-import { fillSite, openBackup, secretsToSet, type SiteBuild } from "@repo/deploy";
+import { fillSite, openBackup, Progress, secretsToSet, type SiteBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import { upload } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";
+import { saveSource } from "./source/save.ts";
 import { patiently, waitUntilDone, waitUntilLive } from "./wait.ts";
 
 /**
@@ -22,7 +23,12 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
   const build = yield* upload(project, yield* buildSite);
-  const secrets = yield* cloud.data.startRestore({ params, payload: { build, backup: id } });
+  yield* (yield* Progress)("Saving the source");
+  const { commit, problem } = yield* saveSource(project, build);
+  const secrets = yield* cloud.data.startRestore({
+    params,
+    payload: { build, backup: id, ...(commit !== null && { commit }) },
+  });
   const { refused, restoring } = yield* waitUntilDone(project, build);
   if (refused?.build === build) return yield* new Refused(refused);
   if (!restoring)
@@ -44,6 +50,7 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
     release,
     takenAt,
     workflows,
+    sourceProblem: problem,
     missingSecrets: secretsToSet(backup, [...secrets.site, ...secrets.runtime]),
   };
 });

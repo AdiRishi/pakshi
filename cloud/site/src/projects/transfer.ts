@@ -171,6 +171,30 @@ export async function takeOver(
   await tellAll(name, { to: account.email, by: offer.by.email, admins, keepsGiver });
 }
 
+/**
+ * Moves a project for the operator. After a restore of this site, one that changed hands since the
+ * backup is back in the organization that gave it away.
+ */
+export async function moveProject({ id, organizationId: from }: Project, to: string) {
+  const keys = await listKeys(id);
+  try {
+    await site.batch((data) => {
+      data.projects.update(
+        id,
+        { organizationId: to, ...noOffer, ...previewIsOver() },
+        { if: { organizationId: from } },
+      );
+      for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
+    });
+  } catch (error) {
+    if (refused(error, "full")) throw isFull();
+    if (refused(error, "condition", "not_found")) throw hasChanged();
+    throw error;
+  }
+  const moved = await site.data.projects.get(id);
+  if (moved) await clearAfter(from, moved);
+}
+
 /** Tells everybody who had a say in the project, and the new admin what only they can do. */
 async function tellAll(
   name: string,

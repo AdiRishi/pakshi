@@ -17,7 +17,7 @@ import { findDatabases, Platform, type Project } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
-import { lookAt } from "./look.ts";
+import { lookAt, seenIn } from "./look.ts";
 import { openRuntime } from "./runtime-client.ts";
 import { settingsOf, siteScript, uploadFiles, versionOf } from "./site-script.ts";
 import { edgeOf } from "./to-edge.ts";
@@ -37,6 +37,17 @@ export const findPreview = Effect.fnUntraced(function* (project: Project) {
   const found = yield* readObject(placeOf(project));
   if (!found) return null;
   return yield* Effect.orDie(Schema.decodeEffect(Placed)(new TextDecoder().decode(found.bytes)));
+});
+
+/** Where people find a preview. */
+export const addressOf = (name: string) =>
+  Effect.map(Platform, ({ sitesDomain }) => `https://${name}.${sitesDomain}`);
+
+/** What a project is now, for a record that should say the same. */
+export const findLive = Effect.fn("findLive")(function* (project: Project) {
+  const { site, mark } = yield* lookAt(project);
+  const preview = yield* findPreview(project);
+  return seenIn(site, mark, preview && (yield* addressOf(preview.name)));
 });
 
 const writeDown = Effect.fnUntraced(function* (project: Project, placed: typeof Placed.Type) {
@@ -102,7 +113,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
   const name = before?.name ?? newPreviewName(project.name);
   // Before the script, because nobody would find one that isn't written down.
   if (!before) yield* writeDown(project, { name, build });
-  const { previews, sitesDomain } = yield* Platform;
+  const { previews } = yield* Platform;
   const script = { namespace: previews, name };
   const { script: content, rules } = yield* siteScript(project, manifest, settings, label);
   const proof = yield* uploadFiles(project, script, manifest, null);
@@ -110,7 +121,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
     uploadScript(script, { ...content, assets: { proof, workerFirst: false, rules } }),
   );
   if (before) yield* writeDown(project, { name, build });
-  const address = `https://${name}.${sitesDomain}`;
+  const address = yield* addressOf(name);
   yield* Effect.promise(() => record.note(address));
   return { address, label };
 });

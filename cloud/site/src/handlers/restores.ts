@@ -1,7 +1,7 @@
 import { field } from "pakshi";
 
 import { answerFor } from "../operator/answer-for";
-import { markDifferences, reportDifferences, takeOverAll } from "../operator/reconcile";
+import { markDifferences, reportDifferences, writeDownAll } from "../operator/reconcile";
 import { lookForRestore, tellAdmins } from "../operator/restores";
 import { site } from "../site";
 
@@ -21,12 +21,12 @@ site.job("look-for-a-restore", { cron: "*/5 * * * *", run: lookForRestore });
 
 site.job("compare-with-cloudflare", { cron: "17 4 * * *", run: markDifferences });
 
-site.action("restores", "take-over-all", {
+site.action("restores", "write-down-all", {
   label: "Write down what visitors get, for all projects",
   confirm: "Each record says then what Cloudflare has now. Nothing changes for visitors.",
   run: () =>
     answerFor(async () => {
-      const { done, problems } = await takeOverAll();
+      const { done, problems } = await writeDownAll();
       return [`${done} records say now what Cloudflare has.`, ...problems].join("\n");
     }),
 });

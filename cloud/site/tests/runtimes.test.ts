@@ -1,36 +1,7 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { openPlatform } from "../src/platform";
-import { site } from "../src/site";
-import { invite, local } from "./cloud";
-
-type Invited = Awaited<ReturnType<typeof invite>>;
-
-/** Publishes a version as the operator's script does. Every build here has the format 1. */
-const publish = ({ visitor }: Invited, version: string, accepts = { oldest: 1, newest: 1 }) =>
-  visitor.run(async () => {
-    const code = `export default class Runtime { fetch() {} queue() {} } // ${version}`;
-    await openPlatform().publishRuntime({
-      version,
-      fingerprint: version,
-      accepts,
-      main: "worker.js",
-      modules: [
-        {
-          name: "worker.js",
-          content_type: "application/javascript+module",
-          content_base64: btoa(code),
-        },
-      ],
-      studio: [],
-    });
-  });
-
-const openRuntime = async ({ visitor }: Invited, name: string) => {
-  const runtime = await visitor.run(() => site.data.runtimes.get({ name }));
-  if (!runtime) throw new Error(`The site doesn't know the Runtime ${name}.`);
-  return runtime;
-};
+import { type Invited, invite, local, openRuntime, publish } from "./cloud";
 
 it("gives a new Runtime to a project to try, and to all once the operator says so", async () => {
   const [noor, milo] = [await invite("noor"), await invite("milo")];

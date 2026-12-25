@@ -1,7 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 
-import { sourceAddress, textOfCommit } from "@repo/cloud-contract";
+import { commitMessageOf, sourceAddress, textOfCommit } from "@repo/cloud-contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -120,7 +120,7 @@ const save = Effect.fnUntraced(function* (
     if (parent !== null) yield* fs.writeFileString(join(repository, "shallow"), `${parent}\n`);
     const seconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
     const commit = yield* writeCommit(
-      textOfCommit({ tree, parent, seconds, message: `Build ${build}` }),
+      textOfCommit({ tree, parent, seconds, message: commitMessageOf(build) }),
     );
     const push = [
       "push",

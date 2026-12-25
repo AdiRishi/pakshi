@@ -4,12 +4,12 @@ import { type BatchOf, type ChangesOf, refused } from "pakshi";
 import { findBookmark } from "../data/rewinds";
 import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
-import { takeOver } from "../operator/take-over";
+import { lookAndWriteDown } from "../operator/write-down";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
-import { previewIsOver } from "./previews";
+import { previewIsOver, previewWith } from "./previews";
 import { findBuild, isFull, openToChange, type Project } from "./projects";
-import { atRest } from "./record";
+import { atRest, isOffline } from "./record";
 import { noOffer } from "./transfer";
 
 /**
@@ -54,7 +54,7 @@ const want = (
   wish:
     | ({ readonly suspended: true } & ReturnType<typeof previewIsOver>)
     | { readonly suspended: false }
-    | {
+    | ({
         readonly wantedBuildId: string;
         readonly wantedRuntime: string;
         /** The ID of the backup whose data comes first. Without one, a restore isn't wanted any more. */
@@ -62,7 +62,7 @@ const want = (
         /** Another build can take a version that the one before couldn't. */
         readonly skippedRuntime: null;
         readonly skippedRuntimeWhy: null;
-      },
+      } & Partial<ReturnType<typeof previewIsOver>>),
 ) => start(projectId, { ...wish, trouble: null, refusedBuildId: null });
 
 const wantRelease = (
@@ -71,14 +71,14 @@ const wantRelease = (
     readonly wantedBuildId: string;
     readonly wantedRuntime: string;
     readonly restoring?: string;
-  },
+  } & Partial<ReturnType<typeof previewIsOver>>,
 ) =>
   want(projectId, { restoring: null, ...release, skippedRuntime: null, skippedRuntimeWhy: null });
 
 export async function suspend(project: Project) {
   // Somebody has to be able to do this at any time, also with a record from a backup.
   try {
-    await takeOver(project);
+    await lookAndWriteDown(project);
   } catch (error) {
     if (!(error instanceof NotNow) && !(error instanceof Refused)) throw error;
   }
@@ -97,6 +97,7 @@ export async function followRecord({ id, name }: Pick<Project, "id" | "name">) {
   await start(id, {
     newestRelease: known,
     trouble: null,
+    ...(project && isOffline(project) && previewIsOver()),
     ...(isOver && { dataGoesAt: new Date(site.now().getTime() + week) }),
   });
 }
@@ -163,14 +164,17 @@ export const wantBuild = async (
   project: OpenProject,
   buildId: string,
   restore: { readonly restoring?: string } = {},
-) =>
-  wantRelease(project.id, {
+) => {
+  const wantedRuntime = await runtimeFor(project);
+  return wantRelease(project.id, {
     wantedBuildId: buildId,
-    wantedRuntime: await runtimeFor(project),
+    wantedRuntime,
+    ...(await previewWith(project, wantedRuntime)),
     ...restore,
   });
+};
 
-interface Taken {
+export interface BuildTaken {
   readonly build: string;
   /** What it was built from, if that was saved. */
   readonly commit?: string | undefined;
@@ -179,7 +183,7 @@ interface Taken {
 /** The record of a build that `offerBuild` has taken, now with who deploys it. */
 export async function takeBuild(
   project: OpenProject,
-  { build: hash, commit }: Taken,
+  { build: hash, commit }: BuildTaken,
   { accountId, deployKey }: Deployer,
 ) {
   const build = await findBuild(project, hash);
@@ -201,7 +205,7 @@ export async function takeBuild(
  * Puts a build online that `offerBuild` has taken. The project's own database refuses that while some
  * of a backup is missing.
  */
-export async function deploy(asked: Project, taken: Taken, deployer: Deployer) {
+export async function deploy(asked: Project, taken: BuildTaken, deployer: Deployer) {
   const project = await openToChange(asked);
   await limitDeployments(asked);
   await wantBuild(project, await takeBuild(project, taken, deployer));

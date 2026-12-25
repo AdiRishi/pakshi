@@ -10,6 +10,7 @@ import { listFolderOwners } from "./builds/store.ts";
 import { listClaims } from "./claims.ts";
 import { readOwner, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
 import { type Seen, seenIn } from "./deploy/look.ts";
+import { addressOf } from "./deploy/preview.ts";
 import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
 import { listSourceOwners } from "./source.ts";
@@ -109,9 +110,14 @@ export const reconcile = Effect.fn("reconcile")(function* (
   const start = `${platform.prefix}-`;
   const scripts = (kind: Kind, found: Effect.Success<ReturnType<typeof listScripts>>) =>
     found.map(({ name, tags }): Thing => ({ kind, name, owner: readOwner(tags)?.project ?? null }));
+  const previewScripts = yield* listScripts(platform.previews);
+  const previews = new Map<string | null, string>();
+  for (const { name, tags } of previewScripts)
+    previews.set(readOwner(tags)?.project ?? null, yield* addressOf(name));
   const sites = (yield* listScripts(platform.sites)).map((script) => {
     const owner = readOwner(script.tags)?.project ?? null;
-    const seen = seenIn(readSiteLabel(script.tags), readSiteMark(script.tags));
+    const preview = previews.get(owner) ?? null;
+    const seen = seenIn(readSiteLabel(script.tags), readSiteMark(script.tags), preview);
     return { ...script, owner, seen };
   });
   const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
@@ -143,7 +149,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
       Effect.map(listScripts(platform.runtimeCandidates), (found) =>
         scripts("runtime candidate", found),
       ),
-      Effect.map(listScripts(platform.previews), (found) => scripts("preview", found)),
+      Effect.succeed(scripts("preview", previewScripts)),
       Effect.map(listDatabases(start), (databases) =>
         databases.map(({ name }): Thing => {
           const isSearch = name.endsWith(searchEnding);
@@ -212,6 +218,11 @@ export const reconcile = Effect.fn("reconcile")(function* (
     }),
     /** Projects that are something else than is wanted, with what they are. */
     behind,
+    /** The address of each preview. */
+    previews: projects.flatMap(({ id }) => {
+      const address = previews.get(id);
+      return address === undefined ? [] : [{ id, address }];
+    }),
   };
 });
 export type Reconciled = Effect.Success<ReturnType<typeof reconcile>>;

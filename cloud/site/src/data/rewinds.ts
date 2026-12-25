@@ -1,4 +1,5 @@
 import { foundIn, openPlatform } from "../platform";
+import { previewIsOver } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { isOffline, type RunningProject, wantedOf } from "../projects/record";
 import { site } from "../site";
@@ -28,7 +29,13 @@ export async function takeBack(project: RunningProject, report: (step: string) =
       doneAt: site.now(),
       problem: outcome.status === "done" ? outcome.problem : outcome.reason,
     });
-    data.projects.update(project.id, { rewindId: null }, { if: { rewindId: id } });
+    // The definition of a preview may not fit the earlier records.
+    const isTakenBack = outcome.status === "done" && outcome.problem === null;
+    data.projects.update(
+      project.id,
+      { rewindId: null, ...(isTakenBack && project.previewUntil && previewIsOver()) },
+      { if: { rewindId: id } },
+    );
   });
   return null;
 }

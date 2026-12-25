@@ -10,7 +10,7 @@ it("lets a deploy key save the source and never read it", async () => {
   const project = { id: projectId, name: params.project, organizationId };
   const key = await visitor.run(() => addKey(project, "CI", accountId));
   const ci = commandOf(await local.visitor(), key);
-  const stranger = await invite("omar");
+  const stranger = await invite("orla");
 
   /** What `git` asks first, with the token of a login or a key. */
   const start = async (token: string, use: "save" | "read") => {
@@ -42,8 +42,8 @@ it("lets a deploy key save the source and never read it", async () => {
 });
 
 it("takes one new commit for the branch from a push, and nothing else", async () => {
-  const rosa = await invite("rosa");
-  const { params, token, visitor, ask } = rosa;
+  const roman = await invite("roman");
+  const { params, token, visitor, ask } = roman;
   await ask((cloud) => cloud.source.open({ params }));
   const [none, commit] = ["0".repeat(40), "a".repeat(40)];
   const line = (text: string) => (text.length + 4).toString(16).padStart(4, "0") + text;

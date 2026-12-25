@@ -1,4 +1,4 @@
-import { type GitUse, Refused } from "@repo/cloud-contract";
+import { type GitUse, commitMessageOf, Refused } from "@repo/cloud-contract";
 
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
@@ -35,6 +35,18 @@ export async function findSource({ id, name }: Project, release: number | null) 
       reason: `The source of release ${build.release} of ${name} wasn't saved. Whoever deployed it still has it, and the next deployment saves it.`,
     });
   return { release: build.release, isLive: build.id === live?.id, commit: build.commit };
+}
+
+/** What a build was made from, if that is the newest commit. A record from a backup doesn't know it. */
+export async function findCommit(project: Pick<Project, "id" | "name">, build: string) {
+  try {
+    const { newest } = foundIn(await openPlatform().openSource(project));
+    return newest?.text.endsWith(`\n\n${commitMessageOf(build)}\n`) ? newest.commit : null;
+  } catch (error) {
+    // Everything else about the project is worth writing down without it.
+    console.error(`The source of ${project.name} can't be looked at.`, error);
+    return null;
+  }
 }
 
 /** Passes on what `git` asks. */

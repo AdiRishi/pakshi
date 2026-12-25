@@ -75,6 +75,12 @@ function Offer({ by, until, ends, isOnline, host, hasDomain, secrets, homes }: O
         <Secrets secrets={secrets} />
         {isOnline && (
           <li>
+            Whoever could deploy it could read all of its data, and an admin could make a backup of
+            it. Ask {by} who still has a copy.
+          </li>
+        )}
+        {isOnline && (
+          <li>
             Whoever has an account in Studio keeps it, until an owner of the website removes it
             there.
           </li>

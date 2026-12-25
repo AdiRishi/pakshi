@@ -3,7 +3,7 @@ import type { DatabaseStatement, DoorPurpose } from "@repo/cloud-projects";
 
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { openToChange, type Project } from "../projects/projects";
-import { start, takeBuild, wantBuild } from "../projects/wanted";
+import { type BuildTaken, start, takeBuild, wantBuild } from "../projects/wanted";
 
 // What the `pakshi` command can't do itself with a project's data. See `data` in cloud/contract.
 
@@ -52,7 +52,7 @@ export async function exportDatabase(project: Project) {
 /** Makes a project ready for the data of a backup. The site goes online after `finishRestore`. */
 export async function startRestore(
   asked: Project,
-  { build, backup }: { readonly build: string; readonly backup: string },
+  { build, commit, backup }: BuildTaken & { readonly backup: string },
   accountId: string,
 ) {
   const project = await openToChange(asked);
@@ -69,7 +69,7 @@ export async function startRestore(
     throw new Refused({
       reason: `The site needs ${required.map(({ name }) => name).join(", ")}. Nothing was changed. Set this with \`npx pakshi secret set <name>\` or on the project's page, and run the restore again.`,
     });
-  const buildId = await takeBuild(project, { build }, { accountId, deployKey: null });
+  const buildId = await takeBuild(project, { build, commit }, { accountId, deployKey: null });
   await wantBuild(project, buildId, { restoring: backup });
   return { site, runtime };
 }

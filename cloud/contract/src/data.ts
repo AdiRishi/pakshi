@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { OnProject, params, projectPath, WithLogin } from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
 import { NeedsRole } from "./roles.ts";
+import { Commit } from "./source.ts";
 
 const error = [Refused, NotNow] as const;
 
@@ -72,7 +73,12 @@ export const data = HttpApiGroup.make("data")
      */
     HttpApiEndpoint.post("startRestore", "/restore", {
       params,
-      payload: Schema.Struct({ build: BuildId, backup: Schema.String }),
+      payload: Schema.Struct({
+        build: BuildId,
+        backup: Schema.String,
+        /** Where the source of the build was saved. */
+        commit: Schema.optionalKey(Commit),
+      }),
       /** The secrets that the project has. */
       success: SecretNames,
       error,

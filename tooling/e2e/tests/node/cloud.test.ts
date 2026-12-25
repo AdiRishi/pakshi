@@ -154,7 +154,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   onTestFinished(() => browser.close());
   const { person, page } = await invite(browser, cloud, "walks");
   const site = await openFolder(address, redirect);
-  const { computer, write, writePage, pakshi } = site;
+  const { computer, folder, write, writePage, pakshi } = site;
   const terminal = await connect(person, site);
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
@@ -244,7 +244,8 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await comeBack();
   await expect(page.getByText("The records were taken back")).toBeVisible();
 
-  const copy = join(computer, "copy");
+  // In the folder of the site, where its source is saved from.
+  const copy = join(folder, "copy");
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
   await page.goto(`${address}/projects`);
   await page.getByLabel("Name").fill("hills");
@@ -256,6 +257,9 @@ it("takes somebody from an invitation to a site online, lets them look after it,
     "https://hills.sites.example has the records and files",
   );
   expect(contentOf(databaseOf(1).sql)).toBe(records);
+  const pulled = join(computer, "hills");
+  await pakshi("pull", "hills", pulled);
+  await expect(stat(join(pulled, "copy"))).rejects.toThrow("ENOENT");
   await comeBack();
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 

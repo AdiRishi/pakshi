@@ -65,11 +65,11 @@ It builds the site in this folder and prints an address, such as `https://marlow
 - **Changes of the definition** are prepared in the live database, as in a deployment. That only adds to it, and the live site goes on. A definition that doesn't fit the stored data is refused.
 - **Staff can't use it.** Studio always shows the live release. For the draft of an entry, staff have [a preview of their own](./content.mdx#what-you-get-without-code).
 
-Search engines don't list a preview. It ends when somebody deletes the project. It also ends when somebody who could deploy the project is removed or isn't an admin any more, and when a deploy key ends, because its code can be theirs.
+Search engines don't list a preview. It ends when somebody deletes the project or takes its records back with `npx pakshi rewind`. In rare cases, it ends when Pakshi Cloud updates Pakshi's Runtime and the build of the preview is too old for it. It also ends when somebody who could deploy the project is removed or isn't an admin any more, and when a deploy key ends, because its code can be theirs.
 
 ### Go on with it on another computer
 
-Each deployment also saves the source of the site on Pakshi Cloud. So another person or agent who can deploy the project gets it with these commands:
+Each deployment also saves the source of the site on Pakshi Cloud, and so does `npx pakshi restore`. So another person or agent who can deploy the project gets it with these commands:
 
 ```sh
 npx @pakshi/cli login
@@ -137,6 +137,8 @@ Three ways in can stay. The new owner gets an email with a list of what is left 
 1. **Accounts in Studio.** The new owner becomes an owner in Studio with a button on the page, and removes there who shouldn't have an account.
 2. **Secrets.** Nobody can read them on Pakshi Cloud, but whoever set them may still know them. **Payments go to the account that the keys belong to,** so agree first whose account that is. Saved cards and memberships stay in the old one.
 3. **The domain.** Whoever can sign in where it is managed decides where it leads. Move it to an account of the new owner.
+
+A copy of the data can stay too. Everybody who could deploy the site could read all of it, and an admin could make a backup, which also has the passwords of staff as hashes. Ask for backups to be deleted, and let staff choose new passwords in Studio.
 
 The code of the site comes from whoever made it. Let the person or agent who goes on with it read it before the next deployment. All other admins of your organization get an email when you offer the project, and when it is gone.
 

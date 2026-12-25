@@ -3,8 +3,10 @@ import type { Seen } from "@repo/cloud-projects";
 import { refused } from "pakshi";
 
 import { foundIn, openPlatform } from "../platform";
+import { previewIsOver } from "../projects/previews";
 import { isFull, type Project } from "../projects/projects";
 import { noteLive } from "../projects/record";
+import { findCommit } from "../projects/source";
 import { site } from "../site";
 
 // After a restore of this site from a backup, its records are older than Cloudflare. This brings
@@ -14,11 +16,22 @@ import { site } from "../site";
 export const olderThanCloudflare =
   'Its record says something else than what Cloudflare has, as after a restore of Pakshi Cloud. So nothing was changed. "Write down what visitors get" keeps the site as it is now.';
 
+async function noteSource(project: Pick<Project, "id" | "name">, hash: string) {
+  const build = await site.data.builds.get({ projectId: project.id, hash });
+  if (!build || build.commit !== null) return;
+  const commit = await findCommit(project, hash);
+  if (commit !== null) await site.data.builds.update(build.id, { commit });
+}
+
 /** Writes down what a project is now. It is refused while something happens to the project. */
-export async function writeDown({ id }: Pick<Project, "id">, { live, known, goesAt }: Seen) {
+export async function writeDown(
+  { id, name }: Pick<Project, "id" | "name">,
+  { live, known, goesAt, preview }: Seen,
+) {
   const project = await site.data.projects.get(id);
   if (!project) return;
   const online = live && (await noteLive(id, live));
+  if (live) await noteSource({ id, name }, live.build);
   // It has been offline since, and only whoever suspended it knows why.
   const isSuspended = !live && goesAt === null && project.wantedBuildId !== null;
   try {
@@ -27,6 +40,7 @@ export async function writeDown({ id }: Pick<Project, "id">, { live, known, goes
       {
         newestRelease: known,
         trouble: null,
+        ...(preview !== project.previewAddress && previewIsOver()),
         dataGoesAt: goesAt === null ? null : new Date(goesAt),
         ...(goesAt === null && { deletedBy: null }),
         ...(isSuspended && { suspended: true }),
@@ -49,9 +63,9 @@ export async function writeDown({ id }: Pick<Project, "id">, { live, known, goes
 }
 
 /** The same after a look at Cloudflare. It gives what it found. */
-export async function takeOver({ id, name }: Pick<Project, "id" | "name">) {
+export async function lookAndWriteDown({ id, name }: Pick<Project, "id" | "name">) {
   const seen = foundIn(await openPlatform().findLive({ id, name }));
-  await writeDown({ id }, seen);
+  await writeDown({ id, name }, seen);
   return seen;
 }
 
@@ -70,5 +84,5 @@ export async function addFromCloudflare(
     if (refused(error, "full")) throw isFull();
     throw error;
   }
-  await writeDown({ id }, seen);
+  await writeDown({ id, name }, seen);
 }

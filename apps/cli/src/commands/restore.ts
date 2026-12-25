@@ -13,11 +13,12 @@ export const restore = ({ folder }: { readonly folder: string }) =>
     Effect.fnUntraced(function* ({ name }) {
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: true });
-      return yield* restoreSite({ name, build, runtime }, folder);
+      const restored = yield* restoreSite({ name, build, runtime }, folder);
+      return { ...restored, sourceProblem: null };
     }),
     (project) => restoreOnCloud(project, buildSite({ again: true }), folder),
   ).pipe(
-    Effect.map(({ address, release, takenAt, missingSecrets, workflows }) => {
+    Effect.map(({ address, release, takenAt, missingSecrets, workflows, sourceProblem }) => {
       const at = DateTime.formatIso(DateTime.makeUnsafe(takenAt));
       return {
         text: [
@@ -27,6 +28,9 @@ export const restore = ({ folder }: { readonly folder: string }) =>
           ...(missingSecrets.length
             ? [`Now set the secrets that the site had:\n${setCommands(missingSecrets)}`]
             : []),
+          ...(sourceProblem === null
+            ? []
+            : [`Pakshi Cloud has no copy of the site's source. ${sourceProblem}`]),
         ].join("\n"),
         data: { address, release, takenAt: at, missingSecrets },
       };
