@@ -24,7 +24,7 @@ export type Problem = typeof Problem.Type;
  * reaches the site as it is, and every other failure becomes a plain sentence there.
  */
 export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: unique symbol }>(
-  "@repo/runtime/Refusal",
+  "@repo/kernel/Refusal",
 )("Refusal", {
   code: Schema.Literals([
     "invalid",

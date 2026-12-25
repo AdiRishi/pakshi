@@ -1,5 +1,5 @@
 import { handlerName, sitePaymentProvider } from "@repo/definition";
-import { Call, Settings, Site } from "@repo/runtime";
+import { Call, Settings, Site } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 

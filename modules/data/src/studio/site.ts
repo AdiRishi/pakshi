@@ -1,5 +1,5 @@
 import { isOfShop, labelOf, shopCurrency } from "@repo/definition";
-import { Call, Site } from "@repo/runtime";
+import { Call, Site } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { actionsOn } from "../actions/actions.ts";

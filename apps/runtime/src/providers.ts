@@ -1,4 +1,5 @@
 import { isPaymentCompany, paymentCompanies } from "@repo/definition";
+import { type Call, Settings, type Site } from "@repo/kernel";
 import * as mips from "@repo/mips";
 import { Providers } from "@repo/payments";
 import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
@@ -11,7 +12,6 @@ import {
   openSiteProvider,
 } from "@repo/payments/runtime";
 import * as razorpay from "@repo/razorpay";
-import { type Call, Settings, type Site } from "@repo/runtime";
 import * as stripe from "@repo/stripe";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

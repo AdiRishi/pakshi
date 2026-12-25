@@ -1,5 +1,5 @@
+import { Call, Database } from "@repo/kernel";
 import { leave } from "@repo/pages";
-import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { accountSettings, cleanEmail } from "../people/rows.ts";

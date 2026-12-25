@@ -1,4 +1,5 @@
 import { refuseToRun } from "./advice.ts";
+import { currentContext, requireVisitor } from "./calling/context.ts";
 import { runBatch } from "./data/batch.ts";
 import { collectionClient } from "./data/client.ts";
 import { accessClient } from "./features/access.ts";
@@ -9,7 +10,6 @@ import { searchClient } from "./features/search.ts";
 import { shopClient } from "./features/shop.ts";
 import { handlersClient } from "./handlers/client.ts";
 import type { HandlerRegistry } from "./handlers/registry.ts";
-import { currentContext, requireVisitor } from "./runtime/context.ts";
 import type { Scope } from "./scope.ts";
 import { at, now, today } from "./time.ts";
 

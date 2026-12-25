@@ -1,8 +1,8 @@
 import type { Email } from "@repo/email";
 import { inPlainWords } from "@repo/fields";
 import type { Files } from "@repo/files";
-import { inModule, type Database, type Events, type Site } from "@repo/runtime";
-import { call, calls } from "@repo/runtime/contract";
+import { inModule, type Database, type Events, type Site } from "@repo/kernel";
+import { call, calls } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

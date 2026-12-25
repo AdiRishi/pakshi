@@ -1,5 +1,5 @@
 import type { OutgoingEmail } from "@repo/definition";
-import type { Call } from "@repo/runtime";
+import type { Call } from "@repo/kernel";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

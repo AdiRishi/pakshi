@@ -1,4 +1,4 @@
-import { Call, type ExplainJob, type Module } from "@repo/runtime";
+import { Call, type ExplainJob, type Module } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

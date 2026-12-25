@@ -1,5 +1,5 @@
 import { Email } from "@repo/email";
-import { Call, Database } from "@repo/runtime";
+import { Call, Database } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { copiedPasswordLinkLasts } from "../sign-in/links.ts";

@@ -1,6 +1,6 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { Call, Database, inModule, Jobs, Refusal, type Events } from "@repo/runtime";
-import { call, calls } from "@repo/runtime/contract";
+import { Call, Database, inModule, Jobs, Refusal, type Events } from "@repo/kernel";
+import { call, calls } from "@repo/kernel/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

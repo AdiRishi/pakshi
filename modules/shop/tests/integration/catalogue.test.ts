@@ -1,6 +1,6 @@
 import { publish, saveDraft } from "@repo/data";
 import { categoriesCollection } from "@repo/definition";
-import type { Visitor } from "@repo/runtime";
+import type { Visitor } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 

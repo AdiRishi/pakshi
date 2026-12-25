@@ -1,7 +1,7 @@
 import { Records, type RecordName } from "@repo/data";
 import { Email } from "@repo/email";
+import { Call, Events, type EventPayload } from "@repo/kernel";
 import { chooseLanguage } from "@repo/pages";
-import { Call, Events, type EventPayload } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

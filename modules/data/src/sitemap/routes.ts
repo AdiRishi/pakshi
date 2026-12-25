@@ -1,5 +1,5 @@
+import { Site, type Call, type Database } from "@repo/kernel";
 import { html, type Html } from "@repo/pages";
-import { Site, type Call, type Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";

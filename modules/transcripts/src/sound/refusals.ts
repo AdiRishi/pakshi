@@ -1,4 +1,4 @@
-import { staffRefusal, type Words } from "@repo/runtime";
+import { staffRefusal, type Words } from "@repo/kernel";
 
 const again: Words = {
   en: "Export it again as MP4 with AAC sound, or as MP3.",

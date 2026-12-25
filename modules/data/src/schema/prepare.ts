@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Database, RuleBroken } from "@repo/runtime";
+import { Database, RuleBroken } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";

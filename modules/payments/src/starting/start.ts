@@ -1,7 +1,7 @@
 import { Access } from "@repo/access";
 import { refusalOf } from "@repo/data";
 import { newSecret } from "@repo/definition";
-import { Call } from "@repo/runtime";
+import { Call } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

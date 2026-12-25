@@ -1,4 +1,5 @@
 import { isAddress } from "@repo/email";
+import { Call, Database } from "@repo/kernel";
 import {
   button,
   cameFrom,
@@ -14,7 +15,6 @@ import {
   show,
   type Visit,
 } from "@repo/pages";
-import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 

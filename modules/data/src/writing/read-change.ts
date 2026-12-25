@@ -1,5 +1,5 @@
 import { namedFiles } from "@repo/fields";
-import { Database, Refusal } from "@repo/runtime";
+import { Database, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

@@ -1,6 +1,6 @@
 import type { FieldDefinition, SiteDefinition } from "@repo/definition";
 import { needsValue } from "@repo/fields";
-import { Refusal } from "@repo/runtime";
+import { Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 type OnlyInData = "slug" | "richText" | "transcript" | "privateLink" | "list" | "blocks";

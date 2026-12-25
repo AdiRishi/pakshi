@@ -9,8 +9,8 @@ import {
   type Module,
   type Site,
   type Studio,
-} from "@repo/runtime";
-import { call, calls } from "@repo/runtime/contract";
+} from "@repo/kernel";
+import { call, calls } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

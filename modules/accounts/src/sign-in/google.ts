@@ -1,5 +1,5 @@
 import { sha256 } from "@repo/definition";
-import { hash, Settings } from "@repo/runtime";
+import { hash, Settings } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";

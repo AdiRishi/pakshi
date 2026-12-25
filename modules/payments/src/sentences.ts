@@ -1,4 +1,4 @@
-import type { TextLanguage, Words } from "@repo/runtime";
+import type { TextLanguage, Words } from "@repo/kernel";
 
 import { Cause, type Decision, type EndedReason, type UnusableReason } from "./books/rows.ts";
 import { Alert, Note } from "./books/story.ts";

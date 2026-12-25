@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import { hash } from "@repo/runtime";
+import { hash } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

@@ -8,8 +8,8 @@ import {
   wordsFor,
   type Stored,
 } from "@repo/fields";
+import type { TextLanguage } from "@repo/kernel";
 import { html, type formParts, type Part } from "@repo/pages";
-import type { TextLanguage } from "@repo/runtime";
 import * as Predicate from "effect/Predicate";
 
 import type { AccountField, AccountFields } from "./kinds.ts";

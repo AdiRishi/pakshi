@@ -2,7 +2,7 @@ import { Accounts } from "@repo/accounts";
 import type { Json } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { holdsMany, textOf } from "@repo/fields";
-import { Database, Refusal } from "@repo/runtime";
+import { Database, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 

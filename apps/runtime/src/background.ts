@@ -1,7 +1,7 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
 import { deadQueueEnding, type Json } from "@repo/definition";
-import { Call } from "@repo/runtime";
-import { deliver, dispatcherOf, retryDelay, tick, type JobMessage } from "@repo/runtime/host";
+import { Call } from "@repo/kernel";
+import { deliver, dispatcherOf, retryDelay, tick, type JobMessage } from "@repo/kernel/host";
 import * as Effect from "effect/Effect";
 
 import { calling } from "./calling.ts";

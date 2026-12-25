@@ -1,4 +1,4 @@
-import { Call, Refusal } from "@repo/runtime";
+import { Call, Refusal } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

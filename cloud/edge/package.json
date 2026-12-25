@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
-    "@repo/runtime": "workspace:*",
+    "@repo/kernel": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

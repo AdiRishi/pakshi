@@ -1,6 +1,6 @@
 import { isAddress } from "@repo/email";
+import { Call } from "@repo/kernel";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
-import { Call } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";

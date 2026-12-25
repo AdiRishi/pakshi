@@ -13,7 +13,7 @@ These rules hold for every call:
 
 ## Calls from the site
 
-Each module describes its calls in `src/contract`, and `Ask` in `src/runtime/calls.ts` takes their names, inputs and answers from there. What the types there don't say:
+Each module describes its calls in `src/contract`, and `Ask` in `src/calling/calls.ts` takes their names, inputs and answers from there. What the types there don't say:
 
 - `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.

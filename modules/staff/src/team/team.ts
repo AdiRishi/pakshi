@@ -1,4 +1,4 @@
-import { Database, staffRefusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

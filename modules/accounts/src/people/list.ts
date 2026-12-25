@@ -1,6 +1,6 @@
 import type { Where } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";

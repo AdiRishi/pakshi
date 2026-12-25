@@ -1,4 +1,4 @@
-import type { Migrations } from "@repo/runtime";
+import type { Migrations } from "@repo/kernel";
 
 export const migrations: Migrations = [
   [

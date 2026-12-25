@@ -8,9 +8,9 @@ import {
   simulatedEmails,
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
+import { Database, Settings, type Visitor } from "@repo/kernel";
+import type { Answer } from "@repo/kernel/host";
 import { html } from "@repo/pages";
-import { Database, Settings, type Visitor } from "@repo/runtime";
-import type { Answer } from "@repo/runtime/host";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";

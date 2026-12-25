@@ -1,4 +1,4 @@
-import { Limits, networkOf } from "@repo/runtime";
+import { Limits, networkOf } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 const day = 24 * 60;

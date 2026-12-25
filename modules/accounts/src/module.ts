@@ -1,5 +1,5 @@
+import type { Database, Module } from "@repo/kernel";
 import { pageRoutes } from "@repo/pages";
-import type { Database, Module } from "@repo/runtime";
 import * as Layer from "effect/Layer";
 
 import {

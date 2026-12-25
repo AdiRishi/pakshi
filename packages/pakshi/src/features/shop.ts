@@ -1,10 +1,10 @@
+import { currentContext } from "../calling/context.ts";
 import type { OnPage } from "../data/entries.ts";
 import type { Read, Simplify } from "../data/field-values.ts";
 import type { Fields } from "../data/fields.ts";
 import type { Money } from "../data/money.ts";
 import type { ImageValue, RichTextValue } from "../data/values.ts";
 import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
-import { currentContext } from "../runtime/context.ts";
 import { languageOf, type Scope } from "../scope.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {

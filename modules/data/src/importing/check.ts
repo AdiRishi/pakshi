@@ -1,7 +1,7 @@
 import type { StoredFile, StoredImage } from "@repo/definition";
 import { readGiven, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, type Refusal } from "@repo/runtime";
+import { Call, type Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import type { ImportedEntry, ImportInput } from "../contract/importing.ts";

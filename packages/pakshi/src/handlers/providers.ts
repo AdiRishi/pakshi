@@ -1,8 +1,8 @@
 import type { Json } from "@repo/definition";
 
+import { readSecret } from "../calling/secrets.ts";
 import type { ValueObject } from "../data/value.ts";
 import type { PaymentProviderParts } from "../definition/payment-provider.ts";
-import { readSecret } from "../runtime/secrets.ts";
 import type { HandlerRegistry } from "./registry.ts";
 
 /** One thing that a provider by another author does for Pakshi, such as sending an email. */

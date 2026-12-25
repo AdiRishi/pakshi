@@ -1,9 +1,9 @@
 import { wireDate } from "@repo/definition";
 
+import type { Answer } from "../calling/calls.ts";
+import { requireVisitor } from "../calling/context.ts";
 import type { Collection } from "../data/collections.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
-import type { Answer } from "../runtime/calls.ts";
-import { requireVisitor } from "../runtime/context.ts";
 import { collectionOf, withFullNames, type Scope } from "../scope.ts";
 import type { Account, AccountOf } from "./accounts.ts";
 

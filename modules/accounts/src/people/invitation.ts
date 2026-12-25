@@ -1,6 +1,6 @@
 import { Email } from "@repo/email";
+import { Call, Site } from "@repo/kernel";
 import { chooseLanguage, type Texts } from "@repo/pages";
-import { Call, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { signInPath } from "../pages/sign-in.ts";

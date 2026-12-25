@@ -1,4 +1,4 @@
-import { Refusal } from "@repo/runtime";
+import { Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { isAddress } from "../address.ts";

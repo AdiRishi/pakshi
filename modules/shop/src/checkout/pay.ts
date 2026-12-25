@@ -1,6 +1,6 @@
 import { describeThing } from "@repo/definition";
+import { Database } from "@repo/kernel";
 import { sell } from "@repo/payments";
-import { Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

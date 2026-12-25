@@ -1,4 +1,4 @@
-import { Call } from "@repo/runtime";
+import { Call } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { buyable, codeOf, readCart, type CartNow } from "../cart/read.ts";

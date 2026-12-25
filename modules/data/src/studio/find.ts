@@ -1,4 +1,4 @@
-import { staffRefusal } from "@repo/runtime";
+import { staffRefusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";

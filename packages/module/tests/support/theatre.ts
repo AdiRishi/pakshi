@@ -3,6 +3,7 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
+import { Settings, type Site } from "@repo/kernel";
 import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls, PaymentsInput } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
@@ -16,7 +17,6 @@ import {
   paymentsLayer,
   paymentsModule,
 } from "@repo/payments/runtime";
-import { Settings, type Site } from "@repo/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";

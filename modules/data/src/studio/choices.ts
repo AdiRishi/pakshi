@@ -1,4 +1,4 @@
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { actionsOn } from "../actions/actions.ts";

@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { goToPay } from "./checkout/pay.ts";

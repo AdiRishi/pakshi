@@ -16,8 +16,8 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@repo/definition": "workspace:*",
+    "@repo/kernel": "workspace:*",
     "@repo/pages": "workspace:*",
-    "@repo/runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

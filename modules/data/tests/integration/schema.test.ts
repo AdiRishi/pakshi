@@ -1,5 +1,5 @@
 import type { CollectionDefinition, FieldDefinition, Fields, Json } from "@repo/definition";
-import { Refusal } from "@repo/runtime";
+import { Refusal } from "@repo/kernel";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";

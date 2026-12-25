@@ -1,4 +1,4 @@
-import { Call } from "@repo/runtime";
+import { Call } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";

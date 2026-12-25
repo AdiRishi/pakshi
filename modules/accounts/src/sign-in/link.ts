@@ -1,5 +1,5 @@
 import { isAddress } from "@repo/email";
-import { Call, Refusal, Site } from "@repo/runtime";
+import { Call, Refusal, Site } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { accountSettings, cleanEmail, findByEmail } from "../people/rows.ts";

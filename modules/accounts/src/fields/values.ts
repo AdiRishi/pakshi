@@ -8,7 +8,7 @@ import {
   type Stored,
   type Values,
 } from "@repo/fields";
-import { Call } from "@repo/runtime";
+import { Call } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

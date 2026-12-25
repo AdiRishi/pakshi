@@ -1,7 +1,7 @@
 import { toCsv, type Cell } from "@repo/data";
 import { addressLines, decimalsOf, describeThing, wireMoney } from "@repo/definition";
+import { Call, Database, staffRefusal } from "@repo/kernel";
 import { sumRefunded } from "@repo/payments";
-import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { readOptions } from "../catalogue/options.ts";

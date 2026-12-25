@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import { asText, type Stored } from "@repo/fields";
-import { staffRefusal } from "@repo/runtime";
+import { staffRefusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

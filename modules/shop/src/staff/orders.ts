@@ -1,6 +1,6 @@
 import { wireMoney } from "@repo/definition";
+import { Database } from "@repo/kernel";
 import { Books, refundsOf } from "@repo/payments";
-import { Database } from "@repo/runtime";
 import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

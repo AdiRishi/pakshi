@@ -8,7 +8,7 @@ export class Studio extends Context.Service<
     /** The whole address of one of its pages, such as "/messages/enquiries". */
     readonly linkTo: (page: `/${string}`) => string;
   }
->()("@repo/runtime/Studio") {
+>()("@repo/kernel/Studio") {
   /** `address` is the Runtime's own, because Studio is there and not on the site's domain. */
   static readonly layer = (address: string) =>
     Layer.succeed(Studio, { linkTo: (page) => new URL(`/studio${page}`, address).href });

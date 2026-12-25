@@ -1,5 +1,5 @@
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Database, staffRefusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/kernel";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

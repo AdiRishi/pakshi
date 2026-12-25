@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { ownerOf } from "@repo/definition";
-import { Database, Events, Jobs, type RuleBroken } from "@repo/runtime";
-import { call } from "@repo/runtime/contract";
+import { Database, Events, Jobs, type RuleBroken } from "@repo/kernel";
+import { call } from "@repo/kernel/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

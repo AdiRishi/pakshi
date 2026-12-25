@@ -1,7 +1,7 @@
 import type { Collections } from "@repo/data";
 import type { Files } from "@repo/files";
-import { type Database, type ExplainJob, inModule, type Jobs, type Module } from "@repo/runtime";
-import { calls } from "@repo/runtime/contract";
+import { type Database, type ExplainJob, inModule, type Jobs, type Module } from "@repo/kernel";
+import { calls } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

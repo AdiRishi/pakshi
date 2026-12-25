@@ -1,5 +1,5 @@
 import type { Scalar } from "@repo/fields";
-import { hash, Refusal } from "@repo/runtime";
+import { hash, Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

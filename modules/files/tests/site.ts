@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Database, type Staff } from "@repo/runtime";
+import { Database, type Staff } from "@repo/kernel";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";

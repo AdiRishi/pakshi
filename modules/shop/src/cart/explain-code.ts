@@ -1,6 +1,6 @@
 import { moneyText } from "@repo/definition";
+import { Call } from "@repo/kernel";
 import type { Language } from "@repo/pages";
-import { Call } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import type { CodeProblem } from "../rules/codes.ts";

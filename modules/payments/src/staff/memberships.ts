@@ -1,4 +1,4 @@
-import { Call } from "@repo/runtime";
+import { Call } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";

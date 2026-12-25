@@ -115,7 +115,7 @@
     {
       // The backend is written with Effect, so these are mistakes there outside of an Effect too.
       "files": [
-        "packages/runtime/src/**",
+        "packages/kernel/src/**",
         "packages/deploy/src/**",
         "modules/*/src/**",
         "apps/runtime/src/**",

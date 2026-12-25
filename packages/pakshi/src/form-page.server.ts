@@ -1,6 +1,6 @@
+import { currentContext } from "./calling/context.ts";
 // What components need to know about their page, while the server renders it.
 import { saysSent, type Question } from "./react/questions.ts";
-import { currentContext } from "./runtime/context.ts";
 import { now } from "./time.ts";
 
 export const questionsOf = (form: string): readonly Question[] | Promise<readonly Question[]> =>

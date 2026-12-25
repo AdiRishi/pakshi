@@ -1,4 +1,4 @@
-import type { TextLanguage } from "@repo/runtime";
+import type { TextLanguage } from "@repo/kernel";
 import { isAPIError } from "better-auth/api";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

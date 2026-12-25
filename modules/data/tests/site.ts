@@ -7,7 +7,7 @@ import type {
 } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal, type Visitor } from "@repo/runtime";
+import { Call, Database, Refusal, type Visitor } from "@repo/kernel";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

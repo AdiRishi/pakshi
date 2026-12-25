@@ -18,7 +18,7 @@
   "dependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/definition": "workspace:*",
-    "@repo/runtime": "workspace:*",
+    "@repo/kernel": "workspace:*",
     "effect": "catalog:",
     "vitest": "catalog:"
   },

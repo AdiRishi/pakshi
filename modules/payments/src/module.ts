@@ -12,8 +12,8 @@ import {
   type Module,
   Refusal,
   type Site,
-} from "@repo/runtime";
-import { calls } from "@repo/runtime/contract";
+} from "@repo/kernel";
+import { calls } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

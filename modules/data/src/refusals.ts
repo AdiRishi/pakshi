@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { Database, Refusal, type RuleBroken } from "@repo/runtime";
+import { Database, Refusal, type RuleBroken } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

@@ -10,7 +10,7 @@ import type { Call } from "./call.ts";
 
 /** Says that a handler can use `Call`. The dispatcher provides it. */
 export class InCall extends RpcMiddleware.Service<InCall, { provides: Call }>()(
-  "@repo/runtime/InCall",
+  "@repo/kernel/InCall",
 ) {}
 
 /** The parts of Studio's work. A role is a list of them. */
@@ -24,14 +24,14 @@ export interface StaffNeeds {
   readonly secondStep?: true;
 }
 
-const Needs = Context.Service<StaffNeeds>("@repo/runtime/StaffNeeds");
+const Needs = Context.Service<StaffNeeds>("@repo/kernel/StaffNeeds");
 
 /** `undefined` for a call that isn't for staff. */
 export const staffNeedsOf = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrUndefined(Context.getOption(annotations, Needs));
 
 /** Which calls change nothing. The others don't run while staff preview a draft. */
-const Reads = Context.Service<boolean>("@repo/runtime/Reads");
+const Reads = Context.Service<boolean>("@repo/kernel/Reads");
 
 export const isReading = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrElse(Context.getOption(annotations, Reads), () => false);

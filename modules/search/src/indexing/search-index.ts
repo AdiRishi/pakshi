@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { Database } from "@repo/runtime";
+import { Database } from "@repo/kernel";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

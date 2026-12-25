@@ -1,4 +1,4 @@
-import { Database, staffRefusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 
 import { countAttempt } from "../browser/attempts.ts";

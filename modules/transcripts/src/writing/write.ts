@@ -1,6 +1,6 @@
 import { Files } from "@repo/files";
-import { Database, Jobs, type Words } from "@repo/runtime";
-import { call } from "@repo/runtime/contract";
+import { Database, Jobs, type Words } from "@repo/kernel";
+import { call } from "@repo/kernel/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

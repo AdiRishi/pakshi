@@ -1,4 +1,4 @@
-import { call } from "@repo/runtime/contract";
+import { call } from "@repo/kernel/contract";
 import * as Schema from "effect/Schema";
 
 import { acting, choosing, listing, nextCursor, Time, Titles, Values } from "./shared.ts";

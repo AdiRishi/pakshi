@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition";
 import { readGiven, refuseProblems, storedOr, type Stored, type Values } from "@repo/fields";
-import { Call, Database, staffRefusal } from "@repo/runtime";
+import { Call, Database, staffRefusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

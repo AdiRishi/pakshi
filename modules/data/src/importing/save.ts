@@ -1,4 +1,4 @@
-import type { Refusal } from "@repo/runtime";
+import type { Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 

@@ -6,7 +6,7 @@ import {
   type Noticed,
   type TextLanguage,
   type Words,
-} from "@repo/runtime";
+} from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";

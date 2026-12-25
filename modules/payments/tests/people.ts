@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 
 import type { Json } from "@repo/definition";
-import type { Visitor } from "@repo/runtime";
+import type { Visitor } from "@repo/kernel";
 
 import { money, type Sale, type TestSite } from "./site.ts";
 

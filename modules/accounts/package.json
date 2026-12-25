@@ -19,8 +19,8 @@
     "@repo/email": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/kernel": "workspace:*",
     "@repo/pages": "workspace:*",
-    "@repo/runtime": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

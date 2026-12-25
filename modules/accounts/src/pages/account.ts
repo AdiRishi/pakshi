@@ -1,4 +1,5 @@
 import type { Reason } from "@repo/fields";
+import { Call } from "@repo/kernel";
 import {
   button,
   form as formTo,
@@ -11,7 +12,6 @@ import {
   show,
   type Visit,
 } from "@repo/pages";
-import { Call } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 

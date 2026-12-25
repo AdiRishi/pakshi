@@ -1,5 +1,5 @@
-import type { Call, Database, Module, Refusal } from "@repo/runtime";
-import { calls } from "@repo/runtime/contract";
+import type { Call, Database, Module, Refusal } from "@repo/kernel";
+import { calls } from "@repo/kernel/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
