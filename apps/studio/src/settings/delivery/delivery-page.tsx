@@ -95,7 +95,8 @@ function DeliveryForm({ shop, delivery }: { shop: Shop; delivery?: Delivery }) {
         countries: how === "collect" ? [] : countries,
         collects: how === "collect",
         price: wireMoney(price ?? 0, currency),
-        freeFrom: freeFrom === null ? null : wireMoney(freeFrom, currency),
+        // What costs nothing can't become free.
+        freeFrom: !price || freeFrom === null ? null : wireMoney(freeFrom, currency),
       });
       await refreshShopAndMoney(client);
     },
@@ -177,12 +178,14 @@ function DeliveryForm({ shop, delivery }: { shop: Shop; delivery?: Delivery }) {
               currency={currency}
               {...form.field("price")}
             />
-            <MoneyField
-              label={text.freeFromLabel}
-              hint={text.freeFromHint}
-              currency={currency}
-              {...form.field("freeFrom")}
-            />
+            {form.values.price !== 0 && (
+              <MoneyField
+                label={text.freeFromLabel}
+                hint={text.freeFromHint}
+                currency={currency}
+                {...form.field("freeFrom")}
+              />
+            )}
           </FieldRow>
         </Form>
       </div>
@@ -208,7 +211,7 @@ function TranslatedField({ label, hint, isRequired = false, field }: TranslatedF
       key={language}
       label={languages.length > 1 ? inLanguage(label, languageName(language)) : label}
       value={field.value[language] ?? ""}
-      onChange={(text) => field.onChange({ ...field.value, [language]: text })}
+      onChange={(text) => field.onChange(withoutEmpty({ ...field.value, [language]: text }))}
       {...(language === first && {
         hint,
         isRequired,

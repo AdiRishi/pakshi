@@ -191,7 +191,7 @@ export const english = {
     showChart: "Show the chart",
     more: "more",
     less: "less",
-    same: "as much",
+    same: "No change",
   },
   media: {
     choose: "Choose files",

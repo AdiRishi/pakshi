@@ -178,7 +178,7 @@ export const french: UiTexts = {
     showChart: "Afficher le graphique",
     more: "de plus",
     less: "de moins",
-    same: "autant",
+    same: "Sans changement",
   },
   media: {
     choose: "Choisir des fichiers",

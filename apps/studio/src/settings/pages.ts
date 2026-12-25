@@ -8,7 +8,8 @@ import { words } from "./words.ts";
 
 /** Who may open which page of Settings, in the order of its index. */
 export const isPageHere = {
-  payments: ({ site }: PageContext) => site.payments,
+  // How the business is paid is the owner's.
+  payments: ({ site, areas }: PageContext) => site.payments && areas.includes("settings"),
   delivery: ({ site, areas }: PageContext) => site.shop !== null && areas.includes("money"),
   emails: ({ areas }: PageContext) => areas.includes("team"),
   team: ({ areas }: PageContext) => areas.includes("team"),

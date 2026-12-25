@@ -26,28 +26,26 @@ interface FigureProps {
 /** One number, and whether it went up or down. */
 export function Figure({ label, value, change, children }: FigureProps) {
   const { language, texts } = useUi();
-  const by = change?.by ?? 0;
-  const isBetter = by > 0 !== (change?.isLessBetter ?? false);
-  const Arrow = by > 0 ? ArrowUp : ArrowDown;
+  const percent = Math.round((change?.by ?? 0) * 100);
+  const isBetter = percent > 0 !== (change?.isLessBetter ?? false);
+  const Arrow = percent > 0 ? ArrowUp : ArrowDown;
   return (
     <div data-line className="grid content-start gap-0.5">
       <p className="text-muted-foreground">{label}</p>
       <p className="text-2xl font-semibold tracking-tight">{value}</p>
-      {change && (
+      {change && percent === 0 && <p className="text-muted-foreground">{texts.chart.same}</p>}
+      {change && percent !== 0 && (
         <p className="text-muted-foreground flex flex-wrap items-center gap-x-1">
           <span
             className={clsx(
               "inline-flex items-center gap-0.5 font-medium",
-              by !== 0 && (isBetter ? "text-success" : "text-destructive"),
+              isBetter ? "text-success" : "text-destructive",
             )}
           >
-            {by !== 0 && <Arrow aria-hidden className="size-3.5" />}
-            {Math.abs(by).toLocaleString(language, {
-              style: "percent",
-              maximumFractionDigits: 0,
-            })}
+            <Arrow aria-hidden className="size-3.5" />
+            {(Math.abs(percent) / 100).toLocaleString(language, { style: "percent" })}
           </span>
-          {by === 0 ? texts.chart.same : by > 0 ? texts.chart.more : texts.chart.less} {change.than}
+          {percent > 0 ? texts.chart.more : texts.chart.less} {change.than}
         </p>
       )}
       {children}

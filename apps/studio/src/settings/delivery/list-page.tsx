@@ -42,7 +42,7 @@ export function DeliveriesPage() {
                   label: name[languages[0]] ?? "",
                   detail: [
                     collects ? text.collected : list(countries),
-                    freeFrom && text.freeFrom(money(...freeFrom.$money)),
+                    price.$money[0] > 0 && freeFrom && text.freeFrom(money(...freeFrom.$money)),
                   ]
                     .filter(Boolean)
                     .join(". "),

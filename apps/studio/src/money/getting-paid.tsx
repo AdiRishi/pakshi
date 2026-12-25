@@ -4,11 +4,13 @@ import { useTranslation } from "react-i18next";
 
 import { buttonClass } from "../components/button.tsx";
 import { Notice } from "../components/states.tsx";
+import { useMayOpen } from "../shell/menu.tsx";
 import { isBroken, providersQuery } from "./data.ts";
 
 /** Above the payments, when nobody can really pay. */
 export function CannotPay() {
   const { t, i18n } = useTranslation();
+  const mayOpen = useMayOpen();
   const { data = [] } = useQuery(providersQuery);
   const broken = data.filter(isBroken);
   const isTest = data.length > 0 && data.every(({ state }) => state === "test");
@@ -19,9 +21,11 @@ export function CannotPay() {
       <Notice
         tone="attention"
         action={
-          <Link to="/settings/payments" className={buttonClass()}>
-            {t("gettingPaid.see")}
-          </Link>
+          mayOpen("/settings/payments") && (
+            <Link to="/settings/payments" className={buttonClass()}>
+              {t("gettingPaid.see")}
+            </Link>
+          )
         }
       >
         {isTest ? t("gettingPaid.onlyTest") : t("gettingPaid.cannotPay", { provider })}

@@ -1,3 +1,4 @@
+import { productsCollection } from "@repo/definition";
 import { Empty, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -8,7 +9,7 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { linkTo, useMayOpen, useMenuItems } from "../shell/menu.tsx";
 import { loadPart } from "../shell/part.ts";
-import { useSite } from "../shell/site.ts";
+import { useCollection, useSite } from "../shell/site.ts";
 import { attentionQuery, keyOf, linkOf, type Item } from "./attention.ts";
 import { Problems } from "./problems.tsx";
 import { words } from "./words.ts";
@@ -36,7 +37,9 @@ export function HomePage() {
 
 function Overview({ items }: { items: readonly Item[] }) {
   const { shop } = useSite();
-  const hasOrders = useMayOpen()("/shop/orders");
+  const mayOpen = useMayOpen();
+  const hasProducts = useCollection(productsCollection) !== undefined;
+  const hasOrders = mayOpen("/shop/orders");
   const orders = useQuery({
     ...ask("shop.count_orders", {}),
     enabled: hasOrders,
@@ -45,6 +48,8 @@ function Overview({ items }: { items: readonly Item[] }) {
   // Until it is known, the page doesn't show what it may have to take away again.
   if (hasOrders && orders.isPending) return null;
   const isNew = orders.data && Object.values(orders.data).every((count) => count === 0);
+  /** Whether there is a step for this person before the shop can sell. */
+  const canPrepare = hasProducts || mayOpen("/settings/delivery") || mayOpen("/settings/payments");
   const isOrders = ({ opens }: Item) => opens?.place === "orders";
   const waiting = items
     .filter(({ section }) => section === "waiting")
@@ -53,9 +58,9 @@ function Overview({ items }: { items: readonly Item[] }) {
     <div className="grid gap-9">
       {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
       <Problems items={items.filter(({ opens }) => !(isNew && opens?.place === "deliveries"))} />
-      {isNew && (
+      {shop && canPrepare && (isNew || !hasOrders) && (
         <Suspense>
-          <BeforeSelling />
+          <BeforeSelling isKnownNew={isNew ?? false} />
         </Suspense>
       )}
       {!shop && !items.length ? (
@@ -63,7 +68,7 @@ function Overview({ items }: { items: readonly Item[] }) {
       ) : (
         // What is as wide as both columns lets the shorter parts after it move up beside the first.
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-9 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {!(isNew && !waiting.length) && <Waiting items={waiting} />}
+          {!(isNew && canPrepare && !waiting.length) && <Waiting items={waiting} />}
           {shop && !isNew && (
             <Suspense>
               <ShopParts />

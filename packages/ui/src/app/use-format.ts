@@ -3,7 +3,12 @@ import { dayOf, dayText, momentText, moneyText, timeText } from "@repo/definitio
 import { useUi } from "./context.ts";
 import { useNow } from "./use-now.ts";
 
-const dayInMilliseconds = 86_400_000;
+/** A day of the calendar, which has 23 or 25 hours when the clocks change. */
+function daysAfter(day: string, days: number) {
+  const date = new Date(`${day}T00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 /** How amounts and times read on every page, in the reader's language and on the clock of the site. */
 export function useFormat() {
@@ -14,7 +19,8 @@ export function useFormat() {
   /** Such as "today, 5:58 am", for the middle of a sentence. */
   function momentInside(at: number) {
     const day = dayOf(at, timeZone);
-    const near = [0, -1, 1].find((days) => dayOf(now + days * dayInMilliseconds, timeZone) === day);
+    const today = dayOf(now, timeZone);
+    const near = [0, -1, 1].find((days) => daysAfter(today, days) === day);
     if (near === undefined) return momentText(at, clock);
     const name = new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(near, "day");
     return `${name}, ${timeText(at, clock)}`;

@@ -173,8 +173,13 @@ function RunningOut() {
   );
 }
 
+interface BeforeSellingProps {
+  /** `false` for somebody whose role doesn't include the orders, and who only gets what is open. */
+  isKnownNew: boolean;
+}
+
 /** Before the first order, Home says what is left to do until the shop can sell. */
-export function BeforeSelling() {
+export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   const text = useWords(words);
   const mayOpen = useMayOpen();
   const { languages } = useSite();
@@ -193,16 +198,17 @@ export function BeforeSelling() {
       <Mark tone={isDone ? "good" : "waiting"}>{isDone ? text.done : text.toDo}</Mark>
     );
   const steps: LinkRow[] = [];
-  if (hasProducts) {
+  const isOnline = online.data && online.data.items.length > 0;
+  if (hasProducts && (isKnownNew || isOnline === false)) {
     steps.push({
       id: "products",
       label: text.products,
       detail: text.productsWhy,
-      end: state(online.data && online.data.items.length > 0),
+      end: state(isOnline),
       link: <Link to="/content/$collection" params={{ collection: productsCollection }} />,
     });
   }
-  if (hasDelivery) {
+  if (hasDelivery && isKnownNew) {
     steps.push({
       id: "delivery",
       label: text.delivery,
@@ -211,7 +217,7 @@ export function BeforeSelling() {
       link: <Link to="/settings/delivery" />,
     });
   }
-  if (hasPayments) {
+  if (hasPayments && isKnownNew) {
     steps.push({
       id: "payments",
       label: text.payments,
@@ -223,7 +229,10 @@ export function BeforeSelling() {
   if (!steps.length) return null;
   return (
     <div className="max-w-3xl">
-      <Section title={text.untilOpen} description={text.untilOpenWhy}>
+      <Section
+        title={text.untilOpen}
+        description={steps.length > 1 ? text.untilOpenWhy : undefined}
+      >
         <LinkList label={text.untilOpen} rows={steps} />
       </Section>
     </div>
