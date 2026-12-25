@@ -20,12 +20,17 @@ export interface ProductBase {
   readonly title: string;
   readonly description: RichTextValue;
   readonly images: readonly ImageValue[];
-  readonly categories: readonly string[];
+  readonly categories: readonly Category[];
   /** The lowest price of its variants. */
   readonly from: Money;
   /** Such as [{ name: "Size", values: ["S", "M"] }]. Empty when there is one variant. */
   readonly options: readonly { readonly name: string; readonly values: readonly string[] }[];
   readonly variants: readonly Variant[];
+}
+export interface Category {
+  /** Names it in an address, and in `products.list({ category })`. */
+  readonly slug: string;
+  readonly title: string;
 }
 export interface Variant {
   readonly id: string;
@@ -87,7 +92,14 @@ export interface Shop<S extends SiteDefinition> {
     list(
       ...options: LanguageArgs<
         S,
-        { category?: string; search?: string; limit?: number; cursor?: string | null }
+        {
+          /** The `slug` of a category. */
+          category?: string;
+          search?: string;
+          /** 25, unless you ask for another number up to 100. */
+          limit?: number;
+          cursor?: string | null;
+        }
       >
     ): Promise<{
       readonly items: readonly Simplify<
@@ -96,23 +108,34 @@ export interface Shop<S extends SiteDefinition> {
       readonly nextCursor: string | null;
     }>;
   };
-  /** The visitor's cart. Every method returns the cart as it is now. */
+  /** All of them, in the order of their titles, for a menu. */
+  categories(...options: LanguageArgs<S>): Promise<readonly Category[]>;
+  /** The visitor's cart. Every method returns the cart as it is now, in this language. */
   readonly cart: {
-    get(): Promise<Cart>;
+    get(...options: LanguageArgs<S>): Promise<Cart>;
     /** Adds to what is there. A `note` is the buyer's wish for this line, such as the words on a cake. */
-    add(variantId: string, quantity?: number, options?: { note?: string }): Promise<Cart>;
+    add(
+      variantId: string,
+      quantity?: number,
+      ...options: LanguageArgs<S, { note?: string }>
+    ): Promise<Cart>;
     /** Sets the number. 0 takes it out. */
-    set(lineId: string, quantity: number): Promise<Cart>;
+    set(lineId: string, quantity: number, ...options: LanguageArgs<S>): Promise<Cart>;
     /** An unknown code sets `codeProblem`. An empty text removes the code. */
-    applyCode(code: string): Promise<Cart>;
+    applyCode(code: string, ...options: LanguageArgs<S>): Promise<Cart>;
   };
   /**
    * Holds the stock and returns the page where the buyer gives an address, chooses delivery and pays.
    * That page also tells them about anything that sold out or changed its price.
    */
-  checkout(options: {
-    /** Gets `?order=<id>`. */ returnTo: `/${string}`;
-  }): Promise<{ readonly url: string }>;
+  checkout(
+    options: Simplify<
+      {
+        /** Gets `?order=<id>`. */
+        returnTo: `/${string}`;
+      } & (Several<S> extends true ? { language: Language<S> } : {})
+    >,
+  ): Promise<{ readonly url: string }>;
   readonly orders: {
     /** For a visitor it finds only their own. In src/handlers it finds any. */
     get(id: string): Promise<Order | null>;
@@ -131,8 +154,9 @@ export interface ProductQuery {
 
 export function shopClient(scope: Scope) {
   const { ask } = scope;
-  /** The language of the cart is that of the page. */
-  const here = () => ({ page: currentContext().page });
+  const speaking = ({ language }: { readonly language?: string } = {}) => ({
+    language: languageOf(scope, language),
+  });
   return {
     products: {
       get: async (idOrSlug: { readonly slug: string } | string, options: ProductQuery = {}) =>
@@ -155,19 +179,23 @@ export function shopClient(scope: Scope) {
           language: languageOf(scope, language ?? undefined),
         }),
     },
+    categories: async (options?: { language?: string }) =>
+      ask<readonly Category[]>("shop.categories", speaking(options)),
     cart: {
-      get: async () => ask<Cart>("shop.cart.get", here()),
+      get: async (options?: { language?: string }) => ask<Cart>("shop.cart.get", speaking(options)),
       add: async (
         variantId: string,
         quantity = 1,
-        { note = null }: { note?: string | null } = {},
-      ) => ask<Cart>("shop.cart.add", { ...here(), variantId, quantity, note }),
-      set: async (lineId: string, quantity: number) =>
-        ask<Cart>("shop.cart.set", { ...here(), lineId, quantity }),
-      applyCode: async (code: string) => ask<Cart>("shop.cart.applyCode", { ...here(), code }),
+        { note = null, ...options }: { note?: string | null; language?: string } = {},
+      ) => ask<Cart>("shop.cart.add", { ...speaking(options), variantId, quantity, note }),
+      set: async (lineId: string, quantity: number, options?: { language?: string }) =>
+        ask<Cart>("shop.cart.set", { ...speaking(options), lineId, quantity }),
+      applyCode: async (code: string, options?: { language?: string }) =>
+        ask<Cart>("shop.cart.applyCode", { ...speaking(options), code }),
     },
-    checkout: async ({ returnTo }: { returnTo: string }) =>
+    checkout: async ({ returnTo, ...options }: { returnTo: string; language?: string }) =>
       ask<{ readonly url: string }>("shop.checkout", {
+        ...speaking(options),
         returnTo,
         cameFrom: currentContext().page,
       }),

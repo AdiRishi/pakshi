@@ -11,6 +11,7 @@ export { schedule, unschedule } from "./publishing/schedule.ts";
 export { unpublish } from "./publishing/unpublish.ts";
 export { listVersions, restoreVersion } from "./publishing/versions.ts";
 export { Published } from "./reading/published.ts";
+export { chooseLanguage } from "./reading/scope.ts";
 export type { FieldText, Line } from "./reading/texts.ts";
 export { orRefuse, refusalOf, refuseIf } from "./refusals.ts";
 export { dropUnused } from "./schema/drop-unused.ts";

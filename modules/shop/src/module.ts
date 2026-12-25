@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
+import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { termsJob, writeTerms } from "./catalogue/terms.ts";
 import { startCheckout } from "./checkout/start.ts";
@@ -78,6 +79,7 @@ const CallsLayer = ShopCalls.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
     "shop.products.get": handle(getProduct),
     "shop.products.list": handle(listProducts),
+    "shop.categories": handle(listCategories),
     "shop.cart.get": handle(getCart),
     "shop.cart.add": handle(addToCart),
     "shop.cart.set": handle(setQuantity),

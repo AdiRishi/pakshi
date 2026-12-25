@@ -16,16 +16,7 @@ export const shopOfSite = Effect.gen(function* () {
   });
 });
 
-/** The language in the address of a page, as in "/fr/cart", or else the first one of the site. */
-export const languageOfPage = Effect.fnUntraced(function* (page: string) {
-  const { languages } = (yield* Call).release.definition;
-  const first = page.split(/[/?#]/u)[1] ?? "";
-  return (
-    languages.find((language) => language.toLowerCase() === first.toLowerCase()) ?? languages[0]
-  );
-});
-
-/** The same for somebody who reads it: how amounts look, and which texts of Pakshi they get. */
+/** A language for somebody who reads it: how amounts look, and which texts of Pakshi they get. */
 export const writingIn = Effect.fnUntraced(function* (language: string) {
   return chooseLanguage(language, [language, ...(yield* Call).release.definition.languages]);
 });

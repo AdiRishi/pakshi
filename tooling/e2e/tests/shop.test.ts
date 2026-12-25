@@ -45,7 +45,7 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   const [small = "", medium = ""] = variantIds;
   const guest = await local.visitor();
   await guest.run(async () => {
-    const { items } = await site.shop.products.list({ category: "Knitwear" });
+    const { items } = await site.shop.products.list({ category: "knitwear" });
     expect(items).toMatchObject([
       { title: "Moor jumper", from: { text: "£18.00" }, care: "Wash it by hand." },
     ]);

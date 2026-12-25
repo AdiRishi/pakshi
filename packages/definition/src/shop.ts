@@ -66,7 +66,7 @@ export const shopCollections = (
     ...(path !== undefined && { path }),
     fields: { ...productFields(currency), ...fields },
   },
-  [categoriesCollection]: { made: "content", label: "Categories", fields: { title } },
+  [categoriesCollection]: { made: "content", label: "Categories", fields: { title, slug } },
 });
 
 export const isOfShop = (collection: string) =>

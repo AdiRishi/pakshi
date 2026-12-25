@@ -1,3 +1,4 @@
+import { chooseLanguage } from "@repo/data";
 import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -5,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { offeredBy } from "../catalogue/product.ts";
 import type { ShopInput } from "../contract/index.ts";
 import { nameOfCode } from "../rules/codes.ts";
-import { languageOfPage, shopOfSite } from "../site.ts";
+import { shopOfSite } from "../site.ts";
 import { cartOwner, currentBuyer } from "./owner.ts";
 import { readCart, writeOptions } from "./read.ts";
 import { showCart } from "./show.ts";
@@ -19,11 +20,13 @@ const show = Effect.fnUntraced(function* (owner: string, language: string) {
   return yield* showCart(yield* readCart(owner, language), language);
 });
 
-export const getCart = Effect.fn("shop.cart.get")(function* ({ page }: ShopInput<"shop.cart.get">) {
+export const getCart = Effect.fn("shop.cart.get")(function* ({
+  language,
+}: ShopInput<"shop.cart.get">) {
   yield* shopOfSite;
   // Looking at an empty cart leaves nothing in the browser.
   const { accountId, guest } = yield* currentBuyer;
-  return yield* show(accountId ?? guest ?? "", yield* languageOfPage(page));
+  return yield* show(accountId ?? guest ?? "", yield* chooseLanguage(language));
 });
 
 const checkQuantity = (quantity: number, least: number) =>
@@ -44,7 +47,7 @@ const touch = Effect.fnUntraced(function* (owner: string) {
 });
 
 export const addToCart = Effect.fn("shop.cart.add")(function* ({
-  page,
+  language: asked,
   variantId,
   quantity,
   note,
@@ -59,7 +62,7 @@ export const addToCart = Effect.fn("shop.cart.add")(function* ({
       message: `A note can have ${longestNote} characters.`,
       fields: ["note"],
     });
-  const language = yield* languageOfPage(page);
+  const language = yield* chooseLanguage(asked);
   const [known] = yield* sql<{ product: string }>`SELECT product FROM shop_variants
     WHERE id = ${variantId}`;
   const offered = known && (yield* offeredBy([known.product], language)).get(variantId);
@@ -105,7 +108,7 @@ export const addToCart = Effect.fn("shop.cart.add")(function* ({
 });
 
 export const setQuantity = Effect.fn("shop.cart.set")(function* ({
-  page,
+  language: asked,
   lineId,
   quantity,
 }: ShopInput<"shop.cart.set">) {
@@ -121,11 +124,11 @@ export const setQuantity = Effect.fn("shop.cart.set")(function* ({
       : sql`UPDATE shop_cart_lines SET quantity = ${quantity}
           WHERE id = ${lineId} AND owner = ${owner}`,
   ]);
-  return yield* show(owner, yield* languageOfPage(page));
+  return yield* show(owner, yield* chooseLanguage(asked));
 });
 
 export const applyCode = Effect.fn("shop.cart.applyCode")(function* ({
-  page,
+  language: asked,
   code,
 }: ShopInput<"shop.cart.applyCode">) {
   const { sql, batch } = yield* Database;
@@ -136,5 +139,5 @@ export const applyCode = Effect.fn("shop.cart.applyCode")(function* ({
     yield* touch(owner),
     sql`UPDATE shop_carts SET code = ${name} WHERE owner = ${owner}`,
   ]);
-  return yield* show(owner, yield* languageOfPage(page));
+  return yield* show(owner, yield* chooseLanguage(asked));
 });

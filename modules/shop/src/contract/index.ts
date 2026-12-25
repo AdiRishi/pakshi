@@ -59,8 +59,8 @@ export type Product = typeof Product.Type;
 
 /** `null` on a site with one language. */
 const language = Text;
-/** The page that the visitor is on. Its language is that of the cart. */
-const page = Schema.String;
+const Category = Schema.Struct({ slug: Schema.String, title: Schema.String });
+export type Category = typeof Category.Type;
 
 /** What `site.shop` asks the Runtime for. */
 export const ShopCalls = calls(
@@ -77,7 +77,7 @@ export const ShopCalls = calls(
   }),
   call("shop.products.list", {
     input: {
-      /** The title of a category in this language. */
+      /** The slug of a category in this language. */
       category: Text,
       search: Text,
       limit: Schema.Int,
@@ -87,18 +87,21 @@ export const ShopCalls = calls(
     output: Schema.Struct({ items: Schema.Array(Product), nextCursor: Text }),
     reads: true,
   }),
-  call("shop.cart.get", { input: { page }, output: Cart, reads: true }),
+  /** All of them, by their title. */
+  call("shop.categories", { input: { language }, output: Schema.Array(Category), reads: true }),
+  call("shop.cart.get", { input: { language }, output: Cart, reads: true }),
   call("shop.cart.add", {
-    input: { page, variantId: Schema.String, quantity: Schema.Finite, note: Text },
+    input: { language, variantId: Schema.String, quantity: Schema.Finite, note: Text },
     output: Cart,
   }),
   call("shop.cart.set", {
-    input: { page, lineId: Schema.String, quantity: Schema.Finite },
+    input: { language, lineId: Schema.String, quantity: Schema.Finite },
     output: Cart,
   }),
-  call("shop.cart.applyCode", { input: { page, code: Schema.String }, output: Cart }),
+  call("shop.cart.applyCode", { input: { language, code: Schema.String }, output: Cart }),
   call("shop.checkout", {
     input: {
+      language,
       returnTo: Schema.String.check(Schema.isStartingWith("/")),
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
       cameFrom: Schema.String,

@@ -56,17 +56,18 @@ The inputs and outputs are in `modules/data/src/contract`. Three things that the
 | --------------------- | ------------------------------------------------------ | ----------------------- |
 | `shop.products.get`   | `{ by: { id } }` or `{ by: { slug } }`, and `language` | product or `null`       |
 | `shop.products.list`  | `{ category, search, limit, cursor, language }`        | `{ items, nextCursor }` |
-| `shop.cart.get`       | `{ page }`                                             | `Cart`                  |
-| `shop.cart.add`       | `{ page, variantId, quantity, note }`                  | `Cart`                  |
-| `shop.cart.set`       | `{ page, lineId, quantity }`                           | `Cart`                  |
-| `shop.cart.applyCode` | `{ page, code }`                                       | `Cart`                  |
-| `shop.checkout`       | `{ returnTo, cameFrom }`                               | `{ url }`               |
+| `shop.categories`     | `{ language }`                                         | `Category[]`            |
+| `shop.cart.get`       | `{ language }`                                         | `Cart`                  |
+| `shop.cart.add`       | `{ language, variantId, quantity, note }`              | `Cart`                  |
+| `shop.cart.set`       | `{ language, lineId, quantity }`                       | `Cart`                  |
+| `shop.cart.applyCode` | `{ language, code }`                                   | `Cart`                  |
+| `shop.checkout`       | `{ language, returnTo, cameFrom }`                     | `{ url }`               |
 | `shop.orders.get`     | `{ id }`                                               | `Order` or `null`       |
 | `shop.orders.mine`    | `{}`                                                   | `Order[]`, newest first |
 
 A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the shop has a `path`.
 
-`page` is the path of the page that the visitor is on. If it starts with a language of the site, as in `/fr/cart`, the cart and the order are in that language, and otherwise in the first one.
+`category` is the slug of one. `cameFrom` is the path of the page that the visitor was on, and the page for the address leads back there.
 
 Products and categories are the collections `shop/products` and `shop/categories` in the definition, which `defineSite` adds for a shop.
 

@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 
 import type { Product } from "../contract/index.ts";
 import { shopOfSite } from "../site.ts";
+import { presentCategory } from "./categories.ts";
 import { fits, freeStock } from "./stock.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -49,8 +50,6 @@ const choicesOf = (variants: readonly VariantRow[]) =>
     ),
   ].map(([name, all]) => ({ name, values: [...new Set(all.map(({ value }) => value))] }));
 
-const readTitle = Schema.decodeUnknownEffect(Schema.Struct({ title: Schema.String }));
-
 /** Turns products into what the site gets, in the same order. */
 export const presentProducts = Effect.fnUntraced(function* (
   rows: readonly Row[],
@@ -69,7 +68,9 @@ export const presentProducts = Effect.fnUntraced(function* (
       const row = rows[index] ?? {};
       const own = [...Object.keys(fields), ...(path === undefined ? [] : ["url", "seo"])];
       // One that isn't published in this language has no name to show.
-      const theirs = (categoryIds ?? []).flatMap((one) => categories.get(one) ?? []);
+      const theirs = (categoryIds ?? [])
+        .map((one) => categories.get(one))
+        .filter((one) => one !== undefined);
       return {
         ...Object.fromEntries(own.map((name) => [name, row[name] ?? null])),
         id,
@@ -77,9 +78,7 @@ export const presentProducts = Effect.fnUntraced(function* (
         title,
         description: description ?? noText,
         images: images.map(({ image }) => image),
-        categories: (yield* Effect.orDie(Effect.forEach(theirs, (one) => readTitle(one)))).map(
-          (one) => one.title,
-        ),
+        categories: yield* Effect.forEach(theirs, presentCategory),
         from: wireMoney(Math.min(...variants.map(({ price }) => price.$money[0])), currency),
         options: choicesOf(variants),
         variants: variants.map((variant) => ({

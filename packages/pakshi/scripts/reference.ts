@@ -128,6 +128,7 @@ const sections: readonly Section[] = [
         Shop: "Methods",
         ProductBase: "A product",
         Variant: "A variant",
+        Category: "A category",
         Cart: "The cart",
         Order: "An order",
       },

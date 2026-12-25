@@ -9,13 +9,22 @@ import { addProduct } from "../buyer.ts";
 import { openShop, pounds, type Shop } from "../site.ts";
 
 const visitor: Visitor = { session: null, guest: null, preview: null, address: null };
-const addCategory = (shop: Shop, id: string, title: string) =>
+const addCategory = (shop: Shop, id: string, title: string, inFrench = title) =>
   shop.during(
     Effect.gen(function* () {
       const entry = { collection: categoriesCollection, id };
-      const values = { title };
-      const saved = yield* saveDraft({ ...entry, language: "en-GB", values, revision: null });
-      yield* publish({ ...entry, languages: ["en-GB"], revision: saved.revision });
+      let revision: string | null = null;
+      for (const [language, name] of [
+        ["en-GB", title],
+        ["fr", inFrench],
+      ] as const)
+        ({ revision } = yield* saveDraft({
+          ...entry,
+          language,
+          values: { title: name },
+          revision,
+        }));
+      yield* publish({ ...entry, languages: ["en-GB", "fr"], revision: revision ?? "" });
     }),
   );
 const listOf = async (
@@ -51,7 +60,7 @@ it("gives a product with its choices, its page and the site's own fields", async
   expect(product).toMatchObject({
     id,
     title: "Moor jumper",
-    categories: ["Knitwear"],
+    categories: [{ slug: "knitwear", title: "Knitwear" }],
     from: pounds(1500),
     options: [{ name: "Size", values: ["S", "M"] }],
     variants: [
@@ -109,6 +118,18 @@ it("refuses to publish a variant that belongs to another product", async () => {
   ).rejects.toMatchObject({ code: "invalid" });
 });
 
+it("lists the categories for a menu, in the language of the page", async () => {
+  const shop = await openShop();
+  await addCategory(shop, "knits", "Knitwear", "Tricots");
+  await addCategory(shop, "cloth", "Cloth", "Étoffes");
+  const menu = (language: string | null) => shop.call("shop.categories", { language }, visitor);
+  expect(await menu("en-GB")).toEqual([
+    { slug: "cloth", title: "Cloth" },
+    { slug: "knitwear", title: "Knitwear" },
+  ]);
+  expect((await menu("fr")).map(({ slug }) => slug)).toEqual(["etoffes", "tricots"]);
+});
+
 it("finds products by category and by the words that people type", async () => {
   const shop = await openShop();
   await addCategory(shop, "knits", "Knitwear");
@@ -121,15 +142,15 @@ it("finds products by category and by the words that people type", async () => {
   const { id } = await addProduct(shop, { title: "Moor mug", sizes });
 
   expect(await listOf(shop, {}, 2)).toEqual(["Moor mug", "Moor socks", "Écharpe en laine"]);
-  expect(await listOf(shop, { category: "Knitwear" }, 1)).toEqual([
+  expect(await listOf(shop, { category: "knitwear" }, 1)).toEqual([
     "Moor socks",
     "Écharpe en laine",
   ]);
   expect(await listOf(shop, { search: "echarpe" })).toEqual(["Écharpe en laine"]);
   expect(await listOf(shop, { search: "MOOR" }, 1)).toEqual(["Moor mug", "Moor socks"]);
   expect(await listOf(shop, { search: "olga sock" })).toEqual(["Moor socks"]);
-  expect(await listOf(shop, { search: "moor", category: "Knitwear" })).toEqual(["Moor socks"]);
-  expect(await listOf(shop, { category: "Mugs" })).toEqual([]);
+  expect(await listOf(shop, { search: "moor", category: "knitwear" })).toEqual(["Moor socks"]);
+  expect(await listOf(shop, { category: "mugs" })).toEqual([]);
 
   await shop.unpublishProduct(id);
   expect(await listOf(shop, { search: "moor" })).toEqual(["Moor socks"]);

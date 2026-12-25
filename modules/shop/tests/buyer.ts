@@ -45,9 +45,13 @@ export const home = {
 type Form = { readonly [name: string]: string };
 
 /** Somebody with a browser. With an account they are signed in. */
-export function browserOf(shop: Shop, guest: string, account: string | null = null) {
+export function browserOf(
+  shop: Shop,
+  guest: string,
+  account: string | null = null,
+  language: string | null = null,
+) {
   const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
-  const page = "/en-GB/cart";
   const get = async (url: string) =>
     pageOf(await shop.fetchPage(new Request(new URL(url, "https://loom.example")), visitor));
   const send = async (url: string, form: Form) => {
@@ -61,9 +65,15 @@ export function browserOf(shop: Shop, guest: string, account: string | null = nu
   };
 
   const add = (variantId: string, quantity = 1, note: string | null = null) =>
-    shop.call("shop.cart.add", { page, variantId, quantity, note }, visitor);
+    shop.call("shop.cart.add", { language, variantId, quantity, note }, visitor);
   const checkout = async () =>
-    (await shop.call("shop.checkout", { returnTo: "/order", cameFrom: page }, visitor)).url;
+    (
+      await shop.call(
+        "shop.checkout",
+        { language, returnTo: "/order", cameFrom: "/basket" },
+        visitor,
+      )
+    ).url;
   /** Types an address, and goes on with what the page has seen. */
   const fill = (url: string, seen: SeenPage, form: Form) =>
     send(url, { ...hiddenIn(seen.html), ...home, ...form });
@@ -90,10 +100,10 @@ export function browserOf(shop: Shop, guest: string, account: string | null = nu
     fill,
     agree,
     comeBack,
-    cart: () => shop.call("shop.cart.get", { page }, visitor),
+    cart: () => shop.call("shop.cart.get", { language }, visitor),
     set: (lineId: string, quantity: number) =>
-      shop.call("shop.cart.set", { page, lineId, quantity }, visitor),
-    useCode: (code: string) => shop.call("shop.cart.applyCode", { page, code }, visitor),
+      shop.call("shop.cart.set", { language, lineId, quantity }, visitor),
+    useCode: (code: string) => shop.call("shop.cart.applyCode", { language, code }, visitor),
     order: (id: string) => shop.call("shop.orders.get", { id }, visitor),
     orders: () => shop.call("shop.orders.mine", {}, visitor),
     /** From the cart to the payment page, whose address it gives. */

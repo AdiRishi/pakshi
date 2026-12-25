@@ -67,6 +67,25 @@ it("tells the buyer what is wrong instead of failing", async () => {
   await expect(asha.add(jumper.id)).rejects.toMatchObject({ code: "not_found" });
 });
 
+it("speaks the language that the site asks for, up to the payment", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
+  const asha = browserOf(shop, "asha", null, "fr");
+  expect(await asha.add(jumper.ids["S"] ?? "", 2)).toMatchObject({
+    lines: [{ problem: "Il n'en reste que 1." }],
+    total: { $money: [1800, "GBP"] },
+  });
+  await asha.goToPay(post);
+  await expect(browserOf(shop, "ben", null, "de").cart()).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining('no language "de"'),
+  });
+  expect(await shop.rows("SELECT language, came_from FROM shop_orders")).toEqual([
+    { language: "fr", came_from: "/basket" },
+  ]);
+});
+
 it("adds up only what can be bought, as the checkout does", async () => {
   const shop = await openShop();
   await addDeliveries(shop);

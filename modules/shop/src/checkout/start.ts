@@ -1,3 +1,4 @@
+import { chooseLanguage } from "@repo/data";
 import { newSecret } from "@repo/definition";
 import { Call, Database, Refusal, Site } from "@repo/runtime";
 import * as Clock from "effect/Clock";
@@ -9,7 +10,7 @@ import { keepStock, listed } from "../catalogue/stock.ts";
 import type { ShopInput } from "../contract/index.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
-import { languageOfPage, shopOfSite } from "../site.ts";
+import { shopOfSite } from "../site.ts";
 
 /** As long as the payment engine keeps what somebody pays for. */
 const keepFor = 40 * 60_000;
@@ -34,11 +35,11 @@ export const startCheckout = Effect.fn("shop.checkout")(function* (
 /** Keeps what there is of the cart, for the order that is open already or for a new one. */
 const open = Effect.fnUntraced(function* (
   owner: string,
-  { returnTo, cameFrom }: ShopInput<"shop.checkout">,
+  { language: asked, returnTo, cameFrom }: ShopInput<"shop.checkout">,
 ) {
   const { sql, batch, guard } = yield* Database;
   const { currency } = yield* shopOfSite;
-  const language = yield* languageOfPage(cameFrom);
+  const language = yield* chooseLanguage(asked);
   const cart = yield* readCart(owner, language);
   if (!cart.lines.length)
     return yield* new Refusal({

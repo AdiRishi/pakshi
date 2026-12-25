@@ -1,14 +1,14 @@
-import { Published } from "@repo/data";
-import { categoriesCollection, productsCollection } from "@repo/definition";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { chooseLanguage, Published } from "@repo/data";
+import { productsCollection } from "@repo/definition";
+import { Database, Refusal } from "@repo/runtime";
 import { wordsOf } from "@repo/search/words";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
 import type { ShopInput } from "../contract/index.ts";
 import { after, pageOf } from "../finding/pages.ts";
 import { havingAll } from "../finding/terms.ts";
 import { shopOfSite } from "../site.ts";
+import { findCategory } from "./categories.ts";
 import { presentProducts } from "./product.ts";
 import { termOf } from "./terms.ts";
 
@@ -38,7 +38,7 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
 }: ShopInput<"shop.products.list">) {
   yield* shopOfSite;
   const published = yield* Published;
-  const inLanguage = language ?? (yield* Call).release.definition.languages[0];
+  const inLanguage = yield* chooseLanguage(language);
   const words = wordsOf(search ?? "", inLanguage);
   if (category === null && !words.length) {
     const page = yield* published.list(productsCollection, { language, limit, cursor });
@@ -51,10 +51,10 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
       message: `limit is ${limit}, and can be from 1 to ${mostAtOnce}.`,
       fix: "Use nextCursor for the rest.",
     });
-  const id = category === null ? null : yield* findCategory(category, inLanguage);
-  if (category !== null && id === null) return { items: [], nextCursor: null };
+  const found = category === null ? null : yield* findCategory(category, inLanguage);
+  if (category !== null && found === null) return { items: [], nextCursor: null };
   const { ids, nextCursor } = yield* findByWords(
-    id === null ? termOf.all : termOf.category(id),
+    found === null ? termOf.all : termOf.category(found),
     words,
     { language: inLanguage, limit, cursor },
   );
@@ -64,28 +64,6 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
     language,
   );
   return { items, nextCursor };
-});
-
-const readTitle = Schema.decodeUnknownEffect(
-  Schema.Struct({ id: Schema.String, title: Schema.String }),
-);
-
-/** A shop has a few categories, so they are looked through. */
-const findCategory = Effect.fnUntraced(function* (title: string, language: string) {
-  const published = yield* Published;
-  let cursor: string | null = null;
-  do {
-    const page: Effect.Success<ReturnType<typeof published.list>> = yield* published.list(
-      categoriesCollection,
-      { language, limit: mostAtOnce, cursor },
-    );
-    for (const item of page.items) {
-      const category = yield* Effect.orDie(readTitle(item));
-      if (category.title === title) return category.id;
-    }
-    cursor = page.nextCursor;
-  } while (cursor !== null);
-  return null;
 });
 
 /** The products with a term that have all of these words too, the newest first. */
