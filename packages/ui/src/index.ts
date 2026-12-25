@@ -48,6 +48,7 @@ export { FormDialog } from "./form/form-dialog.tsx";
 export { MoneyField, NumberField } from "./form/number-field.tsx";
 export { PhoneField } from "./form/phone-field.tsx";
 export { PickField, PickSeveralField, type Found, type FoundPage } from "./form/pick-field.tsx";
+export { StepForm } from "./form/step-form.tsx";
 export type { SavingOptions } from "./form/saving.tsx";
 export { LongTextField, PasswordField, TextField } from "./form/text-field.tsx";
 export { useForm, type FormField, type Mistakes, type Refused } from "./form/use-form.ts";

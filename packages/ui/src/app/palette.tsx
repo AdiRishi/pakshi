@@ -41,6 +41,8 @@ interface CommandPaletteProps {
   groups: readonly PaletteGroup[];
   /** Asks the server for records, such as orders and customers. */
   search: (text: string, options: { readonly signal: AbortSignal }) => Promise<PaletteGroup[]>;
+  /** What somebody can do with what they typed if nothing has it, such as adding a person. */
+  onNothing?: ((text: string) => PaletteGroup) | undefined;
 }
 
 /** Finds a page, a record or something to do, from anywhere, with a button and with ⌘K. */
@@ -49,7 +51,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <Dialog open={isOpen} onOpenChange={(next) => setIsOpen(next)}>
-      <DialogTrigger shortcut="mod+k" data-variant="search">
+      <DialogTrigger shortcut="mod+k" data-variant="search" className="pointer-coarse:min-w-11">
         <Search aria-hidden />
         <span className="max-md:sr-only">{texts.palette.open}</span>
         <DialogShortcut className="max-md:hidden" />
@@ -63,7 +65,12 @@ export function CommandPalette(props: CommandPaletteProps) {
   );
 }
 
-function Palette({ groups, search, onClose }: CommandPaletteProps & { onClose: () => void }) {
+function Palette({
+  groups,
+  search,
+  onNothing,
+  onClose,
+}: CommandPaletteProps & { onClose: () => void }) {
   const { texts, explain } = useUi();
   const [query, setQuery] = useState("");
   const found = useAsyncOptions(search, { minLength: 2 });
@@ -76,6 +83,8 @@ function Palette({ groups, search, onClose }: CommandPaletteProps & { onClose: (
     .filter(({ items }) => items.length > 0);
   // Records stand first, because somebody who types a name looks for one.
   const shown = [...found.items.filter(({ items }) => items.length > 0), ...fixed];
+  const isAnswered = found.status === "idle" && found.query === query && wanted.length >= 2;
+  if (!shown.length && isAnswered && onNothing) shown.push(onNothing(query.trim()));
   const all = shown.flatMap(({ items }) => items);
   return (
     <Command

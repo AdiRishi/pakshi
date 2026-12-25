@@ -65,18 +65,17 @@ function menu(path: string) {
   const [lessons] = school;
   return [
     home,
-    orders && { ...orders, count: countStates()["toSend"] ?? 0 },
+    orders && { ...orders, useCount: () => countStates()["toSend"] ?? 0 },
     product,
     lessons && {
       label: "School",
       icon: lessons.icon,
       link: <PageLink to={lessons.path} />,
-      places: school.some(isIn)
-        ? school.map((place) => ({
-            label: place.label,
-            link: <PageLink to={place.path} isOpen={isIn(place)} />,
-          }))
-        : undefined,
+      isUnfolded: school.some(isIn),
+      places: school.map((place) => ({
+        label: place.label,
+        link: <PageLink to={place.path} isOpen={isIn(place)} />,
+      })),
     },
     fields,
     states,
@@ -98,6 +97,7 @@ function App() {
     <UiProvider {...languages[language]} timeZone="Asia/Kolkata" explain={(error) => error.message}>
       <Shell
         brand="Rangrez"
+        home={<PageLink to="/home" />}
         search={<Palette />}
         menu={[{ places: menu(path) }]}
         account={
