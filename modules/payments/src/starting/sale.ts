@@ -22,12 +22,19 @@ const hasEmptyList = (lists: { readonly [collection: string]: string | readonly 
 
 /** Checks what the site wants to sell, and writes it in one form. */
 export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payments.start">) {
-  const { title, amount, creates, opens, until, every, once } = input;
+  const { title, amount, creates, opens, until, every, first, once } = input;
   const { definition } = (yield* Call).release;
   const [minor, currency] = amount.$money;
   if (minor < 0) return yield* invalid("An amount can't be below zero.");
   if (every !== null && minor === 0)
     return yield* invalid("A payment that comes back needs an amount above zero.");
+  if (first && every === null)
+    return yield* invalid(
+      "first is the price of the first month or year, so it needs every.",
+      'Pass every: "month" or every: "year", or leave first out.',
+    );
+  if (first && (first.$money[1] !== currency || first.$money[0] < 0))
+    return yield* invalid(`first is an amount in ${currency}, as amount is, and zero at least.`);
   if (creates && hasEmptyList(creates))
     return yield* invalid("creates has an empty list.", "Leave creates out, or name a record.");
   if (opens && hasEmptyList(opens))
@@ -61,6 +68,7 @@ export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payme
     opens: opens && opensOf(opens),
     until: until && Date.parse(until.$date),
     every,
+    first: first && first.$money[0],
     for: input.for && nameOf(input.for),
     once,
   } satisfies Sale;
@@ -74,6 +82,7 @@ export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, 
   opens: payment.opens,
   until: payment.opensUntil,
   every: payment.every,
+  first: payment.firstPrice,
   for: recordFor(payment),
   once: payment.once,
 });

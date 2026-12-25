@@ -73,6 +73,8 @@ export const PaymentsCalls = calls(
       opens: Schema.NullOr(Opens),
       until: Schema.NullOr(WireDate),
       every: Schema.NullOr(Every),
+      /** Another price for the first month or year. */
+      first: Schema.NullOr(WireMoney),
       for: Schema.NullOr(OneRecord),
       once: Schema.NullOr(Schema.NonEmptyString),
     },

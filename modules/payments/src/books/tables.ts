@@ -9,13 +9,14 @@ export const migrations: Migrations = [
     `INSERT INTO payments_site VALUES (lower(hex(randomblob(4))))`,
 
     /* One row for each payment as the site sees it. `price` is what it costs, and `amount` what
-       this payment charges, which is less when unused time was taken off. `terms` counts how often
+       this payment charges, which is less when unused time was taken off. `first_price` is what a
+       plan costs the first time, if that is another amount. `terms` counts how often
        what is sold or its price changed, so that nobody pays for something else than they saw. `deal` is what a payment
        for a plan pays: which time, and which older plans stop. */
     `CREATE TABLE payments (
       id TEXT PRIMARY KEY, purchase TEXT, extension TEXT, secret TEXT NOT NULL UNIQUE,
       title TEXT NOT NULL, price INTEGER NOT NULL CHECK (price >= 0),
-      amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL,
+      first_price INTEGER CHECK (first_price >= 0), amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL,
       credit INTEGER NOT NULL DEFAULT 0 CHECK (credit >= 0), terms INTEGER NOT NULL DEFAULT 0,
       refunded INTEGER NOT NULL DEFAULT 0 CHECK (refunded BETWEEN 0 AND amount),
       creates TEXT NOT NULL, held_until INTEGER,

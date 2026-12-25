@@ -66,6 +66,7 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
         opens: null,
         until: null,
         every: null,
+        first: null,
         for: null,
         once: null,
         ...sale,

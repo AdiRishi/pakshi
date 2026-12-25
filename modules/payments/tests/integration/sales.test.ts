@@ -175,6 +175,7 @@ it("has one address for a bill, for as long as its record is there", async () =>
       opens: null,
       until: null,
       every: null,
+      first: null,
     });
   const first = await staff(5000, email);
   expect(await staff(4000)).toEqual(first);

@@ -74,6 +74,8 @@ export const Payment = Schema.Struct({
   secret: Schema.String,
   title: Schema.String,
   price: Schema.Int,
+  /** What a plan costs the first time, if that is another amount. */
+  firstPrice: Maybe,
   amount: Schema.Int,
   currency: Schema.String,
   credit: Schema.Int,

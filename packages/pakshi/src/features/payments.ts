@@ -146,6 +146,7 @@ type SellsNew<S extends SiteDefinition> = {
   every?: never;
   for?: never;
   once?: Problem<"once names a bill: pass for, with the record that it is for.">;
+  first?: Problem<"first is the price of the first month or year: pass every.">;
 } & (
   | {
       /** What the buyer may open once it is paid. They must be signed in. An empty list is refused. */
@@ -155,6 +156,15 @@ type SellsNew<S extends SiteDefinition> = {
     }
   | { opens?: undefined; until?: Problem<"until says when access ends, so it needs opens."> }
 );
+interface FirstPrice<S extends SiteDefinition> {
+  /**
+   * What the first month or year costs instead of `amount`: less as an introduction, more with a fee
+   * for joining, or zero for a free trial. It isn't for somebody whose new plan takes over from an
+   * older one, also one that they stopped and that still runs. They pay `amount`. Whoever comes back later gets it again, so
+   * look first whether somebody had it, for example with `site.payments.all({ accountId })`.
+   */
+  first?: Money<CurrencyOf<S>>;
+}
 /**
  * A payment that comes back every month or year. A new one takes over from the one that pays for the
  * same record. It takes over from one without a record if it opens all that the old one does, or, when
@@ -163,25 +173,25 @@ type SellsNew<S extends SiteDefinition> = {
  * unused time of the old one off its price. Everything else starts when what they paid for ends, also
  * a new price for the same thing.
  */
-type Renews<S extends SiteDefinition> = {
+type Renews<S extends SiteDefinition> = FirstPrice<S> & {
   for?: never;
   until?: Problem<"A payment that renews has no end date. Leave every out, or cancel it later.">;
   once?: Problem<"once names a bill: pass for, with the record that it is for.">;
 } & (
-  | {
-      every: "month" | "year";
-      /** One record, such as a locker or a place in a club. Pakshi deletes it when no subscription pays for it any more. */
-      creates?: OneNewRecord<S["data"]>;
-      /** What the buyer may open while they pay. They must be signed in. */
-      opens?: OpensFor<S>;
-    }
-  | {
-      /** A gift or a fee that sells nothing, once or every month. */
-      every?: "month" | "year";
-      creates?: never;
-      opens?: never;
-    }
-);
+    | {
+        every: "month" | "year";
+        /** One record, such as a locker or a place in a club. Pakshi deletes it when no subscription pays for it any more. */
+        creates?: OneNewRecord<S["data"]>;
+        /** What the buyer may open while they pay. They must be signed in. */
+        opens?: OpensFor<S>;
+      }
+    | {
+        /** A gift or a fee that sells nothing, once or every month. */
+        every?: "month" | "year";
+        creates?: never;
+        opens?: never;
+      }
+  );
 /** Money for a record that exists. */
 type ForRecord<S extends SiteDefinition> = {
   /** The record, as in `{ stays: stay.id }`. Refunding it gives this back too. */
@@ -189,7 +199,7 @@ type ForRecord<S extends SiteDefinition> = {
   creates?: Problem<"for is a record that exists. Start another payment to create one.">;
   until?: never;
 } & (
-  | {
+  | (FirstPrice<S> & {
       /**
        * A monthly or yearly payment for it. The record stays when the subscription is over, unless a
        * subscription created it. If the record has `owned: true`, only its owner can pay, signed in.
@@ -200,7 +210,7 @@ type ForRecord<S extends SiteDefinition> = {
       /** What the buyer may open while they pay. They must be signed in. */
       opens?: OpensFor<S>;
       once?: Problem<"A subscription has no name: a new one for the same record takes over from the old one.">;
-    }
+    })
   | {
       /**
        * A bill, paid once: the rest of a price, a repair, something broken. This is its name within the
@@ -212,6 +222,7 @@ type ForRecord<S extends SiteDefinition> = {
        */
       once: string;
       every?: never;
+      first?: Problem<"first is the price of the first month or year: pass every, not once.">;
       opens?: Problem<"A bill opens nothing. Sell the access by itself, or use site.access.give when it is paid.">;
     }
 );
@@ -282,6 +293,7 @@ export interface WrittenSale {
   readonly opens?: WrittenOpens;
   readonly until?: Date;
   readonly every?: "month" | "year";
+  readonly first?: Money;
   readonly for?: WrittenRecord;
   readonly once?: string;
 }
@@ -325,6 +337,7 @@ export function paymentsClient(scope: Scope) {
         opens: opens ? withFullNames(scope, opens) : null,
         until: until ? wireDate(until) : null,
         every: sale.every ?? null,
+        first: sale.first ? wireMoney(sale.first.minor, sale.first.currency) : null,
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
       };

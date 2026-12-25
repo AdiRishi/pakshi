@@ -6,7 +6,7 @@ import { Books } from "../books/books.ts";
 import { together, type Change } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
-import { buyerOf, runningPlansOf } from "../books/running-plans.ts";
+import { buyerOf, newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { take, totalOf } from "../rules/money.ts";
 import { decide } from "../rules/taking-over.ts";
@@ -53,19 +53,12 @@ const stoppedBy = Effect.fnUntraced(function* (
   every: NonNullable<Payment["every"]>,
 ) {
   const { subscriptions, plans } = yield* runningPlansOf(buyerOf(payment), recordFor(payment));
-  const decision = decide(
-    {
-      opens: payment.opens,
-      record: recordFor(payment),
-      amount: payment.price,
-      currency: payment.currency,
-      every,
-      buyer: buyerOf(payment),
-      creates: payment.creates.length > 0,
-    },
-    plans,
-    { now: yield* Clock.currentTimeMillis, timeZone: yield* siteTimeZone, owns: {}, least: 0 },
-  );
+  const decision = decide(newPlanOf(payment, every), plans, {
+    now: yield* Clock.currentTimeMillis,
+    timeZone: yield* siteTimeZone,
+    owns: {},
+    least: 0,
+  });
   if (decision.kind !== "begins")
     return yield* new NotAsAgreed({ why: "they have this plan already" });
   if (decision.stops.some(({ id }) => !deal.stops.some((stop) => stop.id === id)))
