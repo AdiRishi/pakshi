@@ -1,0 +1,21 @@
+{
+  "name": "@repo/payments",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./provider": "./dist/provider/index.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/runtime": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
