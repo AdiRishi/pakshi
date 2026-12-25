@@ -117,6 +117,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       label: Schema.String,
       confirm: optional(Schema.String),
       when: optional(Where),
+      dealsWithIt: optional(Schema.Boolean),
       input: FieldsSchema,
     }),
   ),
@@ -160,8 +161,8 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
   search: optional(Schema.Record(Name, Names)),
   pages: Schema.Struct({
     signIn: optional(Path),
-    account: optional(Path),
     afterSignIn: optional(Path),
+    account: optional(Path),
     payment: optional(Path),
     checkout: optional(Path),
     look: optional(

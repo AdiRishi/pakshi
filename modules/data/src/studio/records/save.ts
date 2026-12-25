@@ -1,14 +1,14 @@
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Call, Database, staffRefusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { Row } from "../../contract/index.ts";
 import type { StaffInput } from "../../contract/staff.ts";
+import { markAsHandled, markAsNew } from "../../forms/handled.ts";
 import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
-import { identifier } from "../../schema/text.ts";
 import type { RecordName } from "../../writing/looking.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";
@@ -94,8 +94,6 @@ export const markHandled = Effect.fnUntraced(function* ({
   id,
   handled,
 }: StaffInput<"records.mark_handled">) {
-  const { sql } = yield* Database;
-  const { staff } = yield* Call;
   const collection = yield* findForRecords(name);
   if (collection.definition.made !== "form")
     return yield* staffRefusal(
@@ -106,11 +104,6 @@ export const markHandled = Effect.fnUntraced(function* ({
       },
       { collection: name },
     );
-  // The colleague who dealt with it first stays the one who did.
-  yield* sql.unsafe(
-    `UPDATE ${identifier(collection.table)} SET handled_at = ?, handled_by = ?
-      WHERE id = ? AND deleted_at IS NULL${handled ? " AND handled_at IS NULL" : ""}`,
-    handled ? [yield* Clock.currentTimeMillis, staff?.name ?? "", id] : [null, null, id],
-  );
+  yield* (handled ? markAsHandled : markAsNew)(collection, id);
   return yield* recordAfter({ collection: name, id });
 });

@@ -116,6 +116,7 @@ site.action("bookings", "cancel", {
 - `when` shows the button only on records that match. Pakshi checks it again before it runs.
 - `input` asks staff for something first, with the same fields as `data`.
 - `confirm` is what they agree to first.
+- `dealsWithIt: true` is for a button on a form. When it has worked, the message [counts as dealt with](./forms.mdx#a-button-that-deals-with-a-message).
 - Staff read the text that `run` returns. If a [refusal](./records.mdx#refusals) stops it, they read why, such as that the class is full. You don't have to catch it.
 
 `staff` in the call says who pressed. A button belongs to one record. For something about many, such as "remind everybody", put it on the record that they belong to, here on the class.
