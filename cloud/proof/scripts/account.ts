@@ -1,0 +1,182 @@
+import { execFile, execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { promisify } from "node:util";
+
+import * as Schema from "effect/Schema";
+
+/** The owner's personal account. The proof never touches another one. */
+export const account = "34c911069f69b7cc1f38573958c3db45";
+export const prefix = "pakshi-try-cloud";
+
+const readJson = <A>(text: string, schema: Schema.Codec<A, unknown>) =>
+  Schema.decodeUnknownSync(schema)(JSON.parse(text));
+
+/** The token of whoever is signed in with `cf`. */
+function readToken() {
+  const who = execFileSync("cf", ["auth", "whoami"], { encoding: "utf8" });
+  const { authSource } = readJson(who, Schema.Struct({ authSource: Schema.String }));
+  const [, file = ""] = /from (.+\.json)/u.exec(authSource) ?? [];
+  return readJson(readFileSync(file, "utf8"), Schema.Struct({ oauth_token: Schema.String }))
+    .oauth_token;
+}
+export const token = readToken();
+
+/** `fetch` sends the type of a blob along. */
+export const json = (text: string) => new Blob([text], { type: "application/json" });
+
+/** Asks Cloudflare's API for what `cloud/projects` has no need for. */
+export async function ask<A>(
+  answer: Schema.Codec<A, unknown>,
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: FormData | Blob,
+) {
+  const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}` },
+    ...(body !== undefined && { body }),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`${method} ${path} gave ${response.status}: ${text}`);
+  return readJson(text, Schema.Struct({ result: answer })).result;
+}
+const inAccount = `/accounts/${account}`;
+
+/** Uploads a Worker that isn't in a dispatch namespace, and gives its address. */
+export async function putWorker(
+  name: string,
+  code: string,
+  bindings: readonly { readonly [key: string]: string }[],
+) {
+  const form = new FormData();
+  const metadata = {
+    main_module: "worker.js",
+    compatibility_date: "2026-12-01",
+    compatibility_flags: ["nodejs_compat"],
+    observability: { enabled: true },
+    bindings,
+  };
+  form.set("metadata", json(JSON.stringify(metadata)));
+  form.set("worker.js", new File([code], "worker.js", { type: "application/javascript+module" }));
+  const script = `${inAccount}/workers/scripts/${name}`;
+  await ask(Schema.Unknown, "PUT", script, form);
+  await ask(Schema.Unknown, "POST", `${script}/subdomain`, json(`{ "enabled": true }`));
+  const { subdomain } = await ask(
+    Schema.Struct({ subdomain: Schema.String }),
+    "GET",
+    `${inAccount}/workers/subdomain`,
+  );
+  return `https://${name}.${subdomain}.workers.dev`;
+}
+export const deleteWorker = (name: string) =>
+  ask(Schema.Unknown, "DELETE", `${inAccount}/workers/scripts/${name}?force=true`);
+
+export const putObject = (bucket: string, key: string, bytes: Uint8Array) =>
+  ask(
+    Schema.Unknown,
+    "PUT",
+    `${inAccount}/r2/buckets/${bucket}/objects/${key}`,
+    new Blob([new Uint8Array(bytes)]),
+  );
+
+const Rows = Schema.Array(
+  Schema.Struct({ results: Schema.Array(Schema.Record(Schema.String, Schema.Json)) }),
+);
+/** Reads the database of a project. */
+export async function query(database: string, sql: string) {
+  const [found] = await ask(
+    Schema.Array(Schema.Struct({ uuid: Schema.String })),
+    "GET",
+    `${inAccount}/d1/database?name=${database}`,
+  );
+  const answer = await ask(
+    Rows,
+    "POST",
+    `${inAccount}/d1/database/${found?.uuid}/query`,
+    json(JSON.stringify({ sql })),
+  );
+  return answer[0]?.results ?? [];
+}
+
+const Objects = Schema.Array(Schema.Struct({ key: Schema.String }));
+export const listObjects = (bucket: string, prefix: string) =>
+  ask(Objects, "GET", `${inAccount}/r2/buckets/${bucket}/objects?prefix=${prefix}`);
+
+const Zones = Schema.Array(Schema.Struct({ id: Schema.String }));
+const Made = Schema.Struct({ id: Schema.String });
+
+/** Points a hostname of `arishi.dev` at the edge, as a customer does with their own domain. */
+export async function connectHostname(hostname: string, edge: string) {
+  const [zone] = await ask(Zones, "GET", `/zones?name=arishi.dev&account.id=${account}`);
+  const inZone = `/zones/${zone?.id}`;
+  const record = { type: "AAAA", name: hostname, content: "100::", proxied: true };
+  const { id: recordId } = await ask(
+    Made,
+    "POST",
+    `${inZone}/dns_records`,
+    json(JSON.stringify(record)),
+  );
+  const { id: routeId } = await ask(
+    Made,
+    "POST",
+    `${inZone}/workers/routes`,
+    json(JSON.stringify({ pattern: `${hostname}/*`, script: edge })),
+  );
+  return async () => {
+    await ask(Schema.Unknown, "DELETE", `${inZone}/workers/routes/${routeId}`);
+    await ask(Schema.Unknown, "DELETE", `${inZone}/dns_records/${recordId}`);
+  };
+}
+
+/**
+ * The status that a visitor of the hostname gets. This computer's own resolver can remember for half
+ * an hour that a name has no address, so it isn't asked.
+ */
+export const openHostname = async (hostname: string) => {
+  const resolver = ["--doh-url", "https://1.1.1.1/dns-query"];
+  const options = ["-s", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}"];
+  const { stdout } = await promisify(execFile)("curl", [
+    ...resolver,
+    ...options,
+    `https://${hostname}/`,
+  ]).catch(() => ({ stdout: "no answer" }));
+  return stdout;
+};
+
+/** What the Cloud site will write for a domain, once a customer has proven that it is theirs. */
+export const writeDomain = (directory: string, hostname: string, project: string) =>
+  ask(
+    Schema.Unknown,
+    "PUT",
+    `${inAccount}/storage/kv/namespaces/${directory}/values/${encodeURIComponent(`domain:${hostname}`)}`,
+    new Blob([project]),
+  );
+export const deleteDomain = (directory: string, hostname: string) =>
+  ask(
+    Schema.Unknown,
+    "DELETE",
+    `${inAccount}/storage/kv/namespaces/${directory}/values/${encodeURIComponent(`domain:${hostname}`)}`,
+  );
+
+/** The `Installation` that the stack printed, found by its names. */
+export async function findInstallation() {
+  const namespaces = await ask(
+    Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
+    "GET",
+    `${inAccount}/storage/kv/namespaces?per_page=100`,
+  );
+  const directory = namespaces.find(({ title }) => title === `${prefix}-directory`);
+  if (!directory) throw new Error("Deploy the stack of cloud/infra first.");
+  return {
+    prefix,
+    edge: `${prefix}-edge`,
+    sites: `${prefix}-sites`,
+    runtimes: `${prefix}-runtimes`,
+    siteCandidates: `${prefix}-site-candidates`,
+    runtimeCandidates: `${prefix}-runtime-candidates`,
+    directory: directory.id,
+    builds: `${prefix}-builds`,
+    sitesDomain: `${prefix}-sites.arishi.dev`,
+    studioDomain: `${prefix}-studio.arishi.dev`,
+  };
+}

@@ -1,0 +1,62 @@
+import { randomBytes } from "node:crypto";
+
+import { findInstallation } from "./account.ts";
+import { buildRuntime, buildSite } from "./builds.ts";
+import { openFront } from "./front.ts";
+import { type OpenProject, openProject } from "./project.ts";
+import { changeWhilePeopleVisit } from "./scenarios/change.ts";
+import { useTheEdge } from "./scenarios/edge.ts";
+import { runInAWorker } from "./scenarios/in-a-worker.ts";
+import { stopEverywhere } from "./scenarios/stop.ts";
+
+const scenarios = {
+  change: changeWhilePeopleVisit,
+  edge: useTheEdge,
+  stop: stopEverywhere,
+  worker: runInAWorker,
+};
+
+const editions = {
+  one: await buildSite("one"),
+  two: await buildSite("two"),
+  broken: await buildSite("broken"),
+};
+const installation = await findInstallation();
+
+/** Proves one thing with projects of its own, and deletes them. */
+async function prove(name: string, scenario: (typeof scenarios)[keyof typeof scenarios]) {
+  const say = (what: string, ...details: readonly unknown[]) =>
+    console.log(`\n[${name}] ${what}`, ...details);
+  const front = await openFront(name, [installation.sitesDomain, installation.studioDomain]);
+  const masterSecret = randomBytes(32).toString("hex");
+  const opened: OpenProject[] = [];
+  const open = (project: string) => {
+    const place = { installation, masterSecret, passOn: front.passOn };
+    // As on Pakshi Cloud, nobody gets a name that a deleted project had.
+    const number = randomBytes(2).toString("hex");
+    opened.push(openProject(place, `${name}-${project}-${number}`));
+    return opened.at(-1)!;
+  };
+  try {
+    await scenario({ installation, masterSecret, editions, runtimes, open, say });
+  } catch (error) {
+    say("FAILED", error);
+  } finally {
+    for (const { want } of opened) want({ state: "deleted" });
+    say("Deleted", await Promise.all(opened.map(({ measure }) => measure())));
+    await front.close();
+  }
+}
+
+const runtimes = { first: await buildRuntime("first"), second: await buildRuntime("second") };
+const anyone = openProject({ installation, masterSecret: "", passOn: fetch }, "nobody");
+for (const runtime of Object.values(runtimes))
+  await anyone.cloud.publishRuntime(runtime, runtime.code);
+
+const chosen = process.argv.slice(2);
+await Promise.all(
+  Object.entries(scenarios)
+    .filter(([name]) => !chosen.length || chosen.includes(name))
+    .map(([name, scenario]) => prove(name, scenario)),
+);
+console.log("\nLeft in Cloudflare:", (await anyone.cloud.reconcile([])).unknown);

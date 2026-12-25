@@ -1,0 +1,19 @@
+import { field } from "pakshi";
+
+import { site } from "../site";
+
+site.job("every-minute", {
+  cron: "* * * * *",
+  async run() {
+    await site.data.bookings.upsert({ name: "by the clock" }, {});
+  },
+});
+
+export const twoSteps = site.workflow("two-steps", {
+  input: { name: field.text() },
+  async run({ input, step }) {
+    await step.do("first", () => site.data.bookings.create({ name: `${input.name}, first` }));
+    await step.sleep("a moment", new Date(Date.now() + 2000));
+    await step.do("second", () => site.data.bookings.create({ name: `${input.name}, second` }));
+  },
+});

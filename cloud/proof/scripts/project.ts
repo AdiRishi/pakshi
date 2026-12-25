@@ -1,0 +1,78 @@
+import { randomUUID } from "node:crypto";
+
+import { openCloud, type Installation, type Project, type Wanted } from "@repo/cloud-projects";
+import type { packBuild } from "@repo/deploy";
+
+import { account, putObject, token } from "./account.ts";
+
+export type Packed = ReturnType<typeof packBuild>;
+
+export interface Place {
+  readonly installation: Installation;
+  readonly masterSecret: string;
+  readonly passOn: typeof fetch;
+}
+
+/** One project, as the later Cloud site will know it: its record, and what may be asked of it. */
+export function openProject({ installation, masterSecret, passOn }: Place, name: string) {
+  const project: Project = { id: randomUUID(), name };
+  let wanted: Wanted = { state: "offline" };
+  let calls = 0;
+  const cloud = openCloud({
+    installation,
+    account,
+    token,
+    masterSecret,
+    // Whoever is signed in can't make keys for R2's S3 API that can be deleted again.
+    uploadKeys: { id: "none", secret: "none" },
+    fetch: (input, init) => {
+      if (new Request(input, init).url.startsWith("https://api.cloudflare.com/")) calls += 1;
+      return passOn(input, init);
+    },
+  });
+  const at = (path: string) => `https://${name}.${installation.sitesDomain}${path}`;
+
+  const converge = (report?: (step: string) => Promise<void>) =>
+    cloud.converge(project, { wanted: async () => wanted, ...(report && { report }) });
+
+  return {
+    project,
+    cloud,
+    converge,
+    want: (next: Wanted) => {
+      wanted = next;
+    },
+    /** What the CLI does: it offers the build, uploads what is missing, and offers it again. */
+    async upload({ manifest, files }: Packed) {
+      for (;;) {
+        const offer = await cloud.offerBuild(project, JSON.parse(JSON.stringify(manifest)));
+        if ("refused" in offer) throw new Error(offer.refused);
+        if (!offer.missing.length) return offer.build;
+        await Promise.all(
+          offer.missing.map(({ hash }) =>
+            putObject(
+              installation.builds,
+              `${project.id}/files/${hash}`,
+              files.get(hash) ?? new Uint8Array(),
+            ),
+          ),
+        );
+      }
+    },
+    /** Runs `converge` once, and says how long it took and how often it asked Cloudflare. */
+    measure: async () => {
+      const [start, before] = [performance.now(), calls];
+      const since = () => ((performance.now() - start) / 1000).toFixed(1);
+      const steps: string[] = [];
+      const outcome = await converge(async (step) => void steps.push(`${since()} ${step}`));
+      const seconds = since();
+      return { outcome, seconds, calls: calls - before, steps };
+    },
+    passOn,
+    open: (path = "/") => passOn(at(path)),
+    post: (what: "book" | "email" | "workflow", booking: string) =>
+      passOn(at(`/try?do=${what}&name=${encodeURIComponent(booking)}`), { method: "POST" }),
+    bookings: async (): Promise<string[]> => (await passOn(at("/try"))).json(),
+  };
+}
+export type OpenProject = ReturnType<typeof openProject>;

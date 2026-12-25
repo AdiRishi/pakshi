@@ -1,0 +1,41 @@
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { packBuild, readBuild, runtimeBuildOf } from "@repo/deploy";
+import * as Effect from "effect/Effect";
+import { build } from "esbuild";
+
+const home = fileURLToPath(new URL("..", import.meta.url));
+
+/** Builds the site of this folder as `pakshi deploy` does, and packs it for Pakshi Cloud. */
+export async function buildSite(edition: "one" | "two" | "broken") {
+  await promisify(execFile)("pnpm", ["build"], {
+    cwd: home,
+    env: { ...process.env, EDITION: edition },
+  });
+  const read = readBuild(`${home}/.cloudflare/output/v1`);
+  return packBuild(await Effect.runPromise(Effect.provide(read, NodeServices.layer)));
+}
+
+/** Pakshi's Runtime. The `note` makes another version of the same code. */
+export async function buildRuntime(note: string) {
+  const worker = fileURLToPath(import.meta.resolve("@repo/runtime-worker"));
+  const code = Buffer.concat([await readFile(worker), Buffer.from(`\n// ${note}\n`)]);
+  return { ...runtimeBuildOf("0.0.0", code), code };
+}
+
+/** `driver/run.ts` as one file for a Worker. */
+export async function bundleDriver() {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL("../driver/run.ts", import.meta.url))],
+    bundle: true,
+    write: false,
+    format: "esm",
+    conditions: ["workerd", "import"],
+    external: ["cloudflare:*", "node:*"],
+  });
+  return outputFiles[0]?.text ?? "";
+}
