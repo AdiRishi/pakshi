@@ -1,4 +1,5 @@
 import {
+  type Amount,
   type Checkout,
   type Opened,
   ProviderRefused,
@@ -10,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { MipsApi } from "./api.ts";
-import { type Order, orderFor, orders } from "./order.ts";
+import { amountIn, type Order, orderFor, orders } from "./order.ts";
 import { frameIn, pageOfMips } from "./payment-zone.ts";
 import { referenceOf } from "./reference.ts";
 
@@ -38,11 +39,13 @@ const framed = (url: string): Opened => ({ entrance: { kind: "frame", url }, ref
 
 const standingOf = Effect.fnUntraced(function* (
   order: typeof Order.Type,
+  asked: Amount,
 ): Effect.fn.Return<Standing> {
   switch (order.order_status) {
     case "success":
       return {
         state: "paid",
+        amount: amountIn(order, asked),
         at: yield* paidAt(order),
         reference: order.id_order,
         // The buyer pays each renewal themselves.
@@ -66,7 +69,7 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
   const look = Effect.fn("Mips.look")(function* ({ id, amount }: Checkout) {
     const reference = referenceOf(id);
     const order = reference && (yield* find(reference, amount));
-    return order ? yield* standingOf(order) : null;
+    return order ? yield* standingOf(order, amount) : null;
   });
 
   /** For an order that exists, mIPS makes no second page, and its link leads to the first. */
@@ -77,7 +80,13 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
   ): Effect.fn.Return<Opened, ProviderRefused | ProviderUnclear> {
     const order = yield* find(reference, amount);
     if (!order) return yield* new ProviderRefused({ message: refusal });
-    const standing = yield* standingOf(order);
+    const { minor, currency } = amountIn(order, amount);
+    if (minor !== amount.minor || currency !== amount.currency)
+      return yield* new ProviderUnclear({
+        message: "mIPS has this order with another amount.",
+        keyRefused: false,
+      });
+    const standing = yield* standingOf(order, amount);
     if (standing.state === "failed")
       return yield* new ProviderRefused({ message: "Nobody can pay this order any more." });
     const url = order.order_link ? pageOfMips(order.order_link) : null;

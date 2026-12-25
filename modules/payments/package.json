@@ -11,6 +11,7 @@
     "./provider": "./dist/provider/index.js",
     "./provider-cases": "./dist/provider-cases/provider-cases.js",
     "./provider-tools": "./dist/provider-tools/index.js",
+    "./site-provider": "./dist/site-provider/site-provider.js",
     "./runtime": "./dist/runtime.js"
   },
   "scripts": {

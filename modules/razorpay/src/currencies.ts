@@ -4,19 +4,7 @@ import { countingIn } from "@repo/payments/provider-tools";
 const withoutDecimals = "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF".split(
   " ",
 );
-const withTwoDecimals =
-  `AED ALL AMD AUD AWG AZN BAM BBD BDT BGN BMD BND BOB BRL BSD BTN BWP BZD CAD CHF CNY COP CRC CUP
-  CVE CZK DKK DOP DZD EGP ETB EUR FJD GBP GHS GIP GMD GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR JMD KES
-  KGS KHR KYD KZT LAK LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK
-  NPR NZD PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SCR SEK SGD SLL SOS SVC SZL THB TRY TTD TWD TZS UAH
-  USD UYU UZS XCD YER ZAR ZMW`.split(/\s+/u);
 const withThreeDecimals = "BHD IQD JOD KWD OMR TND".split(" ");
-
-/** Everything but INR works only after Razorpay has turned on international payments. */
-export const currencies: readonly string[] = [
-  "INR",
-  ...[...withoutDecimals, ...withTwoDecimals, ...withThreeDecimals].filter((one) => one !== "INR"),
-];
 
 export const { theirs, ours } = countingIn((currency) => {
   if (withoutDecimals.includes(currency)) return 0;

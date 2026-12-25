@@ -8,7 +8,7 @@ import { ProviderUnclear } from "../provider/errors.ts";
 import { forStaff } from "./for-staff.ts";
 
 /** Long enough for a bank that asks another bank. */
-const patience = "25 seconds";
+export const patience = "25 seconds";
 
 /**
  * Asks a provider. This succeeds only if the provider surely read the question: `ok` is a yes, and

@@ -15,7 +15,7 @@ import { canBePaid } from "../rules/attempts.ts";
 import { deliver } from "../settling/arrive.ts";
 import { checkoutOf } from "../settling/asked.ts";
 import { holdLonger } from "../settling/places.ts";
-import { close, settle } from "../settling/settle.ts";
+import { close, type Outcome, settle } from "../settling/settle.ts";
 import { checkoutFor, pageStaysFor } from "./checkout.ts";
 import { offerFor, textOf, type Offer } from "./offer.ts";
 
@@ -126,8 +126,7 @@ const prepare = Effect.fnUntraced(function* (
       attempt.kind === "charge" || !isHere || attempt.state === "processing"
         ? yield* settle(attempt.id)
         : yield* close(provider, attempt);
-    if (outcome === "failed") return { next: "look_again" } as const;
-    return { next: outcome === "unknown" ? "try_later" : "wait" } as const;
+    return { next: nextAfter(outcome) } as const;
   }
 
   const who = {
@@ -186,6 +185,12 @@ const prepare = Effect.fnUntraced(function* (
   return yield* enter(provider, attempt);
 });
 
+/** What the buyer sees if a payment that they opened before can't go on. */
+function nextAfter(outcome: Outcome) {
+  if (outcome === "failed") return "look_again";
+  return outcome === "unknown" ? "try_later" : "wait";
+}
+
 const isTheSame = (
   attempt: Attempt,
   { terms, buyerEmail }: Payment,
@@ -201,15 +206,27 @@ const isTheSame = (
   checkoutOf(attempt).buyer.email === buyerEmail &&
   (attempt.expiresAt ?? 0) > now + holdAfter;
 
-/** Asks the provider for its page. Asking again for the same attempt gives the same page. */
+/**
+ * Asks the provider for its page, once. A company can refuse the second time, so somebody who comes
+ * again gets the page that Pakshi knows, as long as they can still pay there.
+ */
 export const enter = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: Attempt) {
+  if (attempt.page) {
+    const outcome = yield* settle(attempt.id);
+    return outcome === "open"
+      ? ({ next: "provider", entrance: attempt.page } as const)
+      : ({ next: nextAfter(outcome) } as const);
+  }
   const opened = yield* provider.open(checkoutOf(attempt)).pipe(Effect.result);
   if (opened._tag === "Success") {
     const { sql } = yield* Books;
+    const { entrance, reference } = opened.success;
+    // Razorpay's form counts down from when it was made, so it is made again.
+    const page = entrance.kind === "script" ? null : JSON.stringify(entrance);
     // Only this attempt's own lines change, and a notice that was faster keeps what it wrote.
-    yield* sql`UPDATE payments_attempts SET theirs = ${opened.success.reference},
+    yield* sql`UPDATE payments_attempts SET theirs = ${reference}, page = ${page},
       state = CASE state WHEN 'asked' THEN 'open' ELSE state END WHERE id = ${attempt.id}`;
-    return { next: "provider", entrance: opened.success.entrance } as const;
+    return { next: "provider", entrance } as const;
   }
   if (opened.failure._tag === "ProviderRefused")
     return yield* refusedBy(provider, attempt, opened.failure.message);

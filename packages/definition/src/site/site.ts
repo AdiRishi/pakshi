@@ -1,4 +1,5 @@
 import type { Fields } from "../fields/fields.ts";
+import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
 
 export interface CapacityRule {
@@ -82,8 +83,10 @@ export interface SiteDefinition {
     readonly fields: Fields;
   };
   readonly payments?: {
-    /** Who collects each currency, by a name in `paymentCompanies`. */
+    /** Who collects each currency, by a name in `paymentCompanies` or in `providers`. */
     readonly currencies: { readonly [currency: string]: string };
+    /** Those by other authors. Each runs in the site, as `provider:payments.<name>`. */
+    readonly providers?: { readonly [name: string]: SitePaymentProvider };
     readonly tax?: { readonly name: string; readonly percent: number; readonly number: string };
   };
   readonly shop?: {

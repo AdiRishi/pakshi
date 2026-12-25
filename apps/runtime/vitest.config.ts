@@ -37,7 +37,7 @@ export default defineConfig({
       mergeConfig(besideASite({ SIMULATED: "true" }), { test: { name: "simulated" } }),
       // One that would talk to the real companies.
       {
-        ...besideASite({ STRIPE_ACCOUNT: "acct_1" }),
+        ...besideASite({ STRIPE_ACCOUNT: "acct_1", BIRDPAY_KEY: "right" }),
         test: {
           ...besideASite({}).test,
           name: "deployed",

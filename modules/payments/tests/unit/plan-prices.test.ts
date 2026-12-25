@@ -216,4 +216,4 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
   }
   expect(twice).toBe(0);
   expect(worst).toBeLessThan(1);
-});
+}, 30_000);

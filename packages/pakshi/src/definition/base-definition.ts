@@ -7,6 +7,7 @@ import {
 
 import { collectionDefinitions, fieldDefinitions } from "./collection-definitions.ts";
 import type { ExtensionParts } from "./extension-parts.ts";
+import { paymentsDefinition } from "./payment-provider.ts";
 import type { SiteDefinition } from "./site-definition.ts";
 
 /** The definition as the Runtime reads it. Only the handlers are missing, which files add later. */
@@ -14,8 +15,9 @@ export function baseDefinition(
   site: SiteDefinition,
   extensions: readonly (readonly [key: string, ExtensionParts])[],
 ): Omit<Definition, "handlers"> {
-  const { name, timeZone, languages, data, email, accounts, payments, search } = site;
+  const { name, timeZone, languages, data, email, accounts, search } = site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
+  const payments = site.payments && paymentsDefinition(site.payments);
   const currency = shopCurrency(payments);
   return {
     format: siteFormat,

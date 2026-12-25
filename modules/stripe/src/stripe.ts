@@ -6,33 +6,43 @@ import * as Redacted from "effect/Redacted";
 import { stripeApi } from "./api.ts";
 import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
-import { currencies, least } from "./currencies.ts";
+import { least } from "./currencies.ts";
 import { webhooks } from "./endpoint.ts";
 import { history } from "./history.ts";
 import { readNotice } from "./notices.ts";
 import { Account } from "./objects.ts";
 import { refunds } from "./refund.ts";
-import type { StripeSettings } from "./settings.ts";
+import { type StripeSettings, settings } from "./settings.ts";
 
-export function make(settings: StripeSettings): PaymentProvider & { readonly webhooks: Webhooks } {
-  const api = stripeApi(settings.STRIPE_SECRET_KEY);
-  const own = settings.STRIPE_WEBHOOK_SECRET;
+const renewals: PaymentProvider["renewals"] = {
+  kind: "automatic",
+  /**
+   * An Indian bank refuses a later charge without a mandate, and Stripe's page can't ask for one:
+   * https://docs.stripe.com/india-recurring-payments
+   */
+  most: (currency) => (currency === "INR" ? 0 : null),
+  savesForNothing: true,
+  takesHours: () => 0,
+};
+
+/** What is known without the owner's keys. */
+export const about = {
+  settings,
+  /** Pakshi makes the webhook itself. */
+  wantsAddress: false,
+  renewals: renewals.kind,
+  refunds: true,
+};
+
+export function make(keys: StripeSettings): PaymentProvider & { readonly webhooks: Webhooks } {
+  const api = stripeApi(keys.STRIPE_SECRET_KEY);
+  const own = keys.STRIPE_WEBHOOK_SECRET;
   return {
     name: "Stripe",
-    account: accountOf(settings.STRIPE_ACCOUNT, settings.STRIPE_SECRET_KEY),
-    currencies,
+    account: accountOf(keys.STRIPE_ACCOUNT, keys.STRIPE_SECRET_KEY),
     least,
-    renewals: {
-      kind: "automatic",
-      /**
-       * An Indian bank refuses a later charge without a mandate, and Stripe's page can't ask for one:
-       * https://docs.stripe.com/india-recurring-payments
-       */
-      most: (currency) => (currency === "INR" ? 0 : null),
-      savesForNothing: true,
-      takesHours: () => 0,
-    },
-    refunds: true,
+    renewals,
+    refunds: about.refunds,
     ...checkouts(api),
     ...charges(api),
     ...refunds(api),
@@ -42,7 +52,7 @@ export function make(settings: StripeSettings): PaymentProvider & { readonly web
     thanks: "",
     webhooks: webhooks(api, own !== null),
     check: Effect.gen(function* () {
-      const account = Redacted.value(settings.STRIPE_ACCOUNT).trim();
+      const account = Redacted.value(keys.STRIPE_ACCOUNT).trim();
       const { id } = yield* api.get("account", Account);
       if (id !== account)
         return yield* new ProviderRefused({

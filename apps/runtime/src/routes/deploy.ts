@@ -78,7 +78,9 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("prepare", ({ payload }) => prepare(payload))
     .handle("activate", ({ payload }) => activate(payload.release))
     .handle("disconnect", () =>
-      disconnectProviders.pipe(
+      calling({}, disconnectProviders).pipe(
+        // Pakshi only makes one when a release goes live, and there was none.
+        Effect.catchTag("Refusal", () => Effect.succeed([])),
         Effect.map((webhooks) => ({ webhooks })),
         orRefuse,
       ),

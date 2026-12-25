@@ -11,16 +11,9 @@ import { Order, Orders, Payments } from "./objects.ts";
  * be paid only once: https://razorpay.com/docs/api/orders/create
  */
 export function orders(api: RazorpayApi) {
-  const find = Effect.fnUntraced(function* (receipt: string, amount: Amount) {
+  const find = Effect.fnUntraced(function* (receipt: string) {
     const { items } = yield* api.get("orders", Orders, { receipt });
-    const order = items.find((one) => one.receipt === receipt);
-    if (!order) return null;
-    if (order.amount !== theirs(amount) || order.currency !== amount.currency)
-      return yield* new ProviderUnclear({
-        message: "Razorpay has this order with another amount.",
-        keyRefused: false,
-      });
-    return order;
+    return items.find((one) => one.receipt === receipt) ?? null;
   });
 
   return {
@@ -40,12 +33,21 @@ export function orders(api: RazorpayApi) {
         .pipe(
           // The page about orders says that it refuses a repeated receipt instead.
           Effect.catchTag("RazorpayDeclined", (declined) =>
-            find(receipt, amount).pipe(
+            find(receipt).pipe(
               Effect.filterOrFail(
                 (order) => order !== null,
                 () => refused(declined),
               ),
             ),
+          ),
+          // An order from before a restored backup can have another price, and nobody may pay that.
+          Effect.filterOrFail(
+            (order) => order.amount === theirs(amount) && order.currency === amount.currency,
+            () =>
+              new ProviderUnclear({
+                message: "Razorpay has this order with another amount.",
+                keyRefused: false,
+              }),
           ),
         ),
     paymentsOf: ({ id, status }: typeof Order.Type) =>

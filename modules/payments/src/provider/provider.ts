@@ -1,46 +1,23 @@
+import type {
+  Agreement,
+  Amount,
+  Charge as OutsideCharge,
+  Checkout as OutsideCheckout,
+  Refund,
+  SavedMethod,
+  TakenBack,
+} from "@repo/definition";
 import type * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 
 import type { NoticeForged, ProviderRefused, ProviderUnclear } from "./errors.ts";
 import type { Reason } from "./reason.ts";
 
-/** In the currency's smallest unit as people use it, such as pence. A provider may count otherwise. */
-export interface Amount {
-  readonly minor: number;
-  readonly currency: string;
-}
+export type { Agreement, Amount, Refund, SavedMethod, TakenBack };
 
-/** What the buyer agrees to when the provider may charge them again without asking. */
-export interface Agreement {
-  readonly every: "month" | "year";
-  /** What each later charge will be. A bank may want approval for anything above `most`. */
-  readonly amount: Amount;
-  readonly most: Amount;
-  /** What the bank tells the buyer that it is for. */
-  readonly description: string;
-}
-
-/** One payment that a buyer makes themselves, on a page. */
-export interface Checkout {
-  /**
-   * Pakshi's name for this payment, at most 36 characters. Opening it again with the same name must
-   * never make a second payment that somebody can pay.
-   */
-  readonly id: string;
-  readonly amount: Amount;
-  /** Everything in it, which adds up to `amount`. */
-  readonly lines: readonly { readonly title: string; readonly amount: Amount }[];
-  readonly buyer: { readonly email: string | null; readonly name: string | null };
-  /** Pakshi's own page, where the buyer comes back, paid or not. */
-  readonly returnUrl: string;
-  readonly expiresAt: Date;
-  /** Such as "en-GB". */
-  readonly language: string;
-  /** Keeps the way of paying for later charges. Amount zero with an agreement only asks for that. */
-  readonly agreement: Agreement | null;
-  /** What `open` said, or `null` before that and if its answer was lost. */
-  readonly reference: string | null;
-}
+/** Our own providers learn the address for their notices when a release goes live, or never. */
+export type Checkout = Omit<OutsideCheckout, "noticesUrl">;
+export type Charge = Omit<OutsideCharge, "noticesUrl">;
 
 export interface Opened {
   readonly entrance: Entrance;
@@ -62,13 +39,6 @@ export interface ScriptOptions {
   readonly [name: string]: ScriptOption | { readonly [name: string]: ScriptOption };
 }
 
-/** The card or account that later charges use. Only the provider can read `reference`. */
-export interface SavedMethod {
-  readonly reference: string;
-  /** For the buyer, such as "Visa 4242" or "UPI". */
-  readonly label: string;
-}
-
 /** What the provider says about a payment or a charge, asked at this moment. */
 export type Standing =
   /** Nobody has paid, and somebody still can. */
@@ -77,6 +47,8 @@ export type Standing =
   | { readonly state: "processing" }
   | {
       readonly state: "paid";
+      /** What the provider has, and not what it was asked for. `settle` compares the two. */
+      readonly amount: Amount;
       readonly at: Date;
       /** What a refund needs. */
       readonly reference: string;
@@ -91,16 +63,6 @@ export type Standing =
    */
   | { readonly state: "abandoned"; readonly lateUntil: Date };
 
-/** A charge without the buyer. */
-export interface Charge {
-  /** Like `Checkout.id`: asking again with the same name never charges twice. */
-  readonly id: string;
-  readonly amount: Amount;
-  readonly description: string;
-  readonly method: SavedMethod;
-  readonly buyer: { readonly email: string | null; readonly name: string | null };
-}
-
 export type ChargeStanding =
   | Exclude<Standing, { state: "open" } | { state: "abandoned" }>
   /** The bank wants the buyer. Pakshi sends them a link to a new checkout. */
@@ -108,32 +70,14 @@ export type ChargeStanding =
   /** The buyer or the bank ended the agreement, so no later charge can work either. */
   | { readonly state: "revoked"; readonly reason: Reason };
 
-export interface Refund {
-  readonly id: string;
-  /** From `Standing.reference`. */
-  readonly payment: string;
-  readonly amount: Amount;
-}
 export type RefundStanding =
   | { readonly state: "processing" }
   | { readonly state: "done"; readonly at: Date }
   | { readonly state: "failed"; readonly reason: Reason };
 
-/** Money that went back to the buyer. A dispute stays in the list after the bank has decided. */
-export interface TakenBack {
-  /** `Refund.id` if Pakshi asked for it, and otherwise the provider's own ID. */
-  readonly id: string;
-  readonly amount: Amount;
-  readonly why: "refund" | "dispute";
-  readonly at: Date;
-  /** How a dispute ended: "won" if the site's owner has the money again. `null` before that. */
-  readonly decided: "won" | "lost" | null;
-}
-
 export interface History {
   /** Checkouts and charges with a name of ours that somebody paid, or whose money is on its way. */
   readonly paid: readonly {
-    readonly about: "checkout" | "charge";
     readonly id: string;
     /** As in `Opened`. */
     readonly reference: string | null;
@@ -149,9 +93,10 @@ export interface History {
  * A reason to look again. It never says what happened, because anybody can repeat an old message.
  */
 export type Notice =
-  | { readonly about: "checkout" | "charge" | "refund"; readonly id: string }
-  /** By the provider's own reference, when the message has nothing else. */
-  | { readonly about: "payment"; readonly reference: string };
+  /** Of a checkout, a charge or a refund. No two of them have the same name. */
+  | { readonly id: string }
+  /** `Standing.reference`, when the message has nothing else. */
+  | { readonly reference: string };
 
 /** Where a provider sends its notices, as Pakshi told it. */
 export interface Webhook {
@@ -184,7 +129,6 @@ export interface PaymentProvider {
   readonly name: string;
   /** The account with the provider. Pakshi notes it with each payment, because a key can change. */
   readonly account: string;
-  readonly currencies: readonly string[];
   /** Less than this can't be charged. */
   readonly least: (currency: string) => number;
   /**

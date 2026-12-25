@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { refused, type StripeApi } from "./api.ts";
-import { theirs } from "./currencies.ts";
+import { ours, theirs } from "./currencies.ts";
 import { languageOf } from "./languages.ts";
 import { savedMethod } from "./method.ts";
 import { CheckoutSession, ListedSession } from "./objects.ts";
@@ -87,6 +87,7 @@ function standingOf(checkout: Checkout, session: Session): Standing {
   if (payment?.status === "succeeded" && payment.latest_charge)
     return {
       state: "paid",
+      amount: ours(payment.amount, payment.currency.toUpperCase()),
       at: new Date(payment.latest_charge.created * 1000),
       reference: payment.id,
       method: methodFrom(checkout, payment.payment_method),
@@ -94,6 +95,7 @@ function standingOf(checkout: Checkout, session: Session): Standing {
   if (setup?.status === "succeeded" && setup.latest_attempt)
     return {
       state: "paid",
+      amount: ours(session.amount_total ?? 0, (session.currency ?? "").toUpperCase()),
       at: new Date(setup.latest_attempt.created * 1000),
       reference: setup.id,
       method: methodFrom(checkout, setup.payment_method),
@@ -113,8 +115,8 @@ function standingOf(checkout: Checkout, session: Session): Standing {
 }
 
 export function checkouts(api: StripeApi) {
-  const read = Effect.fnUntraced(function* ({ amount }: Checkout, id: string) {
-    const session = yield* api.get(`checkout/sessions/${id}`, CheckoutSession, {
+  const read = (id: string) =>
+    api.get(`checkout/sessions/${id}`, CheckoutSession, {
       "expand[]": [
         "payment_intent.latest_charge",
         "payment_intent.payment_method",
@@ -122,16 +124,6 @@ export function checkouts(api: StripeApi) {
         "setup_intent.latest_attempt",
       ],
     });
-    const same =
-      (session.amount_total ?? 0) === theirs(amount) &&
-      session.currency === amount.currency.toLowerCase();
-    if (!same)
-      return yield* new ProviderUnclear({
-        message: "Stripe has this checkout with another amount.",
-        keyRefused: false,
-      });
-    return session;
-  });
 
   /**
    * Stripe can't look for our name, so this reads what was opened in the day before `expiresAt`. A
@@ -147,11 +139,11 @@ export function checkouts(api: StripeApi) {
         Stream.filter(({ metadata }) => metadata?.["pakshi_checkout"] === checkout.id),
         Stream.runHead,
       );
-    return Option.isNone(found) ? null : yield* read(checkout, found.value.id);
+    return Option.isNone(found) ? null : yield* read(found.value.id);
   });
 
   const known = (checkout: Checkout) =>
-    checkout.reference === null ? find(checkout) : read(checkout, checkout.reference);
+    checkout.reference === null ? find(checkout) : read(checkout.reference);
 
   return {
     /**
@@ -170,7 +162,7 @@ export function checkouts(api: StripeApi) {
         )
         .pipe(Effect.catchTag("StripeDeclined", (declined) => Effect.fail(refused(declined))));
       // The answer can be an old one, so ask how it is now.
-      const session = yield* read(checkout, id);
+      const session = yield* read(id);
       const standing = standingOf(checkout, session);
       if (standing.state === "open" && session.url)
         return { entrance: { kind: "redirect", url: session.url }, reference: id } as const;
@@ -196,7 +188,7 @@ export function checkouts(api: StripeApi) {
             // The buyer was faster, and the next look says so.
             .pipe(Effect.catchTag("StripeDeclined", () => Effect.void))
         );
-      return standingOf(checkout, yield* read(checkout, session.id));
+      return standingOf(checkout, yield* read(session.id));
     }),
   };
 }

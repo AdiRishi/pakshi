@@ -232,7 +232,7 @@ it("gives money back again after the buyer's bank returned it", async () => {
   await refund(site, id);
   const [first] = await site.bank.refunds();
   await site.bank.returnRefund(first?.id ?? "");
-  expect(await notify(site, { about: "refund", id: first?.id ?? "" })).toBe(200);
+  expect(await notify(site, { id: first?.id ?? "" })).toBe(200);
   await site.settleDown();
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("Pakshi tries again") },
@@ -241,6 +241,32 @@ it("gives money back again after the buyer's bank returned it", async () => {
   expect((await site.bank.refunds()).map(({ fails }) => fails)).toEqual([true, false]);
   expect(await site.staff("money.alerts", {})).toEqual([]);
   await booksAgree(site);
+});
+
+it("leaves a refused refund for its next try, however often the provider sends a notice", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
+  await site.bank.feel({ refunds: "bounce" });
+  await refund(site, id);
+  const [checkout] = await site.rows("SELECT id FROM payments_attempts");
+  for (let sent = 0; sent < 3; sent += 1) await notify(site, { id: String(checkout?.["id"]) });
+  await site.settleDown();
+  expect(await site.bank.refunds()).toHaveLength(1);
+  await site.advance(day / 12);
+  expect(await site.bank.refunds()).toHaveLength(2);
+});
+
+it("asks staff for nothing when the owner's account changes after a refund", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const id = await guest.buy({ title: "A gift", email });
+  await refund(site, id);
+  const [done] = await site.bank.refunds();
+  site.useAccount("second");
+  await notify(site, { id: done?.id ?? "" });
+  await site.settleDown();
+  expect(await guest.payment(id)).toMatchObject({ status: "refunded" });
+  expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
 it("leaves a refund on another merchant account to staff", async () => {

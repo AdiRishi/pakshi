@@ -216,6 +216,30 @@ const sections: readonly Section[] = [
         defineEmailProvider: "`defineEmailProvider(provider)`",
         EmailProvider: "An email provider",
       },
+      "../module/src/payment-provider.ts": {
+        definePaymentProvider: "`definePaymentProvider(provider)`",
+        NewPaymentProvider: "A payment provider",
+        Renewals: "`renewals`",
+        Refunds: "`refunds`",
+        Notices: "`notices`",
+      },
+      "../definition/src/wire/payment-provider.ts": {
+        Checkout: "What `open`, `look` and `close` get",
+        Charge: "What `renewals` get",
+        Refund: "What `refunds` get",
+        OpenAnswer: "What `open` answers",
+        NoticeAnswer: "What `notices.read` answers",
+        TakenBack: "One item of `takenBack`",
+        HistoryAnswer: "What `history` answers",
+      },
+      "../module/src/testing.ts": {
+        testPaymentProvider:
+          "`testPaymentProvider(provider, options)` from `@pakshi/module/testing`",
+        ProviderTest: "Its options",
+      },
+      "../../modules/payments/src/provider-cases/pretend.ts": {
+        PretendCompany: "The company that you pretend",
+      },
     },
   },
 ];

@@ -135,6 +135,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
 
 /** What a name that isn't in the database would be for. */
 interface Meaning {
+  readonly about: "checkout" | "charge";
   readonly payment: Payment;
   readonly isNew: boolean;
   readonly number: number;
@@ -157,9 +158,13 @@ const namesOfWhatIsOpen = Effect.fnUntraced(function* (paid: readonly Paid[]) {
     AND next_payment IS NULL`);
   const renewals = yield* Effect.forEach(plans, nextPaymentOf);
   for (const candidate of [...open, ...renewals])
-    for (const about of ["checkout", "charge"])
+    for (const about of ["checkout", "charge"] as const)
       for (let number = 0; number < mostTries; number += 1)
-        meanings.set(yield* nameFor(about, candidate.payment.id, number), { ...candidate, number });
+        meanings.set(yield* nameFor(about, candidate.payment.id, number), {
+          ...candidate,
+          about,
+          number,
+        });
   return meanings;
 });
 
@@ -194,8 +199,8 @@ const recognize = Effect.fnUntraced(function* (
 const writeDownAgain = Effect.fnUntraced(function* (
   providerName: string,
   provider: PaymentProvider,
-  { about, id, reference, amount }: Paid,
-  { payment, isNew, number }: Meaning,
+  { id, reference, amount }: Paid,
+  { payment, isNew, about, number }: Meaning,
 ) {
   const { save, payments, subscriptions, attempts, note } = yield* Books;
   const now = yield* Clock.currentTimeMillis;

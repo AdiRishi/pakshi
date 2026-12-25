@@ -1,7 +1,7 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Records } from "@repo/data";
-import type { SiteDefinition } from "@repo/definition";
+import { checkProviders, type SiteDefinition } from "@repo/definition";
 import type { Email } from "@repo/email";
 import {
   type Call,
@@ -27,7 +27,7 @@ import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
 import { connectProvider } from "./notices/webhooks.ts";
-import { Providers, providersIn } from "./providers.ts";
+import { type FindProvider, Providers, providersIn } from "./providers.ts";
 import {
   cancel,
   getPayment,
@@ -86,10 +86,8 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
   }
 });
 
-/** `about` describes the providers, because they are other modules. */
-export const paymentsModule = (
-  about: Providers["Service"]["about"],
-): Module<Database | Providers | Site> => ({
+/** `find` describes the providers, because they are other modules. */
+export const paymentsModule = (find: FindProvider): Module<Database | Providers | Site> => ({
   id: "payments",
   migrations,
   // Pakshi makes these secrets again when a release goes live.
@@ -98,13 +96,15 @@ export const paymentsModule = (
   staff: PaymentsStaffCalls,
   jobs: PaymentsJobs,
   prepare: Effect.fn("payments.prepare")(function* (site) {
-    const unknown = providersIn(site).find((name) => about(name) === null);
+    const unknown = providersIn(site).find((name) => find(site, name) === null);
     if (unknown !== undefined)
       return yield* new Refusal({
         code: "invalid",
         message: `payments.currencies names "${unknown}", and Pakshi can't collect money with that.`,
-        fix: "Use stripe, razorpay or mips.",
+        fix: "Use stripe, razorpay, mips or a provider made with definePaymentProvider.",
       });
+    const [problem] = checkProviders(site);
+    if (problem !== undefined) return yield* new Refusal({ code: "invalid", message: problem });
     yield* checkRenewals(site);
   }),
   whenLive: connectProviders,

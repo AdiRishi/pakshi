@@ -35,13 +35,12 @@ export const readNotice = Effect.fnUntraced(function* (
   if (change) {
     const { notes = {}, payment_id: reference } = change.entity;
     const { pakshi_refund: id } = ourNotes(notes);
-    return id === undefined ? { about: "payment", reference } : { about: "refund", id };
+    return id === undefined ? { reference } : { id };
   }
   const notes = {
     ...ourNotes(payment?.entity.notes ?? {}),
     ...ourNotes(order?.entity.notes ?? {}),
   };
-  if (notes.pakshi_checkout !== undefined) return { about: "checkout", id: notes.pakshi_checkout };
-  if (notes.pakshi_charge !== undefined) return { about: "charge", id: notes.pakshi_charge };
-  return null;
+  const id = notes.pakshi_checkout ?? notes.pakshi_charge;
+  return id === undefined ? null : { id };
 });

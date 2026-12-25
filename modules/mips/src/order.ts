@@ -22,6 +22,12 @@ export const orderFor = (reference: string, { minor, currency }: Amount) => ({
   amount: minor / 100,
 });
 
+/** The documents disagree on whether mIPS answers 19.99 or 1999, so both are the 1999 that was asked. */
+export const amountIn = ({ amount, currency }: typeof Order.Type, asked: Amount): Amount => ({
+  minor: amount === asked.minor ? amount : Math.round(amount * 100),
+  currency,
+});
+
 const unclear = (message: string) => new ProviderUnclear({ message, keyRefused: false });
 
 export function orders(api: MipsApi) {
@@ -38,14 +44,7 @@ export function orders(api: MipsApi) {
             : Effect.fail(unclear(message)),
         ),
       );
-      const order = found.find((one) => one.id_order === reference);
-      if (!order) return null;
-      // The documents disagree on whether mIPS answers 19.99 or 1999, so both are right.
-      const sameAmount =
-        Math.round(order.amount * 100) === amount.minor || order.amount === amount.minor;
-      if (!sameAmount || order.currency !== amount.currency)
-        return yield* unclear("mIPS has this order with another amount.");
-      return order;
+      return found.find((one) => one.id_order === reference) ?? null;
     }),
     /** Does nothing if mIPS refuses, for example because somebody has paid. */
     cancel: (reference: string, amount: Amount) =>

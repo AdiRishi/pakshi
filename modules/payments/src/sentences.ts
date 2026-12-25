@@ -3,6 +3,7 @@ import type { TextLanguage, Words } from "@repo/runtime";
 import { Cause, type Decision, type EndedReason, type UnusableReason } from "./books/rows.ts";
 import { Alert, Note } from "./books/story.ts";
 import { dateText, moneyText } from "./money-text.ts";
+import { readableAccount } from "./provider-tools/account.ts";
 import type { Amount, Reason } from "./provider/index.ts";
 
 /**
@@ -274,6 +275,8 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
     },
     refund_by_hand: ({ amount, provider, account }) => {
       const { en, fr } = sum(amount);
+      const known = account && readableAccount(account);
+      const name = known ? `, ${known}` : "";
       return together(
         account === null
           ? {
@@ -281,8 +284,8 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
               fr: `Pakshi ne peut pas rembourser avec ${provider}.`,
             }
           : {
-              en: `This was paid to your older account at ${provider}, ${account}.`,
-              fr: `Ceci a été payé sur votre ancien compte chez ${provider}, ${account}.`,
+              en: `This was paid to your older account at ${provider}${name}.`,
+              fr: `Ceci a été payé sur votre ancien compte chez ${provider}${name}.`,
             },
         {
           en: `Sign in there and give ${en} back. Then say at the payment that it's done.`,
@@ -294,10 +297,24 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
       en: `Pakshi can't find out whether this was paid. It keeps looking. (${said})`,
       fr: `Pakshi n'arrive pas à savoir si ceci est payé. Il continue de vérifier. (${said})`,
     }),
-    other_account: ({ account, current }) => ({
-      en: `This was opened with the account ${account}, and your keys are for ${current} now. Set the old keys again until it's paid or over.`,
-      fr: `Ceci a été ouvert avec le compte ${account}, et vos clés sont maintenant celles de ${current}. Remettez les anciennes clés jusqu'à la fin de ce paiement.`,
-    }),
+    other_account: ({ account, current }) => {
+      const [before, now] = [readableAccount(account), readableAccount(current)];
+      return together(
+        before !== null && now !== null
+          ? {
+              en: `This was opened with the account ${before}, and your keys are for ${now} now.`,
+              fr: `Ceci a été ouvert avec le compte ${before}, et vos clés sont maintenant celles de ${now}.`,
+            }
+          : {
+              en: "This was opened with another account, and your keys have changed since.",
+              fr: "Ceci a été ouvert avec un autre compte, et vos clés ont changé depuis.",
+            },
+        {
+          en: "Set the old keys again until it's paid or over.",
+          fr: "Remettez les anciennes clés jusqu'à la fin de ce paiement.",
+        },
+      );
+    },
     page_refused: ({ provider, said }) =>
       together(
         {

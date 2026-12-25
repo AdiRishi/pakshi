@@ -5,8 +5,8 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import { Method } from "../books/rows.ts";
 import { actAt } from "../jobs.ts";
+import { Method } from "../provider/values.ts";
 import { Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { remindsBefore } from "../rules/renewals.ts";

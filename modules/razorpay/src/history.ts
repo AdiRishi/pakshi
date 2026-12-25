@@ -49,10 +49,8 @@ export const history = (api: RazorpayApi) =>
         const { pakshi_checkout: checkout, pakshi_charge: charge } = ourNotes(notes);
         const id = checkout ?? charge;
         if (status !== "paid" || id === undefined) return [];
-        const about = checkout === undefined ? "charge" : "checkout";
         return [
           {
-            about,
             id,
             reference: null,
             amount: ours(amount, currency),
