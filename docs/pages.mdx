@@ -259,7 +259,7 @@ export const Route = createFileRoute("/hooks/weather")({
 
 ## Refusals and errors
 
-- `too_many` comes from `site.rateLimit`, which counts for each visitor. Tell them when to try again.
+- `too_many` comes from `site.rateLimit`, which counts for each visitor. Tell them when to try again. A program that calls your API has no cookie, so say who it is: `site.rateLimit("report", { times: 60, per: "hour", for: customerId })`.
 - `"readTools" in src/tools.ts uses "./site", which only works on the server` means that a page takes this code to the browser. Move `readTools` to another file, as above.
 - "site only works while it answers a request or runs a handler" means that code used `site` while a file was loading. Move it into a function.
 - `The secret WEATHER_KEY has no value` says where to write it.

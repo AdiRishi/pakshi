@@ -38,3 +38,21 @@ it("stops one visitor who does something too often, and lets them again an hour 
   await local.advance("61 minutes");
   expect(await phone.run(ask)).toBe(true);
 });
+
+it("counts for whoever the site names, wherever they call from", async () => {
+  const askFor = async (customer: string) => {
+    const visitor = await local.visitor();
+    return visitor.run(async () => {
+      try {
+        await site.rateLimit("report", { times: 1, per: "hour", for: customer });
+        return true;
+      } catch (error) {
+        if (refused(error, "too_many")) return false;
+        throw error;
+      }
+    });
+  };
+  expect(await askFor("first")).toBe(true);
+  expect(await askFor("first")).toBe(false);
+  expect(await askFor("second")).toBe(true);
+});

@@ -63,6 +63,8 @@ export const LimitCalls = calls(
       name: Schema.String,
       times: Schema.Int.check(Schema.isGreaterThan(0)),
       per: Schema.Literals(["minute", "hour", "day"]),
+      /** Who does it. `null` is the visitor. */
+      for: Schema.NullOr(Schema.String),
     },
     output: Schema.Void,
     // A page that counts its visitors must still open in a preview.

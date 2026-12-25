@@ -19,7 +19,7 @@ export const rateLimitLayer = LimitCalls.toLayer(
     const account = yield* CurrentAccount;
     return {
       "limits.take": Effect.fnUntraced(
-        function* ({ name, times, per }) {
+        function* ({ name, times, per, for: other }) {
           const { minutes, wait } = periods[per];
           const limit = (who: readonly string[], most: number) => ({
             name: ["site", name, ...who],
@@ -28,14 +28,16 @@ export const rateLimitLayer = LimitCalls.toLayer(
           });
           const { visitor } = yield* Call;
           const accountId = yield* account.id;
-          const allowed = yield* take(
+          const ofVisitor =
             accountId === null
               ? [
                   limit(["guest", visitor?.guest ?? ""], times),
                   // Whoever deletes the cookie is somebody new each time, but comes from one place.
                   limit(["network", networkOf(visitor?.address ?? null)], times * guestsInNetwork),
                 ]
-              : [limit(["account", accountId], times)],
+              : [limit(["account", accountId], times)];
+          const allowed = yield* take(
+            other === null ? ofVisitor : [limit(["other", other], times)],
           );
           if (allowed) return;
           return yield* new Refusal({

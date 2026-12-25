@@ -50,10 +50,13 @@ export function clientOf(scope: Scope, collections: readonly string[], registry:
     url: (path: string) => currentContext().origin + path,
     async rateLimit(
       name: string,
-      { times, per }: { times: number; per: "minute" | "hour" | "day" },
+      { times, per, for: other }: { times: number; per: "minute" | "hour" | "day"; for?: string },
     ) {
-      requireVisitor("site.rateLimit counts what a visitor does, and a handler has none.");
-      await ask("limits.take", { name, times, per });
+      if (other === undefined)
+        requireVisitor(
+          "site.rateLimit counts what a visitor does, and a handler has none. Say who does it with `for`.",
+        );
+      await ask("limits.take", { name, times, per, for: other ?? null });
     },
     ...handlersClient(scope, registry),
   };
