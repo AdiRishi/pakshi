@@ -37,6 +37,16 @@ it("charges the difference for the rest of the year and keeps the date", () => {
   });
 });
 
+it("counts a large price exactly", () => {
+  // 999,899,998 times the milliseconds of a year doesn't fit into a number.
+  const old = {
+    ...running("silver", { opens: silver, every: "year", amount: 1 }),
+    paid: paid("2027-03-11T09:00Z", "2028-03-11T09:00Z", 0),
+  };
+  const plan = newPlan({ opens: gold, every: "year", amount: 999_899_998 });
+  expect(begin(plan, [old]).due).toBe(999_899_998);
+});
+
 it("starts a new year today when a month becomes a year", () => {
   const old = running("club", { opens: silver, amount: 900 });
   expect(begin(newPlan({ opens: silver, every: "year", amount: 6000 }), [old])).toMatchObject({

@@ -201,12 +201,13 @@ const agreementsIn = (plans: readonly RunningPlan[]) => [
   ...new Set(plans.map(({ agreement }) => agreement)),
 ];
 
-/** What the time after a moment is worth, to the second and rounded down. */
-function unusedOf({ paid: { from, until, worth } }: RunningPlan, at: number) {
-  const seconds = (milliseconds: number) => Math.floor(milliseconds / 1000);
-  const whole = seconds(until - from);
-  return whole > 0 ? Math.floor((worth * Math.max(0, seconds(until - at))) / whole) : 0;
-}
+/** What a part of a time costs, rounded down. A price times milliseconds is too large for a number. */
+const shareOf = (amount: number, part: number, whole: number) =>
+  whole > 0 ? Number((BigInt(amount) * BigInt(part)) / BigInt(whole)) : 0;
+
+/** What the time after a moment is worth. */
+const unusedOf = ({ paid: { from, until, worth } }: RunningPlan, at: number) =>
+  shareOf(worth, Math.max(0, until - at), until - from);
 
 function firstPeriod(
   plan: NewPlan,
@@ -222,9 +223,7 @@ function firstPeriod(
   // The renewal date stays, so only the rest of the period has a price.
   if (old && credited.length === 1 && old.paid.every === plan.every) {
     const { until, calendar } = old.paid;
-    const rest = Math.floor(
-      (plan.amount * (until - starts)) / lengthOf(calendar, plan.every, timeZone),
-    );
+    const rest = shareOf(plan.amount, until - starts, lengthOf(calendar, plan.every, timeZone));
     if (rest >= credit) return { due: price(rest - credit), credit, until, calendar };
   } else if (plan.amount >= credit) {
     const until = endOf(whole, plan.every, timeZone);
