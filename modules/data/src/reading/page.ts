@@ -29,6 +29,8 @@ export interface PageAsked {
   readonly newest: string;
   readonly limit: number;
   readonly cursor: string | null;
+  /** Whether the reader may see private fields. A cursor holds the values that a list is sorted by. */
+  readonly withPrivate: boolean;
   /** What else makes this list another one than the next, so that a cursor can't change it. */
   readonly list: readonly Json[];
 }
@@ -50,7 +52,7 @@ export const checkLimit = Effect.fnUntraced(function* (limit: number) {
 const orderOf = Effect.fnUntraced(function* (
   collection: Collection,
   asked: OrderBy,
-  newest: string,
+  { newest, withPrivate }: Pick<PageAsked, "newest" | "withPrivate">,
 ) {
   const chosen = asked.length ? asked : ([[newest, "desc"]] as const);
   for (const [name] of chosen) {
@@ -59,6 +61,14 @@ const orderOf = Effect.fnUntraced(function* (
       return yield* new Refusal({
         code: "invalid",
         message: `${collection.name} can't be sorted by ${name}.`,
+        collection: collection.name,
+        fields: [name],
+      });
+    if (!withPrivate && "private" in field && field.private)
+      return yield* new Refusal({
+        code: "invalid",
+        message: `${collection.name}.${name} is private, and the order of a list and its nextCursor would tell what it is.`,
+        fix: "Pass withPrivate: true if whoever gets this list may know it.",
         collection: collection.name,
         fields: [name],
       });
@@ -79,15 +89,16 @@ export const readPage = Effect.fnUntraced(function* ({
   newest,
   limit,
   cursor,
+  withPrivate,
   list,
 }: PageAsked) {
   const { sql, batch } = yield* Database;
-  const order = yield* orderOf(collection, orderBy, newest);
+  const order = yield* orderOf(collection, orderBy, { newest, withPrivate });
   const query = yield* fingerprint([
     collection.name,
     ...list,
+    // Without its values, because "still to come" is another time on each page.
     wanted.text,
-    wanted.values,
     [...orderBy],
   ]);
 

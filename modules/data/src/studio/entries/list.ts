@@ -31,6 +31,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
     scheduled: "e.publish_at IS NOT NULL",
   };
   const { rows, nextCursor } = yield* readPage({
+    withPrivate: true,
     collection: drafts,
     columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(drafts, "e")} AS title`,
     wanted: yield* narrow(drafts, scopes[input.show], input),

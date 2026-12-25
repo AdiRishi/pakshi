@@ -40,6 +40,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
     limit: yield* checkLimit(input.limit),
     cursor,
+    withPrivate,
     list: [mine],
   });
   const shown = yield* present(collection, rows, { withPrivate, whole: false });

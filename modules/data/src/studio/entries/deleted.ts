@@ -17,6 +17,7 @@ export const listDeleted = Effect.fn("content.list_deleted")(function* ({
   const { timeZone } = (yield* Call).release.definition;
   const drafts = draftsOf(collection, yield* chooseLanguage(asked), true);
   const { rows, nextCursor } = yield* readPage({
+    withPrivate: true,
     collection: drafts,
     columns: `e.id, e.deleted_at, ${titleColumn(drafts, "e")} AS title`,
     wanted: { text: "1", values: [] },
