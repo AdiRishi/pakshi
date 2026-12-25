@@ -289,6 +289,8 @@ it("tells the Runtime the main address, and another one when that is gone", asyn
   const shop = openShop();
   await shop.deploy(buildOf("one"));
   await shop.addDomain("shop.example");
+  // Payment providers hear about the new address when the release is made live again.
+  expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
   await shop.addDomain("www.shop.example");
   expect(await shop.page("https://shop.example")).toEqual(online("one", 1));
   expect(shop.settingOfRuntime("SITE_ADDRESS")).toBe("https://shop.example");
@@ -328,6 +330,25 @@ it("only takes and deletes what is Pakshi's", async () => {
   expect([...account.databases.keys()]).toEqual(["theirs"]);
   expect([...account.buckets]).toEqual(["shop"]);
   expect(account.queues.size).toBe(0);
+});
+
+it("deletes a site whose webhook stays at the payment provider, and says so", async () => {
+  const webhook = {
+    provider: "Stripe",
+    account: "acct_1",
+    url: "https://shop.example/pakshi/webhooks/stripe",
+  };
+  const answering = openShop();
+  await answering.deploy(buildOf("one"));
+  for (const database of answering.account.databases.values()) database.webhooks = [webhook];
+  expect(await answering.destroy()).toMatchObject({ webhooks: [webhook] });
+  expect(answering.account.workers.size).toBe(0);
+
+  const broken = openShop();
+  await broken.deploy(buildOf("one"));
+  Object.assign(broken.account.liveVersion("shop-runtime") ?? {}, { modules: [] });
+  expect(await broken.destroy()).toEqual({ webhooks: null, address });
+  expect(broken.account.workers.size).toBe(0);
 });
 
 it.each([{ applied: false }, { applied: true }])(

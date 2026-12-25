@@ -7,12 +7,13 @@ import {
   type ProviderSettings,
   type SettingValues,
 } from "@repo/payments/provider-tools";
-import { Providers, type AboutProvider } from "@repo/payments/runtime";
+import { type AboutProvider, Providers } from "@repo/payments/runtime";
 import * as razorpay from "@repo/razorpay";
 import { Database, Settings } from "@repo/runtime";
 import * as stripe from "@repo/stripe";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
 const settings = {
@@ -48,22 +49,28 @@ const realProviders = Layer.effect(
       return values as SettingValues<All>;
     });
 
-    /** The one that the owner gave, or else the one that Stripe gave when the site was deployed. */
-    const stripeSecret = Effect.fnUntraced(function* (account: string) {
-      const own = yield* Effect.option(setting("STRIPE_WEBHOOK_SECRET"));
-      if (own._tag === "Some") return { own: true, secret: own.value };
-      const [kept] = yield* sql<{ secret: string }>`SELECT secret FROM payments_webhooks
-        WHERE provider = 'stripe' AND account = ${account}`.pipe(Effect.orDie);
-      return { own: false, secret: kept ? Redacted.make(kept.secret) : null };
-    });
     const openStripe = Effect.gen(function* () {
       const values = yield* valuesOf(settings.stripe);
       const account = accountOf(values.STRIPE_ACCOUNT, values.STRIPE_SECRET_KEY);
-      const { own, secret } = yield* stripeSecret(account);
-      // Without it, no notice can be genuine, and Pakshi still asks Stripe by the clock.
-      const known = secret ?? Redacted.make(crypto.randomUUID());
-      const provider = stripe.make({ ...values, STRIPE_WEBHOOK_SECRET: known });
-      return { provider, own, secret, account, key: values.STRIPE_SECRET_KEY };
+      const own = Option.getOrNull(yield* Effect.option(setting("STRIPE_WEBHOOK_SECRET")));
+      const [kept] = yield* sql<{ id: string; url: string; secret: string }>`
+        SELECT id, url, secret FROM payments_webhooks
+        WHERE provider = 'stripe' AND account = ${account}`.pipe(Effect.orDie);
+      const webhook = kept ? { ...kept, secret: Redacted.make(kept.secret) } : null;
+      // Without one, no notice can be genuine, and Pakshi still asks Stripe by the clock.
+      const secret = own ?? webhook?.secret ?? Redacted.make(crypto.randomUUID());
+      const provider = stripe.make({ ...values, STRIPE_WEBHOOK_SECRET: secret });
+      return { provider, own, webhook, account, key: values.STRIPE_SECRET_KEY };
+    });
+
+    /** Fails if the keys can't take it away. */
+    const removeWebhook = Effect.fnUntraced(function* (account: string, id: string) {
+      const current = yield* openStripe;
+      if (current.account !== account) return yield* unusable(`These keys are not for ${account}.`);
+      // Stripe also says that a webhook of somebody else isn't there.
+      yield* current.provider.check;
+      yield* stripe.stopNotices({ id, secretKey: current.key });
+      yield* sql`DELETE FROM payments_webhooks WHERE provider = 'stripe' AND id = ${id}`;
     });
 
     const get = (name: string): Effect.Effect<PaymentProvider, ProviderUnclear> => {
@@ -89,12 +96,26 @@ const realProviders = Layer.effect(
         const provider = yield* get(name);
         yield* provider.check;
         if (name !== "stripe") return;
-        const { own, secret, account, key } = yield* openStripe;
+        const { own, webhook, account, key } = yield* openStripe;
         if (own) return;
-        const made = yield* stripe.sendNoticesTo({ url: notices.href, secretKey: key, secret });
-        yield* sql`INSERT INTO payments_webhooks (provider, account, secret)
-          VALUES ('stripe', ${account}, ${Redacted.value(made)})
-          ON CONFLICT (provider, account) DO UPDATE SET secret = excluded.secret`;
+        const made = yield* stripe.sendNoticesTo({ url: notices.href, secretKey: key, webhook });
+        yield* sql`INSERT INTO payments_webhooks (provider, account, id, url, secret)
+          VALUES ('stripe', ${account}, ${made.id}, ${made.url}, ${Redacted.value(made.secret)})
+          ON CONFLICT (provider, account) DO UPDATE
+          SET id = excluded.id, url = excluded.url, secret = excluded.secret`;
+      }),
+      disconnect: Effect.gen(function* () {
+        const webhooks = yield* sql<{ id: string; account: string; url: string }>`
+          SELECT id, account, url FROM payments_webhooks WHERE provider = 'stripe'`;
+        const left = yield* Effect.forEach(webhooks, ({ id, account, url }) =>
+          removeWebhook(account, id).pipe(
+            Effect.as([]),
+            Effect.catchTag(["ProviderRefused", "ProviderUnclear"], () =>
+              Effect.succeed([{ provider: paymentCompanies.stripe.title, account, url }]),
+            ),
+          ),
+        );
+        return left.flat();
       }),
     });
   }),
@@ -117,6 +138,7 @@ const pretendProviders = Layer.effect(
           name: aboutProvider(name)?.title ?? name,
         }),
       connect: () => Effect.void,
+      disconnect: Effect.succeed([]),
     });
   }),
 );

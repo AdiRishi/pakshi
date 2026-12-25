@@ -23,6 +23,14 @@ export interface AboutProvider {
   readonly learnsAddress: boolean;
 }
 
+/** A webhook that Pakshi made at a company, and that is still there. */
+export interface LeftWebhook {
+  /** Such as "Stripe". */
+  readonly provider: string;
+  readonly account: string;
+  readonly url: string;
+}
+
 /** The companies that collect money, by the name that `payments.currencies` gives them. */
 export class Providers extends Context.Service<
   Providers,
@@ -41,6 +49,11 @@ export class Providers extends Context.Service<
       name: string,
       notices: URL,
     ) => Effect.Effect<void, ProviderRefused | ProviderUnclear | SqlError>;
+    /**
+     * Takes away what `connect` made, before the site goes. Answers with what stays, because the
+     * keys are gone or for another account now, or because the company can't be asked.
+     */
+    readonly disconnect: Effect.Effect<readonly LeftWebhook[], SqlError>;
   }
 >()("@repo/payments/Providers") {}
 

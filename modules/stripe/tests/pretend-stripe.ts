@@ -58,6 +58,7 @@ export class PretendStripe implements PretendCompany {
   readonly intents: Payment[] = [];
   readonly refunds: Refund[] = [];
   readonly disputes: object[] = [];
+  readonly webhooks = new Map<string, { id: string; url: string; api_version: string }>();
   /** How the bank answers the next charge without the buyer. */
   decline: string | null = null;
   /** Stripe may forget the names of questions after a day. */
@@ -75,6 +76,8 @@ export class PretendStripe implements PretendCompany {
     const url = new URL(request.url);
     const path = url.pathname.replace("/v1/", "");
     const text = await request.text();
+    if (path.startsWith("webhook_endpoints"))
+      return this.#webhook(request.method, path.split("/")[1], new URLSearchParams(text));
     if (request.method === "GET") return this.#read(path, url.searchParams);
     const name = request.headers.get("idempotency-key");
     const earlier = name === null ? undefined : this.answered.get(name);
@@ -91,6 +94,23 @@ export class PretendStripe implements PretendCompany {
       });
     return answer;
   };
+
+  /** https://docs.stripe.com/api/webhook_endpoints */
+  #webhook(method: string, id: string | undefined, form: URLSearchParams) {
+    const known = id === undefined ? undefined : this.webhooks.get(id);
+    if (id !== undefined && !known) return no(404, "invalid_request_error");
+    if (method === "GET")
+      return Response.json({ data: [...this.webhooks.values()], has_more: false });
+    if (method === "DELETE") return Response.json({ deleted: this.webhooks.delete(id ?? "") });
+    const webhook = {
+      status: "enabled",
+      api_version: form.get("api_version") ?? "",
+      ...(known ?? this.#item("we", new Map())),
+      url: form.get("url") ?? "",
+    };
+    this.webhooks.set(webhook.id, webhook);
+    return Response.json(known ? webhook : { ...webhook, secret: `whsec_${webhook.id}` });
+  }
 
   #read(path: string, query: URLSearchParams) {
     const [kind, id, second] = path.split("/");

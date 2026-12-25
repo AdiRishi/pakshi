@@ -4,7 +4,7 @@ import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
 import { currencies, theirs } from "../../src/currencies.ts";
-import { make } from "../../src/index.ts";
+import { make, sendNoticesTo, stopNotices } from "../../src/index.ts";
 import {
   account,
   key,
@@ -167,4 +167,29 @@ it("reads who a notice is about, and doesn't take an old one again", async () =>
   expect(await about({ id: "cus_1" })).toBeNull();
   const old = await signed({}, now.getTime() / 1000 - 600);
   expect(await fail(provider.readNotice(old))).toMatchObject({ _tag: "NoticeForged" });
+});
+
+it("has one webhook for a site, also after its address changed, and takes it away again", async () => {
+  const stripe = new PretendStripe();
+  const { run } = new Connection(stripe);
+  const secretKey = Redacted.make(key);
+  const urls = () => [...stripe.webhooks.values()].map(({ url }) => url);
+  const theirs = "https://other.example/pakshi/webhooks/stripe";
+  await run(sendNoticesTo({ url: theirs, secretKey, webhook: null }));
+
+  const first = await run(
+    sendNoticesTo({ url: "https://walks.workers.dev/notices", secretKey, webhook: null }),
+  );
+  const url = "https://walks.example/notices";
+  const moved = await run(sendNoticesTo({ url, secretKey, webhook: first }));
+  expect(urls()).toEqual([theirs, url]);
+  // Stripe never tells the secret again, so losing it here would lose every notice.
+  expect(Redacted.value(moved.secret)).toBe(Redacted.value(first.secret));
+
+  // An older database has forgotten it.
+  const { id } = await run(sendNoticesTo({ url, secretKey, webhook: null }));
+  expect(urls()).toEqual([theirs, url]);
+  await run(stopNotices({ id, secretKey }));
+  await run(stopNotices({ id, secretKey }));
+  expect(urls()).toEqual([theirs]);
 });

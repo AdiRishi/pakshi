@@ -6,7 +6,10 @@ import { deleteBucket, deleteDatabase } from "./cloudflare/storage.ts";
 import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { deleteWorkflow } from "./cloudflare/workflows.ts";
+import { Progress } from "./progress.ts";
 import { type FoundSite, lookAtSite } from "./site/look.ts";
+import { openRuntime } from "./site/runtime-client.ts";
+import { addressBinding, readText } from "./site/runtime-version.ts";
 
 export class NothingToDestroy extends Schema.TaggedError<
   NothingToDestroy,
@@ -43,6 +46,28 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   };
 });
 
+/** Longer than one try with a provider that never answers. A broken site has to go all the same. */
+const patience = "40 seconds";
+
+/**
+ * Lets the Runtime delete its webhooks at the payment providers, because only the Runtime has the
+ * keys. `null` if it can't say whether there are any.
+ */
+const disconnect = Effect.fnUntraced(function* ({
+  runtime,
+  database,
+}: Pick<FoundSite, "runtime" | "database">) {
+  // Without a label there is only a placeholder. Without a database, this has been done.
+  if (!runtime?.live || !runtime.label || database === null) return [];
+  const { live } = runtime;
+  yield* (yield* Progress)("Looking for webhooks at payment providers");
+  return yield* openRuntime(runtime, database).pipe(
+    Effect.flatMap((open) => open(live).disconnect),
+    Effect.timeout(patience),
+    Effect.orElseSucceed(() => null),
+  );
+});
+
 /**
  * Deletes a site with its data. Repeating an interrupted one finishes it, because the site's Worker
  * goes last, and its tag says that the rest is Pakshi's.
@@ -59,6 +84,7 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   deadJobs,
   workflows,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
+  const webhooks = yield* disconnect({ runtime, database });
   if (database !== null) yield* deleteDatabase(names.database, database);
   // Its database goes last, because it says that there can be indexes.
   yield* Effect.forEach(searchIndexes, deleteVectors, { discard: true });
@@ -71,4 +97,9 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   if (runtime) yield* deleteWorker(runtime.name);
   yield* Effect.forEach(queues, deleteQueue, { discard: true });
   if (site) yield* deleteWorker(site.name);
+  return {
+    /** The webhooks that somebody has to delete by hand. `null` if the Runtime didn't answer. */
+    webhooks,
+    address: (runtime?.live && readText(runtime.live, addressBinding)) ?? site?.url ?? null,
+  };
 });

@@ -165,9 +165,10 @@ export const migrations: Migrations = [
       id TEXT PRIMARY KEY, provider TEXT NOT NULL, headers TEXT NOT NULL, body TEXT NOT NULL,
       tries INTEGER NOT NULL DEFAULT 0, arrived_at INTEGER NOT NULL) STRICT`,
 
-    /* What a provider signs its notices with, if it told Pakshi when the site was deployed. */
+    /* The webhook that Pakshi made at a provider, and the secret that signs its notices. */
     `CREATE TABLE payments_webhooks (
-      provider TEXT NOT NULL, account TEXT NOT NULL, secret TEXT NOT NULL,
+      provider TEXT NOT NULL, account TEXT NOT NULL, id TEXT NOT NULL, url TEXT NOT NULL,
+      secret TEXT NOT NULL,
       PRIMARY KEY (provider, account)) STRICT, WITHOUT ROWID`,
 
     /* Until when Pakshi's books were compared with those of each provider. */

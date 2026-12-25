@@ -225,6 +225,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         missing: () => Effect.succeed([]),
         get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
         connect: () => Effect.void,
+        disconnect: Effect.succeed([]),
       });
     }),
   );

@@ -68,7 +68,7 @@ The owner opens the account with the provider, because it is their money. Razorp
 
 Before the first real sale, the owner and you do this:
 
-1. **Tell the provider where the site is.** Stripe learns it by itself when you set the keys, and when you deploy. For Razorpay, add `https://<your address>/pakshi/webhooks/razorpay` under Webhooks in its dashboard, with the password from `RAZORPAY_WEBHOOK_SECRET`. For mIPS, send them `https://<your address>/pakshi/webhooks/mips`.
+1. **Tell the provider where the site is.** Stripe learns it by itself when you set the keys, when you deploy and when the main address changes. For Razorpay, add `https://<your address>/pakshi/webhooks/razorpay` under Webhooks in its dashboard, with the password from `RAZORPAY_WEBHOOK_SECRET`. For mIPS, send them `https://<your address>/pakshi/webhooks/mips`.
 2. **Ask Razorpay's support** to turn on recurring payments if the site sells subscriptions, and international payments if it takes other money than rupees. Both are off in a new account.
 3. **Try it with test keys** if the provider has them. Buy one of everything on the live site, and refund it in Studio. Studio marks these payments as tests, and the bookkeeper's file leaves them out.
 4. **Set the real keys** in the same way. Stop the subscriptions from the trial in Studio, or those buyers get emails with a link to pay.
@@ -114,7 +114,7 @@ To rename a field and keep its values, add the new field, copy the values with a
 
 [Recover a site](./recover-a-site.mdx) says how to take the records back to an earlier time, make a backup and bring a whole site back.
 
-`npx pakshi destroy` deletes the site with all its data and files, for good. Payments, saved cards and the address for notices stay with the payment provider. Delete the address there, in Stripe under Developers, then Webhooks. Otherwise Stripe goes on sending notices to a site that is gone.
+`npx pakshi destroy` deletes the site with all its data and files, for good. Pakshi also deletes the webhook that it made at Stripe, which tells the site about payments. If Stripe doesn't accept the site's key any more, or the site is broken, the site goes all the same, and the command says which webhook you have to delete by hand. An address that you gave to Razorpay or mIPS yourself stays there until you remove it. Payments and saved cards stay with the payment provider.
 
 ## Look for problems
 
