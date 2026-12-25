@@ -133,49 +133,54 @@ function Message({ collection, opened: { record, titles }, back }: MessageProps)
         <WasDeleted collection={collection} record={record} onErase={() => setIsDeleting(true)} />
       )}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <aside aria-label={t("actions.title")} className="grid gap-3 lg:sticky lg:top-8 lg:order-2">
-          {handled && (
-            <p>
-              <Mark tone="good">
-                {t("messages.handledOn", {
-                  name: handled.by,
-                  when: formatMoment(handled.at, clock),
-                })}
-              </Mark>
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2 lg:flex-col">
-            {to && (
-              <a
-                href={mail}
-                className={buttonClass({ variant: handled ? "secondary" : "primary" })}
-              >
-                <Reply aria-hidden />
-                {t("messages.answer")}
-              </a>
+        {!isDeleted && (
+          <aside
+            aria-label={t("actions.title")}
+            className="grid gap-3 lg:sticky lg:top-8 lg:order-2"
+          >
+            {handled && (
+              <p>
+                <Mark tone="good">
+                  {t("messages.handledOn", {
+                    name: handled.by,
+                    when: formatMoment(handled.at, clock),
+                  })}
+                </Mark>
+              </p>
             )}
-            <Button
-              variant={to || handled ? "secondary" : "primary"}
-              icon={!handled && <Check aria-hidden />}
-              pending={mark.isPending}
-              onClick={() => mark.mutate(!handled)}
-            >
-              {t(handled ? "messages.markNew" : "messages.markHandled")}
-            </Button>
-          </div>
-          {to && !handled && (
-            <p className="text-muted text-sm text-pretty">{t("messages.answerHelp")}</p>
-          )}
-          <Actions
-            collection={collection}
-            area="records"
-            id={record.id}
-            values={record.values}
-            available={record.actions}
-            titles={titles}
-            onDone={() => refreshRecords(client)}
-          />
-        </aside>
+            <div className="flex flex-wrap gap-2 lg:flex-col">
+              {to && (
+                <a
+                  href={mail}
+                  className={buttonClass({ variant: handled ? "secondary" : "primary" })}
+                >
+                  <Reply aria-hidden />
+                  {t("messages.answer")}
+                </a>
+              )}
+              <Button
+                variant={to || handled ? "secondary" : "primary"}
+                icon={!handled && <Check aria-hidden />}
+                pending={mark.isPending}
+                onClick={() => mark.mutate(!handled)}
+              >
+                {t(handled ? "messages.markNew" : "messages.markHandled")}
+              </Button>
+            </div>
+            {to && !handled && (
+              <p className="text-muted text-sm text-pretty">{t("messages.answerHelp")}</p>
+            )}
+            <Actions
+              collection={collection}
+              area="records"
+              id={record.id}
+              values={record.values}
+              available={record.actions}
+              titles={titles}
+              onDone={() => refreshRecords(client)}
+            />
+          </aside>
+        )}
         <div className="max-w-[52rem] min-w-0">
           <ShowAll fields={fields} values={record.values} titles={titles} />
           <StaffAnswers values={record.values} collection={collection} />
