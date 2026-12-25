@@ -4,6 +4,7 @@ import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
 import type { ViteDevServer } from "vite";
 
 import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
+import { secretsFile } from "./secrets.ts";
 
 interface Development {
   readonly runtime: LocalRuntime;
@@ -24,6 +25,8 @@ interface Options {
   readonly secret: string;
   /** What the site's binding calls the Runtime. */
   readonly name: string;
+  /** The names of the secrets that have a value here. */
+  readonly secrets: ReadonlySet<string>;
 }
 
 async function start({ worker, secret, name }: Options, address: string): Promise<Development> {
@@ -73,11 +76,24 @@ export async function develop(server: ViteDevServer, options: Options) {
     // Vite shows the error itself while the site can't start.
     if (!response.ok) return;
     const definition: SiteDefinition = JSON.parse(text);
+    sayWhichAreMissing(definition.secrets);
     if (text === development.definition) return;
     const { runtime } = development;
     await runtime.use(definition);
     if (!development.definition) development.emailsSeen = (await runtime.emails()).length;
     development.definition = text;
+  }
+
+  let missingBefore = "";
+  function sayWhichAreMissing(secrets: readonly string[]) {
+    const missing = secrets.filter((name) => !options.secrets.has(name));
+    const lines = missing.map((name) => `  ${name}=...`).join("\n");
+    if (lines && lines !== missingBefore)
+      logger.warn(
+        `The site reads secrets that have no value here. Write them into ${secretsFile}, which Git leaves out:\n${lines}`,
+        { timestamp: true },
+      );
+    missingBefore = lines;
   }
 
   /** Runs what is due, and shows the emails that this sent, because nobody receives them. */

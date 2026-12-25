@@ -3,7 +3,9 @@ import { currentContext } from "./context.ts";
 export function readSecret(name: string) {
   const value = currentContext().findSecret(name);
   if (value === undefined)
-    throw new Error(`The secret ${name} has no value. Run pakshi secret set ${name}.`);
+    throw new Error(
+      `The secret ${name} has no value. Write ${name}=... into .dev.vars for development, or run \`npx pakshi secret set ${name}\` for the live site.`,
+    );
   return value;
 }
 
