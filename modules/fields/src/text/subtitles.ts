@@ -2,7 +2,14 @@ import type { Transcript } from "@repo/definition";
 
 type Line = Transcript["lines"][number];
 
-const time = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})\s*-->/u;
+const clock = String.raw`(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})`;
+const times = new RegExp(`${clock}\\s*-->\\s*${clock}`, "u");
+
+const secondsOf = ([hours = "0", minutes, seconds, rest = "0"]: readonly (string | undefined)[]) =>
+  Number(hours) * 3600 +
+  Number(minutes) * 60 +
+  Number(seconds) +
+  Number(rest.padEnd(3, "0")) / 1000;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -40,19 +47,33 @@ export function readSubtitles(text: string): readonly Line[] {
     .split(/\n{2,}/u)
     .flatMap((part) => {
       const rows = part.trim().split("\n");
-      const start = rows.findIndex((row) => time.test(row));
-      if (start < 0) return [];
-      const [, hours = "0", minutes, seconds, rest = "0"] = time.exec(rows[start] ?? "") ?? [];
+      const start = rows.findIndex((row) => times.test(row));
+      const found = times.exec(rows[start] ?? "");
+      if (!found) return [];
       const said = rows
         .slice(start + 1)
         .map(plain)
         .filter((row) => row && !(rolls && row === shown));
       shown = said.at(-1) ?? shown;
       if (!said.length) return [];
-      const at = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
-      return [{ at: at + Number(rest.padEnd(3, "0")) / 1000, text: said.join(" ") }];
+      const [at, end] = [secondsOf(found.slice(1, 5)), secondsOf(found.slice(5))];
+      return [{ at, end, text: said.join(" ") }];
     });
 }
+
+const clockOf = (seconds: number) => new Date(seconds * 1000).toISOString().slice(11, 23);
+
+/** Writes lines as WebVTT. It has a whole day at most. */
+export const writeSubtitles = (lines: readonly Line[]) =>
+  [
+    "WEBVTT",
+    ...lines.map(({ at, end, text }) => {
+      // An empty row would end it.
+      const row = text.trim().replaceAll(/\s+/gu, " ");
+      const escaped = row.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      return `${clockOf(at)} --> ${clockOf(end)}\n${escaped}`;
+    }),
+  ].join("\n\n");
 
 /** Browsers only show .vtt, and the two formats differ in little else than the commas. */
 export const toWebVtt = (text: string) =>

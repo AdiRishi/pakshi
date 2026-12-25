@@ -63,6 +63,14 @@ export class Jobs extends Context.Service<
       payload: Payload,
       reason: { readonly key: string; readonly error: string },
     ) => Effect.Effect<void, SqlError>;
+    /**
+     * For the batch that saves a job again under the same key, because somebody wants another try.
+     * Staff then don't see the last failure any more.
+     */
+    readonly forgetFailure: (
+      job: { readonly _tag: string },
+      timing: { readonly key: string },
+    ) => Statement<object>;
     /** Starts jobs again that were given up. One that waits under the same key is newer, and stays. */
     readonly runAgain: (ids: readonly string[]) => Effect.Effect<void, RuleBroken | SqlError, Call>;
     /** Sends the saved jobs that are due. The clock calls it, for those that were left behind. */
@@ -84,6 +92,8 @@ const Saved = Schema.Struct({
   payload: Schema.String,
   revision: Schema.String,
 });
+
+const idOf = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${key}`;
 
 const make = Effect.fnUntraced(function* (queue: JobQueue) {
   const { sql, batch } = yield* Database;
@@ -148,7 +158,7 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
     }),
     save: Effect.fnUntraced(function* (job, payload, { key, at } = {}) {
       const revision = crypto.randomUUID();
-      const id = key === undefined ? crypto.randomUUID() : `${job._tag}:${key}`;
+      const id = key === undefined ? crypto.randomUUID() : idOf(job, key);
       const dueAt = at?.getTime() ?? (yield* Clock.currentTimeMillis) + sweepAfter;
       const value = JSON.stringify(yield* encode(job, payload));
       if (!at) yield* flushSoon(revision);
@@ -160,11 +170,13 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
     giveUp: Effect.fnUntraced(function* (job, payload, { key, error }) {
       const value = JSON.stringify(yield* encode(job, payload));
       yield* sql`INSERT INTO pakshi_jobs_failed
-        (id, name, payload, status, attempts, error, failed_at) VALUES (${`${job._tag}:${key}`},
+        (id, name, payload, status, attempts, error, failed_at) VALUES (${idOf(job, key)},
           ${job._tag}, ${value}, 'failed', 1, ${error}, ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, status = excluded.status,
           error = excluded.error, words = excluded.words, failed_at = excluded.failed_at`;
     }),
+    forgetFailure: (job, { key }) =>
+      sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,
     runAgain: Effect.fnUntraced(function* (ids) {
       const these = sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
       const revision = crypto.randomUUID();

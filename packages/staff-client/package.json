@@ -19,7 +19,8 @@
     "@repo/payments": "workspace:*",
     "@repo/runtime": "workspace:*",
     "@repo/shop": "workspace:*",
-    "@repo/staff": "workspace:*"
+    "@repo/staff": "workspace:*",
+    "@repo/transcripts": "workspace:*"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

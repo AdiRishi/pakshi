@@ -6,9 +6,10 @@ export const Time = Schema.Int;
 /**
  * Values by the name of their field, in wire form. A picture that was uploaded with `files.*` goes in
  * as `{ $image: { id, alt } }`, where `alt` belongs to this place and not to the file, and any other
- * file as `{ $stored: { id } }`. A subtitle file travels with the call, as `{ $file: 0 }`. What
- * comes out can go in again, except for a private link, `{ $link }`. That one belongs to Pakshi, and
- * its `url` is a path on the site.
+ * file as `{ $stored: { id } }`. A transcript goes in as a subtitle file, or as
+ * `{ $lines: [{ at, end, text }] }` with the seconds from which until which each line is said. What comes out can go in
+ * again, except for a private link, `{ $link }`. That one belongs to Pakshi, and its `url` is a path
+ * on the site.
  */
 export const Values = Schema.Record(Schema.String, Schema.Json);
 

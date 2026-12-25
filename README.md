@@ -39,6 +39,7 @@ staff ─> Studio ─> Runtime
 | `modules/mips`              | Collects money for `modules/payments` with mIPS.                                                                               |
 | `modules/shop`              | Sells goods with stock, delivery and discount codes, and keeps the orders.                                                     |
 | `modules/search`            | Finds what staff have published, by its meaning and by its words.                                                              |
+| `modules/transcripts`       | Writes down what is said in a recording that staff uploaded.                                                                   |
 | `modules/staff`             | The people who work in Studio: how they sign in, their roles and their settings.                                               |
 | `apps/runtime`              | The Runtime Worker: joins the modules and answers requests, queues and the clock.                                              |
 | `apps/studio`               | Studio, where the owner's staff run the site. The Runtime Worker serves its files.                                             |

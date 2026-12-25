@@ -33,6 +33,7 @@ import {
   shopLayer,
 } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
+import { cloudflareListening, Listening, transcriptsLayer } from "@repo/transcripts/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -46,7 +47,18 @@ import { modules } from "./modules.ts";
 import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { AI, FILES, IMAGES, JOBS, SEARCH, SIMULATED, SITE, SITE_ADDRESS, VECTORS } = bindings;
+const {
+  AI,
+  FILES,
+  HOURS_HEARD_A_DAY,
+  IMAGES,
+  JOBS,
+  SEARCH,
+  SIMULATED,
+  SITE,
+  SITE_ADDRESS,
+  VECTORS,
+} = bindings;
 const { PAKSHI_KEY, PAKSHI_SECRET, STUDIO_ADDRESS } = bindings;
 const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
@@ -114,6 +126,13 @@ const searchIndex = SEARCH
   ? SearchIndex.layer(SEARCH, AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly)
   : SearchIndex.none;
 
+const listening = AI
+  ? Listening.layer({
+      listen: cloudflareListening(AI),
+      hoursADay: HOURS_HEARD_A_DAY === undefined ? null : Number(HOURS_HEARD_A_DAY),
+    })
+  : Listening.none;
+
 /** The handlers of all modules, with the services that they use. What is lower knows nothing above. */
 const services = Layer.mergeAll(
   SiteLayer,
@@ -122,6 +141,7 @@ const services = Layer.mergeAll(
   paymentsLayer,
   shopLayer,
   searchLayer,
+  transcriptsLayer.pipe(Layer.provide(listening)),
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),

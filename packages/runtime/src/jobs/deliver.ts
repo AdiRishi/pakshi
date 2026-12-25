@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import type { Call } from "../calls/call.ts";
 import { Database } from "../database/database.ts";
 import { Refusal } from "../refusal.ts";
-import type { Words } from "../words.ts";
+import { Words } from "../words.ts";
 import type { JobMessage } from "./jobs.ts";
 
 const firstRetrySeconds = 20;
@@ -22,9 +22,7 @@ export interface Delivery {
 }
 
 /** An error can know why in words for staff, also one that may pass. */
-const hasWords = Schema.is(
-  Schema.Struct({ words: Schema.Struct({ en: Schema.String, fr: Schema.String }) }),
-);
+const hasWords = Schema.is(Schema.Struct({ words: Words }));
 
 /** Cloudflare or Pakshi Cloud cut off each attempt, so the job itself couldn't say why. */
 const cutOff: Words = {

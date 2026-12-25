@@ -47,7 +47,11 @@ export interface RichText {
 export interface Transcript {
   /** The subtitle file. */
   readonly id: string;
-  readonly lines: readonly { readonly at: number; readonly text: string }[];
+  readonly lines: readonly {
+    readonly at: number;
+    readonly end: number;
+    readonly text: string;
+  }[];
   readonly plain: string;
   readonly url: string;
 }

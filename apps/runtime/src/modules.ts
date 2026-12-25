@@ -19,6 +19,7 @@ import {
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
 import { shopModule } from "@repo/shop/runtime";
 import { staffModule } from "@repo/staff/runtime";
+import { transcriptsModule } from "@repo/transcripts/runtime";
 
 import { findProvider } from "./providers.ts";
 
@@ -38,6 +39,7 @@ export const modules: readonly Module<Services>[] = [
   paymentsModule(findProvider),
   shopModule,
   searchModule,
+  transcriptsModule,
   staffModule,
   attentionModule,
 ];

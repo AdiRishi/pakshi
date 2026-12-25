@@ -267,8 +267,9 @@ interface FieldFunctions {
 
   /**
    * What is said in a video or a recording, with times. Staff upload a subtitle file (.srt or .vtt) here.
-   * If `from` names the field with the video, they can also press a button, and Pakshi listens and
-   * writes it. Only `get` brings a transcript, because it is long. Lists leave it out.
+   * If `from` names the `file` field beside it with the recording, they can also press a button, and
+   * Pakshi listens and writes it. They read and correct it before they publish. Only `get` brings a
+   * transcript, because it is long. Lists leave it out.
    */
   transcript<
     O extends boolean = false,

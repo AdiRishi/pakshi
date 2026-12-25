@@ -25,6 +25,7 @@ import {
   readText,
   readTexts,
   readTranscript,
+  textOfLines,
 } from "./values.ts";
 
 /** What to show instead of the IDs in references. */
@@ -76,7 +77,7 @@ export function useDescribe() {
       case "richText":
         return readRichText(value)?.plain ?? "";
       case "transcript":
-        return readTranscript(value)?.plain ?? "";
+        return textOfLines(readTranscript(value) ?? []);
       case "privateLink":
         return readPrivateLink(value)?.url ?? "";
       case "list":

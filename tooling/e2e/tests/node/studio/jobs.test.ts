@@ -98,6 +98,34 @@ it("keeps what somebody writes while a film is on its way", async () => {
   });
 });
 
+it("corrects a line of the subtitles of a film", async () => {
+  const page = await openStudio();
+  await page.getByRole("link", { name: "About us" }).first().click();
+  await page
+    .getByRole("group", { name: "Subtitles" })
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "welcome.vtt",
+      mimeType: "text/vtt",
+      buffer: Buffer.from(
+        "WEBVTT\n\n00:01.000 --> 00:03.000\nWelcome to\n\n00:03.000 --> 00:05.000\nour skool",
+      ),
+    });
+  await page.getByRole("button", { name: "Read and correct" }).click();
+  await page.getByLabel("What is said at 0:03").fill("our school");
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await draftOf("about"))?.subtitles)
+    .toMatchObject({
+      $transcript: {
+        lines: [
+          { at: 1, end: 3, text: "Welcome to" },
+          { at: 3, end: 5, text: "our school" },
+        ],
+      },
+    });
+});
+
 it("plans an article with a picture for tomorrow at six, on a phone", async () => {
   const page = await openStudio(phone);
   await page.getByRole("button", { name: "Menu" }).click();

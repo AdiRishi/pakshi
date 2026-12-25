@@ -14,10 +14,11 @@ import { useClock, useCollection, useSite } from "../shell/site.ts";
 import type { Change } from "./change.ts";
 import { nameOf } from "./describe.ts";
 import { useEditing, useProblem } from "./editing.ts";
-import { FileField, ImageField, TranscriptField } from "./files.tsx";
+import { FileField, ImageField } from "./files.tsx";
 import { ItemsField } from "./items.tsx";
 import { ReferenceField } from "./reference.tsx";
 import { Show } from "./show.tsx";
+import { TranscriptField } from "./transcript.tsx";
 import { useDecimal } from "./use-decimal.ts";
 import {
   readAmount,
@@ -51,6 +52,7 @@ export const FieldList = ({ fields, values, prefix = "", onChange }: FieldListPr
         field={field}
         path={prefix + name}
         value={values[name]}
+        beside={values}
         onChange={(change) => onChange(name, change)}
       />
     ))}
@@ -64,6 +66,10 @@ export interface EditProps<Kind extends FieldDefinition["kind"] = FieldDefinitio
   value: Json | undefined;
   onChange: (change: Change) => void;
 }
+
+/** For a field that is made from another one, the values of all fields around it. */
+export type EditPropsBeside<Kind extends FieldDefinition["kind"] = FieldDefinition["kind"]> =
+  EditProps<Kind> & { beside: Values };
 
 interface FixedProps {
   label: string;
@@ -80,7 +86,7 @@ export const Fixed = ({ label, why, children }: FixedProps) => (
   </div>
 );
 
-function Edit(props: EditProps) {
+function Edit({ beside, ...props }: EditPropsBeside) {
   const { t } = useTranslation();
   const { titles } = useEditing();
   const { name, field, value } = props;
@@ -116,7 +122,7 @@ function Edit(props: EditProps) {
     case "file":
       return <FileField {...props} field={field} />;
     case "transcript":
-      return <TranscriptField {...props} field={field} />;
+      return <TranscriptField {...props} field={field} beside={beside} />;
     case "list":
     case "blocks":
       return <ItemsField {...props} field={field} />;

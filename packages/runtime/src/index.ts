@@ -15,4 +15,4 @@ export { forgetOldReleases, releasesThatWereLive } from "./releases.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site.ts";
 export { Studio } from "./studio.ts";
-export type { TextLanguage, Words } from "./words.ts";
+export { type TextLanguage, Words } from "./words.ts";

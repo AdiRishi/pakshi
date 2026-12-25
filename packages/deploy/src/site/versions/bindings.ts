@@ -58,6 +58,8 @@ export const runtimeBindings = ({
   readonly SITE: HostBinding;
   /** `null` where a version of the site can be opened by its ID before visitors get it. */
   readonly CANDIDATE: HostBinding | null;
+  /** `null` where the owner pays for Workers AI. */
+  readonly HOURS_HEARD_A_DAY: HostBinding | null;
   /** Names this version when a deployment asks who answers. */
   readonly VERSION: HostBinding;
   readonly PAKSHI_SECRET: HostBinding;
@@ -71,10 +73,10 @@ export const runtimeBindings = ({
     DB: { type: "d1", id: database },
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
+    AI: { type: "ai" },
     [studioBinding]: { type: "assets" },
     ...(search && {
       SEARCH: { type: "d1", id: search.database },
-      AI: { type: "ai" },
       VECTORS: { type: "vectorize", index_name: search.index },
     }),
     [addressBinding]: { type: "plain_text", text: address },

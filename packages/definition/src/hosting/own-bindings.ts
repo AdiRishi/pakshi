@@ -8,6 +8,7 @@ export const ownBindings = [
   "SEARCH",
   "AI",
   "VECTORS",
+  "HOURS_HEARD_A_DAY",
   "SITE",
   "CANDIDATE",
   "WORKFLOWS",

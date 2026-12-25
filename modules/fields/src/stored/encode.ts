@@ -16,7 +16,7 @@ import {
 } from "../checking/problems.ts";
 import { changeParts, partsIn, plainText, type Part } from "../text/rich-text.ts";
 import { toSlug } from "../text/slugs.ts";
-import { decodeSubtitles, readSubtitles, toWebVtt } from "../text/subtitles.ts";
+import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../text/subtitles.ts";
 import { keyOf } from "./keys.ts";
 import { toScalar } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
@@ -31,13 +31,19 @@ const readImage = Schema.decodeUnknownOption(
 const readFile = Schema.decodeUnknownOption(
   Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) }),
 );
+const Line = Schema.Struct({ at: Schema.Finite, end: Schema.Finite, text: Schema.String });
 const readTranscript = Schema.decodeUnknownOption(
   Schema.Struct({
     $transcript: Schema.Struct({
       id: Schema.String,
-      lines: Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String })),
+      lines: Schema.Array(Line),
       plain: Schema.String,
     }),
+  }),
+);
+const readLines = Schema.decodeUnknownOption(
+  Schema.Struct({
+    $lines: Schema.Array(Line),
   }),
 );
 const readText = Schema.decodeUnknownOption(
@@ -133,8 +139,10 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     return Object.fromEntries(stored);
   });
 
-  /** A subtitle file that came along, or that somebody uploaded a moment ago. */
+  /** A subtitle file that came along, or that somebody uploaded a moment ago, or lines that they wrote. */
   const subtitlesIn = Effect.fnUntraced(function* (value: Json) {
+    const written = Option.getOrUndefined(readLines(value))?.$lines;
+    if (written) return writeSubtitles(written.filter(({ text }) => text.trim()));
     const upload = Option.getOrUndefined(readUpload(value));
     if (upload) {
       const file = yield* uploaded(upload.$file);

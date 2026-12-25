@@ -22,9 +22,13 @@ const find = (belongs: (collection: Collection) => boolean) =>
     );
   });
 
-export const isForContent = ({ definition }: Collection) => isContent(definition);
-export const isForRecords = ({ definition }: Collection) =>
-  !isContent(definition) && definition.staff !== "hidden";
+/** The part of Studio where staff find this collection. `null` for one that the site hides. */
+export function areaOf({ definition }: Collection) {
+  if (isContent(definition)) return "content";
+  return definition.staff === "hidden" ? null : "records";
+}
+export const isForContent = (collection: Collection) => areaOf(collection) === "content";
+export const isForRecords = (collection: Collection) => areaOf(collection) === "records";
 
 /** Content and singles, for the area "content". */
 export const findForContent = find(isForContent);

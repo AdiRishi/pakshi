@@ -82,6 +82,8 @@ const make = Effect.gen(function* () {
       return object ? yield* Effect.promise(() => object.arrayBuffer()) : undefined;
     }),
 
+    readPart: (id, part) => Effect.map(storage.read(id, part), (object) => object?.body),
+
     use: ({ collection, id: owner }, ids) => {
       const list = JSON.stringify(ids);
       const release = sql`DELETE FROM files_used WHERE collection = ${collection}

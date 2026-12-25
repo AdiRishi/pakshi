@@ -28,6 +28,7 @@
     "@repo/shop": "workspace:*",
     "@repo/staff": "workspace:*",
     "@repo/stripe": "workspace:*",
+    "@repo/transcripts": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

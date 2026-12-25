@@ -27,8 +27,12 @@ export interface FileValue {
 
 /** What was said in a video or a recording, and when. */
 export interface TranscriptValue {
-  /** `at` is in seconds. */
-  readonly lines: readonly { readonly at: number; readonly text: string }[];
+  /** Somebody says the line from the second `at` until the second `end`. */
+  readonly lines: readonly {
+    readonly at: number;
+    readonly end: number;
+    readonly text: string;
+  }[];
   readonly plain: string;
   /** The subtitles as a file, for `<track kind="captions" src={...} />`. */
   readonly url: string;

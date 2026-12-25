@@ -73,6 +73,7 @@ export function runtimeVersion(
         EMAIL: { type: "send_email" },
         SITE: { type: "service", service: names.site },
         CANDIDATE: null,
+        HOURS_HEARD_A_DAY: null,
         VERSION: { type: "version_metadata" },
         PAKSHI_SECRET: secret ? { type: "secret_text", text: secret } : inherit(sharedSecret),
         PAKSHI_KEY: kept.includes(lastingKey)
