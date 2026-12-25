@@ -35,6 +35,8 @@ export const AttentionItem = Schema.Struct({
       }),
     ]),
   ),
+  /** Only for work that Pakshi has given up. `jobs.run_again` and `jobs.dismiss` take this ID. */
+  failedJob: Schema.optionalKey(Schema.String),
 });
 export type AttentionItem = typeof AttentionItem.Type;
 
@@ -43,6 +45,21 @@ export const AttentionCalls = calls(
   call("attention.list", {
     input: {},
     output: Schema.Array(AttentionItem),
+    staff: { area: "own" },
+  }),
+  /**
+   * Tries work again that Pakshi has given up, such as an email, a job of the site or a workflow,
+   * which goes on where it stopped. Whoever sees the problem in `attention.list` can do it.
+   */
+  call("jobs.run_again", {
+    input: { id: Schema.String },
+    output: Schema.Void,
+    staff: { area: "own" },
+  }),
+  /** Takes it off the list, and it is never done. */
+  call("jobs.dismiss", {
+    input: { id: Schema.String },
+    output: Schema.Void,
     staff: { area: "own" },
   }),
 );

@@ -5,9 +5,10 @@ import type { SqlError } from "effect/sql/SqlError";
 import { Call } from "../calls/call.ts";
 import type { Area } from "../calls/contract.ts";
 import type { Database } from "../database/database.ts";
+import type { Jobs } from "../jobs/jobs.ts";
 import type { Module } from "../module.ts";
 import { AttentionCalls, type AttentionItem } from "./contract.ts";
-import { failedJobs } from "./failed-jobs.ts";
+import { dismiss, failedJobs, runAgain } from "./failed-jobs.ts";
 
 /** Something for the people whose role has this area. */
 export type Noticed = AttentionItem & { readonly area: Area };
@@ -39,7 +40,7 @@ export const attentionModule: Module = {
 export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =>
   AttentionCalls.toLayer(
     Effect.gen(function* () {
-      const services = yield* Effect.context<Services | Database>();
+      const services = yield* Effect.context<Services | Database | Jobs>();
       const finds = [failedJobs(modules), ...modules.flatMap(({ attention }) => attention ?? [])];
       return {
         "attention.list": Effect.fnUntraced(function* () {
@@ -50,6 +51,16 @@ export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =
           );
           return found.flat().filter(({ area }) => staff?.areas.includes(area));
         }),
+        "jobs.run_again": ({ id }) =>
+          runAgain(modules, id).pipe(
+            Effect.provideContext(services),
+            Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die }),
+          ),
+        "jobs.dismiss": ({ id }) =>
+          dismiss(modules, id).pipe(
+            Effect.provideContext(services),
+            Effect.catchTag("SqlError", Effect.die),
+          ),
       };
     }),
   );
