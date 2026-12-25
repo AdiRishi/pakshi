@@ -1,4 +1,5 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
+import { accountPages } from "@repo/accounts/runtime";
 import { fileRoutes } from "@repo/files/runtime";
 import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
@@ -22,7 +23,10 @@ const shared = Layer.succeedContext(context);
 const options = { disableLogger: true };
 // Three routers, so that nobody reaches from one address what belongs to another.
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(shared)), options);
-const pages = HttpRouter.toWebHandler(fileRoutes.pipe(Layer.provideMerge(shared)), options);
+const pages = HttpRouter.toWebHandler(
+  Layer.mergeAll(fileRoutes, accountPages).pipe(Layer.provideMerge(shared)),
+  options,
+);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(deployRoutes, simulationRoutes) : deployRoutes).pipe(
     Layer.provideMerge(shared),
@@ -45,7 +49,7 @@ export class SiteApi extends WorkerEntrypoint<Bindings, { readonly release?: num
       Effect.promise(() => pages.handler(request, Context.add(host, Call, call))),
     );
     return Effect.runPromiseWith(Context.merge(context, host))(
-      calling({ visitor: readVisitor(request.headers) }, answer),
+      calling({ visitor: readVisitor(request) }, answer),
     );
   }
 }
