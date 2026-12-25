@@ -14,21 +14,11 @@ import { readObject, readText } from "../fields/values.ts";
 import { readMoment } from "../fields/values.ts";
 import { fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { formatDay } from "../format/dates.ts";
-import { useClock, type Collection } from "../shell/site.ts";
+import { useClock } from "../shell/site.ts";
+import { mainFilter, type Usable } from "./main-filter.ts";
 import type { ChangeView, ListView, Where } from "./view.ts";
 
-type Named = readonly [name: string, field: FieldDefinition];
-type Usable = Pick<Collection, "fields" | "filters">;
-
 const optionsOf = (field: FieldDefinition) => (field.kind === "select" ? field.options : []);
-
-/** The choice that people look at first, such as the status, if it has few answers. */
-export function mainFilter({ fields, filters }: Usable): Named | undefined {
-  return Object.entries(fields).find(
-    ([name, field]) =>
-      filters.includes(name) && field.kind === "select" && !field.many && field.options.length <= 5,
-  );
-}
 
 function put(where: Where | undefined, name: string, value: Json | undefined): Where | undefined {
   const { [name]: _, ...rest } = where ?? {};

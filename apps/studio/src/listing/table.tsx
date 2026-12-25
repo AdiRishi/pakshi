@@ -9,6 +9,7 @@ import { useTableRoom } from "../components/use-width.ts";
 import { nameOf, useDescribe, type Titles } from "../fields/describe.ts";
 import { readImage, type Values } from "../fields/values.ts";
 import type { Collection } from "../shell/site.ts";
+import { mainFilter } from "./main-filter.ts";
 import type { ChangeView, ListView } from "./view.ts";
 
 export interface Column<Row> {
@@ -177,7 +178,9 @@ function Narrow<Row extends { readonly id: string }>({
                   return (
                     cell && (
                       <span key={column.name} className="line-clamp-1 max-w-full wrap-anywhere">
-                        <span className="sr-only">{column.label}: </span>
+                        <span className={column.isNumber ? undefined : "sr-only"}>
+                          {column.label}:{" "}
+                        </span>
                         {cell}
                       </span>
                     )
@@ -222,7 +225,12 @@ export function useFieldColumns<Row extends FieldRow>(
   const isTitle = (name: string) =>
     rows.length > 0 && rows.every((row) => text(name, row.values[name]) === row.title);
   const titleName = known.find(isTitle);
-  const shown = known.filter((name) => name !== titleName && name !== picture).slice(0, most);
+  // Where something stands is what people look for first.
+  const main = mainFilter({ fields, filters })?.[0];
+  const shown = known
+    .filter((name) => name !== titleName && name !== picture)
+    .toSorted((one, other) => Number(other === main) - Number(one === main))
+    .slice(0, most);
 
   return {
     title: {
