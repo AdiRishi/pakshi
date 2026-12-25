@@ -25,6 +25,24 @@ const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI, P
 console.log(await answer.text(), typeof RichText);
 `;
 
+const formPage = `
+import { defineSite, field, form } from "pakshi";
+import { Form } from "pakshi/react";
+import { createSiteWorker } from "pakshi/worker";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+
+const site = defineSite({
+  name: "x", timeZone: "Europe/London", languages: ["en"],
+  data: { enquiries: form({ fields: { name: field.text() } }) },
+});
+const show = () => renderToString(createElement(Form, { to: "enquiries", button: "Send", thanks: "Thanks", children: null }));
+const worker = createSiteWorker({ site, handler: { fetch: async () => new Response(show()) } });
+const PAKSHI = { fetch: async () => Response.json({ ok: {} }) };
+const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI, PAKSHI_SECRET: "s" });
+console.log(await answer.text());
+`;
+
 it("works outside this workspace, and names nothing that npm doesn't have", async () => {
   const neighbours = ["react", "@tanstack/react-router", "@types/node", "@types/react"];
   await using copy = await installPacked(here, neighbours);
@@ -57,4 +75,13 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
   );
   const { stdout } = await run("node", ["site.ts"], { cwd: project });
   expect(stdout).toBe('{"items":[],"nextCursor":null} function\n');
+}, 30_000);
+
+it("renders a form on the server, where a Worker's build also takes files for browsers", async () => {
+  await using copy = await installPacked(here, ["react", "react-dom", "@tanstack/react-router"]);
+  await writeFile(join(copy.project, "package.json"), JSON.stringify({ type: "module" }));
+  await writeFile(join(copy.project, "form.ts"), formPage);
+  const conditions = ["--conditions=workerd", "--conditions=browser"];
+  const { stdout } = await run("node", [...conditions, "form.ts"], { cwd: copy.project });
+  expect(stdout).toContain('action="/pakshi/forms/enquiries"');
 }, 30_000);

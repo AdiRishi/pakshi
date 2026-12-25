@@ -7,10 +7,11 @@ import { pagesModule } from "@repo/pages";
 import { paymentsModule, type Providers } from "@repo/payments/runtime";
 import type { Database, Module, Site } from "@repo/runtime";
 import {
+  allBackupRules,
   attentionModule,
-  jobMigrations,
+  jobsModule,
   limitsModule,
-  releaseMigrations,
+  releasesModule,
   siteModule,
   whenLiveOf,
 } from "@repo/runtime/host";
@@ -20,8 +21,8 @@ import { settingsOf } from "./providers.ts";
 
 /** Everything that Pakshi can do, in the order in which their tables are made. */
 export const modules: readonly Module<Database | Collections | Providers | Site>[] = [
-  { id: "releases", migrations: releaseMigrations },
-  { id: "jobs", migrations: jobMigrations },
+  releasesModule,
+  jobsModule,
   limitsModule,
   siteModule,
   filesModule,
@@ -34,5 +35,7 @@ export const modules: readonly Module<Database | Collections | Providers | Site>
   staffModule,
   attentionModule,
 ];
+
+export const backupRules = allBackupRules(modules);
 
 export const whenLive = whenLiveOf(modules);

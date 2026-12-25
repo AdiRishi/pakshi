@@ -1,0 +1,215 @@
+---
+title: "Records and limits"
+description: "Save bookings and other data from your code, keep limits, and change several things at once."
+---
+
+Your code writes records: bookings, votes, stock, a visitor's progress. Staff see them in Studio and can change them there, unless you say no.
+
+This tool library lends things for some days, and never lends more than it has.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Riverside Tool Library",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@riverside.example" },
+  data: {
+    tools: content({
+      path: "/tools/$slug",
+      fields: {
+        name: field.text(),
+        slug: field.slug({ from: "name" }),
+        pieces: field.number({ min: 1, default: 1 }),
+      },
+    }),
+    loans: records({
+      fields: {
+        toolId: field.reference({ to: "tools" }),
+        from: field.date(),
+        until: field.date({ help: "The day it comes back. It is free again on that day." }),
+        email: field.text({ format: "email" }),
+        returned: field.boolean({ readOnly: true }),
+        link: field.privateLink({ path: "/loans/$token" }),
+      },
+      capacity: { max: { toolId: "pieces" }, during: ["from", "until"] },
+      indexes: ["from"],
+    }),
+    counters: records({
+      staff: "hidden",
+      fields: { name: field.text(), count: field.number({ default: 0 }) },
+      unique: ["name"],
+    }),
+  },
+});
+```
+
+```ts title="src/loans.ts"
+import { notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { refused } from "pakshi";
+import { z } from "zod";
+
+import { site } from "./site";
+
+const loan = z.object({ toolId: z.string(), from: z.iso.date(), until: z.iso.date(), email: z.email().toLowerCase() });
+
+export const borrow = createServerFn({ method: "POST" })
+  .validator(loan)
+  .handler(async ({ data }) => {
+    if (data.from < site.today() || data.until <= data.from) return "Choose other days.";
+    try {
+      await site.data.loans.create(data);
+      return "It is yours. See you then!";
+    } catch (error) {
+      if (refused(error, "full")) return "Somebody has it on those days.";
+      throw error;
+    }
+  });
+
+/** The visitor has no account. Whoever has the link may open the loan. */
+export const openLoan = createServerFn()
+  .validator(z.object({ token: z.string() }))
+  .handler(async ({ data }) => {
+    const found = await site.data.loans.get({ link: data.token }, { include: { tool: true } });
+    if (!found) throw notFound();
+    return { id: found.id, tool: found.tool?.name, from: found.from, until: found.until };
+  });
+
+/** How many are free, for the page. Only `create` decides. */
+export const countFree = createServerFn()
+  .validator(loan.pick({ toolId: true, from: true, until: true }))
+  .handler(({ data }) => site.data.loans.left(data));
+```
+
+A record is saved when `create` returns. If something stops it, `create` throws, so "It is yours" can't be shown for a loan that doesn't exist.
+
+## Read
+
+All collections read the same way.
+
+```ts
+const loan = await site.data.loans.get("the id");
+const late = await site.data.loans.list({
+  where: { returned: false, until: { lt: site.today() } },
+  orderBy: { until: "asc" },
+  include: { tool: true },
+});
+const total = await site.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
+for await (const { email } of site.data.loans.all({ where: { returned: false } })) console.log(email);
+```
+
+- `get` takes an ID, or an object with what finds exactly one: `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
+- Every line of `where` must match. A value alone means "is equal to". The operators are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains` for text, and `has` for a field with `many: true`. `null` finds what is empty.
+- `list` brings 25 records unless you pass a `limit` of up to 100. Follow `nextCursor` for the next page, or use `all()`.
+- Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
+
+## Give somebody without an account a link
+
+`field.privateLink` makes an address that nobody can guess. Whoever has it may open the page, so reads leave it out, also what `create` returns. Read it once more with `withPrivate: true` to send it:
+
+```ts
+async function sendLink(id: string) {
+  const loan = await site.data.loans.get(id, { withPrivate: true, include: { tool: true } });
+  if (!loan) return;
+  await site.email.send({
+    to: loan.email,
+    subject: `Your ${loan.tool?.name ?? "tool"} from ${loan.from}`,
+    text: `See or cancel your loan here: ${loan.link.url}`,
+  });
+}
+```
+
+`openLoan` above finds the record by the token in the address. To let them cancel, find it the same way and `delete` it.
+
+[`payment.paid`](./payments.mdx) and `form.submitted` bring private fields without asking.
+
+## Change
+
+```ts
+async function giveBack(id: string) {
+  // Changes nothing if a colleague was faster.
+  await site.data.loans.update(id, { returned: true }, { if: { returned: false } });
+  // Creates the counter the first time, and is safe to repeat.
+  await site.data.counters.upsert({ name: "returned" }, {});
+}
+```
+
+- `update` leaves the fields alone that you don't name.
+- `{ count: { add: 1 } }` changes a number in one step, so two people at once both count. `min` and `max` hold.
+- `upsert` needs a `unique` rule, and finds the record by it. Prefer it in handlers and jobs, which can run twice.
+- A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
+- `delete` frees the place of the record. Staff find it in Studio for 30 days.
+
+## Change several things together
+
+`site.batch` saves everything in it, or nothing. There are no reads in it, so read first, and use `if` to stop when something changed since.
+
+```ts
+async function swapDays(first: string, second: string) {
+  const [one, two] = await Promise.all([site.data.loans.get(first), site.data.loans.get(second)]);
+  if (!one || !two) return;
+  await site.batch((data) => {
+    data.loans.update(one.id, { from: two.from, until: two.until }, { if: { version: one.version } });
+    data.loans.update(two.id, { from: one.from, until: one.until }, { if: { version: two.version } });
+  });
+}
+```
+
+`create` in a batch returns the ID that the record will have, so a later line can point at it. A batch holds up to 100 changes.
+
+## Limits
+
+`capacity` is the most that fits. The database checks it on every save, so it holds when twenty people book the last place at once. Don't count places yourself, and don't store how many are left.
+
+| Limit | `capacity` |
+| --- | --- |
+| As many as the class says | `{ max: { classId: "places" } }` |
+| Three a day | `{ max: 3, per: ["day"] }` |
+| By the night, and by the number of people | `{ max: { roomId: "beds" }, during: ["arrives", "leaves"], counts: "people" }` |
+| One at a time for each teacher, and two in the hall | `[{ max: 1, per: ["teacherId"], during: ["starts", "ends"] }, { max: 2, during: ["starts", "ends"] }]` |
+| Only some of them need a place | add `when: { where: "Hall" }` |
+
+- The end of `during` is free for the next one. Somebody can arrive on the day when another leaves.
+- `left()` takes the fields that say which place, such as `{ classId }` or `{ roomId, arrives, leaves }`.
+- To cancel, `delete` or [`refund`](./payments.mdx#give-money-back) the record. A field `status: "cancelled"` keeps its place.
+- When staff lower the number, the records that are there stay.
+- To hold a place while somebody pays, pass the record to [`payments.start`](./payments.mdx) instead of `create`.
+
+`unique` stops two records with the same values, as in `unique: [["accountId", "classId"]]` for one booking per person and class.
+
+## Rules that cost people time
+
+- **Formatted text comes from staff.** Your code can't make a value for `field.richText`, so use `field.text({ multiline: true })` for what code or visitors write.
+- **Records can't be translated and have no drafts.** If staff write it for visitors to read, it is [content](./content.mdx).
+- **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. Mark a single field with `readOnly: true` if only your code changes it.
+- **`readOnly` needs a default or `optional: true`** if staff can add records, because they can't fill it in.
+- **`unique` compares texts letter by letter.** Turn an email address into lower case first, with `z.email().toLowerCase()`.
+- **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.
+- **Name the fields that you filter or sort by in `indexes`.** Without one, a large collection gets slow.
+- **A filter with `undefined` in it is an error,** because it would match everything. Leave the line out instead.
+- **`site.data.loans.get(id)` finds everybody's records.** For what belongs to a visitor with an account, use [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account).
+
+## Refusals
+
+A refusal is an error that a visitor or a colleague caused. Nothing was saved. Catch the codes that you expect with `refused(error, "full")`, say something useful, and throw everything else again.
+
+| Code | What happened | What to do |
+| --- | --- | --- |
+| `invalid` | A value breaks a rule of its field | Check the input with Zod first. `error.fields` names the field. |
+| `duplicate` | A `unique` rule has a record with these values, or somebody is paying for one | Say that they have it already, or use `upsert`. |
+| `full` | The `capacity` is reached | Offer another day or class. |
+| `condition` | `if` didn't match, so somebody was faster | Read again and decide again. |
+| `out_of_range` | `add` would pass `min` or `max` | Say that there isn't enough left. |
+| `not_found` | There is no record with this ID | Show the page for something that doesn't exist. |
+| `in_use` | Another record points at it | Delete that one first, or set `whenDeleted`. |
+| `too_many` | `site.rateLimit`, or a batch with more than 100 changes | Ask the visitor to wait, or split the batch. |
+
+`error.message` and `error.fix` are for you and for staff. Write your own sentence for visitors.
+
+```ts
+const email = new URL("https://example.com").searchParams.get("email") ?? undefined;
+await site.data.loans.list({ where: { email } });
+// Error: email may be undefined, and that would match everything. Check it first.
+```

@@ -1,0 +1,111 @@
+---
+title: "Deploy and look after a site"
+description: "Put a site online in the owner's Cloudflare account, change it later, go back, back up and restore."
+---
+
+A site runs in the owner's own Cloudflare account. Deploying makes it public and creates resources there, so ask the owner first.
+
+```sh
+npm run check
+npx cf auth login
+npx pakshi deploy
+npx pakshi owner owner@clinic.example
+```
+
+1. `cf auth login` signs in to Cloudflare in the browser. Where there is no browser, such as in CI, set `CLOUDFLARE_API_TOKEN` instead.
+2. `pakshi deploy` asks for the account and a name, builds the site, tries it, and prints its address. It keeps your answers in `pakshi.json`. Commit that file, so that the next person deploys the same site.
+3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person.
+
+If nobody can answer questions, write `pakshi.json` first: `{ "account": "<account ID>", "name": "marlow-dental" }`. The name can't change later. Add `--json` to any command for an answer that a program can read.
+
+The live site starts empty. What you wrote in Studio on your computer stays there.
+
+## What the account needs
+
+- **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
+- **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
+- **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in.
+- **An API token,** if you use one, with these permissions for the account: Workers Scripts, D1, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read.
+
+## Secrets
+
+`npx pakshi secret set WEATHER_KEY` asks for a value and stores it. It also works before the first deployment. `secret list` shows the names, and nobody can read a value again. Never put a secret in the code or in a chat.
+
+Your code can only read the names that are in `secrets` in the definition. The others are for Pakshi, such as those of a payment provider.
+
+## Payments
+
+| Provider | Secrets |
+| --- | --- |
+| Stripe | `STRIPE_ACCOUNT`, `STRIPE_SECRET_KEY` |
+| Razorpay | `RAZORPAY_ACCOUNT`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
+| mIPS | `MIPS_MERCHANT_ID`, `MIPS_ENTITY_ID`, `MIPS_OPERATOR_ID`, `MIPS_OPERATOR_PASSWORD`, `MIPS_USERNAME`, `MIPS_PASSWORD`, `MIPS_SALT`, `MIPS_CIPHER_KEY`, `MIPS_CURRENCIES` |
+
+The owner opens the account with the provider, because it is their money. Start with the provider's test keys, and make a sale and a refund on the live site before you change to the real ones.
+
+Razorpay and mIPS were built from their documentation and never tried with a real account. Tell the owner, and make a small real sale and refund before the site opens.
+
+## Connect a domain
+
+```sh
+npx pakshi domain add www.clinic.example
+```
+
+The domain has to be in the same Cloudflare account. The certificate can take a few minutes. Run the command again until it says that the domain shows the site. The first domain becomes the main address, which emails and payments use. `--main` chooses another one, and `domain list` shows them all.
+
+## Change a live site
+
+Change the code, run `npm run check`, and run `npx pakshi deploy` again. `--dry-run` says what it would do.
+
+- **Visitors and staff notice nothing.** The new version is tried while the old one still answers. If it can't show its pages, or its definition doesn't fit the stored data, nothing changes and the message says why.
+- **What people saved is kept.** A deployment only adds to the database.
+
+| Change | What happens |
+| --- | --- |
+| Add a field, a collection or a feature | It works at once. |
+| Add a required field to a collection that has entries | It is refused. Give it a `default`, or make it optional until every entry has one. |
+| Rename a field or a collection | It is a new and empty one. To change only what staff read, change its `label`. |
+| Remove a field or a collection | It disappears from the site and from Studio. Its data is deleted 30 days later, so you can bring it back until then. |
+| Add a `unique` rule | It is refused while two records break it. The message counts them. |
+| Remove a language | It is refused if entries are published only in that one. |
+
+To rename a field and keep its values, add the new field, copy the values with a [button](./studio.mdx) or a [job](./events-and-jobs.mdx), and remove the old one in a later deployment.
+
+## Go back
+
+`npx pakshi rollback` puts the version before the live one online again, and `npx pakshi rollback 12` puts release 12 there. The data stays as it is. Undo the change in the code too, or the next deployment brings it back.
+
+`npx pakshi status` shows what is live, and where.
+
+## Undo a mistake, back up and restore
+
+[Recover a site](./recover-a-site.mdx) says how to take the records back to an earlier time, make a backup and bring a whole site back.
+
+`npx pakshi destroy` deletes the site with all its data and files, for good.
+
+## Look for problems
+
+Staff see in Studio what needs them, such as an email or a job that failed. Errors in your code are in the logs of the two Workers in the Cloudflare dashboard. `<name>` is the site, and `<name>-runtime` is Pakshi.
+
+## Take a new version of Pakshi
+
+Update the packages together, check, and deploy:
+
+```sh
+npm install pakshi@latest @pakshi/cli@latest
+npm run check
+npx pakshi deploy
+```
+
+Records, settings and accounts stay. The guides in `node_modules/pakshi/docs` then describe the new version.
+
+## Refusals
+
+| Message | What to do |
+| --- | --- |
+| `Your Cloudflare sign-in isn't allowed to ...` | Give the token the permission that the message names. |
+| `This account already has ..., and Pakshi didn't make it` | Choose another name in `pakshi.json`. |
+| `The site reads WEATHER_KEY, which has no value yet` | Run the command in the message. |
+| `Release 7 can't show its pages` | The site fails as soon as it answers. Its logs say why. |
+| `... is required, but 3 entries ... have no value for it` | Follow the table under [Change a live site](#change-a-live-site). |
+| `Something else changed ... while this command ran` | Somebody deployed at the same time. Run it again. |

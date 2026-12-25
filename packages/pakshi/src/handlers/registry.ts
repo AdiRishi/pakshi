@@ -1,8 +1,14 @@
 import { handlerName, type HandlerKind, type Handlers, type Json } from "@repo/definition";
 
 import type { ValueObject } from "../data/value.ts";
+import type { Step } from "./workflows.ts";
 
 type Run = (input: ValueObject) => Promise<Json>;
+
+export type RunWorkflow = (call: {
+  readonly input: ValueObject;
+  readonly step: Step;
+}) => Promise<void>;
 
 type Lists = { -readonly [Kind in keyof Handlers]: Handlers[Kind][number][] };
 
@@ -10,6 +16,8 @@ type Lists = { -readonly [Kind in keyof Handlers]: Handlers[Kind][number][] };
 export class HandlerRegistry {
   /** For the definition, which has the names and never the code. */
   readonly listed: Lists = { events: [], jobs: [], actions: [], reports: [], workflows: [] };
+  /** What Cloudflare Workflows runs, by the names in `listed`. */
+  readonly workflows = new Map<string, RunWorkflow>();
   readonly #runs = new Map<string, Run>();
 
   add(kind: HandlerKind, name: string, extension: string | null, run: Run) {

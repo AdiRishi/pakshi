@@ -1,0 +1,97 @@
+import { jobRetries } from "@repo/definition";
+
+import { decode } from "../data/decode.ts";
+import type { ValueObject } from "../data/value.ts";
+import type { HandlerRegistry } from "../handlers/registry.ts";
+import type { Step } from "../handlers/workflows.ts";
+import { RefusalError } from "../refusal.ts";
+import type { Ask } from "../runtime/calls.ts";
+import type { CloudflareStep, RunEvent, StepPlace } from "../runtime/cloudflare-workflows.ts";
+import { runIn, type Context } from "../runtime/context.ts";
+import { now } from "../time.ts";
+
+/** As a job has them: what a step needs gets almost six hours to recover. */
+const settings = {
+  retries: { limit: jobRetries, delay: "20 seconds", backoff: "exponential" },
+} as const;
+
+/** A refusal is an answer: trying again gives the same one. Cloudflare would also lose its `code`. */
+async function answerOf<T>(run: () => Promise<T>) {
+  try {
+    // Cloudflare ends the whole run, in silence, for an answer that it can't keep. This throws first.
+    return { ok: structuredClone(await run()) };
+  } catch (error) {
+    if (!(error instanceof RefusalError)) throw error;
+    const { code, message, fix, collection, fields } = error;
+    return { refused: { code, message, fix, collection, fields } };
+  }
+}
+
+interface StartedStep extends StepPlace {
+  isDone: boolean;
+}
+
+/** What the author's code gets, on top of Cloudflare's step. */
+function stepOf(cloudflare: CloudflareStep, context: Context, started: StartedStep[]): Step {
+  return {
+    async do(name, run) {
+      const count = 1 + started.filter((step) => step.name === name).length;
+      const step = { name, count, isDone: false };
+      started.push(step);
+      const inStep = { ...context, run: `${context.run}/${name}/${count}` };
+      const answer = await cloudflare.do(name, settings, () =>
+        runIn(inStep, () =>
+          answerOf(run).catch((error: Error) => {
+            console.error(`The step "${name}" failed.`, error);
+            throw error;
+          }),
+        ),
+      );
+      if ("refused" in answer) throw new RefusalError(answer.refused);
+      step.isDone = true;
+      return answer.ok;
+    },
+    async sleep(name, until) {
+      if (!(until instanceof Date)) return cloudflare.sleep(name, until);
+      // Cloudflare refuses a time that has passed, and asking it takes a moment.
+      if (until.getTime() - now().getTime() < 1000) return;
+      await cloudflare.sleepUntil(name, until);
+    },
+  };
+}
+
+/**
+ * Runs a workflow of the site, from the beginning each time that Cloudflare wakes it up. The steps
+ * that are done only give their answers again.
+ */
+export async function runWorkflow(
+  { workflows }: HandlerRegistry,
+  { payload, instanceId }: RunEvent,
+  cloudflare: CloudflareStep,
+  context: Context,
+  ask: Ask,
+) {
+  const { workflow, input } = payload;
+  const started: StartedStep[] = [];
+  try {
+    const run = workflows.get(workflow);
+    if (!run) throw new Error(`This version of the site has no workflow "${workflow}".`);
+    const step = stepOf(cloudflare, context, started);
+    // SAFETY: `start` wrote an object with the fields of the workflow.
+    await runIn(context, () => run({ input: decode(input) as ValueObject, step }));
+  } catch (error) {
+    console.error(`The workflow ${workflow} failed.`, error);
+    const from = started.find(({ isDone }) => !isDone) ?? started.at(-1);
+    await cloudflare.do("Tell staff that it failed", settings, () =>
+      runIn(context, () =>
+        ask("workflows.failed", {
+          workflow,
+          id: instanceId,
+          from: from ? { name: from.name, count: from.count } : null,
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      ),
+    );
+    throw error;
+  }
+}

@@ -62,28 +62,37 @@ export const settle = atSimulatedTime(Effect.andThen(runClock, drain));
 
 const Due = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
 
+const day = 86_400_000;
+
+/** When a schedule, a saved job or a queued one is due next. */
+export const readNextDue = atSimulatedTime(
+  Effect.gen(function* () {
+    const { sql } = yield* Database;
+    const now = yield* Clock.currentTimeMillis;
+    return yield* SqlSchema.findOne({
+      Request: Schema.Void,
+      Result: Due,
+      // Pakshi's own schedules look for what was left behind, and each stop runs those that are due.
+      // So the clock stops for them once a day, and a year passes in seconds.
+      execute: () => sql`SELECT min(at) AS at FROM (
+        SELECT CASE WHEN name LIKE 'site.%' THEN next_at ELSE max(next_at, ${now + day}) END AS at
+          FROM pakshi_schedules
+        UNION ALL SELECT due_at FROM pakshi_jobs_saved
+        UNION ALL SELECT due_at FROM simulated_queue)`,
+    })();
+  }),
+);
+
 /** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
 const mostStops = 1000;
-const day = 86_400_000;
 
 /** Moves the clock to a time, and stops on the way wherever something falls due. */
 export const advanceTo = Effect.fn("advanceTo")(function* (time: number) {
-  const { sql } = yield* Database;
-  const readNextDue = SqlSchema.findOne({
-    Request: Schema.Struct({ reached: Schema.Int }),
-    Result: Due,
-    // Pakshi's own schedules only look for what was left behind, so each day is often enough.
-    execute: ({ reached: from }) => sql`SELECT min(at) AS at FROM (
-      SELECT CASE WHEN name LIKE 'site.%' THEN next_at ELSE max(next_at, ${from + day}) END AS at
-        FROM pakshi_schedules
-      UNION ALL SELECT due_at FROM pakshi_jobs_saved
-      UNION ALL SELECT due_at FROM simulated_queue)`,
-  });
   yield* settle;
   let reached = yield* atSimulatedTime(Clock.currentTimeMillis);
   const step = (time - reached) / mostStops;
   for (;;) {
-    const { at } = yield* readNextDue({ reached });
+    const { at } = yield* readNextDue;
     if (at === null) break;
     reached = Math.max(at, Math.ceil(reached + step));
     if (reached >= time) break;

@@ -17,7 +17,11 @@ const migrations: Migrations = [
     `CREATE INDEX pakshi_limits_until ON pakshi_limits (until)`,
   ],
 ];
-export const limitsModule: Module = { id: "limits", migrations };
+export const limitsModule: Module = {
+  id: "limits",
+  migrations,
+  backup: { without: ["pakshi_limits"] },
+};
 
 export interface Limit {
   /** What is counted, and whose it is. */

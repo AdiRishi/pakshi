@@ -66,15 +66,15 @@ A product is `ProductBase`, the shop's own fields, and `url` and `seo` if the sh
 
 ### Search, email and the rest
 
-| Call              | Input                                                                                                                                               | Output                                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `search.find`     | `{ words, in: collection[], limit, language }`                                                                                                      | `{ collection, entry, passage: { text, field, at } }[]`, best first                                 |
-| `search.like`     | `{ entry: OneRecord, in, limit, language }`                                                                                                         | the same                                                                                            |
-| `email.send`      | `{ to, subject, text, replyTo, once }`                                                                                                              | nothing. In a handler, `run` in the message says which emails are repeats                           |
-| `limits.take`     | `{ name, times, per: "minute" \| "hour" \| "day" }`                                                                                                 | nothing, or the refusal `too_many`                                                                  |
-| `events.emit`     | `{ event, values }`. `event` is what the site listens to, such as `seats.sold`. Its first part is the extension's key in `defineSite`, not its `id` | nothing. It starts the handler `event:seats.sold`                                                   |
-| `workflows.start` | `{ workflow, id, input }`                                                                                                                           | nothing. The same `id` starts it once                                                               |
-| `forms.questions` | `{ forms: name[] }`                                                                                                                                 | `{ [form]: { id, field }[] }`. `field` is a field definition: text, number, date, boolean or select |
+| Call               | Input                                                                                                                                               | Output                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `search.find`      | `{ words, in: collection[], limit, language }`                                                                                                      | `{ collection, entry, passage: { text, field, at } }[]`, best first                                 |
+| `search.like`      | `{ entry: OneRecord, in, limit, language }`                                                                                                         | the same                                                                                            |
+| `email.send`       | `{ to, subject, text, replyTo, once }`                                                                                                              | nothing. In a handler, `run` in the message says which emails are repeats                           |
+| `limits.take`      | `{ name, times, per: "minute" \| "hour" \| "day" }`                                                                                                 | nothing, or the refusal `too_many`                                                                  |
+| `events.emit`      | `{ event, values }`. `event` is what the site listens to, such as `seats.sold`. Its first part is the extension's key in `defineSite`, not its `id` | nothing. It starts the handler `event:seats.sold`                                                   |
+| `workflows.failed` | `{ workflow, id, from, error }`. `from` is the step to go on with, `{ name, count }` or `null`                                                      | nothing. Staff see it, and can start the run again                                                  |
+| `forms.questions`  | `{ forms: name[] }`                                                                                                                                 | `{ [form]: { id, field }[] }`. `field` is a field definition: text, number, date, boolean or select |
 
 The site asks for `data.preview` when a browser has the cookie `pakshi-preview`. If the answer isn't `null`, reads return the draft, every other call is refused, and the site's Worker adds a bar and stops caches.
 
@@ -108,7 +108,10 @@ A visitor's times, as in an `<input type="datetime-local">`, are times where the
 | `job:<name>`                 | `{}`                                                                                                                                               | `null`                                                                                            |
 | `action:<collection>.<name>` | `{ record, input, staff: { id, name, email }, language }`                                                                                          | `{ message: text or null }`, or `{ refused: text }` when a refusal stopped it. Show both to staff |
 | `report:<name>`              | `{}`                                                                                                                                               | The rows, as the report's `columns` say                                                           |
+| `workflow:<name>`            | `{ id, from }` from `workflows.failed`, when staff try it again                                                                                    | `null`. Cloudflare goes on with the run                                                           |
 | `provider:email.send`        | `OutgoingEmail` from `@pakshi/module`                                                                                                              | `null` or `{ refused }`                                                                           |
+
+Cloudflare runs the workflows themselves, without the Runtime: see `runWorkflow` in `src/worker.ts`.
 
 An extension's own handlers have its `id` and `|` in front. The `<collection>` in an extension's action is the short name, such as `pakshi-seats|action:tickets.move`.
 

@@ -13,7 +13,7 @@ import {
   type PaymentsServices,
 } from "@repo/payments/runtime";
 import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
-import { attentionLayer, SiteJobsLayer } from "@repo/runtime/host";
+import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -28,8 +28,9 @@ import { modules } from "./modules.ts";
 import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
-const { DB, FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, SIMULATED } = bindings;
+const { FILES, IMAGES, JOBS, SITE, SITE_ADDRESS, SIMULATED } = bindings;
 const { PAKSHI_KEY, PAKSHI_SECRET } = bindings;
+const DB = waitForExport(bindings.DB);
 const key = Redacted.make(PAKSHI_KEY);
 
 const kernel = Layer.mergeAll(
@@ -87,7 +88,7 @@ const accountHooks = Layer.mergeAll(
 
 /** The handlers of all modules, with the services that they use. What is lower knows nothing above. */
 const services = Layer.mergeAll(
-  SiteJobsLayer,
+  SiteLayer,
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
   paymentsLayer,

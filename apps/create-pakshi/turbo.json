@@ -1,0 +1,13 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "compile": {
+      // The starter has nothing to compile, so Turborepo doesn't see that it changed.
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/examples/starter/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ]
+    }
+  }
+}

@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
-import { advanceTo, settle } from "../simulation/run.ts";
+import { advanceTo, readNextDue, settle } from "../simulation/run.ts";
 import { onlyDeployer } from "./only-deployer.ts";
 
 const decodeTime = decodeInput(Schema.Struct({ to: Schema.Int }));
@@ -80,6 +80,11 @@ export const simulationRoutes = Layer.mergeAll(
     "POST",
     "/simulation/decline-renewals",
     onlyDeployer(Effect.andThen(declineRenewals, done)),
+  ),
+  HttpRouter.add(
+    "GET",
+    "/simulation/next",
+    onlyDeployer(Effect.map(readNextDue, (next) => HttpServerResponse.jsonUnsafe(next))),
   ),
   HttpRouter.add("POST", "/simulation/settle", onlyDeployer(Effect.andThen(settle, done))),
   HttpRouter.add(

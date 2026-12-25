@@ -16,6 +16,7 @@ export const namesOf = (name: string) => ({
   bucket: `${name}-files`,
   jobs: `${name}-jobs`,
   deadJobs: `${name}-jobs${deadQueueEnding}`,
+  workflows: `${name}-workflows`,
   /** A tag on both Workers. What doesn't have it isn't Pakshi's. */
   mark: `pakshi:${name}`,
 });

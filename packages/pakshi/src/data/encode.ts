@@ -35,6 +35,8 @@ interface Place {
   readonly name: string;
   /** Collects the uploads. Each one is named by its place here. */
   readonly files: File[];
+  /** Writes defaults and `null` for what was left out. The Runtime does it for what it saves. */
+  readonly fillIn?: boolean;
 }
 
 type Encoders = {
@@ -61,16 +63,19 @@ const encoders: Encoders = {
   }),
   list: (items, { fields }, place) =>
     items.map(({ id, ...values }) => ({
-      ...(id !== undefined && { id }),
+      ...idOf(id, place),
       ...encodeFields(fields, values, place),
     })),
   blocks: (items, { types }, place) =>
     items.map(({ id, type, ...values }) => ({
-      ...(id !== undefined && { id }),
+      ...idOf(id, place),
       type,
       ...encodeFields(fieldsOf(types, type, place), values, place),
     })),
 };
+
+const idOf = (id: string | undefined, { fillIn }: Place) =>
+  id === undefined && !fillIn ? {} : { id: id ?? crypto.randomUUID() };
 
 function fieldsOf(types: { readonly [name: string]: Fields }, type: string, { name }: Place) {
   const fields = types[type];
@@ -119,22 +124,38 @@ function encodeValue(field: FieldDefinition, value: Value, place: Place): Json {
   return encode ? encode(value, field, place) : (value as Json);
 }
 
+/** What a field holds that was left out, for whoever reads it. */
+function leftOut(field: FieldDefinition): Json {
+  if ("default" in field && field.default !== undefined) return field.default;
+  if (field.kind === "boolean") return false;
+  const isList = field.kind === "list" || field.kind === "blocks";
+  return isList || ("many" in field && field.many === true) ? [] : null;
+}
+
 /** Writes values as their fields say. What is `undefined` was left out. */
-export function encodeFields(fields: Fields, values: ValueObject, { name, files }: Place) {
-  const encoded: { [field: string]: Json } = {};
+export function encodeFields(fields: Fields, values: ValueObject, place: Place) {
+  const { name, fillIn } = place;
+  const encoded: { [field: string]: Json } = fillIn
+    ? Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, leftOut(field)]))
+    : {};
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) continue;
     const field = fields[key];
     if (!field) throw new Error(`${name} has no field "${key}".`);
-    encoded[key] = encodeValue(field, value, { name: `${name}.${key}`, files });
+    encoded[key] = encodeValue(field, value, { ...place, name: `${name}.${key}` });
   }
   return encoded;
 }
 
 /** Writes values that can't bring an upload, because no record keeps them. */
-export function encodeInput(name: string, fields: Fields, values: ValueObject) {
+export function encodeInput(
+  name: string,
+  fields: Fields,
+  values: ValueObject,
+  { fillIn = false }: Pick<Place, "fillIn"> = {},
+) {
   const files: File[] = [];
-  const encoded = encodeFields(fields, values, { name, files });
+  const encoded = encodeFields(fields, values, { name, files, fillIn });
   if (files.length)
     throw new Error(`${name} can only have files that are saved. Save them in a record first.`);
   return encoded;

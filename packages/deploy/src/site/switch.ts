@@ -2,6 +2,9 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 
+import type { Account } from "../cloudflare/account.ts";
+import type { Cloudflare } from "../cloudflare/client.ts";
+import type { CloudflareFailure } from "../cloudflare/errors.ts";
 import { type Version, versionHeader } from "../cloudflare/workers.ts";
 import { Progress } from "../progress.ts";
 import type { ClaimedWorker } from "./claim.ts";
@@ -29,6 +32,12 @@ export const readRelease = Effect.fnUntraced(function* ({
   return release;
 });
 
+/** Cloudflare's servers take turns, and one that is behind answers sooner or later. */
+const enoughInARow = 20;
+
+const askRelease = (url: string, headers: { readonly [name: string]: string } = {}) =>
+  Effect.flatMap(askWorker(HttpClientRequest.get(url + releasePath, { headers })), readRelease);
+
 /** One can be bad luck. This many mean that the code doesn't work, and waiting won't help. */
 const enoughCrashes = 8;
 
@@ -49,8 +58,7 @@ const waitForRelease = (
   return keepAsking(
     who,
     Effect.gen(function* () {
-      const answered = yield* askWorker(HttpClientRequest.get(url + releasePath, { headers })).pipe(
-        Effect.flatMap(readRelease),
+      const answered = yield* askRelease(url, headers).pipe(
         Effect.catchTag("NotYet", (error) => {
           if (error.last === "HTTP 500") crashes += 1;
           return Effect.fail(crashes < enoughCrashes ? error : new SiteCrashed({ release }));
@@ -96,6 +104,8 @@ export const switchTo = Effect.fn("switchTo")(function* (
   worker: ClaimedWorker,
   { version, release }: { readonly version: Version; readonly release: number },
   { activate }: Pick<RuntimeClient, "activate">,
+  /** Makes what needs the code of the new version, before a visitor needs it. */
+  connect: Effect.Effect<void, CloudflareFailure, Cloudflare | Account> = Effect.void,
 ) {
   const { name, url, label } = worker;
   const report = yield* Progress;
@@ -107,7 +117,7 @@ export const switchTo = Effect.fn("switchTo")(function* (
       url,
       release,
       headers: versionHeader(name, version.id),
-    }).pipe(Effect.andThen(checkHomePage(worker, version, release))),
+    }).pipe(Effect.andThen(checkHomePage(worker, version, release)), Effect.andThen(connect)),
   );
   yield* report(`Switching visitors to release ${release}`);
   yield* replaceLive(worker, version);
@@ -117,9 +127,12 @@ export const switchTo = Effect.fn("switchTo")(function* (
   if (label) return;
   // Before the first release there is only a placeholder, and nobody should see it from now on.
   yield* report("Waiting until the placeholder is gone everywhere");
-  yield* waitForRelease("The site", { url, release }).pipe(
-    Effect.andThen(Effect.sleep("200 millis")),
-    Effect.repeat({ times: 9 }),
-    Effect.ignore,
-  );
+  yield* keepAsking(
+    "The site",
+    Effect.gen(function* () {
+      if ((yield* askRelease(url)) !== release)
+        return yield* new NotYet({ last: "another release" });
+      yield* Effect.sleep("150 millis");
+    }).pipe(Effect.repeat({ times: enoughInARow })),
+  ).pipe(Effect.ignore);
 });

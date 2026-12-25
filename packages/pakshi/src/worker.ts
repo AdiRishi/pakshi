@@ -6,11 +6,13 @@ import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { callerOf } from "./runtime/calls.ts";
+import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloudflare-workflows.ts";
 import { runIn, type Context } from "./runtime/context.ts";
 import { rememberGuest, visitorOf } from "./runtime/cookies.ts";
 import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
+import { runWorkflow } from "./worker/run-workflow.ts";
 import { knowsSecret } from "./worker/secret.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
@@ -19,6 +21,8 @@ export interface SiteBindings {
   readonly PAKSHI: { readonly fetch: (request: Request) => Promise<Response> };
   /** The site and the Runtime both have it, and nobody else. */
   readonly PAKSHI_SECRET: string;
+  /** Runs the site's workflows. Only a site that has some gets it. */
+  readonly WORKFLOWS?: WorkflowsBinding;
   /** Which version of this Worker runs. Local development has none. */
   readonly VERSION?: { readonly id: string };
 }
@@ -28,6 +32,19 @@ interface SiteWorker {
   /** TanStack Start, or the site's own `src/server.ts`. */
   readonly handler: { readonly fetch: (request: Request) => Promise<Response> | Response };
 }
+
+/** For work without a visitor. */
+const contextOf = (env: SiteBindings, origin: string): Context => ({
+  askRuntime: (call) => env.PAKSHI.fetch(call),
+  findSecret: (name) => findText(env, name),
+  workflows: env.WORKFLOWS,
+  origin,
+  page: "/",
+  visitor: null,
+  questions: {},
+  guestIsUsed: false,
+  run: null,
+});
 
 /** Joins a site with its pages and with the Runtime. */
 export function createSiteWorker({ site, handler }: SiteWorker) {
@@ -53,16 +70,7 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
   return {
     async fetch(request: Request, env: SiteBindings): Promise<Response> {
       const { pathname, origin } = new URL(request.url);
-      const context: Context = {
-        askRuntime: (call) => env.PAKSHI.fetch(call),
-        findSecret: (name) => findText(env, name),
-        origin,
-        page: pageOf(request),
-        visitor: null,
-        questions: {},
-        guestIsUsed: false,
-        run: null,
-      };
+      const context = { ...contextOf(env, origin), page: pageOf(request) };
 
       if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
         if (!knowsSecret(request, env.PAKSHI_SECRET))
@@ -87,6 +95,12 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
       const shown = isPreview ? asPreview(response) : response;
       return nameVersion(request, env, rememberGuest(visit, shown));
+    },
+
+    /** Cloudflare Workflows calls it, through the class that the build adds to the site's Worker. */
+    runWorkflow(event: RunEvent, step: CloudflareStep, env: SiteBindings) {
+      const context = { ...contextOf(env, event.payload.origin), run: event.instanceId };
+      return runWorkflow(registry, event, step, context, ask);
     },
   };
 }

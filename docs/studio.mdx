@@ -1,0 +1,164 @@
+---
+title: "Buttons and reports in Studio"
+description: "What staff can do without you, and how to add a button or a report for their work."
+---
+
+Studio is where staff run the site. It follows `src/site.ts`, so you don't build admin pages.
+
+## What staff have already
+
+- **Content:** drafts, preview, publishing, scheduling, versions, and the title and picture for search engines
+- **Records and form answers:** a list with filters and search, changing and adding, an export, and deleted ones for 30 days
+- **Accounts:** who they are, inviting people, and giving access to something
+- **Payments:** what was paid and what is open, refunds, and subscriptions
+- **The shop:** products, stock, delivery, discount codes and orders
+- **Reports:** those that you write
+- **The site:** the colours of the pages that Pakshi serves, and who gets emails
+- **The team:** inviting colleagues, and their roles
+
+| Role | Can do |
+| --- | --- |
+| Owner | Everything, also the team and the settings |
+| Manager | Content, records and money |
+| Editor | Content |
+| Helper | Records and messages |
+
+There are no finer permissions. To give money back, staff need an authenticator app on their phone.
+
+## Add a button
+
+A button on a record runs your code. This is how staff do what a plain edit can't do safely.
+
+```ts title="src/site.ts"
+import { content, defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Mill Street Cookery School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@millstreet.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    classes: content({
+      label: "Classes",
+      path: "/classes/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        starts: field.datetime(),
+        places: field.number({ default: 8, help: "The most that fit at the tables." }),
+        price: field.money({ currency: "GBP" }),
+      },
+    }),
+    bookings: records({
+      label: "Bookings",
+      fields: {
+        classId: field.reference({ to: "classes", label: "Class" }),
+        name: field.text(),
+        email: field.text({ format: "email" }),
+        came: field.boolean({ readOnly: true }),
+      },
+      capacity: { max: { classId: "places" } },
+    }),
+  },
+});
+```
+
+```ts title="src/handlers/staff.ts"
+import { field } from "pakshi";
+
+import { site } from "../site";
+
+site.action("bookings", "came", {
+  label: "They are here",
+  when: { came: false },
+  async run({ record }) {
+    await site.data.bookings.update(record.id, { came: true });
+    return `${record.name} is marked as here.`;
+  },
+});
+
+site.action("bookings", "move", {
+  label: "Move to another class",
+  input: { classId: field.reference({ to: "classes", label: "To which class?" }) },
+  async run({ record, input }) {
+    await site.data.bookings.update(record.id, input);
+    const to = await site.data.classes.get(input.classId);
+    await site.email.send({
+      to: record.email,
+      subject: "Your class has changed",
+      text: `You are in ${to?.title ?? "another class"} now. ${to?.url ?? ""}`,
+    });
+    return "Moved, and told by email.";
+  },
+});
+
+site.action("bookings", "cancel", {
+  label: "Cancel and give the money back",
+  confirm: "Their place goes to someone else.",
+  async run({ record }) {
+    await site.payments.refund({ bookings: record.id });
+    return "Cancelled. The money is on its way.";
+  },
+});
+```
+
+- `when` shows the button only on records that match. Pakshi checks it again before it runs.
+- `input` asks staff for something first, with the same fields as `data`.
+- `confirm` is what they agree to first.
+- Staff read the text that `run` returns. If a [refusal](./records.mdx#refusals) stops it, they read why, such as that the class is full. You don't have to catch it.
+
+`staff` in the call says who pressed. A button belongs to one record. For something about many, such as "remind everybody", put it on the record that they belong to, here on the class.
+
+## Add a report
+
+A report is a page with rows that your code works out each time.
+
+```ts title="src/handlers/reports.ts"
+import { field, money } from "pakshi";
+
+import { site } from "../site";
+
+site.report("next-classes", {
+  label: "Next classes",
+  help: "How full they are, and what they bring in.",
+  columns: {
+    title: field.text({ label: "Class" }),
+    starts: field.datetime(),
+    booked: field.number(),
+    left: field.number(),
+    income: field.money({ currency: "GBP" }),
+  },
+  async rows() {
+    const { items } = await site.data.classes.list({
+      where: { starts: { gt: site.now() } },
+      orderBy: { starts: "asc" },
+      limit: 50,
+    });
+    return Promise.all(
+      items.map(async ({ id, title, starts, price }) => {
+        const booked = await site.data.bookings.count({ where: { classId: id } });
+        const left = await site.data.bookings.left({ classId: id });
+        return { title, starts, booked, left, income: money.times(price, booked) };
+      }),
+    );
+  },
+});
+```
+
+It shows up to 1,000 rows.
+
+## Rules that cost people time
+
+- **Write `label` and `help` for people who never see the code.** Without a `label`, Studio makes one out of the name.
+- **Staff can edit records directly,** and no code of yours runs then. Set `readOnly: true` on a field that only a button may change, or `staff: "read"` on the whole collection.
+- **Work that can fail halfway goes in the right order.** Do first what may be repeated, and save last, so that the button is still there.
+- **`record` has the private fields too.** It is for staff.
+
+## What Pakshi refuses
+
+| Message | What to do |
+| --- | --- |
+| `There are two of the action "bookings.move"` | Give one of them another name. |
+| `There is no "date" to filter by` | `when` uses the fields of the collection. |
+| `Staff can't fill in came when they add a record` | A `readOnly` field needs a default, `optional: true`, or `staff: "read"` on the collection. |

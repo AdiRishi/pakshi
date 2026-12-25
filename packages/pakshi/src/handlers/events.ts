@@ -105,7 +105,7 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
 >;
 export type NoSuchEvent<E extends string> = E extends `payment.${string}`
   ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.`>
-  : Problem<`There is no event "${E}". The README lists them.`>;
+  : Problem<`There is no event "${E}". node_modules/pakshi/docs/events-and-jobs.md lists them.`>;
 /** The events that a feature brings, for the message when it is off. */
 export interface NeedsFeature {
   "account.created": "accounts";

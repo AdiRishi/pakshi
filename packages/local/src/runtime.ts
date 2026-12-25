@@ -1,18 +1,14 @@
 import { randomBytes } from "node:crypto";
 
-import {
-  deployerKeyMinutes,
-  newDeployerKey,
-  workerCompatibility,
-  type OutgoingEmail,
-  type SiteDefinition,
-} from "@repo/definition";
+import { workerCompatibility } from "@repo/definition";
 import {
   Miniflare,
   Response as WorkerResponse,
   type MiniflareWorkerConfig,
   type Request as WorkerRequest,
 } from "miniflare";
+
+import { connectToRuntime, studioOf, type RuntimeClient } from "./runtime-client.ts";
 
 interface Options {
   /** The Runtime Worker, built into one file. */
@@ -29,34 +25,12 @@ interface Options {
   readonly sharedAs?: string;
 }
 
-export interface LocalRuntime {
+export interface LocalRuntime extends RuntimeClient {
   readonly url: string;
-  /** Opens Studio as an owner, without a password. It works on this computer only. */
   readonly studio: string;
   readonly secret: string;
   /** Asks what only the site may ask. */
   readonly ask: (request: Request) => Promise<Response>;
-  /** Makes this definition live. It throws with the reason if it can't work. */
-  readonly use: (definition: SiteDefinition) => Promise<void>;
-  /** What the site has sent, the oldest first. */
-  readonly emails: () => Promise<readonly OutgoingEmail[]>;
-  /** Signs in to the site's own account, and gives the value of the session's cookie. */
-  readonly signIn: (accountId: string) => Promise<string>;
-  /** Does what a buyer does on the payment page, and says where they come back to. */
-  readonly pay: (
-    url: string,
-    outcome: "paid" | "declined" | "cancelled",
-  ) => Promise<{ returnedTo: string }>;
-  /** Gives all of a payment back. */
-  readonly refund: (payment: string) => Promise<void>;
-  /** The simulated bank refuses renewals from now on. */
-  readonly declineRenewals: () => Promise<void>;
-  /** Runs the jobs that are due. */
-  readonly settle: () => Promise<void>;
-  /** Moves the clock, and runs what falls due on the way. */
-  readonly advanceTo: (time: Date) => Promise<void>;
-  /** Asks what Studio asks, as the developer who is signed in there. */
-  readonly askAsStaff: (path: string, init: RequestInit) => Promise<Response>;
   readonly stop: () => Promise<void>;
 }
 
@@ -83,6 +57,16 @@ const oneFile = (contents: string) => ({
   modules: { "worker.js": { type: "esm" as const, contents } },
 });
 
+/** What a Runtime on this computer has as text, here and in the tests of a site. */
+export const simulatedTexts = {
+  // The same at every start, so that a developer stays signed in to Studio.
+  PAKSHI_KEY: "only for development on this computer",
+  PAKSHI_VERSION: "local",
+  SIMULATED: "true",
+};
+export const nothingLeaves = () =>
+  new WorkerResponse("Nothing leaves this computer.", { status: 403 });
+
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
   const { worker, storage, site, address, sharedAs } = options;
@@ -102,10 +86,9 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       },
       SITE_ADDRESS: text(address),
       PAKSHI_SECRET: text(secret),
-      // The same at every start, so that a developer stays signed in to Studio.
-      PAKSHI_KEY: text("only for development on this computer"),
-      PAKSHI_VERSION: text("local"),
-      SIMULATED: text("true"),
+      ...Object.fromEntries(
+        Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
+      ),
     },
   };
   const miniflare = new Miniflare({
@@ -119,12 +102,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     workers: [
       {
         config: runtime,
-        dev: {
-          outboundService: {
-            type: "fetcher",
-            handler: () => new WorkerResponse("Nothing leaves this computer.", { status: 403 }),
-          },
-        },
+        dev: { outboundService: { type: "fetcher", handler: nothingLeaves } },
       },
       {
         // Only a binding reaches the site's side of the Runtime, and Node has none.
@@ -143,42 +121,17 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const sitesDoor = await miniflare.getWorker(door);
 
   const database = await miniflare.getD1Database("DB", name);
-  let known = { key: "", until: 0 };
-  /** The Runtime takes orders from whoever can write into its database, as when it is deployed. */
-  const readKey = async () => {
-    if (known.until > Date.now()) return known.key;
-    const { key, statements } = await newDeployerKey();
-    await database.batch(statements.map((statement) => database.prepare(statement)));
-    known = { key, until: Date.now() + deployerKeyMinutes * 60_000 };
-    return key;
-  };
-
-  const send = async (method: "GET" | "POST", path: string, body?: string) => {
-    const response = await fetch(new URL(path, url), {
-      method,
-      headers: { Authorization: `Bearer ${await readKey()}` },
-      ...(body !== undefined && { body }),
-    });
-    const answer = await response.text();
-    if (response.status === 422) throw new Error(JSON.parse(answer).refused);
-    if (!response.ok) throw new Error(`The local Runtime failed at ${path}. ${answer}`);
-    return answer;
-  };
-  const post = (path: string, body?: string) => send("POST", path, body);
-
-  const studio = new URL("/simulation/studio", url).href;
-  let signedIn: Promise<string> | undefined;
-  const signInAsStaff = async () => {
-    const response = await fetch(studio, { redirect: "manual" });
-    return response.headers
-      .getSetCookie()
-      .map((cookie) => cookie.split(";")[0])
-      .join("; ");
-  };
+  const client = connectToRuntime({
+    send: (request) => fetch(request),
+    address: url,
+    write: (statements) =>
+      database.batch(statements.map((statement) => database.prepare(statement))),
+  });
 
   return {
+    ...client,
     url,
-    studio,
+    studio: studioOf(url),
     secret,
     async ask(request) {
       const { method, url: address, headers } = request;
@@ -191,36 +144,6 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       const body =
         answer.status === 204 || answer.status === 304 ? null : await answer.arrayBuffer();
       return new Response(body, { status: answer.status, headers: [...answer.headers] });
-    },
-    use: async (definition) => {
-      const prepared = await post("/deploy/prepare", JSON.stringify(definition));
-      await post("/deploy/activate", prepared);
-    },
-    emails: async () => JSON.parse(await send("GET", "/simulation/emails")),
-    signIn: (accountId) => post("/simulation/sign-in", JSON.stringify({ account: accountId })),
-    async pay(address, outcome) {
-      const answer = await post("/simulation/pay", JSON.stringify({ url: address, outcome }));
-      // What a request leaves for later has begun by now, so this finds it.
-      await post("/simulation/settle");
-      return JSON.parse(answer);
-    },
-    async refund(payment) {
-      await post("/simulation/refund", JSON.stringify({ payment }));
-      await post("/simulation/settle");
-    },
-    async declineRenewals() {
-      await post("/simulation/decline-renewals");
-    },
-    async settle() {
-      await post("/simulation/settle");
-    },
-    async advanceTo(time) {
-      await post("/simulation/advance", JSON.stringify({ to: time.getTime() }));
-    },
-    async askAsStaff(path, init) {
-      signedIn ??= signInAsStaff();
-      const headers = { Origin: new URL(url).origin, Cookie: await signedIn };
-      return fetch(new URL(path, url), { ...init, headers });
     },
     stop: () => miniflare.dispose(),
   };

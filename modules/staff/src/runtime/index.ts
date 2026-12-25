@@ -23,6 +23,14 @@ const StaffJobs = calls(call("staff.clean_up", { input: {}, output: Schema.Void 
 export const staffModule: Module = {
   id: "staff",
   migrations,
+  backup: {
+    without: ["staff_sessions", "staff_verifications", "staff_password_links"],
+    // The key locks the secrets of authenticator apps. Staff keep their passwords.
+    withoutKey: [
+      `DELETE FROM staff_authenticators`,
+      `UPDATE staff_users SET twoFactorEnabled = 0 WHERE twoFactorEnabled = 1`,
+    ],
+  },
   staff: StaffCalls,
   jobs: StaffJobs,
   schedules: () => [
