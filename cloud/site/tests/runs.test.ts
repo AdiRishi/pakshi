@@ -19,12 +19,12 @@ it("goes back to the release that visitors have, also if nobody had written it d
 });
 
 it("puts a newer build online soon after the run before it has stopped", async () => {
-  const rita = await invite("rita");
-  const newer = await rita.upload("two");
-  before("/deploy/prepare", () => rita.want(newer));
-  await rita.deploy("one");
+  const ottilie = await invite("ottilie");
+  const newer = await ottilie.upload("two");
+  before("/deploy/prepare", () => ottilie.want(newer));
+  await ottilie.deploy("one");
   await local.advance("0.5 minutes");
-  expect(await rita.page()).toBe("two");
+  expect(await ottilie.page()).toBe("two");
 });
 
 it("brings a site back after a suspension, also if what was wanted is refused", async () => {
