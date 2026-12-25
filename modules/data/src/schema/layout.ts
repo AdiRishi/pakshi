@@ -42,6 +42,7 @@ export function columnTypeOf(field: FieldDefinition) {
     case "slug":
     case "select":
     case "date":
+    case "time":
     case "reference":
     case "privateLink":
       return "TEXT";

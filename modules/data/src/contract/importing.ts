@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 
 import { Time, Values } from "./staff/shared.ts";
 
-/** An entry as it was on another website. */
+/** An entry as it was on another website, or a record, which has only the first language. */
 const Entry = Schema.Struct({
   /** The same whenever the same entry is imported. */
   id: Schema.String,
@@ -48,7 +48,10 @@ export const ImportCalls = calls(
   call("import.open", {
     input: { collection: Schema.String },
     output: Schema.Struct({
+      made: Schema.Literals(["content", "single", "records"]),
       fields: FieldsSchema,
+      /** What no two records share. A row of a spreadsheet is found again by it. */
+      unique: Schema.Array(Schema.Array(Schema.String)),
       /** Its entries have pages, so an old address can lead to one. */
       hasPages: Schema.Boolean,
       languages: Schema.NonEmptyArray(Schema.String),
@@ -59,7 +62,7 @@ export const ImportCalls = calls(
           /** `source` of the last `import.save`. */
           source: Schema.String,
           isPublished: Schema.Boolean,
-          /** Staff have changed, planned, withdrawn or deleted it since, so it is theirs. */
+          /** Somebody has changed, planned, withdrawn or deleted it since, so it is theirs. */
           isStaffs: Schema.Boolean,
         }),
       ),
@@ -94,7 +97,10 @@ export const ImportCalls = calls(
       }),
     ),
   }),
-  /** Makes a draft of it, or replaces the one from an earlier import. One of staff is refused. */
+  /**
+   * Makes a draft of it, or replaces the one from an earlier import. One of staff is refused. A
+   * record has no draft, so it is there at once.
+   */
   call("import.save", {
     input: {
       collection: Schema.String,

@@ -115,8 +115,15 @@ export const recordCalls = [
     output: SavedRecord,
     staff,
   }),
-  /** It is kept for 30 days. It gives no money back. `in_use` names what needs it. */
-  call("records.delete", { input: record, output: Schema.Null, staff }),
+  /**
+   * It is kept for 30 days, unless it goes `forever`, which also works for a deleted one. It gives no
+   * money back. `in_use` names what needs it.
+   */
+  call("records.delete", {
+    input: { ...record, forever: Schema.Boolean },
+    output: Schema.Null,
+    staff,
+  }),
   /** It is refused if its place has been taken in the meantime. */
   call("records.bring_back", { input: record, output: SavedRecord, staff }),
   /** For a form. `false` makes it new again. */

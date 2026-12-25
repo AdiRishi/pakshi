@@ -5,7 +5,7 @@ import { encodeFilter, encodeInput } from "../data/encode.ts";
 import type { Fields } from "../data/fields.ts";
 import type { ValueObject } from "../data/value.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
-import { RefusalError } from "../refusal.ts";
+import { RefusalError, type RefusalCode } from "../refusal.ts";
 import type { StepPlace } from "../runtime/cloudflare-workflows.ts";
 import { currentContext, workflowsOf } from "../runtime/context.ts";
 import { collectionOf, type Scope } from "../scope.ts";
@@ -46,6 +46,14 @@ async function hash(text: string) {
   return new Uint8Array(digest).toHex();
 }
 
+/** The refusal that stopped a button. One of the Runtime goes back whole, with its words for staff. */
+const refusedAs = ({ cause, code, message }: RefusalError<RefusalCode>): Json => ({
+  _tag: "Refusal",
+  code,
+  message,
+  ...cause,
+});
+
 /** What files in `src/handlers` call when the site starts. */
 export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { extension } = scope;
@@ -77,7 +85,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         try {
           return { message: (await run(call)) ?? null };
         } catch (error) {
-          if (error instanceof RefusalError) return { refused: error.message };
+          if (error instanceof RefusalError) return { refused: refusedAs(error) };
           throw error;
         }
       });

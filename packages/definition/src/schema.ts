@@ -25,6 +25,7 @@ export const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
   Schema.suspend((): Schema.Codec<FieldDefinition> => Field),
 );
 const BlockTypes = Schema.Record(Name, FieldsSchema);
+const labels = { labels: optional(Schema.Record(Name, Schema.String)) };
 
 const kind = <const Kind extends FieldDefinition["kind"], const Rest extends Schema.Struct.Fields>(
   name: Kind,
@@ -35,13 +36,13 @@ const Field = Schema.Union([
   kind("text", {
     ...common,
     ...translated,
-    default: optional(Schema.String),
+    default: optional(Schema.Union([Schema.String, Schema.Record(Name, Schema.String)])),
     multiline: optional(Schema.Boolean),
     format: optional(Schema.Literals(["email", "url", "phone"])),
     maxLength: optional(Schema.Int),
   }),
   kind("slug", { ...label, ...translated, from: Name }),
-  kind("richText", { ...common, ...translated, blocks: optional(BlockTypes) }),
+  kind("richText", { ...common, ...translated, ...labels, blocks: optional(BlockTypes) }),
   kind("number", {
     ...common,
     default: optional(Schema.Finite),
@@ -53,6 +54,7 @@ const Field = Schema.Union([
   kind("boolean", { ...common, default: optional(Schema.Boolean) }),
   kind("date", common),
   kind("datetime", common),
+  kind("time", { ...common, default: optional(Schema.String) }),
   kind("select", {
     ...common,
     options: Names,
@@ -75,10 +77,11 @@ const Field = Schema.Union([
     min: optional(Schema.Int),
     max: optional(Schema.Int),
   }),
-  kind("blocks", { ...common, types: BlockTypes }),
+  kind("blocks", { ...common, ...labels, types: BlockTypes }),
 ]);
 
 const Capacity = Schema.Struct({
+  name: optional(Name),
   max: Schema.Union([Schema.Int, Schema.Record(Name, Name)]),
   per: optional(Names),
   during: optional(Schema.Tuple([Name, Name])),

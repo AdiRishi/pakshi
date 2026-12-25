@@ -380,3 +380,36 @@ it("saves nothing for an account that is gone", async () => {
   );
   expect((await site.list("notes")).items).toEqual([]);
 });
+
+it("forgets a record for good with what belongs to it, also one that was deleted before", async () => {
+  const site = await openSite(
+    siteOf({
+      families: collection("records", { name: text }),
+      parcels: collection("records", {
+        familyId: { kind: "reference", to: "families", whenDeleted: "delete" },
+      }),
+      notes: collection("records", {
+        familyId: { kind: "reference", to: "families", optional: true, whenDeleted: "clear" },
+      }),
+    }),
+  );
+  const add = async (name: string) => {
+    const familyId = (await site.create("families", { name })).id;
+    await site.create("parcels", { familyId });
+    return familyId;
+  };
+  const left = async (table: string) => (await site.rows(`SELECT id FROM records_${table}`)).length;
+  const [okafor, mehta, lind] = [await add("Okafor"), await add("Mehta"), await add("Lind")];
+  const note = (await site.create("notes", { familyId: okafor })).id;
+
+  await site.delete("families", okafor, true);
+  expect([await left("families"), await left("parcels")]).toEqual([2, 2]);
+  expect(await site.get("notes", note)).toMatchObject({ familyId: null });
+
+  await site.delete("families", mehta);
+  expect([await left("families"), await left("parcels")]).toEqual([2, 2]);
+  await site.delete("families", mehta, true);
+  expect([await left("families"), await left("parcels")]).toEqual([1, 1]);
+  await expect(site.delete("families", mehta, true)).rejects.toMatchObject({ code: "not_found" });
+  expect(await site.get("families", lind)).toMatchObject({ name: "Lind" });
+});

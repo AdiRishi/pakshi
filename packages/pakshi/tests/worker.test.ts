@@ -122,7 +122,13 @@ it("tells staff why an action was refused, and hides nothing from the log when i
   const log = vi.spyOn(console, "error").mockReturnValue();
 
   expect(await handle("action:notes.move", {})).toEqual({
-    ok: { refused: "The clocks skip 01:30 on 2027-03-28. Choose another time." },
+    ok: {
+      refused: {
+        _tag: "Refusal",
+        code: "invalid",
+        message: "The clocks skip 01:30 on 2027-03-28. Choose another time.",
+      },
+    },
   });
   expect(await handle("action:notes.break", {})).toEqual({ failed: "No such room." });
   expect(log).toHaveBeenCalledOnce();

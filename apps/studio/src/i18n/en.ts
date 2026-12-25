@@ -350,6 +350,10 @@ export const en = {
     deleteHelp:
       "It's kept for 30 days, and you can bring it back until then. Deleting gives no money back.",
     isDeleted: "This was deleted: {{when}}",
+    deleteForever: "Delete for good",
+    deleteForeverTitle: "Delete “{{title}}” for good?",
+    deleteForeverHelp:
+      "Its details and files go now, and nobody can bring them back. Payments stay in your books.",
     deletedOf: "Deleted from {{label}}",
     deletedHelp: "You can bring something back for 30 days.",
     deletedAt: "Deleted",

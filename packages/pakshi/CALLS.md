@@ -17,7 +17,7 @@ These rules hold for every table:
 
 The inputs and outputs are in `modules/data/src/contract`. Three things that the types there don't say:
 
-- `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it. Answer `null` only if a required field has no default, and the SDK names that field.
+- `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
 - `mine` with `include: ["account"]` names the owner of a record.
 
@@ -106,14 +106,14 @@ A visitor's times, as in an `<input type="datetime-local">`, are times where the
 
 `handler` in the message is from `handlerName`. A thrown error comes back as `{ failed }`.
 
-| Handler                      | Input                                                                                                                                              | Answer                                                                                            |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `event:<event>`              | The event as `EventsOf` in `src/handlers/events.ts` has it, with `eventId`. Collections without records may be left out of `created` and `removed` | `null`                                                                                            |
-| `job:<name>`                 | `{}`                                                                                                                                               | `null`                                                                                            |
-| `action:<collection>.<name>` | `{ record, input, staff: { id, name, email }, language }`                                                                                          | `{ message: text or null }`, or `{ refused: text }` when a refusal stopped it. Show both to staff |
-| `report:<name>`              | `{}`                                                                                                                                               | The rows, as the report's `columns` say                                                           |
-| `workflow:<name>`            | `{ id, from }` from `workflows.failed`, when staff try it again                                                                                    | `null`. Cloudflare goes on with the run                                                           |
-| `provider:email.send`        | `OutgoingEmail` from `@pakshi/module`                                                                                                              | `null` or `{ refused }`                                                                           |
+| Handler                      | Input                                                                                                                                              | Answer                                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `event:<event>`              | The event as `EventsOf` in `src/handlers/events.ts` has it, with `eventId`. Collections without records may be left out of `created` and `removed` | `null`                                                                                                   |
+| `job:<name>`                 | `{}`                                                                                                                                               | `null`                                                                                                   |
+| `action:<collection>.<name>` | `{ record, input, staff: { id, name, email }, language }`                                                                                          | `{ message: text or null }`, or `{ refused }` with the whole refusal that stopped it. Show both to staff |
+| `report:<name>`              | `{}`                                                                                                                                               | The rows, as the report's `columns` say                                                                  |
+| `workflow:<name>`            | `{ id, from }` from `workflows.failed`, when staff try it again                                                                                    | `null`. Cloudflare goes on with the run                                                                  |
+| `provider:email.send`        | `OutgoingEmail` from `@pakshi/module`                                                                                                              | `null` or `{ refused }`                                                                                  |
 
 Cloudflare runs the workflows themselves, without the Runtime: see `runWorkflow` in `src/worker.ts`.
 

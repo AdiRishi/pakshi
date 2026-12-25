@@ -1,5 +1,4 @@
-import { holdsMany } from "@repo/fields";
-import type { Stored } from "@repo/fields";
+import { holdsMany, textOf, type Stored } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import { withoutHidden } from "../conditions/hidden.ts";
@@ -69,5 +68,6 @@ export function storedIn(collection: Collection, row: SavedRow): Stored {
   const slugs = [...collection.fields.values()].flatMap(({ key, field }) =>
     field.kind === "slug" && stored[key] == null ? [[key, row.id ?? ""] as const] : [],
   );
-  return withoutHidden(collection, { ...stored, ...Object.fromEntries(slugs) });
+  const all = { ...stored, ...Object.fromEntries(slugs) };
+  return withoutHidden(collection, all, textOf(row.language));
 }

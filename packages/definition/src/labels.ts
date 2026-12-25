@@ -1,4 +1,4 @@
-import type { FieldDefinition } from "./fields.ts";
+import type { BlockLabels, FieldDefinition } from "./fields.ts";
 
 /** "openHours" becomes "Open hours", and "classId" becomes "Class". */
 function readable(name: string) {
@@ -9,6 +9,10 @@ function readable(name: string) {
     .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/** What staff call one kind of block, in a page of sections or in a formatted text. */
+export const blockLabelOf = ({ labels = {} }: { readonly labels?: BlockLabels }, block: string) =>
+  labels[block] ?? readable(block);
 
 /** What people call a field or a collection: its `label`, or else its name in words. */
 export const labelOf = (

@@ -25,6 +25,12 @@ Studio is where staff run the site. It follows `src/site.ts`, so you don't build
 
 There are no finer permissions. For people who may see only a part, such as volunteers who see only today, use [accounts with a flag and a page of your own](./accounts.mdx#helpers-who-may-see-only-a-part). To give money back, staff need an authenticator app on their phone.
 
+## What staff read
+
+- **The name of a record** in lists, links and emails is its first text that is required, or else its first text. So put `name` or `title` before other required texts. A long text with `multiline: true` is never the name while there is a shorter one.
+- **Fields, collections, blocks and buttons** have the `label` that you wrote, or else their name in words: `openHours` becomes "Open hours".
+- **A refusal**, such as a full class, uses the same labels: `There's no place left in Guests for this "Table"`.
+
 ## Add a button
 
 A button on a record runs your code. This is how staff do what a plain edit can't do safely.

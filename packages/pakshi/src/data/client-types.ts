@@ -1,5 +1,5 @@
 import type { Unavailable, Say } from "../advice.ts";
-import type { CountsOf, IsUnion, PlaceOf } from "./capacity.ts";
+import type { Left } from "./capacity.ts";
 import type { Collection, Collections } from "./collections.ts";
 import type {
   Checked,
@@ -45,11 +45,17 @@ type With<C, All, I extends keyof All, P extends boolean, L, Whole extends boole
 
 /** A site with several languages must say which one. */
 type InLanguage<L> = { language: L };
+/** Whether the languages of a collection differ. A single in which nothing is translated is the same in all of them. */
+export type Differs<C> = C extends { readonly made: "single"; readonly fields: infer F }
+  ? true extends { [K in keyof F]: F[K] extends { translated: true } ? true : false }[keyof F]
+    ? true
+    : false
+  : true;
 type Args<Needs, L, O> = Needs extends true
   ? [options: O & InLanguage<L>]
   : [
       options?: O & {
-        /** For the content that `include` brings. The default is the site's first language. */ language?: L;
+        /** For the content that `include` brings, and for `url`. The default is the site's first language. */ language?: L;
       },
     ];
 
@@ -74,20 +80,11 @@ interface Reads<C, All, L, Needs, Key = KeyOf<C>, Allowed = WhereOf<C>> {
   count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
 }
 
-type Left<C, F extends Fields> =
-  C extends Collection<any, any, any, any, infer Q>
-    ? Q extends { max: any } | readonly { max: any }[]
-      ? IsUnion<CountsOf<Q>> extends true
-        ? Unavailable<Say<"mixedCounts">>
-        : [keyof PlaceOf<F, Q>] extends [never]
-          ? () => Promise<number>
-          : (which: PlaceOf<F, Q>) => Promise<number>
-      : Unavailable<Say<"noCapacity">>
-    : never;
+type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
-interface ContentClient<C, F extends Fields, All, L, Needs> extends Reads<C, All, L, Needs> {
+interface ContentClient<C, All, L, Needs> extends Reads<C, All, L, Needs> {
   /** How much more staff can plan, by the collection's `capacity`. */
-  readonly left: Left<C, F>;
+  readonly left: LeftOf<C>;
   readonly create: Unavailable<Say<"createContent">>;
   readonly update: Unavailable<Say<"changeContent">>;
   readonly upsert: Unavailable<Say<"changeContent">>;
@@ -96,7 +93,7 @@ interface ContentClient<C, F extends Fields, All, L, Needs> extends Reads<C, All
 
 interface SingleClient<C, All, L, Needs> {
   readonly [reads]?: { readonly of: C; readonly language: L };
-  /** Before staff first publish it, you get the defaults. It throws if a required field has none, and names the field. */
+  /** Before staff first publish it, you get the defaults. It throws if a required field has none, and names the field. Published in one language, it has the fields that aren't translated in every language. */
   get<I extends keyof All = never, P extends boolean = false>(
     ...options: Args<Needs, L, One<I, P>>
   ): Promise<With<C, All, I, P, L>>;
@@ -105,6 +102,14 @@ interface SingleClient<C, All, L, Needs> {
 export type Condition<C, W> = {
   /** Changes nothing unless the stored record matches, as in `{ if: { status: "open" } }`. */
   if?: W & Checked<W, WhereOf<C>>;
+};
+type Forever = {
+  /**
+   * Keeps nothing of the record: not in Studio, and none of its files. It also takes what
+   * `whenDeleted: "delete"` deletes with it, and a record that was deleted before. For what you
+   * promised to forget, such as personal details after a year.
+   */
+  forever?: boolean;
 };
 type NewOf<F extends Fields, O, Mine> = Simplify<
   New<F> &
@@ -129,14 +134,17 @@ interface Writes<C, F extends Fields, O, Mine, L> {
     key: K & ExactKey<K, UpsertKey<C, Mine>>,
     values: Omit<NewOf<F, O, Mine>, keyof K>,
   ): Promise<ReadOne<C, false, L>>;
-  /** Frees its place. Staff still find it in Studio for 30 days. It gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it close, and a subscription that pays for it stops. Money that was already on its way goes back. Refusals: "not_found", "condition", "in_use". */
-  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W>): Promise<void>;
+  /** Frees its place. Staff still find it in Studio for 30 days, unless you say `forever: true`. It gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it close, and a subscription that pays for it stops. Money that was already on its way goes back. Refusals: "not_found", "condition", "in_use". */
+  delete<const W extends WhereOf<C>>(
+    id: string,
+    options?: Condition<C, W> & Forever,
+  ): Promise<void>;
 }
 
 interface RecordsClient<C, F extends Fields, O, All, L>
   extends Reads<C, All, L, false>, Writes<C, F, O, false, L> {
-  /** How many places are left, by the collection's `capacity`. With several rules it is what one more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves, or the smallest number if none has `counts`. For a period it is the fewest at any moment in it. Places that are held while someone pays are taken, except the visitor's own. Many calls at once are one query. */
-  readonly left: Left<C, F>;
+  /** How many places are left, by the collection's `capacity`. With several rules it is what one more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves, or the smallest number if none has `counts`. For a period it is the fewest at any moment in it. Places that are held while someone pays are taken, except the visitor's own. Many calls at once are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask about that one alone. */
+  readonly left: LeftOf<C>;
   /** The same methods, for the visitor's own records only. Someone else's is `null`. */
   readonly mine: O extends true ? Mine<C, F, O, All, L> : Unavailable<Say<"notOwned">>;
 }
@@ -149,9 +157,14 @@ export interface Mine<C, F extends Fields, O, All, L>
 export type DataClient<D extends Collections, Account, L, Needs> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
     ? M extends "content"
-      ? ContentClient<D[N], F, Included<D, D[N], Account, L>, L, Needs>
+      ? ContentClient<D[N], Included<D, D[N], Account, L>, L, Needs>
       : M extends "single"
-        ? SingleClient<D[N], Included<D, D[N], Account, L>, L, Needs>
+        ? SingleClient<
+            D[N],
+            Included<D, D[N], Account, L>,
+            L,
+            Needs extends true ? Differs<D[N]> : false
+          >
         : RecordsClient<D[N], F, O, Included<D, D[N], Account, L>, L>
     : never;
 };
@@ -169,7 +182,7 @@ interface BatchWrites<C, F extends Fields, O, Mine = false> {
     key: K & ExactKey<K, UpsertKey<C, Mine>>,
     values: Omit<NewOf<F, O, Mine>, keyof K>,
   ): void;
-  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W>): void;
+  delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W> & Forever): void;
 }
 interface ContentInBatch {
   readonly create: Unavailable<Say<"changeContent">>;

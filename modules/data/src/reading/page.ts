@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
-import { type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import {
   fingerprint,
   partsAfter,
@@ -49,7 +49,10 @@ export const checkLimit = Effect.fnUntraced(function* (limit: number) {
   return limit;
 });
 
-/** Two entries can share everything that somebody sorts by, so the ID always decides in the end. */
+/**
+ * Two entries can share everything that somebody sorts by, so something else decides in the end: for
+ * a record its row number, which grows with each one that is saved, and for content the ID.
+ */
 const orderOf = Effect.fnUntraced(function* (
   collection: Collection,
   asked: OrderBy,
@@ -78,7 +81,8 @@ const orderOf = Effect.fnUntraced(function* (
     value: valueOf(collection, name, "e"),
     direction,
   }));
-  return [...order, { value: "e.id", direction: order.at(-1)?.direction ?? "desc" }] as const;
+  const last = isContent(collection.definition) ? "e.id" : "e.rowid";
+  return [...order, { value: last, direction: order.at(-1)?.direction ?? "desc" }] as const;
 });
 
 /** One page. An entry that is added while somebody turns the pages never repeats or hides another. */

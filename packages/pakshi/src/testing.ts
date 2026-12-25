@@ -3,6 +3,7 @@ import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
+import type { Differs } from "./data/client-types.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
 import type { New } from "./data/field-values.ts";
@@ -10,13 +11,17 @@ import type { Fields } from "./data/fields.ts";
 import type { ValueObject } from "./data/value.ts";
 import { partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
+import type { FormAnswer } from "./react/form.tsx";
+import { RefusalError } from "./refusal.ts";
 import { callerOf } from "./runtime/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloudflare-workflows.ts";
 import { runIn, type Visitor } from "./runtime/context.ts";
 import { visitorOf } from "./runtime/cookies.ts";
 import type { Site } from "./site.ts";
+import { fillInForm } from "./testing/form-inputs.ts";
+import { formatTexts } from "./testing/formatted-text.ts";
 import { WorkflowRuns } from "./testing/workflow-runs.ts";
-import { moveClock, now } from "./time.ts";
+import { moveClock, now, startOf } from "./time.ts";
 import { createSiteWorker, type SiteBindings } from "./worker.ts";
 
 type DefinitionOf<S> = S extends Site<infer D> ? D : never;
@@ -27,9 +32,18 @@ type WrittenByStaff<S> = {
   [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "content" | "single" } ? N : never;
 }[keyof DataOf<S>] &
   string;
-type LanguageOption<S> = DefinitionOf<S>["languages"] extends readonly [string]
+/** What visitors send. */
+type FormsOf<S> = {
+  [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "form" } ? N : never;
+}[keyof DataOf<S>] &
+  string;
+type LanguageOption<S, N extends keyof DataOf<S>> = DefinitionOf<S>["languages"] extends readonly [
+  string,
+]
   ? []
-  : [options: { language: DefinitionOf<S>["languages"][number] }];
+  : Differs<DataOf<S>[N]> extends true
+    ? [options: { language: DefinitionOf<S>["languages"][number] }]
+    : [options?: { language?: DefinitionOf<S>["languages"][number] }];
 
 /** What `site.accounts.add` takes. */
 type PersonOf<S> = S extends { readonly accounts: { add(person: infer P): Promise<Account> } }
@@ -45,12 +59,27 @@ export interface TestSite<S extends AnySite> {
     person?: PersonOf<S>,
     options?: { headers?: { readonly [name: string]: string } },
   ): Promise<TestVisitor>;
-  /** Publishes an entry as a member of staff would. That of a `single()` replaces the one before. */
+  /** Changes an entry with this ID and publishes it, for example in another language. */
   publish<N extends WrittenByStaff<S>>(
     collection: N,
-    values: New<FieldsIn<DataOf<S>[N]>>,
-    ...options: LanguageOption<S>
+    changes: Partial<New<FieldsIn<DataOf<S>[N]>, true>>,
+    options: { id: string; language?: DefinitionOf<S>["languages"][number] },
   ): Promise<{ id: string }>;
+  /**
+   * Publishes an entry as a member of staff would. That of a `single()` replaces the one before.
+   * Write formatted text as a string with an empty line between paragraphs, or as a list of strings
+   * and blocks: `["Rain is coming.", { type: "quote", words: "At last!" }]`.
+   */
+  publish<N extends WrittenByStaff<S>>(
+    collection: N,
+    values: New<FieldsIn<DataOf<S>[N]>, true>,
+    ...options: LanguageOption<S, N>
+  ): Promise<{ id: string }>;
+  /**
+   * Sends a form as a visitor would. If something is wrong with it, it throws a `Refusal` whose
+   * `fields` say what the visitor sees.
+   */
+  submit<N extends FormsOf<S>>(form: N, values: New<FieldsIn<DataOf<S>[N]>>): Promise<void>;
   /** Presses a button in Studio, and returns what it says. */
   press(
     collection: keyof DataOf<S> & string,
@@ -120,8 +149,16 @@ function findStage() {
   return stage;
 }
 
+interface TestOptions {
+  /** The time at which the site starts, or the day, from midnight where the business is. The default is the real time. */
+  now?: Date | `${number}-${number}-${number}`;
+}
+
 /** Starts the real site with an empty database, simulated payments and an email inbox. */
-export async function startTestSite<S extends AnySite>(site: S): Promise<TestSite<S>> {
+export async function startTestSite<S extends AnySite>(
+  site: S,
+  { now: start }: TestOptions = {},
+): Promise<TestSite<S>> {
   const stage = findStage();
   const { PAKSHI, RUNTIME, DB, SITE_ADDRESS: address } = stage.bindings;
   const { definition } = partsOfSite(site);
@@ -140,7 +177,12 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
     address: "http://127.0.0.1",
     write: (statements) => DB.batch(statements.map((statement) => DB.prepare(statement))),
   });
-  await runtime.use(definition);
+  const { timeZone } = definition;
+  if (start) {
+    const begins = start instanceof Date ? start : startOf(timeZone, start);
+    moveClock(begins.getTime() - Date.now());
+    await runtime.use(definition, { now: begins });
+  } else await runtime.use(definition);
 
   /** The bank has heard what a test told it. */
   let bank = Promise.resolve();
@@ -199,26 +241,53 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
   });
 
   const staff = createStaffClient({ send: runtime.askAsStaff });
+  // From now on there is somebody who gets the emails to "staff".
+  await staff.call("staff.me", {});
   const [firstLanguage] = definition.languages;
 
+  async function publish(
+    collection: string,
+    values: ValueObject,
+    { language = firstLanguage, id: given }: { language?: string; id?: string } = {},
+  ) {
+    const { made, fields = {} } = definition.collections[collection] ?? {};
+    const files: File[] = [];
+    const existing = made === "single" ? collection : given;
+    const id = existing ?? crypto.randomUUID();
+    const entry = { collection, id };
+    const known = existing === undefined ? null : await staff.call("content.open", entry);
+    const place = { name: collection, files };
+    const encoded = encodeFields(fields, formatTexts(fields, values), place);
+    const { revision } = await staff.call(
+      "content.save_draft",
+      { ...entry, language, values: encoded, seo: null, revision: known?.state?.revision ?? null },
+      files,
+    );
+    await staff.call("content.publish", { ...entry, languages: [language], revision });
+    await settle();
+    return { id };
+  }
+
   return {
-    async publish(collection, values, ...options) {
-      const { made, fields = {} } = definition.collections[collection] ?? {};
-      const [{ language } = { language: firstLanguage }] = options;
-      const files: File[] = [];
-      const id = made === "single" ? collection : crypto.randomUUID();
-      const entry = { collection, id };
-      const known = made === "single" ? (await staff.call("content.open", entry)).state : null;
-      // SAFETY: `New` describes these values, and their encoders take them as they are.
-      const encoded = encodeFields(fields, values as ValueObject, { name: collection, files });
-      const { revision } = await staff.call(
-        "content.save_draft",
-        { ...entry, language, values: encoded, seo: null, revision: known?.revision ?? null },
-        files,
-      );
-      await staff.call("content.publish", { ...entry, languages: [language], revision });
+    // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
+    publish: publish as TestSite<S>["publish"],
+    async submit(form, values) {
+      const request = new Request(new URL(`/pakshi/forms/${form}`, address), {
+        method: "POST",
+        // SAFETY: `New` describes these values.
+        body: fillInForm(values as ValueObject, timeZone),
+        headers: { Accept: "application/json" },
+      });
+      // SAFETY: Only the Runtime answers here, always in this form.
+      const answer = (await (await PAKSHI.fetch(request)).json()) as FormAnswer;
       await settle();
-      return { id };
+      if ("sent" in answer) return;
+      throw new RefusalError({
+        code: "invalid",
+        message: answer.message,
+        collection: form,
+        fields: answer.errors,
+      });
     },
     async press(collection, action, id, input = {}) {
       const { made } = definition.collections[collection] ?? {};

@@ -1,14 +1,18 @@
 ---
-title: "Import from another website"
-description: "Bring the articles of an old website into content(), with their pictures, dates and addresses."
+title: "Import content and records"
+description: "Bring in the articles of an old website, the first texts of a new one, and records from a spreadsheet."
 ---
 
-When a business moves from another website, its articles come along with one command. You write a folder with one JSON file for each article and its pictures, from an export, a feed or the pages themselves. `pakshi import` checks the folder and puts it into a collection.
+`pakshi import` checks a folder on your computer and puts what is in it into one collection. Use it for three jobs:
+
+- **The articles of an old website,** with their pictures, dates and addresses. You write one JSON file for each article, from an export, a feed or the pages themselves.
+- **The first texts of a new site,** so that the owner sees real pages and not empty ones. They are the same JSON files, for a `content()` or a [`single()`](#fill-in-a-single).
+- **Records from a spreadsheet,** such as a stock list or a list of guests. See [Records from a spreadsheet](#records-from-a-spreadsheet).
 
 This site has articles and their authors:
 
 ```ts title="src/site.ts"
-import { content, defineSite, field } from "pakshi";
+import { content, defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Le Phare",
@@ -25,6 +29,16 @@ export const site = defineSite({
         authorIds: field.reference({ to: "authors", many: true }),
         body: field.richText(),
       },
+    }),
+    front: single({ path: "/", fields: { headline: field.text(), opens: field.time() } }),
+    prints: records({
+      fields: {
+        title: field.text(),
+        left: field.number({ min: 0 }),
+        price: field.money({ currency: "MUR", optional: true }),
+        authorId: field.reference({ to: "authors", optional: true }),
+      },
+      unique: ["title"],
     }),
   },
 });
@@ -90,6 +104,52 @@ npx pakshi import news old-site/news
 
 Ask the owner before you use `--publish` on the live site.
 
+## Fill in a single
+
+A `single()` has a folder with one JSON file. Its name doesn't matter:
+
+```json title="texts/front/front.json"
+{ "fields": { "headline": "News from the harbour", "opens": "09:00" } }
+```
+
+```sh
+npx pakshi import front texts/front --local --publish
+```
+
+If staff have written the single already, it stays as they left it.
+
+## Records from a spreadsheet
+
+Save the spreadsheet as CSV. The file is called like the collection, and its first line has the names of the fields in `src/site.ts`:
+
+```text title="sheets/prints.csv"
+title,left,price,authorId
+Harbour at dawn,12,450,maria-lopez
+"Storm, 1987",3,,
+```
+
+```sh
+npx pakshi import prints sheets --local
+npx pakshi import prints sheets
+```
+
+The records are there at once, because records have no drafts. So there is no `--publish`, and `--dry-run` shows what would come in.
+
+**You can run it again, and nothing comes in twice.** Pakshi finds a row again by the fields of a `unique` rule, here the `title`. If the collection has no `unique` rule, add a column `id` with a number or a name for each row. A row that you changed changes its record. A record that staff or your code have changed since stays as it is, and the command names it. A row that you took out deletes nothing.
+
+| Field | Cell |
+| --- | --- |
+| `text`, `date`, `datetime` | As in a JSON file, such as `2019-05-04` |
+| `time` | `18:30` |
+| `number`, `money` | `1250.5`. In a file that divides its cells with semicolons, also `1250,5`. |
+| `boolean` | `yes` or `no`, `true` or `false`, `1` or `0`, `oui` or `non` |
+| `select` and `reference` with `many` | The options or names, with commas between them |
+| `reference` | The name of a file, or the key of a row, from the import of the other collection. Import that one first. For anything else, its ID. |
+| `image`, `file` | The name of a file beside the CSV |
+| An empty cell | The field is empty, or has its default |
+
+Lists and sections don't fit into a cell, so leave those columns out. Records with `owned: true` can't be imported, because each belongs to an account. A row can't point at another row of the same file.
+
 ## What a file can say
 
 | Property | What it is |
@@ -107,6 +167,7 @@ Ask the owner before you use `--publish` on the live site.
 | `number`, `money` | A number, such as `25.5` |
 | `boolean` | `true` or `false` |
 | `date` | `"2019-05-04"` |
+| `time` | `"18:30"` |
 | `datetime` | `"2019-05-04T09:30"`, in the site's time zone |
 | `image` | `{ "file": "storm.jpg", "alt": "What it shows" }` |
 | `file` | `{ "file": "menu.pdf" }` |
@@ -141,7 +202,7 @@ A page of your site always wins. So the old home page can't be in the list, and 
 - **Import what is pointed at first,** such as authors before articles. Entries of the same collection can point at each other.
 - **Links inside a text need `https://` or `/` at the start.** A link such as `/2019/05/storm.html` can stay as it is, because the old address works.
 - **The site's code doesn't hear of an import.** `content.published` doesn't run, so nobody gets an email about 500 old articles.
-- **Only `content()` can be imported.** Staff fill in a `single()` in Studio, and your code writes records.
+- **Forms can't be imported,** because only visitors send them.
 - **Subtitles, and the site's own blocks inside a formatted text, can't be imported.** Staff add them in Studio.
 - **Only somebody who can deploy the site can import.** The site's own code still can't write content.
 

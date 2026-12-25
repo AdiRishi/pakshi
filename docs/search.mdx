@@ -105,7 +105,7 @@ Each result is one entry with its best `passage`. From a transcript, `passage.at
 
 - **Only what is published is found.** A new or changed entry is found within minutes. A withdrawn one, and words that staff took out, are left out at once.
 - **A private field can be searched without showing it.** The entry is found, and `passage.text` is `null`. Say who may read it. Private fields inside a list or a block are never found.
-- **The parts inside a formatted text aren't searched,** as in `richText({ blocks })`. The paragraphs around them are. Use `field.blocks` for sections that visitors should find.
+- **A formatted text is searched with its blocks,** as in `richText({ blocks })`. The texts in a block are found like the paragraphs around it.
 - **`find` returns up to 10 results, and up to 20 with `limit`.** There is no next page. It returns nothing if nothing comes close.
 - **Call `site.rateLimit` before it.** Each question costs a little.
 - **Pakshi keeps no questions.** On a site where people may write that they are in danger, look for that before the search, and show who can help.

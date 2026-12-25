@@ -1,4 +1,4 @@
-import { startOf, type Json } from "@repo/definition";
+import { fieldIn, startOf, type Json } from "@repo/definition";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
@@ -34,7 +34,7 @@ export function useDraft({ collection, id, opened, isNew }: Editing) {
             Object.entries(fields).flatMap(([field, definition]) =>
               languages.map((language): [string, Json] => [
                 keyFor(fields, field, language),
-                startOf(definition),
+                startOf(fieldIn(definition, language)),
               ]),
             ),
           ),

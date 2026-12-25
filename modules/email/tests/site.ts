@@ -86,7 +86,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
   const app = Layer.merge(emailLayer, attentionLayer([emailModule])).pipe(
-    Layer.provide([outside, Layer.succeed(StaffAddresses, { list: Effect.succeed(staff) })]),
+    Layer.provide([outside, Layer.succeed(StaffAddresses, { list: () => Effect.succeed(staff) })]),
     Layer.provideMerge(
       Jobs.layer({
         sendBatch: async (messages) => {

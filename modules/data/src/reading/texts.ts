@@ -1,5 +1,6 @@
 import type { FieldDefinition, Json } from "@repo/definition";
 import {
+  allText,
   insideOf,
   keyOf,
   readItems,
@@ -31,7 +32,7 @@ function linesIn(field: FieldDefinition, value: Json): readonly Line[] {
     case "text":
       return paragraphs(textOf(value));
     case "richText":
-      return paragraphs(readText(value)?.[1] ?? "");
+      return paragraphs(allText(field, readText(value)?.[0] ?? null));
     case "transcript":
       return readTranscript(value)?.[1] ?? [];
     case "list":

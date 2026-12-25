@@ -357,6 +357,10 @@ export const fr: typeof en = {
     deleteHelp:
       "C'est gardé 30 jours, et vous pouvez le récupérer jusque-là. Supprimer ne rembourse rien.",
     isDeleted: "Ceci a été supprimé : {{when}}",
+    deleteForever: "Supprimer pour de bon",
+    deleteForeverTitle: "Supprimer « {{title}} » pour de bon ?",
+    deleteForeverHelp:
+      "Ses informations et ses fichiers disparaissent maintenant, et personne ne peut les récupérer. Les paiements restent dans vos comptes.",
     deletedOf: "Supprimés de {{label}}",
     deletedHelp: "Vous pouvez récupérer quelque chose pendant 30 jours.",
     deletedAt: "Supprimé",

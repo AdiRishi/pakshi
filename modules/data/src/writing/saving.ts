@@ -92,7 +92,7 @@ export function bringBackRecord(
         SET deleted_at = NULL, version = ?, updated_at = ? WHERE ${text}`,
       values: [version, now, ...values],
     },
-    ...mustExist(collection, target, null),
+    ...mustExist(collection, targeted(target), null),
   ];
 }
 
@@ -198,7 +198,7 @@ export const updateRecord = (
   { collection, target, condition, edit }: ChangeOf<"update">,
   now: number,
 ): readonly Step[] => [
-  ...mustExist(collection, target, condition),
+  ...mustExist(collection, targeted(target), condition),
   ...update(collection, target, edit, now),
 ];
 

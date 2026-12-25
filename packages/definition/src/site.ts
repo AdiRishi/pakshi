@@ -2,6 +2,8 @@ import type { Fields } from "./fields.ts";
 import type { Json } from "./wire.ts";
 
 export interface CapacityRule {
+  /** What the site calls it, in `left("bus")` and in a refusal. */
+  readonly name?: string;
   /** A number, or one reference and the number field there. */
   readonly max: number | { readonly [reference: string]: string };
   readonly per?: readonly string[];

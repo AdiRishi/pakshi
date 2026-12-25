@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import { Toolbar } from "@base-ui/react/toolbar";
-import { labelOf, type Fields, type Json } from "@repo/definition";
+import { blockLabelOf, type Json } from "@repo/definition";
 import { mergeAttributes, Node } from "@tiptap/core";
 import {
   EditorContent,
@@ -50,8 +50,9 @@ import { readImage, readObject, readRichText, readText } from "./values.ts";
 /** Parts that somebody has just inserted, by their ID. They go on writing in there. */
 const fresh = new Set<string>();
 
-/** The site's own parts that can stand between two paragraphs, by their name. */
-const Parts = createContext<Readonly<Record<string, Fields>>>({});
+type RichTextDefinition = EditProps<"richText">["field"];
+/** The field, whose `blocks` are the site's own parts that can stand between two paragraphs. */
+const Parts = createContext<RichTextDefinition>({ kind: "richText" });
 
 /** An outside element with controls of its own, which the text must leave alone. */
 const part = (name: string, attributes: readonly string[], view: typeof PictureView) =>
@@ -130,7 +131,7 @@ export function RichTextField(props: EditProps<"richText">) {
   return (
     <Group {...frame}>
       {(labelId) => (
-        <Parts value={props.field.blocks ?? {}}>
+        <Parts value={props.field}>
           <RichTextEditor {...props} labelId={labelId} isWrong={frame.error !== undefined} />
         </Parts>
       )}
@@ -191,7 +192,7 @@ function RichTextEditor({ field, value, onChange, labelId, isWrong }: EditorProp
           : "ring-control has-[.rich-text:focus]:ring-accent ring-1 has-[.rich-text:focus]:ring-2",
       )}
     >
-      {!readOnly && <Tools editor={editor} parts={field.blocks ?? {}} />}
+      {!readOnly && <Tools editor={editor} field={field} />}
       <EditorContent editor={editor} />
     </div>
   );
@@ -228,7 +229,8 @@ const Tool = ({ icon: Icon, label, pressed, disabled = false, onClick }: ToolPro
 
 const Divider = () => <Toolbar.Separator className="bg-line mx-1 my-2 w-px" />;
 
-function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<string, Fields>> }) {
+function Tools({ editor, field }: { editor: Editor; field: RichTextDefinition }) {
+  const parts = Object.keys(field.blocks ?? {});
   const { t } = useTranslation();
   const active = useEditorState({
     editor,
@@ -304,7 +306,7 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
         label={t("text.picture")}
         onClick={() => insert("image", { image: null })}
       />
-      {Object.keys(parts).length > 0 && (
+      {parts.length > 0 && (
         <Menu
           finalFocus={false}
           trigger={
@@ -314,7 +316,7 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
             </Toolbar.Button>
           }
         >
-          {Object.keys(parts).map((name) => (
+          {parts.map((name) => (
             <MenuItem
               key={name}
               onClick={() => {
@@ -326,7 +328,7 @@ function Tools({ editor, parts }: { editor: Editor; parts: Readonly<Record<strin
                 });
               }}
             >
-              {labelOf(name, {})}
+              {blockLabelOf(field, name)}
             </MenuItem>
           ))}
         </Menu>
@@ -532,7 +534,7 @@ function PictureView(view: NodeViewProps) {
 
 function BlockView(view: NodeViewProps) {
   const editing = useEditing();
-  const parts = use(Parts);
+  const field = use(Parts);
   const name = readText(view.node.attrs.block) ?? "";
   const id = readText(view.node.attrs.id) ?? "";
   const frame = useRef<HTMLDivElement>(null);
@@ -544,11 +546,11 @@ function BlockView(view: NodeViewProps) {
   // Its problems name the whole text, so the frame of the field shows them.
   const inside = useMemo(() => ({ ...editing, problems: new Map() }), [editing]);
   return (
-    <PartFrame title={labelOf(name, {})} view={view}>
+    <PartFrame title={blockLabelOf(field, name)} view={view}>
       <div ref={frame}>
         <EditingProvider value={inside}>
           <FieldList
-            fields={parts[name] ?? {}}
+            fields={field.blocks?.[name] ?? {}}
             values={values}
             onChange={(field, change) =>
               changeAttribute(view, "values", (now) => {

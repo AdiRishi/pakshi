@@ -447,3 +447,50 @@ it("publishes a draft that names something deleted, if the reference is cleared"
   await post.publish();
   expect(await post.read()).toMatchObject({ title: "Two", authorId: null, readerIds: ["tom"] });
 });
+
+it("gives a single in every language what all of them share, as soon as one is published", async () => {
+  const front = collection("single", {
+    replyUntil: { kind: "date" },
+    photos: { kind: "list", optional: true, fields: { name: text } },
+    headline: {
+      kind: "text",
+      translated,
+      default: { en: "Come to our wedding", pl: "Zapraszamy na ślub" },
+    },
+    note: { kind: "text", translated, optional: true, multiline: true },
+  });
+  const studio = await openStudio(siteOf({ front }, { languages: ["en", "pl"] }));
+  const read = (language: string) => studio.get("front", "front", { language });
+  await expect(read("pl")).rejects.toMatchObject({ code: "not_found", fields: ["replyUntil"] });
+
+  const page = studio.entry("front", "front");
+  const shared = { replyUntil: "2027-05-01", photos: [{ id: "a", name: "The barn" }] };
+  await page.save({ ...shared, note: "Napisz do nas" }, "pl");
+  await page.publish(["pl"]);
+  expect(await read("pl")).toMatchObject({ ...shared, headline: "Zapraszamy na ślub" });
+  expect(await read("en")).toMatchObject({
+    ...shared,
+    headline: "Come to our wedding",
+    note: null,
+    languages: ["pl"],
+  });
+});
+
+it("fills a new text in with its default in the language of the page", async () => {
+  const pages = (more: Fields) =>
+    siteOf(
+      { pages: collection("content", { title: { kind: "text", translated }, ...more }) },
+      { languages: ["en", "fr"] },
+    );
+  const studio = await openStudio(pages({}));
+  const page = studio.entry("pages", "one");
+  await page.save({ title: "Boats" }, "en");
+  await page.save({ title: "Bateaux" }, "fr");
+  await page.publish();
+  await studio.release(
+    pages({ button: { kind: "text", translated, default: { en: "Book", fr: "Réserver" } } }),
+  );
+  expect(await page.read("fr")).toMatchObject({ button: "Réserver" });
+  const { items } = await studio.list("pages", { language: "fr", where: { button: "Réserver" } });
+  expect(items).toMatchObject([{ title: "Bateaux", button: "Réserver" }]);
+});

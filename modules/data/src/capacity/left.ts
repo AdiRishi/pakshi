@@ -4,6 +4,7 @@ import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
@@ -14,7 +15,7 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
   const { sql, batch } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const collection = yield* findCollection(input.collection);
-  const { name, fields, definition } = collection;
+  const { name, definition } = collection;
   const refuse = (message: string, field?: string) =>
     new Refusal({
       code: "invalid",
@@ -22,9 +23,14 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
       collection: name,
       ...(field === undefined ? undefined : { fields: [field] }),
     });
-  const rules = capacitiesOf(collections, collection);
-  if (!rules.length)
+  const all = capacitiesOf(collections, collection);
+  if (!all.length)
     return yield* refuse(`${name} has no capacity, so there is no number of places left.`);
+  const rules = input.rule === undefined ? all : all.filter(({ rule }) => rule.name === input.rule);
+  if (!rules.length)
+    return yield* refuse(
+      `The capacity of ${name} has no rule "${input.rule}". Give a rule this name, as in { name: "${input.rule}", max: 10 }.`,
+    );
 
   const names = [
     ...new Set(rules.flatMap(({ place, rule }) => [...place, ...(rule.during ?? [])])),
@@ -38,7 +44,7 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
   const place = new Map<string, Scalar | null>();
   for (const field of names) {
     const given = input.place[field] ?? null;
-    const options = fields.get(field)?.field;
+    const options = comparable(collection, field);
     const isOpen = rules.every(
       ({ rule }) => !rule.during?.includes(field) && Number.isFinite(rule.max),
     );

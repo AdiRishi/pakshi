@@ -25,13 +25,18 @@ export const toStatement = Effect.map(
       refusal ? refuse(refusal, text, values) : sql.unsafe<object>(text, values),
 );
 
-/** The records that a target means, as rows of `e`. Held ones are nobody's yet. */
-export function targeted({ where, account }: Target): Condition {
+/** The records that a target means, as rows of `e`, also deleted ones. Held ones are nobody's yet. */
+export function everSaved({ where, account }: Target): Condition {
   const own = account === null ? "" : " AND e.account_id = ?";
   return {
-    text: `${where.text} AND e.deleted_at IS NULL AND e.held_until IS NULL${own}`,
+    text: `${where.text} AND e.held_until IS NULL${own}`,
     values: account === null ? where.values : [...where.values, account],
   };
+}
+/** Those that are still there. */
+export function targeted(target: Target): Condition {
+  const { text, values } = everSaved(target);
+  return { text: `${text} AND e.deleted_at IS NULL`, values };
 }
 /** Those that somebody is still paying for. */
 export const held = ({ where }: Target): Condition => ({
@@ -48,10 +53,9 @@ export const deleted = ({ where }: Target): Condition => ({
 /** Refuses the batch if there is no such record, or if it isn't as somebody expects. */
 export function mustExist(
   { name, table }: Collection,
-  target: Target,
+  { text, values }: Condition,
   condition: Condition | null,
 ): readonly Step[] {
-  const { text, values } = targeted(target);
   const there = `SELECT 1 FROM ${identifier(table)} e WHERE ${text}`;
   const missing: Step = {
     refusal: new Refusal({

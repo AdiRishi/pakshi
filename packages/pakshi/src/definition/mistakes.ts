@@ -209,7 +209,7 @@ export type Check<S> = UnknownKeys<S> &
         }
     : unknown) &
   (S extends { data: infer D }
-    ? { data: DataCheck<D, S extends { accounts: object } ? true : false> }
+    ? { data: DataCheck<D, S extends { accounts: object } ? true : false, LanguagesOf<S>> }
     : unknown) &
   (S extends { accounts: { fields: infer F extends Fields } }
     ? { accounts: { fields: Taken<F, keyof Account> & NobodyFills<F> } }
@@ -217,6 +217,19 @@ export type Check<S> = UnknownKeys<S> &
   (S extends { shop: { fields: infer F extends Fields } }
     ? { shop: { fields: Taken<F, keyof ProductBase> } }
     : unknown);
+type LanguagesOf<S> = S extends { languages: readonly (infer L extends string)[] } ? L : never;
+/** A default that is written by language has a text for each one. */
+type DefaultProblems<F extends Fields, L extends string> = {
+  [K in keyof F as MissingIn<F[K], L> extends never ? never : K]: Problem<`The default of ${K &
+    string} has no text for ${MissingIn<F[K], L>}. Add it.`>;
+};
+type MissingIn<X, L extends string> = X extends { startsAs: infer D }
+  ? [D] extends [never]
+    ? never
+    : D extends string
+      ? never
+      : Exclude<L, keyof D>
+  : never;
 type NobodyFills<F extends Fields> = {
   [
     K in keyof F as F[K] extends { readOnly: true; optional: false; hasDefault: false } ? K : never
@@ -227,13 +240,14 @@ type Taken<F, Names> = {
     K in keyof F as K extends Names ? K : never
   ]: Problem<`Pakshi already keeps ${K & string} here. Remove it.`>;
 };
-/** What must hold for the collections of a site or an extension. */
-export type DataCheck<D, HasAccounts> = {
+/** What must hold for the collections of a site or an extension, which doesn't know the languages. */
+export type DataCheck<D, HasAccounts, L extends string = never> = {
   [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O, infer Q, infer V, infer G>
     ? {
         fields: FieldProblems<D, F> &
           NameProblems<M, F, G> &
           FromProblems<F> &
+          DefaultProblems<F, L> &
           ReadOnlyProblems<M, F, V>;
         capacity: CapacitySourceProblems<D, F, Q>;
       } & (O extends true

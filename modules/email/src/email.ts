@@ -1,10 +1,13 @@
 import type { Call, Refusal } from "@repo/runtime";
+import type { Area } from "@repo/runtime/contract";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 export interface NewEmail {
   /** An address, or "staff" for the members of staff who chose to get these. */
   readonly to: string;
+  /** For an email to "staff" that says what only some of them may see: the area that their role needs. */
+  readonly area?: Area;
   readonly subject: string;
   /** Plain paragraphs with an empty line between them. */
   readonly text: string;

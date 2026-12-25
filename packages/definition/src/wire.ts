@@ -94,6 +94,8 @@ export interface WireRefusal {
   readonly message: string;
   readonly fix?: string;
   readonly collection?: string;
+  /** The `name` of the rule in `capacity` that is full. */
+  readonly rule?: string;
   readonly fields?: readonly string[];
   /** What is wrong with each field, for whoever filled it in. */
   readonly problems?: readonly {

@@ -114,7 +114,7 @@ export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: 
         emailLayer.pipe(
           Layer.provide([
             simulatedDelivery,
-            Layer.succeed(StaffAddresses, { list: Effect.succeed([]) }),
+            Layer.succeed(StaffAddresses, { list: () => Effect.succeed([]) }),
           ]),
         ),
         filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
