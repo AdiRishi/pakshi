@@ -42,7 +42,7 @@ const outcome = await cloud.converge(project, { wanted, report });
 
 - `wanted()` reads the record. It gives `{ state: "online", build, runtime, domain }`, `{ state: "offline" }` or `{ state: "deleted" }`, or `null` when the record names another run. `converge` calls it before each step.
 - An earlier `build` is a rollback, and a newer `runtime` is an upgrade. Both go through the same tests as a deployment.
-- `domain` is the project's own domain, once visitors reach the site there, or `null`. Links in emails then lead to it.
+- `domain` is one of the project's own domains, once visitors reach the site there, or `null`. Links in emails then lead to it. A domain that isn't connected to the project is `refused`.
 - A build is `refused` until the secrets that its site needs are there. The reason names them. A site goes online without payment keys. After `setSecret` or `deleteSecret` for the `runtime`, call `converge` again. It tells the payment companies about the change, also about a new value of the same key.
 - `offline` keeps the data, the secrets and Studio. `deleted` deletes everything at once, so the record waits for its date before it asks for that.
 - `report(step)` hears what happens next, in words for a person.
@@ -82,7 +82,8 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 
 - The proof belongs to one project. Another project can't take over a domain whose owner left Pakshi Cloud and still points it here.
 - `example.com` itself can't have a `CNAME` in most DNS. It needs a provider that can point it at another name, which is called `ALIAS`, `ANAME` or CNAME flattening.
-- `removeDomain` takes effect at once. Want another `domain` before that, so that no email has a link that leads nowhere. Deleting a project removes its domains.
+- A project has at most 10 domains, and the first one after its first deployment.
+- `removeDomain` takes effect at once. Links in emails lead to the domain until `converge` has run with another `domain`. Deleting a project removes its domains.
 - This is [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/). In December 2026 the zone's first 100 hostnames are free and each further one costs $0.10, up to 50,000. Wildcards need an Enterprise plan. Cloudflare stops looking for the `CNAME` after a week, and `setDomain` lets it look again.
 
 ### The rest

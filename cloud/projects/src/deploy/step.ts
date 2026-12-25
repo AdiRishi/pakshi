@@ -10,8 +10,8 @@ export const Wanted = Schema.Union([
     /** A version from `publishRuntime`. */
     runtime: Schema.String,
     /**
-     * The project's own domain, once visitors reach the site there. Links in emails and the way back
-     * from a payment then use it. `null` for the address that every project has.
+     * One of the project's own domains, once visitors reach the site there. Links in emails and the
+     * way back from a payment then use it. `null` for the address that every project has.
      */
     domain: Schema.NullOr(Schema.String),
   }),

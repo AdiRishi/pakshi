@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import { startClock } from "../account/directory.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
-import { Later } from "../outcome.ts";
+import { hasDomain } from "../claims.ts";
+import { Later, Refused } from "../outcome.ts";
 import { namesOf, type Project, siteAddress } from "../platform.ts";
 import { lastChange, listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
@@ -32,6 +33,11 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   atFirst: Found,
 ) {
   yield* claimName(project, atFirst);
+  // Links in emails lead there, with which people sign in.
+  if (want.domain !== null && !(yield* hasDomain(project, want.domain)))
+    return yield* new Refused({
+      reason: `${want.domain} isn't connected to this project. Connect it first, or choose another main domain.`,
+    });
   const [manifest, runtime, secrets, secretsChange] = yield* Effect.all(
     [
       readBuild(project, want.build),

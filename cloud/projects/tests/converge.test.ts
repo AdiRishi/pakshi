@@ -58,7 +58,11 @@ it("tells the Runtime the project's own domain", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"));
   expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://walks.sites.example");
+  // Anybody could otherwise get the links with which the site's visitors sign in.
   walks.wantDomain("www.walks.example");
+  expect(await walks.converge()).toMatchObject({ status: "refused" });
+  expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://walks.sites.example");
+  await walks.connect("www.walks.example");
   expect(await walks.converge()).toMatchObject({ status: "done" });
   expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://www.walks.example");
 });

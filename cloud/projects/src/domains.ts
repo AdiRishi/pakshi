@@ -13,7 +13,7 @@ import {
   findHostname,
 } from "./account/hostnames.ts";
 import { claimDomain, hasDomain, listOwnDomains, releaseDomain } from "./claims.ts";
-import { claimName, lookAt } from "./deploy/look.ts";
+import { lookAt } from "./deploy/look.ts";
 import { holding } from "./lease.ts";
 import { Refused } from "./outcome.ts";
 import { deriveSecret, Platform, type Project } from "./platform.ts";
@@ -45,6 +45,9 @@ export const domainRecords = Effect.fn("domainRecords")(function* (
   } as const;
 });
 
+/** The zone takes 50,000 for all projects, and each one above the first 100 costs money. */
+const mostDomains = 10;
+
 const isReady = ({ status, ssl }: CustomHostname) =>
   status === "active" && ssl?.status === "active";
 /** Cloudflare has stopped looking whether the DNS leads here. */
@@ -66,8 +69,19 @@ export const setDomain = Effect.fn("setDomain")(function* (project: Project, hos
       reason: "This installation of Pakshi Cloud takes no domains of its customers.",
     });
   const connect = Effect.gen(function* () {
-    yield* claimName(project, yield* lookAt(project));
+    // Without a Runtime, nothing in Cloudflare says that this project has its name.
+    if (!(yield* lookAt(project)).runtime)
+      return yield* new Refused({
+        reason: "Deploy the site first. Before that, a domain would lead to nothing.",
+      });
     const isOurs = yield* hasDomain(project, hostname);
+    if (isOurs === null) {
+      const others = (yield* listOwnDomains(project)).filter((own) => own !== hostname);
+      if (others.length >= mostDomains)
+        return yield* new Refused({
+          reason: `This project has ${others.length} domains, and Pakshi Cloud takes ${mostDomains}. Remove one first.`,
+        });
+    }
     if (isOurs === null && !(yield* findTexts(records.proof.name)).includes(records.proof.value))
       return { state: "unproven", records, problem: null } as const;
     if (isOurs === false || !(yield* claimDomain(project, hostname)))
@@ -107,7 +121,6 @@ export const removeDomain = Effect.fn("removeDomain")(function* (
 ) {
   yield* checkHostname(hostname);
   const remove = Effect.gen(function* () {
-    yield* lookAt(project);
     if (!(yield* hasDomain(project, hostname))) return { found: false };
     yield* disconnect(project, hostname);
     return { found: true };

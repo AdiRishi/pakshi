@@ -34,21 +34,11 @@ it("never lets a project have another one's domain", async () => {
   const walks = await openWalks();
   const { account } = walks;
   await walks.deploy(buildOf("one"));
-  const asked = await walks.cloud.setDomain(walks.project, hostname);
-  if (asked.status !== "done") throw new Error(asked.reason);
-  const { proof } = asked.records;
-  account.texts.set(proof.name, proof.value);
+  await walks.connect(hostname);
 
-  // Another project shows the same record, which proves nothing for it.
   const songs = await openWalks(account, "songs-id", "songs");
   await songs.deploy(buildOf("songs"));
-  expect(await songs.cloud.setDomain(songs.project, hostname)).toMatchObject({
-    state: "unproven",
-  });
-  await walks.cloud.setDomain(walks.project, hostname);
-  expect(await songs.cloud.setDomain(songs.project, hostname)).toMatchObject({
-    status: "refused",
-  });
+  expect(await songs.connect(hostname)).toMatchObject({ status: "refused" });
   expect(await songs.cloud.removeDomain(songs.project, hostname)).toMatchObject({ found: false });
 
   songs.want({ state: "deleted" });
@@ -59,11 +49,45 @@ it("never lets a project have another one's domain", async () => {
   expect([account.hostnames.size, account.directory.has(key)]).toEqual([0, false]);
 });
 
+it("takes the record of one project as a proof for no other", async () => {
+  const walks = await openWalks();
+  const songs = await openWalks(walks.account, "songs-id", "songs");
+  const { records } = foundBy(await walks.cloud.domainRecords(walks.project, hostname));
+  walks.account.texts.set(records.proof.name, records.proof.value);
+  await songs.deploy(buildOf("songs"));
+  expect(await songs.cloud.setDomain(songs.project, hostname)).toMatchObject({ state: "unproven" });
+});
+
+it("never gives a domain to another project with the same name", async () => {
+  // The Cloud site can forget a project when it is restored.
+  const forgotten = await openWalks();
+  expect(await forgotten.connect(hostname)).toMatchObject({ status: "refused" });
+  await forgotten.deploy(buildOf("one"));
+  await forgotten.connect(hostname);
+  const later = await openWalks(forgotten.account, "later-id");
+  expect(await later.cloud.removeDomain(later.project, hostname)).toMatchObject({ found: false });
+  expect(await later.connect(hostname)).toMatchObject({ status: "refused" });
+  expect(forgotten.account.directory.get(key)?.value).toBe("walks");
+});
+
+it("takes ten domains for a project", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  const nameOf = (index: number) => `${index}.walks.example`;
+  for (let index = 1; index <= 10; index += 1) await walks.connect(nameOf(index));
+  expect(await walks.connect(nameOf(11))).toEqual({
+    status: "refused",
+    reason: expect.stringContaining("takes 10"),
+  });
+  expect(await walks.connect(nameOf(10))).toMatchObject({ state: "waiting" });
+  await walks.cloud.removeDomain(walks.project, nameOf(1));
+  expect(await walks.connect(nameOf(11))).toMatchObject({ state: "waiting" });
+});
+
 it.each(["walks.sites.example", "sites.example", "a.studio.example", "https://walks.example", "x"])(
   "refuses %s as a domain",
   async (name) => {
-    const walks = await openWalks();
-    await walks.deploy(buildOf("one"));
-    expect(await walks.cloud.setDomain(walks.project, name)).toMatchObject({ status: "refused" });
+    const { cloud, project } = await openWalks();
+    expect(await cloud.domainRecords(project, name)).toMatchObject({ status: "refused" });
   },
 );

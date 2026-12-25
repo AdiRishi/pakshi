@@ -114,6 +114,12 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     wantAgain: (build: string) => {
       if (wanted?.state === "online") wanted = { ...wanted, build };
     },
+    /** Sets the proof in the DNS, and connects a domain as its owner. */
+    async connect(hostname: string) {
+      const { records } = foundBy(await cloud.domainRecords(project, hostname));
+      account.texts.set(records.proof.name, records.proof.value);
+      return cloud.setDomain(project, hostname);
+    },
     /** Gives the wanted build another main address. */
     wantDomain: (domain: string) => {
       if (wanted?.state === "online") wanted = { ...wanted, domain };

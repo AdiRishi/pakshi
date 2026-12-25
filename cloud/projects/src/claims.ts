@@ -21,14 +21,15 @@ export const useUpName = (name: string) => writeObject(nameKey(name), nothing);
 export const isUsedUp = (name: string) =>
   Effect.map(readObject(nameKey(name)), (found) => found !== null);
 
-/** The value is the name of the project. */
+/** The value is the ID of the project, because two projects can want one name after a restore. */
 const domainKey = (hostname: string) => `domains/${hostname}`;
 /** So that a project finds its own without a look at everybody's. */
 const ownFolder = (project: Project) => `${folderOf(project)}domains/`;
 
-export const hasDomain = Effect.fnUntraced(function* ({ name }: Project, hostname: string) {
+/** `null` if nobody has it. */
+export const hasDomain = Effect.fnUntraced(function* ({ id }: Project, hostname: string) {
   const found = yield* readObject(domainKey(hostname));
-  return found === null ? null : new TextDecoder().decode(found.bytes) === name;
+  return found === null ? null : new TextDecoder().decode(found.bytes) === id;
 });
 
 /** `false` if another project was faster. */
@@ -36,7 +37,7 @@ export const claimDomain = Effect.fnUntraced(function* (project: Project, hostna
   yield* writeObject(ownFolder(project) + hostname, nothing);
   const isNew = yield* replaceObject(
     domainKey(hostname),
-    new TextEncoder().encode(project.name),
+    new TextEncoder().encode(project.id),
     null,
   );
   return isNew || (yield* hasDomain(project, hostname)) === true;
