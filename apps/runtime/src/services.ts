@@ -52,8 +52,7 @@ const accountHooks = Layer.mergeAll(
   Layer.effect(
     GuestMoves,
     Effect.map(Effect.context<PaymentsServices>(), (context) => ({
-      move: (guest, accountId) =>
-        Effect.provideContext(paymentHooks.move(guest, accountId), context),
+      move: (guest, account) => Effect.provideContext(paymentHooks.move(guest, account), context),
     })),
   ),
   Layer.effect(

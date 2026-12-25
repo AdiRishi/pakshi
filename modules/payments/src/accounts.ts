@@ -11,14 +11,18 @@ import { manageUrl } from "./starting/addresses.ts";
 
 /** What this module does when somebody signs in, looks at their account or deletes it. */
 export const accountHooks = {
-  /** What a browser bought before anybody signed in belongs to the account from then on. */
-  move: Effect.fnUntraced(function* (guest: string, accountId: string) {
+  /**
+   * What a browser bought before somebody signed in belongs to their account from then on. A computer
+   * can have several users, so what somebody bought with another address stays theirs.
+   */
+  move: Effect.fnUntraced(function* (guest: string, account: { id: string; email: string }) {
     const { sql } = yield* Books;
     return ["payments", "payments_subscriptions"].map((table) =>
       sql.unsafe<object>(
         `UPDATE ${table} SET account_id = ?, version = version + 1
-          WHERE guest = ? AND account_id IS NULL`,
-        [accountId, guest],
+          WHERE guest = ? AND account_id IS NULL
+            AND (buyer_email IS NULL OR lower(buyer_email) = lower(?))`,
+        [account.id, guest, account.email],
       ),
     );
   }),
