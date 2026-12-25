@@ -77,6 +77,29 @@ site.on("form.submitted", async ({ record }) => {
 
 If the site has several forms, `collection` says which one it was, and TypeScript then knows the fields of `record`.
 
+## A button that deals with a message
+
+Each message waits on Studio's first page until staff press **Mark as dealt with**. If a [button of yours](./studio.mdx#add-a-button) does all that a message asks for, give it `dealsWithIt: true`:
+
+```ts title="src/handlers/call-back.ts"
+import { site } from "../site";
+
+site.action("enquiries", "ask-for-a-call", {
+  label: "Ask them to call",
+  dealsWithIt: true,
+  async run({ record }) {
+    await site.email.send({
+      to: record.email,
+      subject: "Please call us",
+      text: "Thank you for your question. Please call the practice, so that a dentist can ask you more.",
+    });
+    return `${record.name} has an email.`;
+  },
+});
+```
+
+When it has worked, the message leaves the first page and is under **Dealt with**, with the name of whoever pressed. If a refusal stops the button, the message keeps waiting. The message stays in Studio with everything in it, so you don't have to delete it.
+
 ## Rules that cost people time
 
 - **Name each input after its field.** An input with another name stops the form, so that nothing a visitor wrote is lost. A required field without an input stops it too.
@@ -85,7 +108,7 @@ If the site has several forms, `collection` says which one it was, and TypeScrip
 - **A form isn't for everything that visitors send.** Use a server function that writes [records](./records.mdx) if the page needs to look something up first, if there is a limit, or if the visitor should see it again later.
 - **`<Form>` has no design.** It takes `className` and the other attributes of a `<form>`.
 
-Your code can read and change the answers like [records](./records.mdx), for example in a [button in Studio](./studio.mdx) that marks one as answered.
+Your code can read and change the answers like [records](./records.mdx).
 
 ## What Pakshi refuses
 

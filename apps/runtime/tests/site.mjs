@@ -16,6 +16,8 @@ const answers = {
     record.name === "Nobody"
       ? { refused: full }
       : { message: `${record.name} comes on ${input.day}, says ${staff.name}.` },
+  "action:enquiries.invite": ({ record }) =>
+    record.name === "Nobody" ? { refused: full } : { message: "Invited." },
   "report:busy": () =>
     Array.from({ length: 1001 }, (_, index) => ({ day: "2027-03-01", people: index })),
 };

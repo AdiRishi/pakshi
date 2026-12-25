@@ -202,7 +202,7 @@ So details that must be gone after a year need `forever: true` after 335 days. T
 | Three a day | `{ max: 3, per: ["day"] }` |
 | By the night, and by the number of people | `{ max: { roomId: "beds" }, during: ["arrives", "leaves"], counts: "people" }` |
 | One at a time for each teacher, and two in the hall | `[{ max: 1, per: ["teacherId"], during: ["starts", "ends"] }, { max: 2, during: ["starts", "ends"] }]` |
-| Two free ones a month for each member | `{ max: 2, per: ["accountId", "month"] }`, in a collection with `owned: true` |
+| Two free ones a month for each member | `{ max: 2, per: ["accountId", "month"] }`, in a collection with `owned: true`. If a late cancellation uses one up, [keep them on their own](#free-ones-that-a-late-cancellation-uses-up) |
 | Two baskets for each hour, chosen from a list | `{ max: 2, per: ["hour"] }`, where `hour` is a `field.select` |
 | Only some of them need a place | add `when: { where: "Hall" }`, or `{ status: { not: "waiting" } }`, or `{ how: { in: ["Van", "Bike"] } }` |
 
@@ -288,6 +288,61 @@ const placesOn = (classId: string, day: string) => school.data.bookings.left({ c
 ```
 
 Your code works out the days on which the class takes place, and `site.at(day, starts)` gives the moment when it starts.
+
+### Free ones that a late cancellation uses up
+
+A member has two free classes a month. Whoever cancels a day before gets the free one back, and whoever cancels later doesn't. A limit on the bookings can't do that, because a deleted booking always gives its place back. So count the free classes in a collection of their own:
+
+```ts
+const yoga = defineSite({
+  name: "Canal Street Yoga",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@canalstreet.example" },
+  accounts: { join: "anyone" },
+  data: {
+    classes: content({
+      fields: { title: field.text(), starts: field.datetime(), places: field.number({ min: 1 }) },
+    }),
+    bookings: records({
+      owned: true,
+      fields: { classId: field.reference({ to: "classes" }) },
+      capacity: { max: { classId: "places" } },
+    }),
+    freeClasses: records({
+      owned: true,
+      fields: {
+        month: field.text(),
+        bookingId: field.reference({ to: "bookings", optional: true, whenDeleted: "clear" }),
+      },
+      capacity: { max: 2, per: ["accountId", "month"] },
+    }),
+  },
+});
+
+async function bookForFree(classId: string) {
+  const { id: accountId } = await yoga.accounts.require();
+  const month = yoga.today().slice(0, 7);
+  await yoga.batch((data) => {
+    const bookingId = data.bookings.create({ accountId, classId });
+    data.freeClasses.create({ accountId, month, bookingId });
+  });
+}
+
+async function cancel(bookingId: string) {
+  const booking = await yoga.data.bookings.mine.get(bookingId, { include: { class: true } });
+  if (!booking) return;
+  const { items } = await yoga.data.freeClasses.mine.list({ where: { bookingId } });
+  const aDayBefore = (booking.class?.starts.getTime() ?? 0) - 24 * 60 * 60 * 1000;
+  const isInTime = yoga.now().getTime() < aDayBefore;
+  await yoga.batch((data) => {
+    if (isInTime) for (const { id } of items) data.freeClasses.delete(id);
+    data.bookings.delete(bookingId);
+  });
+}
+```
+
+The batch saves both or neither, so nobody uses up a free class for a class that is full. After a late cancellation the free class stays, without its booking, and counts until the month is over.
 
 ### One of each
 

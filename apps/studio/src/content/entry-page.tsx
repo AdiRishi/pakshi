@@ -125,8 +125,9 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
 
   const values = valuesIn(fields, now, language);
   const titles = opened?.titles ?? [];
-  const titleField = Object.entries(fields).find(([, field]) => field.kind === "text");
-  const ownTitle = titleField && describe(titleField[1], values[titleField[0]], titles);
+  const { title: named } = collection;
+  const ownTitle =
+    named !== null && fields[named] && describe(fields[named], values[named], titles);
   const title =
     made === "single"
       ? label

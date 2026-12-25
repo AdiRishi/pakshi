@@ -36,8 +36,12 @@ export const AccountsCalls = calls(
   }),
   /** If there is an account with this email, it comes back unchanged. */
   call("accounts.add", {
-    /** `email`, perhaps `name`, and the site's own fields. */
-    input: { person: Values },
+    input: {
+      /** `email`, perhaps `name`, and the site's own fields. */
+      person: Values,
+      /** Tells them by email how to sign in, unless they had an account. */
+      invite: Schema.Boolean,
+    },
     output: Account,
   }),
   call("accounts.update", {

@@ -3,8 +3,8 @@ import { staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { updateAccount } from "./change.ts";
-import { findOrAdd } from "./create.ts";
-import { emailInvitation } from "./invitation.ts";
+import { findOrAdd, type Adding } from "./create.ts";
+import { checkInvitations, emailInvitation } from "./invitation.ts";
 import { openAccount } from "./list.ts";
 import { findById, noAccount } from "./rows.ts";
 
@@ -13,13 +13,8 @@ const isKnown = {
   fr: "Il existe déjà un compte avec cette adresse.",
 };
 
-export const createPerson = Effect.fn("accounts.create")(function* ({
-  person,
-  invite,
-}: {
-  readonly person: Values;
-  readonly invite: boolean;
-}) {
+export const createPerson = Effect.fn("accounts.create")(function* ({ person, invite }: Adding) {
+  if (invite) yield* checkInvitations;
   const { row, isNew } = yield* findOrAdd(person);
   if (!isNew)
     return yield* staffRefusal("duplicate", isKnown, {

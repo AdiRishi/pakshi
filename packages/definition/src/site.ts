@@ -47,6 +47,8 @@ export interface Handlers {
     readonly label: string;
     readonly confirm?: string;
     readonly when?: Where;
+    /** On a form: what the visitor sent counts as dealt with once the button has worked. */
+    readonly dealsWithIt?: boolean;
     readonly input: Fields;
   }[];
   readonly reports: readonly {
@@ -88,6 +90,8 @@ export interface SiteDefinition {
   readonly search?: { readonly [collection: string]: readonly string[] };
   readonly pages: {
     readonly signIn?: string;
+    /** Where somebody starts who signs in without coming from a page of the site. */
+    readonly afterSignIn?: string;
     readonly account?: string;
     readonly payment?: string;
     readonly checkout?: string;

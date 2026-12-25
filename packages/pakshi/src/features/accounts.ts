@@ -50,9 +50,19 @@ export interface Accounts<S extends SiteDefinition> {
   all<const W extends AccountWhere<S>>(options?: {
     where?: W & Checked<W, AccountWhere<S>>;
   }): AsyncIterable<AccountOf<S>>;
-  /** For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass your own required account fields too. If they have an account, you get that one, unchanged. */
+  /**
+   * For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass
+   * your own required account fields too. If they have an account, you get that one, unchanged.
+   */
   add(
     person: { readonly email: string; readonly name?: string } & New<AccountFields<S>>,
+    options?: {
+      /**
+       * Sends the invitation that Studio sends: an email that says how to sign in, with a link. Nobody
+       * who had an account gets one, so a handler can run again.
+       */
+      invite?: boolean;
+    },
   ): Promise<AccountOf<S>>;
   /** Changes the name or your own account fields, also those that are `readOnly` for visitors. */
   update(
@@ -107,9 +117,13 @@ export function accountsClient({ ask, definition }: Scope) {
         cursor = page.nextCursor;
       } while (cursor !== null);
     },
-    async add(person: ValueObject) {
+    async add(person: ValueObject, { invite = false }: { readonly invite?: boolean } = {}) {
       const { values, files } = encode(person);
-      return ask<ValueObject & Pick<Account, "id">>("accounts.add", { person: values }, files);
+      return ask<ValueObject & Pick<Account, "id">>(
+        "accounts.add",
+        { person: values, invite },
+        files,
+      );
     },
     async update(id: string, changes: ValueObject) {
       const { values, files } = encode(changes);

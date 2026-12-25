@@ -13,7 +13,8 @@ interface OwnPageProps {
 /**
  * Pakshi's sign-in page, for a page of your own. Give the path of yours in
  * `pages: { signIn: "/welcome" }`, and your colours and fonts in `pages.look`. When they have signed
- * in, visitors go back to where they were before, or to the path in `?returnTo=` of your page.
+ * in, visitors go to the path in `?returnTo=` of your page, or else back to where they were before, or
+ * else to `pages.afterSignIn`.
  */
 export function SignIn(props: OwnPageProps): ReactNode {
   const router = useRouter();
@@ -22,7 +23,9 @@ export function SignIn(props: OwnPageProps): ReactNode {
   const asked = useLocation({
     select: ({ searchStr }) => new URLSearchParams(searchStr).get("returnTo"),
   });
-  const src = `/pakshi/sign-in?${new URLSearchParams({ returnTo: asked ?? before })}`;
+  const returnTo = asked ?? before;
+  const src =
+    returnTo === null ? "/pakshi/sign-in" : `/pakshi/sign-in?${new URLSearchParams({ returnTo })}`;
   return <PageFrame {...props} src={src} title="Sign in" room="17rem" />;
 }
 

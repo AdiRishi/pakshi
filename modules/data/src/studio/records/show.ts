@@ -11,13 +11,14 @@ import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { readersClock, titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
+import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/title.ts";
 
 /** What `showRecords` needs of a row `e`. */
 export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {
-  const { handlers } = (yield* Call).release.definition;
+  const collections = yield* (yield* Collections).all;
+  const { handlers, languages } = (yield* Call).release.definition;
   return `${columnsOf(collection, "e", whole)}, e.handled_at, e.handled_by, e.deleted_at,
-    ${titleColumn(collection, "e")} AS title,
+    ${titleColumn(collections, collection, "e", languages[0])} AS title,
     CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(collection, handlers, "e")} END AS fitting`;
 });
 
@@ -32,7 +33,8 @@ export const showRecords = Effect.fnUntraced(function* (
   whole: boolean,
 ) {
   const { languages } = (yield* Call).release.definition;
-  const clock = yield* readersClock;
+  const collections = yield* (yield* Collections).all;
+  const readTitle = titleReader(collections, collection, yield* readersClock);
   const fields = fieldsOf(collection.definition);
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
   const fileOf = yield* findFiles(all.flatMap(({ stored }) => filesIn(fields, stored, true)));
@@ -45,7 +47,7 @@ export const showRecords = Effect.fnUntraced(function* (
     return {
       id: String(row.id),
       version: String(row.version),
-      title: titleFrom(collection, row.title ?? null, clock),
+      title: readTitle(row.title),
       values: decode(fields, stored, { withPrivate: true, whole, fileOf }, true),
       createdAt: Number(row.created_at),
       updatedAt: Number(row.updated_at),
@@ -67,6 +69,5 @@ export const showRecords = Effect.fnUntraced(function* (
     };
   });
   const references = all.flatMap(({ stored }) => referencesIn(fields, stored));
-  const collections = yield* (yield* Collections).all;
   return { records, titles: yield* titlesOf(collections, references, languages[0]) };
 });

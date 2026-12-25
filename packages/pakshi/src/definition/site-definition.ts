@@ -86,6 +86,12 @@ export interface SiteDefinition {
     /** Without it, these pages are white with black buttons, in the font of the visitor's device. */
     look?: Look;
     signIn?: `/${string}`;
+    /**
+     * Where people start who sign in without coming from a page of the site, as in "/desk": from the
+     * link in an invitation, for example. Everybody else goes back to the page that they were on.
+     * Without it, it's "/".
+     */
+    afterSignIn?: `/${string}`;
     account?: `/${string}`;
     payment?: `/${string}`;
     checkout?: `/${string}`;

@@ -13,7 +13,7 @@ import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { referencesIn } from "../titles/references.ts";
-import { clockOf, titleColumn, titleFrom, titlesOf } from "../titles/title.ts";
+import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
@@ -56,8 +56,9 @@ const compose = Effect.fnUntraced(function* (
   const clock = clockOf(language, site);
   const say = own[language];
   const stored = storedIn(collection, row);
+  const collections = yield* (yield* Collections).all;
   const titles = yield* titlesOf(
-    yield* (yield* Collections).all,
+    collections,
     referencesIn(definition.fields, stored),
     site.languages[0],
     clock,
@@ -76,7 +77,7 @@ const compose = Effect.fnUntraced(function* (
     })),
     ...answersIn(stored),
   ].filter(({ answer }) => answer);
-  const title = titleFrom(collection, row.title ?? null, clock);
+  const title = titleReader(collections, collection, clock)(row.title);
   const page = (yield* Studio).linkTo(`/messages/${encodeURIComponent(name)}/${String(row.id)}`);
   return {
     subject: say.title(labelOf(name, definition), title),
@@ -101,11 +102,14 @@ export const notify = Effect.fn("data.notify")(function* ({
   id,
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
-  const collection = (yield* (yield* Collections).all).get(name);
+  const collections = yield* (yield* Collections).all;
+  const collection = collections.get(name);
   const to = collection?.definition.notify;
   if (!collection || !to) return;
+  const { languages } = (yield* Call).release.definition;
   const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)}, ${titleColumn(collection, "e")} AS title
+    `SELECT ${columnsOf(collection, "e", true)}, 
+        ${titleColumn(collections, collection, "e", languages[0])} AS title
       FROM ${identifier(collection.table)} e WHERE e.id = ? AND e.deleted_at IS NULL`,
     [id],
   );

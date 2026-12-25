@@ -43,7 +43,7 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
   workflows: env.WORKFLOWS,
   origin,
   page: "/",
-  cameFrom: "/",
+  cameFrom: null,
   visitor: null,
   questions: {},
   guestIsUsed: false,

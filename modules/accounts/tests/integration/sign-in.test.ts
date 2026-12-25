@@ -44,6 +44,27 @@ it("brings somebody back who followed a link without returnTo", async () => {
   expect(page.forms[0]?.values).toContainEqual(["returnTo", from]);
 });
 
+it("starts on the page that the site names, for somebody who came from none of its pages", async () => {
+  const site = await openSite({ pages: { signIn: "/welcome", afterSignIn: "/desk" } });
+  const open = (from: string) => site.browser().open(signInPage, { headers: { Referer: from } });
+  const desk = "https://school.example/desk";
+  expect((await open("https://mail.example/inbox")).forms[0]?.values).toContainEqual([
+    "returnTo",
+    desk,
+  ]);
+  const courses = "https://school.example/courses";
+  expect((await open(courses)).forms[0]?.values).toContainEqual(["returnTo", courses]);
+
+  const browser = site.browser();
+  const code = await browser.submit(await browser.open(signInPage), signInPage, { email: asha });
+  const done = await browser.submit(code, codePage, { code: await site.codeFor(asha) });
+  expect(done.url.href).toBe(desk);
+
+  const other = site.browser();
+  const page = await other.open(await site.linkFor(asha));
+  expect((await other.submit(page, "/pakshi/sign-in/link")).url.href).toBe(desk);
+});
+
 it("stops accepting codes after five wrong ones, also when they come together", async () => {
   const site = await openSite();
   const browser = site.browser();
@@ -142,7 +163,7 @@ it("signs in with a link from the command line, once, and after the site's own q
 
 it("tells a stranger on an invited-only site nothing, except by email", async () => {
   const site = await openSite({ accounts: { join: "invited" } });
-  accountIn(await site.ask("accounts.add", { person: { email: asha } }));
+  accountIn(await site.ask("accounts.add", { person: { email: asha }, invite: false }));
   const wayOf = async (email: string) => {
     const browser = site.browser();
     const code = await browser.submit(await browser.open(signInPage), signInPage, { email });

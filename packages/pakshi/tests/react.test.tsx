@@ -201,5 +201,6 @@ it("shows Pakshi's sign-in page, which knows where the visitor was", async () =>
   const back = '<iframe src="/pakshi/sign-in?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea"';
   expect(await shown("/?returnTo=%2Fnews%3Fpage%3D2%26q%3Dtea", "")).toContain(back);
   expect(await shown("/", news)).toContain(back);
-  expect(await shown("/", "https://elsewhere.example/news")).toContain('returnTo=%2F"');
+  // Pakshi's page then knows where the site wants them to start.
+  expect(await shown("/", "https://elsewhere.example/news")).toContain('src="/pakshi/sign-in"');
 });

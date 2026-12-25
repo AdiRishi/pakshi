@@ -215,7 +215,11 @@ const showEntry = Effect.fnUntraced(function* (
   { id, imported, entry, values: finishedValues }: Ready,
   addresses: readonly Address[],
   now: number,
-): Effect.fn.Return<readonly Statement<object>[], SqlError, Call | Database | Events | Files> {
+): Effect.fn.Return<
+  readonly Statement<object>[],
+  SqlError,
+  Call | Collections | Database | Events | Files
+> {
   const { sql } = yield* Database;
   const { name } = collection;
   const table = identifier(collection.table);

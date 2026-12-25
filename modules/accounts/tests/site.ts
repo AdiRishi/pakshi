@@ -78,6 +78,8 @@ export const definitionWith = (
 interface Options {
   readonly accounts?: Partial<Accounts>;
   readonly timeZone?: string;
+  readonly pages?: SiteDefinition["pages"];
+  readonly sendsEmails?: boolean;
   /** Stands for Google. Without it, nothing leaves the site. */
   readonly google?: typeof fetch;
 }
@@ -86,8 +88,18 @@ interface Options {
  * Starts the module with a real database. A cart stands for the other modules: it moves when a guest
  * signs in, and goes with the account.
  */
-export async function openSite({ accounts, timeZone = "Asia/Kolkata", google }: Options = {}) {
-  let definition = definitionWith(accounts, { timeZone });
+export async function openSite({
+  accounts,
+  timeZone = "Asia/Kolkata",
+  pages: ownPages = {},
+  sendsEmails = true,
+  google,
+}: Options = {}) {
+  const { email = { from: "" }, ...silent } = definitionWith(accounts, {
+    timeZone,
+    pages: ownPages,
+  });
+  let definition: SiteDefinition = sendsEmails ? { ...silent, email } : silent;
   const queue: JobMessage[] = [];
   const later: Effect.Effect<void>[] = [];
   const carts = Layer.effectContext(

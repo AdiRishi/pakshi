@@ -10,7 +10,7 @@ import { parseMore } from "../../reading/rows.ts";
 import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { readersClock, titleColumn, titleFrom, titlesOf } from "../../titles/title.ts";
+import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/title.ts";
 import { columnsFor } from "../columns.ts";
 import { findForContent } from "../find.ts";
 import { narrow } from "../search.ts";
@@ -27,13 +27,14 @@ const scopes = {
 export const listEntries = Effect.fn("content.list")(function* (input: StaffInput<"content.list">) {
   const collection = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
-  const clock = yield* readersClock;
+  const collections = yield* (yield* Collections).all;
+  const readTitle = titleReader(collections, collection, yield* readersClock);
   const drafts = draftsOf(collection, language);
   const { rows, nextCursor } = yield* readPage({
     withPrivate: true,
     collection: drafts,
-    columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(drafts, "e")} AS title`,
-    wanted: yield* narrow(drafts, scopes[input.show], input),
+    columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(collections, drafts, "e", language)} AS title`,
+    wanted: yield* narrow(drafts, language, scopes[input.show], input),
     orderBy: input.orderBy,
     newest: "updatedAt",
     limit: yield* checkLimit(input.limit),
@@ -42,7 +43,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   });
 
   const fields: Fields = Object.fromEntries(
-    columnsFor(collection).flatMap((name) => {
+    columnsFor(collections, collection).flatMap((name) => {
       const field = collection.fields.get(name)?.field;
       return field ? [[name, field] as const] : [];
     }),
@@ -52,12 +53,12 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   const items = yield* Effect.forEach(rows, (row, index) =>
     Effect.map(stateIn(collection, row), (state) => ({
       id: String(row.id),
-      title: titleFrom(collection, row.title ?? null, clock),
+      title: readTitle(row.title),
       values: decode(fields, summaries[index] ?? {}, { withPrivate: true, whole: false, fileOf }),
       ...state,
     })),
   );
   const references = summaries.flatMap((stored) => referencesIn(fields, stored));
-  const titles = yield* titlesOf(yield* (yield* Collections).all, references, language);
+  const titles = yield* titlesOf(collections, references, language);
   return { items, nextCursor, titles };
 });

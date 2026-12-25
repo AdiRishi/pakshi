@@ -95,6 +95,13 @@ export interface Site<S extends SiteDefinition> {
       when?: W & Checked<W, WhereOf<S["data"][N]>>;
       /** What staff must agree to first. */
       confirm?: string;
+      /**
+       * Only for a form: when the button has worked, the message counts as dealt with, and leaves
+       * what waits for staff on Studio's first page. If a refusal stops the button, it stays there.
+       */
+      dealsWithIt?: S["data"][N] extends { made: "form" }
+        ? boolean
+        : Problem<"Only a message from a form can be dealt with. Records leave Studio's first page when your code changes the field that is in their `waiting`.">;
       /** What staff fill in first. */
       input?: I & FieldProblems<S["data"], I>;
       run: (call: {

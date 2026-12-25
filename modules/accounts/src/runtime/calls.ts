@@ -45,7 +45,7 @@ export const accountsCallsLayer = AccountsCalls.toLayer(
       ),
     ),
     "accounts.page": handle(withAccounts(pageOfAccounts)),
-    "accounts.add": handle(withAccounts(({ person }) => addAccount(person))),
+    "accounts.add": handle(withAccounts(addAccount)),
     "accounts.update": handle(withAccounts(({ id, changes }) => updateAccount(id, changes))),
   })),
 );

@@ -8,7 +8,7 @@ import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { pointsInto } from "../titles/references.ts";
-import { readersClock, titleColumn, titleFrom, titleSource } from "../titles/title.ts";
+import { readersClock, titleColumn, titleReader, titleSource } from "../titles/title.ts";
 import { findForContent, findForRecords } from "./find.ts";
 import { searchFor } from "./search.ts";
 
@@ -24,24 +24,27 @@ interface Choosing {
 /** The entries of a collection that somebody can choose, the newest first. */
 export const chooseFrom = Effect.fnUntraced(function* (
   target: Collection,
-  { language, search, isDraftFine }: Choosing,
+  { language: asked, search, isDraftFine }: Choosing,
 ) {
   const { sql } = yield* Database;
   const clock = yield* readersClock;
-  const source = titleSource(target, yield* chooseLanguage(language));
+  const collections = yield* (yield* Collections).all;
+  const language = yield* chooseLanguage(asked);
+  const source = titleSource(target, language);
   const there = isContent(target.definition)
     ? isDraftFine
       ? "1"
       : isOnline
     : "e.deleted_at IS NULL AND e.held_until IS NULL";
-  const found = searchFor(source, search);
+  const found = searchFor(collections, source, language, search);
   const newest = isContent(target.definition) ? "updated_at" : "created_at";
   const rows = yield* sql.unsafe<{ id: string; title: string | number | null }>(
-    `SELECT e.id, ${titleColumn(source, "e")} AS title FROM ${source.source} e
+    `SELECT e.id, ${titleColumn(collections, source, "e", language)} AS title FROM ${source.source} e
       WHERE ${there} AND ${found.text} ORDER BY e.${newest} DESC LIMIT 50`,
     found.values,
   );
-  return rows.map(({ id, title }) => ({ id, title: titleFrom(target, title, clock) }));
+  const read = titleReader(collections, target, clock);
+  return rows.map(({ id, title }) => ({ id, title: read(title) }));
 });
 
 /** What a reference of this collection can point at, also when staff don't see it otherwise. */

@@ -1,6 +1,6 @@
 import { Email } from "@repo/email";
 import { chooseLanguage, type Texts } from "@repo/pages";
-import { Call, Site } from "@repo/runtime";
+import { Call, Refusal, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { signInPath } from "../pages/sign-in.ts";
@@ -48,6 +48,20 @@ ${
 
 Si vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.`,
   },
+});
+
+/** Before there is an account, because nobody would hear about it on a site without email. */
+export const checkInvitations = Effect.gen(function* () {
+  if ((yield* Call).release.definition.email) return;
+  return yield* new Refusal({
+    code: "invalid",
+    message: "An invitation is an email, and this site doesn't send any.",
+    fix: 'Add email: { from: "hello@your-domain.example" } to defineSite in src/site.ts, or leave out invite.',
+    words: {
+      en: "This website doesn't send emails, so it can't send an invitation.",
+      fr: "Ce site n'envoie pas d'e-mails, donc pas d'invitation non plus.",
+    },
+  });
 });
 
 /** Tells somebody that they have an account, in the main language of the site. */

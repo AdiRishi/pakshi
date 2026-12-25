@@ -19,8 +19,8 @@ export interface Context {
   readonly origin: string;
   /** The page that the visitor is on, to come back to it. */
   readonly page: string;
-  /** The page that they were on before this one, or "/". */
-  readonly cameFrom: string;
+  /** The page of the site that they were on before this one. */
+  readonly cameFrom: string | null;
   /** `null` in a handler. */
   readonly visitor: Visitor | null;
   /** What staff ask in the forms of the site. */
