@@ -1,8 +1,40 @@
 ---
-title: "Pakshi"
+title: "What Pakshi is"
 description: "Your coding agent builds the website. Your staff run it."
 ---
 
-Pakshi is an open-source framework for websites on Cloudflare. You tell a coding agent what you need, and it builds the site. After that, your staff look after it themselves in **Studio**, without the agent and without touching code.
+Pakshi is an open-source framework for websites on Cloudflare. You tell a coding agent what you need, and it builds the site. After that, your staff look after it in **Studio**, without the agent and without touching code.
 
-Pakshi is being rebuilt, and its guides come back with each feature. The old version and its guides are on [GitHub](https://github.com/AdiRishi/pakshi/tree/pre-rebuild).
+**Pakshi is being rebuilt.** These guides describe the whole new version, and some of it isn't there yet: payments, the shop, search, workflows and Studio's screens are being finished now, and the packages aren't on npm. Until then you can read the guides, but not build a real site with them.
+
+## Get a site
+
+Give your coding agent this address, and say what you want:
+
+```txt
+https://adirishi.github.io/pakshi/agents.md
+```
+
+For example: "Build a site for our cookery school with this. People book and pay for a class, no class takes more than its places, and we change the recipes ourselves."
+
+The agent reads [that page](./agents.mdx) and then the guides that it needs. You don't have to read any of them.
+
+## What a site can have
+
+- Pages, news and pictures that staff write, preview, publish and schedule, in several languages
+- Bookings and other records, with limits that hold when two people book at once
+- Forms, with the answers in Studio
+- Accounts for visitors, and pages or files that only some of them can open
+- Payments, memberships that renew, bills and refunds
+- A shop with stock, delivery, discount codes and orders
+- Search that understands questions
+- Emails, and work that runs on a schedule
+- Buttons and reports in Studio that were made for your business
+
+## It is yours
+
+The site, its data and its files are in your own Cloudflare account. The source is ordinary TypeScript, so another agent or developer can take it over later.
+
+## Before you decide
+
+Pakshi is new, and no business has used it for real sales yet. Payments with Stripe work with Stripe's test cards. Payments with Razorpay and mIPS were built from their documentation and never tried with a real account.

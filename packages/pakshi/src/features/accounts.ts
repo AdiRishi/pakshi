@@ -26,10 +26,11 @@ export interface Accounts<S extends SiteDefinition> {
   /** The visitor's account. Sends anyone else to the sign-in page and back. */
   require(): Promise<AccountOf<S>>;
   get(who: string | { readonly email: string }): Promise<AccountOf<S> | null>;
-  /** For someone who hasn't signed in yet, such as a caller. They sign in with this email later. If they have an account, you get that one, unchanged. */
+  /** For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass your own required account fields too. If they have an account, you get that one, unchanged. */
   add(
     person: { readonly email: string; readonly name?: string } & New<AccountFields<S>>,
   ): Promise<AccountOf<S>>;
+  /** Changes the name or your own account fields, also those that are `readOnly` for visitors. */
   update(
     id: string,
     changes: { readonly name?: string } & Changes<AccountFields<S>>,
