@@ -41,8 +41,10 @@ Decide this first for everything that the site stores.
 | No more people than places, no two bookings at the same time, beds for several nights | [`capacity`](./records.mdx#limits) |
 | One booking for each person | [`unique`](./records.mdx#limits) |
 | A waiting list | [Records, and `payment.refunded`](./payments.mdx#a-waiting-list) |
+| Book a time with somebody, such as 45 minutes with a teacher | [`capacity` with `during`](./records.mdx#limits), and [`site.at`](./pages.mdx#rules-that-cost-people-time) for the time |
+| Something is open only until a day, such as replies or a sale | Compare with [`site.today()`](./pages.mdx#rules-that-cost-people-time) |
 | Staff must not plan two things in one room | [`capacity` on `content()`](./content.mdx#limit-what-staff-can-plan) |
-| Somebody without an account sees, changes or cancels their booking | [`field.privateLink`](./records.mdx) |
+| Somebody without an account sees, changes or cancels their booking, or answers an invitation | [`field.privateLink`](./records.mdx) |
 | Move a booking, or cancel it for a visitor | [A button in Studio](./studio.mdx#add-a-button) |
 
 ## People

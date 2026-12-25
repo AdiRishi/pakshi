@@ -118,6 +118,7 @@ async function giveBack(id: string) {
 - `update` leaves the fields alone that you don't name.
 - `{ count: { add: 1 } }` changes a number in one step, so two people at once both count. `min` and `max` hold.
 - `upsert` needs a `unique` rule, and finds the record by it. Prefer it in handlers and jobs, which can run twice.
+- A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
 - `delete` frees the place of the record. Staff find it in Studio for 30 days.
 
 ## Change several things together
