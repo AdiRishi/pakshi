@@ -94,9 +94,10 @@ export const markHandled = Effect.fnUntraced(function* ({
       message: "Only what visitors sent with a form can be handled.",
       collection: name,
     });
+  // The colleague who dealt with it first stays the one who did.
   yield* sql.unsafe(
     `UPDATE ${identifier(collection.table)} SET handled_at = ?, handled_by = ?
-      WHERE id = ? AND deleted_at IS NULL`,
+      WHERE id = ? AND deleted_at IS NULL${handled ? " AND handled_at IS NULL" : ""}`,
     handled ? [yield* Clock.currentTimeMillis, staff?.name ?? "", id] : [null, null, id],
   );
   return yield* recordAfter({ collection: name, id });
