@@ -94,6 +94,6 @@ export async function develop(server: ViteDevServer, worker: string, secret: str
   const printUrls = server.printUrls.bind(server);
   server.printUrls = () => {
     printUrls();
-    logger.info(`  ➜  Studio:  ${new URL("/studio", runtime.url).href}`);
+    logger.info(`  ➜  Studio:  ${runtime.studio}`);
   };
 }

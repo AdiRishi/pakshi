@@ -9,6 +9,7 @@ import {
   migrate,
   type MigrationFailed,
 } from "@repo/runtime/host";
+import { linkForOwner } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -23,6 +24,8 @@ import { onlyDeployer } from "./only-deployer.ts";
 
 const decodeDefinition = decodeInput(SiteDefinitionSchema);
 const decodeRelease = decodeInput(Schema.Struct({ release: Schema.Int }));
+
+const decodeOwner = decodeInput(Schema.Struct({ email: Schema.String }));
 
 const prepareModules = (definition: SiteDefinition) =>
   Effect.forEach(modules, ({ prepare: fit }) => fit?.(definition) ?? Effect.void, {
@@ -80,4 +83,18 @@ const activate = HttpRouter.add(
   ),
 );
 
-export const deployRoutes = Layer.mergeAll(status, prepare, activate);
+/** A link with which somebody becomes the first owner, or gets back into their account. */
+const owner = HttpRouter.add(
+  "POST",
+  "/deploy/owner",
+  onlyDeployer(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const { email } = yield* decodeOwner(yield* request.json);
+      const { origin } = new URL((yield* HttpServerRequest.toWeb(request)).url);
+      return HttpServerResponse.jsonUnsafe(yield* linkForOwner(origin, email));
+    }).pipe(Effect.catchTag("Refusal", refused)),
+  ),
+);
+
+export const deployRoutes = Layer.mergeAll(status, prepare, activate, owner);

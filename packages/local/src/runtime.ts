@@ -25,8 +25,9 @@ interface Options {
 }
 
 export interface LocalRuntime {
-  /** Where staff open Studio. */
   readonly url: string;
+  /** Opens Studio as an owner, without a password. It works on this computer only. */
+  readonly studio: string;
   readonly secret: string;
   /** Asks what only the site may ask. */
   readonly ask: (request: Request) => Promise<Response>;
@@ -133,6 +134,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
 
   return {
     url,
+    studio: new URL("/simulation/studio", url).href,
     secret,
     async ask(request) {
       const { method, url: address, headers } = request;

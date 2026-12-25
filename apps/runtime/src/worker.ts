@@ -2,6 +2,7 @@ import type { MessageBatch } from "@cloudflare/workers-types";
 import { fileRoutes } from "@repo/files/runtime";
 import { Call } from "@repo/runtime";
 import type { JobMessage } from "@repo/runtime/host";
+import { readStaff } from "@repo/staff/runtime";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,6 +15,8 @@ import { calling, Host } from "./calling.ts";
 import { deployRoutes } from "./routes/deploy.ts";
 import { simulationRoutes } from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
+import { staffRoutes } from "./routes/staff.ts";
+import { studioRoutes } from "./routes/studio.ts";
 import { context, type Services } from "./services.ts";
 import { readVisitor } from "./visitor.ts";
 
@@ -23,12 +26,29 @@ const options = { disableLogger: true };
 // Three routers, so that nobody reaches from one address what belongs to another.
 const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(shared)), options);
 const pages = HttpRouter.toWebHandler(fileRoutes.pipe(Layer.provideMerge(shared)), options);
+const always = Layer.mergeAll(deployRoutes, staffRoutes, studioRoutes);
 const own = HttpRouter.toWebHandler(
-  (bindings.SIMULATED ? Layer.mergeAll(deployRoutes, simulationRoutes) : deployRoutes).pipe(
+  (bindings.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
     Layer.provideMerge(shared),
   ),
   options,
 );
+
+/** Answers with a page or a file, for the visitor or the member of staff in `Call`. */
+const showPage = (request: Request, host: Context.Context<Host>) =>
+  Effect.flatMap(Call, (call) =>
+    Effect.promise(() => pages.handler(request, Context.add(host, Call, call))),
+  );
+
+/** Studio shows the site's photos and documents, under the same paths as the site does. */
+const showFileToStaff = Effect.fnUntraced(function* (
+  request: Request,
+  host: Context.Context<Host>,
+) {
+  const staff = yield* readStaff(request);
+  if (!staff) return new Response("Not found", { status: 404 });
+  return yield* calling({ staff }, showPage(request, host));
+});
 
 /**
  * What the site's binding reaches: the calls of its code, and everything under `/pakshi/` that a
@@ -41,11 +61,8 @@ export class SiteApi extends WorkerEntrypoint<Bindings, { readonly release?: num
       release: this.ctx.props.release ?? null,
     });
     if (new URL(request.url).pathname === "/call") return calls.handler(request, host);
-    const answer = Effect.flatMap(Call, (call) =>
-      Effect.promise(() => pages.handler(request, Context.add(host, Call, call))),
-    );
     return Effect.runPromiseWith(Context.merge(context, host))(
-      calling({ visitor: readVisitor(request.headers) }, answer),
+      calling({ visitor: readVisitor(request.headers) }, showPage(request, host)),
     );
   }
 }
@@ -56,11 +73,13 @@ export default class Runtime extends WorkerEntrypoint<Bindings> {
     return Context.make(Host, { context: this.ctx, release: null });
   }
 
-  #run<E>(work: Effect.Effect<void, E, Services | Host>) {
+  #run<A, E>(work: Effect.Effect<A, E, Services | Host>) {
     return Effect.runPromiseWith(Context.merge(context, this.#host()))(work);
   }
 
   override fetch(request: Request) {
+    if (new URL(request.url).pathname.startsWith("/pakshi/files/"))
+      return this.#run(showFileToStaff(request, this.#host()));
     return own.handler(request, this.#host());
   }
 

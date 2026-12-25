@@ -54,3 +54,21 @@ it("lets a site in this process answer the Runtime, and ask it", async () => {
     refused: { _tag: "Refusal", code: "invalid", message: 'There is no call "nothing".' },
   });
 });
+
+it("opens Studio without a password, and only for a browser that asked for it", async () => {
+  await runtime.use(definition);
+  const ask = async (cookie: string) => {
+    const answer = await fetch(new URL("/staff/call", runtime.url), {
+      method: "POST",
+      headers: { Origin: new URL(runtime.url).origin, Cookie: cookie },
+      body: JSON.stringify({ call: "staff.me", input: {} }),
+    });
+    return answer.json();
+  };
+  expect(await ask("")).toMatchObject({ refused: { code: "signed_out" } });
+  const opened = await fetch(runtime.studio, { redirect: "manual" });
+  const cookies = opened.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
+  expect(await ask(cookies.join("; "))).toMatchObject({
+    ok: { role: "owner", passedSecondStep: true },
+  });
+});

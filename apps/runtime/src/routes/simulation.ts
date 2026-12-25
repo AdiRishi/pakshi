@@ -1,4 +1,5 @@
 import { decodeInput } from "@repo/runtime/host";
+import { signInDeveloper } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -14,6 +15,7 @@ const done = Effect.succeed(HttpServerResponse.empty());
 
 /** For `pakshi/testing` and local development. A deployed site doesn't have them. */
 export const simulationRoutes = Layer.mergeAll(
+  HttpRouter.add("GET", "/simulation/studio", signInDeveloper),
   HttpRouter.add("POST", "/simulation/settle", onlyDeployer(Effect.andThen(settle, done))),
   HttpRouter.add(
     "POST",
