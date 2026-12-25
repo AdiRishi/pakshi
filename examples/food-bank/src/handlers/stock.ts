@@ -1,6 +1,6 @@
 import { field } from "pakshi";
 
-import { showDay } from "../calendar";
+import { showUseBy } from "../calendar";
 import { findShortages, findUseSoon, readStock } from "../server/stock";
 import { site } from "../site";
 
@@ -59,7 +59,7 @@ site.job("monday-email", {
     const lines = (title: string, rows: string[]) =>
       [title, ...(rows.length ? rows : ["Nothing."])].join("\n");
     const showLot = ({ useBy, left, food, shelf }: (typeof soon)[number]) =>
-      `${showDay(useBy)}: ${left} x ${food}, shelf ${shelf}`;
+      `${showUseBy(useBy)}: ${left} x ${food}, shelf ${shelf}`;
 
     await site.email.send({
       to: "staff",

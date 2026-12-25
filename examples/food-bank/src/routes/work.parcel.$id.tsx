@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
-import { showDay } from "../calendar";
+import { showUseBy } from "../calendar";
 import { Problem } from "../components/fields";
 import { useTask } from "../components/use-task";
 import { markOutcome, openPacking, pack, undoPacking } from "../functions/work";
@@ -11,6 +11,14 @@ import { collects } from "../rules";
 export const Route = createFileRoute("/work/parcel/$id")({
   loader: ({ params }) => openPacking({ data: params }),
   component: Parcel,
+  notFoundComponent: () => (
+    <>
+      <h1 className="text-5xl">This parcel isn’t for today</h1>
+      <p className="mt-4">
+        A parcel only opens on its own day. Staff may have moved or cancelled it.
+      </p>
+    </>
+  ),
 });
 
 type Packing = Awaited<ReturnType<typeof openPacking>>;
@@ -127,7 +135,7 @@ function Row({
       <span className="flex-1 leading-tight">
         <span className="font-bold">{name}</span>
         <span className="text-river block text-base">
-          {here} here{oldest && `. Take ${showDay(oldest)} first`}
+          {here} here{oldest && `. Take ${showUseBy(oldest)} first`}
         </span>
       </span>
       <button

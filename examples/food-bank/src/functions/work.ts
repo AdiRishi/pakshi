@@ -38,18 +38,21 @@ export const pack = createServerFn({ method: "POST" })
     throw redirect({ to: "/work" });
   });
 
-const changedMeanwhile = "A colleague was faster. You see now what they saved.";
+/** Says so when a colleague changed the parcel first. */
+async function unlessChanged(change: Promise<void>) {
+  try {
+    await change;
+  } catch (error) {
+    if (refused(error, "condition")) return "A colleague was faster. You see now what they saved.";
+    throw error;
+  }
+}
 
 export const undoPacking = createServerFn({ method: "POST" })
   .validator(one)
   .handler(async ({ data }) => {
     await requireVolunteer();
-    try {
-      await unpackToday(data.id);
-    } catch (error) {
-      if (refused(error, "condition")) return changedMeanwhile;
-      throw error;
-    }
+    return unlessChanged(unpackToday(data.id));
   });
 
 export const openVan = createServerFn()
@@ -65,12 +68,7 @@ export const markOutcome = createServerFn({ method: "POST" })
   .validator(one.extend({ status: z.enum([...outcomes, "Packed"]) }))
   .handler(async ({ data }) => {
     await requireVolunteer();
-    try {
-      await setOutcome(data.id, data.status);
-    } catch (error) {
-      if (refused(error, "condition")) return changedMeanwhile;
-      throw error;
-    }
+    return unlessChanged(setOutcome(data.id, data.status));
   });
 
 export const openReceiving = createServerFn().handler(async () => {

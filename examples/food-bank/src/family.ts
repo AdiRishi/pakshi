@@ -21,10 +21,12 @@ const postcode = z
       .regex(/^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$/, "Write the whole postcode, such as PL18 9AB."),
   );
 
+const tooMany = "Please call us about a household of this size.";
+
 const ages = z
   .string()
   .transform((text) => text.match(/\d+/g)?.map(Number) ?? [])
-  .pipe(z.array(z.number().max(17, "Count everybody of 18 or more as an adult.")).max(15));
+  .pipe(z.array(z.number().max(17, "Count everybody of 18 or more as an adult.")).max(15, tooMany));
 
 /**
  * What a partner fills in. One phone number and one postcode are always written the same way,
@@ -35,7 +37,11 @@ export const familySchema = z.object({
   phone,
   address: z.string().trim().min(1, "Write the address.").max(300),
   postcode,
-  adults: z.coerce.number<string>().int().min(1).max(15),
+  adults: z.coerce
+    .number<string>("Write a number.")
+    .int("Write a whole number.")
+    .min(1, "Somebody of 18 or more must live there.")
+    .max(15, tooMany),
   ages,
   cannotEat: z.array(z.enum(allergens)),
   noCooker: z.boolean(),

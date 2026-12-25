@@ -19,10 +19,15 @@ const shelvesShown = 8;
 const shortName = (name: string) =>
   (name.split(",")[0] ?? name).replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 
+/** Two sizes of one food are one name. */
+const nameAll = (foods: { name: string }[]) => [
+  ...new Set(foods.map(({ name }) => shortName(name))),
+];
+
 function Home() {
   const { info, today, nextOpen, needs } = Route.useLoaderData();
-  const most = [...new Set(needs.map(({ name }) => shortName(name)))].slice(0, 3);
-  const others = needs.slice(shelvesShown);
+  const most = nameAll(needs).slice(0, 3);
+  const others = nameAll(needs.slice(shelvesShown));
   return (
     <SiteFrame info={info}>
       {info.notice && <p className="tag px-4 py-3 text-center text-2xl">{info.notice}</p>}
@@ -56,7 +61,7 @@ function Home() {
       {needs.length > 0 && (
         <p className="text-river mx-auto max-w-6xl px-4 pt-4">
           A dashed outline is a gap on our shelf. The numbers come from the warehouse.
-          {others.length > 0 && ` We also need ${list.format(others.map(({ name }) => name))}.`}
+          {others.length > 0 && ` We also need ${list.format(others)}.`}
         </p>
       )}
 

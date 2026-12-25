@@ -42,7 +42,7 @@ function Today() {
             className="bg-mist hover:bg-tin flex min-h-16 items-center justify-between gap-4 rounded-md px-4 py-3"
           >
             <span className="text-xl font-bold">{name}</span>
-            <span className="text-right">
+            <span className="shrink-0">
               {people} {people === 1 ? "person" : "people"}
               <span className="tag ml-3 px-2 py-1 text-xl">
                 {by === collects ? "Collects" : by}

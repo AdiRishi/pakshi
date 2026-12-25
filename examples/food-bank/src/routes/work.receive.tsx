@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
-import { showDay } from "../calendar";
+import { showUseBy } from "../calendar";
 import { Field, Problem } from "../components/fields";
 import { readText } from "../components/read-text";
 import { useTask } from "../components/use-task";
@@ -109,7 +109,7 @@ function Receive() {
                     {arrived} × {food}
                   </span>
                   <span className="text-river block text-base">
-                    {[useBy && `Use by ${showDay(useBy)}`, donor && `from ${donor}`]
+                    {[useBy && `Use by ${showUseBy(useBy)}`, donor && `from ${donor}`]
                       .filter(Boolean)
                       .join(", ")}
                   </span>

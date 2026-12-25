@@ -16,7 +16,7 @@ export function useTask() {
       } catch {
         setProblem("That wasn't saved. Check your connection and try again.");
       }
-      await router.invalidate();
+      await router.invalidate({ sync: true });
     });
   return { run, busy, problem };
 }

@@ -21,8 +21,8 @@ export const openPartner = createServerFn().handler(async () => {
 });
 
 export const openReferral = createServerFn().handler(async () => {
-  const { partner } = await requirePartner();
-  return { partner: partner.name, ...(await findDays()) };
+  await requirePartner();
+  return findDays();
 });
 
 export const send = createServerFn({ method: "POST" })

@@ -46,7 +46,6 @@ function NewFamily() {
   const days = delivery ? deliveries : collections.map((day) => ({ day, left: 1 }));
   const day = days.some((one) => one.day === chosen) ? chosen : "";
 
-  // Not `action`: React empties the form after an action, also when something is wrong.
   const submit = (form: HTMLFormElement) => {
     const data = readForm(new FormData(form));
     const checked = familySchema.safeParse(data);
@@ -80,7 +79,7 @@ function NewFamily() {
         <Field label="How many adults?" problem={problems.adults?.[0]}>
           <input name="adults" type="number" min={1} defaultValue={1} className="input" />
         </Field>
-        <Field label="Ages of the children, such as 3, 7, 12" problem={problems.ages?.[0]}>
+        <Field label="Ages of the children, such as 0, 7, 12" problem={problems.ages?.[0]}>
           <input name="ages" autoComplete="off" className="input" />
         </Field>
       </div>
@@ -89,7 +88,7 @@ function NewFamily() {
           <Checkbox key={one} name="cannotEat" value={one} label={one} />
         ))}
       </Choices>
-      <Choices legend="At home they have">
+      <Choices legend="At home there is">
         <Checkbox name="noCooker" label="No cooker" />
         <Checkbox name="noFridge" label="No fridge" />
       </Choices>

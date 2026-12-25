@@ -15,7 +15,6 @@ export const Route = createRootRoute({
     <main className="mx-auto max-w-xl px-4 py-20">
       <h1 className="text-5xl">This page isn’t here</h1>
       <p className="mt-4">
-        A parcel only opens on its own day.{" "}
         <a href="/" className="font-bold underline underline-offset-4">
           Go to the start
         </a>
