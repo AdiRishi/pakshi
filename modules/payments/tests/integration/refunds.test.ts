@@ -166,9 +166,9 @@ it("treats a dispute as a refund whose money is gone already", async () => {
 });
 
 it.each([
-  ["won", "The bank decided for you, and you have £10.00 again."],
-  ["lost", "The bank decided for the buyer, who keeps £10.00."],
-] as const)("says how a dispute ended, and asks nobody any more (%s)", async (decided, words) => {
+  ["won", "The bank decided for you, and you have £10.00 again.", ["10.00", "-10.00", "10.00"]],
+  ["lost", "The bank decided for the buyer, who keeps £10.00.", ["10.00", "-10.00"]],
+] as const)("closes the books of a dispute that the owner %s", async (decided, words, amounts) => {
   const site = await openSite();
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
   const [paid] = await site.bank.payments();
@@ -192,6 +192,8 @@ it.each([
       { words: expect.stringContaining(words) },
     ],
   });
+  const file = await site.staff("money.export", { from: 0, until: site.now() + day });
+  expect(JSON.stringify(file).match(/-?[\d.]+(?=,GBP)/gu)).toEqual(amounts);
 });
 
 it("writes down what staff give back in the provider's dashboard", async () => {

@@ -96,8 +96,8 @@ const decisionWords = (amount: Amount, decided: typeof Decision.Type): Words => 
   const { en, fr } = sum(amount);
   return {
     won: {
-      en: `The bank decided for you, and you have ${en} again. Pakshi still counts it as given back, and what ended because of it stays ended.`,
-      fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. Pour Pakshi, cette somme reste remboursée, et ce qui a pris fin à cause d'elle reste terminé.`,
+      en: `The bank decided for you, and you have ${en} again. The bookkeeper's file has it on the day of that decision. The payment stays refunded here, and what ended because of it stays ended.`,
+      fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. Le fichier du comptable l'indique au jour de cette décision. Ici, le paiement reste remboursé, et ce qui a pris fin à cause de lui reste terminé.`,
     },
     lost: {
       en: `The bank decided for the buyer, who keeps ${en}.`,

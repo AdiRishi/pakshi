@@ -69,7 +69,10 @@ interface Line {
   readonly id: string;
 }
 
-/** Each payment on the day when the money arrived, and each refund on the day when it was decided. */
+/**
+ * Each payment on the day when the money arrived, and each refund on the day when it was decided. A
+ * dispute that the owner wins has a second line for the money that is theirs again.
+ */
 export const exportPayments = Effect.fnUntraced(function* ({
   from,
   until,
@@ -88,7 +91,16 @@ export const exportPayments = Effect.fnUntraced(function* ({
       FROM payments_refunds r JOIN payments p ON p.id = r.source
         JOIN payments_attempts a ON a.id = r.attempt_id
       WHERE r.created_at >= ${from} AND r.created_at < ${until}
-        AND a.account NOT LIKE ${testAccounts})
+        AND a.account NOT LIKE ${testAccounts}
+      UNION ALL
+      SELECT s.at, 'dispute', CASE s.note ->> 'decided' WHEN 'won' THEN r.amount ELSE -r.amount END,
+        r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.reference, p.id
+      FROM payments_refunds r JOIN payments p ON p.id = r.source
+        JOIN payments_attempts a ON a.id = r.attempt_id
+        JOIN payments_story s ON s.payment_id = r.payment_id AND s.note ->> 'refund' = r.id
+      WHERE r.kind = 'dispute' AND s.note ->> '_tag' = 'dispute_decided'
+        AND 'won' IN (s.note ->> 'decided', s.note ->> 'before')
+        AND s.at >= ${from} AND s.at < ${until} AND a.account NOT LIKE ${testAccounts})
     ORDER BY at, id`;
   const say = words[yield* theirLanguage];
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });

@@ -43,7 +43,13 @@ const writeDecision = Effect.fnUntraced(function* (
       refunds.update(id, { cause: { ...cause, decided } }),
       yield* note(
         { payment: paymentId },
-        { _tag: "dispute_decided", amount: cause.amount, decided },
+        {
+          _tag: "dispute_decided",
+          refund: id,
+          amount: cause.amount,
+          before: cause.decided,
+          decided,
+        },
       ),
       yield* solved(disputeAlert(id)),
     ),
