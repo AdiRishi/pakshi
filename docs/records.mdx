@@ -369,10 +369,10 @@ const requests = records({
 });
 ```
 
-- Studio counts them on its first page, "Home", and in the menu. A press opens the list with only these.
-- The list has the options of that field as tabs. Without `waiting`, the tabs come from the first `field.select` with five options or fewer.
+- Studio counts them on its first page, "Home", and in the menu. The table of these records opens with only these, as long as there are any.
+- The options of that field stand above the table as lists. Without `waiting`, they come from the first `field.select` with five options or fewer.
 - A record leaves the count when it doesn't fit any more, so a button or an edit has to change the field.
-- `waiting: { packed: false }` and `waiting: { answeredAt: null }` work too. Then there are no tabs for it, and the list shows the filter instead.
+- `waiting: { packed: false }` and `waiting: { answeredAt: null }` work too. Their list is called "To do".
 - It doesn't send emails. For that, use an [event](./events-and-jobs.mdx) or a job.
 
 A [form](./forms.mdx) has no `waiting`. If staff have to decide something about what visitors send, write records from a server function, and give them a field for the state.
