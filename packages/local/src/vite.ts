@@ -15,7 +15,7 @@ const entry = "virtual:pakshi/worker";
 const entryCode = `
 import { WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import { createSiteWorker } from "pakshi/worker";
-import handler from "@tanstack/react-start/server-entry";
+import handler from "virtual:tanstack-start-server-entry";
 import { site } from "/src/site.ts";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });

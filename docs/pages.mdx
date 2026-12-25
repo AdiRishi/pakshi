@@ -130,6 +130,24 @@ export const Route = createRootRoute({
 
 For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, add `tailwindcss()` to `plugins` in `vite.config.ts`, and write `@import "tailwindcss";` in the stylesheet.
 
+## Your own server entry
+
+`src/server.ts` answers each request before your routes do. Most sites don't need it. Use it for something that every answer has, such as a header:
+
+```ts title="src/server.ts"
+import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
+
+export default createServerEntry({
+  async fetch(request) {
+    const response = await handler.fetch(request);
+    response.headers.set("Referrer-Policy", "same-origin");
+    return response;
+  },
+});
+```
+
+Start `npm run dev` again after you add this file. Pakshi's own addresses, which begin with `/pakshi/`, don't go through it.
+
 ## Call another service
 
 Name its key in `secrets`, and read it as `site.secrets.WEATHER_KEY`. Each place has a value of its own:

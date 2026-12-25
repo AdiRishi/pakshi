@@ -29,7 +29,7 @@ export interface SiteBindings {
 
 interface SiteWorker {
   readonly site: AnySite;
-  /** TanStack Start, or the site's own `src/server.ts`. */
+  /** The site's own `src/server.ts`, or else TanStack Start. */
   readonly handler: { readonly fetch: (request: Request) => Promise<Response> | Response };
 }
 
