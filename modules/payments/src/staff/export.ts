@@ -1,4 +1,5 @@
-import { decimalsOf } from "@repo/definition/values";
+import { toCsv, type Cell } from "@repo/data";
+import { wireMoney } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -42,18 +43,6 @@ const words = {
     refund: "remboursement",
     dispute: "litige",
   },
-};
-
-/** A spreadsheet runs a cell that starts with one of these, so a name could do something there. */
-const cell = (value: string | null) => {
-  const text = value ?? "";
-  const safe = /^[=+\-@\t\r]/u.test(text) && !/^-?\d+(?:\.\d+)?$/u.test(text) ? `'${text}` : text;
-  return /[",\r\n]/u.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-};
-
-const plainAmount = (minor: number, currency: string) => {
-  const decimals = decimalsOf(currency);
-  return (minor / 10 ** decimals).toFixed(decimals);
 };
 
 interface Line {
@@ -104,22 +93,20 @@ export const exportPayments = Effect.fnUntraced(function* ({
     ORDER BY at, id`;
   const say = words[yield* theirLanguage];
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
-  const rows = lines.map((line) => [
+  const rows = lines.map((line): readonly Cell[] => [
     day.format(line.at),
     say[line.kind],
-    plainAmount(line.amount, line.currency),
+    wireMoney(line.amount, line.currency),
     line.currency,
     line.title,
-    line.buyer_name,
-    line.buyer_email,
-    line.provider,
-    line.reference,
+    line.buyer_name ?? "",
+    line.buyer_email ?? "",
+    line.provider ?? "",
+    line.reference ?? "",
     line.id,
   ]);
-  const csv = [say.heads, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
-  // Excel reads the letters of other languages only with this mark in front.
   return {
     name: `payments-${day.format(from)}-to-${day.format(until - 1)}.csv`,
-    csv: `\uFEFF${csv}\r\n`,
+    csv: toCsv([say.heads, ...rows]),
   };
 });

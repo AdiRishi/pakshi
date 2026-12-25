@@ -193,7 +193,7 @@ it("keeps payments with test keys out of sums and the bookkeeper's file", async 
   const trial = await asha.buy({ title: "A trial", every: "month", opens: { videos: "all" } });
   site.useAccount("first");
   await site.advance(day);
-  const sale = await asha.buy({ title: "=1+1", amount: 700 });
+  const sale = await asha.buy({ title: "＝1+1; more", amount: 700 });
   expect(await site.staff("money.payments", all)).toMatchObject({
     items: [
       { id: sale, isTest: false },
@@ -213,6 +213,8 @@ it("keeps payments with test keys out of sums and the bookkeeper's file", async 
   const lines = (await site.staff("money.export", time)).csv.trim().split("\r\n");
   expect(lines).toHaveLength(3);
   // A spreadsheet must not run what a buyer wrote.
-  expect(lines[1]).toContain("2027-03-11,payment,7.00,GBP,'=1+1,,asha@home.example,pretend,");
+  expect(lines[1]).toContain(
+    `2027-03-11,payment,7.00,GBP,"'＝1+1; more",,asha@home.example,pretend,`,
+  );
   expect(lines[2]).toContain(",refund,-2.00,GBP,");
 });
