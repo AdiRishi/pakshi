@@ -27,7 +27,14 @@ import { compareAll } from "./notices/compare.ts";
 import { readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
 import { connectProvider, providersIn, type Providers } from "./providers.ts";
-import { cancel, getPayment, listBills, listPayments, listSubscriptions } from "./reading/calls.ts";
+import {
+  cancel,
+  getPayment,
+  listArrived,
+  listBills,
+  listPayments,
+  listSubscriptions,
+} from "./reading/calls.ts";
 import { sendNews } from "./receipts/news.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
@@ -158,6 +165,7 @@ const siteCalls = PaymentsCalls.toLayer(
     "payments.start": handle(start),
     "payments.get": handle(getPayment),
     "payments.list": handle(listPayments),
+    "payments.all": handle(listArrived),
     "payments.bills": handle(listBills),
     "payments.refund": handle(refund),
     "payments.subscriptions": handle(listSubscriptions),

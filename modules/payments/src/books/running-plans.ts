@@ -5,17 +5,30 @@ import { next, endOf } from "../rules/periods.ts";
 import {
   isSameBuyer,
   type Buyer,
+  type NewPlan,
   type RecordName,
   type RunningPlan,
 } from "../rules/taking-over.ts";
 import { siteTimeZone } from "../site.ts";
 import { Books } from "./books.ts";
-import { recordOf, type Payment, type Subscription } from "./rows.ts";
+import { recordFor, recordOf, type Payment, type Subscription } from "./rows.ts";
 
 export const buyerOf = ({
   accountId,
   buyerEmail,
 }: Pick<Payment, "accountId" | "buyerEmail">): Buyer => ({ accountId, email: buyerEmail });
+
+/** The plan that a payment would begin. */
+export const newPlanOf = (payment: Payment, every: NewPlan["every"]): NewPlan => ({
+  opens: payment.opens,
+  record: recordFor(payment),
+  amount: payment.price,
+  first: payment.firstPrice,
+  currency: payment.currency,
+  every,
+  creates: payment.creates.length > 0,
+  buyer: buyerOf(payment),
+});
 
 /** The plans of a buyer, and that of anybody for the same record, as the rules want them. */
 export const runningPlansOf = Effect.fnUntraced(function* (
@@ -37,7 +50,17 @@ export const runningPlansOf = Effect.fnUntraced(function* (
   const paying = yield* payments.find(sql`state = 'processing' AND
     ${sql.in("id", [...[...all.values()].flatMap(({ nextPayment }) => nextPayment ?? []), ""])}`);
   const onItsWay = new Set(paying.map(({ subscriptionId }) => subscriptionId));
-  const worth = yield* holdings([...all.values()].flatMap(({ lastPayment }) => lastPayment ?? []));
+  const lasts = [...all.values()].flatMap(({ lastPayment }) => lastPayment ?? []);
+  const held = yield* holdings(lasts);
+  const paid = new Map(
+    (yield* payments.find(sql`${sql.in("id", [...lasts, ""])}`)).map((one) => [one.id, one]),
+  );
+  /** A fee for joining bought no time, so a first price above the usual one counts as the usual one. */
+  const worthOf = ({ lastPayment, price }: Subscription) => {
+    const worth = totalOf(held.get(lastPayment ?? "") ?? []);
+    const usedCredit = (paid.get(lastPayment ?? "")?.credit ?? 0) > 0;
+    return usedCredit ? worth : Math.min(worth, price);
+  };
 
   const plans = [...all.values()].flatMap((one): RunningPlan[] => {
     if (one.state !== "active") return [];
@@ -61,7 +84,7 @@ export const runningPlansOf = Effect.fnUntraced(function* (
           calendar,
           from: one.paidFrom,
           until: paidUntil,
-          worth: totalOf(worth.get(one.lastPayment ?? "") ?? []),
+          worth: worthOf(one),
           onItsWay: coming,
           buyer: buyerOf(one),
           currency: one.currency,

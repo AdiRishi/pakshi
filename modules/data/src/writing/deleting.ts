@@ -1,7 +1,8 @@
+import { holdsMany } from "@repo/fields";
+
 import type { SiteCollections } from "../schema/collections.ts";
 import {
   assignment,
-  holdsMany,
   isContent,
   storedValue,
   type Collection,

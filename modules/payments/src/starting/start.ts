@@ -34,6 +34,7 @@ export const start = Effect.fn("payments.start")(function* (
   const provider = yield* providerNameFor(input.amount.$money[1]);
   const sale = yield* readSale(input);
   yield* checkLeast(provider, sale.amount);
+  if (sale.first !== null) yield* checkLeast(provider, { ...sale.amount, minor: sale.first });
   const buyer = yield* readBuyer(sale, input.buyer);
   if (sale.creates.length && sale.amount.minor === 0 && buyer.email === null)
     return yield* invalid(
@@ -79,6 +80,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
       amount: sale.amount.minor,
       currency: sale.amount.currency,
       every: sale.every,
+      first: sale.first,
       buyer,
       creates: sale.creates.length > 0,
     },
@@ -188,9 +190,10 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
     );
 });
 
-const hasSameTerms = (payment: Payment, { title, amount, opens, until, every }: Sale) =>
+const hasSameTerms = (payment: Payment, { title, amount, first, opens, until, every }: Sale) =>
   payment.title === title &&
   payment.price === amount.minor &&
+  payment.firstPrice === first &&
   payment.currency === amount.currency &&
   payment.every === every &&
   payment.opensUntil === until &&
@@ -205,7 +208,8 @@ const nextTerms = (
   ...known,
   title: sale.title,
   price: sale.amount.minor,
-  amount: sale.amount.minor,
+  firstPrice: sale.first,
+  amount: sale.first ?? sale.amount.minor,
   currency: sale.amount.currency,
   terms: hasSameTerms(known, sale) ? known.terms : known.terms + 1,
   opens: sale.opens,
@@ -231,7 +235,8 @@ const newPayment = (
   secret: newSecret(20),
   title: sale.title,
   price: sale.amount.minor,
-  amount: sale.amount.minor,
+  firstPrice: sale.first,
+  amount: sale.first ?? sale.amount.minor,
   currency: sale.amount.currency,
   credit: 0,
   terms: 0,

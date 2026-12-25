@@ -27,6 +27,8 @@ export interface Plan {
 export interface NewPlan extends Plan {
   /** The record is a new one, so `record` is `null`. */
   readonly creates: boolean;
+  /** What the first period costs somebody who has no plan that this one takes over from. */
+  readonly first: number | null;
 }
 
 /** A plan that somebody has already. */
@@ -175,7 +177,13 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
     kind: "begins",
     starts,
     waits: waitsFor.length > 0,
-    ...firstPeriod(plan, credited, starts, moment),
+    ...firstPeriod(
+      // Stopping a plan and starting it again would otherwise bring the first price each time.
+      taken.length ? plan : { ...plan, amount: plan.first ?? plan.amount },
+      credited,
+      starts,
+      moment,
+    ),
     stops: taken.map((old) =>
       credited.includes(old)
         ? { ...namesOf(old), at: starts, credit: unusedOf(old, starts) }
@@ -210,7 +218,7 @@ const unusedOf = ({ paid: { from, until, worth } }: RunningPlan, at: number) =>
   shareOf(worth, Math.max(0, until - at), until - from);
 
 function firstPeriod(
-  plan: NewPlan,
+  plan: Plan,
   credited: readonly RunningPlan[],
   starts: number,
   { timeZone, least }: Moment,

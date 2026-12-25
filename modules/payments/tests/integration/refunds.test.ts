@@ -39,7 +39,13 @@ async function bookStay(site: TestSite) {
   const [stay] = await listOf(site, "stays");
   const id = stay?.id ?? "";
   await site.advance(day);
-  const rest = await guest.buy({ for: { stays: id }, once: "rest", amount: 15_000, email });
+  const rest = await guest.buy({
+    title: "The rest",
+    for: { stays: id },
+    once: "rest",
+    amount: 15_000,
+    email,
+  });
   return { guest, deposit, rest, stay: id };
 }
 
@@ -268,4 +274,48 @@ it("gives nothing more back when a bank takes a part of a payment", async () => 
     { payment: id, words: expect.stringContaining("£20.00") },
   ]);
   await booksAgree(site);
+});
+
+it("lists what arrived in a time with what went back since, and to a visitor only their own", async () => {
+  const site = await openSite();
+  const { guest, deposit, rest, stay } = await bookStay(site);
+  await site.advance(60_000);
+  await browserOf(site, null, "guest-2").buy({
+    title: "A gift",
+    amount: 700,
+    email: "b@x.example",
+  });
+  await site.advance(40 * day);
+  await refund(site, { stays: stay }, { amount: 2000, keep: true, once: "shower" });
+  const start = Date.parse("2027-03-10T08:00:00Z");
+  const date = (time: number) => ({ $date: new Date(time).toISOString() });
+  const time = { from: null, until: null, accountId: null, cursor: null };
+
+  const { items } = await site.call("payments.all", time);
+  expect(items.map(({ title }) => title)).toEqual(["Deposit", "The rest", "A gift"]);
+  expect(items[1]).toMatchObject({
+    id: rest,
+    amount: money(15_000),
+    refunded: money(2000),
+    refunds: [{ amount: money(2000), at: date(site.now()) }],
+  });
+  expect(items[0]?.refunds).toEqual([]);
+  const firstDay = { ...time, from: date(start), until: date(start + day) };
+  expect((await site.call("payments.all", firstDay)).items).toMatchObject([{ id: deposit }]);
+  const theirs = await site.call("payments.all", time, guest.visitor);
+  expect(theirs.items.map(({ id }) => id)).toEqual([deposit, rest]);
+});
+
+it("turns the pages of payments that arrived at the same moment", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  for (let number = 0; number < 103; number++)
+    await guest.start({ creates: { stays: [{ name: `${number}` }] }, amount: 0, email });
+  const time = { from: null, until: null, accountId: null };
+  const first = await site.call("payments.all", { ...time, cursor: null });
+  const rest = await site.call("payments.all", { ...time, cursor: first.nextCursor });
+  const ids = [...first.items, ...rest.items].map(({ id }) => id);
+  expect(ids).toHaveLength(103);
+  expect(new Set(ids).size).toBe(103);
+  expect(rest.nextCursor).toBeNull();
 });

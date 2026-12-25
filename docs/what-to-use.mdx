@@ -58,6 +58,9 @@ Decide this first for everything that the site stores.
 | A page, a video or a file that only members see | [`site.access` and private fields](./access.mdx) |
 | Staff decide who is a member | Nothing to write: [staff give and end access in Studio](./access.mdx#ask-and-give) |
 | Give somebody access for free, or for a week | [`access.give`](./access.mdx#ask-and-give) |
+| Several people of a school or a company share something | [An account that points at a record](./accounts.mdx#accounts-that-belong-to-a-family-a-school-or-a-company) |
+| Volunteers who may see only a part of the records | [Accounts with a flag](./accounts.mdx#helpers-who-may-see-only-a-part) |
+| Find or count the people with an account | [`accounts.list` and `all`](./accounts.mdx) |
 | Remember what a visitor has finished | [`mine.upsert` on records](./records.mdx#change) |
 | Visitors upload photos | [Files from visitors](./files.mdx) |
 
@@ -67,12 +70,15 @@ Decide this first for everything that the site stores.
 | --- | --- |
 | Sell a course, a film or a download | [`payments.start` with `opens`](./payments.mdx#what-you-can-sell) |
 | A membership by the month or the year | [`every`](./subscriptions.mdx) |
+| An introduction, a free trial or a fee for joining | [`first`](./subscriptions.mdx#another-price-for-the-first-month) |
+| Rupees for India and pounds for everybody else | [The visitor's country](./payments.mdx#two-currencies) |
 | Several levels, and changing between them | [Change a plan](./subscriptions.mdx#change-a-plan) |
 | A donation, once or every month | [`payments.start` with only an amount](./payments.mdx#what-you-can-sell) |
 | A deposit now and the rest later, or a bill | [`for` and `once`](./payments.mdx#a-deposit-now-the-rest-later) |
 | A monthly fee for something that staff added, such as a stable for a horse | [`for` and `every`](./subscriptions.mdx#pay-for-one-thing-every-month) |
 | Give money back, all or a part | [`refund`](./payments.mdx#give-money-back) |
 | Show what somebody has paid and still owes | [`payments.list` and `bills`](./payments.mdx#a-deposit-now-the-rest-later) |
+| What came in each month, for the owner or a bookkeeper | [`payments.all`](./payments.mdx#what-came-in) |
 | Goods with sizes, stock and delivery | [Shop](./shop.mdx) |
 
 ## What happens by itself
@@ -81,6 +87,7 @@ Decide this first for everything that the site stores.
 | --- | --- |
 | A confirmation after a booking or a payment | [`payment.paid`](./payments.mdx) and [email](./email.mdx) |
 | A reminder the day before | [A job](./email.mdx) |
+| A newsletter, or a letter to all members | [Letters to everybody](./letters.mdx) |
 | Something every morning or every week | [`site.job`](./events-and-jobs.mdx#do-something-at-a-set-time) |
 | Something now, and again after two days | [`site.workflow`](./events-and-jobs.mdx#do-something-over-several-days) |
 | Tell members before their access ends | [`access.holders` in a job](./access.mdx#ask-and-give) |
@@ -115,5 +122,5 @@ Say this to the owner early, and suggest another way.
 - **Visitors can't sign in by phone number or with a password.** They use an email address or Google.
 - **A basket can't mix goods and access to a course.** Sell them separately.
 - **A membership can't pause.** The member cancels, and starts again later.
-- **An account belongs to one person.** For a family or a school, make a collection for it and point at the accounts.
+- **An account belongs to one person.** For a family or a school, make a collection for it, and [let the accounts point at it](./accounts.mdx#accounts-that-belong-to-a-family-a-school-or-a-company).
 - **Studio's pages can't be changed,** apart from your buttons and reports.

@@ -1,0 +1,156 @@
+---
+title: "Letters to everybody"
+description: "Write to all accounts, or to some of them, with a link that stops the letters."
+---
+
+Staff write a letter in Studio and press a button. Everybody who wants letters gets it once. Each email has a link that stops them, and mail services such as Gmail show a button for it too.
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Saanjh School of Singing",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@saanjh.example" },
+  accounts: {
+    join: "anyone",
+    fields: { letters: field.boolean({ label: "Send me letters from the school", default: true }) },
+  },
+  data: {
+    letters: records({
+      fields: { subject: field.text(), text: field.text({ multiline: true }) },
+    }),
+    /** One for each account, for the link in the emails. */
+    letterLinks: records({
+      owned: true,
+      staff: "hidden",
+      fields: { link: field.privateLink({ path: "/letters/$token" }) },
+      unique: [["accountId"]],
+    }),
+  },
+});
+```
+
+An account can't have a private link, so each one gets a record that has it. The link works without signing in.
+
+```ts title="src/letters.ts"
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { site } from "./site";
+
+/** Sends one letter to fifty people, and returns where the next fifty start. */
+export async function sendSome(letterId: string, cursor: string | null) {
+  const letter = await site.data.letters.get(letterId);
+  if (!letter) return null;
+  const { items, nextCursor } = await site.accounts.list({ where: { letters: true }, limit: 50, cursor });
+  for (const { id, email } of items) {
+    await site.data.letterLinks.upsert({ accountId: id }, {});
+    const found = await site.data.letterLinks.get({ accountId: id }, { withPrivate: true });
+    if (!found) continue;
+    await site.email.send({
+      to: email,
+      subject: letter.subject,
+      text: `${letter.text}\n\nStop these letters: ${found.link.url}`,
+      unsubscribe: found.link.url,
+      once: `letter:${letter.id}:${id}`,
+    });
+  }
+  return nextCursor;
+}
+
+/** Whether the link is a real one. */
+export const checkLink = createServerFn()
+  .validator(z.string())
+  .handler(async ({ data: link }) => (await site.data.letterLinks.get({ link })) !== null);
+
+export async function stopLetters(link: string) {
+  const found = await site.data.letterLinks.get({ link });
+  if (found) await site.accounts.update(found.accountId, { letters: false });
+  return found !== null;
+}
+```
+
+```ts title="src/handlers/letters.ts"
+import { field } from "pakshi";
+
+import { sendSome } from "../letters";
+import { site } from "../site";
+
+const sendLetter = site.workflow("send-letter", {
+  input: { letterId: field.text() },
+  async run({ input: { letterId }, step }) {
+    let cursor: string | null = null;
+    let page = 1;
+    do {
+      const from: string | null = cursor;
+      cursor = await step.do(`page ${page}`, () => sendSome(letterId, from));
+      page++;
+    } while (cursor !== null);
+  },
+});
+
+site.action("letters", "send", {
+  label: "Send to everybody",
+  confirm: "Everybody who wants letters gets it. It can't be taken back.",
+  async run({ record }) {
+    await sendLetter.start({ letterId: record.id }, { id: record.id });
+    return "It is on its way.";
+  },
+});
+
+site.action("letters", "try", {
+  label: "Send it only to me",
+  async run({ record, staff }) {
+    await site.email.send({ to: staff.email, subject: record.subject, text: record.text });
+    return `Sent to ${staff.email}.`;
+  },
+});
+```
+
+A [workflow](./events-and-jobs.mdx#do-something-over-several-days) sends as many as there are, and goes on where it was after a restart. The ID of the letter starts it once, however often somebody presses the button.
+
+```tsx title="src/routes/letters.$token.tsx"
+import { createFileRoute, notFound } from "@tanstack/react-router";
+
+import { checkLink, stopLetters } from "../letters";
+
+export const Route = createFileRoute("/letters/$token")({
+  server: {
+    handlers: {
+      async POST({ params }) {
+        if (!(await stopLetters(params.token))) return new Response("Not found", { status: 404 });
+        return new Response("You get no more letters from us.");
+      },
+    },
+  },
+  async loader({ params }) {
+    if (!(await checkLink({ data: params.token }))) throw notFound();
+  },
+  component: Stop,
+});
+
+function Stop() {
+  return (
+    <form method="post">
+      <h1>No more letters?</h1>
+      <button>Stop the letters</button>
+    </form>
+  );
+}
+```
+
+The link opens a page with a button. The button and the mail service both send a `POST` to the same address.
+
+## Rules that cost people time
+
+- **Don't stop the letters when somebody only opens the page.** Mail services open links to look for viruses, so people would lose letters without a click. Do it in the `POST`.
+- **Answer the `POST` without a redirect, a sign-in or a second question.** It comes from the mail service and has no cookies.
+- **`unsubscribe` is only for letters to many people.** Leave it out of receipts, reminders and bookings, because people need those.
+- **Put the link in the text too.** Some mail services show no button.
+- **Ask first where the law wants it.** In many countries, somebody has to say yes before they get adverts. Leave `default: true` out then. People turn letters on at `/pakshi/account`, which shows this field.
+- **To write to some people,** change `where`, as in `{ letters: true, city: "Leeds" }`. For everybody who may open something, use [`access.holders`](./access.mdx#ask-and-give).
+- **For people without an account,** keep the address, the private link and a `stopped` field in one collection, and make a [record](./records.mdx) when they sign up.
+
+If many emails fail for one reason, such as a domain that isn't set up, staff see it once in Studio, and "Try again" sends all of them.

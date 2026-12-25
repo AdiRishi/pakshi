@@ -44,6 +44,20 @@ export class Providers extends Context.Service<
   }
 >()("@repo/payments/Providers") {}
 
+/** The same, for work that needs a provider many times. Reading its keys costs a query. */
+export const eachProviderOnce = Effect.map(Providers, (all) => {
+  const known = new Map<string, PaymentProvider>();
+  return Providers.of({
+    ...all,
+    get: (name) => {
+      const provider = known.get(name);
+      return provider
+        ? Effect.succeed(provider)
+        : Effect.tap(all.get(name), (found) => Effect.sync(() => known.set(name, found)));
+    },
+  });
+});
+
 /** The names in `payments.currencies`, each of them once. */
 export const providersIn = ({ payments }: SiteDefinition) => [
   ...new Set(Object.values(payments?.currencies ?? {})),

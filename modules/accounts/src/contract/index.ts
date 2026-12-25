@@ -21,6 +21,19 @@ export const AccountsCalls = calls(
     output: Schema.NullOr(Account),
     reads: true,
   }),
+  /** One page of all accounts, the newest first. */
+  call("accounts.page", {
+    input: {
+      where: Values,
+      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+      cursor: Schema.NullOr(Schema.String),
+    },
+    output: Schema.Struct({
+      items: Schema.Array(Account),
+      nextCursor: Schema.NullOr(Schema.String),
+    }),
+    reads: true,
+  }),
   /** If there is an account with this email, it comes back unchanged. */
   call("accounts.add", {
     /** `email`, perhaps `name`, and the site's own fields. */

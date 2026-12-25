@@ -98,11 +98,22 @@ import { defineEmailProvider } from "@pakshi/module";
 
 export const postbird = defineEmailProvider({
   secrets: ["POSTBIRD_KEY"],
-  async send({ id, from, to, replyTo, subject, text, html }, { POSTBIRD_KEY }) {
+  async send({ id, from, to, replyTo, unsubscribe, subject, text, html }, { POSTBIRD_KEY }) {
     const response = await fetch("https://api.postbird.example/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${POSTBIRD_KEY}`, "Idempotency-Key": id },
-      body: JSON.stringify({ from: `${from.name} <${from.address}>`, to, replyTo, subject, text, html }),
+      body: JSON.stringify({
+        from: `${from.name} <${from.address}>`,
+        to,
+        replyTo,
+        subject,
+        text,
+        html,
+        headers: unsubscribe && {
+          "List-Unsubscribe": `<${unsubscribe}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+      }),
     });
     if (response.status === 422) return { refused: "The service doesn't accept this address." };
     if (!response.ok) throw new Error(`Postbird answered ${response.status}.`);
@@ -113,8 +124,9 @@ export const postbird = defineEmailProvider({
 Use it with `email: { from: "tickets@theatre.example", provider: postbird }`.
 
 - Return nothing when the service has the email.
-- Return `{ refused }` with a reason for staff if trying again can't help.
+- Return `{ refused }` with a reason if trying again can't help. Staff read it in Studio, so say what they can do.
 - Throw for everything else. Pakshi then tries again for some hours.
+- `unsubscribe` is an address or `null`. Mail services show a button for it only if you send both headers.
 - `id` is the same for each try, so pass it to a service that can leave out duplicates.
 
 ## Payment providers
