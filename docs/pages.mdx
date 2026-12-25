@@ -110,6 +110,8 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 
 An entry with a `path` has `seo` and `url`. `seoHead(entry.seo)` in `head` gives the page its title, description, share picture and languages. Staff can write each of them in Studio, and what they leave empty comes from the entry. Pakshi serves `/sitemap.xml`.
 
+An address with a slash at the end, such as `/tools/`, redirects to `/tools` for good.
+
 For a page without an entry, write `head: () => ({ meta: [{ title: "Opening hours" }] })`.
 
 For a page that doesn't exist, throw `notFound()` in the server function. `notFoundComponent` in `src/routes/__root.tsx` says what visitors see.

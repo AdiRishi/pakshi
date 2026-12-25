@@ -9,8 +9,8 @@ import { callerOf } from "./runtime/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./runtime/cloudflare-workflows.ts";
 import { runIn, type Context } from "./runtime/context.ts";
 import { rememberGuest, visitorOf } from "./runtime/cookies.ts";
-import { pageOf } from "./worker/page.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
+import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
@@ -94,13 +94,16 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       );
       const visit = { ...context, visitor, questions };
       const response = await runIn(visit, () => handler.fetch(request));
-      if (response.status === 404 && (request.method === "GET" || request.method === "HEAD")) {
+      const isRead = request.method === "GET" || request.method === "HEAD";
+      const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
+      if (isRead && (response.status === 404 || sameWithoutSlash)) {
         const { search } = new URL(request.url);
         const moved = await runIn(visit, () =>
           ask<string | null>("data.find_moved", { path: pathname + search }),
         );
         if (moved !== null) return movedTo(new URL(moved, origin));
       }
+      if (sameWithoutSlash) return movedTo(sameWithoutSlash);
       if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
       const page = visit.hasNoScripts ? withoutScripts(response) : response;
       const shown = isPreview ? asPreview(page) : page;
@@ -113,6 +116,19 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       return runWorkflow(registry, event, step, context, ask);
     },
   };
+}
+
+/**
+ * TanStack Router sends `/news/` on to `/news`, as a temporary redirect and before it knows whether
+ * there is such a page. Search engines should keep the address, and an old one needs a single step.
+ */
+function slashRedirect({ url }: Request, { status, headers }: Response) {
+  const location = headers.get("Location");
+  if (status !== 307 || location === null) return null;
+  const [from, to] = [new URL(url), new URL(location, url)];
+  const bare = ({ origin, pathname, search }: URL) =>
+    origin + pathname.replace(/\/$/u, "") + search;
+  return bare(from) === bare(to) ? to : null;
 }
 
 /** Staff can give the old address up, so a browser has to ask again. */
