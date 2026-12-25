@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import * as Effect from "effect/Effect";
 import { describe } from "vitest";
 
@@ -21,13 +23,7 @@ function start() {
     amountOf: (id) => String(made(id)[0]?.minor),
     notice: async (id) => {
       const body = JSON.stringify({ about: "checkout", id });
-      const encoder = new TextEncoder();
-      const algorithm = { name: "HMAC", hash: "SHA-256" };
-      const key = await crypto.subtle.importKey("raw", encoder.encode(secret), algorithm, false, [
-        "sign",
-      ]);
-      const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
-      const signed = new Uint8Array(signature).toHex();
+      const signed = createHmac("sha256", secret).update(body).digest("hex");
       return { headers: new Headers({ "pretend-signature": signed }), body };
     },
   };

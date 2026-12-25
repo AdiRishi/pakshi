@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import type { Json } from "@repo/definition";
 import type { Visitor } from "@repo/runtime";
 
@@ -176,16 +178,10 @@ export async function notify(
   { provider = "pretend", signedWith = "pretend" } = {},
 ) {
   const body = JSON.stringify(notice);
-  const encoder = new TextEncoder();
-  const algorithm = { name: "HMAC", hash: "SHA-256" };
-  const key = await crypto.subtle.importKey("raw", encoder.encode(signedWith), algorithm, false, [
-    "sign",
-  ]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
   const request = new Request(`https://school.example/pakshi/webhooks/${provider}`, {
     method: "POST",
     body,
-    headers: { "pretend-signature": new Uint8Array(signature).toHex() },
+    headers: { "pretend-signature": createHmac("sha256", signedWith).update(body).digest("hex") },
   });
   const visitor = { session: null, guest: null, address: "203.0.113.7", preview: null };
   return (await site.fetchPage(request, visitor)).status;
