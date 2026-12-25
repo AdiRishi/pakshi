@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import { asText, type Stored } from "@repo/fields";
+import { asText, isOptional, type Stored } from "@repo/fields";
 import { Call, Database } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
@@ -10,7 +10,10 @@ import { columnTypeOf, holdsMany, isContent, type Collection } from "../schema/l
 import { literal } from "../schema/text.ts";
 import type { Reference } from "./references.ts";
 
-/** The field that names an entry best: its first short text, or else whatever comes first. */
+/**
+ * The field that names an entry best: its first short text that everybody has to fill in, or else its
+ * first short text, or else whatever comes first.
+ */
 export function titleField({ fields }: Collection) {
   const known = [...fields.values()].filter(
     ({ field }) =>
@@ -18,11 +21,9 @@ export function titleField({ fields }: Collection) {
       !holdsMany(field) &&
       !["reference", "privateLink", "slug", "boolean"].includes(field.kind),
   );
-  return (
-    known.find(({ field }) => field.kind === "text" && !field.multiline && !field.format) ??
-    known.find(({ field }) => field.kind === "text" && !field.multiline) ??
-    known[0]
-  );
+  const texts = known.filter(({ field }) => field.kind === "text" && !field.multiline);
+  const plain = texts.filter(({ field }) => field.kind === "text" && !field.format);
+  return plain.find(({ field }) => !isOptional(field)) ?? plain[0] ?? texts[0] ?? known[0];
 }
 
 /** Selects what `titleFrom` reads. `alias` is a row of the collection. */
