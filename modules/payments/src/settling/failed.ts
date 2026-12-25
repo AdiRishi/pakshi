@@ -36,6 +36,8 @@ export const giveUp = Effect.fnUntraced(function* (
       WHERE changing = ${attempt.id}`,
   );
   if (!payment || payment.state === "paid" || payment.state === "closed") return failed;
+  // It was given up before, so this is the same failure once more.
+  if (attempt.state === "late") return failed;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   if (!wasTried(attempt)) return together(failed, yield* note(about, `Nobody paid. ${reason}`));
 
@@ -45,7 +47,8 @@ export const giveUp = Effect.fnUntraced(function* (
     yield* note(about, reason),
     payments.unchanged(payment),
     one && one.nextPayment === payment.id
-      ? yield* periodUnpaid(one, payment, failure)
+      ? // A bank can try again by itself, and that is still the same charge.
+        yield* periodUnpaid(one, payment, failure, attempt.reason !== null)
       : yield* saleUnpaid(attempt, payment),
   );
 });
@@ -71,10 +74,11 @@ const periodUnpaid = Effect.fnUntraced(function* (
   one: Subscription,
   payment: Payment,
   { needsBuyer, revoked }: Failure,
+  isCounted: boolean,
 ) {
   const { payments, subscriptions } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  const failures = one.failures + 1;
+  const failures = isCounted ? one.failures : one.failures + 1;
   const about = { payment: payment.id, subscription: one.id };
   // A plan that waits for the time that this charge would have paid can start at once.
   const next = yield* subscriptions.one(one.replacedBy);

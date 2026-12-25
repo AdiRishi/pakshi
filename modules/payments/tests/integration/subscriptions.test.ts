@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import type { SavedMethod } from "../../src/provider/index.ts";
-import { browserOf, checkBooks, createRecord, listOf, sorted } from "../people.ts";
+import type { ChargeStanding, SavedMethod } from "../../src/provider/index.ts";
+import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
 /** Both books say the same, only so many refunds were made, and staff have nothing to look at. */
@@ -25,6 +25,11 @@ const at = (text: string) => Date.parse(`${text}Z`);
 const eventsOf = (site: TestSite) => site.events.map(({ name }) => name);
 const charged = async (site: TestSite) =>
   (await site.bank.payments()).map(({ minor }) => minor).filter(Boolean);
+
+/** Banks in India warn the buyer, so Pakshi asks for the money a day and a half ahead. */
+const warnsFirst = {
+  renewals: { kind: "automatic", most: null, savesForNothing: false, takesHours: () => 37 },
+} as const;
 
 it("renews every month until the buyer stops it, and tells about each payment", async () => {
   const site = await openSite();
@@ -113,6 +118,70 @@ it("tries a card that failed three more times, and ends a week after the paid ti
   expect(site.emails.at(-1)?.subject).toBe('"A locker" has ended');
   await site.advance(40 * day);
   expect(await charged(site)).toEqual([500]);
+  await booksAgree(site);
+});
+
+it("counts a declined renewal once when the bank sends its notice about it too", async () => {
+  const site = await openSite();
+  await browserOf(site, "asha").buy(club);
+  await site.bank.feel({ charges: "declined" });
+  for (const date of ["10", "11", "13", "15"]) {
+    await site.advanceTo(at(`2027-04-${date}T09:00`));
+    for (const { id } of await site.bank.charges())
+      expect(await notify(site, { about: "charge", id })).toBe(200);
+    await site.settleDown();
+  }
+  expect(await site.bank.charges()).toHaveLength(4);
+  const failed = site.emails.filter(({ subject }) =>
+    subject.startsWith("Your payment didn't work"),
+  );
+  expect(failed).toHaveLength(4);
+  await site.advanceTo(at("2027-04-16T09:00"));
+  expect(await site.has("asha", "videos")).toBe(true);
+  await booksAgree(site);
+});
+
+it("counts a charge once that the bank tries again by itself", async () => {
+  let standing: ChargeStanding = { state: "failed", reason: "The bank did not pay." };
+  // Razorpay tries up to three more times under the same name.
+  const site = await openSite({ bankIs: { lookCharge: () => Effect.sync(() => standing) } });
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advanceTo(at("2027-04-10T09:00"));
+  const [{ id } = { id: "" }] = await site.rows(
+    "SELECT id FROM payments_attempts WHERE kind = 'charge'",
+  );
+  const hears = async (next: ChargeStanding) => {
+    standing = next;
+    await notify(site, { about: "charge", id: String(id) });
+    await site.settleDown();
+  };
+  await hears({ state: "processing" });
+  await hears({ state: "failed", reason: "The bank did not pay." });
+  const failed = site.emails.filter(({ subject }) =>
+    subject.startsWith("Your payment didn't work"),
+  );
+  expect(failed).toHaveLength(1);
+  // Pakshi's own next try is still a day after the first failure.
+  await site.advanceTo(at("2027-04-11T07:00"));
+  expect(await site.rows("SELECT id FROM payments_attempts WHERE kind = 'charge'")).toHaveLength(1);
+});
+
+it("leaves a charge alone when an old notice about the one before it arrives", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.bank.feel({ charges: "declined" });
+  await site.advanceTo(at("2027-04-10T09:00"));
+  const [first] = await site.bank.charges();
+  await site.bank.feel({ charges: "paid", chargeDays: 9 });
+  await site.advanceTo(at("2027-04-11T09:00"));
+  await notify(site, { about: "charge", id: first?.id ?? "" });
+  // The bank answers after the week in which an unpaid plan goes on.
+  await site.advanceTo(at("2027-04-18T09:00"));
+  expect(await site.has("asha", "videos")).toBe(true);
+  await site.advanceTo(at("2027-04-21T09:00"));
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   await booksAgree(site);
 });
 
@@ -672,11 +741,6 @@ it("charges on time after the site moved to another merchant account", async () 
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   await booksAgree(site);
 });
-
-/** Banks in India warn the buyer, so Pakshi asks for the money a day and a half ahead. */
-const warnsFirst = {
-  renewals: { kind: "automatic", most: null, savesForNothing: false, takesHours: () => 37 },
-} as const;
 
 it("gives back a renewal that was asked for before the buyer stopped the plan", async () => {
   const site = await openSite({ bankIs: warnsFirst });

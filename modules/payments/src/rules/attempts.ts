@@ -3,8 +3,8 @@ export const attemptKinds = ["checkout", "charge", "card"] as const;
 
 /**
  * How that stands. `asked`: the provider may not have heard it. `processing`: the money is on its
- * way. `late`: Pakshi stopped offering the page, and money can still come. `paid` and `failed` are
- * final, unless the provider says that it knows better.
+ * way. `late`: Pakshi gave it up already, and money can still come. `paid` and `failed` are final,
+ * unless the provider says that it knows better, which makes a failed one `late`.
  */
 export const attemptStates = ["asked", "open", "processing", "late", "paid", "failed"] as const;
 
