@@ -24,8 +24,8 @@ function Front() {
     <main>
       <header className="bg-sun relative overflow-hidden">
         <Garland />
-        <Scene className="absolute inset-x-0 bottom-0 h-80 w-full sm:h-96 xl:h-[36rem]" />
-        <div className="relative mx-auto max-w-6xl px-5 pt-26 pb-88 sm:pt-30 sm:pb-104 xl:pb-52">
+        <Scene className="absolute inset-x-0 bottom-0 h-80 w-full overflow-visible sm:h-96 xl:h-[36rem]" />
+        <div className="relative mx-auto max-w-6xl px-5 pt-26 pb-88 sm:pt-30 sm:pb-104 xl:pb-[max(13rem,12vw)]">
           <Link
             to="/$language"
             params={{ language: language === "en" ? "pl" : "en" }}
@@ -33,7 +33,9 @@ function Front() {
           >
             {say.switchTo}
           </Link>
-          <h1 className="mt-3 max-w-[12ch] text-5xl sm:text-7xl">{headline}</h1>
+          <h1 className="mt-3 max-w-[12ch] text-5xl sm:text-7xl xl:text-6xl 2xl:text-7xl">
+            {headline}
+          </h1>
           <p className="mt-6 max-w-[34ch] text-xl whitespace-pre-line xl:max-w-[27ch]">{welcome}</p>
         </div>
       </header>

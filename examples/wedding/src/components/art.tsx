@@ -46,9 +46,9 @@ const heads = Array.from({ length: 6 }, (_, side) =>
 export function Garland() {
   return (
     <svg
-      viewBox="0 0 1440 110"
+      viewBox="0 0 1440 114"
       preserveAspectRatio="xMidYMin slice"
-      className="pointer-events-none absolute inset-x-0 top-0 h-24 w-full sm:h-28"
+      className="pointer-events-none absolute inset-x-0 top-0 h-24 min-h-[8vw] w-full sm:h-28"
       aria-hidden
     >
       {heads.map(({ x, y, step }) => (
