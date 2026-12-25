@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
+import { atSimulatedTime } from "../simulation/clock.ts";
 import { advanceTo, readNextDue, settle } from "../simulation/run.ts";
 import { onlyDeployer } from "./only-deployer.ts";
 
@@ -54,7 +55,7 @@ export const simulationRoutes = Layer.mergeAll(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const { account } = yield* decodeAccount(yield* request.json);
-        return HttpServerResponse.text(yield* simulatedSession(account));
+        return HttpServerResponse.text(yield* atSimulatedTime(simulatedSession(account)));
       }),
     ),
   ),

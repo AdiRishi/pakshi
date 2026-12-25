@@ -69,3 +69,11 @@ it("finds the accounts that want letters, and knows from which country somebody 
     expect(items).toEqual([]);
   });
 });
+
+it("signs visitors in after the clock has moved past the end of a session", async () => {
+  await local.advance("95 days");
+  const jon = await local.visitor({ email: "jon@choir.example", voice: "bass" });
+  await jon.run(async () => {
+    expect(await site.accounts.require()).toMatchObject({ id: jon.accountId });
+  });
+});
