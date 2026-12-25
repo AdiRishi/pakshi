@@ -76,7 +76,6 @@ catalog:
   vite-plugin-singlefile: 2.3.4
   vitest: 5.1.2
   workerd: 1.20261217.1
-  yaml: 2.9.1
 
 allowBuilds:
   "@tailwindcss/oxide": true

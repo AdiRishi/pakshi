@@ -339,9 +339,6 @@ catalogs:
     vitest:
       specifier: 5.1.2
       version: 5.1.2
-    yaml:
-      specifier: 2.9.1
-      version: 2.9.1
     zod:
       specifier: 4.6.6
       version: 4.6.6
@@ -2023,28 +2020,6 @@ importers:
       tsdown:
         specifier: 'catalog:'
         version: 0.23.11(typescript@7.1.2)
-    devDependencies:
-      '@repo/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-
-  tooling/reference-repos:
-    dependencies:
-      '@effect/platform-node':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.1
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
