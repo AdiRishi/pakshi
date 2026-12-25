@@ -109,8 +109,9 @@ export type RefundStanding =
   | { readonly state: "done"; readonly at: Date }
   | { readonly state: "failed"; readonly reason: string };
 
-/** Money that went back without Pakshi asking for it. */
+/** Money that went back to the buyer. */
 export interface TakenBack {
+  /** `Refund.id` if Pakshi asked for it, and otherwise the provider's own ID. */
   readonly id: string;
   readonly amount: Amount;
   readonly why: "refund" | "dispute";
