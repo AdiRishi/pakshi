@@ -179,11 +179,6 @@ export const site = defineSite({
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         hash: field.text(),
-        format: field.number({
-          optional: true,
-          label: "Format",
-          help: "It says with which versions of the Runtime the build works.",
-        }),
         // Not a reference, so that a build stays when somebody leaves.
         deployedBy: field.text({ optional: true, label: "Account of who deployed it" }),
         deployKey: field.text({ optional: true, label: "Deploy key that it came with" }),
@@ -191,6 +186,11 @@ export const site = defineSite({
         release: field.number({ optional: true, label: "Release" }),
         liveAt: field.datetime({ optional: true, label: "Live since" }),
         problem: field.text({ optional: true, label: "Why it was refused" }),
+        format: field.number({
+          optional: true,
+          label: "Format",
+          help: "It says with which versions of the Runtime the build works.",
+        }),
       },
       unique: [["projectId", "hash"]],
       indexes: [["projectId", "deployedAt"]],

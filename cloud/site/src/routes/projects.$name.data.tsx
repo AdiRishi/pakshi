@@ -78,14 +78,14 @@ const Restore = ({ name }: { readonly name: string }) => (
       This project has no data yet, so it can take that of a backup. In the folder of the website
       that you have now, run these commands.
     </p>
-    <ol className="mt-5 max-w-md space-y-6">
+    <ol className="mt-5 space-y-6">
       <li>
         <p className="mb-2">Make the backup.</p>
         <Command>npx pakshi backup ../site-backup</Command>
       </li>
       <li>
         <p className="mb-2">
-          Choose this project. The file <Code>pakshi.json</Code> has only this then.
+          Choose this project. It replaces what <Code>pakshi.json</Code> says now.
         </p>
         <Command>{`echo '{ "cloud": "${name}" }' > pakshi.json`}</Command>
       </li>

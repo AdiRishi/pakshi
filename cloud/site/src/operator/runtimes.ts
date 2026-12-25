@@ -23,6 +23,7 @@ export async function findNewRuntimes() {
         storedAt: publishedAt,
         oldestFormat: oldest,
         newestFormat: newest,
+        isOlder: !known.size && !isForAll,
         ...(isForAll && { releasedAt: site.now() }),
       },
     );

@@ -99,13 +99,15 @@ async function skip(
     });
 }
 
-/** Counts how far the versions are that no project had to take yet, and those that all get. */
+/** Counts how far the version is that all projects get, and the last ones that some of them try. */
 async function followVersions() {
   const [newest] = await listReleased();
-  const trials = site.data.runtimes.all({
-    where: { releasedAt: null, ...(newest && { storedAt: { gt: newest.storedAt } }) },
+  const { items: trials } = await site.data.runtimes.list({
+    where: { releasedAt: null },
+    orderBy: { storedAt: "desc" },
+    limit: 5,
   });
-  for await (const runtime of trials) await followUp(runtime);
+  for (const runtime of trials) await followUp(runtime);
   return newest && followUp(newest);
 }
 
