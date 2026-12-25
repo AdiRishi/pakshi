@@ -3,17 +3,25 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { installPacked } from "@repo/packaging/packed-copy";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-const program = resolve("dist/index.js");
 let folder: string;
+let packed: Awaited<ReturnType<typeof installPacked>>;
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "create-pakshi-"));
+  packed = await installPacked(resolve("."), []);
 });
-afterAll(() => rm(folder, { recursive: true }));
+afterAll(async () => {
+  await packed[Symbol.asyncDispose]();
+  await rm(folder, { recursive: true });
+});
 
 const create = (name: string) =>
-  spawnSync(process.execPath, [program, name, "--no-install"], { cwd: folder, encoding: "utf8" });
+  spawnSync(process.execPath, [join(packed.installed, "index.js"), name, "--no-install"], {
+    cwd: folder,
+    encoding: "utf8",
+  });
 
 it("makes a site of its own, with versions that npm has and a .gitignore", async () => {
   const { status, stdout } = create("My Club");

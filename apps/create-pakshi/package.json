@@ -6,20 +6,20 @@
   "bin": {
     "create-pakshi": "./dist/index.js"
   },
-  "files": [
-    "dist"
-  ],
   "type": "module",
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
   },
   "scripts": {
-    "compile": "tsdown && node src/build-template.ts",
+    "compile": "tsdown && node src/build-package.ts",
     "test": "vitest run --dir tests",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "devDependencies": {
     "@example/starter": "workspace:*",
+    "@repo/packaging": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "tsdown": "catalog:",
