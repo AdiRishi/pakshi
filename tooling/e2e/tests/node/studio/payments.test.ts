@@ -106,6 +106,7 @@ it("gives money back by hand and ticks it off, on a phone", async () => {
   await refundOf(page)
     .getByRole("button", { name: /^Give back/u })
     .click();
+  await expect(page.getByText("Developer asked for it in Studio.").first()).toBeVisible();
   await settle();
   await page.goto(page.url().replace(/\/payments.*/u, "/"));
   await page.getByRole("link", { name: /School trip, Anaïs Leclezio/u }).click();
