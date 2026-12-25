@@ -1,45 +1,58 @@
 import { dayOf, timeOfDayText, timeText } from "@repo/definition";
-import type { Span } from "@ui-sdk/core";
 import { renderElement, usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { runAction } from "../actions/question.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
 import { useEventText, type DaysProps } from "./calendar.tsx";
-import { minutesOf, momentOf } from "./days.ts";
-import { week } from "./week-spans.ts";
+import { minutesOf, momentOf, partOn } from "./days.ts";
+import { week, type WeekSpan } from "./week-spans.ts";
 
 /** The days side by side, with the hours from top to bottom. */
 export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd, now }: DaysProps) {
   const { language, timeZone, texts, explain } = useUi();
   const describe = useEventText();
-  const here = events.filter(({ start }) => days.includes(start.slice(0, 10)));
-  const byId = new Map(here.map((event) => [event.id, event]));
-  const spans = here.map((event) => {
-    const track = event.start.slice(0, 10);
-    const start = minutesOf(event.start);
-    // What goes on after midnight ends at the bottom of its first day.
-    const end = event.end.startsWith(track) ? minutesOf(event.end) : 24 * 60;
+  const parts = events.flatMap((event) =>
+    days.flatMap((day) => {
+      const part = partOn(event, day);
+      return part ? [{ event, day, ...part }] : [];
+    }),
+  );
+  // Long enough for everything that begins or ends here. What only goes on through a day is cut.
+  const edges = parts.flatMap(({ start, end, startsBefore, endsAfter }) => [
+    ...(startsBefore ? [] : [start, start + 15]),
+    ...(endsAfter ? [] : [end - 15, end]),
+  ]);
+  const from = Math.min(hours[0], ...edges.map((edge) => Math.floor(edge / 60)));
+  const until = Math.max(hours[1], ...edges.map((edge) => Math.ceil(edge / 60)));
+  const spans = parts.map(({ event, day, start, end, startsBefore, endsAfter }) => {
+    const top = Math.max(start, from * 60);
     return {
-      id: event.id,
-      track,
-      start,
-      end: Math.max(end, start + 15),
-      isFixed: !onMove || event.isFixed === true,
+      id: startsBefore ? `${event.id} ${day}` : event.id,
+      track: day,
+      start: top,
+      end: Math.max(Math.min(end, until * 60), top + 15),
+      // Its other days are in other columns, so its own page is the place to move it.
+      isFixed: !onMove || event.isFixed === true || startsBefore || endsAfter,
       tone: event.tone,
     };
   });
-  const from = Math.min(hours[0], ...spans.map(({ start }) => Math.floor(start / 60)));
-  const until = Math.max(hours[1], ...spans.map(({ end }) => Math.ceil(end / 60)));
-  const labelOf = ({ id, track, start, end }: Span) =>
-    describe({
-      title: byId.get(id)?.title ?? texts.calendar.newEvent,
-      detail: byId.get(id)?.detail,
-      start: momentOf(track, start),
-      end: momentOf(track, end),
-    });
+  const byId = new Map(spans.map(({ id }, at) => [id, parts[at]?.event]));
+  const labelOf = ({ id, track, start, end }: WeekSpan) => {
+    const event = byId.get(id);
+    return describe(
+      event && spans.some((span) => span.id === id && span.isFixed)
+        ? event
+        : {
+            title: event?.title ?? texts.calendar.newEvent,
+            detail: event?.detail,
+            start: momentOf(track, start),
+            end: momentOf(track, end),
+          },
+    );
+  };
   const grid = usePrimitive(week, {
     days,
     spans,
@@ -60,6 +73,13 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
   const nowMinutes = minutesOf(
     `${dayOf(now, timeZone)}T${timeText(now, { locale: "sv-SE", timeZone })}`,
   );
+  // An event that ends at night makes the day longer, and the day still begins where it does.
+  const root = useRef<HTMLDivElement>(null);
+  const before = (hours[0] - from) / (until - from);
+  useLayoutEffect(() => {
+    const day = root.current?.querySelector("[data-slot=week-day]");
+    if (root.current && day) root.current.scrollTop = before * day.clientHeight;
+  }, [before]);
   const weekday = new Intl.DateTimeFormat(language, {
     weekday: "short",
     day: "numeric",
@@ -70,6 +90,7 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
     "root",
     {},
     {
+      ref: root,
       "aria-label": label,
       className: "ui-week",
       children: ({ spans: shown }) => (
@@ -120,7 +141,9 @@ export function Week({ label, days, today, hours, events, linkTo, onMove, onAdd,
                           )
                         : texts.calendar.newEvent}
                       <span className="text-muted-foreground block truncate">
-                        {timeOfDayText(momentOf(day, span.start).slice(11), language)}
+                        {event && !event.start.startsWith(day)
+                          ? texts.calendar.goesOn
+                          : timeOfDayText(momentOf(day, span.start).slice(11), language)}
                         {event?.detail !== undefined && `, ${event.detail}`}
                       </span>
                       {!span.isFixed && <span data-span-edge="end" />}

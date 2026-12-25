@@ -1,4 +1,5 @@
 import { dayOf, dayText, timeOfDayText } from "@repo/definition";
+import { addDays, addMonths, firstDayOfWeek } from "@ui-sdk/core/date";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import type { ReactElement } from "react";
 
@@ -9,7 +10,7 @@ import { SelectField } from "../form/choice-field.tsx";
 import type { Day } from "../form/date-field.tsx";
 import type { Tone } from "../page/mark.tsx";
 import { Agenda } from "./agenda.tsx";
-import { addDays, addMonths, daysAround, firstDayOfWeek, momentOf } from "./days.ts";
+import { daysAround, momentOf } from "./days.ts";
 import { Month } from "./month.tsx";
 import { useNow } from "./use-now.ts";
 import { Week } from "./week.tsx";
@@ -135,11 +136,14 @@ export interface DaysProps extends CalendarProps {
 export function useEventText() {
   const { language, texts } = useUi();
   return ({ title, start, end, detail }: Omit<CalendarEvent, "id">) => {
+    const day = (moment: string) => dayText(moment.slice(0, 10), language);
     const time = (moment: string) => timeOfDayText(moment.slice(11, 16), language);
+    // An event that ends at midnight belongs to the day before.
+    const isOneDay = end <= momentOf(start.slice(0, 10), 24 * 60);
     return [
       title,
-      dayText(start.slice(0, 10), language),
-      texts.calendar.between(time(start), time(end)),
+      day(start),
+      texts.calendar.between(time(start), isOneDay ? time(end) : `${day(end)}, ${time(end)}`),
       detail,
     ]
       .filter(Boolean)

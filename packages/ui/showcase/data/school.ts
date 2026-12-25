@@ -20,7 +20,7 @@ const lessons = [
   [5, "10:00", "11:00", "Open house", "Ruth, hall"],
 ] as const;
 
-export const schoolWeek: CalendarEvent[] = lessons.map(([day, start, end, title, detail], at) => ({
+const lessonEvents: CalendarEvent[] = lessons.map(([day, start, end, title, detail], at) => ({
   id: `lesson-${at}`,
   title,
   start: `${days[day]}T${start}`,
@@ -37,6 +37,17 @@ export interface Enquiry {
   readonly wants: string;
   readonly since: string;
 }
+
+export const schoolWeek: CalendarEvent[] = [
+  ...lessonEvents,
+  {
+    id: "night",
+    title: "Night of singing",
+    start: "2027-01-01T20:00",
+    end: "2027-01-02T01:30",
+    detail: "Everybody, hall",
+  },
+];
 
 export type Enquiries = { readonly [Column in EnquiryColumn]: readonly Enquiry[] };
 

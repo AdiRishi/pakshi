@@ -1,11 +1,12 @@
 import { dayText, timeOfDayText } from "@repo/definition";
+import { isSameMonth } from "@ui-sdk/core/date";
 import { Button as BaseButton } from "@ui-sdk/react/button";
-import { renderElement } from "@ui-sdk/react/primitive";
 import clsx from "clsx";
 
+import { PlainLink } from "../actions/text-link.tsx";
 import { useUi } from "../app/context.ts";
-import { isInMonth } from "./agenda.tsx";
 import { useEventText, type DaysProps } from "./calendar.tsx";
+import { eventsOn } from "./days.ts";
 
 const mostInDay = 3;
 
@@ -34,16 +35,14 @@ export function Month({ label, days, today, events, linkTo, view, onView }: Days
         {weeks.map((week) => (
           <tr key={week[0]}>
             {week.map((day) => {
-              const here = events
-                .filter(({ start }) => start.startsWith(day))
-                .toSorted((one, other) => one.start.localeCompare(other.start));
+              const here = eventsOn(events, day);
               const more = here.length - mostInDay;
               return (
                 <td
                   key={day}
                   className={clsx(
                     "border-border h-28 border p-1 align-top",
-                    !isInMonth(day, view.day) && "bg-muted text-muted-foreground",
+                    !isSameMonth(day, view.day) && "bg-muted text-muted-foreground",
                   )}
                 >
                   <BaseButton
@@ -58,29 +57,30 @@ export function Month({ label, days, today, events, linkTo, view, onView }: Days
                   <ul className="m-0 grid list-none gap-0.5 p-0">
                     {here.slice(0, mostInDay).map((event) => (
                       <li key={event.id} data-tone={event.tone} className="ui-event truncate">
-                        {renderElement(
-                          "a",
-                          {
-                            "aria-label": describe(event),
-                            className: "no-underline hover:underline",
-                            children: (
-                              <>
-                                <span className="text-muted-foreground tabular-nums">
-                                  {timeOfDayText(event.start.slice(11, 16), language)}
-                                </span>{" "}
-                                {event.title}
-                              </>
-                            ),
-                          },
-                          linkTo(event),
-                        )}
+                        <PlainLink
+                          link={linkTo(event)}
+                          aria-label={describe(event)}
+                          className="hover:underline"
+                        >
+                          <span className="text-muted-foreground me-1 tabular-nums">
+                            {event.start.startsWith(day)
+                              ? timeOfDayText(event.start.slice(11, 16), language)
+                              : texts.calendar.goesOn}
+                          </span>
+                          {event.title}
+                        </PlainLink>
                       </li>
                     ))}
                   </ul>
                   {more > 0 && (
-                    <p className="text-muted-foreground px-1 text-xs">
+                    <BaseButton
+                      data-variant="plain"
+                      aria-label={`${dayText(day, language)}: ${texts.calendar.more(more)}`}
+                      className="text-muted-foreground px-1 text-xs hover:underline"
+                      onClick={() => onView({ day, span: "week" })}
+                    >
                       {texts.calendar.more(more)}
-                    </p>
+                    </BaseButton>
                   )}
                 </td>
               );

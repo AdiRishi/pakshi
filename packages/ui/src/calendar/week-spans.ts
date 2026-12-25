@@ -2,11 +2,14 @@ import {
   createChange,
   createSpans,
   definePrimitive,
+  elements,
   stackSpans,
   type Span,
   type SpansDraft,
   type SpansMessage,
 } from "@ui-sdk/core";
+
+import { minutesOf } from "./days.ts";
 
 /** An event on its day, in minutes since midnight. */
 export interface WeekSpan extends Span {
@@ -36,7 +39,7 @@ interface WeekOptions {
   canAdd: boolean;
   /** Says whether the event may stay there until it is stored. */
   onChange: (change: SpanChange) => boolean;
-  labelOf: (span: Span) => string;
+  labelOf: (span: WeekSpan) => string;
   message: (message: SpansMessage) => string;
 }
 
@@ -84,6 +87,21 @@ export const week = definePrimitive({
     });
     return {
       spans,
+      openEvent(value: string) {
+        const event = elements(context, "event").find(({ key }) => key === value);
+        if (!event) throw new Error(`Not in this week: ${value}`);
+        event.el.querySelector("a")?.click();
+      },
+      /** For an agent, with a start such as "2026-12-29T18:30". The event stays as long as it was. */
+      moveEvent(value: string, start: string) {
+        const span = context.options().spans.find(({ id }) => id === value);
+        const track = start.slice(0, 10);
+        if (!span) throw new Error(`Not in this week: ${value}`);
+        if (span.isFixed) throw new Error("This event can't be moved here. Open it instead.");
+        if (!context.options().days.includes(track)) throw new Error(`Not in this week: ${start}`);
+        const from = minutesOf(start);
+        return spans.update(value, { track, start: from, end: from + span.end - span.start });
+      },
       canAdd: () => context.options().canAdd,
       hours: () => (context.options().until - context.options().from) / 60,
       items: () =>
@@ -134,5 +152,5 @@ export const week = definePrimitive({
       bind: (el, { api, key }) => api.spans.bindSpan(el, key),
     }),
   }),
-  agent: { actions: [], items: (api) => api.items() },
+  agent: { actions: ["openEvent", "moveEvent"], items: (api) => api.items() },
 });
