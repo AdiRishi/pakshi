@@ -20,7 +20,7 @@ export type {
   SiteDefinition,
   Where,
 } from "./site.ts";
-export { deadQueueEnding, jobRetries, workerCompatibility } from "./workers.ts";
+export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./workers.ts";
 export {
   collectionName,
   decimalsOf,

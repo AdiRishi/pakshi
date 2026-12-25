@@ -13,10 +13,10 @@ const orNothing = <A>(schema: Schema.Codec<A, unknown>) => {
   return (value: Json) => Option.getOrUndefined(decode(value));
 };
 const readImage = orNothing(Schema.Tuple([Schema.String, Schema.String]));
-const readText = orNothing(Schema.Tuple([Schema.Json, Schema.String]));
+export const readText = orNothing(Schema.Tuple([Schema.Json, Schema.String]));
 const readLines = Schema.Array(Schema.Struct({ at: Schema.Finite, text: Schema.String }));
-const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
-const readItems = orNothing(Schema.Array(Schema.JsonObject));
+export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
+export const readItems = orNothing(Schema.Array(Schema.JsonObject));
 const readObject = orNothing(Schema.JsonObject);
 
 export type FoundFile = StoredFile & Pick<StoredImage, "width" | "height">;
@@ -56,7 +56,7 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
   });
 }
 
-const insideOf = (
+export const insideOf = (
   field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
   item: Stored,
 ): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));

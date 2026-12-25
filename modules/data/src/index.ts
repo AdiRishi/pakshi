@@ -1,12 +1,15 @@
 export { Accounts } from "./accounts.ts";
 export { DataCalls, type Change, type DataInput, type Row } from "./contract/index.ts";
 export { dataLayer, dataModule } from "./module.ts";
+export { PublishedChanges } from "./published-changes.ts";
 export { deleteEntry } from "./publishing/delete-entry.ts";
 export { saveDraft } from "./publishing/draft.ts";
 export { publish } from "./publishing/publish.ts";
 export { schedule, unschedule } from "./publishing/schedule.ts";
 export { unpublish } from "./publishing/unpublish.ts";
 export { listVersions, restoreVersion } from "./publishing/versions.ts";
+export { Published } from "./reading/published.ts";
+export type { FieldText, Line } from "./reading/texts.ts";
 export { refusalOf } from "./refusals.ts";
 export { dropUnused } from "./schema/drop-unused.ts";
 export { Records, type RecordName, type RecordToMake } from "./writing/records.ts";

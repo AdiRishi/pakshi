@@ -12,6 +12,7 @@ import { DataCalls } from "./contract/index.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
+import { Published } from "./reading/published.ts";
 import { Collections } from "./schema/collections.ts";
 import { prepare } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
@@ -72,7 +73,7 @@ const JobsLayer = DataJobs.toLayer(
   })),
 );
 
-/** Answers the calls and jobs, and gives `Records` and `Collections` to other modules. */
-export const dataLayer = Layer.mergeAll(CallsLayer, JobsLayer, Records.layer).pipe(
+/** Answers the calls and jobs, and gives `Records`, `Published` and `Collections` to other modules. */
+export const dataLayer = Layer.mergeAll(CallsLayer, JobsLayer, Records.layer, Published.layer).pipe(
   Layer.provideMerge(Collections.layer),
 );

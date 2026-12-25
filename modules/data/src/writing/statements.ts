@@ -4,6 +4,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
+import { PublishedChanges } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { refuseIf } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
@@ -128,6 +129,7 @@ export const statementsFor = Effect.fnUntraced(function* (
     ...remember,
     ...made,
     ...followed.statements.map((text) => run(text)),
+    ...(yield* (yield* PublishedChanges).deleted(followed.names)),
     ...[...new Set(saves.map(({ collection }) => collection))]
       .flatMap((collection) =>
         savingRules(collections, collection, added.get(collection.name) ?? new Set()),
