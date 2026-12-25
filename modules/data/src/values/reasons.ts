@@ -1,4 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
+import type { TextLanguage } from "@repo/pages";
 import * as Context from "effect/Context";
 
 import { describeValue } from "./scalars.ts";
@@ -18,14 +19,10 @@ export type Reason =
   /** Something that only staff or the site's code can cause. */
   | { readonly is: "other"; readonly what: string };
 
-/** The languages in which Pakshi speaks to visitors. */
-export type Speech = "en" | "fr";
 /** The one for whoever reads the problems of this call. Staff read English. */
-export const SpokenLanguage = Context.Reference<Speech>("@repo/data/SpokenLanguage", {
+export const SpokenLanguage = Context.Reference<TextLanguage>("@repo/data/SpokenLanguage", {
   defaultValue: () => "en",
 });
-export const speechFor = (language: string): Speech =>
-  language.toLowerCase().startsWith("fr") ? "fr" : "en";
 
 /** For whoever wrote the code. It follows the name of the field. */
 export function forDeveloper(reason: Reason): string {
@@ -137,5 +134,5 @@ function kindInFrench(field: FieldDefinition) {
 }
 
 /** For whoever filled it in, with the name that they see on the page. */
-export const forPeople = (label: string, reason: Reason, speech: Speech) =>
-  speech === "fr" ? `${label} : ${inFrench(reason)}` : `${label} ${inEnglish(reason)}`;
+export const forPeople = (label: string, reason: Reason, language: TextLanguage) =>
+  language === "fr" ? `${label} : ${inFrench(reason)}` : `${label} ${inEnglish(reason)}`;

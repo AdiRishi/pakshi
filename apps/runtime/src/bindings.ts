@@ -4,6 +4,7 @@ import type {
   ImagesBinding,
   R2Bucket,
   SendEmail,
+  WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
 import type { JobQueue } from "@repo/runtime/host";
 import { env } from "cloudflare:workers";
@@ -25,8 +26,8 @@ export interface Bindings {
   readonly PAKSHI_SECRET: string;
   /** Signs what lasts, such as sessions. A deployment makes it once and never changes it. */
   readonly PAKSHI_KEY: string;
-  /** For whoever deploys. */
-  readonly DEPLOY_TOKEN: string;
+  /** The version of this Worker. A local Runtime has none. */
+  readonly VERSION?: WorkerVersionMetadata;
   /** Pakshi's version, with a hash of this Worker's code. */
   readonly PAKSHI_VERSION: string;
   /** "true" on a developer's computer and in tests. Nothing then leaves the computer. */

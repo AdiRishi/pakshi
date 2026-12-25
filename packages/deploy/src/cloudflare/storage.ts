@@ -39,6 +39,22 @@ export const createDatabase = Effect.fn("createDatabase")(function* (name: strin
   );
 });
 
+/** Runs statements that have no values from outside in them. */
+export const runStatements = Effect.fn("runStatements")(function* (
+  uuid: string,
+  statements: readonly string[],
+) {
+  const { id } = yield* Account;
+  yield* call({
+    doing: "write into the site's database",
+    permission: "D1: Edit",
+    method: "POST",
+    path: `/accounts/${id}/d1/database/${uuid}/query`,
+    body: { sql: statements.join(";\n") },
+    answer: Schema.Unknown,
+  });
+});
+
 export const deleteDatabase = Effect.fn("deleteDatabase")(function* (name: string, uuid: string) {
   const { id } = yield* Account;
   yield* orNull(

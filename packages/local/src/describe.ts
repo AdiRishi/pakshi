@@ -54,7 +54,7 @@ export async function describeBuild(output: string) {
     });
     const answer = await response.text();
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
-    await writeFile(join(output, "pakshi.json"), `{"definition":${answer}}\n`);
+    await writeFile(join(output, "definition.json"), `${answer}\n`);
   } finally {
     await miniflare.dispose();
   }

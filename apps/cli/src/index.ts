@@ -49,6 +49,16 @@ const status = Command.make(
   ),
 ).pipe(Command.withDescription("Show what is live, and where"));
 
+const owner = Command.make(
+  "owner",
+  {
+    email: Argument.String("email").pipe(
+      Argument.withDescription("Who becomes an owner, or needs a new password"),
+    ),
+  },
+  answerWith(() => import("./commands/owner.ts").then(({ owner }) => owner)),
+).pipe(Command.withDescription("Make a link with which an owner of the site opens Studio"));
+
 const secretName = {
   name: Argument.String("name").pipe(Argument.withDescription("Such as STRIPE_SECRET_KEY")),
 };
@@ -133,7 +143,7 @@ const destroy = Command.make(
 
 Command.make("pakshi").pipe(
   Command.withDescription("Puts a Pakshi site into your own Cloudflare account"),
-  Command.withSubcommands([deploy, rollback, status, secret, domain, destroy]),
+  Command.withSubcommands([deploy, rollback, status, owner, secret, domain, destroy]),
   Command.withGlobalFlags([AsJson]),
   Command.run({ version }),
   Effect.provide(NodeServices.layer),

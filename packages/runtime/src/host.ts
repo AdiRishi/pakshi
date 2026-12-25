@@ -11,9 +11,10 @@ export {
 export { messageReader } from "./calls/message.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { SiteJobsLayer, siteModule } from "./events.ts";
-export { deliver, jobRetries, retryDelay, type Delivery } from "./jobs/deliver.ts";
+export { deliver, retryDelay, type Delivery } from "./jobs/deliver.ts";
 export type { JobMessage, JobQueue } from "./jobs/jobs.ts";
 export { limitsModule } from "./limits/limits.ts";
 export { tick } from "./jobs/schedules.ts";
 export { jobMigrations } from "./jobs/tables.ts";
+export { whenLiveOf } from "./when-live.ts";
 export { addRelease, findRelease, activateRelease, releaseMigrations } from "./releases.ts";

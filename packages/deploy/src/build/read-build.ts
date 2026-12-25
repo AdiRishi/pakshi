@@ -19,7 +19,6 @@ export interface SiteBuild {
   readonly assets: readonly AssetWithBytes[];
 }
 
-const PakshiFile = Schema.Struct({ definition: SiteDefinitionSchema });
 const WorkerConfig = Schema.Struct({
   compatibilityDate: Schema.String,
   compatibilityFlags: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -32,7 +31,7 @@ const notServed = [...assetRules, ".assetsignore"];
 
 /**
  * Reads what `vite build` leaves in `.cloudflare/output/v1`. It is Cloudflare's Build Output, and
- * `pakshi.json` beside it, which has the site's definition.
+ * `definition.json` beside it.
  */
 export const readBuild = Effect.fn("readBuild")(
   function* (directory: string) {
@@ -45,7 +44,7 @@ export const readBuild = Effect.fn("readBuild")(
           Effect.fail(new BuildUnreadable({ directory, detail: `${file} is wrong: ${message}.` })),
         ),
       );
-    const { definition } = yield* read("pakshi.json", PakshiFile);
+    const definition = yield* read("definition.json", SiteDefinitionSchema);
     const config = yield* read("workers/default/worker.config.json", WorkerConfig);
     const code = yield* readFiles(path.join(directory, "workers/default/bundle"));
     const files = yield* readFiles(path.join(directory, "workers/default/assets"));

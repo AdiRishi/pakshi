@@ -123,7 +123,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   });
   expect([sent.status, sent.headers.get("Location")]).toEqual([
     303,
-    "/contact?from=home&sent=enquiries",
+    "https://site.example/contact?from=home&sent=enquiries",
   ]);
   expect(await olga.call("records.count_new", {})).toMatchObject([
     { collection: "enquiries", count: 1 },

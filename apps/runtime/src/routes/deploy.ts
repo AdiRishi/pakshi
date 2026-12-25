@@ -1,5 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { simulatedEmailMigrations } from "@repo/email/runtime";
 import type { Refusal } from "@repo/runtime";
 import {
   activateRelease,
@@ -18,7 +19,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { bindings } from "../bindings.ts";
-import { modules } from "../modules.ts";
+import { calling, Host } from "../calling.ts";
+import { modules, whenLive } from "../modules.ts";
 import { simulationMigrations } from "../simulation/queue.ts";
 import { onlyDeployer } from "./only-deployer.ts";
 
@@ -61,7 +63,10 @@ const prepare = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const definition = yield* decodeDefinition(yield* request.json);
-      const simulation = { id: "simulation", migrations: simulationMigrations };
+      const simulation = {
+        id: "simulation",
+        migrations: [...simulationMigrations, ...simulatedEmailMigrations],
+      };
       const all = bindings.SIMULATED ? [...modules, simulation] : modules;
       yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
       yield* prepareModules(definition);
@@ -77,7 +82,10 @@ const activate = HttpRouter.add(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const { release } = yield* decodeRelease(yield* request.json);
-      yield* activateRelease(release);
+      const makeLive = Effect.flatMap(whenLive.save, (jobs) => activateRelease(release, jobs));
+      yield* calling({}, makeLive).pipe(
+        Effect.updateService(Host, (host) => ({ ...host, release })),
+      );
       return HttpServerResponse.jsonUnsafe({ live: release });
     }).pipe(Effect.catchTag("Refusal", refused)),
   ),

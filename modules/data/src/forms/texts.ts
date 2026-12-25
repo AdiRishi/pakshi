@@ -1,4 +1,4 @@
-import type { Speech } from "../values/reasons.ts";
+import type { Texts } from "@repo/pages";
 
 const english = {
   title: "This wasn't sent",
@@ -31,4 +31,4 @@ const french: Record<FormText, string> = {
   another: "Choisissez autre chose.",
 };
 
-export const formTexts: Record<Speech, Record<FormText, string>> = { en: english, fr: french };
+export const formTexts: Texts<Record<FormText, string>> = { en: english, fr: french };

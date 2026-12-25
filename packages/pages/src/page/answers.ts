@@ -1,0 +1,115 @@
+import { Call } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+
+import { Colours } from "../colours/colours.ts";
+import { writeCookie, type NewCookie } from "../cookies.ts";
+import { attributes, Html, html } from "../html.ts";
+import { stylesFor } from "./styles.ts";
+import type { Visit } from "./visit.ts";
+
+export interface Page {
+  readonly title: string;
+  readonly body: Html;
+  readonly status?: number;
+  readonly cookies?: readonly NewCookie[];
+  /** For a page with several parts, such as an account. */
+  readonly wide?: boolean;
+  /** Other sites that a form of this page leads to, such as "https://accounts.google.com". */
+  readonly formsLeadTo?: readonly string[];
+}
+
+/** Everything about these pages belongs to one person, so nobody may keep a copy. */
+const always = {
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  // With "no-referrer" a browser would hide where a form comes from.
+  "Referrer-Policy": "same-origin",
+};
+
+const answer = (
+  { url }: Visit,
+  body: string | null,
+  status: number,
+  headers: Readonly<Record<string, string>>,
+  cookies: readonly NewCookie[] = [],
+) => {
+  const all = new Headers({ ...always, ...headers });
+  for (const cookie of cookies) all.append("Set-Cookie", writeCookie(cookie, url));
+  return HttpServerResponse.raw(new Response(body, { status, headers: all }));
+};
+
+/** A frame follows the site: it is only dark inside a page that is. It runs before anything shows. */
+const followSite = `try{let s=getComputedStyle(frameElement).colorScheme;document.documentElement.style.colorScheme=s==="normal"?"light":s}catch{}`;
+
+const write = Effect.fnUntraced(function* (visit: Visit, page: Page, script: string | null) {
+  const { name } = (yield* Call).release.definition;
+  const styles = stylesFor(yield* (yield* Colours).read);
+  const nonce = crypto.randomUUID();
+  const { language, framed } = visit;
+  const run = (code: string) => new Html(`<script nonce="${nonce}">${code}</script>`);
+  const document = html`<!doctype html>
+<html${attributes({ lang: language.tag, class: framed && "framed" })}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${page.title} | ${name}</title>
+${framed && run(followSite)}
+<style nonce="${nonce}">${new Html(styles)}</style>
+</head>
+<body>
+<div${attributes({ class: page.wide ? "column wide" : "column" })}>
+${!framed && html`<p class="site"><a href="/">${name}</a></p>`}
+<main>
+${page.body}
+</main>
+</div>
+${script !== null && run(script)}
+</body>
+</html>`;
+  const policy = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}'`,
+    "img-src 'self'",
+    `form-action ${["'self'", ...(page.formsLeadTo ?? [])].join(" ")}`,
+    "frame-ancestors 'self'",
+    "base-uri 'none'",
+  ].join("; ");
+  const headers = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": policy,
+  };
+  return answer(visit, document.text, page.status ?? 200, headers, page.cookies);
+});
+
+/** Shows a page of Pakshi, in the site's colours. */
+export const show = (visit: Visit, page: Page) => write(visit, page, null);
+
+/** Goes on to another page of Pakshi, in the same frame if there is one. */
+export const goOn = (visit: Visit, path: string, cookies?: readonly NewCookie[]) =>
+  Effect.succeed(answer(visit, null, 303, { Location: new URL(path, visit.url).href }, cookies));
+
+const words = {
+  en: { title: "Done", go: "Go on" },
+  fr: { title: "C'est fait", go: "Continuer" },
+};
+
+/** Goes to a page of the site, or of somebody else. A frame leaves too, so that it isn't left inside. */
+export const leave = Effect.fnUntraced(function* (
+  visit: Visit,
+  address: URL,
+  cookies?: readonly NewCookie[],
+) {
+  if (!visit.framed) return answer(visit, null, 303, { Location: address.href }, cookies);
+  const { title, go } = words[visit.language.texts];
+  const body = html`<p>
+    <a class="button" id="go" href="${address.href}" target="_top">${go}</a>
+  </p>`;
+  return yield* write(
+    visit,
+    { title, body, ...(cookies && { cookies }) },
+    `top.location.replace(document.getElementById("go").href)`,
+  );
+});

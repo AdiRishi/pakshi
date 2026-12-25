@@ -3,33 +3,24 @@ import { createStaffClient } from "@repo/staff-client";
 import type { Role } from "@repo/staff/contract";
 import { exports } from "cloudflare:workers";
 
+import { openDeployer } from "../integration/deployer.ts";
+
 export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
 
-const asDeployer = (path: string, body: SiteDefinition | Json) =>
-  exports.default.fetch(
-    new Request(studioAddress + path, {
-      method: "POST",
-      headers: { Authorization: "Bearer deployer" },
-      body: JSON.stringify(body),
-    }),
-  );
+const asDeployer = async () => openDeployer(studioAddress);
 export const deploy = async <Answer>(path: string, body: SiteDefinition | Json) =>
-  (await asDeployer(path, body)).json<Answer>();
+  (await (await asDeployer()).post(path, JSON.stringify(body))).json<Answer>();
 
 /** Runs the jobs and emails that wait. */
 export const settle = async () => {
-  await asDeployer("/simulation/settle", {});
+  await (await asDeployer()).post("/simulation/settle", "{}");
 };
 export const advanceTo = async (time: number) => {
-  await asDeployer("/simulation/advance", { to: time });
+  await (await asDeployer()).post("/simulation/advance", JSON.stringify({ to: time }));
 };
 export async function readEmails() {
-  const response = await exports.default.fetch(
-    new Request(`${studioAddress}/simulation/emails`, {
-      headers: { Authorization: "Bearer deployer" },
-    }),
-  );
+  const response = await (await asDeployer()).get("/simulation/emails");
   return response.json<{ to: string; replyTo: string | null; subject: string; text: string }[]>();
 }
 

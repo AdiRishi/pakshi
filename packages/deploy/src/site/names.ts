@@ -1,3 +1,4 @@
+import { deadQueueEnding } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
 export const SiteName = Schema.String.check(
@@ -14,8 +15,7 @@ export const namesOf = (name: string) => ({
   database: `${name}-data`,
   bucket: `${name}-files`,
   jobs: `${name}-jobs`,
-  /** The Runtime knows the queue of jobs that were given up by this ending. */
-  deadJobs: `${name}-jobs-dead`,
+  deadJobs: `${name}-jobs${deadQueueEnding}`,
   /** A tag on both Workers. What doesn't have it isn't Pakshi's. */
   mark: `pakshi:${name}`,
 });

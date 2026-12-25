@@ -12,7 +12,7 @@ import { atSimulatedTime } from "./simulation/clock.ts";
 export class Host extends Context.Service<
   Host,
   {
-    readonly context: ExecutionContext;
+    readonly context: Pick<ExecutionContext, "waitUntil">;
     /** The release that the site's binding names, if a site asks. */
     readonly release: number | null;
   }
