@@ -20,6 +20,8 @@ export interface Bindings {
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
   readonly SITE: Fetcher;
+  /** Studio's files. The simulation in `pakshi/testing` has none. */
+  readonly STUDIO?: Fetcher;
   /** The main address of the site, such as "https://millstreet.example". */
   readonly SITE_ADDRESS: string;
   /** The site and the Runtime both have it, and nobody else. */

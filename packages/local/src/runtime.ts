@@ -13,6 +13,8 @@ import { connectToRuntime, studioOf, type RuntimeClient } from "./runtime-client
 interface Options {
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
+  /** The folder with Studio's files. Without it, nobody can open Studio. */
+  readonly studioFiles?: string;
   /** Keeps the data in this folder. Without it, everything is gone at the end. */
   readonly storage?: string;
   /** Runs the site's handlers. */
@@ -69,7 +71,7 @@ export const nothingLeaves = () =>
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, storage, site, address, sharedAs } = options;
+  const { worker, studioFiles, storage, site, address, sharedAs } = options;
   const name = sharedAs ?? "pakshi-runtime";
   const secret = options.secret ?? randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
@@ -89,7 +91,11 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       ...Object.fromEntries(
         Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
       ),
+      ...(studioFiles !== undefined && { STUDIO: { type: "assets" as const } }),
     },
+    ...(studioFiles !== undefined && {
+      assets: { directory: studioFiles, hasUserWorker: true, runWorkerFirst: true },
+    }),
   };
   const miniflare = new Miniflare({
     host: "127.0.0.1",

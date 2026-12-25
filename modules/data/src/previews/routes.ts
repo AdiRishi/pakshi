@@ -16,13 +16,16 @@ const words = {
   },
 };
 
+/** Studio's editor shows the page in a frame, and a browser refuses the first of these there. */
+const keep = (value: string | null) => {
+  const cookie = { kept: "preview", value, seconds: previewLasts / 1000 } as const;
+  return [cookie, { ...cookie, inFrame: true }];
+};
+
 const open = Effect.fnUntraced(function* (visit: Visit) {
   const link = visit.url.pathname.split("/").at(-1) ?? "";
   const opened = yield* openPreview(link);
-  if (opened)
-    return yield* goOn(visit, opened.path, [
-      { kept: "preview", value: opened.browser, seconds: previewLasts / 1000 },
-    ]);
+  if (opened) return yield* goOn(visit, opened.path, keep(opened.browser));
   const { title, why } = words[visit.language.texts];
   const body = html`<h1>${title}</h1>
     <p class="lead">${why}</p>`;
@@ -33,7 +36,7 @@ const end = Effect.fnUntraced(function* (visit: Visit) {
   yield* endPreview;
   const from = URL.parse(visit.headers.get("Referer") ?? "");
   const page = from?.origin === visit.url.origin ? from.pathname + from.search : "/";
-  return yield* goOn(visit, page, [{ kept: "preview", value: null, seconds: 0 }]);
+  return yield* goOn(visit, page, keep(null));
 });
 
 /** The links of `content.preview`, on the site's own domain. */

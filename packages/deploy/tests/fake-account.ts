@@ -33,7 +33,12 @@ const NewVersion = Schema.Struct({
     }),
   ),
   annotations: Schema.Struct({ "workers/tag": Schema.String }),
-  assets: Schema.optionalKey(Schema.Struct({ jwt: Schema.String })),
+  assets: Schema.optionalKey(
+    Schema.Struct({
+      jwt: Schema.String,
+      config: Schema.Struct({ run_worker_first: Schema.Boolean }),
+    }),
+  ),
 });
 type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 
@@ -71,6 +76,8 @@ const Bodies = {
 export interface FakeVersion extends Omit<typeof NewVersion.Type, "assets"> {
   readonly id: string;
   readonly bindings: readonly FakeBinding[];
+  /** Whether the code answers a request for a file. */
+  readonly workerFirst: boolean;
   /** The hash of each file by its path. */
   readonly files: ReadonlyMap<string, string>;
 }
@@ -172,7 +179,8 @@ export function fakeAccount() {
     const files = assets ? manifests.get(assets.jwt) : new Map<string, string>();
     if (!files || [...files.values()].some((hash) => !uploaded.has(hash)))
       return refuse(400, 10021, "The files are not complete.");
-    const version: FakeVersion = { ...rest, bindings, files, id: newId() };
+    const workerFirst = assets?.config.run_worker_first === true;
+    const version: FakeVersion = { ...rest, bindings, files, workerFirst, id: newId() };
     worker.versions.unshift(version);
     return answer(showVersion(version, false));
   }

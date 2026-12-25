@@ -5,7 +5,7 @@ import { accountsLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer, Records } from "@repo/data";
 import { emailLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
-import { Colours } from "@repo/pages";
+import { colourCallsLayer, Colours } from "@repo/pages";
 import { Database, Events, Jobs, Limits, Settings, Site } from "@repo/runtime";
 import { attentionLayer, SiteLayer, waitForExport } from "@repo/runtime/host";
 import { staffAddresses, staffLayer } from "@repo/staff/runtime";
@@ -65,6 +65,7 @@ const services = Layer.mergeAll(
   SiteLayer,
   staffLayer({ db: DB, secret: key }),
   accountsLayer,
+  colourCallsLayer,
   attentionLayer(modules),
 ).pipe(
   Layer.provideMerge(accountHooks),

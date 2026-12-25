@@ -39,7 +39,7 @@ const runtime = await startLocalRuntime({
 });
 afterAll(() => runtime.stop());
 await runtime.use(definition);
-const staff = createStaffClient(runtime.askAsStaff);
+const staff = createStaffClient({ send: runtime.askAsStaff });
 
 const listing = { search: null, where: {}, orderBy: [], limit: 100, cursor: null };
 const listNews = async () =>

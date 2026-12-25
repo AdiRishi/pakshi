@@ -84,6 +84,7 @@ function filesInMemory() {
             saved.set(id, file);
             return id;
           }),
+        readText: (id) => Effect.promise(async () => saved.get(id)?.text()),
         use: (owner, ids) => {
           uses.set(owner.id, ids);
           collections.set(owner.id, owner.collection);
@@ -210,6 +211,7 @@ export async function openSite(first: SiteDefinition) {
           name: "Asha",
           email: "asha@example.com",
           areas: ["content", "records"],
+          language: "en",
         },
         rememberGuest: () => undefined,
         after: (work) => void later.push(work),

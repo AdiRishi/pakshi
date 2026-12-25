@@ -1,5 +1,6 @@
 import type { Json } from "@repo/definition";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { Call } from "../calls/call.ts";
@@ -7,11 +8,18 @@ import type { Area } from "../calls/contract.ts";
 import type { Database } from "../database/database.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { Module } from "../module.ts";
+import type { Words } from "../words.ts";
 import { AttentionCalls, type AttentionItem } from "./contract.ts";
 import { dismiss, failedJobs, runAgain } from "./failed-jobs.ts";
 
 /** Something for the people whose role has this area. */
-export type Noticed = AttentionItem & { readonly area: Area };
+export type Noticed = Omit<AttentionItem, "title" | "detail"> & {
+  readonly area: Area;
+  /** Words of Pakshi, or a name that somebody gave. */
+  readonly title: Words | string;
+  /** Missing if the title says everything. */
+  readonly detail?: Words;
+};
 
 /** What a module knows that staff should see. Each finds a handful at most, and quickly. */
 export type FindAttention<Services> = Effect.Effect<
@@ -24,9 +32,9 @@ export type FindAttention<Services> = Effect.Effect<
 export interface FailedWork {
   readonly area: Area;
   /** What didn't happen, such as "Olga didn't get an email". */
-  readonly title: string;
+  readonly title: Words;
   /** What they can do about it. */
-  readonly advice?: string;
+  readonly advice?: Words;
 }
 export type ExplainJob = (name: string, payload: Json) => FailedWork;
 
@@ -49,7 +57,17 @@ export const attentionLayer = <Services>(modules: readonly Module<Services>[]) =
             Effect.provideContext(services),
             Effect.orDie,
           );
-          return found.flat().filter(({ area }) => staff?.areas.includes(area));
+          return found.flat().flatMap(({ area, title, detail, ...item }): AttentionItem[] =>
+            staff?.areas.includes(area)
+              ? [
+                  {
+                    ...item,
+                    title: Predicate.isString(title) ? title : title[staff.language],
+                    detail: detail?.[staff.language] ?? "",
+                  },
+                ]
+              : [],
+          );
         }),
         "jobs.run_again": ({ id }) =>
           runAgain(modules, id).pipe(

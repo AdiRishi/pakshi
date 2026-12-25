@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import type { OutgoingEmail, SiteDefinition } from "@repo/definition";
 import type { ViteDevServer } from "vite";
 
+import { studioFiles } from "./bundled-runtime.ts";
 import { localKeyFile } from "./key-file.ts";
 import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 import { secretsFile } from "./secrets.ts";
@@ -34,6 +35,7 @@ interface Options {
 async function start({ worker, secret, name }: Options, address: string): Promise<Development> {
   const runtime = await startLocalRuntime({
     worker,
+    studioFiles: studioFiles(),
     secret,
     address,
     storage: ".pakshi/data",

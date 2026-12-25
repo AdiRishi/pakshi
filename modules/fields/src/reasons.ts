@@ -1,6 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
-import type { TextLanguage } from "@repo/pages";
-import * as Context from "effect/Context";
+import type { Words } from "@repo/runtime";
 
 import { describeValue } from "./scalars.ts";
 
@@ -16,131 +15,130 @@ export type Reason =
   | { readonly is: "too few"; readonly least: number; readonly has: number }
   | { readonly is: "too many"; readonly most: number; readonly has: number }
   | { readonly is: "another kind"; readonly field: FieldDefinition }
+  | { readonly is: "file gone" }
   /** `why` is a whole sentence, such as "This image is damaged." */
-  | { readonly is: "refused file"; readonly why: string; readonly fix: string | undefined }
-  /** Something that only staff or the site's code can cause. */
+  | { readonly is: "refused file"; readonly why: Words; readonly fix: string | undefined }
+  /** Something that only the site's code can cause. */
   | { readonly is: "other"; readonly what: string };
-
-/** The one for whoever reads the problems of this call. Staff read English. */
-export const SpokenLanguage = Context.Reference<TextLanguage>("@repo/fields/SpokenLanguage", {
-  defaultValue: () => "en",
-});
 
 /** For whoever wrote the code. It follows the name of the field. */
 export function forDeveloper(reason: Reason): string {
-  switch (reason.is) {
-    case "badly written":
-      return `needs ${{ email: "an email address", phone: "a phone number", url: "a web address, as in https://example.com" }[reason.format]}.`;
-    case "too small":
-      return `can't be below ${reason.least}.`;
-    case "too large":
-      return `can't be above ${reason.most}.`;
-    case "no option":
-      return `can't be "${reason.chosen}". Choose from ${reason.options.join(", ")}.`;
-    case "another kind":
-      return `needs ${describeValue(reason.field)}.`;
-    case "refused file":
-      return `was refused. ${reason.why}${reason.fix === undefined ? "" : ` ${reason.fix}`}`;
-    default:
-      return inEnglish(reason);
-  }
-}
-
-function inEnglish(reason: Reason): string {
   switch (reason.is) {
     case "required":
       return "is required.";
     case "too long":
       return `can have ${reason.most} characters, and has ${reason.has}.`;
     case "badly written":
-      return `needs ${{ email: "an email address", phone: "a phone number", url: "a web address that starts with https://" }[reason.format]}.`;
+      return `needs ${{ email: "an email address", phone: "a phone number", url: "a web address, as in https://example.com" }[reason.format]}.`;
     case "too precise":
       return reason.decimals ? `can have ${reason.decimals} decimals.` : "needs a whole number.";
     case "too small":
-      return `must be ${reason.least} or more.`;
+      return `can't be below ${reason.least}.`;
     case "too large":
-      return `must be ${reason.most} or less.`;
+      return `can't be above ${reason.most}.`;
     case "no option":
-      return "needs one of the options.";
+      return `can't be "${reason.chosen}". Choose from ${reason.options.join(", ")}.`;
     case "too few":
       return `needs at least ${reason.least}, and has ${reason.has}.`;
     case "too many":
       return `has room for ${reason.most}, and has ${reason.has}.`;
     case "another kind":
-      return `needs ${kindInEnglish(reason.field)}.`;
+      return `needs ${describeValue(reason.field)}.`;
+    case "file gone":
+      return "needs a file that is still there. Upload it again.";
     case "refused file":
-      return `needs another file. ${reason.why}`;
+      return `was refused. ${reason.why.en}${reason.fix === undefined ? "" : ` ${reason.fix}`}`;
     case "other":
       return reason.what;
   }
 }
 
-function kindInEnglish(field: FieldDefinition) {
-  switch (field.kind) {
-    case "money":
-      return `an amount in ${field.currency}`;
-    case "datetime":
-      return "a day and a time";
-    case "date":
-      return "a day";
-    case "reference":
-      return "something that you choose";
-    case "boolean":
-      return "yes or no";
-    default:
-      return describeValue(field);
-  }
-}
-
-function inFrench(reason: Reason): string {
+/** For whoever filled it in, beside the input: visitors, people with an account, and staff. */
+export function wordsFor(reason: Reason): Words {
   switch (reason.is) {
     case "required":
-      return "Ce champ est obligatoire.";
+      return { en: "Please fill this in.", fr: "Remplissez ce champ." };
     case "too long":
-      return `${reason.most} caractères au maximum. Il y en a ${reason.has}.`;
+      return {
+        en: `Use ${reason.most} characters at most. There are ${reason.has} now.`,
+        fr: `Utilisez ${reason.most} caractères au plus. Il y en a ${reason.has}.`,
+      };
     case "badly written":
-      return `Indiquez ${{ email: "une adresse e-mail", phone: "un numéro de téléphone", url: "une adresse web qui commence par https://" }[reason.format]}.`;
+      return {
+        email: {
+          en: "Write an email address, such as asha@example.com.",
+          fr: "Écrivez une adresse e-mail, comme asha@example.com.",
+        },
+        url: {
+          en: "Write a web address, such as https://example.com.",
+          fr: "Écrivez une adresse web, comme https://example.com.",
+        },
+        phone: { en: "Write a phone number.", fr: "Écrivez un numéro de téléphone." },
+      }[reason.format];
     case "too precise":
       return reason.decimals
-        ? `${reason.decimals} décimales au maximum.`
-        : "Indiquez un nombre entier.";
+        ? {
+            en: `Use ${reason.decimals} decimals at most.`,
+            fr: `Utilisez ${reason.decimals} décimales au plus.`,
+          }
+        : { en: "Write a whole number.", fr: "Écrivez un nombre entier." };
     case "too small":
-      return `Au moins ${reason.least}.`;
+      return { en: `This can't be below ${reason.least}.`, fr: `Le minimum est ${reason.least}.` };
     case "too large":
-      return `Au plus ${reason.most}.`;
+      return { en: `This can't be above ${reason.most}.`, fr: `Le maximum est ${reason.most}.` };
     case "no option":
-      return "Choisissez une des options.";
+      return { en: "Choose one of the options.", fr: "Choisissez une des options." };
     case "too few":
-      return `Au moins ${reason.least}. Il y en a ${reason.has}.`;
+      return {
+        en: `Add at least ${reason.least}. There are ${reason.has} now.`,
+        fr: `Il en faut au moins ${reason.least}. Il y en a ${reason.has}.`,
+      };
     case "too many":
-      return `${reason.most} au maximum. Il y en a ${reason.has}.`;
+      return {
+        en: `Keep ${reason.most} at most. There are ${reason.has} now.`,
+        fr: `Gardez-en ${reason.most} au plus. Il y en a ${reason.has}.`,
+      };
     case "another kind":
-      return `Indiquez ${kindInFrench(reason.field)}.`;
+      return wordsForKind(reason.field);
+    case "file gone":
+      return {
+        en: "This file isn't there any more. Choose it again.",
+        fr: "Ce fichier n'est plus là. Choisissez-le à nouveau.",
+      };
     case "refused file":
-      return "Choisissez un autre fichier. Pour une photo, un JPEG de moins de 20 Mo convient.";
+      return reason.why;
     case "other":
-      return reason.what;
+      return { en: "This can't be used here.", fr: "Cette valeur ne convient pas." };
   }
 }
 
-function kindInFrench(field: FieldDefinition) {
+function wordsForKind(field: FieldDefinition): Words {
   switch (field.kind) {
     case "number":
-      return "un nombre";
+      return { en: "Write a number.", fr: "Écrivez un nombre." };
     case "money":
-      return `un montant en ${field.currency}`;
-    case "datetime":
-      return "un jour et une heure";
+      return {
+        en: `Write an amount in ${field.currency}.`,
+        fr: `Écrivez un montant en ${field.currency}.`,
+      };
     case "date":
-      return "un jour";
-    case "image":
-    case "file":
-      return "un fichier";
+      return { en: "Choose a date.", fr: "Choisissez une date." };
+    case "datetime":
+      return {
+        en: "Choose another time. The clocks skip this one.",
+        fr: "Choisissez une autre heure. Celle-ci n'existe pas au changement d'heure.",
+      };
+    case "transcript":
+      return {
+        en: "This file has no subtitles. Choose one that ends in .vtt or .srt.",
+        fr: "Ce fichier n'a pas de sous-titres. Choisissez-en un qui se termine par .vtt ou .srt.",
+      };
+    case "slug":
+      return {
+        en: "Use letters or numbers.",
+        fr: "Utilisez des lettres ou des chiffres.",
+      };
     default:
-      return "une autre valeur";
+      return { en: "This can't be used here.", fr: "Cette valeur ne convient pas." };
   }
 }
-
-/** For whoever filled it in, with the name that they see on the page. */
-export const forPeople = (label: string, reason: Reason, language: TextLanguage) =>
-  language === "fr" ? `${label} : ${inFrench(reason)}` : `${label} ${inEnglish(reason)}`;

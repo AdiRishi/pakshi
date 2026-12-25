@@ -30,6 +30,11 @@ export const EntryState = Schema.Struct({
   ),
   /** The published languages whose draft says something else than what visitors see. */
   changed: Schema.Array(Schema.String),
+  /**
+   * Those of them with a text of their own that visitors don't see yet. The others only differ in
+   * what all languages share, and that goes out with any of them.
+   */
+  rewritten: Schema.Array(Schema.String),
   scheduled: Schema.NullOr(Schema.Struct({ at: Time, languages: Schema.Array(Schema.String) })),
   /** Why Pakshi couldn't publish it when its time came. It stays until somebody publishes it. */
   problem: Schema.NullOr(Schema.String),
@@ -163,20 +168,30 @@ export const contentCalls = [
     output: Schema.Struct({ url: Schema.String }),
     staff,
   }),
-  /** Each time that it was published, the newest first. */
+  /**
+   * The newest first, at most 50: each time that it was published, and each draft that somebody
+   * replaced with an earlier version.
+   */
   call("content.versions", {
     input: entry,
     output: Schema.Array(
       Schema.Struct({
         number: Schema.Int,
+        /** What the entry was called then. */
+        title: Schema.String,
         languages: Schema.Array(Schema.String),
-        publishedAt: Time,
-        publishedBy: Schema.NullOr(Schema.String),
+        at: Time,
+        by: Schema.NullOr(Schema.String),
+        /** `false` for a draft that visitors never saw. */
+        isPublished: Schema.Boolean,
       }),
     ),
     staff,
   }),
-  /** Makes the draft what it was in that version. Visitors see it once somebody publishes it. */
+  /**
+   * Makes the draft what it was in that version. Visitors see it once somebody publishes it. What the
+   * draft said until then is in `content.versions` afterwards.
+   */
   call("content.restore_version", {
     input: { ...entry, number: Schema.Int, revision },
     output: EntryState,

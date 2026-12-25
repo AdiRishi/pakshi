@@ -9,7 +9,7 @@
     "./vite": "./dist/vite.js"
   },
   "scripts": {
-    "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp src/test-worker.js dist/",
+    "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-worker/dist/worker.js dist/runtime-worker.js && cp src/test-worker.js dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@repo/runtime-worker": "workspace:*",
+    "@repo/studio": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",

@@ -1,5 +1,4 @@
 import { problemsIn, refuseProblems, type Stored } from "@repo/fields";
-import { Files } from "@repo/files";
 import { Call, Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -20,11 +19,9 @@ import { toStatement } from "../writing/steps.ts";
 import { chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
 import { compareWithLive } from "./changed.ts";
 import {
-  filesOfDraft,
   findContent,
   findEntry,
   unchanged,
-  writeDraft,
   type Draft,
   type Entry,
   type EntryName,
@@ -33,6 +30,7 @@ import { withoutDeleted } from "./existing.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { tellSite } from "./tell-site.ts";
 import { isTranslated, valuesIn } from "./values-in.ts";
+import { keepVersion } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
 
 export interface ToPublish extends EntryName {
@@ -61,6 +59,7 @@ export const finished = Effect.fnUntraced(function* (
     return yield* new Refusal({
       code: "invalid",
       message: `Choose the languages to publish from ${known.join(", ")}.`,
+      words: { en: "Choose a language.", fr: "Choisissez une langue." },
       collection: name,
     });
   // In the order of the site, so that a slug for all languages comes from the first.
@@ -116,10 +115,8 @@ const publishValues = Effect.fnUntraced(function* (
   finishedValues: ReadonlyMap<string, Stored>,
 ) {
   const { sql, batch } = yield* Database;
-  const files = yield* Files;
   const toRun = yield* toStatement;
   const isUnchanged = yield* unchanged;
-  const { staff } = yield* Call;
   const collections = yield* (yield* Collections).all;
   const now = yield* Clock.currentTimeMillis;
   const { name } = collection;
@@ -136,7 +133,7 @@ const publishValues = Effect.fnUntraced(function* (
     ]),
   );
   const languages = [...values.keys()];
-  const { live, changed } = yield* compareWithLive(draft, liveBefore, languages);
+  const { live, changed, rewritten } = yield* compareWithLive(draft, liveBefore, languages);
 
   const rows = [...values].map(([language, stored]) => {
     const { columns, more } = divide(collection.fields.values(), stored);
@@ -161,7 +158,6 @@ const publishValues = Effect.fnUntraced(function* (
     );
   });
 
-  const version = crypto.randomUUID();
   const statements: readonly Statement<object>[] = [
     isUnchanged(entry, revision),
     ...capacitiesOf(collections, collection).map((capacity) =>
@@ -172,15 +168,11 @@ const publishValues = Effect.fnUntraced(function* (
     ...shareValues(collection, values).map(({ text, bound }) =>
       run(text, [...bound, id, JSON.stringify(languages)]),
     ),
-    sql`INSERT INTO pakshi_versions
-      (id, collection, entry, number, draft, languages, published_at, published_by)
-      SELECT ${version}, ${name}, ${id}, coalesce(max(number), 0) + 1, ${writeDraft(draft)},
-        ${JSON.stringify(languages)}, ${now}, ${staff?.name ?? null}
-      FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
+    ...(yield* keepVersion(collection, id, draft, { at: now, publishedIn: languages })),
     sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, publish_at = NULL,
-      publish_languages = NULL, publish_problem = NULL, live = ${live}, changed = ${changed}
+      publish_languages = NULL, publish_problem = NULL, live = ${live}, changed = ${changed},
+      rewritten = ${rewritten}
       WHERE collection = ${name} AND id = ${id}`,
-    ...files.use(versionOwner(name, id, version), filesOfDraft(draft)),
     ...(imported ? [] : yield* tellSite(collection, id, rows, now)),
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       VALUES (${name}, ${id}, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])})`,
@@ -200,11 +192,6 @@ const publishValues = Effect.fnUntraced(function* (
         : Effect.fail(refusal),
     ),
   );
-});
-
-export const versionOwner = (collection: string, id: string, version: string) => ({
-  collection,
-  id: `${id}/version/${version}`,
 });
 
 /** Brings what all languages share to those that aren't published again now. */

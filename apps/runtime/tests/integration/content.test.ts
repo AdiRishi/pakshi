@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import {
@@ -114,8 +115,8 @@ it("shows where each article stands, and says what is missing in words for staff
   await expect(
     olga.call("content.publish", { ...entry, languages: ["en", "fr"], revision: storm.revision }),
   ).rejects.toMatchObject({
-    message: "In fr: Title is required.",
-    problems: [{ field: "title", path: "title", language: "fr", message: "Title is required." }],
+    message: "Title (French): Please fill this in.",
+    problems: [{ field: "title", path: "title", language: "fr", message: "Please fill this in." }],
   });
 
   const live = await olga.call("content.publish", {
@@ -233,6 +234,13 @@ it("tells staff what goes live next, and why something didn't", async () => {
   const after = await olga.call("attention.list", {});
   expect(after.filter(({ section }) => section === "next")).toEqual([]);
   expect(after.filter(({ section }) => section === "problem")).toMatchObject([
-    { detail: "It didn't go live. In en: Title is required." },
+    { detail: "This couldn't go online. Title (English): Please fill this in." },
   ]);
+  // The same colleague with Studio in French. Nobody knew that when the job failed.
+  const french = createStaffClient({ send: olga.send, language: () => "fr" });
+  expect(await french.call("attention.list", {})).toContainEqual(
+    expect.objectContaining({
+      detail: "La mise en ligne n'a pas marché. Title (anglais) : Remplissez ce champ.",
+    }),
+  );
 });

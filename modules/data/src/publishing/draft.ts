@@ -38,10 +38,13 @@ const Entry = Schema.Struct({
   revision: Schema.String,
   publish_at: Schema.NullOr(Schema.Int),
   publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
-  /** Why Pakshi couldn't publish it when its time came. */
-  publish_problem: Schema.NullOr(Schema.String),
 });
 export type Entry = typeof Entry.Type;
+
+/** Why Pakshi couldn't publish an entry when its time came. Nobody knows yet who will read it. */
+export const PublishProblem = Schema.fromJsonString(
+  Schema.Struct({ en: Schema.String, fr: Schema.String }),
+);
 
 export interface EntryName {
   readonly collection: string;
@@ -63,8 +66,7 @@ const readEntry = Effect.fnUntraced(function* ({ collection, id }: EntryName) {
   const [entry] = yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Entry,
-    execute:
-      () => sql`SELECT id, draft, live, revision, publish_at, publish_languages, publish_problem
+    execute: () => sql`SELECT id, draft, live, revision, publish_at, publish_languages
       FROM pakshi_entries WHERE collection = ${collection} AND id = ${id} AND deleted_at IS NULL`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
   return entry;
@@ -76,6 +78,7 @@ export const findEntry = Effect.fnUntraced(function* (name: EntryName) {
   return yield* new Refusal({
     code: "not_found",
     message: `${name.collection} has no entry with this ID.`,
+    words: { en: "This isn't there any more.", fr: "Ce n'est plus là." },
     collection: name.collection,
   });
 });
@@ -90,6 +93,10 @@ export const unchanged = Effect.map(
           code: "condition",
           message: "Somebody else has changed this entry in the meantime.",
           fix: "Open it again to see their changes.",
+          words: {
+            en: "Somebody else has changed this in the meantime. Have a look before you go on.",
+            fr: "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
+          },
           collection,
         }),
         `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
@@ -172,7 +179,7 @@ export const storeDraft = Effect.fnUntraced(function* (
   const text = writeDraft(draft);
   const by = staff?.name ?? null;
   const summary = yield* summaryOf(collection, draft);
-  const { changed } = yield* compareWithLive(draft, live);
+  const { changed, rewritten } = yield* compareWithLive(draft, live);
   const save =
     revision === null
       ? [
@@ -183,7 +190,8 @@ export const storeDraft = Effect.fnUntraced(function* (
       : [
           isUnchanged({ collection: name, id }, revision),
           sql`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
-            changed = ${changed}, revision = ${next}, updated_at = ${now}, updated_by = ${by}
+            changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
+            updated_at = ${now}, updated_by = ${by}
             WHERE collection = ${name} AND id = ${id}`,
         ];
   yield* batch([...save, ...also, ...files.use(draftOwner(name, id), filesOfDraft(draft))]).pipe(
@@ -193,6 +201,7 @@ export const storeDraft = Effect.fnUntraced(function* (
             new Refusal({
               code: "duplicate",
               message: `${name} has an entry with this ID already.`,
+              words: { en: "This was saved before.", fr: "C'est déjà enregistré." },
               collection: name,
             }),
           )

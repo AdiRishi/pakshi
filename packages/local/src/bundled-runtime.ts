@@ -4,3 +4,6 @@ import { fileURLToPath } from "node:url";
 /** The Runtime Worker of this version of Pakshi. The build puts it beside this file. */
 export const runtimeWorker = () =>
   readFile(fileURLToPath(new URL("./runtime-worker.js", import.meta.url)), "utf8");
+
+/** The folder with Studio, which the build puts there as well. */
+export const studioFiles = () => fileURLToPath(new URL("./studio-files", import.meta.url));

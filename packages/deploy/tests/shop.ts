@@ -137,12 +137,13 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
   const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof layers>>) =>
     Effect.runPromise(Effect.provide(effect, layers));
 
+  const runtimeOf = (runtime: string) =>
+    runtimeBuildOf("1.0.0", runtimeCode(runtime), [
+      { name: "studio/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
+      { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
+    ]);
   const deployment = (build: SiteBuild, runtime = "first") =>
-    planDeployment({
-      name,
-      build,
-      runtime: runtimeBuildOf("1.0.0", runtimeCode(runtime)),
-    });
+    planDeployment({ name, build, runtime: runtimeOf(runtime) });
   const deploy = (build: SiteBuild, runtime?: string) =>
     deployment(build, runtime).pipe(Effect.flatMap(deploySite));
 
@@ -151,7 +152,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
   const backUpTo = (folder: string) =>
     Effect.flatMap(planBackup(name), (plan) => backUp(plan, folder));
   const restoreFrom = (folder: string, build: SiteBuild) =>
-    restoreSite({ name, build, runtime: runtimeBuildOf("1.0.0", runtimeCode("new")) }, folder);
+    restoreSite({ name, build, runtime: runtimeOf("new") }, folder);
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;
     if ("backUpTo" in command) return backUpTo(command.backUpTo).pipe(Effect.asVoid, Effect.orDie);

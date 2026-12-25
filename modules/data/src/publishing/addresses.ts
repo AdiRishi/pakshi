@@ -116,6 +116,10 @@ export const takeAddresses = Effect.fnUntraced(function* (
         code: "duplicate",
         message: `Another entry of ${name} has the address "${slug}", or had it before.`,
         fix: `Choose another ${field}.`,
+        words: {
+          en: `Another page has the address "${slug}", or had it before. Choose another one.`,
+          fr: `Une autre page a l'adresse « ${slug} », ou l'a eue avant. Choisissez-en une autre.`,
+        },
         collection: name,
         fields: [field],
       }),

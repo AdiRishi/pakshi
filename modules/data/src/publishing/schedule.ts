@@ -1,5 +1,5 @@
-import { plainMessage } from "@repo/fields";
-import { Database, Jobs, Refusal } from "@repo/runtime";
+import { plainWords } from "@repo/fields";
+import { Database, Jobs, staffRefusal } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -29,11 +29,14 @@ export const schedule = Effect.fn("data.schedule")(function* (
   yield* finished(collection, entry.draft, input.languages);
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))
-    return yield* new Refusal({
-      code: "invalid",
-      message: "This time has passed. Choose a later one, or publish it now.",
-      collection: collection.name,
-    });
+    return yield* staffRefusal(
+      "invalid",
+      {
+        en: "This time has passed. Choose a later one, or publish it now.",
+        fr: "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
+      },
+      { collection: collection.name },
+    );
   const { collection: name, id, revision, languages } = input;
   const job = yield* (yield* Jobs).save(
     publishJob,
@@ -75,7 +78,7 @@ export const publishDue = Effect.fnUntraced(function* ({
         ? // Somebody saved the draft at this very moment. The queue brings the job again.
           Effect.die(refusal)
         : sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL,
-            publish_problem = ${plainMessage(refusal)}
+            publish_problem = ${JSON.stringify(plainWords(refusal))}
             WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
     ),
   );

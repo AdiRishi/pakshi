@@ -1,0 +1,24 @@
+/**
+ * Reads a number as people type it: "12.50", "12,5", "1 250" and "1,250.50". Without a second sign
+ * nobody can tell whether "1,250" has a thousand in it, so a number with more decimals than there
+ * may be is refused.
+ */
+export function readDecimal(text: string, decimals: number) {
+  const plain = text.replaceAll(/[\s'’]/gu, "");
+  const signs = plain.replaceAll(/[^.,]/gu, "");
+  const last = signs.at(-1) ?? "";
+  // The same sign twice, or another one before the last, stands between thousands.
+  const isGrouped = new Set(signs).size === 2 || signs.length > 1;
+  const isAllGroups = signs.length > 1 && new Set(signs).size === 1;
+  const at = isAllGroups || !last ? plain.length : plain.lastIndexOf(last);
+  const [head, part] = [plain.slice(0, at), plain.slice(at + 1)];
+  if (isGrouped && !/^-?\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/u.test(head)) return undefined;
+  const whole = head.replaceAll(/[.,]/gu, "");
+  if (!/^-?\d+$/u.test(whole) || (last && !isAllGroups && !/^\d+$/u.test(part))) return undefined;
+  if (part.length > decimals) return undefined;
+  return {
+    value: Number(`${whole}.${part || 0}`),
+    /** In the smallest unit, such as pence. */
+    units: Number(whole + part.padEnd(decimals, "0")),
+  };
+}

@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -61,11 +61,14 @@ export const saveQuestions = Effect.fnUntraced(function* ({
   const text = writeQuestions(questions);
   yield* batch([
     refuse(
-      new Refusal({
-        code: "condition",
-        message: "Somebody else has changed the questions in the meantime. Open them again.",
-        collection: name,
-      }),
+      staffRefusal(
+        "condition",
+        {
+          en: "Somebody else has changed the questions in the meantime. Open them again.",
+          fr: "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",
+        },
+        { collection: name },
+      ),
       `SELECT 1 WHERE ? IS NOT (SELECT revision FROM pakshi_questions WHERE form = ?)`,
       [revision, name],
     ),

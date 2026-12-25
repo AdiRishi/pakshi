@@ -62,4 +62,23 @@ export const AccessCalls = calls(
 );
 
 /** What staff ask for in Studio. Their gifts are apart from those of the site's code. */
-export const AccessStaffCalls = calls(give, end);
+export const AccessStaffCalls = calls(
+  /** What one account may open now, and why. */
+  call("access.list", {
+    input: { accountId: Schema.String },
+    output: Schema.Array(
+      Schema.Struct({
+        collection: Schema.String,
+        /** An ID, or "all". */
+        opens: Schema.String,
+        /** Only a gift can be taken back. The others end with what was paid for. */
+        because: Schema.Literals(["payment", "subscription", "gift"]),
+        since: Schema.Int,
+        until: Schema.NullOr(Schema.Int),
+      }),
+    ),
+    staff: { area: "records" },
+  }),
+  give,
+  end,
+);

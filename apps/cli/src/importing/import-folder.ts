@@ -115,10 +115,10 @@ const count = (entries: number) => (entries === 1 ? "1 entry" : `${entries} entr
 /** Imports a folder into a collection of `content()`. Nothing changes before all of it is right. */
 export const importFolder = Effect.fn("importFolder")(function* (
   { collection, folder, publish, dryRun }: ImportOptions,
-  send: Parameters<typeof createStaffClient>[0],
+  send: (path: string, init: RequestInit) => Promise<Response>,
   report: (step: string) => Effect.Effect<void>,
 ) {
-  const staff = createStaffClient(send);
+  const staff = createStaffClient({ send });
   const opened = yield* ask(() => staff.call("import.open", { collection }));
   const target: Target = { ...opened, collection };
   const { entries, mistakes } = yield* readFolder(folder);

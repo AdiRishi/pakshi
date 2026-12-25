@@ -1,7 +1,7 @@
 export { backUp, planBackup } from "./backup/back-up.ts";
 export { restoreSite } from "./backup/restore.ts";
 export { rewindSite } from "./backup/rewind.ts";
-export { BuildUnreadable } from "./build/files.ts";
+export { BuildUnreadable, readFiles } from "./build/files.ts";
 export { readBuild, type SiteBuild } from "./build/read-build.ts";
 export { runtimeBuildOf, type RuntimeBuild } from "./build/runtime-build.ts";
 export { Account, AccountId, listAccounts } from "./cloudflare/account.ts";

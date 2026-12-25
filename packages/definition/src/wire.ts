@@ -104,7 +104,14 @@ export interface WireRefusal {
   readonly collection?: string;
   readonly fields?: readonly string[];
   /** What is wrong with each field, for whoever filled it in. */
-  readonly problems?: readonly { readonly field: string; readonly message: string }[];
+  readonly problems?: readonly {
+    readonly field: string;
+    /** The same field, or a place inside it, such as "sections.2.title". */
+    readonly path: string;
+    /** What people call that place. */
+    readonly label: string;
+    readonly message: string;
+  }[];
 }
 
 export type CallAnswer =

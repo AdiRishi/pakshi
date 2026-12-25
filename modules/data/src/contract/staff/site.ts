@@ -64,6 +64,15 @@ export const siteCalls = [
       /** The first is the one that everything falls back to. */
       languages: Schema.NonEmptyArray(Schema.String),
       collections: Schema.Array(Collection),
+      /** `null` without accounts, or if this person's role doesn't see people. */
+      accounts: Schema.NullOr(
+        Schema.Struct({
+          /** What the site keeps about each person besides a name and an email address. */
+          fields: FieldsSchema,
+          /** The collections that `access.give` can open something in. */
+          opens: Schema.Array(Schema.Struct({ collection: Schema.String, label: Schema.String })),
+        }),
+      ),
       reports: Schema.Array(
         Schema.Struct({
           name: Schema.String,

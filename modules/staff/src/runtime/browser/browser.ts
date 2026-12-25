@@ -1,3 +1,4 @@
+import type { TextLanguage } from "@repo/runtime";
 import { isAPIError } from "better-auth/api";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -38,6 +39,8 @@ export class Browser extends Context.Service<
     readonly origin: string;
     /** `null` where Cloudflare isn't in front, as in local development. */
     readonly address: string | null;
+    /** The one that Studio is shown in. */
+    readonly language: TextLanguage;
     /** Asks Better Auth for this browser, and passes on the cookies that it answers with. */
     readonly ask: <Response>(
       question: (api: Auth["api"], headers: Headers) => Promise<AuthAnswer<Response>>,
@@ -60,6 +63,7 @@ const open = (request: Request, options: Omit<AuthOptions, "origin">): Browser["
   return {
     origin,
     address: request.headers.get("CF-Connecting-IP"),
+    language: request.headers.get("Pakshi-Language") === "fr" ? "fr" : "en",
     ask: Effect.fnUntraced(function* (question) {
       const { response, headers } = yield* Effect.tryPromise({
         try: () => {

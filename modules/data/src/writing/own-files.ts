@@ -48,12 +48,7 @@ export const refuseForeignFiles = Effect.fnUntraced(function* (
 
   const problems = [...collection.fields.values()].flatMap(({ name, field, key }) =>
     namedFiles({ [key]: values[key] ?? null }).some((id) => named.includes(id) && !own.has(id))
-      ? [
-          problemAt(inside([], name, field), {
-            is: "other",
-            what: "needs a file that is still there. Upload it again.",
-          }),
-        ]
+      ? [problemAt(inside([], name, field), { is: "file gone" })]
       : [],
   );
   yield* refuseProblems(collection.name, problems);

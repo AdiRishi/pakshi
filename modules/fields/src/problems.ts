@@ -2,7 +2,7 @@ import { labelOf, type FieldDefinition } from "@repo/definition";
 import { Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
-import { forDeveloper, forPeople, SpokenLanguage, type Reason } from "./reasons.ts";
+import { forDeveloper, wordsFor, type Reason } from "./reasons.ts";
 
 /** One mistake in some values. */
 export interface Problem {
@@ -45,7 +45,6 @@ export const refuseProblems = Effect.fnUntraced(function* (
   problems: readonly Problem[],
 ) {
   if (!problems.length) return;
-  const speech = yield* SpokenLanguage;
   const isInvalid = problems.some(({ code }) => code === "invalid");
   return yield* new Refusal({
     code: isInvalid ? "invalid" : "out_of_range",
@@ -57,11 +56,16 @@ export const refuseProblems = Effect.fnUntraced(function* (
       .join("\n"),
     collection,
     fields: [...new Set(problems.map(({ field }) => field))],
-    problems: problems.map(({ field, path, label, reason, language }) => ({
-      field,
-      path,
-      message: forPeople(label, reason, speech),
-      ...(language === undefined ? undefined : { language }),
-    })),
+    problems: problems.map(({ field, path, label, reason, language }) => {
+      const words = wordsFor(reason);
+      return {
+        field,
+        path,
+        label,
+        message: words.en,
+        words,
+        ...(language === undefined ? undefined : { language }),
+      };
+    }),
   });
 });

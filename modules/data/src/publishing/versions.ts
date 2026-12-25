@@ -1,47 +1,109 @@
-import { Database, Refusal } from "@repo/runtime";
+import { Files } from "@repo/files";
+import { Call, Database, staffRefusal } from "@repo/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Statement } from "effect/sql/Statement";
 
-import { Draft, findContent, findEntry, storeDraft, type EntryName } from "./draft.ts";
+import type { Collection } from "../schema/layout.ts";
+import { titleOfValues } from "../titles/title.ts";
+import {
+  Draft,
+  filesOfDraft,
+  findContent,
+  findEntry,
+  storeDraft,
+  writeDraft,
+  type EntryName,
+} from "./draft.ts";
+import { valuesIn } from "./values-in.ts";
 
+const DraftText = Schema.fromJsonString(Draft);
 const Version = Schema.Struct({
   number: Schema.Int,
+  title: Schema.String,
   languages: Schema.fromJsonString(Schema.Array(Schema.String)),
-  published_at: Schema.Int,
-  published_by: Schema.NullOr(Schema.String),
+  made_at: Schema.Int,
+  made_by: Schema.NullOr(Schema.String),
+  published_at: Schema.NullOr(Schema.Int),
 });
 
-/** Each time that the entry was published, the newest first. */
+const most = 50;
+
+/**
+ * Keeps a draft as it is now: each time that it is published, and before somebody replaces it with
+ * an earlier version, which visitors never saw.
+ */
+export const keepVersion = Effect.fnUntraced(function* (
+  collection: Collection,
+  id: string,
+  draft: Draft,
+  { at, publishedIn }: { readonly at: number; readonly publishedIn: readonly string[] | null },
+): Effect.fn.Return<readonly Statement<object>[], never, Database | Files | Call> {
+  const { sql } = yield* Database;
+  const files = yield* Files;
+  const { staff, release } = yield* Call;
+  const { languages, timeZone } = release.definition;
+  const { name } = collection;
+  const values = valuesIn(collection, draft, publishedIn?.[0] ?? languages[0], languages[0]);
+  const title = titleOfValues(collection, values, timeZone);
+  const version = crypto.randomUUID();
+  return [
+    sql`INSERT INTO pakshi_versions
+      (id, collection, entry, number, title, draft, languages, made_at, made_by, published_at)
+      SELECT ${version}, ${name}, ${id}, coalesce(max(number), 0) + 1, ${title}, ${writeDraft(draft)},
+        ${JSON.stringify(publishedIn ?? [])}, ${at}, ${staff?.name ?? null},
+        ${publishedIn === null ? null : at}
+      FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
+    ...files.use({ collection: name, id: `${id}/version/${version}` }, filesOfDraft(draft)),
+  ];
+});
+
+/** Every version that is kept, the newest first. */
 export const listVersions = Effect.fn("data.listVersions")(function* (name: EntryName) {
   const { sql } = yield* Database;
   yield* findEntry(name);
   return yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Version,
-    execute: () => sql`SELECT number, languages, published_at, published_by FROM pakshi_versions
-      WHERE collection = ${name.collection} AND entry = ${name.id} ORDER BY number DESC`,
+    execute: () => sql`SELECT number, title, languages, made_at, made_by, published_at
+      FROM pakshi_versions WHERE collection = ${name.collection} AND entry = ${name.id}
+      ORDER BY number DESC LIMIT ${most}`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
 });
 
-/** Makes the draft what it was in a version. Visitors see it once staff publish it. */
+/**
+ * Makes the draft what it was in a version. Visitors see it once staff publish it. If the draft had
+ * something that no version has, it is kept as one, so that the way back is the same.
+ */
 export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   input: EntryName & { readonly number: number; readonly revision: string },
 ) {
   const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
-  const [version] = yield* SqlSchema.findAll({
+  const { live, draft } = yield* findEntry(input);
+  const read = SqlSchema.findAll({
     Request: Schema.Void,
-    Result: Schema.Struct({ draft: Schema.fromJsonString(Draft) }),
-    execute: () => sql`SELECT draft FROM pakshi_versions
+    Result: Schema.Struct({ draft: DraftText, isKept: Schema.BooleanFromBit }),
+    execute: () => sql`SELECT draft, EXISTS (SELECT 1 FROM pakshi_versions
+        WHERE collection = ${input.collection} AND entry = ${input.id}
+          AND draft = ${writeDraft(draft)}) AS isKept
+      FROM pakshi_versions
       WHERE collection = ${input.collection} AND entry = ${input.id} AND number = ${input.number}`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  });
+  const [version] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
   if (!version)
-    return yield* new Refusal({
-      code: "not_found",
-      message: `This entry has no version ${input.number}.`,
-      collection: input.collection,
-    });
-  const { live } = yield* findEntry(input);
-  return yield* storeDraft(collection, input.id, version.draft, input.revision, live);
+    return yield* staffRefusal(
+      "not_found",
+      { en: "This version isn't there any more.", fr: "Cette version n'est plus là." },
+      { collection: input.collection },
+    );
+  const keep = version.isKept
+    ? []
+    : yield* keepVersion(collection, input.id, draft, {
+        at: yield* Clock.currentTimeMillis,
+        publishedIn: null,
+      });
+  return yield* storeDraft(collection, input.id, version.draft, input.revision, live, keep);
 });
