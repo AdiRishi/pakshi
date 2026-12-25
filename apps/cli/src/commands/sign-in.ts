@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { localDoor, NotRunning } from "../local-site.ts";
 import type { Answer } from "../output.ts";
-import { withSite } from "../with-site.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
 class NoLink extends Schema.TaggedError<NoLink, { readonly brand: unique symbol }>(
   "@pakshi/cli/NoLink",
@@ -38,7 +38,10 @@ export const signIn = Effect.fnUntraced(function* ({
 }) {
   const { url, expiresAt } = yield* local
     ? linkOnThisComputer(email)
-    : withSite(({ name }) => linkForAccount(name, email));
+    : withSiteOrProject(
+        ({ name }) => linkForAccount(name, email),
+        ({ cloud, params }) => cloud.data.signInLink({ params, payload: { email } }),
+      );
   const until = DateTime.formatIso(DateTime.makeUnsafe(expiresAt));
   return {
     text: `Whoever opens this link signs in on the website as ${email}, without a code. It works once, until ${until}.\n${url}`,

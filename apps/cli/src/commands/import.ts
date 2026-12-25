@@ -3,10 +3,11 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
+import { renewed } from "../cloud/runtime.ts";
 import { importFolder, type ImportOptions } from "../importing/import-folder.ts";
 import { checkRunning, type Door, localDoor } from "../local-site.ts";
 import type { Answer } from "../output.ts";
-import { withSite } from "../with-site.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
 /** `npm run dev` writes the file some seconds after the pages of the site answer. */
 const waitUntilRunning = checkRunning.pipe(
@@ -44,13 +45,18 @@ export const importEntries = Effect.fnUntraced(function* ({
 }: ImportOptions & { readonly local: boolean }) {
   const done = yield* local
     ? Effect.andThen(waitUntilRunning, importThrough(options, localDoor))
-    : withSite(({ name }) =>
-        Effect.flatMap(openLiveRuntime(name), ({ url, headers }) =>
-          importThrough(
-            options,
-            Effect.map(headers, (current) => ({ url, headers: current })),
+    : withSiteOrProject(
+        ({ name }) =>
+          Effect.flatMap(openLiveRuntime(name), ({ url, headers }) =>
+            importThrough(
+              options,
+              Effect.map(headers, (current) => ({ url, headers: current })),
+            ),
           ),
-        ),
+        ({ cloud, params }) =>
+          Effect.flatMap(renewed(cloud.data.openImport({ params })), (door) =>
+            importThrough(options, door),
+          ),
       );
   const { collection, dryRun, publish } = options;
   const counts = [

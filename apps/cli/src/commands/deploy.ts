@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 
 import { buildSite } from "../build.ts";
-import { deployOnCloud } from "../cloud/deploy.ts";
+import { deployOnCloud, planOnCloud } from "../cloud/deploy.ts";
 import type { Answer } from "../output.ts";
 import { readRuntime } from "../runtime.ts";
 import { isSpreading } from "../spreading.ts";
@@ -44,5 +44,8 @@ export const deploy = ({
         : `Nothing has changed. Release ${release} is live at ${address}.`;
       return answer(text, { release, address, changed, isEverywhere, seconds });
     }),
-    dryRun ? null : (project) => deployOnCloud(project, buildSite({ again: !prebuilt })),
+    Effect.fnUntraced(function* (project) {
+      const build = buildSite({ again: !prebuilt });
+      return yield* dryRun ? planOnCloud(project, build) : deployOnCloud(project, build);
+    }),
   );

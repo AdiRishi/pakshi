@@ -17,9 +17,11 @@ function describe({
   missingKeys,
   address,
   studio,
+  restoring,
+  rewind,
   earlier,
 }: ProjectStatus) {
-  if (!live && !working && !refused && !suspended && !dataGoesAt)
+  if (!live && !working && !refused && !restoring && !suspended && !dataGoesAt)
     return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
     dataGoesAt
@@ -31,7 +33,17 @@ function describe({
           : `${name} isn't online yet.`,
     ...(live ? [`Studio is at ${studio}.`] : []),
     ...(working ? [`Something is happening now: ${working}.`] : []),
+    ...(restoring && !working && !suspended && !dataGoesAt
+      ? [
+          "A restore hasn't finished, so not all of the data is there. Run `npx pakshi restore` again with the same folder.",
+        ]
+      : []),
     ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
+    ...(rewind?.undo && !dataGoesAt
+      ? [
+          `The records were taken back to ${rewind.to.toISOString()}. \`npx pakshi rewind ${rewind.undo.toISOString()}\` returns to those from before.`,
+        ]
+      : []),
     ...(live && !dataGoesAt ? describeMissingKeys(missingKeys) : []),
     ...(earlier.length && !suspended && !dataGoesAt
       ? [
@@ -66,6 +78,11 @@ export const status = withSiteOrProject(
       data: {
         ...found,
         dataGoesAt: found.dataGoesAt?.toISOString() ?? null,
+        rewind: found.rewind && {
+          ...found.rewind,
+          to: found.rewind.to.toISOString(),
+          undo: found.rewind.undo?.toISOString() ?? null,
+        },
         live: found.live && { ...found.live, since: found.live.since.toISOString() },
         earlier: found.earlier.map((one) => ({ ...one, since: one.since.toISOString() })),
       },

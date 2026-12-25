@@ -1,5 +1,5 @@
 import { NotNow, type ProjectStatus, Refused } from "@repo/cloud-contract";
-import { BuildManifest, packBuild, Progress, type SiteBuild } from "@repo/deploy";
+import { BuildManifest, packBuild, Progress, secretWarnings, type SiteBuild } from "@repo/deploy";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -14,13 +14,21 @@ import { waitUntilLive } from "./wait.ts";
 
 const notArrived = new NotNow({ reason: "Some files didn't arrive. Deploy again." });
 
-/** Sends the files that the platform doesn't have yet, and gives the ID of the build. */
-const upload = Effect.fnUntraced(function* ({ cloud, params }: CloudProject, site: SiteBuild) {
+const pack = Effect.fnUntraced(function* (site: SiteBuild) {
   const { manifest: packed, files } = packBuild(site);
   // Something that is wrong here is wrong in the site, and not in an answer of Pakshi Cloud.
   const manifest = yield* Schema.decodeEffect(BuildManifest)(packed).pipe(
     Effect.mapError(({ message }) => new Refused({ reason: message })),
   );
+  return { manifest, files };
+});
+
+/** Sends the files that the platform doesn't have yet, and gives the ID of the build. */
+export const upload = Effect.fnUntraced(function* (
+  { cloud, params }: CloudProject,
+  site: SiteBuild,
+) {
+  const { manifest, files } = yield* pack(site);
   const offer = cloud.project.offer({ params, payload: { manifest } });
   const { build, missing } = yield* offer;
   if (!missing.length) return build;
@@ -97,4 +105,30 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
     ? `Release ${release} is live at ${after.address} after ${seconds.toFixed(1)} seconds.`
     : `Nothing has changed. Release ${release} of ${name} is live at ${after.address}.`;
   return { text: [text, ...texts].join("\n\n"), data: { ...data, seconds } } satisfies Answer;
+});
+
+/** Says what `deployOnCloud` would do, and changes nothing. */
+export const planOnCloud = Effect.fnUntraced(function* <E, R>(
+  { cloud, params, name }: CloudProject,
+  buildSite: Effect.Effect<SiteBuild, E, R>,
+) {
+  // Before the build, as for a deployment.
+  yield* cloud.project.status({ params });
+  const { manifest } = yield* pack(yield* buildSite);
+  const { live, steps, required, payments } = yield* cloud.project.plan({
+    params,
+    payload: { manifest },
+  });
+  const warnings = secretWarnings({ required, payments });
+  const text = steps.length
+    ? `A deployment of ${name} would:\n${steps.map((step) => `- ${step}`).join("\n")}`
+    : `Release ${live} of ${name} is live, and a deployment would change nothing.`;
+  return {
+    text: [text, ...warnings].join("\n\n"),
+    data: {
+      steps,
+      warnings,
+      missingSecrets: [...required, ...payments.flatMap(({ keys }) => keys)],
+    },
+  } satisfies Answer;
 });

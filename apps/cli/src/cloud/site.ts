@@ -78,14 +78,16 @@ const deployKey = Config.option(Config.Redacted("PAKSHI_DEPLOY_KEY"));
 /** The Cloud site for work on one project, as a CI with a deploy key or as whoever has logged in. */
 export const openForProject = Effect.gen(function* () {
   const key = Option.getOrNull(yield* deployKey);
-  return key === null
-    ? (yield* openWithLogin).cloud
-    : yield* openCloudSite(yield* cloudAddress, key);
+  if (key === null) return yield* openWithLogin;
+  const site = yield* cloudAddress;
+  return { site, cloud: yield* openCloudSite(site, key) };
 });
 
 /** A project on Pakshi Cloud, and the calls for it. */
 export interface CloudProject {
   readonly name: string;
+  /** The address of the Cloud site. */
+  readonly site: string;
   readonly cloud: CloudSite;
   /** Names the project in each call. */
   readonly params: { readonly project: string };
