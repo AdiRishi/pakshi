@@ -83,7 +83,7 @@ it("gives no new Runtime to a project that is offline, and to it once it comes b
   await greta.deploy("one");
   const before = (await greta.record())?.liveRuntime;
   await publish(greta, "4.0.0-good");
-  await local.advance("1 minutes");
+  await local.advance("1 minute");
   await local.press("projects", "suspend", greta.projectId);
   await local.press("runtimes", "release", (await openRuntime(greta, "4.0.0-good")).id);
   await local.advance("3 minutes");
@@ -108,7 +108,7 @@ it("skips projects whose release is too old for a version, and tells their admin
   const before = (await edith.record())?.liveRuntime;
   for (const version of ["5.0.0-new", "6.0.0-new"]) {
     await publish(edith, version, { oldest: 2, newest: 3 });
-    await local.advance("1 minutes");
+    await local.advance("1 minute");
     const { id } = await openRuntime(edith, version);
     expect(await local.press("runtimes", "try", id, { projectId: edith.projectId })).toContain(
       "too old",

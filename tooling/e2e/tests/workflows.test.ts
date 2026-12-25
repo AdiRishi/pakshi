@@ -1,4 +1,4 @@
-import { defineSite, field, money } from "pakshi";
+import { defineSite, field, money, records, refused } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect, it } from "vitest";
 
@@ -7,7 +7,15 @@ const site = defineSite({
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "desk@clinic.example" },
-  data: {},
+  data: {
+    visits: records({
+      fields: { nurse: field.text(), room: field.text() },
+      capacity: [
+        { name: "nurse", per: ["nurse"], max: 1 },
+        { name: "room", per: ["room"], max: 1 },
+      ],
+    }),
+  },
 });
 const send = (to: string, subject: string) =>
   site.email.send({ to, subject, text: "Reply if you have a question." });
@@ -34,6 +42,18 @@ const bill = site.workflow("bill", {
     await step.do("send", () => send(input.email, `${price.text} in ${on.getFullYear()}`));
   },
 });
+const book = site.workflow("book", {
+  input: { email: field.text() },
+  async run({ input, step }) {
+    await step.do("first", () => site.data.visits.create({ nurse: "Ada", room: "1" }));
+    try {
+      await step.do("second", () => site.data.visits.create({ nurse: "Mary", room: "1" }));
+    } catch (error) {
+      if (!refused(error, "full")) throw error;
+      await step.do("say", () => send(input.email, `${error.collection}: no ${error.rule}`));
+    }
+  },
+});
 
 const local = await startTestSite(site);
 afterAll(() => local.stop());
@@ -47,8 +67,14 @@ it("sends a follow-up three days later, and not before", async () => {
   await visitor.run(() => followUp.start({ email, visitedAt }, { id: "visit 1" }));
   await local.advance("2 days");
   expect(await sentTo(email)).toEqual([]);
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(await sentTo(email)).toEqual(["Since 2027"]);
+});
+
+it("refuses to move the clock by a time that it can't read", async () => {
+  // @ts-expect-error A test in plain JavaScript, or one that nobody checked, still gets here.
+  await expect(local.advance("1 month")).rejects.toThrow('"1 month" isn\'t a length of time.');
+  await expect(local.advance(new Date("soon"))).rejects.toThrow("a date that isn't one");
 });
 
 it("tries a step again until it works, and keeps its answer", async () => {
@@ -63,4 +89,10 @@ it("runs once for an id that is started twice at once", async () => {
   await visitor.run(() => Promise.all([start(), start()]));
   await visitor.run(start);
   expect(await sentTo(email)).toEqual(["Thank you"]);
+});
+
+it("says which rule was full when a step is refused", async () => {
+  const email = "tara@clinic.example";
+  await visitor.run(() => book.start({ email }, { id: "visit 1" }));
+  expect(await sentTo(email)).toEqual(["visits: no room"]);
 });

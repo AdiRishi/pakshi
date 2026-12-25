@@ -13,31 +13,60 @@ import { develop } from "./develop.ts";
 import { readSecrets } from "./secrets.ts";
 
 const entry = "virtual:pakshi/worker";
-const entryCode = `
+const loadedSite = "virtual:pakshi/site";
+
+const loadOnce = `
+import { worker } from "${loadedSite}";
+
+const load = () => worker;
+`;
+/**
+ * In development the site loads with the first request: Cloudflare's plugin runs the entry while Vite
+ * starts, and a mistake in the site would end Vite there. What came of it stays until the reload,
+ * because Vite would run a saved file again by itself, and its handlers would be there twice.
+ */
+const loadForEachReload = `
+const load = async () => {
+  // A reload brings another object, so a load that takes longer can't fill that one.
+  const current = (globalThis.pakshiSite ??= {});
+  current.site ??= await import("${loadedSite}").catch((error) => ({ error }));
+  if (current.site.error) throw current.site.error;
+  return current.site.worker;
+};
+import.meta.hot.on("vite:beforeFullReload", () => {
+  globalThis.pakshiSite = undefined;
+});
+`;
+const entryCode = (isBuild: boolean) => `
 import { WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
+${isBuild ? loadOnce : loadForEachReload}
+export default class extends WorkerEntrypoint {
+  async fetch(request) {
+    return (await load()).fetch(request, this.env);
+  }
+  // Pakshi Cloud calls it. A Worker in a dispatch namespace can't have a workflow of its own.
+  async runWorkflow(event, step) {
+    return (await load()).runWorkflow(event, step, this.env);
+  }
+}
+export class Workflows extends WorkflowEntrypoint {
+  async run(event, step) {
+    return (await load()).runWorkflow(event, step, this.env);
+  }
+}
+`;
+const siteCode = `
 import { createSiteWorker } from "pakshi/worker";
 import handler from "virtual:tanstack-start-server-entry";
 import { site } from "/src/site.ts";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
 
-const worker = createSiteWorker({ site, handler });
-
-export default class extends WorkerEntrypoint {
-  fetch(request) {
-    return worker.fetch(request, this.env);
-  }
-  // Pakshi Cloud calls it. A Worker in a dispatch namespace can't have a workflow of its own.
-  runWorkflow(event, step) {
-    return worker.runWorkflow(event, step, this.env);
-  }
-}
-export class Workflows extends WorkflowEntrypoint {
-  run(event, step) {
-    return worker.runWorkflow(event, step, this.env);
-  }
-}
+export const worker = createSiteWorker({ site, handler });
 `;
+
+/** Vite leaves a linked package as it is. If it bundled this one, `pakshi` would be there twice. */
+const bundledByVite = import.meta.url.includes("/node_modules/") ? ["pakshi/worker"] : [];
 
 const output = ".cloudflare/output/v1";
 /**
@@ -59,7 +88,7 @@ export function pakshi(): PluginOption {
   if (process.env.VITEST) return import("./vite-test.ts").then(({ testPlugins }) => testPlugins());
 
   let isBuild = false;
-  let siteChanged = () => {};
+  let siteChanged: ((modules: readonly EnvironmentModuleNode[]) => void) | undefined;
   let root = process.cwd();
   // Two projects that run at the same time must not find each other's Runtime.
   const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
@@ -78,8 +107,16 @@ export function pakshi(): PluginOption {
     configResolved(config) {
       root = config.root;
     },
-    resolveId: (id) => (id === entry ? `\0${entry}` : undefined),
-    load: (id) => (id === `\0${entry}` ? entryCode : undefined),
+    configEnvironment: (name) =>
+      name === "ssr"
+        ? // Otherwise Vite finds each package while the site loads, and starts that again.
+          { optimizeDeps: { entries: ["src/**/*.{ts,tsx}"], include: bundledByVite } }
+        : undefined,
+    resolveId: (id) => (id === entry || id === loadedSite ? `\0${id}` : undefined),
+    load(id) {
+      if (id === `\0${entry}`) return entryCode(isBuild);
+      return id === `\0${loadedSite}` ? siteCode : undefined;
+    },
     transform: {
       // TanStack Start lists each route's full path here, and Vite names the file after its contents.
       filter: { id: /tanstack-start-manifest:v$/u },
@@ -91,12 +128,9 @@ export function pakshi(): PluginOption {
     hotUpdate: {
       order: "post",
       /** The site loads again as a whole, and once for all files that are saved together. */
-      handler({ modules, timestamp }) {
+      handler({ modules }) {
         if (this.environment.name !== "ssr" || !modules.length) return;
-        const invalidated = new Set<EnvironmentModuleNode>();
-        for (const module of modules)
-          this.environment.moduleGraph.invalidateModule(module, invalidated, timestamp);
-        siteChanged();
+        siteChanged?.(modules);
         return [];
       },
     },
@@ -109,8 +143,8 @@ export function pakshi(): PluginOption {
       });
       siteChanged = development.siteChanged;
       return () => {
-        server.middlewares.use((request, _, goOn) => {
-          development.waitForSite(request).then(goOn, goOn);
+        server.middlewares.use((request, response, goOn) => {
+          development.waitForSite(request, response).then(() => goOn(), goOn);
         });
       };
     },

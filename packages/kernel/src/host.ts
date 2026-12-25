@@ -5,7 +5,6 @@ export { isReading, staffNeedsOf } from "./calls/contract.ts";
 export {
   answering,
   decodeInput,
-  describeIssue,
   dispatcherOf,
   type AnyCalls,
   type Answer,
@@ -24,6 +23,7 @@ export { whenLiveOf } from "./when-live.ts";
 export {
   addRelease,
   findRelease,
+  keepReleases,
   activateRelease,
   releaseMigrations,
   releasesModule,

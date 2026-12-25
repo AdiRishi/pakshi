@@ -141,6 +141,7 @@ it("tells staff why an action was refused, and hides nothing from the log when i
         _tag: "Refusal",
         code: "invalid",
         message: "The clocks skip 01:30 on 2027-03-28. Choose another time.",
+        fix: 'Pass a day and a time, as in site.at("2027-06-01", "09:00").',
       },
     },
   });

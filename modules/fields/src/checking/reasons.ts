@@ -43,7 +43,7 @@ export function forDeveloper(reason: Reason): string {
     case "no option":
       return `can't be "${reason.chosen}". Choose from ${reason.options.join(", ")}.`;
     case "too few":
-      return `needs at least ${reason.least}, and has ${reason.has}.`;
+      return `needs at least ${reason.least}, and has ${reason.has || "none"}.`;
     case "too many":
       return `has room for ${reason.most}, and has ${reason.has}.`;
     case "another kind":
@@ -98,10 +98,15 @@ export function wordsFor(reason: Reason): Words {
     case "no option":
       return { en: "Choose one of the options.", fr: "Choisissez une des options." };
     case "too few":
-      return {
-        en: `Add at least ${reason.least}. There are ${reason.has} now.`,
-        fr: `Il en faut au moins ${reason.least}. Il y en a ${reason.has}.`,
-      };
+      return reason.has
+        ? {
+            en: `Add at least ${reason.least}. There are ${reason.has} now.`,
+            fr: `Il en faut au moins ${reason.least}. Il y en a ${reason.has}.`,
+          }
+        : {
+            en: `Add at least ${reason.least}. There are none yet.`,
+            fr: `Ajoutez-en au moins ${reason.least}. Il n'y en a pas encore.`,
+          };
     case "too many":
       return {
         en: `Keep ${reason.most} at most. There are ${reason.has} now.`,

@@ -11,7 +11,7 @@ import * as Layer from "effect/Layer";
 import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
-import { termsJob, writeTerms } from "./catalogue/terms.ts";
+import { renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
@@ -46,13 +46,15 @@ import { tidy, tidyJob } from "./tidy.ts";
 const ShopJobs = calls(termsJob, tellBuyerJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<Database> = {
+export const shopModule: Module<Database | Jobs | Published> = {
   id: "shop",
   migrations,
   calls: ShopCalls,
   staff: ShopStaffCalls,
   jobs: ShopJobs,
   attention: findAttention,
+  whenLive: (site) =>
+    renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
   explainJob: (name) =>
     name === tellBuyerJob._tag
       ? {

@@ -35,19 +35,16 @@ export const searchModule: Module<Services> = {
   whenLive: ({ search }) =>
     search ? Effect.orDie(Jobs.use(({ send }) => send(workJob, {}))) : Effect.void,
   // For what a job left behind when the queue gave it up. It costs a few small queries if there is
-  // nothing.
-  schedules: ({ search }) =>
-    search
-      ? [
-          {
-            name: workJob._tag,
-            job: workJob._tag,
-            payload: {},
-            cron: "17 * * * *",
-            timeZone: "UTC",
-          },
-        ]
-      : [],
+  // nothing. A site that no longer has a search needs it once a day, until its index is empty.
+  schedules: ({ search }) => [
+    {
+      name: workJob._tag,
+      job: workJob._tag,
+      payload: {},
+      cron: search ? "17 * * * *" : "17 4 * * *",
+      timeZone: "UTC",
+    },
+  ],
 };
 
 const CallsLayer = SearchCalls.toLayer(

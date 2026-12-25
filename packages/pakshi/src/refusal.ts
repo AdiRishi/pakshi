@@ -36,37 +36,57 @@ export interface Refusal<C extends RefusalCode = RefusalCode> extends Error {
   readonly fields: { readonly [name: string]: string };
 }
 
-interface Reason<C extends RefusalCode> {
-  readonly code: C;
-  readonly message: string;
-  readonly fix?: string;
-  readonly collection?: string | null;
-  readonly rule?: string | null;
-  /** The refusal as the Runtime sent it, with its words for staff. */
-  readonly cause?: WireRefusal;
-  readonly fields?: { readonly [name: string]: string };
-}
+/** What the Runtime says when it refuses, or the site's own code in the same words. */
+type Said = Omit<WireRefusal, "_tag">;
 
-export class RefusalError<C extends RefusalCode> extends Error implements Refusal<C> {
+/**
+ * It is made from one answer and keeps all of it as its `cause`. So `new RefusalError(error.cause)`
+ * is the same refusal again, wherever the answer was kept in between.
+ */
+export class RefusalError extends Error implements Refusal {
   override readonly name = "Refusal";
-  readonly code: C;
+  readonly code: RefusalCode;
   readonly fix: string;
   readonly collection: string | null;
   readonly rule: string | null;
   readonly fields: { readonly [name: string]: string };
-  override readonly cause: WireRefusal | undefined;
+  override readonly cause: WireRefusal;
 
-  constructor(reason: Reason<C>) {
-    const { code, message, fix = "", collection = null, rule = null, fields = {}, cause } = reason;
-    super(message);
-    this.cause = cause;
-    this.code = code;
+  constructor(said: Said) {
+    super(said.message);
+    const { code, fix = "", collection = null, rule = null } = said;
+    // SAFETY: The Runtime has these codes. One from a newer version is still text that code can compare.
+    this.code = code as RefusalCode;
     this.fix = fix;
     this.collection = collection;
     this.rule = rule;
-    this.fields = fields;
+    this.fields = byField(said);
+    this.cause = { _tag: "Refusal", ...said };
   }
 }
+
+/** What is wrong with one field, found before the Runtime was asked. */
+export const problemWith = (field: string, message: string) => ({
+  field,
+  path: field,
+  label: field,
+  message,
+});
+
+const byField = ({ message, fields = [], problems = [] }: Said) =>
+  Object.fromEntries([
+    ...fields.map((name) => [name, message]),
+    ...[...Map.groupBy(problems, ({ field }) => field)].map(([name, all]) => [
+      name,
+      all
+        .map(({ path, label, message: what }) => (path === name ? what : `${label}: ${what}`))
+        .join(" "),
+    ]),
+  ]);
+
+/** By name, because a site can end up with two copies of this package. */
+export const isRefusal = (error: unknown): error is RefusalError =>
+  error instanceof Error && error.name === "Refusal";
 
 /**
  * Tells a refusal from a fault, in a `catch`. Name the codes that you handle, and throw everything
@@ -76,10 +96,5 @@ export function refused<const C extends RefusalCode>(
   error: unknown,
   ...codes: [C, ...C[]]
 ): error is Refusal<C> {
-  // By name, because a site can end up with two copies of this package.
-  return (
-    error instanceof Error &&
-    error.name === "Refusal" &&
-    codes.some((code) => "code" in error && error.code === code)
-  );
+  return isRefusal(error) && codes.some((code) => error.code === code);
 }

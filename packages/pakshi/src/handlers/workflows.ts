@@ -1,7 +1,8 @@
 import type { New } from "../data/field-values.ts";
 import type { Fields } from "../data/fields.ts";
 
-type Duration = `${number} ${"minute" | "hour" | "day" | "week"}${"" | "s"}`;
+/** Such as "3 days" or "1 hour". */
+export type Duration = `${number} ${"minute" | "hour" | "day" | "week"}${"" | "s"}`;
 /**
  * A run that waits for more than a few minutes goes on with the code that is live when it wakes up,
  * after a deployment or a rollback too. `run` then starts from the top, and each finished step gives

@@ -1,0 +1,75 @@
+import { canNameFiles } from "@repo/fields";
+import { Files } from "@repo/files";
+import { Database } from "@repo/kernel";
+import * as Effect from "effect/Effect";
+
+import { collectionOf } from "./layout.ts";
+import { identifier } from "./text.ts";
+
+/** For `json_patch`, which takes out what is `null` in it. D1 allows few arguments, and it is one. */
+export const withoutKeys = (keys: readonly string[]) =>
+  JSON.stringify(Object.fromEntries(keys.map((key) => [key, null])));
+
+/** Some JSON with an object for each language, in all of which `?1` is taken out. */
+const inEachLanguage = (languages: string) =>
+  `(SELECT json_group_object(l.key, json_patch(l.value, ?1)) FROM json_each(${languages}) l)`;
+const draft = `json_set(draft, '$.shared', json_patch(draft -> '$.shared', ?1),
+  '$.languages', json(${inEachLanguage("draft, '$.languages'")}))`;
+
+const isIn = (list: string) => `IN (SELECT value FROM json_each(pakshi_entries.${list}))`;
+/**
+ * The draft gets another hash, and what visitors see is still the same. So where the two were equal,
+ * `null` says that they are. If one language has no change, none has one in what all share.
+ */
+const live = `(SELECT json_group_object(l.key, json_array(
+    iif(EXISTS (SELECT 1 FROM json_each(pakshi_entries.live) o WHERE NOT o.key ${isIn("changed")}),
+      NULL, l.value ->> 0),
+    iif(l.key ${isIn("rewritten")}, l.value ->> 1, NULL)))
+  FROM json_each(pakshi_entries.live) l)`;
+
+/** The texts of a version under the keys that go, or under the others. */
+const textsOf = (which: "IN" | "NOT IN") => {
+  const these = `v.key ${which} (SELECT value FROM json_each(?3))`;
+  return `(SELECT v.value FROM json_each(draft, '$.shared') v WHERE ${these}
+    UNION ALL SELECT v.value FROM json_each(draft, '$.languages') l, json_each(l.value) v
+      WHERE ${these})`;
+};
+
+/** Takes values out of everything that has them beside the table: drafts, versions, addresses, files. */
+export const dropCopies = Effect.fnUntraced(function* (table: string, keys: readonly string[]) {
+  const { sql } = yield* Database;
+  const files = yield* Files;
+  const { name, isContent } = collectionOf(table);
+  const canHaveFiles = keys.filter(canNameFiles);
+  const owners = isContent
+    ? sql<{ owner: string; names: string }>`
+        SELECT id || '/draft' AS owner, draft AS names FROM pakshi_entries
+          WHERE collection = ${name}
+        UNION ALL SELECT entry || '/version/' || id, draft FROM pakshi_versions
+          WHERE collection = ${name}`
+    : sql.unsafe<{ owner: string; names: string }>(
+        `SELECT e.id || '/' || k.value AS owner, '' AS names
+          FROM ${identifier(table)} e, json_each(?) k`,
+        [JSON.stringify(canHaveFiles)],
+      );
+  const letGo = canHaveFiles.length ? [files.forgetUnnamed(name, owners)] : [];
+  if (!isContent) return letGo;
+  const patch = withoutKeys(keys);
+  const gone = JSON.stringify(keys);
+  return [
+    sql.unsafe<object>(
+      `UPDATE pakshi_entries SET draft = ${draft}, summary = ${inEachLanguage("summary")},
+        live = ${live} WHERE collection = ?2`,
+      [patch, name],
+    ),
+    // The title of a version is a copy of one of its texts.
+    sql.unsafe<object>(
+      `UPDATE pakshi_versions SET draft = ${draft}, title = iif(title IN ${textsOf("IN")}
+        AND title NOT IN ${textsOf("NOT IN")}, '', title) WHERE collection = ?2`,
+      [patch, name, gone],
+    ),
+    sql`DELETE FROM pakshi_addresses WHERE collection = ${name}
+      AND key IN (SELECT value FROM json_each(${gone}))`,
+    ...letGo,
+  ];
+});

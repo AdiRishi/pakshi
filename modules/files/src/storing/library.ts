@@ -103,6 +103,13 @@ const make = Effect.gen(function* () {
         sql`SELECT value AS id FROM json_each(${JSON.stringify(ids)})`,
       )}`,
 
+    // SQLite reads the owners first then, and finds the files of each by its index.
+    forgetUnnamed: (collection, owners) =>
+      sql`DELETE FROM files_used WHERE (file_id, collection, owner_id) IN
+        (SELECT u.file_id, u.collection, u.owner_id FROM (${owners}) o CROSS JOIN files_used u
+          ON u.collection = ${collection} AND u.owner_id = o.owner
+          WHERE instr(o.names, u.file_id) = 0)`,
+
     erase: Effect.fnUntraced(function* (collection, ids) {
       const theirs = usedBy(collection, ids);
       return [

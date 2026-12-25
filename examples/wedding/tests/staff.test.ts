@@ -63,7 +63,7 @@ it("invites every household, reminds only those who are silent, once, and then c
   expect(reminders[0]?.text).toContain("Dzień dobry, Nowakowie");
   expect(await reply("Nuts and eggs")).toBe("saved");
 
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(await reply("Nothing")).toBe("closed");
   const { guests } = await guest.run(() => readInvitation(token));
   expect(guests).toMatchObject([{ name: "Iona", allergies: "Nuts and eggs" }]);

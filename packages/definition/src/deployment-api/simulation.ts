@@ -4,7 +4,8 @@ import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
 import { OutgoingEmailSchema } from "../schema.ts";
-import { OnlyDeployer, strictly } from "./access.ts";
+import { strictly } from "../strictly.ts";
+import { OnlyDeployer } from "./access.ts";
 import { simulationPath, studioPath } from "./paths.ts";
 
 const Moment = Schema.Struct({ to: Schema.Int });

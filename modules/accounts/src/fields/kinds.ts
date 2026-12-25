@@ -1,4 +1,4 @@
-import type { FieldDefinition, SiteDefinition } from "@repo/definition";
+import { storedName, type FieldDefinition, type SiteDefinition } from "@repo/definition";
 import { needsValue } from "@repo/fields";
 import { Refusal } from "@repo/kernel";
 import * as Effect from "effect/Effect";
@@ -43,7 +43,8 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
     );
   for (const [name, field] of Object.entries(site.accounts.fields)) {
     const place = `accounts.${name}`;
-    if (["id", "email", "name"].includes(name))
+    const names = [name, storedName(name, field)];
+    if (["id", "email", "name"].some((one) => names.includes(one)))
       return yield* refused(`Every account has ${place} already.`, `Remove ${name} from fields.`);
     if (!isForAccounts(field))
       return yield* refused(

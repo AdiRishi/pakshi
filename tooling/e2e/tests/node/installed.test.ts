@@ -44,6 +44,14 @@ export const Route = createFileRoute("/weather")({
   server: { handlers: { GET: () => new Response(site.secrets.WEATHER_KEY) } },
 });
 `;
+/** With a package of its own, which Vite finds when it starts. */
+const reminders = `
+import { z } from "zod";
+
+import { site } from "../site";
+
+site.workflow("remind", { input: {}, run: async () => void z.string() });
+`;
 
 let folder: string;
 let site: string;
@@ -91,6 +99,8 @@ it("shows emails and missing secrets during development, and takes an import", a
   await writeFile(join(site, "src/site.ts"), siteCode);
   await writeFile(join(site, "src/routes/weather.ts"), weatherRoute);
   await writeFile(join(site, ".dev.vars"), "WEATHER_KEY=sunny\n");
+  await mkdir(join(site, "src/handlers"));
+  await writeFile(join(site, "src/handlers/reminders.ts"), reminders);
   await mkdir(join(site, "old"));
   const entry = { fields: { title: "Storm", body: "<p>Rain.</p>" }, oldAddresses: ["/7.html"] };
   await writeFile(join(site, "old/storm.json"), JSON.stringify(entry));

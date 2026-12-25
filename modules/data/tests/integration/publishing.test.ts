@@ -191,6 +191,24 @@ const textOf = (...content: readonly Row[]) => ({
 });
 const image = { $image: { id: "port", alt: "The port" } };
 
+it("publishes nothing whose required authors, topics or sections are empty", async () => {
+  const studio = await openStudio(
+    siteOf({
+      people: collection("content", { name: text }),
+      posts: collection("content", {
+        authorIds: { kind: "reference", to: "people", many: true },
+        topics: { kind: "select", options: ["Sea", "Land"], many: true },
+        sections: { kind: "blocks", types: { words: { words: text } } },
+      }),
+    }),
+  );
+  const post = studio.entry("posts", "one");
+  await post.save({ authorIds: [], sections: [] });
+  await expect(post.publish()).rejects.toMatchObject({
+    fields: ["authorIds", "topics", "sections"],
+  });
+});
+
 it("publishes no part of a page or a text without what it needs", async () => {
   const studio = await openStudio(stories);
   const story = studio.entry("stories", "one");
@@ -522,6 +540,34 @@ it("keeps every address when a slug gets languages of its own, or loses them", a
   await late.save({ title: "Equipe" });
   await late.publish(["en"]);
   expect(await late.read("en")).toMatchObject({ slug: "equipe-2" });
+});
+
+it("finds an entry by its old address, and its draft, after its fields got other names", async () => {
+  const pages = (fields: Fields, path: string) =>
+    siteOf({ pages: collection("content", fields, { path }) });
+  const studio = await openStudio(
+    pages({ title: text, slug: { kind: "slug", from: "title" } }, "/$slug"),
+  );
+  const about = studio.entry("pages", "about");
+  await about.save({ title: "About" });
+  await about.publish();
+  await about.save({ title: "About us" });
+
+  await studio.release(
+    pages(
+      {
+        headline: { ...text, renamedFrom: "title" },
+        address: { kind: "slug", from: "headline", renamedFrom: "slug" },
+      },
+      "/$address",
+    ),
+  );
+  expect(await studio.get("pages", { address: "about" })).toMatchObject({ headline: "About" });
+  await about.publish();
+  expect(await studio.get("pages", { address: "about" })).toMatchObject({ headline: "About us" });
+  const other = studio.entry("pages", "other");
+  await other.save({ headline: "Other", address: "about" });
+  await expect(other.publish()).rejects.toMatchObject({ code: "duplicate" });
 });
 
 it("publishes a draft that names something deleted, if the reference is cleared", async () => {

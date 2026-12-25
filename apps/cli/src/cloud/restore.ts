@@ -2,7 +2,7 @@ import { Refused } from "@repo/cloud-contract";
 import { fillSite, openBackup, Progress, secretsToSet, type SiteBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
-import { upload } from "./deploy.ts";
+import { pack, upload } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";
 import { saveSource } from "./source/save.ts";
@@ -22,7 +22,7 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   yield* cloud.project.status({ params });
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
-  const build = yield* upload(project, yield* buildSite);
+  const build = yield* upload(project, yield* Effect.flatMap(buildSite, pack));
   yield* (yield* Progress)("Saving the source");
   const { commit, problem } = yield* saveSource(project, build);
   const secrets = yield* cloud.data.startRestore({

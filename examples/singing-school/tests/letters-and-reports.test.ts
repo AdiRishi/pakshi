@@ -15,7 +15,7 @@ it("sends a letter once to each student, until they click on its link", async ()
       site.data.letters.create({ subject, text: "The crows send their love." }),
     );
     await local.press("letters", "send", id);
-    await local.advance("1 hours");
+    await local.advance("1 hour");
     return (await local.emails()).filter((email) => email.subject === subject);
   };
 

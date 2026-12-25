@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { Json } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 
@@ -22,12 +23,12 @@ const definition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-async function viteBuild(home: string, format = 1) {
+async function viteBuild(home: string, changed: { readonly [property: string]: Json } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "pakshi-build-"));
   onTestFinished(() => rm(directory, { recursive: true }));
   const files = {
     "config.json": "{}",
-    "definition.json": JSON.stringify({ ...definition, format }),
+    "definition.json": JSON.stringify({ ...definition, ...changed }),
     "workers/default/worker.config.json": JSON.stringify({
       name: "shop",
       compatibilityDate: "2026-12-01",
@@ -61,9 +62,17 @@ it("reads what Vite built", async () => {
 });
 
 it("says what to do with a build from a newer version of Pakshi", async () => {
-  await expect(read(await viteBuild("export default {}", 99))).rejects.toThrow(
+  await expect(read(await viteBuild("export default {}", { format: 99 }))).rejects.toThrow(
     "Update `@pakshi/cli`",
   );
+});
+
+it("names a property that it doesn't know, and doesn't deploy the site without it", async () => {
+  const collections = {
+    courses: { made: "content", fields: { price: { kind: "number", soldOut: true } } },
+  };
+  const build = await viteBuild("export default {}", { collections });
+  await expect(read(build)).rejects.toThrow("collections.courses.fields.price.soldOut: Unknown");
 });
 
 it("says what to do without a build", async () => {

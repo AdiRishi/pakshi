@@ -90,9 +90,16 @@ type FieldsOfBlocks<B extends Record<string, Block>> = {
       : never;
 };
 
-interface Common<O extends boolean, P extends boolean, R extends boolean> {
+interface Named {
   /** What staff read in Studio. Made from the name if you leave it out. */
   label?: string;
+  /**
+   * The name that this field had when the site first went online with it. Its values stay with it,
+   * without a copy. Keep this line as long as the field is there.
+   */
+  renamedFrom?: string;
+}
+interface Common<O extends boolean, P extends boolean, R extends boolean> extends Named {
   help?: string;
   /** Every field is required unless you say `optional: true`. An empty one reads as `null`. */
   optional?: O;
@@ -154,11 +161,9 @@ interface FieldFunctions {
   ): Field<"text", string, string, O, Has<D>, P, R> & InLanguages<T, D>;
 
   /** The readable part of an address, such as `raag-yaman`. No two entries can share one. */
-  slug<T extends boolean = false>(options: {
-    from: string;
-    label?: string;
-    translated?: T;
-  }): Field<"slug", string, string, false, true, false> & InLanguages<T>;
+  slug<T extends boolean = false>(
+    options: Named & { from: string; translated?: T },
+  ): Field<"slug", string, string, false, true, false> & InLanguages<T>;
 
   richText<
     O extends boolean = false,
@@ -315,10 +320,9 @@ interface FieldFunctions {
   ): ReferenceField<To, M, O, R>;
 
   /** An unguessable address that Pakshi makes for each record. Whoever has it may open the page, so reads leave it out until you pass `withPrivate: true`. Studio shows it with a copy button. */
-  privateLink(options: {
-    path: `/${string}`;
-    label?: string;
-  }): Field<"privateLink", PrivateLink, never, false, true, true>;
+  privateLink(
+    options: Named & { path: `/${string}` },
+  ): Field<"privateLink", PrivateLink, never, false, true, true>;
 
   /**
    * Items of one shape that staff add and drag. Each has an `id` that stays the same. A reference in

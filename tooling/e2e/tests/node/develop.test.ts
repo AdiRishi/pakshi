@@ -41,6 +41,14 @@ export const Route = createFileRoute("/word")({
 });
 `;
 
+const streamRoute = `
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/stream")({
+  server: { handlers: { GET: () => new Response(new ReadableStream()) } },
+});
+`;
+
 it("serves a site while its files change, and the addresses that it prints", async () => {
   const busy = createServer().listen(0);
   onTestFinished(() => void busy.close());
@@ -50,6 +58,7 @@ it("serves a site while its files change, and the addresses that it prints", asy
     "word.ts": 'export const word = "one";',
     "handlers/greet.ts": action("greet"),
     "routes/word.ts": wordRoute,
+    "routes/stream.ts": streamRoute,
   });
   const { address, studio } = await startDev(site, "--port", String(port));
   expect(address).not.toContain(String(port));
@@ -60,6 +69,10 @@ it("serves a site while its files change, and the addresses that it prints", asy
   };
   expect(await open("/word")).toEqual({ status: 200, text: "one" });
 
+  // A page can keep a request open for as long as somebody looks at it.
+  const stream = new AbortController();
+  onTestFinished(() => stream.abort());
+  void fetch(`${address}/stream`, { signal: stream.signal }).catch(() => {});
   await save("word.ts", 'export const word = "two";');
   await expect.poll(() => open("/word")).toEqual({ status: 200, text: "two" });
 
@@ -69,6 +82,59 @@ it("serves a site while its files change, and the addresses that it prints", asy
     .toContain('There are two of the action \\"home.greet\\"');
   await save("handlers/again.ts", action("wave"));
   await expect.poll(() => open("/word")).toEqual({ status: 200, text: "two" });
+});
+
+const siteCode = (field: string) => `
+import { defineSite, field, records, single } from "pakshi";
+
+export const site = defineSite({
+  name: "A shop",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    orders: records({ fields: { ${field}: field.text() } }),
+  },
+});
+`;
+const handlers = (more = "") => `
+import { site } from "../site";
+
+export const remind = site.workflow("remind", { input: {}, run: async () => {} });
+${more}
+`;
+const typeRoute = `
+import { createFileRoute } from "@tanstack/react-router";
+
+import { remind } from "../handlers/remind";
+
+export const Route = createFileRoute("/type")({
+  server: { handlers: { GET: () => new Response(typeof remind.start) } },
+});
+`;
+
+it("works again after each mistake, also one that was there when it started", async () => {
+  const { site, save } = await makeSite({
+    "site.ts": siteCode("accountId"),
+    "handlers/remind.ts": handlers(),
+    "routes/type.ts": typeRoute,
+  });
+  const { address, see, printed } = await startDev(site);
+  const open = async () => (await fetch(`${address}/type`)).text();
+  await see("orders.accountId has a name that Pakshi uses itself");
+  await save("site.ts", siteCode("buyer"));
+  await expect.poll(open).toBe("function");
+
+  for (const more of ["site.nothing();", "syntax error("]) {
+    await save("handlers/remind.ts", handlers(more));
+    await expect.poll(open).not.toBe("function");
+    // Vite's watcher misses the second of two quick changes.
+    await save("site.ts", siteCode("accountId"));
+    await save("site.ts", siteCode("payer"));
+    await save("handlers/remind.ts", handlers());
+    await expect.poll(open).toBe("function");
+  }
+  expect(printed()).not.toContain("There are two of");
 });
 
 const readHome = "export const readHome = () => site.data.home.get();";

@@ -13,6 +13,7 @@ export { SignInNeeded } from "./cloudflare/errors.ts";
 export { deploySite } from "./deploy.ts";
 export { destroySite, findOwned } from "./destroy.ts";
 export { addDomain, readDomains, removeDomain } from "./domains.ts";
+export { describeLeftBehind } from "./left-behind.ts";
 export { openLiveRuntime } from "./live-runtime.ts";
 export { linkForAccount, linkForOwner } from "./links.ts";
 export {

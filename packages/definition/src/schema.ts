@@ -21,9 +21,9 @@ export const StaffRightsSchema = Schema.Struct({
   passedSecondStep: Schema.Boolean,
 });
 
-const label = { label: optional(Schema.String) };
+const named = { label: optional(Schema.String), renamedFrom: optional(Name) };
 const common = {
-  ...label,
+  ...named,
   help: optional(Schema.String),
   optional: optional(Schema.Boolean),
   private: optional(Schema.Boolean),
@@ -53,7 +53,7 @@ const Field = Schema.Union([
     format: optional(Schema.Literals(["email", "url", "phone"])),
     maxLength: optional(Schema.Int),
   }),
-  kind("slug", { ...label, ...translated, from: Name }),
+  kind("slug", { ...named, ...translated, from: Name }),
   kind("richText", { ...common, ...translated, ...labels, blocks: optional(BlockTypes) }),
   kind("number", {
     ...common,
@@ -84,7 +84,7 @@ const Field = Schema.Union([
     max: optional(Schema.Int),
     whenDeleted: optional(Schema.Literals(["refuse", "delete", "clear"])),
   }),
-  kind("privateLink", { ...label, path: Path }),
+  kind("privateLink", { ...named, path: Path }),
   kind("list", {
     ...common,
     fields: FieldsSchema,
@@ -167,6 +167,7 @@ const PaymentProvider: Schema.Codec<SitePaymentProvider> = Schema.Struct({
   notices: optional(Schema.Struct({ thanks: Schema.String })),
 });
 
+export { describeIssue, strictly } from "./strictly.ts";
 export { WireDate, WireImage, WireMoney, WireText };
 
 export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({

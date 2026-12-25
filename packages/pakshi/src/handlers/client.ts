@@ -8,7 +8,7 @@ import { encodeFilter, encodeInput } from "../data/encode.ts";
 import type { Fields } from "../data/fields.ts";
 import type { ValueObject } from "../data/value.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
-import { RefusalError, type RefusalCode } from "../refusal.ts";
+import { isRefusal } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
 import { eventForOwner } from "./events.ts";
@@ -44,14 +44,6 @@ export interface WrittenWorkflow {
 /** Cloudflare's code for an ID that another run has. */
 const idIsKnown = 10405;
 
-/** The refusal that stopped a button. One of the Runtime goes back whole, with its words for staff. */
-const refusedAs = ({ cause, code, message }: RefusalError<RefusalCode>): Json => ({
-  _tag: "Refusal",
-  code,
-  message,
-  ...cause,
-});
-
 /** What files in `src/handlers` call when the site starts. */
 export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { extension } = scope;
@@ -83,7 +75,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         try {
           return { message: (await run(call)) ?? null };
         } catch (error) {
-          if (error instanceof RefusalError) return { refused: refusedAs(error) };
+          if (isRefusal(error)) return { refused: { ...error.cause } };
           throw error;
         }
       });

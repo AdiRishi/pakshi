@@ -106,6 +106,14 @@ export async function fakeRuntime(
     }
     case "/deploy/status":
       return Response.json({ version: own, accepts: acceptedFormats, live: database.live });
+    case "/deploy/left-behind": {
+      const next = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(await request.json());
+      const live = database.live ? database.releases[database.live - 1] : undefined;
+      const values = Object.keys(live?.collections ?? {})
+        .filter((name) => !(name in next.collections))
+        .map((place) => ({ place, entries: 1, isInside: false }));
+      return Response.json({ values, keptUntil: Date.UTC(2027, 0, 31) });
+    }
     case "/deploy/prepare": {
       if (hasTable(database, restoringTable))
         return refuse(

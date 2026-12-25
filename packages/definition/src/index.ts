@@ -32,7 +32,14 @@ export type { EmailRefused, OutgoingEmail } from "./wire/email.ts";
 export { restoringTable } from "./hosting/restoring.ts";
 export { checkProvider, checkProviders } from "./check/payments.ts";
 export { exportWaitSeconds } from "./hosting/export-wait.ts";
-export type { BlockLabels, FieldDefinition, FieldKind, Fields } from "./fields/fields.ts";
+export type { LeftBehind, UnusedValues } from "./site/left-behind.ts";
+export {
+  storedName,
+  type BlockLabels,
+  type FieldDefinition,
+  type FieldKind,
+  type Fields,
+} from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
 export type {
   Agreement,

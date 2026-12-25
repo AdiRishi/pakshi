@@ -19,12 +19,14 @@ const ProductRow = Schema.Struct({
   slug: Schema.String,
   title: Schema.String,
   description: Schema.NullOr(WireText),
-  images: Schema.Array(Schema.Struct({ image: Schema.NullOr(WireImage) })),
+  images: Schema.NullOr(Schema.Array(Schema.Struct({ image: Schema.NullOr(WireImage) }))),
   categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
   variants: Schema.Array(
     Schema.Struct({
       id: Schema.String,
-      options: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+      options: Schema.NullOr(
+        Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+      ),
       price: WireMoney,
       was: Schema.NullOr(WireMoney),
       sku: Text,
@@ -41,13 +43,13 @@ const productOf = (row: Row) => Effect.orDie(readProduct(row));
 const noText = { $text: { document: { type: "doc", content: [] }, plain: "" } };
 
 const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
-  Object.fromEntries(options.map(({ name, value }) => [name, value]));
+  Object.fromEntries((options ?? []).map(({ name, value }) => [name, value]));
 
 /** Each option once, with its values, in the order of the variants. */
 const choicesOf = (variants: readonly VariantRow[]) =>
   [
     ...Map.groupBy(
-      variants.flatMap(({ options }) => options),
+      variants.flatMap(({ options }) => options ?? []),
       ({ name }) => name,
     ),
   ].map(([name, all]) => ({ name, values: [...new Set(all.map(({ value }) => value))] }));
@@ -79,7 +81,7 @@ export const presentProducts = Effect.fnUntraced(function* (
         slug,
         title,
         description: description ?? noText,
-        images: images.flatMap(({ image }) => image ?? []),
+        images: (images ?? []).flatMap(({ image }) => image ?? []),
         categories: yield* Effect.forEach(theirs, presentCategory),
         from: wireMoney(Math.min(...variants.map(({ price }) => price.$money[0])), currency),
         options: choicesOf(variants),
@@ -134,7 +136,7 @@ export const offeredBy = Effect.fnUntraced(function* (
           variant: variant.id,
           title,
           options: optionsOf(variant),
-          image: variant.image ?? images[0]?.image ?? null,
+          image: variant.image ?? images?.[0]?.image ?? null,
           sku: variant.sku,
           price: variant.price.$money[0],
         },

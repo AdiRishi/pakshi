@@ -17,13 +17,13 @@ const slug: FieldDefinition = { kind: "slug", from: "title", translated: true };
 const productFields = (currency: string): Fields => ({
   title,
   description: { kind: "richText", translated: true, optional: true },
-  images: { kind: "list", label: "Pictures", fields: { image: { kind: "image" } } },
+  images: { kind: "list", label: "Pictures", optional: true, fields: { image: { kind: "image" } } },
   variants: {
     kind: "list",
-    min: 1,
     fields: {
       options: {
         kind: "list",
+        optional: true,
         help: "Such as Size: S. A product that comes in one kind has none.",
         fields: { name: { kind: "text" }, value: { kind: "text" } },
       },

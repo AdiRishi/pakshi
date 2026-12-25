@@ -137,6 +137,19 @@ export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
       ask("prepare the database", ({ deployment }) =>
         Effect.map(deployment.prepare({ payload: definition }), ({ release }) => release),
       ),
+    /**
+     * Which saved values the definition doesn't use, or `null` if this Runtime can't say. One that is
+     * broken must not stand in the way of the deployment that repairs it.
+     */
+    leftBehind: (definition: SiteDefinition) =>
+      ask(
+        "look for saved values that the release leaves behind",
+        ({ deployment }) => deployment.leftBehind({ payload: definition }),
+        { timeout: "10 seconds" },
+      ).pipe(
+        Effect.timeout("20 seconds"),
+        Effect.orElseSucceed(() => null),
+      ),
     activate,
     /** Tells payment providers what changed, such as the address, without a deployment. */
     activateAgain: Effect.flatMap(status, ({ live }) =>

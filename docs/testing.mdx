@@ -121,7 +121,7 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 | `local.shop.send(orderId)`, `takeBack(orderId, { [variantId]: 1 })` and `cancel(orderId)` | What staff do with an order |
 | `local.refund(paymentId)` | Gives the money back, as staff would |
 | `local.declineRenewals()` | The bank refuses renewals from now on |
-| `local.advance("3 days")` | Moves the clock, and runs the jobs, workflows, renewals and publications on the way, each at its time. It also takes a `Date`. |
+| `local.advance("3 days")` | Moves the clock, and runs the jobs, workflows, renewals and publications on the way, each at its time. It takes minutes, hours, days and weeks, as in `"1 day"` or `"90 minutes"`, or a later `Date`. |
 | `local.emails()` | Everything that the site sent, oldest first, with `to`, `subject` and `text` |
 
 ## Start on another day

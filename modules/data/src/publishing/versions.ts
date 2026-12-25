@@ -114,7 +114,7 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   const { id, revision } = input;
   return yield* storeDrafts(
     collection,
-    [{ id, draft: version.draft, before: { revision, live } }],
+    [{ id, draft: version.draft, before: { revision, draft, live } }],
     keep,
   );
 });

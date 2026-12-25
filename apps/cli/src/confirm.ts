@@ -8,9 +8,18 @@ import { AsJson } from "./output.ts";
 export class NotConfirmed extends Schema.TaggedError<
   NotConfirmed,
   { readonly brand: unique symbol }
->("@pakshi/cli/NotConfirmed")("NotConfirmed", { command: Schema.String, what: Schema.String }) {
+>("@pakshi/cli/NotConfirmed")("NotConfirmed", {
+  command: Schema.String,
+  what: Schema.String,
+  details: Schema.optionalKey(Schema.String),
+}) {
   override get message() {
-    return `Nothing was changed. This would ${this.what}. To do it, run \`${this.command}\`.`;
+    const { what, details, command } = this;
+    return [
+      `Nothing was changed. This would ${what}.`,
+      details === undefined ? " " : `\n\n${details}\n\n`,
+      `To do it, run \`${command}\`.`,
+    ].join("");
   }
 }
 
@@ -21,14 +30,44 @@ export const confirmWith = Effect.fnUntraced(function* (
     site,
     command,
     what,
-  }: { readonly site: string; readonly command: string; readonly what: string },
+    details,
+  }: {
+    readonly site: string;
+    readonly command: string;
+    readonly what: string;
+    /** What somebody has to read before they decide. */
+    readonly details?: string;
+  },
 ) {
   const stdio = yield* Stdio.Stdio;
   const canAsk = !(yield* AsJson) && (yield* stdio.stdinIsTerminal);
   const answer =
     given === null && canAsk
-      ? yield* Prompt.run(Prompt.String({ message: `This will ${what}. Type ${site} to go on` }))
+      ? yield* Prompt.run(
+          Prompt.String({
+            message: `${details === undefined ? "" : `${details}\n\n`}This will ${what}. Type ${site} to go on`,
+          }),
+        )
       : given;
   if (answer !== site)
-    return yield* new NotConfirmed({ command: `${command} --confirm ${site}`, what });
+    return yield* new NotConfirmed({
+      command: `${command} --confirm ${site}`,
+      what,
+      ...(details !== undefined && { details }),
+    });
 });
+
+/** Asks before a release goes online that doesn't use some saved values. */
+export const confirmLeftBehind = (
+  { confirm, prebuilt }: { readonly confirm: string | null; readonly prebuilt: boolean },
+  site: string,
+  details: string | null,
+) =>
+  details === null
+    ? Effect.void
+    : confirmWith(confirm, {
+        site,
+        command: `npx pakshi deploy${prebuilt ? " --prebuilt" : ""}`,
+        what: "put the new release online",
+        details,
+      });

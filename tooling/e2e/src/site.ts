@@ -29,6 +29,7 @@ export const site = defineSite({
         welcome: field.text({ multiline: true, translated: true, optional: true }),
         photo: field.image({ optional: true }),
         openingHours: field.list({
+          optional: true,
           fields: {
             day: field.select({ options: ["Weekdays", "Saturday", "Holidays"] }),
             hours: field.text({ help: "Such as 8:30 to 15:30" }),
@@ -43,6 +44,7 @@ export const site = defineSite({
         welcome: field.file({ types: ["video/mp4"], optional: true, label: "Welcome film" }),
         subtitles: field.transcript({ from: "welcome", optional: true }),
         sections: field.blocks({
+          optional: true,
           types: {
             words: { text: field.text({ multiline: true }) },
             film: { video: field.file({ types: ["video/mp4"] }), caption: field.text() },

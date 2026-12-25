@@ -7,10 +7,12 @@ import {
   accountsCallsLayer,
   accountsJobsLayer,
   accountsStaffLayer,
+  dropUnusedJob,
   tidyJob,
 } from "./calls.ts";
 import { AccountsCalls, AccountsStaffCalls, LimitCalls } from "./contract/index.ts";
 import { accountsServiceLayer } from "./directory.ts";
+import { leavesBehind } from "./fields/left-behind.ts";
 import { prepareAccounts } from "./fields/prepare.ts";
 import { accountRoutes } from "./pages/account.ts";
 import { codeRoutes } from "./pages/code.ts";
@@ -32,18 +34,28 @@ export const accountsModule: Module<Database> = {
   staff: AccountsStaffCalls,
   jobs: AccountsJobs,
   prepare: prepareAccounts,
-  schedules: ({ accounts }) =>
-    accounts
+  leavesBehind,
+  schedules: ({ accounts, timeZone }) => [
+    ...(accounts
       ? [
           {
-            name: "accounts.tidy",
+            name: tidyJob._tag,
             job: tidyJob._tag,
             payload: {},
             cron: "41 * * * *",
             timeZone: "UTC",
           },
         ]
-      : [],
+      : []),
+    // After `data.tidy`, which forgets old releases, and also for a site that no longer has accounts.
+    {
+      name: dropUnusedJob._tag,
+      job: dropUnusedJob._tag,
+      payload: {},
+      cron: "50 3 * * *",
+      timeZone,
+    },
+  ],
 };
 
 /** `CurrentAccount` and `Accounts`, for the modules that this one needs something from as well. */

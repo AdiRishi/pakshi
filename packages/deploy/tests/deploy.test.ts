@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { bindingOf, fakeAccount } from "@repo/testing/cloudflare";
 import { expect, it } from "vitest";
 
+import { describeLeftBehind } from "../src/index.ts";
 import { writeLabel } from "../src/site/versions/label.ts";
 import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
 
@@ -32,6 +33,20 @@ it("puts a site online, and says before what it will do", async () => {
     { name: "shop-jobs-dead", consumer: "shop-runtime" },
   ]);
   expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
+});
+
+it("says before a deployment which saved values it leaves behind", async () => {
+  const shop = openShop();
+  const courses = { made: "content", fields: { title: { kind: "text" } } } as const;
+  const leftBy = async (page: string, collections = {}) =>
+    describeLeftBehind((await shop.plan(buildOf(page, { collections }))).leftBehind);
+  expect(await leftBy("one", { courses })).toBeNull();
+  await shop.deploy(buildOf("one", { collections: { courses } }));
+  expect(await leftBy("two", { courses })).toBeNull();
+
+  const left = await leftBy("two");
+  expect(left).toContain("- courses, in 1 entry\n");
+  expect(left).toContain("until 31 January 2027");
 });
 
 it("keeps the scripts of the release before, and nothing else of it", async () => {

@@ -166,6 +166,10 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])
         await site.runJob(job, { ...payload });
     },
+    /** What the clock starts every night to forget old releases. */
+    tidy: () => site.runJob("data.tidy", {}),
+    /** What the word index holds, whether somebody can find it or not. */
+    passages: async () => (await env.SEARCH.prepare("SELECT text FROM passages").all()).results,
     find: (words: string, asked: Asked = {}) =>
       ask("search.find", { words, languages: asked.languages ?? null }, asked),
     like: (collection: string, id: string, asked: Asked = {}) =>

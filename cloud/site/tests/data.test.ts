@@ -237,7 +237,7 @@ it("ends a rewind that fails only when today's records are back", async () => {
     notices: [],
   });
   isBusy = false;
-  await local.advance("1 minutes");
+  await local.advance("1 minute");
   expect(await pablo.status()).toMatchObject({
     working: null,
     rewind: { to: earlier, undo: null, problem: expect.stringContaining("problem of its own") },

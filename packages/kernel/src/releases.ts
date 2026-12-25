@@ -74,6 +74,17 @@ export const findRelease = Effect.fn("findRelease")(function* (number: number | 
   );
 });
 
+/** Of all releases that can still go online again. */
+export const storedDefinitions = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const rows = yield* SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({ definition: Definition }),
+    execute: () => sql`SELECT definition FROM pakshi_releases`,
+  })();
+  return rows.map(({ definition }) => definition);
+});
+
 /** Stores a definition as the next release. It answers from now on, but isn't live yet. */
 export const addRelease = Effect.fn("addRelease")(function* (definition: Release["definition"]) {
   const { sql } = yield* Database;
@@ -110,7 +121,8 @@ export const activateRelease = Effect.fn("activateRelease")(function* (
   );
 });
 
-const keepReleases = 30 * 86_400_000;
+/** Also how long the values are kept that only an earlier release uses. */
+export const keepReleases = 30 * 86_400_000;
 
 /**
  * A rollback to a release that was live in the last 30 days still works. Each was live until the

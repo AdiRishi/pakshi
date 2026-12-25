@@ -6,11 +6,13 @@ import * as Schema from "effect/Schema";
 
 import type { Draft } from "./draft.ts";
 
+/** `null` for the same as in the draft beside it, whose values Pakshi changed without a hash. */
+const Hash = Schema.NullOr(Schema.String);
 /**
  * What visitors see in each language, as two hashes: of what all languages share, and of the
  * language's own. A draft with other hashes has changes that nobody sees yet.
  */
-export const Live = Schema.Record(Schema.String, Schema.Tuple([Schema.String, Schema.String]));
+export const Live = Schema.Record(Schema.String, Schema.Tuple([Hash, Hash]));
 export type Live = typeof Live.Type;
 const writeLive = Schema.encodeSync(Schema.fromJsonString(Live));
 
@@ -31,23 +33,33 @@ function canonical(value: Json): string {
 const fingerprint = (value: Json) =>
   Effect.map(hash(canonical(value)), (whole) => whole.slice(0, 16));
 
+const fingerprintOf = ({ languages, seo }: Draft, language: string) =>
+  fingerprint([languages[language] ?? {}, seo[language] ?? {}]);
+
+interface Before {
+  readonly draft: Draft;
+  readonly live: Live;
+}
+
 /** What to keep beside a draft, once it is saved, or published in some languages. */
 export const compareWithLive = Effect.fnUntraced(function* (
-  { shared, languages, seo }: Draft,
-  live: Live,
+  draft: Draft,
+  { draft: before, live }: Before,
   publishedNow: readonly string[] = [],
 ) {
-  const sharedNow = yield* fingerprint(shared);
+  const sharedNow = yield* fingerprint(draft.shared);
+  const sharedBefore = yield* fingerprint(before.shared);
   const known = [...new Set([...Object.keys(live), ...publishedNow])];
   const compared = yield* Effect.forEach(
     known,
     Effect.fnUntraced(function* (language) {
-      const own = yield* fingerprint([languages[language] ?? {}, seo[language] ?? {}]);
+      const own = yield* fingerprintOf(draft, language);
+      const ownBefore = yield* fingerprintOf(before, language);
       const [liveShared, liveOwn] = live[language] ?? [];
       // Publishing one language shows what all share in the others as well.
       const next = [
-        publishedNow.length ? sharedNow : (liveShared ?? sharedNow),
-        publishedNow.includes(language) ? own : (liveOwn ?? own),
+        publishedNow.length ? sharedNow : (liveShared ?? sharedBefore),
+        publishedNow.includes(language) ? own : (liveOwn ?? ownBefore),
       ] as const;
       const isRewritten = next[1] !== own;
       return { language, next, isRewritten, isChanged: next[0] !== sharedNow || isRewritten };

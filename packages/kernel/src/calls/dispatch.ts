@@ -1,12 +1,11 @@
 import type { Json } from "@repo/definition";
+import { describeIssue, strictly } from "@repo/definition/schema";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
-import * as SchemaAST from "effect/SchemaAST";
-import * as SchemaIssue from "effect/SchemaIssue";
 
 import { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
@@ -28,29 +27,9 @@ export interface AnyCalls {
 }
 type Run = (input: CallInput) => Effect.Effect<unknown, Refusal, Call>;
 
-const accepted = (ast: SchemaAST.AST) => {
-  const names = SchemaAST.isObjects(ast) ? ast.propertySignatures.map(({ name }) => name) : [];
-  return names.length ? `Accepted: ${names.join(", ")}.` : "None are accepted here.";
-};
-const listProblems = SchemaIssue.makeFormatterStandardSchemaV1({
-  leafHook: (issue) =>
-    issue._tag === "UnexpectedKey"
-      ? `Unknown property. ${accepted(issue.ast)}`
-      : SchemaIssue.defaultLeafHook(issue),
-});
-
-/** One line for each problem, with the path of the property. */
-export const describeIssue = (issue: SchemaIssue.Issue) =>
-  listProblems(issue)
-    .issues.map(({ path = [], message }) => {
-      const place = path.map((key) => String(key instanceof Object ? key.key : key)).join(".");
-      return place ? `${place}: ${message}` : message;
-    })
-    .join("\n");
-
 /** Checks what somebody sent and refuses properties that the schema doesn't have. */
 export const decodeInput = <Input>(schema: Schema.Codec<Input, unknown>) => {
-  const decode = Schema.decodeUnknownEffect(schema, { onExcessProperty: "error", errors: "all" });
+  const decode = Schema.decodeUnknownEffect(schema, strictly);
   return (value: Json | File) =>
     decode(value).pipe(
       Effect.mapError(

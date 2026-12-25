@@ -1,3 +1,5 @@
+import { LeftBehindSchema } from "@repo/definition/deployment-api";
+import { strictly } from "@repo/definition/schema";
 import { BuildId, BuildManifest } from "@repo/deploy/shared";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
@@ -138,6 +140,8 @@ const project = HttpApiGroup.make("project")
         payments: Schema.Array(
           Schema.Struct({ title: Schema.String, keys: Schema.Array(Schema.String) }),
         ),
+        /** Saved values that it doesn't use, or `null` if the live Runtime can't say. */
+        leftBehind: Schema.NullOr(LeftBehindSchema),
       }),
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "deployer"),
@@ -199,4 +203,5 @@ const project = HttpApiGroup.make("project")
 export const CloudApi = HttpApi.make("pakshi-cloud")
   .add(login, account, project, source, secrets, domains, transfer, deletion, data)
   .middleware(FromCommand)
+  .annotate(HttpApi.PayloadParseOptions, strictly)
   .prefix(apiPath);

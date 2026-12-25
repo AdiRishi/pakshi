@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { SiteDefinition, UnusedValues } from "@repo/definition";
 import type * as Effect from "effect/Effect";
 
 import type { ExplainJob, FindAttention } from "./attention/attention.ts";
@@ -29,6 +29,11 @@ export interface Module<Services = never> {
    * refuses a definition that can't work, before anything changes.
    */
   readonly prepare?: (next: SiteDefinition) => Effect.Effect<void, Refusal, Services>;
+  /** Finds what was saved for the live release and is of no use to the next one. */
+  readonly leavesBehind?: (
+    live: SiteDefinition,
+    next: SiteDefinition,
+  ) => Effect.Effect<readonly UnusedValues[], never, Services>;
   /**
    * Makes what is outside of Pakshi fit the live release, such as the settings of a payment provider.
    * It runs as a job each time a release goes live, so staff see it when it fails, and it is tried

@@ -1,9 +1,11 @@
 import type { FieldDefinition } from "@repo/definition";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { wordsOnly } from "../../src/runtime.ts";
 import { meaningInMemory } from "../meaning.ts";
 import { openSite, siteOf, text } from "../site.ts";
+
+afterEach(() => vi.useRealTimers());
 
 const archive = siteOf(
   {
@@ -235,6 +237,31 @@ it("is right again after a release that searched less, or nothing", async () => 
   expect(titles(await site.find("nettles"))).toEqual([]);
   expect(titles(await site.find("roses"))).toEqual(["Public roses"]);
   expect(titles(await site.find("tulips"))).toEqual(["New tulips"]);
+});
+
+it("has nothing to do for a site that never had a search", async () => {
+  const { search: _, ...withoutSearch } = archive;
+  const site = await openSite(withoutSearch, wordsOnly);
+  await expect(site.checkHourly()).resolves.toBeUndefined();
+});
+
+it("empties the index once no release that searched can come back", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const site = await openSite(archive, wordsOnly);
+  await site.publish("essays", { title: "Secret nettles", body: "None." });
+  await site.settle();
+  const { search: _, ...withoutSearch } = archive;
+  vi.setSystemTime(new Date("2027-01-02T00:00:00Z"));
+  await site.release(withoutSearch);
+  const nightly = async (time: string) => {
+    vi.setSystemTime(new Date(time));
+    await site.tidy();
+    await site.checkHourly();
+    await site.settle();
+    return site.passages();
+  };
+  expect(await nightly("2027-01-30T04:00:00Z")).not.toEqual([]);
+  expect(await nightly("2027-02-02T04:00:00Z")).toEqual([]);
 });
 
 it("indexes what was there before a release adds it to the search", async () => {

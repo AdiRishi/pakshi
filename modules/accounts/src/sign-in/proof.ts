@@ -1,4 +1,4 @@
-import { needsValue, storedOr, type Stored } from "@repo/fields";
+import { isNothing, needsValue, storedOr, type Stored } from "@repo/fields";
 import type { Files } from "@repo/files";
 import { Call, Database, Events, type RuleBroken } from "@repo/kernel";
 import type { NewCookie } from "@repo/pages";
@@ -27,7 +27,7 @@ export const missingFields = (fields: AccountFields, stored: Stored): AccountFie
   Object.fromEntries(
     Object.entries(fields).filter(
       ([name, field]) =>
-        isAsked(field) && needsValue(field) && storedOr(name, field, stored) === null,
+        isAsked(field) && needsValue(field) && isNothing(storedOr(name, field, stored)),
     ),
   );
 

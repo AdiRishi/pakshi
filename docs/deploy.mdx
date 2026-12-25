@@ -225,22 +225,50 @@ Pakshi Cloud looks at the main domain once a day. If visitors don't reach the si
 
 ## Change a live site
 
-Change the code, run `npm run check`, and run `npx pakshi deploy` again. `--dry-run` says what it would do, and which secrets have no value yet.
+Change the code, run `npm run check`, and run `npx pakshi deploy` again. `--dry-run` says what it would do, which secrets have no value yet, and which saved values the new version leaves behind.
 
 - **Visitors and staff notice nothing.** The new version is tried while the old one still answers. If it can't show its pages, or its definition doesn't fit the stored data, nothing changes and the message says why.
 - **It takes up to a minute to reach everybody.** Until then, some requests still get the version before. So load a page again before you look for a mistake in your change. On the first deployment, the command waits until the site is there for everybody.
 - **What people saved is kept.** A deployment only adds to the database.
+- **It stops before it leaves saved values behind,** and names each field and how many entries have a value in it. If that is what you want, run it again with `--confirm` and the site's name.
 
 | Change | What happens |
 | --- | --- |
 | Add a field, a collection or a feature | It works at once. |
 | Add a required field to a collection that has entries | It is refused. Give it a `default`, or make it optional until every entry has one. |
-| Rename a field or a collection | It is a new and empty one. To change only what staff read, change its `label`. |
-| Remove a field or a collection | It disappears from the site and from Studio. Its data is deleted 30 days later, so you can bring it back until then. |
+| Rename a field | It is a new and empty one, unless you add `renamedFrom`. To change only what staff read, change its `label`. |
+| Rename a collection | It is a new and empty one. To change only what staff read, change its `label`. |
+| Change the kind of a field, such as text to a number | It is a new and empty one. |
+| Remove a field or a collection | It disappears from the site and from Studio. Its values are deleted 30 days later, so you can bring it back until then. A field inside a list or a text keeps its values until somebody saves that list or text again. |
 | Add a `unique` rule | It is refused while two records break it. The message counts them. |
 | Remove a language | It is refused if entries are published only in that one. |
 
-To rename a field and keep its values, add the new field, copy the values with a [button](./studio.mdx) or a [job](./events-and-jobs.mdx), and remove the old one in a later deployment.
+### Rename a field
+
+Give the field its new name, and say what it was called before:
+
+```ts
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "A riding school",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    lessons: records({
+      fields: { rider: field.text({ renamedFrom: "name" }), day: field.date() },
+      indexes: ["day"],
+    }),
+  },
+});
+```
+
+One deployment is enough. Nothing is copied: Pakshi keeps the values under the first name of the field, also those that somebody saves while you deploy, and `npx pakshi rollback` finds them too. It works for every kind of field, in accounts, in products, in lists and in blocks.
+
+- **Change the name everywhere else yourself,** such as in `unique`, `capacity`, `showIf` and your pages. TypeScript shows you where.
+- **Keep `renamedFrom` as long as the field is there.** Without it, the field is a new and empty one.
+- **If you rename the field again,** leave `renamedFrom` as it is. It holds the first name, and not the one before.
+- **No other field can have the old name.**
 
 ## Go back
 

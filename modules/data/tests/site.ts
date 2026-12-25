@@ -75,7 +75,8 @@ function filesInMemory() {
             if (ids.includes(owner.split("/")[0] ?? "")) uses.delete(owner);
           return sql<object>`SELECT 1`;
         },
-        // The tests of the files themselves are in their own module.
+        // `apps/runtime` and the files' own module test what becomes of the files themselves.
+        forgetUnnamed: (_, owners) => sql<object>`SELECT count(*) FROM (${owners})`,
         erase: () => Effect.succeed([]),
         usersOf: (ids) =>
           Effect.succeed(

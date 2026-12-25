@@ -38,6 +38,8 @@ export {
   fallbackOf,
   fromScalar,
   holdsMany,
+  isNothing,
+  isNothingInSql,
   isOptional,
   needsValue,
   textOf,

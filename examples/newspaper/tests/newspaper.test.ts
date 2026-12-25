@@ -74,7 +74,7 @@ it("tells the editors that a tip came, and never what it says", async () => {
     message: "Le contrat de la digue est signé depuis mars.",
     contact: "quai-c@example.com",
   });
-  await local.advance("1 minutes");
+  await local.advance("1 minute");
   const notices = (await local.emails()).filter(({ to }) => to === "developer@example.com");
   expect(notices).toHaveLength(1);
   expect(notices[0]?.text).not.toMatch(/digue|quai-c/);
@@ -103,7 +103,7 @@ it("sends the letter at 6:30 to readers who confirmed, until they stop it", asyn
   const stop = linkIn(letter?.text, "lettre/arreter");
   // A mail program that looks at the link must not end the letter.
   await open(`/${stop}`);
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(await lettersTo("asha@example.com")).toHaveLength(2);
 
   // Mail services take a redirect for a failure.
@@ -113,6 +113,6 @@ it("sends the letter at 6:30 to readers who confirmed, until they stop it", asyn
     redirect: "manual",
   });
   expect(answer.status).toBe(200);
-  await local.advance("1 days");
+  await local.advance("1 day");
   expect(await lettersTo("asha@example.com")).toHaveLength(2);
 });

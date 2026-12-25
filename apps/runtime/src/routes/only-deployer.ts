@@ -6,8 +6,9 @@ import {
   versionHeaderName,
 } from "@repo/definition";
 import { AlsoFor, OnlyDeployer, OrderRefused } from "@repo/definition/deployment-api";
+import { describeIssue } from "@repo/definition/schema";
 import { Database, Refusal } from "@repo/kernel";
-import { describeIssue, MigrationFailed } from "@repo/kernel/host";
+import { MigrationFailed } from "@repo/kernel/host";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,17 +18,13 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 
 import { bindings } from "../bindings.ts";
+import { hasTable } from "../has-table.ts";
 
 const isKnown = Effect.fnUntraced(function* (key: string) {
+  if (!(yield* hasTable("pakshi_deployers"))) return false;
   const { sql } = yield* Database;
   const hash = yield* Effect.promise(() => hashDeployerKey(key));
-  const found = yield* (
-    sql
-      .unsafe(findDeployer, [hash])
-      // The table isn't there before the first deployment.
-      .pipe(Effect.catchTag("SqlError", () => Effect.succeed([])))
-  );
-  return found.length > 0;
+  return (yield* sql.unsafe(findDeployer, [hash])).length > 0;
 });
 
 const isSigned = Effect.fnUntraced(function* (key: string, purposes: readonly DeployerPurpose[]) {
@@ -55,7 +52,14 @@ export const onlyDeployer = Layer.effect(
     return OnlyDeployer.of(
       Effect.fnUntraced(function* (call, { endpoint }) {
         const purposes = ["everything", ...Context.get(endpoint.annotations, AlsoFor)] as const;
-        const isAllowed = yield* Effect.provideService(isDeployer(purposes), Database, database);
+        const isAllowed = yield* isDeployer(purposes).pipe(
+          Effect.provideService(Database, database),
+          Effect.tapError((error) => Effect.logError("Nobody knows whose key this is", error)),
+          Effect.orElseSucceed(() => null),
+        );
+        // A command asks again after this. It isn't the key's fault.
+        if (isAllowed === null)
+          return HttpServerResponse.text("The database didn't answer.", { status: 503 });
         if (!isAllowed) return HttpServerResponse.text("Not found", { status: 404 });
         return yield* Effect.mapError(call, (error) =>
           HttpApiSchemaError.is(error) && error.kind === "Payload"

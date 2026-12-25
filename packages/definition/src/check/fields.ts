@@ -1,7 +1,8 @@
-import type { FieldDefinition, Fields } from "../fields/fields.ts";
+import { storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
 import { isTranslated } from "../fields/translated.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
 import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
+import { isName } from "./names.ts";
 
 /**
  * Checks the fields of a collection, or with `made: null` those that a site adds to its accounts and
@@ -23,6 +24,7 @@ export function checkFields(
         );
       return [
         ...checkField(place, field, fields, collections, made),
+        ...checkRenamed(path, key, field, fields),
         ...checkLanguagesOf(place, field, languages, made, where),
         ...(where ? checkNested(place, field, where) : []),
         ...("changeNeeds" in field && !(name === "accounts" && made === null)
@@ -99,6 +101,28 @@ function checkField(
     default:
   }
   return problems;
+}
+
+function checkRenamed(
+  path: string,
+  name: string,
+  { renamedFrom }: FieldDefinition,
+  siblings: Fields,
+) {
+  if (renamedFrom === undefined) return [];
+  const place = `${path}.${name}`;
+  if (!isName(renamedFrom) || renamedFrom === name)
+    return [
+      `${place} has renamedFrom: "${renamedFrom}", which can't be an earlier name of it. Write the name that it had before.`,
+    ];
+  const other = Object.entries(siblings).find(
+    ([sibling, field]) => sibling !== name && storedName(sibling, field) === renamedFrom,
+  );
+  return other
+    ? [
+        `${place} and ${path}.${other[0]} would share the values of "${renamedFrom}". Choose another name for the new one of them.`,
+      ]
+    : [];
 }
 
 function checkLanguagesOf(

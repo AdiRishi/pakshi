@@ -10,7 +10,7 @@ import {
   type Transcript,
 } from "@repo/definition";
 
-import { RefusalError } from "../refusal.ts";
+import { problemWith, RefusalError } from "../refusal.ts";
 import type { Money } from "./money.ts";
 import type { RichTextDocument, RichTextNode, StoredRichText } from "./rich-text.ts";
 import type { JsonObject, Value, ValueObject } from "./value.ts";
@@ -110,7 +110,7 @@ function encodeDate(date: Date, name: string) {
     code: "invalid",
     message,
     fix: `Check the date for ${name} before you save it.`,
-    fields: { [name.slice(name.lastIndexOf(".") + 1)]: message },
+    problems: [problemWith(name.slice(name.lastIndexOf(".") + 1), message)],
   });
 }
 

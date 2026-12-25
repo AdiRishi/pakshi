@@ -20,6 +20,7 @@ const stock = collection(
     until: { kind: "datetime", optional: true },
     parts: {
       kind: "list",
+      optional: true,
       fields: { size: { kind: "number" }, due: { kind: "datetime", optional: true } },
     },
   },
@@ -54,13 +55,13 @@ it("returns what it saved, with defaults, and changes only what it is told to", 
   expect(await site.get("stock", { name: "Soap" })).toEqual(changed);
 });
 
-it("refuses more choices than max allows", async () => {
+it("refuses more choices than max allows, and none where one is needed", async () => {
   const site = await openSite(
     siteOf({
       stock,
       baskets: collection("records", {
         stockIds: { kind: "reference", to: "stock", many: true, max: 1 },
-        days: { kind: "select", options: ["Mon", "Tue", "Wed"], many: true, max: 2 },
+        days: { kind: "select", label: "Days", options: ["Mon", "Tue", "Wed"], many: true, max: 2 },
       }),
     }),
   );
@@ -71,6 +72,14 @@ it("refuses more choices than max allows", async () => {
   await expect(
     site.create("baskets", { stockIds: [soap, tea], days: ["Mon", "Tue", "Wed"] }),
   ).rejects.toMatchObject({ code: "invalid", fields: ["stockIds", "days"] });
+  await expect(site.create("baskets", { stockIds: [], days: [] })).rejects.toMatchObject({
+    message:
+      "baskets.stockIds needs at least 1, and has none.\nbaskets.days needs at least 1, and has none.",
+    problems: [
+      { field: "stockIds" },
+      { label: "Days", message: "Add at least 1. There are none yet." },
+    ],
+  });
 });
 
 it("leaves nothing behind when one change of a batch is refused", async () => {

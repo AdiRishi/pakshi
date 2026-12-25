@@ -1,8 +1,17 @@
-import type { CollectionDefinition, FieldDefinition, Fields, Json } from "@repo/definition";
+import type {
+  CollectionDefinition,
+  FieldDefinition,
+  Fields,
+  Json,
+  SiteDefinition,
+} from "@repo/definition";
 import { Refusal } from "@repo/kernel";
+import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
+import { saveDraft } from "../../src/index.ts";
+import { dataModule } from "../../src/runtime.ts";
 import { dropUnused } from "../../src/schema/drop-unused.ts";
 import { randomFrom } from "../random.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
@@ -307,8 +316,86 @@ it("keeps values in a table that has no room for another column", async () => {
   ]);
 });
 
+it("keeps the values of renamed fields, while the release before goes on and after it comes back", async () => {
+  const stays = (fields: Fields, [room, day, code]: readonly [string, string, string]) =>
+    siteOf({
+      rooms: collection("records", { name: text }),
+      stays: collection("records", fields, {
+        capacity: [{ max: 1, per: [room, day] }],
+        unique: [[code]],
+      }),
+    });
+  const site = await openSite(
+    stays(
+      {
+        roomId: { kind: "reference", to: "rooms" },
+        day: { kind: "date" },
+        code: text,
+        guests: { kind: "list", fields: { called: text } },
+        meals: { kind: "blocks", optional, types: { dinner: { at: { kind: "time" } } } },
+      },
+      ["roomId", "day", "code"],
+    ),
+  );
+  const { id: room } = await site.create("rooms", { name: "Attic" });
+  const old = { roomId: room, code: "a", day: "2027-01-01", guests: [{ called: "Asha" }] };
+  await site.create("stays", { ...old, meals: [{ type: "dinner", at: "18:30" }] });
+
+  const next = await site.prepareRelease(
+    stays(
+      {
+        placeId: { kind: "reference", to: "rooms", renamedFrom: "roomId" },
+        night: { kind: "date", renamedFrom: "day" },
+        reference: { ...text, renamedFrom: "code" },
+        people: {
+          kind: "list",
+          renamedFrom: "guests",
+          fields: { name: { ...text, renamedFrom: "called" } },
+        },
+        food: {
+          kind: "blocks",
+          optional,
+          renamedFrom: "meals",
+          types: { dinner: { from: { kind: "time", renamedFrom: "at" } } },
+        },
+      },
+      ["placeId", "night", "reference"],
+    ),
+  );
+  await site.create("stays", { ...old, code: "b", day: "2027-01-02" });
+  await site.activate(next);
+
+  const { items } = await site.list("stays", { orderBy: [["night", "asc"]] });
+  expect(items).toMatchObject([
+    {
+      placeId: room,
+      night: "2027-01-01",
+      reference: "a",
+      people: [{ name: "Asha" }],
+      food: [{ type: "dinner", from: "18:30" }],
+    },
+    { night: "2027-01-02", reference: "b", food: null },
+  ]);
+  const third = { placeId: room, night: "2027-01-03", reference: "c", people: [{ name: "Tom" }] };
+  await expect(site.create("stays", { ...third, night: "2027-01-02" })).rejects.toMatchObject({
+    code: "full",
+  });
+  await expect(site.create("stays", { ...third, reference: "b" })).rejects.toMatchObject({
+    code: "duplicate",
+  });
+  await site.create("stays", third);
+  await expect(site.delete("rooms", room)).rejects.toMatchObject({ code: "in_use" });
+
+  await site.activate(1);
+  expect(await site.get("stays", { code: "c" })).toMatchObject({
+    roomId: room,
+    guests: [{ called: "Tom" }],
+  });
+});
+
 it("says what to do before anything changes", async () => {
-  const fields: Fields = { name: text, guests: { kind: "list", fields: { name: text } } };
+  const guests = (fields: Fields): FieldDefinition => ({ kind: "list", optional, fields });
+  const fields: Fields = { name: text, guests: guests({ name: text }) };
   const site = await openSite(siteOf({ parties: collection("records", fields) }));
   await site.create("parties", { name: "a", guests: [{ name: "Asha" }] });
   await site.create("parties", { name: "a", guests: [] });
@@ -322,9 +409,13 @@ it("says what to do before anything changes", async () => {
   expect(await refusalOf(collection("records", { ...fields, age }))).toBe(
     "parties.age is required, but 2 entries of parties have no value for it. Give it a default, or make it optional: true.",
   );
-  const older: Fields = { ...fields, guests: { kind: "list", fields: { name: text, age } } };
+  const older: Fields = { ...fields, guests: guests({ name: text, age }) };
   expect(await refusalOf(collection("records", older))).toMatch(
     /^parties\.guests\.age is required, but 1 entry of parties has no value/u,
+  );
+  const needed: Fields = { ...fields, guests: { kind: "list", fields: { name: text } } };
+  expect(await refusalOf(collection("records", needed))).toBe(
+    "parties.guests is required, but 1 entry of parties has no value for it. Make it optional: true, at least until everything has one.",
   );
   expect(await refusalOf(collection("records", fields, { unique: [["name"]] }))).toMatch(
     /^parties can't have unique: \["name"\], because 2 entries share/u,
@@ -388,6 +479,47 @@ it("counts what is missing in lists and blocks, and nothing in those that nobody
       "stories.body.talk.by is required, but 1 entry of stories has no value for it.",
     ].join("\n"),
   );
+});
+
+it("counts the entries with values that the next release doesn't use, also in lists and drafts", async () => {
+  const at: FieldDefinition = { kind: "time", optional };
+  const guests = (fields: Fields): FieldDefinition => ({ kind: "list", optional, fields });
+  const live = siteOf({
+    stays: collection("records", {
+      name: text,
+      price: { kind: "number", optional },
+      guests: guests({ name: text, at }),
+    }),
+    offers: collection("records", { name: text }),
+    pages: collection("content", { title: text, lead: { kind: "text", optional } }),
+  });
+  const site = await openSite(live);
+  await site.create("stays", { name: "a", price: 3, guests: [{ name: "Asha", at: "18:30" }] });
+  await site.create("stays", { name: "b", price: 4, guests: [{ name: "Tom" }] });
+  await site.create("stays", { name: "c" });
+  const gone = await site.create("stays", { name: "d", price: 5 });
+  await site.delete("stays", gone.id);
+  await site.create("offers", { name: "a" });
+  const draft = { collection: "pages", id: "one", language: null, seo: {}, revision: null };
+  await site.during(saveDraft({ ...draft, values: { lead: "Never published" } }));
+
+  const leftBy = (collections: SiteDefinition["collections"]) =>
+    site.during(dataModule.leavesBehind?.(live, siteOf(collections)) ?? Effect.succeed([]));
+  expect(await leftBy(live.collections)).toEqual([]);
+  const found = await leftBy({
+    stays: collection("records", {
+      name: text,
+      price: { kind: "money", currency: "GBP", optional },
+      guests: guests({ called: { ...text, renamedFrom: "name" } }),
+    }),
+    pages: collection("content", { title: text, intro: { kind: "text", optional } }),
+  });
+  expect(found.toSorted((one, other) => (one.place < other.place ? -1 : 1))).toEqual([
+    { place: "offers", entries: 1, isInside: false },
+    { place: "pages.lead", entries: 1, isInside: false },
+    { place: "stays.guests.at", entries: 1, isInside: true },
+    { place: "stays.price", entries: 2, isInside: false },
+  ]);
 });
 
 it("keeps a release and its values for 30 days after visitors last saw it", async () => {

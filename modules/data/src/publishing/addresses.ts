@@ -14,10 +14,13 @@ import { fieldsOf, type Collection } from "../schema/layout.ts";
 export interface Address {
   readonly entry: string;
   readonly field: string;
+  /** What the slug is kept under, also after somebody renamed the field. */
+  readonly key: string;
   /** Empty for a slug that all languages share. */
   readonly language: string;
   readonly slug: string;
 }
+type SavedAddress = Omit<Address, "field">;
 interface ChosenAddress extends Address {
   /** Pakshi made it, so it can make another if somebody else has just taken this one. */
   readonly isMade: boolean;
@@ -40,7 +43,7 @@ export const chooseAddresses = Effect.fnUntraced(function* (
   const slugs = slugFields(fieldsOf(collection.definition));
   if (!slugs.length) return [];
   const own = Map.groupBy(
-    yield* sql<Address>`SELECT entry, field, language, slug FROM pakshi_addresses
+    yield* sql<SavedAddress>`SELECT entry, key, language, slug FROM pakshi_addresses
       WHERE collection = ${name}
         AND entry IN (SELECT value FROM json_each(${JSON.stringify(entries.map(({ id }) => id))}))
       ORDER BY since DESC`,
@@ -52,7 +55,7 @@ export const chooseAddresses = Effect.fnUntraced(function* (
       [...values].slice(0, translated ? undefined : 1).map(([language, stored]) => {
         const written = stored[key];
         // It may be from before the slug had languages of its own, or from when it still had them.
-        const known = own.get(entry)?.filter((one) => one.field === field) ?? [];
+        const known = own.get(entry)?.filter((one) => one.key === key) ?? [];
         const kept =
           known.find(
             ({ language: one }) => one === "" || one === (translated ? language : first),
@@ -60,6 +63,7 @@ export const chooseAddresses = Effect.fnUntraced(function* (
         return {
           entry,
           field,
+          key,
           language: translated ? language : "",
           slug: written !== null && written !== undefined ? textOf(written) : kept?.slug,
           base: toSlug(textOf(stored[from])) || entry,
@@ -67,24 +71,24 @@ export const chooseAddresses = Effect.fnUntraced(function* (
       }),
     ),
   );
-  const toMake = wanted.flatMap(({ slug, field, base }) =>
-    slug === undefined ? [{ field, base }] : [],
+  const toMake = wanted.flatMap(({ slug, key, base }) =>
+    slug === undefined ? [{ key, base }] : [],
   );
   const taken = toMake.length
-    ? yield* sql<Address>`SELECT DISTINCT a.entry, a.field, a.language, a.slug
+    ? yield* sql<SavedAddress>`SELECT DISTINCT a.entry, a.key, a.language, a.slug
         FROM json_each(${JSON.stringify(toMake)}) w CROSS JOIN pakshi_addresses a
-        ON a.collection = ${name} AND a.field = w.value ->> 'field'
+        ON a.collection = ${name} AND a.key = w.value ->> 'key'
           AND a.slug >= w.value ->> 'base' AND a.slug < (w.value ->> 'base') || '.'`
     : [];
 
-  const known = wanted.flatMap(({ entry, field, language, slug }) =>
-    slug === undefined ? [] : [{ entry, field, language, slug }],
+  const known = wanted.flatMap(({ entry, key, language, slug }) =>
+    slug === undefined ? [] : [{ entry, key, language, slug }],
   );
   const chosen: ChosenAddress[] = [];
   for (const { base, slug: own, ...address } of wanted) {
     const others = new Set(
       [...taken, ...known, ...chosen]
-        .filter((other) => other.entry !== address.entry && other.field === address.field)
+        .filter((other) => other.entry !== address.entry && other.key === address.key)
         .filter((other) => !canBothHave(other, address))
         .map(({ slug }) => slug),
     );
@@ -106,7 +110,6 @@ const slugFields = (fields: Fields) =>
 
 /** The values of an entry in one language with the slugs that it gets. */
 export function withSlugs(
-  { fields }: Collection,
   entry: string,
   values: Stored,
   language: string,
@@ -115,10 +118,7 @@ export function withSlugs(
   const slugs = addresses
     .filter((address) => address.entry === entry)
     .filter((address) => address.language === "" || address.language === language)
-    .flatMap(({ field, slug }) => {
-      const key = fields.get(field)?.key;
-      return key === undefined ? [] : [[key, slug] as const];
-    });
+    .map(({ key, slug }) => [key, slug] as const);
   return { ...values, ...Object.fromEntries(slugs) };
 }
 
@@ -130,27 +130,29 @@ export const takeAddresses = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const refuse = yield* refuseIf;
-  return addresses.flatMap(({ entry, field, language, slug }): readonly Statement<object>[] => [
-    sql`INSERT INTO pakshi_addresses (collection, field, language, slug, entry, since)
-      SELECT ${name}, ${field}, ${language}, ${slug}, ${entry}, max(${now}, coalesce(max(since) + 1, 0))
+  return addresses.flatMap(
+    ({ entry, field, key, language, slug }): readonly Statement<object>[] => [
+      sql`INSERT INTO pakshi_addresses (collection, key, language, slug, entry, since)
+      SELECT ${name}, ${key}, ${language}, ${slug}, ${entry}, max(${now}, coalesce(max(since) + 1, 0))
       FROM pakshi_addresses WHERE collection = ${name} AND entry = ${entry}
       ON CONFLICT DO UPDATE SET since = excluded.since WHERE entry = excluded.entry`,
-    refuse(
-      new Refusal({
-        code: "duplicate",
-        message: `Another entry of ${name} has the address "${slug}", or had it before.`,
-        fix: `Choose another ${field}.`,
-        words: {
-          en: `Another page has the address "${slug}", or had it before. Choose another one.`,
-          fr: `Une autre page a l'adresse « ${slug} », ou l'a eue avant. Choisissez-en une autre.`,
-        },
-        collection: name,
-        fields: [field],
-      }),
-      `SELECT 1 FROM pakshi_addresses
-        WHERE collection = ? AND field = ? AND (language IN ('', ?) OR ? = '') AND slug = ?
+      refuse(
+        new Refusal({
+          code: "duplicate",
+          message: `Another entry of ${name} has the address "${slug}", or had it before.`,
+          fix: `Choose another ${field}.`,
+          words: {
+            en: `Another page has the address "${slug}", or had it before. Choose another one.`,
+            fr: `Une autre page a l'adresse « ${slug} », ou l'a eue avant. Choisissez-en une autre.`,
+          },
+          collection: name,
+          fields: [field],
+        }),
+        `SELECT 1 FROM pakshi_addresses
+        WHERE collection = ? AND key = ? AND (language IN ('', ?) OR ? = '') AND slug = ?
           AND entry <> ?`,
-      [name, field, language, language, slug, entry],
-    ),
-  ]);
+        [name, key, language, language, slug, entry],
+      ),
+    ],
+  );
 });

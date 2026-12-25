@@ -1,13 +1,13 @@
 import { Published } from "@repo/data";
 import type { SiteDefinition } from "@repo/definition";
-import { Call, Database, hash, Jobs } from "@repo/kernel";
+import { Call, Database, hash, Jobs, storedDefinitions } from "@repo/kernel";
 import { call } from "@repo/kernel/contract";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { learn } from "./learn.ts";
-import { openIndex } from "./search-index.ts";
+import { openIndex, SearchIndex } from "./search-index.ts";
 import { howItIsMade, update } from "./update.ts";
 import { putOnList, selectNames, type Waiting } from "./waiting.ts";
 
@@ -97,10 +97,18 @@ const doNextPart = Effect.fnUntraced(function* (searched: readonly string[], mad
   return waiting.length === entriesAtOnce || (yield* learn());
 });
 
+/** Whether an index was made that no release can use again. Then everything in it goes. */
+const isLeftBehind = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const [made] = yield* sql`SELECT 1 FROM pakshi_search_made_for`;
+  if (!made || (yield* SearchIndex) === null) return false;
+  return !(yield* storedDefinitions).some(({ search }) => search);
+});
+
 export const work = Effect.fn("search.work")(function* () {
   const { definition } = (yield* Call).release;
-  if (!definition.search) return;
-  const searched = Object.keys(definition.search);
+  if (!definition.search && !(yield* isLeftBehind)) return;
+  const searched = Object.keys(definition.search ?? {});
   const hasMore = yield* doNextPart(searched, yield* madeForThis(definition));
   if (hasMore) yield* (yield* Jobs).send(workJob, {});
 });
