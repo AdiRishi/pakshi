@@ -35,7 +35,7 @@ export class Published extends Context.Service<
       entry: EntryName,
       fields: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, readonly FieldText[]>, SqlError, Call>;
-    /** All entries that are published in some language. */
+    /** All entries that are published in some language, in the order of their IDs. */
     readonly ids: (collection: string) => Effect.Effect<readonly string[], SqlError, Call>;
   }
 >()("@repo/data/Published") {
@@ -84,7 +84,7 @@ export class Published extends Context.Service<
         ids: Effect.fnUntraced(function* (name) {
           const { table } = yield* inModule(find(name));
           const rows = yield* sql.unsafe<{ id: string }>(
-            `SELECT DISTINCT id FROM ${identifier(table)}`,
+            `SELECT DISTINCT id FROM ${identifier(table)} ORDER BY id`,
           );
           return rows.map(({ id }) => id);
         }),

@@ -18,7 +18,7 @@ export const followChanges = Layer.effect(
       changed: ({ collection, id }) =>
         Effect.flatMap(searched, (names) =>
           Effect.forEach(names.has(collection) ? [id] : [], (entry) =>
-            save(updateJob, { collection, entry }, { key: `${collection}/${entry}` }),
+            save(updateJob, { collection, entries: [entry] }, { key: `${collection}/${entry}` }),
           ),
         ),
       deleted: (collections) =>

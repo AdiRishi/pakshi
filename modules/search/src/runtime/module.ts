@@ -1,9 +1,10 @@
 import type { Published } from "@repo/data";
 import {
   Database,
-  type Call,
+  Call,
   type Jobs,
   type Module,
+  type QueueFailed,
   type Refusal,
   type RuleBroken,
 } from "@repo/runtime";
@@ -16,13 +17,13 @@ import type { SqlError } from "effect/sql/SqlError";
 import { SearchCalls } from "../contract/index.ts";
 import { find } from "./finding/find.ts";
 import { like } from "./finding/like.ts";
-import { forget, forgetJob, rebuild } from "./index/rebuild.ts";
+import { fill, fillJob, forget, forgetJob, rebuild, rebuildJob } from "./index/rebuild.ts";
 import { openIndex, type SearchIndex } from "./index/search-index.ts";
 import { migrations } from "./index/tables.ts";
 import { update, updateJob } from "./index/update.ts";
 import type { MeaningFailed } from "./meaning/meaning.ts";
 
-const SearchJobs = calls(updateJob, forgetJob);
+const SearchJobs = calls(updateJob, forgetJob, rebuildJob, fillJob);
 type Services = Database | SearchIndex | Published | Jobs;
 
 /** Finds what staff have published, by its meaning and by its words. */
@@ -42,6 +43,20 @@ export const searchModule: Module<Services> = {
         )
       : Effect.void,
   whenLive: (site) => Effect.orDie(rebuild(site)),
+  // The queue can still run the Runtime before this one when a release goes live, and a site that
+  // was restored from a backup has an empty index.
+  schedules: ({ search }) =>
+    search
+      ? [
+          {
+            name: rebuildJob._tag,
+            job: rebuildJob._tag,
+            payload: {},
+            cron: "17 * * * *",
+            timeZone: "UTC",
+          },
+        ]
+      : [],
 };
 
 const inModule = Effect.map(
@@ -50,7 +65,11 @@ const inModule = Effect.map(
     <Input, Output>(
       run: (
         input: Input,
-      ) => Effect.Effect<Output, Refusal | RuleBroken | SqlError | MeaningFailed, Services | Call>,
+      ) => Effect.Effect<
+        Output,
+        Refusal | RuleBroken | SqlError | MeaningFailed | QueueFailed,
+        Services | Call
+      >,
     ) =>
     (input: Input) =>
       run(input).pipe(
@@ -58,6 +77,7 @@ const inModule = Effect.map(
           RuleBroken: Effect.die,
           SqlError: Effect.die,
           MeaningFailed: Effect.die,
+          QueueFailed: Effect.die,
         }),
         Effect.provideContext(services),
       ),
@@ -74,6 +94,10 @@ const JobsLayer = SearchJobs.toLayer(
   Effect.map(inModule, (handle) => ({
     "search.update": handle(update),
     "search.forget": handle(({ collection }) => forget(collection)),
+    "search.fill": handle(fill),
+    "search.rebuild": handle(() =>
+      Effect.flatMap(Call, ({ release }) => rebuild(release.definition)),
+    ),
   })),
 );
 
