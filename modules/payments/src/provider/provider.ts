@@ -173,12 +173,13 @@ export interface PaymentProvider {
 
   /**
    * Checks who sent a message, with the bytes as they came. `null` is a genuine one that is about
-   * nothing of ours. The provider waits, so this asks for nothing.
+   * nothing of ours. The provider waits, so this asks for nothing if it can. Only mIPS can open its
+   * own messages, and when it doesn't answer that is `ProviderUnclear`: read the message again later.
    */
   readonly readNotice: (request: {
     readonly headers: Headers;
     readonly body: string;
-  }) => Effect.Effect<Notice | null, NoticeForged>;
+  }) => Effect.Effect<Notice | null, NoticeForged | ProviderUnclear>;
   /** What the provider wants to read as an answer. */
   readonly thanks: string;
 
