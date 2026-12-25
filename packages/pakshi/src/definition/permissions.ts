@@ -1,4 +1,4 @@
-import type { Collection } from "@repo/module/site";
+import type { Collection, Problem } from "@repo/module/site";
 
 import type { SiteDefinition } from "./site-definition.ts";
 
@@ -39,11 +39,21 @@ export type PermissionOf<S extends SiteDefinition> =
       : never)
   | (keyof S["permissions"] & string);
 
-/** One permission, several that somebody must all have, or "any staff". */
-export type NeedsOf<S extends SiteDefinition> =
-  | "any staff"
-  | PermissionOf<S>
-  | readonly PermissionOf<S>[];
+/** What to write for a name that isn't a permission. Studio's own words for one are a likely guess. */
+type NotAPermission<N> = N extends "money" | "money.see" | "money.read"
+  ? 'Studio calls it "See money", and the permission is "payments.read".'
+  : `"${N & string}" isn't a permission of this site. A permission is "<collection or part>.<verb>", as in "bookings.edit" or "payments.read". "any staff" is for everybody in Studio.`;
+type OneNeed<S extends SiteDefinition, N> =
+  N extends PermissionOf<S> ? N : Problem<NotAPermission<N>>;
+/**
+ * `needs` as it was written: one permission, several that somebody must all have, or "any staff".
+ * A name that isn't a permission of this site gets a sentence at that name.
+ */
+export type NeedsOf<S extends SiteDefinition, N> = N extends "any staff"
+  ? N
+  : N extends readonly unknown[]
+    ? { readonly [I in keyof N]: OneNeed<S, N[I]> }
+    : OneNeed<S, N>;
 
 /** Every name in a role is a permission of this site. An owner's own can't be given away. */
 export type RoleCheck<S extends SiteDefinition, R> = {

@@ -105,6 +105,7 @@ export interface Site<S extends SiteDefinition> {
     const N extends keyof S["data"] & string,
     const I extends Fields = {},
     const W extends WhereOf<S["data"][N]> = WhereOf<S["data"][N]>,
+    const P extends string | readonly string[] = "any staff",
   >(
     collection: N,
     name: string,
@@ -121,7 +122,7 @@ export interface Site<S extends SiteDefinition> {
        * A button that gives money back needs "payments.refund", which asks for a code from their
        * phone. Without it, `site.payments.refund` refuses in the middle of the button's code.
        */
-      needs: NeedsOf<S>;
+      needs: P & NeedsOf<S, P>;
       /** What staff fill in first. */
       input?: FieldsBeside<S["data"], I>;
       run: (call: {
@@ -138,12 +139,12 @@ export interface Site<S extends SiteDefinition> {
    * `needs` says who sees it, such as "payments.read" for sums, or "any staff". An amount in it stays
    * hidden from whoever lacks "payments.read".
    */
-  report<const F extends Fields>(
+  report<const F extends Fields, const P extends string | readonly string[] = "any staff">(
     name: string,
     options: {
       label: string;
       help?: string;
-      needs: NeedsOf<S>;
+      needs: P & NeedsOf<S, P>;
       columns: F;
       rows: () => Awaitable<readonly New<F>[]>;
     },

@@ -1019,3 +1019,19 @@ defineSite({
     helper: { label: "Helper", can: ["notes.edit", "staff.edit"] },
   },
 });
+
+// 194. A permission with a letter missing, among several
+school.action("finishedLessons", "check", {
+  label: "Check",
+  // @ts-expect-error
+  needs: ["finishedLessons.edit", "finishedLesson.read"],
+  run: () => {},
+});
+// 195. A report for a role, which is no permission
+school.report("totals", {
+  label: "Totals",
+  // @ts-expect-error
+  needs: "bookkeeper",
+  columns: { name: field.text() },
+  rows: () => [],
+});
