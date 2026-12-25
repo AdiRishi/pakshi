@@ -101,7 +101,7 @@ All projects share the limits of one Cloudflare account, so the edge counts for 
 | What                | Limit                                           | Above it                                                     |
 | ------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
 | Jobs                | 300 a minute                                    | The Runtime keeps them in its database and sends them later  |
-| Jobs at work        | 50, of the 250 that Cloudflare runs for a queue | They come again some minutes later                           |
+| Jobs at work        | 50, of the 250 that Cloudflare runs for a queue | They come again after a minute, which isn't an attempt       |
 | Time for one job    | 30 seconds                                      | It is stopped and comes again, and staff see it when it ends |
 | Starts of workflows | 300 a minute                                    | `start` throws                                               |
 | Open workflow runs  | 2,000                                           | `start` throws                                               |

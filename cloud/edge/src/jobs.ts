@@ -3,7 +3,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
 import { jobsAMinute, jobSeconds } from "./limits.ts";
-import type { ProjectProps } from "./names.ts";
+import { directory, type ProjectProps } from "./names.ts";
 import { isMissing, runtimeOf } from "./project-workers.ts";
 import { type Counting, usageOf } from "./usage.ts";
 
@@ -25,7 +25,9 @@ export class JobQueue extends WorkerEntrypoint<Bindings, ProjectProps> {
   }
 }
 
-type Delivery = Pick<Bindings, "RUNTIMES"> & Counting;
+type Delivery = Pick<Bindings, "RUNTIMES" | "DIRECTORY"> & {
+  readonly JOBS: Pick<Bindings["JOBS"], "send">;
+} & Counting;
 
 async function ask(env: Delivery, project: string, path: string, body?: JobDelivery) {
   const response = await runtimeOf(env.RUNTIMES, project, { door: "platform" }).fetch(
@@ -36,6 +38,15 @@ async function ask(env: Delivery, project: string, path: string, body?: JobDeliv
   return response;
 }
 
+/** A script can also be missing because it isn't there everywhere yet. */
+async function isDeleted({ DIRECTORY }: Delivery, project: string) {
+  try {
+    return (await DIRECTORY.get(directory.gone(project))) !== null;
+  } catch {
+    return false;
+  }
+}
+
 async function deliver(message: Message<ProjectMessage>, dead: boolean, env: Delivery) {
   const { id, body, attempts } = message;
   const { project, job } = body;
@@ -43,8 +54,11 @@ async function deliver(message: Message<ProjectMessage>, dead: boolean, env: Del
   // The clock and a job that the queue has given up only write into the project's database.
   const isWork = job !== null && !dead;
   try {
-    if (isWork && !(await usage.startJob(id)))
-      return message.retry({ delaySeconds: 60 * attempts });
+    if (isWork && !(await usage.startJob(id))) {
+      // As a new message, because the queue gives up after some attempts, and this wasn't one.
+      await env.JOBS.send(body, { delaySeconds: 60 });
+      return message.ack();
+    }
     if (job === null) {
       await ask(env, project, "/clock");
       return message.ack();
@@ -55,8 +69,8 @@ async function deliver(message: Message<ProjectMessage>, dead: boolean, env: Del
     if (again === null) message.ack();
     else message.retry({ delaySeconds: again });
   } catch (error) {
-    // The project was deleted.
-    if (error instanceof Error && isMissing(error)) return message.ack();
+    if (error instanceof Error && isMissing(error) && (await isDeleted(env, project)))
+      return message.ack();
     console.error(`A message for ${project} failed.`, error);
     // The clock comes again in a minute by itself.
     if (job === null) message.ack();

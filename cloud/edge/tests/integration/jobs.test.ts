@@ -13,6 +13,16 @@ const RUNTIMES = fakeNamespace({
   },
 });
 
+/** Remembers what is sent again. */
+function fakeQueue() {
+  const sent: ProjectMessage[] = [];
+  const send = async (body: ProjectMessage) => {
+    sent.push(body);
+    return { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } };
+  };
+  return { sent, send };
+}
+
 it("lets each message of the shared queue succeed or fail alone", async () => {
   const job = { id: "1", name: "email.send", payload: {} };
   const messages = [
@@ -20,19 +30,21 @@ it("lets each message of the shared queue succeed or fail alone", async () => {
     { project: "quiet", job },
     { project: "busy", job },
     { project: "deleted", job },
+    { project: "not everywhere yet", job },
     { project: "broken", job: null },
     { project: "quiet", job: null },
   ].map((body, index) => ({ id: String(index), timestamp: new Date(), attempts: 2, body }));
   const batch = createMessageBatch<ProjectMessage>("jobs", messages);
-  await deliverAll(batch, { ...env, RUNTIMES });
+  await env.DIRECTORY.put("gone:deleted", "1");
+  await deliverAll(batch, { ...env, RUNTIMES, JOBS: fakeQueue() });
 
   const { explicitAcks, retryMessages } = await getQueueResult(batch, createExecutionContext());
-  expect(explicitAcks.toSorted()).toEqual(["1", "3", "4", "5"]);
-  expect(retryMessages).toEqual([{ msgId: "0" }, { msgId: "2" }]);
+  expect(explicitAcks.toSorted()).toEqual(["1", "3", "5", "6"]);
+  expect(retryMessages).toEqual([{ msgId: "0" }, { msgId: "2" }, { msgId: "4" }]);
   expect(RUNTIMES.asked).toContainEqual({ project: "quiet", door: "platform", path: "/clock" });
 });
 
-it("never lets the slow jobs of one project hold all consumers", async () => {
+it("never lets the slow jobs of one project hold all consumers, and loses none", async () => {
   const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
   const slowly = fakeNamespace({
     slow: async () => {
@@ -52,14 +64,17 @@ it("never lets the slow jobs of one project hold all consumers", async () => {
       })),
     );
   const [slow, quiet] = [batchOf("slow", 60), batchOf("quiet", 1)];
-  const bindings = { ...env, RUNTIMES: slowly };
+  const JOBS = fakeQueue();
+  const bindings = { ...env, RUNTIMES: slowly, JOBS };
   const delivered = deliverAll(slow, bindings);
   await deliverAll(quiet, bindings);
   await expect.poll(() => slowly.asked.length).toBe(51);
   finish();
   await delivered;
   const { explicitAcks, retryMessages } = await getQueueResult(slow, createExecutionContext());
-  expect([explicitAcks.length, retryMessages.length]).toEqual([50, 10]);
+  // Those that had no place come again as new ones, so waiting never uses up their attempts.
+  expect([explicitAcks.length, retryMessages.length, JOBS.sent.length]).toEqual([60, 0, 10]);
+  expect(JOBS.sent[0]).toMatchObject({ project: "slow", job: { name: "wait" } });
 });
 
 it("doesn't repeat the other messages if the count of one project fails", async () => {
@@ -81,7 +96,7 @@ it("doesn't repeat the other messages if the count of one project fails", async 
       body: { project, job: { id: "1", name: "wait", payload: {} } },
     })),
   );
-  await deliverAll(batch, { RUNTIMES, USAGE: failing });
+  await deliverAll(batch, { ...env, RUNTIMES, JOBS: fakeQueue(), USAGE: failing });
   const { explicitAcks, retryMessages } = await getQueueResult(batch, createExecutionContext());
   expect([explicitAcks, retryMessages]).toEqual([["quiet"], [{ msgId: "slow" }]]);
 });
