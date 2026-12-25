@@ -114,8 +114,8 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 | `local.press(collection, action, recordId, input)` | Presses a button in Studio, and returns what it says |
 | `local.report(name)` | The rows of a report |
 | `local.pay(url, outcome)` | What the buyer does on the payment page: `"paid"`, `"declined"` or `"cancelled"`. The handlers have run when it returns. |
-| `local.pay(url)` with the `url` of `site.shop.checkout` | Gives an address first, and takes the cheapest delivery. Then it pays. |
-| `local.shop.addProduct({ title, variants })` | Publishes a product. A variant has a `price`, and can have `options` and `stock`. It returns `variantIds`. |
+| `local.pay(url)` with the `url` of `site.shop.checkout` | Gives an address first, and takes the cheapest delivery. Then it pays. It throws if everything in the basket is sold out, or if nothing delivers to the first country of `deliverTo`. |
+| `local.shop.addProduct({ title, variants })` | Publishes a product. A variant has a `price`, and can have `options` and `stock`. `categories` takes titles, and Pakshi makes their slugs. It returns `variantIds`. |
 | `local.shop.addDelivery({ name, price })` and `addCode({ code, percent })` | Adds what a checkout needs |
 | `local.shop.setPrice(variantId, price)` and `setStock(variantId, stock)` | Changes them while somebody has the variant in the basket |
 | `local.shop.send(orderId)`, `takeBack(orderId, { [variantId]: 1 })` and `cancel(orderId)` | What staff do with an order |

@@ -32,13 +32,16 @@ import { z } from "zod";
 
 import { site } from "./site";
 
-export const openHome = createServerFn().handler(async () => {
-  const [{ headline }, { items }] = await Promise.all([
-    site.data.home.get(),
-    site.shop.products.list({ limit: 24 }),
-  ]);
-  return { headline, products: items };
-});
+export const openHome = createServerFn()
+  .validator(z.object({ category: z.string().optional() }))
+  .handler(async ({ data: { category } }) => {
+    const [{ headline }, categories, { items }] = await Promise.all([
+      site.data.home.get(),
+      site.shop.categories(),
+      site.shop.products.list({ limit: 24, ...(category && { category }) }),
+    ]);
+    return { headline, categories, products: items };
+  });
 
 export const openProduct = createServerFn()
   .validator(z.object({ slug: z.string() }))
@@ -72,26 +75,35 @@ export const checkout = createServerFn({ method: "POST" }).handler(async () => {
 
 export const openOrder = createServerFn()
   .validator(z.object({ order: z.string() }))
-  .handler(async ({ data }) => {
-    const order = await site.shop.orders.get(data.order);
-    if (!order) throw notFound();
-    return { number: order.number };
-  });
+  .handler(({ data }) => site.shop.orders.get(data.order));
 ```
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Image } from "pakshi/react";
+import { z } from "zod";
 
 import { openHome } from "../shop";
 
-export const Route = createFileRoute("/")({ loader: () => openHome(), component: Home });
+export const Route = createFileRoute("/")({
+  validateSearch: z.object({ category: z.string().optional() }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => openHome({ data: deps }),
+  component: Home,
+});
 
 function Home() {
-  const { headline, products } = Route.useLoaderData();
+  const { headline, categories, products } = Route.useLoaderData();
   return (
     <main>
       <h1>{headline}</h1>
+      <nav>
+        {categories.map(({ slug, title }) => (
+          <Link key={slug} to="/" search={{ category: slug }}>
+            {title}
+          </Link>
+        ))}
+      </nav>
       {products.map(({ id, slug, title, from, images: [image] }) => (
         <Link key={id} to="/products/$slug" params={{ slug }}>
           {image && <Image image={image} sizes="20rem" />}
@@ -184,9 +196,36 @@ export const Route = createFileRoute("/order")({
   validateSearch: z.object({ order: z.string() }),
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => openOrder({ data: deps }),
-  component: () => <h1>Thank you. Your order is number {Route.useLoaderData().number}.</h1>,
+  component: OrderPage,
 });
+
+function OrderPage() {
+  const order = Route.useLoaderData();
+  // They paid in another browser, for example in the app of their bank.
+  if (!order) return <h1>Thank you. We have sent your receipt by email.</h1>;
+  const { number, status, lines, discount, delivery, total, address, trackingUrl } = order;
+  return (
+    <main>
+      <h1>Thank you. Your order is number {number}.</h1>
+      {status === "cancelled" && <p>It was cancelled, and your money goes back.</p>}
+      {lines.map(({ title, options, quantity, returned, total: price }, index) => (
+        <p key={index}>
+          {[title, ...Object.values(options)].join(", ")}, {quantity}, {price.text}
+          {returned > 0 && `, ${returned} came back`}
+        </p>
+      ))}
+      {discount && <p>With the code {discount.code} you saved {discount.amount.text}.</p>}
+      <p>
+        Delivery {delivery.text}, in all {total.text}
+      </p>
+      {address && <p>It goes to {[address.line1, address.postcode, address.city].join(", ")}.</p>}
+      {trackingUrl && <a href={trackingUrl}>See where it is</a>}
+    </main>
+  );
+}
 ```
+
+An order is `null` for anybody but its buyer. A guest who pays in the app of their bank may come back in another browser, so thank them there too.
 
 Pakshi's own pages ask for the address and the delivery, and take the payment. Pakshi keeps the stock right, sends the receipt, and tells the buyer when staff mark the order as sent.
 
@@ -222,7 +261,7 @@ site.on("order.paid", async ({ order }) => {
 });
 ```
 
-`cart.add(variantId, 1, { note: "Happy birthday" })` keeps a wish for one line. `order.cancelled` comes when staff cancel an order.
+`cart.add(variantId, 1, { note: "Happy birthday" })` keeps a wish for one line. `order.cancelled` comes when staff cancel an order, and when the buyer's bank takes all of its money back.
 
 ## Rules that cost people time
 
@@ -233,12 +272,16 @@ site.on("order.paid", async ({ order }) => {
 - **Cart methods don't throw** when something is sold out. They return the cart with a `problem` on the line, or a `codeProblem`. Show both.
 - **Stock is held at the checkout,** not when something goes into the basket. It is held for about 40 minutes, and longer while the buyer pays.
 - **Prices include the tax.** Delivery is added at the checkout. A discount code takes something off the things, and never off the delivery.
-- **The basket has the language of the page.** On `/fr/panier` it is in French, if `fr` is one of the site's `languages`.
+- **On a site with several languages, name the language each time,** as in `cart.get({ language: "fr" })`, `cart.add(variantId, 1, { language: "fr" })` and `checkout({ returnTo: "/fr/commande", language: "fr" })`. The names in the basket and in the order, the `problem` of a line and the email that an order was sent are in that language. Pakshi doesn't read it from the address of the page.
+- **`cart.total` and `cart.discount` count only what the buyer can have now,** as the checkout does. A line with a `problem` still shows what they asked for.
+- **A basket has one code.** Another code replaces it, also if the new one is wrong. `applyCode("")` removes it.
+- **A code with a limit is used when somebody goes on to pay.** If they come back after more than 40 minutes and somebody else has used it, Pakshi gives the late payment back.
 - **A guest's basket stays when they sign in.** Pakshi deletes a basket that nobody changed for 30 days.
 - **A shop order sends `order.paid`,** and never `payment.paid`.
+- **A product and its variants belong together.** Staff copy a product in Studio, and the copy gets variants of its own. Pakshi refuses to publish a variant that another product has.
 - **An order is there once it is paid.** If the bank takes days, the buyer sees a page of Pakshi's that says so, and not your `returnTo`.
 - **`orders.get` finds only the visitor's own order,** also for a guest who comes back from the payment. `orders.mine()` lists the newest 100 of an account.
-- **`products.list({ category, search })`** filters, and brings 25 products unless you pass a `limit`. `category` is a title as in `product.categories`. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
+- **`products.list({ category, search })`** filters, and brings 25 products unless you pass a `limit` up to 100. `category` is a `slug`, from `site.shop.categories()` or `product.categories`. It stays the same when staff rename the category. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
 
 ## What Pakshi refuses
 
@@ -247,6 +290,8 @@ site.on("order.paid", async ({ order }) => {
 | `The cart is empty` (`condition`) | Show the button for the checkout only if `cart.count` is above 0. |
 | `No product has a variant with this ID` (`not_found`) | Pass the ID of one of `product.variants`, and not that of the product. |
 | `A cart belongs to a visitor` | Use `site.shop.cart` and `site.shop.checkout` in a server function, and not in `src/handlers`. |
+| `The site has no language "de"` (`invalid`) | Pass one of `languages` in `defineSite`. |
+| `limit is 200, and can be from 1 to 100` (`invalid`) | Use `nextCursor` for the rest. |
 | `shop needs payments` | Add `payments: { currencies: { GBP: "stripe" } }`. |
 | `Add shop: { deliverTo: ["GB"] } to defineSite` | The shop is off. |
 | `The path of shop needs $slug` | Write it as in `"/products/$slug"`. |
