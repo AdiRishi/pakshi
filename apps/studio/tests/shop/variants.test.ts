@@ -6,7 +6,9 @@ import {
   addValue,
   missingIn,
   nameOfVariant,
+  hasLost,
   removeChoice,
+  restorePrices,
   setPicture,
 } from "../../src/shop/products/variants.ts";
 
@@ -40,4 +42,15 @@ it("offers again what somebody removed, in its place", () => {
   const without = inSizesAndColours.filter((one) => nameOfVariant(one) !== "S, Rust");
   const [missing = []] = missingIn(without);
   expect(names(addMissing(without, missing))).toEqual(names(inSizesAndColours));
+});
+
+it("brings back the prices that one for all wrote over", () => {
+  const price = (minor: number) => ({ $money: [minor, "GBP"] });
+  const before = inSizesAndColours.map((one, index) => ({ ...one, price: price(index) }));
+  const all = before.map((one) => ({ ...one, price: price(3000), sku: "NEW" }));
+  expect(hasLost(before, all, "price")).toBe(true);
+  // Another size came since, and it keeps its price.
+  const undone = restorePrices(addValue(all, "Size", "L"), before, "price");
+  expect(undone.map((one) => one["price"])).toEqual([0, 1, 2, 3, 3000, 3000].map(price));
+  expect(undone[0]).toMatchObject({ sku: "NEW" });
 });

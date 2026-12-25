@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields, Json } from "@repo/definition";
+import { type FieldDefinition, type Fields, type Json } from "@repo/definition";
 import clsx from "clsx";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -13,10 +13,18 @@ import { applyChange, type Change } from "../../fields/change.ts";
 import { FieldList, useFrame, type EditProps } from "../../fields/edit.tsx";
 import { useEditing } from "../../fields/editing.ts";
 import { Group } from "../../fields/group.tsx";
-import { readImage, readItems, readText, type Item } from "../../fields/values.ts";
+import { readAmount, readImage, readItems, readText, type Item } from "../../fields/values.ts";
+import { AmountInput } from "../../money/amount-input.tsx";
 import { ChoicesEditor } from "./choices-editor.tsx";
-import { PriceInput } from "./price-input.tsx";
-import { addMissing, choicesOf, missingIn, nameOfVariant, restore } from "./variants.ts";
+import {
+  addMissing,
+  choicesOf,
+  hasLost,
+  missingIn,
+  nameOfVariant,
+  restore,
+  restorePrices,
+} from "./variants.ts";
 
 const columns = ["price", "was", "sku"] as const;
 type ColumnName = (typeof columns)[number];
@@ -37,19 +45,18 @@ export function VariantsField({ pictures, variants, change, ...props }: Variants
   const frame = useFrame(props);
   const { field } = props;
 
+  const offerUndo = (title: string, how: How) =>
+    toasts.add({
+      title,
+      actionProps: { children: t("common.undo"), onClick: () => change(how) },
+    });
   /** For something that takes variants with their prices away. */
   function changeWithUndo(title: string, how: How) {
     change(how);
-    toasts.add({
-      title,
-      actionProps: {
-        children: t("common.undo"),
-        onClick: () => change((now) => restore(now, variants)),
-      },
-    });
+    offerUndo(title, (now) => restore(now, variants));
   }
 
-  const table = { ...props, variants, change, changeWithUndo };
+  const table = { ...props, variants, change, changeWithUndo, offerUndo };
   const [only, ...others] = variants;
   const { price, was, sku } = field.fields;
   const inOneKind: Fields | undefined = price && was && sku && { price, was, sku };
@@ -82,6 +89,7 @@ export function VariantsField({ pictures, variants, change, ...props }: Variants
 
 interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
   changeWithUndo: (title: string, how: How) => void;
+  offerUndo: (title: string, how: How) => void;
 }
 
 const currencyOf = (field: FieldDefinition | undefined) =>
@@ -89,11 +97,20 @@ const currencyOf = (field: FieldDefinition | undefined) =>
 const rowClass =
   "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_9rem_2.75rem]";
 
-function VariantTable({ field, path, variants, change, changeWithUndo }: VariantTableProps) {
+function VariantTable({
+  field,
+  path,
+  variants,
+  change,
+  changeWithUndo,
+  offerUndo,
+}: VariantTableProps) {
   const { t } = useTranslation();
   const { problems } = useEditing();
   // A phone has room for one column beside the names.
   const [shown, setShown] = useState<ColumnName>("price");
+  /** What there was before somebody began to write one price for all. */
+  const [before, setBefore] = useState(variants);
   const currency = currencyOf(field.fields.price);
   const missing = missingIn(variants);
   const cellClass = (column: ColumnName) => clsx(column !== shown && "hidden @2xl:block");
@@ -129,13 +146,21 @@ function VariantTable({ field, path, variants, change, changeWithUndo }: Variant
         <div className={`${rowClass} bg-wash border-line border-b py-2 pl-3 @2xl:border-t`}>
           <span className="font-medium">{t("product.all")}</span>
           {(["price", "was"] as const).map((column) => (
-            <span key={column} className={cellClass(column)}>
-              <PriceInput
+            <span
+              key={column}
+              className={cellClass(column)}
+              onFocus={() => setBefore(variants)}
+              onBlur={() => {
+                if (hasLost(before, variants, column))
+                  offerUndo(t("product.sameForAll"), (now) => restorePrices(now, before, column));
+              }}
+            >
+              <AmountInput
                 label={`${t("product.all")}, ${t(`product.${column}`)}`}
                 column={column}
                 currency={currency}
-                value={same(column) ?? undefined}
-                onChange={(next) => set(column, next)}
+                value={readAmount(same(column))}
+                onChange={(next) => set(column, next ?? null)}
               />
             </span>
           ))}
@@ -160,13 +185,13 @@ function VariantTable({ field, path, variants, change, changeWithUndo }: Variant
                   </span>
                   {(["price", "was"] as const).map((column) => (
                     <span key={column} className={cellClass(column)}>
-                      <PriceInput
+                      <AmountInput
                         label={`${name}, ${t(`product.${column}`)}`}
                         column={column}
                         currency={currency}
-                        value={variant[column]}
-                        invalid={column === "price" && problem !== undefined}
-                        onChange={(next) => set(column, next, variant.id)}
+                        value={readAmount(variant[column])}
+                        error={column === "price" ? problem : undefined}
+                        onChange={(next) => set(column, next ?? null, variant.id)}
                       />
                     </span>
                   ))}

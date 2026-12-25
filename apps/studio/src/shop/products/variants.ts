@@ -1,6 +1,6 @@
 import type { Json } from "@repo/definition";
 
-import { readImage, readItems, readText, type Item } from "../../fields/values.ts";
+import { readImage, readItems, readMoney, readText, type Item } from "../../fields/values.ts";
 
 /** What a product comes in, such as Size with S and M, in the order that buyers see. */
 export interface Choice {
@@ -176,6 +176,29 @@ export const restore = (now: readonly Item[], before: readonly Item[]): readonly
   }),
   ...now.filter(({ id }) => before.every((old) => old.id !== id)),
 ];
+
+/** Whether prices of this kind are others now, or gone. */
+export const hasLost = (
+  before: readonly Item[],
+  now: readonly Item[],
+  kind: "price" | "was",
+): boolean =>
+  before.some((old) => {
+    const price = readMoney(old[kind]);
+    const latest = readMoney(now.find(({ id }) => id === old.id)?.[kind]);
+    return price !== undefined && price[0] !== latest?.[0];
+  });
+
+/** Brings back the prices of one kind that somebody wrote over, for what is still there. */
+export const restorePrices = (
+  now: readonly Item[],
+  before: readonly Item[],
+  kind: "price" | "was",
+): readonly Item[] =>
+  now.map((variant) => {
+    const old = before.find(({ id }) => id === variant.id);
+    return old ? { ...variant, [kind]: old[kind] ?? null } : variant;
+  });
 
 export const setPicture = (
   variants: readonly Item[],

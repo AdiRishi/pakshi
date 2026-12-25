@@ -184,6 +184,7 @@ export const shop: typeof english = {
     saved_other: "{{count}} nombres sont enregistrés",
     productHelp:
       "Ceci ne fait pas partie du brouillon. Les acheteurs voient tout de suite un nouveau nombre.",
+    sameForAll: "Tous ont maintenant le même prix",
   },
   product: {
     price: "Prix",

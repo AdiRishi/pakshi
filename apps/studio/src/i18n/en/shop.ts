@@ -179,6 +179,7 @@ export const shop = {
     saved_one: "One number is saved",
     saved_other: "{{count}} numbers are saved",
     productHelp: "This isn't part of the draft. Buyers see a new number at once.",
+    sameForAll: "All of them have the same price now",
   },
   product: {
     price: "Price",
