@@ -19,6 +19,7 @@ export { askToLeave } from "./actions/question.tsx";
 export { TextLink } from "./actions/text-link.tsx";
 export { Dialog, SidePanel } from "./overlay/dialog.tsx";
 
+export { Disclosure } from "./page/disclosure.tsx";
 export { Mark, type Tone } from "./page/mark.tsx";
 export { Facts, NextStep, Page, PageTabs, Section } from "./page/page.tsx";
 export { Empty, Failed, Loaded, Loading, Notice } from "./page/states.tsx";
@@ -71,6 +72,7 @@ export { Bars } from "./charts/bars.tsx";
 export { Figure, Figures } from "./charts/figure.tsx";
 export { LineChart } from "./charts/line-chart.tsx";
 export type { ChartPoint } from "./charts/points.ts";
+export { LinkList, type LinkRow } from "./lists/link-list.tsx";
 export { SortableList } from "./lists/sortable-list.tsx";
 export { MediaField } from "./media/media-field.tsx";
 export type { MediaPage, Medium, SearchMedia, Upload } from "./media/medium.ts";

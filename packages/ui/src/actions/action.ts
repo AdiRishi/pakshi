@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
-/** What can't be taken back, or reaches somebody outside. */
-export type Seriousness = "delete" | "refund" | "charge" | "send" | "publish";
+/** What can't be taken back, reaches somebody outside, or changes what somebody may do ("allow"). */
+export type Seriousness = "delete" | "refund" | "charge" | "send" | "publish" | "allow";
 
 /** The mark that a person has to do this themselves. They read the sentence, and an agent stops at it. */
 export interface NeedsPerson {
