@@ -5,6 +5,26 @@ import { openSite } from "./support/site-worker.ts";
 
 const basics = { name: "x", timeZone: "Europe/London", languages: ["en-GB"] } as const;
 
+it("keeps the labels of blocks beside their fields, also when a field is called label", async () => {
+  const words = field.text();
+  const blocks = { quote: { label: "Citation", fields: { words } }, link: { label: words } };
+  const site = defineSite({
+    ...basics,
+    data: {
+      stories: content({
+        fields: { body: field.richText({ blocks }), parts: field.blocks({ types: blocks }) },
+      }),
+    },
+  });
+  const text = { kind: "text" };
+  const kept = { labels: { quote: "Citation" } };
+  const types = { quote: { words: text }, link: { label: text } };
+  expect((await openSite(site).readDefinition()).collections.stories?.fields).toEqual({
+    body: { kind: "richText", blocks: types, ...kept },
+    parts: { kind: "blocks", types, ...kept },
+  });
+});
+
 it("writes the definition down as data, with the secrets of its email provider", async () => {
   const site = defineSite({
     ...basics,

@@ -49,6 +49,8 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
   /** What the developer can change so that it doesn't happen. */
   fix: Schema.optionalKey(Schema.String),
   collection: Schema.optionalKey(Schema.String),
+  /** The `name` of the rule in `capacity` that is full. */
+  rule: Schema.optionalKey(Schema.String),
   fields: Schema.optionalKey(Schema.Array(Schema.String)),
   /** One for each mistake in what somebody filled in. */
   problems: Schema.optionalKey(Schema.Array(Problem)),

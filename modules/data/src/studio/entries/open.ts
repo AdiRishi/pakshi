@@ -51,7 +51,10 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
   return {
     state,
     languages: inEach.map(({ language, stored, written }) => {
-      const shown = decode(fields, withoutHidden(collection, stored), { ...forVisitors, fileOf });
+      const shown = decode(fields, withoutHidden(collection, stored, language), {
+        ...forVisitors,
+        fileOf,
+      });
       const own = seoFrom(collection, shown);
       return {
         language,

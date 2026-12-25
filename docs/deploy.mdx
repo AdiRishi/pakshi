@@ -20,11 +20,21 @@ If nobody can answer questions, write `pakshi.json` first: `{ "account": "<accou
 
 The live site starts empty. What you wrote in Studio on your computer stays there. To bring in the articles of an old website, [import them](./import.mdx).
 
+## Try the live site as a visitor
+
+```sh
+npx pakshi sign-in asha@example.com
+```
+
+It prints a link that signs you in on the website with the account of this address, without a code by email. So you can try a site with accounts before its email domain works. The link works once, for an hour. Where anyone can join, it can also make a new account. With `join: "invited"`, staff [add the person in Studio](./accounts.mdx#only-people-who-were-invited) first.
+
+This is for visitors. For Studio, use `pakshi owner`.
+
 ## What the account needs
 
 - **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
 - **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
-- **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
+- **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in with a code. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
 - **An API token,** if you use one, with these permissions for the account: Workers Scripts, D1, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit.
 
 ## Secrets
@@ -41,9 +51,18 @@ Your code can only read the names that are in `secrets` in the definition. The o
 | Razorpay | `RAZORPAY_ACCOUNT`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
 | mIPS | `MIPS_MERCHANT_ID`, `MIPS_ENTITY_ID`, `MIPS_OPERATOR_ID`, `MIPS_OPERATOR_PASSWORD`, `MIPS_USERNAME`, `MIPS_PASSWORD`, `MIPS_SALT`, `MIPS_CIPHER_KEY`, `MIPS_CURRENCIES` |
 
-The owner opens the account with the provider, because it is their money. Start with the provider's test keys, and make a sale and a refund on the live site before you change to the real ones.
+The owner opens the account with the provider, because it is their money. Razorpay and mIPS were built from their documentation and never tried with a real account. Tell the owner.
 
-Razorpay and mIPS were built from their documentation and never tried with a real account. Tell the owner, and make a small real sale and refund before the site opens.
+Before the first real sale, the owner and you do this:
+
+1. **Tell the provider where the site is.** Stripe learns it by itself when you deploy. For Razorpay, add `https://<your address>/pakshi/webhooks/razorpay` under Webhooks in its dashboard, with the password from `RAZORPAY_WEBHOOK_SECRET`. For mIPS, send them `https://<your address>/pakshi/webhooks/mips`.
+2. **Ask Razorpay's support** to turn on recurring payments if the site sells subscriptions, and international payments if it takes other money than rupees. Both are off in a new account.
+3. **Try it with test keys** if the provider has them. Buy one of everything on the live site, and refund it in Studio. Studio marks these payments as tests, and the bookkeeper's file leaves them out.
+4. **Set the real keys** and deploy again. Stop the subscriptions from the trial in Studio, or those buyers get emails with a link to pay.
+5. **Make a small real sale** with your own card. Look at the receipt, at the payment in Studio and at the money at the provider. Then refund it in Studio, and check that it comes back.
+6. **Buy the cheapest subscription yourself** if the site has some, and look at Studio on the day when it renews.
+
+If something about money needs a person, such as a dispute or a refund that a bank refused, Studio says so on its first page.
 
 ## Connect a domain
 

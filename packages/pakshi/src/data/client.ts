@@ -6,7 +6,7 @@ import { requireVisitor } from "../runtime/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import type { DataInput } from "./calls.ts";
 import { changesOf, type Condition } from "./changes.ts";
-import { encodeFields, encodeFilter, encodeRecord } from "./encode.ts";
+import { encodeFilter, encodeRecord } from "./encode.ts";
 import { leaveOldAddress } from "./old-address.ts";
 import type { Value, ValueObject } from "./value.ts";
 
@@ -26,9 +26,9 @@ export interface Page {
   readonly nextCursor: string | null;
 }
 
-const pageSize = 25;
+export const pageSize = 25;
 /** The most that one call brings. */
-const largestPage = 100;
+export const largestPage = 100;
 
 /** `site.data.<name>`, with the methods that this kind of collection has. */
 export function collectionClient(scope: Scope, name: string) {
@@ -142,13 +142,17 @@ const readsWithoutStaff = (field: CollectionDefinition["fields"][string] | undef
 function leftOf(scope: Scope, name: string) {
   const { capacity, fields, fullName } = collectionOf(scope, name);
   if (!capacity) return () => refuseToRun("noCapacity");
-  if (new Set(capacity.flatMap(({ counts }) => counts ?? [])).size > 1)
-    return () => refuseToRun("mixedCounts");
-  return async (which: ValueObject = {}) =>
+  const ask = async (which: ValueObject, rule?: string) =>
     scope.ask<number>("data.left", {
       collection: fullName,
-      place: encodeFields(fields, which, { name, files: [] }),
+      place: encodeRecord(fields, which, { name, files: [] }),
+      ...(rule !== undefined && { rule }),
     } satisfies DataInput<"data.left">);
+  const isMixed = new Set(capacity.flatMap(({ counts }) => counts ?? [])).size > 1;
+  return (first: string | ValueObject = {}, which: ValueObject = {}) => {
+    if (!(first instanceof Object)) return ask(which, first);
+    return isMixed ? refuseToRun("mixedCounts") : ask(first);
+  };
 }
 
 /** Saves changes together, and returns the records as they are now. */
@@ -172,7 +176,7 @@ function writesOf(scope: Scope, name: string, mine: boolean) {
       saveOne((files) => changes.update(id, values, options, files)),
     upsert: (key: ValueObject, values: ValueObject) =>
       saveOne((files) => changes.upsert(key, values, files)),
-    async delete(id: string, options?: Condition) {
+    async delete(id: string, options?: Parameters<typeof changes.delete>[1]) {
       await saveOne(() => changes.delete(id, options));
     },
   };

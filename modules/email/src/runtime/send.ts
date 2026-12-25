@@ -28,7 +28,7 @@ const make = Effect.gen(function* () {
           fix: 'Add email: { from: "hello@your-domain.example" } to defineSite in src/site.ts.',
         });
       const { to, ...content } = yield* checkEmail(email);
-      const recipients = to === "staff" ? yield* staff.list.pipe(Effect.orDie) : [to];
+      const recipients = to === "staff" ? yield* staff.list(email.area).pipe(Effect.orDie) : [to];
       if (!recipients.length)
         return yield* Effect.logWarning(
           "Nobody of the staff gets emails, so this one has no reader",

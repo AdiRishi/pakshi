@@ -1,13 +1,15 @@
-import { Call, Database } from "@repo/runtime";
+import { Call, Database, Jobs } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Statement } from "effect/sql/Statement";
 
 import { Files } from "../files.ts";
 import { Addresses } from "./addresses.ts";
 import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
+import { cleanUpJob } from "./clean-up.ts";
 import { cleanPicture, readPicture } from "./image.ts";
 import { Storage } from "./storage.ts";
 
@@ -28,6 +30,14 @@ const make = Effect.gen(function* () {
   const { sql } = yield* Database;
   const storage = yield* Storage;
   const addresses = yield* Addresses;
+  const jobs = yield* Jobs;
+
+  /** Finds these owners and their parts. "0" is the character after "/". */
+  const usedBy = (collection: string, ids: Statement<{ id: string }>) =>
+    sql`collection = ${collection} AND owner_id IN (
+      SELECT u.owner_id FROM (${ids}) gone CROSS JOIN files_used u
+      ON u.collection = ${collection} AND (u.owner_id = gone.id
+        OR (u.owner_id >= gone.id || '/' AND u.owner_id < gone.id || '0')))`;
 
   const readStored = SqlSchema.findAll({
     Request: Schema.fromJsonString(Schema.Array(Schema.String)),
@@ -85,12 +95,23 @@ const make = Effect.gen(function* () {
       ];
     },
 
-    // "0" is the character after "/".
-    forget: (collection, ids) => sql`DELETE FROM files_used
-      WHERE collection = ${collection} AND owner_id IN (
-        SELECT u.owner_id FROM json_each(${JSON.stringify(ids)}) gone CROSS JOIN files_used u
-        ON u.collection = ${collection} AND (u.owner_id = gone.value
-          OR (u.owner_id >= gone.value || '/' AND u.owner_id < gone.value || '0')))`,
+    forget: (collection, ids) =>
+      sql`DELETE FROM files_used WHERE ${usedBy(
+        collection,
+        sql`SELECT value AS id FROM json_each(${JSON.stringify(ids)})`,
+      )}`,
+
+    erase: Effect.fnUntraced(function* (collection, ids) {
+      const theirs = usedBy(collection, ids);
+      return [
+        sql`INSERT INTO files_deleted SELECT DISTINCT file_id FROM files_used WHERE ${theirs}
+          ON CONFLICT DO NOTHING`,
+        sql`DELETE FROM files_used WHERE ${theirs}`,
+        sql`DELETE FROM files_deleted WHERE id IN (SELECT file_id FROM files_used)`,
+        sql`DELETE FROM files WHERE id IN (SELECT id FROM files_deleted)`,
+        yield* jobs.save(cleanUpJob, {}, { key: "soon" }),
+      ];
+    }),
 
     usersOf: (ids) =>
       Effect.map(

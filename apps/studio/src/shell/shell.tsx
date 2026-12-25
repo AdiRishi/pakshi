@@ -42,7 +42,7 @@ const Unreachable = (props: Parameters<typeof LoadFailed>[0]) => (
 );
 
 function Studio() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const site = useQuery(siteQuery);
   const main = useFocusOnNewPage();
   if (site.isLoadingError) return <Unreachable error={site.error} retry={() => site.refetch()} />;

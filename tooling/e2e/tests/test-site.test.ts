@@ -1,0 +1,104 @@
+import { content, defineSite, field, form, money, records, refused, single } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+
+const site = defineSite({
+  name: "La Vigie",
+  timeZone: "Indian/Mauritius",
+  languages: ["fr", "en"],
+  email: { from: "redaction@lavigie.example" },
+  accounts: { join: "anyone" },
+  data: {
+    settings: single({ fields: { opens: field.time({ default: "09:00" }) } }),
+    stories: content({
+      fields: {
+        title: field.text({ translated: true }),
+        section: field.text(),
+        body: field.richText({
+          translated: true,
+          blocks: { fact: { label: "Fait", fields: { text: field.text(), at: field.datetime() } } },
+        }),
+      },
+    }),
+    readers: records({ owned: true, fields: { paper: field.text() } }),
+    tips: form({
+      fields: {
+        message: field.text(),
+        seen: field.datetime({ optional: true }),
+        cost: field.money({ currency: "MUR", optional: true }),
+        kinds: field.select({ options: ["Sea", "Road", "Money"], many: true }),
+      },
+      notify: "staff",
+    }),
+  },
+});
+const local = await startTestSite(site, { now: "2031-04-20" });
+afterAll(() => local.stop());
+
+it("starts on the day that a test chooses, and lets people sign in there", async () => {
+  expect(site.today()).toBe("2031-04-20");
+  const asha = await local.visitor({ email: "asha@example.com" });
+  await asha.run(() => site.data.readers.mine.create({ paper: "Saturday" }));
+  const all = await asha.run(() => site.data.readers.mine.list());
+  expect(all.items[0]?.createdAt.toISOString()).toMatch(/^2031-04-19T20:0/u);
+});
+
+it("publishes formatted text, and a translation of the same entry", async () => {
+  const at = new Date("2031-04-01T08:00:00Z");
+  const { id } = await local.publish(
+    "stories",
+    {
+      title: "Un quai",
+      section: "Port",
+      body: ["Il ouvre.\n\nEnfin.", { type: "fact", text: "Le port paie", at }],
+    },
+    { language: "fr" },
+  );
+  await local.publish("stories", { title: "A quay", body: "It opens." }, { id, language: "en" });
+  const visitor = await local.visitor();
+  const read = (language: "en" | "fr") =>
+    visitor.run(() => site.data.stories.get(id, { language }));
+
+  expect(await read("fr")).toMatchObject({
+    title: "Un quai",
+    languages: ["fr", "en"],
+    body: { plain: expect.stringContaining("Il ouvre.\nEnfin.") },
+  });
+  expect(await read("en")).toMatchObject({
+    title: "A quay",
+    section: "Port",
+    body: { plain: "It opens." },
+  });
+});
+
+it("needs no language for a single that is the same in all of them", async () => {
+  await local.publish("settings", { opens: "10:30" });
+  const visitor = await local.visitor();
+  expect(await visitor.run(() => site.data.settings.get())).toMatchObject({ opens: "10:30" });
+  const english = await visitor.run(() => site.data.settings.get({ language: "en" }));
+  expect(english.opens).toBe("10:30");
+});
+
+it("sends a form as a visitor, tells staff, and says what is wrong with one", async () => {
+  const seen = new Date("2031-04-19T08:30:00Z");
+  await local.submit("tips", {
+    message: "The quay is sinking",
+    seen,
+    cost: money(1250.5, "MUR"),
+    kinds: ["Sea", "Money"],
+  });
+  const visitor = await local.visitor();
+  const { items } = await visitor.run(() => site.data.tips.list());
+  expect(items).toMatchObject([
+    { message: "The quay is sinking", seen, cost: { minor: 125_050 }, kinds: ["Sea", "Money"] },
+  ]);
+  expect(await local.emails()).toMatchObject([
+    { to: "developer@example.com", text: expect.stringContaining("The quay is sinking") },
+  ]);
+
+  const error = await local
+    .submit("tips", { message: "", kinds: [] })
+    .catch((cause: Error) => cause);
+  if (!refused(error, "invalid")) throw error;
+  expect(error.fields).toEqual({ message: "Remplissez ce champ." });
+});

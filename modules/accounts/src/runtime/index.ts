@@ -16,6 +16,7 @@ import { accountRoutes } from "./pages/account.ts";
 import { codeRoutes } from "./pages/code.ts";
 import { detailsRoutes } from "./pages/details.ts";
 import { googleRoutes } from "./pages/google.ts";
+import { linkRoutes } from "./pages/link.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
@@ -25,6 +26,7 @@ import { googleSettings } from "./sign-in/google.ts";
 import { migrations } from "./tables.ts";
 
 export { simulatedSession } from "./sessions/sessions.ts";
+export { linkForAccount } from "./sign-in/link.ts";
 
 export const accountsModule: Module<Database> = {
   id: "accounts",
@@ -66,6 +68,7 @@ export const accountPages = pageRoutes<PageServices>([
   ...codeRoutes,
   ...detailsRoutes,
   ...googleRoutes,
+  ...linkRoutes,
   ...signOutRoutes,
   ...accountRoutes,
 ]);

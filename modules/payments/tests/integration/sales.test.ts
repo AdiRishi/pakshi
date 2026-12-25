@@ -1,0 +1,458 @@
+import { expect, it } from "vitest";
+
+import { browserOf, checkBooks, createRecord, listOf, notify } from "../people.ts";
+import { day, definition, money, openSite, type TestSite } from "../site.ts";
+
+const place = { creates: { bookings: [{ day: "2027-04-01" }] } };
+const email = "asha@home.example";
+
+const booksAgree = async (site: TestSite) => {
+  const { bank, ours } = await checkBooks(site);
+  expect(ours).toEqual(bank);
+  expect(site.failures).toEqual([]);
+};
+
+it("holds a place, sells it, and tells the site and the buyer once", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, title: "A class", amount: 2500 });
+  expect(url).toMatch(/^https:\/\/school\.example\/pakshi\/pay\/[0-9a-f]{40}$/u);
+  expect(await listOf(site, "bookings")).toEqual([]);
+
+  expect((await guest.get(url)).text).toContain("£25.00");
+  const back = await guest.payAt(url, { answers: { email } });
+  expect(back.location).toBe(`/thanks?payment=${id}`);
+  expect(await listOf(site, "bookings")).toMatchObject([{ day: "2027-04-01", paymentId: id }]);
+  expect(await guest.payment(id)).toMatchObject({
+    status: "paid",
+    amount: money(2500),
+    buyer: { email },
+  });
+  await site.advance(3 * day);
+  expect(site.events).toMatchObject([
+    {
+      name: "payment.paid",
+      event: { payment: { id }, created: { bookings: [{ paymentId: id }] } },
+    },
+  ]);
+  expect(site.emails).toMatchObject([{ to: email, subject: "Your receipt: A class" }]);
+  await booksAgree(site);
+});
+
+it("keeps one open payment for a purchase, and takes the new price", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const [first, second] = await Promise.all([
+    guest.start({ ...place, email }),
+    guest.start({ ...place, email }),
+  ]);
+  expect(second).toEqual(first);
+  const old = await guest.agree(first.url);
+  const checkout = guest.checkoutIn(old);
+  expect(checkout).not.toBeNull();
+
+  // The price goes up while the buyer is on the bank's page.
+  expect(await guest.start({ ...place, email, amount: 1500 })).toEqual(first);
+  expect(await site.bank.pay(checkout ?? "")).toBe(false);
+  await guest.payAt(first.url);
+  expect(await guest.payment(first.id)).toMatchObject({ status: "paid", amount: money(1500) });
+  expect(await listOf(site, "bookings")).toHaveLength(1);
+  await booksAgree(site);
+});
+
+it("doesn't take an amount that the page didn't show", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { url } = await guest.start({ ...place, email });
+  const page = await guest.get(url);
+  const seen = [...page.html.matchAll(/name="(at|seen)" value="([^"]*)"/gu)].map(
+    ([, name = "", value = ""]) => [name, value.replaceAll("&quot;", '"')] as const,
+  );
+  await guest.start({ ...place, email, amount: 9000 });
+  const answer = await guest.send(url, seen);
+  expect(guest.checkoutIn(answer)).toBeNull();
+  expect(answer.text).toContain("The numbers have changed");
+  expect(answer.text).toContain("Pay £90.00");
+});
+
+it("counts the payment as it was if the buyer was faster than the new price", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, email });
+  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.bank.pay(checkout);
+  const again = await guest.start({ ...place, email, amount: 1500 });
+  expect(again).toEqual({ id, url: `https://school.example/thanks?payment=${id}` });
+  await site.settleDown();
+  expect(await guest.payment(id)).toMatchObject({ status: "paid", amount: money(1000) });
+  await booksAgree(site);
+});
+
+it("gives a gift of the same amount a second time", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const first = await guest.buy({ title: "A gift", email });
+  const second = await guest.buy({ title: "A gift", email });
+  expect(second).not.toBe(first);
+  expect(await site.bank.payments()).toHaveLength(2);
+  await booksAgree(site);
+});
+
+it("sends the money back when it comes after the place is gone", async () => {
+  const site = await openSite();
+  const late = browserOf(site, null, "late");
+  const { id, url } = await late.start({ ...place, email });
+  await site.bank.feel({ closes: false });
+  const checkout = late.checkoutIn(await late.agree(url)) ?? "";
+  // The hold runs out, and two others take both places.
+  await site.advance(day / 2);
+  for (const name of ["b", "c"]) await browserOf(site, null, name).buy({ ...place, email });
+  await site.bank.pay(checkout);
+  const back = await late.get(`${new URL(url).pathname}/back`);
+  expect(back.location).toBe("/shop");
+  await site.advance(day);
+  expect(await late.payment(id)).toMatchObject({ status: "refunded", refunded: money(1000) });
+  expect(await listOf(site, "bookings")).toHaveLength(2);
+  expect(site.events.filter(({ event }) => JSON.stringify(event).includes(id))).toEqual([]);
+  expect(site.emails.at(-1)).toMatchObject({ subject: "Your money goes back: A sale" });
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1000 }]);
+  await booksAgree(site);
+});
+
+it("keeps the place while a bank takes days, and frees it if the bank says no", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, email });
+  const back = await guest.payAt(url, { days: 3, bounces: true });
+  expect(back.location).toBe(`/thanks?payment=${id}`);
+  expect(await guest.payment(id)).toMatchObject({ status: "processing" });
+  await site.advance(2 * day);
+  expect(
+    await site.data("data.left", { collection: "bookings", place: { day: "2027-04-01" } }),
+  ).toBe(1);
+  await site.advance(2 * day);
+  expect(await guest.payment(id)).toMatchObject({ status: "failed" });
+  expect(
+    await site.data("data.left", { collection: "bookings", place: { day: "2027-04-01" } }),
+  ).toBe(2);
+  expect(site.events).toEqual([]);
+  expect(site.emails).toMatchObject([{ subject: "Your payment didn't work: A sale" }]);
+  await booksAgree(site);
+});
+
+it("saves what costs nothing at once, and sells nothing that somebody owns", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  await expect(guest.start({ ...place, amount: 0 })).rejects.toMatchObject({ code: "invalid" });
+  const free = await guest.start({ ...place, amount: 0, email });
+  expect(free.url).toBe(`https://school.example/thanks?payment=${free.id}`);
+  expect(await listOf(site, "bookings")).toHaveLength(1);
+
+  const asha = browserOf(site, "asha");
+  await expect(guest.start({ opens: { courses: "ragas" } })).rejects.toMatchObject({
+    code: "signed_out",
+  });
+  await asha.buy({ opens: { courses: "ragas" } });
+  expect(await site.has("asha", "courses", "ragas")).toBe(true);
+  expect((await asha.start({ opens: { courses: "ragas" } })).url).toContain("/thanks");
+  expect((await asha.start({ opens: { courses: ["ragas", "talas"] } })).url).toContain("/pay/");
+  await booksAgree(site);
+});
+
+it("has one address for a bill, for as long as its record is there", async () => {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Asha" });
+  const bill = { for: { stays: stay }, once: "rest", title: "The rest" };
+  const staff = (amount: number, to?: string) =>
+    site.call("payments.start", {
+      ...bill,
+      amount: money(amount),
+      returnTo: "/stay",
+      cameFrom: "/",
+      buyer: { name: null, email: to ?? null },
+      metadata: {},
+      creates: null,
+      opens: null,
+      until: null,
+      every: null,
+      first: null,
+    });
+  const first = await staff(5000, email);
+  expect(await staff(4000)).toEqual(first);
+  expect(await site.call("payments.bills", { record: { stays: stay } })).toEqual([
+    { title: "The rest", amount: money(4000), url: first.url },
+  ]);
+  // Another buyer gets another address, and the old one closes.
+  const second = await staff(4000, "ben@home.example");
+  expect(second.url).not.toBe(first.url);
+  const guest = browserOf(site, null, "guest-1");
+  expect((await guest.get(first.url)).text).toContain("This payment was cancelled");
+
+  await guest.payAt(second.url);
+  expect((await staff(4000)).url).toContain("/stay?payment=");
+  expect((await guest.get(second.url)).location).toContain("/stay?payment=");
+  await expect(
+    staff(100).then(() => guest.start({ ...bill, once: "x", currency: "INR" })),
+  ).rejects.toMatchObject({
+    code: "invalid",
+  });
+  // When all of the money went back, the name is free again.
+  await site.call("payments.refund", {
+    payment: second.id,
+    record: null,
+    amount: null,
+    keep: true,
+    once: null,
+  });
+  expect((await staff(3000)).url).toContain("/pakshi/pay/");
+  await site.settleDown();
+  await booksAgree(site);
+});
+
+it("closes a bill with its record, and money on its way goes back", async () => {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Asha" });
+  const guest = browserOf(site, null, "guest-1");
+  const open = await guest.start({ for: { stays: stay }, once: "rest", email });
+  const slow = await guest.start({ for: { stays: stay }, once: "deposit", email });
+  await guest.payAt(slow.url, { days: 2 });
+  const checkout = guest.checkoutIn(await guest.agree(open.url)) ?? "";
+  await site.data("data.write", {
+    changes: [{ change: "delete", collection: "stays", mine: false, id: stay, if: null }],
+  });
+  expect((await guest.get(open.url)).text).toContain("This payment was cancelled");
+  await site.settleDown();
+  expect(await site.bank.pay(checkout)).toBe(false);
+  await site.advance(3 * day);
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1000 }]);
+  expect(site.events).toEqual([]);
+  await booksAgree(site);
+});
+
+it("only sells for the owner of a record, and never says that it exists to others", async () => {
+  const site = await openSite();
+  const horse = await createRecord(site, "horses", { name: "Misty", accountId: "asha" });
+  const livery = { for: { horses: horse }, every: "month" } as const;
+  await expect(browserOf(site, "ben").start(livery)).rejects.toMatchObject({ code: "not_found" });
+  await expect(browserOf(site, null, "g").start(livery)).rejects.toMatchObject({
+    code: "signed_out",
+  });
+  const { url } = await browserOf(site, "asha").start(livery);
+  const stranger = await browserOf(site, "ben").get(url);
+  expect(stranger.status).toBe(403);
+  expect(stranger.text).not.toContain("asha");
+  expect((await browserOf(site, null, "g").get(url)).location).toContain(
+    "/pakshi/sign-in?returnTo=",
+  );
+});
+
+it("finds a payment again after a lost answer, and never takes money twice", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, email });
+  await site.bank.feel({ answers: false });
+  expect((await guest.agree(url)).text).toContain("can't be reached at the moment");
+  await site.bank.feel({ answers: true });
+  await guest.payAt(url);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  expect(await site.bank.payments()).toHaveLength(1);
+  await booksAgree(site);
+});
+
+it("gives back a second payment for the same thing", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, email });
+  // A bank that can't close its page: the buyer pays there, and on the new page too.
+  await site.bank.feel({ closes: false });
+  const first = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.advance(10 * 60_000);
+  await guest.start({ ...place, email, title: "Another title" });
+  await guest.payAt(url);
+  await site.bank.pay(first);
+  await site.advance(day);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: null });
+  expect(await site.bank.payments()).toHaveLength(2);
+  expect(await site.bank.refunds()).toHaveLength(1);
+  expect(await listOf(site, "bookings")).toHaveLength(1);
+  await booksAgree(site);
+});
+
+it("reads notices from the provider, and nothing from anybody else", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, email });
+  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.bank.pay(checkout);
+  const about = { about: "checkout", id: checkout };
+  expect(await notify(site, about, { signedWith: "guessed" })).toBe(400);
+  expect(await notify(site, about, { provider: "stripe" })).toBe(404);
+  await site.settleDown();
+  expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
+  for (let time = 0; time < 3; time += 1) expect(await notify(site, about)).toBe(200);
+  await site.settleDown();
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  expect(site.events).toHaveLength(1);
+});
+
+it("speaks French to somebody who reads it", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { url } = await guest.start({ ...place, email, amount: 2500 });
+  const response = await site.fetchPage(
+    new Request(url, { headers: { "Accept-Language": "fr" } }),
+    guest.visitor,
+  );
+  expect(await response.text()).toContain("Payer 25,00");
+  expect(definition.languages).toContain("fr");
+});
+
+it("never lets a buyer's own hold stand in their way", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const locker = (amount: number) => ({
+    title: `A locker for ${amount}`,
+    creates: { lockers: [{ number: 4 }] },
+    opens: null,
+    every: amount === 500 ? ("month" as const) : null,
+    amount,
+    email,
+  });
+  const first = await guest.start(locker(500));
+  await expect(browserOf(site, null, "other").start(locker(900))).rejects.toMatchObject({
+    code: "duplicate",
+  });
+  // The same locker once instead of every month is another purchase, for the same place.
+  const second = await guest.start(locker(900));
+  expect(second.id).not.toBe(first.id);
+  expect((await guest.get(first.url)).text).toContain("This payment was cancelled");
+  await guest.payAt(second.url);
+  expect(await listOf(site, "lockers")).toHaveLength(1);
+  await booksAgree(site);
+});
+
+it("says so when the place was sold before the buyer confirmed", async () => {
+  const site = await openSite();
+  const slow = browserOf(site, null, "slow");
+  const { url } = await slow.start({ ...place, email });
+  await site.advance(day / 2);
+  for (const name of ["b", "c"]) await browserOf(site, null, name).buy({ ...place, email });
+  const answer = await slow.agree(url);
+  expect(slow.checkoutIn(answer)).toBeNull();
+  expect(answer.text).toContain("Somebody else was faster");
+  expect(await site.bank.payments()).toHaveLength(2);
+});
+
+it("belongs to whoever pays, and only from then on", async () => {
+  const site = await openSite();
+  const { id, url } = await browserOf(site, null, "guest-1").start({ title: "A gift" });
+  // Ben looks at the link and goes away. Asha pays.
+  await browserOf(site, "ben").get(url);
+  const asha = browserOf(site, "asha");
+  await asha.payAt(url);
+  expect(await browserOf(site, "ben").payment(id)).toBeNull();
+  expect(await asha.payment(id)).toMatchObject({ accountId: "asha", buyer: { email } });
+  await expect(asha.start({ title: "Too small", amount: 20 })).rejects.toMatchObject({
+    code: "invalid",
+  });
+});
+
+it("gives back money for the old price, and for paying the same page twice", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  await site.bank.feel({ closes: false });
+  const { id, url } = await guest.start({ ...place, email });
+  const old = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await guest.start({ ...place, email, amount: 1500 });
+  await site.bank.pay(old);
+  await site.advance(20 * 60_000);
+  expect(await guest.payment(id)).toMatchObject({ status: "unpaid", amount: money(1500) });
+  expect(await site.bank.refunds()).toMatchObject([{ minor: 1000 }]);
+
+  // The page of the bank ran out, and it still takes money for a day.
+  const first = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.advance(40 * 60_000);
+  await guest.payAt(url);
+  await site.bank.pay(first);
+  await site.advance(day);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: null });
+  expect((await site.bank.refunds()).map(({ minor }) => minor)).toEqual([1000, 1500]);
+  await booksAgree(site);
+});
+
+it("tells the site once when the queue brings a job twice", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { url } = await guest.start({ title: "A gift", email });
+  await site.bank.pay(guest.checkoutIn(await guest.agree(url)) ?? "");
+  await guest.get(`${new URL(url).pathname}/back`);
+  const [news] = await site.rows("SELECT id FROM payments_news");
+  const job = { what: "news", id: String(news?.["id"]) };
+  await Promise.all([site.job("payments.act", job), site.job("payments.act", job)]);
+  await site.settleDown();
+  expect(site.events).toHaveLength(1);
+  expect(site.emails).toHaveLength(1);
+});
+
+it("keeps the buyer that the site named when somebody else pays", async () => {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Asha" });
+  const { id, url } = await browserOf(site, null, "g").start({
+    for: { stays: stay },
+    once: "rest",
+    email,
+  });
+  const ben = browserOf(site, "ben");
+  await ben.payAt(url);
+  expect(await ben.payment(id)).toBeNull();
+  expect(await site.call("payments.get", { id })).toMatchObject({
+    accountId: null,
+    buyer: { email },
+  });
+});
+
+it("finishes a sale on the old merchant account once its keys are back", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ ...place, email });
+  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  site.useAccount("second");
+  await site.bank.pay(checkout);
+  await site.advance(20 * 60_000);
+  expect(await guest.payment(id)).toMatchObject({ status: "unpaid" });
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("Set the old keys again") },
+  ]);
+  // Nobody can pay a second time while the first one isn't known.
+  expect(guest.checkoutIn(await guest.agree(url))).toBeNull();
+  site.useAccount("first");
+  await site.advance(day);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  expect(await site.bank.payments()).toHaveLength(1);
+  expect(await listOf(site, "bookings")).toHaveLength(1);
+  await booksAgree(site);
+});
+
+it("looks again when the bank reports money for a page that Pakshi had given up", async () => {
+  // Like mIPS, which can't close a page and can't say what was paid.
+  const site = await openSite({ bankIs: { history: null } });
+  await site.bank.feel({ closes: false });
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "A gift", email });
+  const checkout = guest.checkoutIn(await guest.agree(url)) ?? "";
+  await site.advance(3 * day);
+  await site.bank.pay(checkout);
+  expect(await notify(site, { about: "checkout", id: checkout })).toBe(200);
+  await site.settleDown();
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  await booksAgree(site);
+});
+
+it("opens only so many messages that anybody could have sent", async () => {
+  // Like mIPS, which signs nothing and has to be asked about each message.
+  const site = await openSite({ bankIs: { asksToReadNotices: true } });
+  const answers: number[] = [];
+  for (let sent = 0; sent < 61; sent += 1)
+    answers.push(await notify(site, { about: "checkout", id: "x" }, { signedWith: "guessed" }));
+  expect(answers.slice(-2)).toEqual([400, 429]);
+});

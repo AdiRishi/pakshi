@@ -9,7 +9,7 @@ import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
 import { identifier } from "../../schema/text.ts";
-import type { RecordName } from "../../writing/records.ts";
+import type { RecordName } from "../../writing/looking.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo } from "../find.ts";
@@ -61,10 +61,16 @@ export const changeRecord = Effect.fnUntraced(function* ({
   return yield* recordAfter(input);
 });
 
-export const deleteRecord = Effect.fnUntraced(function* ({ collection: name, id }: RecordName) {
+export const deleteRecord = Effect.fnUntraced(function* ({
+  collection: name,
+  id,
+  forever,
+}: StaffInput<"records.delete">) {
   const collection = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
-  yield* write({ changes: [{ change: "delete", collection: name, mine: false, id, if: null }] });
+  yield* write({
+    changes: [{ change: "delete", collection: name, mine: false, id, if: null, forever }],
+  });
   return null;
 });
 

@@ -1,0 +1,19 @@
+/** Money that a payment has now. It lies on the card or account of `source`. */
+export interface Holding {
+  /** The payment that brought it. After a change of plan that can be an older one. */
+  readonly source: string;
+  readonly amount: number;
+}
+
+export const totalOf = (holdings: readonly Holding[]) =>
+  holdings.reduce((sum, { amount }) => sum + amount, 0);
+
+/** Takes an amount out of these holdings, the first ones first. There must be enough. */
+export function take(holdings: readonly Holding[], amount: number): readonly Holding[] {
+  let missing = amount;
+  return holdings.flatMap(({ source, amount: there }) => {
+    const part = Math.min(there, missing);
+    missing -= part;
+    return part > 0 ? [{ source, amount: part }] : [];
+  });
+}

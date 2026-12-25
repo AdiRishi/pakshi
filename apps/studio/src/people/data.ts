@@ -1,6 +1,8 @@
-import { infiniteQueryOptions, useQuery } from "@tanstack/react-query";
+import { infiniteQueryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
-import { api, ask, type Question } from "../api.ts";
+import { api, ask, type Answer, type Question } from "../api.ts";
+
+export type Person = Answer<"accounts.open">;
 
 /** The cursor of the first page. */
 const start: string | null = null;
@@ -16,6 +18,12 @@ export function peopleQuery(search: string | null) {
 }
 
 export const personQuery = (id: string) => ask("accounts.open", { id });
+
+/** After a change, the list and the page of the person are read again. */
+export const refreshPeople = (client: QueryClient) =>
+  client.invalidateQueries({
+    predicate: ({ queryKey: [call] }) => call === "accounts.list" || call === "accounts.open",
+  });
 
 /** What access opens instead of one entry: all of a collection, now and later. */
 export const everything = "all";

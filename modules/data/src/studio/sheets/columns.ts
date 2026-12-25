@@ -1,0 +1,61 @@
+import { decimalsOf, labelOf, type FieldDefinition, type Fields } from "@repo/definition";
+import { asText, filesIn, keyOf, storedOr, type Stored } from "@repo/fields";
+import { Files } from "@repo/files";
+import { Call } from "@repo/runtime";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+
+import { Collections } from "../../schema/collections.ts";
+import { referencesIn } from "../../titles/references.ts";
+import { titlesOf } from "../../titles/title.ts";
+import type { Cell } from "./csv.ts";
+
+type Words = Parameters<typeof asText>[2];
+
+/** One column of a file, with what it says about each row. */
+export interface SheetColumn {
+  readonly heading: string;
+  readonly cell: (stored: Stored) => Cell;
+}
+
+/** What to write for the entries and files that these values name. */
+export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
+  const { timeZone, languages } = (yield* Call).release.definition;
+  const references = all.flatMap((stored) => referencesIn(fields, stored));
+  const titles = yield* titlesOf(yield* (yield* Collections).all, references, languages[0]);
+  const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
+  const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
+  const names = new Map([
+    ...titles.map(({ id, title }) => [id, title] as const),
+    ...[...files].map(([id, { name }]) => [id, name] as const),
+  ]);
+  return { timeZone, nameOf: (id: string) => names.get(id) } satisfies Words;
+});
+
+export const columnsOf = (fields: Fields, words: Words): readonly SheetColumn[] =>
+  Object.entries(fields).flatMap(([name, field]) => columnFor(name, field, words));
+
+/** A private link opens somebody's record, so it isn't in a file that people send around. */
+function columnFor(name: string, field: FieldDefinition, words: Words): readonly SheetColumn[] {
+  if (field.kind === "privateLink" || field.kind === "blocks") return [];
+  const heading = labelOf(name, field);
+  const valueIn = (stored: Stored) => stored[keyOf(name, field)] ?? storedOr(name, field, stored);
+  const numberIn = (stored: Stored, unit = 1) =>
+    valueIn(stored) === null ? "" : Number(valueIn(stored)) / unit;
+  if (field.kind === "number") return [{ heading, cell: (stored) => numberIn(stored) }];
+  if (field.kind === "money") {
+    const unit = 10 ** decimalsOf(field.currency);
+    return [
+      { heading: `${heading} (${field.currency})`, cell: (stored) => numberIn(stored, unit) },
+    ];
+  }
+  return [{ heading, cell: (stored) => asText(field, valueIn(stored), words) }];
+}
+
+/** Such as "Bookings 2027-02-14.csv", with the day on the site's clock. */
+export const sheetName = Effect.fnUntraced(function* (label: string) {
+  const { timeZone } = (yield* Call).release.definition;
+  const today = DateTime.makeZonedUnsafe(yield* Clock.currentTimeMillis, { timeZone });
+  return `${label} ${DateTime.formatIsoDate(today)}.csv`;
+});

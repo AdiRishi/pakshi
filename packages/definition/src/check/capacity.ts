@@ -5,7 +5,13 @@ export function checkCapacity(
   { capacity = [], fields }: CollectionDefinition,
   { collections }: Pick<SiteDefinition, "collections">,
 ) {
-  return capacity.flatMap(({ max }) => {
+  const names = capacity.flatMap((rule) => rule.name ?? []);
+  const twice = names.find((one, index) => names.indexOf(one) !== index);
+  const problems =
+    twice === undefined
+      ? []
+      : [`The capacity of ${name} has two rules called "${twice}". Give one of them another name.`];
+  const wrong = capacity.flatMap(({ max }) => {
     if (Number.isFinite(max)) return [];
     return Object.entries(max).flatMap(([reference, number]) => {
       const field = fields[reference];
@@ -19,4 +25,5 @@ export function checkCapacity(
       ];
     });
   });
+  return [...problems, ...wrong];
 }

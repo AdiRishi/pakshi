@@ -1,4 +1,4 @@
-import { ownerOf } from "@repo/definition";
+import { isTranslated, ownerOf } from "@repo/definition";
 import { textOf } from "@repo/fields";
 import { Database, Events } from "@repo/runtime";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,6 @@ import { slugsInPath, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { divide } from "../writing/saving.ts";
-import { isTranslated } from "./values-in.ts";
 
 interface PublishedRow {
   readonly language: string;

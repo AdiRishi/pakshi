@@ -5,25 +5,34 @@ description: "What staff can do without you, and how to add a button or a report
 
 Studio is where staff run the site. It follows `src/site.ts`, so you don't build admin pages.
 
+Studio speaks English and French. Each member of staff chooses the language in their own settings and keeps it on every device. What you write in `label` and `help` appears as it is, so write it in the language of the staff.
+
 ## What staff have already
 
+- **Today:** what waits for somebody, what failed, and what goes online next. For records, [`waiting`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
 - **Content:** drafts, preview, publishing, scheduling, versions, and the title and picture for search engines
 - **Records and form answers:** a list with filters and search, changing and adding, an export, and deleted ones for 30 days
-- **Accounts:** who they are, inviting people, and giving access to something
-- **Payments:** what was paid and what is open, refunds, and subscriptions
+- **Accounts:** who they are, adding and inviting people, changing their details, and giving access to something
+- **Payments:** finding what somebody paid, refunds of all or a part, open bills with their link, subscriptions, a file for the bookkeeper, and whether the payment provider works. A record and an account show what was paid for them.
 - **The shop:** products, stock, delivery, discount codes and orders
-- **Reports:** those that you write
+- **Reports:** those that you write, with a download
 - **The site:** the colours of the pages that Pakshi serves, and who gets emails
 - **The team:** inviting colleagues, and their roles
 
 | Role | Can do |
 | --- | --- |
 | Owner | Everything, also the team and the settings |
-| Manager | Content, records and money |
+| Manager | Content, records, messages, accounts and money |
 | Editor | Content |
-| Helper | Records and messages |
+| Helper | Records, messages and accounts |
 
-There are no finer permissions. To give money back, staff need an authenticator app on their phone.
+There are no finer permissions. For people who may see only a part, such as volunteers who see only today, use [accounts with a flag and a page of your own](./accounts.mdx#helpers-who-may-see-only-a-part). To give money back, staff need an authenticator app on their phone.
+
+## What staff read
+
+- **The name of a record** in lists, links and emails is its first text that is required, or else its first text. So put `name` or `title` before other required texts. A long text with `multiline: true` is never the name while there is a shorter one.
+- **Fields, collections, blocks and buttons** have the `label` that you wrote, or else their name in words: `openHours` becomes "Open hours".
+- **A refusal**, such as a full class, uses the same labels: `There's no place left in Guests for this "Table"`.
 
 ## Add a button
 
@@ -146,7 +155,7 @@ site.report("next-classes", {
 });
 ```
 
-It shows up to 1,000 rows.
+It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, which staff can send to somebody without Studio, such as a caterer. The columns have their labels, and an amount is a number with its currency in the heading.
 
 ## Rules that cost people time
 

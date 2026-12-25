@@ -1,3 +1,5 @@
+import { isTranslated } from "@repo/definition";
+
 import type { Collection } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 
@@ -17,8 +19,7 @@ export function standingOf(
 export const isSameEverywhere = ({ fields, path }: Pick<Collection, "fields" | "path">) =>
   path === null && !hasTranslation(fields);
 
-const hasTranslation = (fields: Collection["fields"]) =>
-  Object.values(fields).some((field) => "translated" in field && field.translated === true);
+const hasTranslation = (fields: Collection["fields"]) => Object.values(fields).some(isTranslated);
 
 /** The languages that are ticked before somebody chooses. */
 export const languagesToOffer = (

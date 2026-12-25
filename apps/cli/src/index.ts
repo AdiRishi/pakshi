@@ -59,6 +59,20 @@ const owner = Command.make(
   answerWith(() => import("./commands/owner.ts").then(({ owner }) => owner)),
 ).pipe(Command.withDescription("Make a link with which an owner of the site opens Studio"));
 
+const signIn = Command.make(
+  "sign-in",
+  {
+    email: Argument.String("email").pipe(
+      Argument.withDescription("Whose account it is. Where anyone can join, it can be a new one"),
+    ),
+  },
+  answerWith(() => import("./commands/sign-in.ts").then(({ signIn }) => signIn)),
+).pipe(
+  Command.withDescription(
+    "Make a link that signs a visitor in on the website, for trying it before emails work",
+  ),
+);
+
 const secretName = {
   name: Argument.String("name").pipe(Argument.withDescription("Such as STRIPE_SECRET_KEY")),
 };
@@ -133,7 +147,9 @@ const importEntries = Command.make(
   "import",
   {
     collection: Argument.String("collection").pipe(
-      Argument.withDescription("The name of a content() collection in src/site.ts"),
+      Argument.withDescription(
+        "The name of what it goes into in src/site.ts: a content(), a single() or records()",
+      ),
     ),
     folder: Argument.String("folder").pipe(
       Argument.withDescription("Has a .json file for each entry, and its pictures"),
@@ -152,7 +168,9 @@ const importEntries = Command.make(
     ),
   },
   answerWith(() => import("./commands/import.ts").then(({ importEntries }) => importEntries)),
-).pipe(Command.withDescription("Bring articles from another website into the site"));
+).pipe(
+  Command.withDescription("Bring content from files and records from a spreadsheet into the site"),
+);
 
 const confirm = Flag.String("confirm").pipe(
   Flag.optional,
@@ -203,6 +221,7 @@ Command.make("pakshi").pipe(
     rollback,
     status,
     owner,
+    signIn,
     secret,
     domain,
     importEntries,

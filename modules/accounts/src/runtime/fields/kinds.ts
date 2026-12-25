@@ -27,7 +27,7 @@ export const accountFields = ({ accounts }: SiteDefinition): AccountFields =>
     ),
   );
 
-/** Whether visitors fill it in themselves. */
+/** Whether the person fills it in. `readOnly` leaves it to staff and the site's code. */
 export const isAsked = ({ readOnly }: AccountField) => readOnly !== true;
 
 const refused = (message: string, fix: string) => new Refusal({ code: "invalid", message, fix });
@@ -52,7 +52,7 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
     if (field.kind === "reference" && isAsked(field))
       return yield* refused(
         `${place} points at ${field.to}, and the account page has no list of these to choose from.`,
-        `Add readOnly: true to ${name}, and set it in your code.`,
+        `Add readOnly: true to ${name}. Staff choose it in Studio, or your code sets it.`,
       );
     if (site.accounts.join === "anyone" && !isAsked(field) && needsValue(field))
       return yield* refused(

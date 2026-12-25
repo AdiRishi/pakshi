@@ -21,14 +21,6 @@ export const wireMoney = (minor: number, currency: string): WireMoney => ({
   $money: [minor, currency],
 });
 
-/** The number of decimals that people use for a currency. */
-export function decimalsOf(currency: string) {
-  return (
-    new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-      .maximumFractionDigits ?? 2
-  );
-}
-
 export interface StoredImage {
   readonly id: string;
   readonly url: string;
@@ -102,6 +94,8 @@ export interface WireRefusal {
   readonly message: string;
   readonly fix?: string;
   readonly collection?: string;
+  /** The `name` of the rule in `capacity` that is full. */
+  readonly rule?: string;
   readonly fields?: readonly string[];
   /** What is wrong with each field, for whoever filled it in. */
   readonly problems?: readonly {

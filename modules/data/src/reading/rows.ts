@@ -1,9 +1,9 @@
-import type { Stored } from "@repo/fields";
+import { holdsMany, textOf, type Stored } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import { withoutHidden } from "../conditions/hidden.ts";
 import { valueOf } from "../conditions/sql.ts";
-import { holdsMany, isContent, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 
 /** A row of a collection's table, as D1 returns it. */
@@ -68,5 +68,6 @@ export function storedIn(collection: Collection, row: SavedRow): Stored {
   const slugs = [...collection.fields.values()].flatMap(({ key, field }) =>
     field.kind === "slug" && stored[key] == null ? [[key, row.id ?? ""] as const] : [],
   );
-  return withoutHidden(collection, { ...stored, ...Object.fromEntries(slugs) });
+  const all = { ...stored, ...Object.fromEntries(slugs) };
+  return withoutHidden(collection, all, textOf(row.language));
 }

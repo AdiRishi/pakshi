@@ -1,5 +1,6 @@
 import type { Json } from "@repo/definition";
 import type { Stored } from "@repo/fields";
+import { Refusal } from "@repo/runtime";
 import * as Predicate from "effect/Predicate";
 
 import { valueOf } from "../conditions/sql.ts";
@@ -91,7 +92,7 @@ export function bringBackRecord(
         SET deleted_at = NULL, version = ?, updated_at = ? WHERE ${text}`,
       values: [version, now, ...values],
     },
-    ...mustExist(collection, target, null),
+    ...mustExist(collection, targeted(target), null),
   ];
 }
 
@@ -145,6 +146,33 @@ function insert(
   ];
 }
 
+/** Makes a record out of its hold, or keeps the hold, and checks its place again. */
+export function keepRecord(
+  { collection, id, hold }: ChangeOf<"keep">,
+  now: number,
+): readonly Step[] {
+  const { name, table, fields } = collection;
+  const there: Condition = { text: "e.id = ? AND e.deleted_at IS NULL", values: [id] };
+  return [
+    {
+      text: `UPDATE ${identifier(table)}
+        SET deleted_at = NULL, held_until = ?, held_by = ?, created_at = ?, updated_at = ?
+        WHERE id = ? AND held_until IS NOT NULL`,
+      values: [hold?.until ?? null, hold?.by ?? null, now, now, id],
+    },
+    {
+      refusal: new Refusal({
+        code: "not_found",
+        message: `${name} no longer has a place for this record.`,
+        collection: name,
+      }),
+      text: `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ${identifier(table)} e WHERE ${there.text})`,
+      values: there.values,
+    },
+    touch(collection, there, ["accountId", ...fields.keys()]),
+  ];
+}
+
 /** Adds -2, -3 and so on to a slug that Pakshi made, if another record has it. */
 function numberSlug(collection: Collection, slug: StoredField, record: NewRecord): readonly Step[] {
   const wanted = record.generatedSlugs.get(slug.name);
@@ -170,7 +198,7 @@ export const updateRecord = (
   { collection, target, condition, edit }: ChangeOf<"update">,
   now: number,
 ): readonly Step[] => [
-  ...mustExist(collection, target, condition),
+  ...mustExist(collection, targeted(target), condition),
   ...update(collection, target, edit, now),
 ];
 

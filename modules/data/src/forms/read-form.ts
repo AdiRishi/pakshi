@@ -67,6 +67,7 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
       }
       case "text":
       case "date":
+      case "time":
         return text || null;
       default:
         return undefined;

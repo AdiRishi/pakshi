@@ -1,25 +1,28 @@
+import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Files } from "@repo/files";
 import { Call, inModule, type Database, type Events, type Jobs, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 
 import { ImportCalls, type ImportInput } from "../contract/importing.ts";
-import { findContent } from "../publishing/draft.ts";
-import type { Collections } from "../schema/collections.ts";
+import { findCollection, type Collections } from "../schema/collections.ts";
 import { checkImport } from "./check.ts";
 import { publishImported, saveImported } from "./save.ts";
 import { listImported } from "./standing.ts";
 
 const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"import.open">) {
-  const collection = yield* findContent(input.collection);
-  const { definition } = collection;
-  if (definition.made === "single")
-    return yield* new Refusal({
-      code: "invalid",
-      message: `${collection.name} is a single, which has only one entry. Staff fill it in in Studio.`,
-      collection: collection.name,
-    });
+  const collection = yield* findCollection(input.collection);
+  const { name, definition } = collection;
+  const { made } = definition;
+  const refuse = (message: string) => new Refusal({ code: "invalid", message, collection: name });
+  if (made === "form") return yield* refuse(`${name} is a form, and only visitors send those.`);
+  if (definition.owned)
+    return yield* refuse(
+      `The records of ${name} belong to accounts, and an import can't know whose they are.`,
+    );
   const { languages, timeZone } = (yield* Call).release.definition;
   return {
+    made,
+    unique: definition.unique ?? [],
     fields: definition.fields,
     hasPages: definition.path !== undefined,
     languages,
@@ -28,7 +31,7 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
   };
 });
 
-type Services = Database | Files | Collections | Events | Jobs;
+type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs;
 
 export const importHandlers = ImportCalls.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({

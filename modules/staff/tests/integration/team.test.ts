@@ -94,3 +94,13 @@ it("lets an owner help a colleague on a site that sends no emails", async () => 
     refused("not_found"),
   );
 });
+
+it("remembers for each person which language they want Studio in", async () => {
+  const { owner, hire } = await openStudio();
+  const mira = await hire("editor", "Mira");
+  await mira.browser.get("staff.choose_language", { language: "fr" });
+  const phone = openBrowser();
+  await phone.start(mira.email);
+  expect(await phone.get("staff.me")).toMatchObject({ name: "Mira", language: "fr" });
+  expect(await owner.get("staff.me")).toMatchObject({ name: "Olga", language: "en" });
+});

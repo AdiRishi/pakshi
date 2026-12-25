@@ -16,6 +16,10 @@ const zoned = (timeZone: string) =>
 export const today = (timeZone: string, { days }: { readonly days: number } = { days: 0 }) =>
   zoned(timeZone).toPlainDate().add({ days }).toString();
 
+/** When a day begins in that time zone. */
+export const startOf = (timeZone: string, day: string) =>
+  new Date(Temporal.PlainDate.from(day).toZonedDateTime(timeZone).epochMilliseconds);
+
 /** The moment when a clock in that time zone shows this time. */
 export function at(timeZone: string, day: string, time: string) {
   const shown = readClock(day, time);

@@ -13,9 +13,11 @@ import { Menu, MenuItem } from "../components/menu.tsx";
 import { Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
-import { ShowAll } from "../fields/show.tsx";
+import { linkClass, ShowAll } from "../fields/show.tsx";
 import { formatMoment } from "../format/dates.ts";
+import { Detail, Details } from "../layout/details.tsx";
 import { Page } from "../layout/page.tsx";
+import { MoneyAbout } from "../money/about.tsx";
 import { nameOfPerson } from "../people/data.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
@@ -65,7 +67,7 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
 
   return (
     <Page
-      title={record.title || t("fields.untitled")}
+      title={record.title || t("common.untitled")}
       back={back}
       note={t("records.addedOn", { when: formatMoment(record.createdAt, clock) })}
       actions={
@@ -97,11 +99,7 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
       }
     >
       {isDeleted && (
-        <div className="mb-6">
-          <Notice action={<BringBack collection={collection.name} id={record.id} />}>
-            {t("records.isDeleted", { when: formatMoment(record.deletedAt ?? 0, clock) })}
-          </Notice>
-        </div>
+        <WasDeleted collection={collection} record={record} onErase={() => setIsDeleting(true)} />
       )}
       <div
         className={
@@ -133,19 +131,23 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
             <>
               <ShowAll fields={collection.fields} values={record.values} titles={titles} />
               {record.account && (
-                <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-[minmax(7rem,11rem)_minmax(0,1fr)]">
-                  <dt className="text-muted">{t("records.account")}</dt>
-                  <dd>
-                    <Link
-                      to="/people/$id"
-                      params={{ id: record.account.id }}
-                      className="text-accent decoration-accent/40 wrap-anywhere underline underline-offset-4"
-                    >
-                      {nameOfPerson(record.account)}
-                    </Link>
-                  </dd>
-                </dl>
+                <div className="mt-3">
+                  <Details>
+                    <Detail label={t("records.account")}>
+                      <Link
+                        to="/people/$id"
+                        params={{ id: record.account.id }}
+                        className={linkClass}
+                      >
+                        {nameOfPerson(record.account)}
+                      </Link>
+                    </Detail>
+                  </Details>
+                </div>
               )}
+              <div className="mt-10 empty:hidden">
+                <MoneyAbout about={{ record: { collection: collection.name, id: record.id } }} />
+              </div>
               <Related collection={collection.name} id={record.id} />
             </>
           )}
@@ -156,10 +158,39 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
           collection={collection}
           id={record.id}
           title={record.title}
+          forever={isDeleted}
           onClose={() => setIsDeleting(false)}
         />
       )}
     </Page>
+  );
+}
+
+interface WasDeletedProps {
+  collection: Collection;
+  record: Answer<"records.open">["record"];
+  onErase: () => void;
+}
+
+/** Says that it was deleted, with the way back and the way out for good. */
+export function WasDeleted({ collection, record, onErase }: WasDeletedProps) {
+  const { t } = useTranslation();
+  const clock = useClock();
+  return (
+    <div className="mb-6">
+      <Notice
+        action={
+          collection.can.delete && (
+            <>
+              <BringBack collection={collection.name} id={record.id} />
+              <Button onClick={onErase}>{t("records.deleteForever")}</Button>
+            </>
+          )
+        }
+      >
+        {t("records.isDeleted", { when: formatMoment(record.deletedAt ?? 0, clock) })}
+      </Notice>
+    </div>
   );
 }
 
@@ -186,16 +217,24 @@ interface DeleteRecordProps {
   collection: Collection;
   id: string;
   title: string;
+  /** Somebody deleted it before, and nothing of it is kept now. */
+  forever?: boolean;
   onClose: () => void;
 }
 
-export function DeleteRecord({ collection, id, title, onClose }: DeleteRecordProps) {
+export function DeleteRecord({
+  collection,
+  id,
+  title,
+  forever = false,
+  onClose,
+}: DeleteRecordProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const navigate = useNavigate();
   const explain = useExplain();
   const remove = useMutation({
-    mutationFn: () => api.call("records.delete", { collection: collection.name, id }),
+    mutationFn: () => api.call("records.delete", { collection: collection.name, id, forever }),
     onSuccess: async () => {
       toasts.add({ title: t("common.deleted") });
       if (collection.made === "form")
@@ -210,9 +249,11 @@ export function DeleteRecord({ collection, id, title, onClose }: DeleteRecordPro
   });
   return (
     <FormDialog
-      title={t("common.deleteTitle", { title: title || t("fields.untitled") })}
-      description={t("records.deleteHelp")}
-      action={t("common.delete")}
+      title={t(forever ? "records.deleteForeverTitle" : "common.deleteTitle", {
+        title: title || t("common.untitled"),
+      })}
+      description={t(forever ? "records.deleteForeverHelp" : "records.deleteHelp")}
+      action={t(forever ? "records.deleteForever" : "common.delete")}
       danger
       pending={remove.isPending}
       problem={remove.error ? explain(remove.error) : undefined}

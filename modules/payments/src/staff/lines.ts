@@ -1,0 +1,142 @@
+import { Accounts } from "@repo/accounts";
+import { wireMoney } from "@repo/definition";
+import { Call } from "@repo/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
+
+import { Books } from "../books/books.ts";
+import type { Payment, Subscription } from "../books/rows.ts";
+import { Note } from "../books/story.ts";
+import type { MembershipLine, PaymentLine } from "../contract/staff.ts";
+import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
+import { graceDays } from "../rules/renewals.ts";
+import { noteWords } from "../sentences.ts";
+import { payUrl } from "../starting/addresses.ts";
+
+const day = 86_400_000;
+
+/** For payments in SQL. Money that is on its way counts too. */
+export const isTestPayment = Effect.map(
+  Books,
+  ({ sql }) => sql`EXISTS (SELECT 1 FROM payments_attempts a WHERE a.payment_id = payments.id
+    AND a.state IN ('processing', 'paid') AND a.account LIKE ${testAccounts})`,
+);
+
+/** A payment that the buyer owes, and not only something that somebody put aside. */
+export const isBill = Effect.map(
+  Books,
+  ({ sql }) => sql`state = 'open' AND (for_id IS NOT NULL OR renewal = 1)`,
+);
+
+function standingOf(payment: Payment): PaymentLine["standing"] {
+  const { state, amount, refunded, cancelledAt, failedAt, closedBecause } = payment;
+  switch (state) {
+    case "paid":
+      return (amount > 0 ? refunded >= amount : cancelledAt !== null) ? "refunded" : "paid";
+    case "processing":
+      return "processing";
+    case "waiting":
+      return "later";
+    case "closed":
+      return closedBecause === "failed" ? "failed" : "cancelled";
+    case "open":
+      if (failedAt !== null) return "failed";
+      return payment.forId !== null || payment.renewal ? "open" : "started";
+  }
+}
+
+export const paymentLines = Effect.fnUntraced(function* (payments: readonly Payment[]) {
+  const { sql } = yield* Books;
+  const tests = yield* sql<{ id: string }>`SELECT id FROM payments
+    WHERE ${sql.in("id", [...payments.map(({ id }) => id), ""])} AND ${yield* isTestPayment}`;
+  const isTest = new Set(tests.map(({ id }) => id));
+  const unfinished = yield* sql<{ source: string }>`SELECT source FROM payments_refunds
+    WHERE ${sql.in("source", [...payments.map(({ id }) => id), ""])} AND state <> 'done'`;
+  const isOnItsWay = new Set(unfinished.map(({ source }) => source));
+  return yield* Effect.forEach(payments, (payment) =>
+    Effect.gen(function* () {
+      const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
+      return {
+        id,
+        title,
+        amount: wireMoney(amount, currency),
+        refunded: refunded > 0 ? wireMoney(refunded, currency) : null,
+        isBack: refunded > 0 && !isOnItsWay.has(id),
+        standing: standingOf(payment),
+        buyer: { name: buyerName, email: buyerEmail },
+        at: payment.paidAt ?? payment.createdAt,
+        subscription: payment.subscriptionId,
+        link: state === "open" ? yield* payUrl(payment) : null,
+        isTest: isTest.has(id),
+      } satisfies PaymentLine;
+    }),
+  );
+});
+
+function stateOf({ state, renews, failedAt, replacedBy }: Subscription): MembershipLine["state"] {
+  if (state === "ended" || state === "replaced") return "over";
+  if (state === "waiting") return "waiting";
+  if (!renews || replacedBy !== null) return "stopped";
+  return failedAt === null ? "active" : "failing";
+}
+
+export function membershipLine(one: Subscription): MembershipLine {
+  const state = stateOf(one);
+  const at = {
+    waiting: one.startsAt,
+    active: one.paidUntil,
+    failing: one.paidUntil + graceDays * day,
+    stopped: one.paidUntil,
+    over: one.endedAt ?? one.paidUntil,
+  };
+  return {
+    id: one.id,
+    title: one.title,
+    amount: wireMoney(one.price, one.currency),
+    every: one.every,
+    state,
+    buyer: { name: one.buyerName, email: one.buyerEmail },
+    at: at[state],
+    isTest: one.account !== null && isTestAccount(one.account),
+  };
+}
+
+/** Their account, also if they paid without signing in to it. */
+export const accountOfBuyer = Effect.fnUntraced(function* ({
+  accountId,
+  buyerEmail,
+}: Pick<Payment, "accountId" | "buyerEmail">) {
+  if (accountId !== null || buyerEmail === null) return accountId;
+  return yield* (yield* Accounts).findByEmail(buyerEmail);
+});
+
+/** The language of the member of staff who asks. */
+export const theirLanguage = Effect.map(Call, ({ staff }) => staff?.language ?? "en");
+
+const Told = Schema.Struct({ at: Schema.Int, note: Schema.fromJsonString(Note) });
+const readStory = Schema.decodeUnknownEffect(Schema.Array(Told));
+
+export const storyOf = Effect.fnUntraced(function* (about: Statement<object>) {
+  const { sql } = yield* Books;
+  const language = yield* theirLanguage;
+  const rows = yield* sql<object>`SELECT at, note FROM payments_story WHERE ${about}
+    ORDER BY number`;
+  const story = yield* Effect.orDie(readStory(rows));
+  return story.map(({ at, note }) => ({ at, words: noteWords(note)[language] }));
+});
+
+/** Whether one of these columns has what somebody typed. Empty text is everywhere. */
+export const contains = Effect.fnUntraced(function* (
+  typed: string,
+  columns: readonly ("title" | "buyer_name" | "buyer_email")[],
+) {
+  const { sql } = yield* Books;
+  const words = typed.toLowerCase();
+  // `instr` has no signs with a meaning of their own, as LIKE has.
+  return columns.map(
+    (column) => sql`instr(lower(coalesce(${sql.literal(column)}, '')), ${words}) > 0`,
+  );
+});
+
+export const pageSize = 50;

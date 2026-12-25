@@ -1,8 +1,18 @@
-import type { Json } from "@repo/definition";
 import { isAddress } from "@repo/email";
-import { namedFiles, readAll, refuseProblems, type Stored } from "@repo/fields";
+import {
+  inside,
+  keyOf,
+  namedFiles,
+  problemAt,
+  readAll,
+  refuseProblems,
+  textOf,
+  type Reason,
+  type Stored,
+  type Values,
+} from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Events, Refusal } from "@repo/runtime";
+import { Call, Database, Events } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -15,19 +25,13 @@ import { cleanEmail, describeRow, findByEmail, type AccountRow } from "./rows.ts
 
 export const longestName = 200;
 
-const refused = (field: string, message: string) =>
-  new Refusal({ code: "invalid", message, fields: [field] });
+export const nameField = { kind: "text", optional: true, maxLength: longestName } as const;
 
-/** Reads the name of a person, or `undefined` if nothing says one. */
-export const readName = Effect.fnUntraced(function* (name: Json | undefined) {
-  if (name === undefined) return undefined;
-  if (name !== null && !Predicate.isString(name))
-    return yield* refused("name", "accounts.name needs a text.");
-  const trimmed = name?.trim() ?? "";
-  if (trimmed.length > longestName)
-    return yield* refused("name", `accounts.name can have ${longestName} characters.`);
-  return trimmed || null;
-});
+/** Takes the name out of the values that were read together with the site's own fields. */
+export function splitName(stored: Stored) {
+  const { [keyOf("name", nameField)]: name = null, ...fields } = stored;
+  return { name: textOf(name).trim() || null, fields };
+}
 
 /** Which files an account uses from now on. */
 export const useFiles = (id: string, stored: Stored) =>
@@ -54,33 +58,49 @@ export const newAccount = Effect.fnUntraced(function* ({ email, name, fields }: 
   return { row, statements };
 });
 
-/** For somebody who hasn't signed in yet, as `site.accounts.add` does. */
-export const addAccount = Effect.fnUntraced(function* (person: { readonly [name: string]: Json }) {
-  const { email = null, name, ...values } = person;
-  if (!Predicate.isString(email) || !isAddress(cleanEmail(email)))
-    return yield* refused("email", "accounts.email needs an email address.");
-  const known = yield* findByEmail(email);
-  if (known) return yield* describeRow(known);
+/** What is wrong with the address of a new account. */
+const problemWith = (email: string): Reason | undefined =>
+  email
+    ? isAddress(email)
+      ? undefined
+      : { is: "badly written", format: "email" }
+    : { is: "required" };
 
+const readPerson = Effect.fnUntraced(function* (person: Values, email: string) {
+  const { email: _, ...values } = person;
   const { stored, problems } = yield* readAll(
-    accountFields((yield* Call).release.definition),
+    { name: nameField, ...accountFields((yield* Call).release.definition) },
     values,
   );
-  yield* refuseProblems("accounts", problems);
+  const wrong = problemWith(email);
+  yield* refuseProblems("accounts", [
+    ...(wrong ? [problemAt(inside([], "email", {}), wrong)] : []),
+    ...problems,
+  ]);
+  return { email, ...splitName(stored) };
+});
+
+/** The account with this email, made now unless there is one. */
+export const findOrAdd = Effect.fnUntraced(function* (values: Values) {
+  const email = Predicate.isString(values.email) ? cleanEmail(values.email) : "";
+  const known = yield* findByEmail(email);
+  if (known) return { row: known, isNew: false };
 
   const { batch } = yield* Database;
-  const { row, statements } = yield* newAccount({
-    email,
-    name: (yield* readName(name)) ?? null,
-    fields: stored,
-  });
+  const { row, statements } = yield* newAccount(yield* readPerson(values, email));
   return yield* batch(statements).pipe(
-    Effect.andThen(describeRow(row)),
+    Effect.as({ row, isNew: true }),
     Effect.catchTag("RuleBroken", (broken) =>
       Effect.flatMap(findByEmail(email), (other) =>
         // Two at the same moment, and the other one was first.
-        broken.rule === "accounts.email" && other ? describeRow(other) : Effect.die(broken),
+        broken.rule === "accounts.email" && other
+          ? Effect.succeed({ row: other, isNew: false })
+          : Effect.die(broken),
       ),
     ),
   );
 });
+
+/** For somebody who hasn't signed in yet, as `site.accounts.add` does. */
+export const addAccount = (person: Values) =>
+  Effect.flatMap(findOrAdd(person), ({ row }) => describeRow(row));

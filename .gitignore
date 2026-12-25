@@ -23,3 +23,6 @@ playwright-report/
 !.dev.vars.example
 .DS_Store
 .blume-verify/
+
+# Sites that a test makes
+tooling/e2e/.site-*/

@@ -4,9 +4,9 @@ import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 
-import { Records, refusalOf } from "../../src/index.ts";
+import { AfterDeleting, deletedRecords, Records, refusalOf } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
-import { collection, creating, openSite, siteOf, text } from "../site.ts";
+import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const day = (number: number) => new Date(Date.UTC(2027, 0, 1 + number)).toISOString().slice(0, 10);
 
@@ -248,6 +248,90 @@ it("lets two people exchange places, and keeps bookings when staff lower the num
   });
 });
 
+it("says which of several rules is full, and what is left by one of them", async () => {
+  const site = await openSite(
+    siteOf({
+      tables: collection("records", { name: text }, { label: "Tables" }),
+      guests: collection(
+        "records",
+        {
+          byBus: { kind: "boolean" },
+          tableId: { kind: "reference", to: "tables", optional: true, label: "Table" },
+        },
+        {
+          label: "Guests",
+          capacity: [
+            { name: "barn", max: 3 },
+            { name: "bus", max: 1, when: { byBus: true } },
+            { name: "tables", max: 1, per: ["tableId"] },
+          ],
+        },
+      ),
+    }),
+  );
+  const { id: tableId } = await site.create("tables", { name: "One" });
+  await site.create("guests", { byBus: true, tableId });
+  expect(await site.leftOf("guests", "barn")).toBe(2);
+  expect(await site.leftOf("guests", "bus")).toBe(0);
+  expect(await site.leftOf("guests", "tables", { tableId })).toBe(0);
+  await expect(site.leftOf("guests", "boat")).rejects.toMatchObject({ code: "invalid" });
+
+  await expect(site.create("guests", { byBus: true })).rejects.toMatchObject({
+    code: "full",
+    rule: "bus",
+    message: `There's no place left in Guests for "Bus".`,
+  });
+  await expect(site.create("guests", { tableId })).rejects.toMatchObject({
+    code: "full",
+    rule: "tables",
+    message: `There's no place left in Guests for this "Table".`,
+  });
+});
+
+it("keeps a weekly hall to one class at a time, by the time of day", async () => {
+  const time: FieldDefinition = { kind: "time" };
+  const site = await openSite(
+    siteOf({
+      classes: collection(
+        "records",
+        { weekday: text, starts: time, ends: time },
+        { capacity: [{ max: 1, per: ["weekday"], during: ["starts", "ends"] }] },
+      ),
+    }),
+  );
+  const add = (weekday: string, starts: string, ends: string) =>
+    site.create("classes", { weekday, starts, ends });
+  await add("Tuesday", "09:30", "10:30");
+  await add("Tuesday", "10:30", "11:30");
+  await add("Thursday", "10:00", "11:00");
+  await expect(add("Tuesday", "10:00", "11:00")).rejects.toMatchObject({ code: "full" });
+  await expect(add("Tuesday", "6.30pm", "19:30")).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["starts"],
+  });
+});
+
+it("limits what each account may have", async () => {
+  const site = await openSite(
+    siteOf({
+      free: collection(
+        "records",
+        { month: text },
+        { owned: true, capacity: [{ max: 2, per: ["accountId", "month"] }] },
+      ),
+    }),
+  );
+  const month = "2027-01";
+  const asha = signedInAs("asha");
+  await site.create("free", { month }, asha);
+  await site.create("free", { month }, asha);
+  await site.create("free", { month }, signedInAs("tom"));
+  await expect(site.create("free", { month }, asha)).rejects.toMatchObject({ code: "full" });
+  expect(await site.left("free", { accountId: "asha", month })).toBe(0);
+  expect(await site.left("free", { accountId: "tom", month })).toBe(1);
+  await site.create("free", { month: "2027-02" }, asha);
+});
+
 it("holds a place while somebody pays, and tells nobody but left", async () => {
   const site = await openSite(
     siteOf({
@@ -367,4 +451,82 @@ it("reads what is near in time, and not the whole past of a hall", async () => {
   expect(read).toBeGreaterThan(0);
   // D1 counts every row that it looks at, and a free account has five million a day.
   expect(read).toBeLessThan(200);
+});
+
+it("makes a held record real, also after its time if nobody took the place", async () => {
+  const site = await openSite(
+    siteOf({
+      bookings: collection(
+        "records",
+        { day: { kind: "date" } },
+        { capacity: [{ max: 1, per: ["day"] }] },
+      ),
+    }),
+  );
+  const place = { day: "2027-01-01" };
+  const names = [{ collection: "bookings", id: "one" }];
+  const booking = { ...names[0]!, values: place, accountId: null, paymentId: "payment" };
+  const inBatch = (work: (records: Records["Service"]) => ReturnType<Records["Service"]["keep"]>) =>
+    site.during(
+      Effect.gen(function* () {
+        const { batch } = yield* Database;
+        yield* batch(yield* work(yield* Records));
+      }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
+    );
+  const over = { until: new Date(Date.now() - 60_000), by: "a" };
+
+  await inBatch(({ hold }) => hold([booking], over));
+  const other = (await site.create("bookings", place)).id;
+  await expect(inBatch(({ keep }) => keep(names, null))).rejects.toMatchObject({ code: "full" });
+  await site.delete("bookings", other);
+  await inBatch(({ keep }) => keep(names, null));
+  expect(await site.get("bookings", "one")).toMatchObject({ ...place, paymentId: "payment" });
+  await expect(
+    inBatch(({ keep }) => keep([{ collection: "bookings", id: "never" }], null)),
+  ).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("knows what a deletion takes with it, and tells other modules in the same batch", async () => {
+  const site = await openSite(
+    siteOf({
+      stays: collection("records", { name: text }),
+      meals: collection("records", {
+        stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
+      }),
+      stars: collection("records", {
+        mealIds: { kind: "reference", to: "meals", many: true, whenDeleted: "delete" },
+      }),
+      notes: collection("records", {
+        stayId: { kind: "reference", to: "stays", whenDeleted: "clear", optional: true },
+      }),
+    }),
+  );
+  const stay = (await site.create("stays", { name: "Asha" })).id;
+  const meal = (await site.create("meals", { stayId: stay })).id;
+  const star = (await site.create("stars", { mealIds: [meal] })).id;
+  await site.create("notes", { stayId: stay });
+  const all = [
+    { collection: "stays", id: stay },
+    { collection: "meals", id: meal },
+    { collection: "stars", id: star },
+  ];
+  await site.during(
+    Effect.gen(function* () {
+      const { sql, batch } = yield* Database;
+      const records = yield* Records;
+      expect(yield* records.goingWith([all[0]!])).toEqual(all);
+      yield* sql`CREATE TABLE heard (collection TEXT, id TEXT)`;
+      const hear = sql.unsafe<object>(
+        `INSERT INTO heard SELECT collection, id FROM ${deletedRecords}`,
+      );
+      yield* batch(
+        yield* records
+          .delete([all[0]!])
+          .pipe(Effect.provideService(AfterDeleting, Effect.succeed([hear]))),
+      );
+      expect(yield* sql`SELECT collection, id FROM heard`).toEqual(expect.arrayContaining(all));
+      expect(yield* records.find(all[1]!)).toMatchObject({ isDeleted: true });
+      expect(yield* records.describe(all)).toMatchObject({ stays: [{ id: stay, name: "Asha" }] });
+    }),
+  );
 });

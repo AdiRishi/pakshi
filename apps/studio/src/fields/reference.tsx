@@ -24,7 +24,7 @@ export function ReferenceField(props: EditProps<"reference">) {
   const one = readText(value);
   const ids = many ? readTexts(value) : one ? [one] : [];
   const titleOf = (id: string) =>
-    (picked.get(id) ?? titleIn(titles, field.to, id)) || t("fields.untitled");
+    (picked.get(id) ?? titleIn(titles, field.to, id)) || t("common.untitled");
   const save = (next: readonly string[]) => onChange(many ? next : (next[0] ?? null));
 
   return (
@@ -89,7 +89,10 @@ function Choose({ label, to, action, chosen, onPick }: ChooseProps) {
   const input = { collection, to, language, search };
   const { data, error, isFetching } = useQuery({
     queryKey: [`${area}.choices`, input],
-    queryFn: () => api.call(`${area}.choices`, input),
+    queryFn: () =>
+      area === "accounts"
+        ? api.call("entries.find", { collection: to, search })
+        : api.call(`${area}.choices`, input),
     placeholderData: keepPreviousData,
     enabled: open,
   });

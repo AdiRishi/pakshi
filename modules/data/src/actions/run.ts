@@ -1,5 +1,6 @@
 import { handlerName, ownerOf } from "@repo/definition";
-import { Call, Database, Site, staffRefusal, type Refusal, type Words } from "@repo/runtime";
+import { plainWords } from "@repo/fields";
+import { Call, Database, Refusal, Site, staffRefusal, type Words } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -16,7 +17,7 @@ import { fillIn } from "./fill-in.ts";
 const readAnswer = Schema.decodeUnknownEffect(
   Schema.Union([
     Schema.Struct({ message: Schema.NullOr(Schema.String) }),
-    Schema.Struct({ refused: Schema.String }),
+    Schema.Struct({ refused: Refusal }),
   ]),
 );
 
@@ -72,11 +73,7 @@ const run = Effect.fnUntraced(function* (
       language,
     })
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
-  if ("refused" in answer) {
-    // The site's own words, in the language that it was written in.
-    const { refused } = answer;
-    return yield* refuse("condition", { en: refused, fr: refused });
-  }
+  if ("refused" in answer) return yield* refuse("condition", plainWords(answer.refused));
   return answer;
 });
 

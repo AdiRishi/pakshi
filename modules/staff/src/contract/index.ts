@@ -5,6 +5,7 @@ import { Role } from "./roles.ts";
 
 export { areasOf, Role, roles } from "./roles.ts";
 
+const Language = Schema.Literals(["en", "fr"]);
 const SignedIn = Schema.Struct({
   /** Then `sign_in.finish` follows, with a code. */
   needsCode: Schema.Boolean,
@@ -73,6 +74,8 @@ export const StaffCalls = calls(
       /** What Studio's menu can offer them. */
       areas: Schema.Array(Schema.Literals(["content", "records", "money", "team", "settings"])),
       getsEmails: Schema.Boolean,
+      /** The one that they want Studio in. `null` until they have chosen. */
+      language: Schema.NullOr(Language),
       /** They have connected an authenticator app. */
       hasAuthenticator: Schema.Boolean,
       /** They signed in with a code, so they can give money back if their role can. */
@@ -83,6 +86,12 @@ export const StaffCalls = calls(
   call("staff.sign_out", { input: {}, output: Schema.Null, staff: { area: "own" } }),
   call("staff.save_settings", {
     input: { name: Schema.String, getsEmails: Schema.Boolean },
+    output: Schema.Null,
+    staff: { area: "own" },
+  }),
+  /** For Studio on every device of theirs. */
+  call("staff.choose_language", {
+    input: { language: Language },
     output: Schema.Null,
     staff: { area: "own" },
   }),

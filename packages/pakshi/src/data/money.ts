@@ -1,4 +1,4 @@
-import { decimalsOf } from "@repo/definition";
+import { decimalsOf, moneyText } from "@repo/definition";
 
 import { refuseText } from "./refuse-text.ts";
 
@@ -48,16 +48,6 @@ export function writeMoneyIn(first: string) {
   language = first;
 }
 
-function write(minor: number, currency: Currency) {
-  const decimals = decimalsOf(currency);
-  return new Intl.NumberFormat(language, {
-    style: "currency",
-    currency,
-    // India writes ₹4,999, and nobody uses paise.
-    trailingZeroDisplay: currency === "INR" ? "stripIfInteger" : "auto",
-  }).format(minor / 10 ** decimals);
-}
-
 /** Makes an amount from the smallest units, such as pence. */
 export function fromMinor(minor: number, currency: Currency): Money {
   if (!Number.isSafeInteger(minor) || minor < 0)
@@ -67,7 +57,7 @@ export function fromMinor(minor: number, currency: Currency): Money {
     minor,
     currency,
     get text() {
-      return write(minor, currency);
+      return moneyText(minor, currency, language);
     },
   };
   // SAFETY: One amount has one currency, and `Money` is the union of them.
