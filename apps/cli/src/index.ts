@@ -8,6 +8,10 @@ import * as Option from "effect/Option";
 import { version } from "../package.json" with { type: "json" };
 import { answerWith, AsJson } from "./output.ts";
 
+const prebuilt = Flag.Boolean("prebuilt").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription("Use the last build instead of building the site now"),
+);
 const deploy = Command.make(
   "deploy",
   {
@@ -15,13 +19,26 @@ const deploy = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Say what would change, and change nothing"),
     ),
-    prebuilt: Flag.Boolean("prebuilt").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription("Use the last build instead of building the site now"),
-    ),
+    prebuilt,
   },
   answerWith(() => import("./commands/deploy.ts").then(({ deploy }) => deploy)),
 ).pipe(Command.withDescription("Build the site and put it online"));
+
+const preview = Command.make(
+  "preview",
+  {
+    end: Flag.Boolean("end").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("End the preview, so that nobody finds it any more"),
+    ),
+    prebuilt,
+  },
+  answerWith(() => import("./commands/preview.ts").then(({ preview }) => preview)),
+).pipe(
+  Command.withDescription(
+    "Show this version to whoever has the link, before visitors get it. Only on Pakshi Cloud",
+  ),
+);
 
 const rollback = Command.make(
   "rollback",
@@ -289,6 +306,7 @@ Command.make("pakshi").pipe(
   ),
   Command.withSubcommands([
     deploy,
+    preview,
     rollback,
     pull,
     status,

@@ -1,7 +1,7 @@
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { adviceForMissing, keyOf, needsValue } from "@repo/fields";
-import { Database, Refusal } from "@repo/runtime";
+import { Database, Refusal, releasesThatWereLive } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -31,8 +31,9 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
   const text = yield* Effect.orDie(encodeSite(site));
   const known = yield* sql<{ name: string }>`
     SELECT mine.key AS name FROM json_each(${text}, '$.collections') mine WHERE EXISTS (
-      SELECT 1 FROM pakshi_releases, json_each(pakshi_releases.definition, '$.collections') theirs
-      WHERE live_at IS NOT NULL AND theirs.key = mine.key AND theirs.value = mine.value)`;
+      SELECT 1 FROM ${sql.literal(releasesThatWereLive)} earlier,
+        json_each(earlier.definition, '$.collections') theirs
+      WHERE theirs.key = mine.key AND theirs.value = mine.value)`;
   const settled = new Set(known.map(({ name }) => name));
   const obstacles = [...collections.values()].flatMap((collection) => [
     ...missingLanguage(collection, site),

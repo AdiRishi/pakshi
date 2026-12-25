@@ -50,6 +50,8 @@ export class Call extends Context.Service<
      * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.
      */
     readonly run: string | null;
+    /** A build asks that visitors don't get. `onlyLooks` of the data module knows drafts as well. */
+    readonly onlyReads: boolean;
     /**
      * Leaves the visitor's guest ID in their browser. Call it wherever something is stored or signed
      * under `visitor.guest`. Without it their next request comes from another guest, and nobody gets

@@ -40,6 +40,7 @@ const createHolders = (prefix: string) =>
       runtimes: yield* namespace("Runtimes", "runtimes"),
       siteCandidates: yield* namespace("SiteCandidates", "site-candidates"),
       runtimeCandidates: yield* namespace("RuntimeCandidates", "runtime-candidates"),
+      previews: yield* namespace("Previews", "previews"),
       directory: yield* Cloudflare.KV.Namespace("Directory", { title: `${prefix}-directory` }),
       builds: yield* Cloudflare.R2.Bucket("Builds", {
         name: `${prefix}-builds`,
@@ -113,7 +114,7 @@ export const cloud = Effect.gen(function* () {
       new Error(`You are signed in to the account ${accountId}, and not to ${account}.`),
     );
 
-  const { sites, runtimes, siteCandidates, runtimeCandidates, directory, builds } =
+  const { sites, runtimes, siteCandidates, runtimeCandidates, previews, directory, builds } =
     yield* createHolders(prefix).pipe(Alchemy.RemovalPolicy.protect(isProduction));
   const ofCustomers = sitesZone === sitesDomain ? yield* takeDomains(sitesZone) : null;
   const jobs = yield* Cloudflare.Queues.Queue("Jobs", { name: `${prefix}-jobs` });
@@ -140,6 +141,7 @@ export const cloud = Effect.gen(function* () {
       RUNTIMES: runtimes,
       SITE_CANDIDATES: siteCandidates,
       RUNTIME_CANDIDATES: runtimeCandidates,
+      PREVIEWS: previews,
       DIRECTORY: directory,
       JOBS: jobs,
       WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),
@@ -172,6 +174,7 @@ export const cloud = Effect.gen(function* () {
     runtimes: runtimes.name,
     siteCandidates: siteCandidates.name,
     runtimeCandidates: runtimeCandidates.name,
+    previews: previews.name,
     directory: directory.namespaceId,
     builds: builds.bucketName,
     sitesDomain,

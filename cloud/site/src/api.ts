@@ -36,6 +36,7 @@ import { connectDomain, listDomains, removeDomain } from "./domains";
 import { accountIdOf, noteUse, openCaller } from "./keys";
 import { endLogin, finishLogin } from "./logins";
 import { openProjectFor } from "./people";
+import { endPreview, putPreview } from "./previews";
 import { linkForOwner, listProjects, offerBuild, readStatus } from "./projects";
 import { deleteSecret, listSecrets, saveSecrets } from "./secrets";
 import { askGit, findSource, openSource } from "./source";
@@ -166,6 +167,10 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("rollBack", ({ payload }) =>
       forProject((project) => rollBack(project, payload.release), Refused),
     )
+    .handle("preview", ({ payload }) =>
+      forProject((project) => putPreview(project, payload.build), Refused, NotNow),
+    )
+    .handle("endPreview", () => forProject(endPreview, Refused, NotNow))
     .handle("ownerLink", ({ payload }) =>
       forProject((project) => linkForOwner(project, payload.email), Refused, NotNow),
     ),

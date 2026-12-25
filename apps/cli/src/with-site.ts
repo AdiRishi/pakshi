@@ -53,5 +53,18 @@ export const withSiteOrProject = <A, E, R, A2 = never, E2 extends KnownError = n
     }),
   );
 
+class OnlyOnCloud extends Schema.TaggedError<OnlyOnCloud, { readonly brand: unique symbol }>(
+  "@pakshi/cli/OnlyOnCloud",
+)("OnlyOnCloud", {}) {
+  override get message() {
+    return "This works only on Pakshi Cloud, and the site in this folder is in its owner's Cloudflare account. Nothing was changed.";
+  }
+}
+
+/** For a command that only a project on Pakshi Cloud has. */
+export const withProject = <A, E extends KnownError, R>(
+  onCloud: (project: CloudProject) => Effect.Effect<A, E, R | HttpClient>,
+) => withSiteOrProject(() => new OnlyOnCloud(), onCloud);
+
 /** For a command that Pakshi Cloud can't do yet. */
 export const withSite = <A, E, R>(own: Work<A, E, R>) => withSiteOrProject(own, null);

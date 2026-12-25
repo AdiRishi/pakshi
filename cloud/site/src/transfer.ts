@@ -6,6 +6,7 @@ import { endKeysLeftIn, listKeys } from "./keys";
 import { addAccount, listAdmins } from "./members";
 import { createOrganization, findRole, listOrganizations } from "./people";
 import { limitTo } from "./platform";
+import { dropPreview, previewIsOver } from "./previews";
 import { isFull, openToChange, type Project } from "./projects";
 import { site } from "./site";
 
@@ -97,6 +98,7 @@ async function clearAfter(from: string, project: Project) {
   await forgetMembers(project.id, from);
   // One can have been made while the project moved.
   await endKeysLeftIn(project);
+  await dropPreview(project.id);
 }
 
 const hasChanged = () =>
@@ -139,7 +141,7 @@ export async function takeOver(
         });
       data.projects.update(
         id,
-        { organizationId: to, ...noOffer },
+        { organizationId: to, ...noOffer, ...previewIsOver() },
         {
           if: {
             organizationId: from,

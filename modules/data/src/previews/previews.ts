@@ -125,6 +125,11 @@ export const currentPreview = Effect.gen(function* () {
   return { endsAt: found.ends_at, isWhole };
 });
 
+/** Whether this visitor may only look: at the draft of an entry, or at a build that isn't live. */
+export const onlyLooks = Effect.gen(function* () {
+  return (yield* Call).onlyReads || (yield* currentPreview) !== null;
+});
+
 export const endPreview = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { visitor } = yield* Call;

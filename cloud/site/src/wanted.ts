@@ -3,7 +3,8 @@ import { type ChangesOf, refused } from "pakshi";
 
 import { bringAbout } from "./handlers/bring-about";
 import { limitTo } from "./platform";
-import { isFull, openToChange, type Project } from "./projects";
+import { previewIsOver } from "./previews";
+import { findBuild, isFull, openToChange, type Project } from "./projects";
 import { site } from "./site";
 import { noOffer } from "./transfer";
 
@@ -34,11 +35,13 @@ export async function start(
 const want = (
   projectId: string,
   wish:
-    | { readonly suspended: boolean }
+    | ({ readonly suspended: true } & ReturnType<typeof previewIsOver>)
+    | { readonly suspended: false }
     | { readonly wantedBuildId: string; readonly wantedRuntime: string },
 ) => start(projectId, { ...wish, trouble: null, refusedBuildId: null });
 
-export const suspend = (projectId: string) => want(projectId, { suspended: true });
+export const suspend = (projectId: string) =>
+  want(projectId, { suspended: true, ...previewIsOver() });
 export const bringBack = (projectId: string) => want(projectId, { suspended: false });
 
 const week = 7 * 24 * 60 * 60 * 1000;
@@ -49,7 +52,13 @@ export async function deleteProject({ id }: Project, accountId: string) {
   if (project?.dataGoesAt) return project.dataGoesAt;
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
-  await start(id, { ...noOffer, dataGoesAt, deletedBy: accountId, trouble: null });
+  await start(id, {
+    dataGoesAt,
+    deletedBy: accountId,
+    trouble: null,
+    ...noOffer,
+    ...previewIsOver(),
+  });
   return dataGoesAt;
 }
 
@@ -102,11 +111,7 @@ export async function deploy(
 ) {
   const { liveBuildId } = await openToChange(project);
   await limitDeployments(project);
-  const build = await site.data.builds.get({ projectId: project.id, hash });
-  if (!build)
-    throw new Refused({
-      reason: `${project.name} has no build ${hash}. \`npx pakshi deploy\` uploads one.`,
-    });
+  const build = await findBuild(project, hash);
   await site.data.builds.update(build.id, {
     problem: null,
     // It keeps its first one. Otherwise a deploy key could rename the source of the live release.

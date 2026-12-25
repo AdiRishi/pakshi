@@ -18,6 +18,7 @@ export const Installation = Schema.Struct({
   runtimes: Schema.String,
   siteCandidates: Schema.String,
   runtimeCandidates: Schema.String,
+  previews: Schema.String,
   /** The ID of the KV namespace. */
   directory: Schema.String,
   /** The bucket with the builds of all projects. */

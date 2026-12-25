@@ -4,6 +4,8 @@
 export const entrypoints = {
   /** The site's `PAKSHI`. It also needs the `release`. */
   toRuntime: "ToRuntime",
+  /** The `PAKSHI` of a preview, in place of `ToRuntime`. */
+  previewToRuntime: "PreviewToRuntime",
   /** The site's `WORKFLOWS`. */
   workflows: "Workflows",
   /** The Runtime's `SITE`. */
@@ -20,6 +22,13 @@ export const entrypoints = {
 export interface ProjectProps {
   readonly project: string;
 }
+
+/**
+ * A name for the script of a preview, which is the start of its address. A project's name never has
+ * two hyphens, so it can't be the address of a project. Nobody can guess the end.
+ */
+export const newPreviewName = (project: string) => `${project}--${crypto.randomUUID().slice(-12)}`;
+export const isPreviewName = (name: string) => /^[a-z0-9-]+--[0-9a-f]{12}$/u.test(name);
 
 /** The keys of the KV namespace. */
 export const directory = {

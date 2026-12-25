@@ -148,7 +148,7 @@ it("takes somebody from an invitation to a site online, and lets them look after
   onTestFinished(() => browser.close());
   const { person, page } = await invite(browser, cloud, "walks");
   const site = await openFolder(address, redirect);
-  const { computer, folder, write, writePage, pakshi } = site;
+  const { computer, write, writePage, pakshi } = site;
   const terminal = await connect(person, site);
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
@@ -166,24 +166,31 @@ it("takes somebody from an invitation to a site online, and lets them look after
   await comeBack();
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
+  const pageOf = async (name = "walks") => (await account.visit(name).json()).page;
   await writePage("Down the hill");
-  await write("film.mp4", "");
-  await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
-  // The site matters more than the copy of its source.
-  expect((await pakshi("deploy", "--prebuilt")).answer).toMatch(
-    /Release 2 is live[\s\S]+Its source isn't saved[\s\S]+film\.mp4 has 40 MB/u,
-  );
-  const pageOf = async () => (await account.visit("walks").json()).page;
+  const { address: shown } = JSON.parse((await pakshi("preview", "--prebuilt", "--json")).answer);
+  const { hostname } = new URL(shown);
+  expect([await pageOf(hostname.split(".")[0]), await pageOf()]).toEqual([
+    "Down the hill",
+    "Up the hill",
+  ]);
+  await comeBack();
+  await expect(page.getByRole("link", { name: hostname })).toBeVisible();
+  await page.getByRole("button", { name: "Put it online" }).click();
+  await expect(page.getByText("Release 3 has been online")).toBeVisible();
   expect(await pageOf()).toBe("Down the hill");
+  await page.getByRole("button", { name: "End it" }).click();
+  await expect(page.getByRole("link", { name: hostname })).toBeHidden();
+  expect(account.visit(hostname.split(".")[0] ?? "").status).toBe(404);
   const { answer: back } = await pakshi("rollback");
   expect(back).toContain("What was release 1 is live again");
   expect(await pageOf()).toBe("Up the hill");
-  expect(back).toContain("`npx pakshi pull walks ../walks-3 --release 3`");
+  expect(back).toContain("`npx pakshi pull walks ../walks-4 --release 4`");
   expect((await pakshi("status")).answer).toMatch(
-    /Release 3 of walks is live[\s\S]+ 2 {2}went live/u,
+    /Release 4 of walks is live[\s\S]+ 3 {2}went live/u,
   );
   await comeBack();
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(page.getByText("Release 4 has been online")).toBeVisible();
   await expect(page.getByText("npx @pakshi/cli pull walks")).toBeVisible();
 
   await page.getByRole("link", { name: "People" }).click();
@@ -206,7 +213,7 @@ it("takes somebody from an invitation to a site online, and lets them look after
   expect(account.visit("walks").ok).toBe(false);
   await page.getByRole("link", { name: "Status" }).click();
   await page.getByRole("button", { name: "Bring it back" }).click();
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(page.getByText("Release 4 has been online")).toBeVisible();
 
   const { answer: offered } = await pakshi("transfer", "owner@walks.example", "--confirm", "walks");
   const [link = ""] = /http\S+\/take/u.exec(offered) ?? [];
@@ -298,4 +305,17 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await pakshi("pull", "hills", latest);
   expect((await git("-C", latest, "log", "--format=%s")).trim().split("\n")).toHaveLength(3);
   expect((await git("-C", latest, "rev-parse", "--is-shallow-repository")).trim()).toBe("false");
+
+  // The site matters more than the copy of its source. In another project, because one can have
+  // three deployments a minute.
+  await page.goto(`${cloud.address}/projects`);
+  await page.getByLabel("Name").fill("cliffs");
+  await page.getByRole("button", { name: "Make the project" }).click();
+  await expect(page.getByText("Not online yet")).toBeVisible();
+  await write("pakshi.json", JSON.stringify({ cloud: "cliffs" }));
+  await write("film.mp4", "");
+  await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
+  expect((await pakshi("deploy", "--prebuilt")).answer).toMatch(
+    /Release 1 is live[\s\S]+Its source isn't saved[\s\S]+film\.mp4 has 40 MB/u,
+  );
 }, 120_000);

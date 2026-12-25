@@ -33,6 +33,8 @@ export interface SiteBindings {
   readonly WORKFLOWS?: WorkflowsBinding;
   /** Which version of this Worker runs. Local development has none. */
   readonly VERSION?: { readonly id: string };
+  /** Only a build has it that somebody looks at and visitors don't get. The text means nothing. */
+  readonly PREVIEW?: string;
 }
 
 interface SiteWorker {
@@ -46,6 +48,7 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
   askRuntime: (call) => env.PAKSHI.fetch(call),
   findSecret: (name) => findText(env, name),
   workflows: env.WORKFLOWS,
+  onlyLooks: env.PREVIEW !== undefined,
   origin,
   page: "/",
   cameFrom: null,
@@ -97,15 +100,16 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
 
       const known = visitorOf(request);
       // Without one, the cookie of an old preview means nothing.
-      const preview =
+      const draft =
         known.preview === null
           ? null
           : await runIn({ ...context, visitor: known }, () => ask("data.preview", {}));
-      const visitor = { ...known, preview: preview && known.preview };
+      const visitor = { ...known, preview: draft && known.preview };
+      const onlyLooks = context.onlyLooks || draft !== null;
       const questions = await runIn({ ...context, visitor }, () =>
         questionsFor(request, definition, ask),
       );
-      const visit = { ...context, visitor, questions };
+      const visit = { ...context, visitor, questions, onlyLooks };
       const answer = await runIn(visit, () => handler.fetch(request));
       const response = await leadToOwnPages(request, answer);
       const isRead = request.method === "GET" || request.method === "HEAD";
@@ -118,7 +122,7 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       if (sameWithoutSlash) return movedTo(sameWithoutSlash);
       if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
       const page = visit.hasNoScripts ? withoutScripts(response) : response;
-      const shown = preview ? asPreview(page, preview) : page;
+      const shown = onlyLooks ? asPreview(page, draft) : page;
       return nameVersion(request, env, rememberGuest(visit, shown));
     },
 

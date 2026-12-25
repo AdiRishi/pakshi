@@ -45,6 +45,8 @@ type Kind =
   | "runtime"
   | "site candidate"
   | "runtime candidate"
+  /** Its name starts with that of the project. */
+  | "preview"
   | "database"
   | "bucket"
   | "search database"
@@ -126,6 +128,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
       Effect.map(listScripts(platform.runtimeCandidates), (found) =>
         scripts("runtime candidate", found),
       ),
+      Effect.map(listScripts(platform.previews), (found) => scripts("preview", found)),
       Effect.map(listDatabases(start), (databases) =>
         databases.map(({ name }): Thing => {
           const isSearch = name.endsWith(searchEnding);

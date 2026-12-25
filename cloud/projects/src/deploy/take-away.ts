@@ -18,8 +18,15 @@ import { findDatabases, namesOf, Platform, type Project } from "../platform.ts";
 import { deleteSource } from "../source.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import { uploadPlaceholder } from "./placeholder.ts";
+import { findPreview, removePreview } from "./preview.ts";
 import { openRuntime } from "./runtime-client.ts";
 import type { Step } from "./step.ts";
+
+/** Without the site, its preview must not be there either. */
+const takePreviewAway = Effect.fnUntraced(function* (project: Project, step: Step) {
+  const found = yield* findPreview(project);
+  if (found) yield* step("Ending the preview", removePreview(project, found));
+});
 
 /**
  * Shows visitors that there is no site. Everything else stays, so that the project can come back as
@@ -32,6 +39,7 @@ export const takeOffline = Effect.fn("takeOffline")(function* (
 ) {
   const scripts = yield* scriptsOf(project);
   if (site) yield* step("Taking the site offline", uploadPlaceholder(project, scripts.site));
+  yield* takePreviewAway(project, step);
   yield* step("Stopping the clock", stopClock(project.name));
 });
 
@@ -87,6 +95,7 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
   yield* step("Ending its workflows", tellGone(project.name));
   yield* step("Stopping the clock", stopClock(project.name));
   yield* step("Removing the domains", removeAllDomains(project));
+  yield* takePreviewAway(project, step);
   yield* step(
     "Deleting the site and its Runtime",
     Effect.forEach(Object.values(scripts), deleteScript, {

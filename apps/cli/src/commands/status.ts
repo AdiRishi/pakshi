@@ -3,9 +3,8 @@ import { readStatus } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import { describeMissingKeys } from "../cloud/missing-keys.ts";
+import { day } from "../day.ts";
 import { withSiteOrProject } from "../with-site.ts";
-
-const day = (date: Date) => date.toISOString().slice(0, 16).replace("T", " ");
 
 function describe({
   name,
@@ -15,6 +14,7 @@ function describe({
   suspended,
   dataGoesAt,
   missingKeys,
+  preview,
   address,
   studio,
   earlier,
@@ -32,6 +32,7 @@ function describe({
     ...(live ? [`Studio is at ${studio}.`] : []),
     ...(working ? [`Something is happening now: ${working}.`] : []),
     ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
+    ...(preview ? [`A preview is at ${preview.address} until ${day(preview.until)} UTC.`] : []),
     ...(live && !dataGoesAt ? describeMissingKeys(missingKeys) : []),
     ...(earlier.length && !suspended && !dataGoesAt
       ? [
@@ -66,6 +67,10 @@ export const status = withSiteOrProject(
       data: {
         ...found,
         dataGoesAt: found.dataGoesAt?.toISOString() ?? null,
+        preview: found.preview && {
+          ...found.preview,
+          until: found.preview.until.toISOString(),
+        },
         live: found.live && { ...found.live, since: found.live.since.toISOString() },
         earlier: found.earlier.map((one) => ({ ...one, since: one.since.toISOString() })),
       },

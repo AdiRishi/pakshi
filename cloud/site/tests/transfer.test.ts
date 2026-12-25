@@ -82,6 +82,8 @@ it("moves a project at once, and leaves nobody of the earlier organization in it
   const ci = commandOf(await local.visitor(), key);
   const status = (ask: Giver["ask"]) => ask((cloud) => cloud.project.status({ params }));
   await Promise.all([status(helper.ask), status(ci)]);
+  const build = await carl.upload("two");
+  const preview = await carl.ask((cloud) => cloud.project.preview({ params, payload: { build } }));
 
   const { until } = await offer(carl, "emma@example.com");
   const emma = await local.visitor({ email: "emma@example.com" });
@@ -95,6 +97,8 @@ it("moves a project at once, and leaves nobody of the earlier organization in it
   await expect(status(helper.ask)).rejects.toThrow(NoProject);
   await expect(status(ci)).rejects.toThrow("doesn't work any more");
   expect(await helper.ask((cloud) => cloud.account.projects())).toEqual([]);
+  // Its code is Carl's, and it would read the live data for whoever has the link.
+  expect((await fetch(preview.address)).status).toBe(404);
   expect(await carl.page()).toBe("one");
   await carl.visitor.run(() => addProject(carl.organizationId, "carl-next"));
 
