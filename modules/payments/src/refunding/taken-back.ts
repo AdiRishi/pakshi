@@ -25,7 +25,7 @@ export const compareTakenBack = Effect.fnUntraced(function* (attempt: Attempt) {
 
 const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBack) {
   const books = yield* Books;
-  const { sql, batch, now, insert, update, tell, askStaff } = books;
+  const { sql, batch, now, insert, tell, askStaff } = books;
   const known = yield* books.refunds(
     sql`attempt_id = ${attempt.id} AND (id = ${taken.id} OR name = ${taken.id})`,
   );
@@ -66,7 +66,7 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
     minor,
   );
   const own = all.find(({ payment_id: id }) => id === payment.id)?.amount ?? 0;
-  const isAll = taken.why === "dispute" || minor >= own;
+  const isAll = minor >= own;
   const words =
     taken.why === "dispute"
       ? `The buyer asked their bank for ${sum}, and the bank took it.`
@@ -83,7 +83,7 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
           askStaff(
             `dispute:${taken.id}`,
             { payment: payment.id },
-            `${words} You can answer it at the payment provider.`,
+            `${words} You can answer it at the payment provider.${isAll ? "" : " They keep what they bought."}`,
           ),
         ]
       : []),
@@ -113,7 +113,8 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, taken: TakenBac
   });
   yield* batch([
     ...followed,
-    update("payments", payment.id, { refunded: payment.refunded + totalOf(lost) }),
+    sql`UPDATE payments SET refunded = refunded + ${totalOf(lost)}, version = version + 1
+      WHERE id = ${payment.id}`,
     ...statements,
   ]);
 });

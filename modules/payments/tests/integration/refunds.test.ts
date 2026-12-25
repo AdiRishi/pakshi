@@ -273,3 +273,35 @@ it("keeps the books right when a bank takes back money that became credit", asyn
   expect(await wentBack(site)).toEqual([1200, amount?.$money[0]]);
   await booksAgree(site);
 });
+
+it("gives nothing more back when a bank takes a part of a payment", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const id = await guest.buy({
+    creates: { bookings: [{ day: "2027-04-01" }] },
+    amount: 10_000,
+    email,
+  });
+  const [paid] = await site.bank.payments();
+  await site.bank.takeBack(paid?.reference ?? "", "dispute", 2000);
+  await site.advance(day / 12);
+  expect(await wentBack(site)).toEqual([2000]);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: money(2000) });
+  expect(await listOf(site, "bookings")).toHaveLength(1);
+  const refunds = site.events.filter(({ name }) => name === "payment.refunded");
+  expect(refunds).toMatchObject([{ event: { payment: { refunded: money(2000) }, removed: {} } }]);
+  expect(await site.staff("money.attention", {})).toMatchObject([
+    { payment: id, words: expect.stringContaining("£20.00") },
+  ]);
+  await booksAgree(site);
+});
+
+it("refunds everything once when staff press the button twice", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, null, "g").buy({ title: "A gift", email });
+  const input = { payment: id, amount: null, keep: false, once: "the-dialog" };
+  await site.staff("money.refund", input);
+  await site.staff("money.refund", input);
+  await site.settleDown();
+  expect(await wentBack(site)).toEqual([1000]);
+});

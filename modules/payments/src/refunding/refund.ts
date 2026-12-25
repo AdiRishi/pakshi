@@ -65,7 +65,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   if (once !== null) {
     const { sql } = books;
     const [before] = yield* books.refunds(sql`target = ${name} AND once = ${once}`);
-    if (before && before.asked === amount?.minor) return;
+    if (before && before.asked === (amount?.minor ?? null)) return;
     if (before)
       return yield* invalid(
         `"${once}" went back already, with another amount.`,
