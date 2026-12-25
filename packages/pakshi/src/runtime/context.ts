@@ -25,6 +25,8 @@ export interface Context {
   readonly questions: QuestionsByForm;
   /** Whether the Runtime kept something under the ID of a visitor who isn't signed in. */
   guestIsUsed: boolean;
+  /** Whether `<NoScripts />` is on the page, so the browser gets no JavaScript. */
+  hasNoScripts: boolean;
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
   readonly run: string | null;
 }

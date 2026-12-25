@@ -155,6 +155,7 @@ export async function startTestSite<S extends AnySite>(site: S): Promise<TestSit
       visitor,
       questions: {},
       guestIsUsed: false,
+      hasNoScripts: false,
       run: null,
     };
     const result = await runWithStartContext(
