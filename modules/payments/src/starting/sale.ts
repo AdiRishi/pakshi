@@ -57,6 +57,8 @@ export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payme
   return {
     title,
     amount: { minor, currency },
+    lines: [],
+    goods: null,
     creates: records,
     opens: opens && opensOf(opens),
     until: until && Date.parse(until.$date),
@@ -70,6 +72,8 @@ export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payme
 export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, "creates"> => ({
   title: payment.title,
   amount: { minor: payment.price, currency: payment.currency },
+  lines: payment.lines,
+  goods: payment.goods,
   creates: payment.creates,
   opens: payment.opens,
   until: payment.opensUntil,

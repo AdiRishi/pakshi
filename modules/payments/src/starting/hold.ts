@@ -1,7 +1,9 @@
 import { Records } from "@repo/data";
-import { Call } from "@repo/runtime";
+import { Call, type Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import type { SqlError } from "effect/sql/SqlError";
+import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
@@ -32,18 +34,27 @@ export const closePages = Effect.fnUntraced(function* ({ id }: Payment) {
   return isPaid;
 });
 
-/** Keeps the places of what it creates while they pay. */
+/** What a module saves about its goods in the batch that opens or changes their payment. */
+export type SaveGoods = (held: {
+  readonly payment: string;
+  readonly until: number;
+}) => Effect.Effect<readonly Statement<object>[], Refusal | SqlError, Call>;
+
+/** Keeps the places of what it creates while they pay, or the goods. */
 export const hold = Effect.fnUntraced(function* (
   payment: Payment,
   sale: Sale,
   known: Payment | null,
+  saveGoods: SaveGoods | null,
 ) {
-  if (!sale.creates.length) return [];
+  if (!sale.creates.length && !saveGoods) return [];
   const { payments } = yield* Books;
   const records = yield* Records;
   const until = new Date((yield* Clock.currentTimeMillis) + holdFor);
   const by = holderOf(payment);
   const held = payments.update(payment.id, { heldUntil: until.getTime() });
+  if (saveGoods)
+    return [held, ...(yield* saveGoods({ payment: payment.id, until: until.getTime() }))];
   if (known && (yield* Call).files.length === 0)
     return [held, ...(yield* records.keep(known.creates, { until, by }))];
   const collections = (yield* Call).release.definition.collections;

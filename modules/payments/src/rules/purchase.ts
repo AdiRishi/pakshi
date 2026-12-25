@@ -8,6 +8,10 @@ import type { RecordName } from "./taking-over.ts";
 export interface Sale {
   readonly title: string;
   readonly amount: { readonly minor: number; readonly currency: string };
+  /** What it is made of, which adds up to the amount. Empty if the title says everything. */
+  readonly lines: readonly { readonly title: string; readonly minor: number }[];
+  /** What another module sells, by its ID there. */
+  readonly goods: string | null;
   /** Records to save once it is paid. */
   readonly creates: readonly (RecordName & {
     readonly values: { readonly [field: string]: Json };
@@ -31,10 +35,11 @@ export type Purchaser =
 /**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody
  * can say who buys. A record has one open subscription, and one open bill for each name, whoever
- * pays. For a gift the title and the amount are part of the thing.
+ * pays. So does what another module sells. For a gift the title and the amount are part of the thing.
  */
 export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension: string | null) {
-  const { title, amount, creates, opens, until, every } = sale;
+  const { title, amount, goods, creates, opens, until, every } = sale;
+  if (goods !== null) return JSON.stringify([extension, { goods }]);
   if (sale.for) {
     const { collection, id } = sale.for;
     return JSON.stringify([
@@ -62,7 +67,8 @@ export function nothingToPay(sale: Sale, owns: Opens): "free" | "owned" | null {
 
 /**
  * Whether an older payment for the same purchase answers a new start, so that nobody pays twice. A
- * bill has one name for good, unless all of its money went back. Anybody can give a gift again.
+ * bill has one name for good, unless all of its money went back. Goods of another module are sold
+ * once. Anybody can give a gift again.
  */
 export function answersAgain(
   payment: {
@@ -71,9 +77,10 @@ export function answersAgain(
     readonly credit: number;
     readonly refunded: number;
   },
-  sale: Pick<Sale, "creates" | "opens" | "every" | "for">,
+  sale: Pick<Sale, "goods" | "creates" | "opens" | "every" | "for">,
 ) {
   const { state, amount, credit, refunded } = payment;
+  if (sale.goods !== null) return state !== "open" && state !== "closed";
   if (state === "paid")
     return sale.for !== null && sale.every === null && (refunded < amount || amount + credit === 0);
   const isGift = !sale.for && !sale.creates.length && !sale.opens;

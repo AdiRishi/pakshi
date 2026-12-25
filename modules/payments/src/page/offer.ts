@@ -20,6 +20,8 @@ interface Named {
 /** Everything that a buyer agrees to, worked out for one moment. */
 export interface Offer {
   readonly at: number;
+  /** Goes up when what is sold changes, also if the price stays the same. */
+  readonly terms: number;
   /** The charge that comes first, now or at `deal.starts`. */
   readonly due: number;
   readonly credit: number;
@@ -50,6 +52,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
   const isAutomatic = alone !== null;
   const once: Offer = {
     at,
+    terms: payment.terms,
     due: payment.amount,
     credit: 0,
     deal: null,
@@ -129,8 +132,9 @@ const withValues = (creates: readonly RecordName[]) =>
   creates.map((record) => ({ ...record, values: {} }));
 
 /** Two offers with the same text are the same for the buyer. */
-export const textOf = ({ due, credit, deal, beside, asksToStop }: Offer) =>
+export const textOf = ({ terms, due, credit, deal, beside, asksToStop }: Offer) =>
   JSON.stringify([
+    terms,
     due,
     credit,
     deal && [deal.starts, deal.until, deal.waits, deal.stops],

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
+import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
 import {
   type ChargeStanding,
@@ -223,10 +224,12 @@ const onItsWay = Effect.fnUntraced(function* (payment: Payment) {
   if (payment.state === "paid" || payment.state === "closed") return null;
   const one = yield* subscriptions.one(payment.subscriptionId);
   const about = { payment: payment.id, subscription: payment.subscriptionId };
+  const sold = soldBy(payment);
   return together(
     // The clock asked for this charge, and that is written down already.
     payment.state !== "processing" && [
       payments.change(payment, { state: "processing" }),
+      sold && (yield* (yield* Goods).expect(sold)),
       yield* note(about, "The money is on its way from the bank."),
     ],
     one?.state === "active" &&

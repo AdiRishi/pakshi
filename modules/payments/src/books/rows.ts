@@ -12,6 +12,9 @@ export const Opens = Schema.Record(Schema.String, Schema.Array(Schema.String));
 const Every = Schema.Literals(["month", "year"]);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
+/** One thing of a sale, with what it costs in the currency of the payment. */
+export const Line = Schema.Struct({ title: Schema.String, minor: Schema.Int });
+export type Line = typeof Line.Type;
 const Calendar = Schema.Struct({ from: Time, periods: Schema.Int });
 
 /** What a payment for a plan pays for, as the buyer saw it. */
@@ -80,6 +83,10 @@ export const Payment = Schema.Struct({
   /** Goes up when the site starts it again with another price or something else. */
   terms: Schema.Int,
   refunded: Schema.Int,
+  /** What it is made of, which adds up to `price`. Empty if the title says everything. */
+  lines: json(Schema.Array(Line)),
+  /** What another module sells with it, which it knows by this ID. */
+  goods: Text,
   /** The values are kept with the records that are held for it. */
   creates: json(Schema.Array(RecordName)),
   heldUntil: Maybe,

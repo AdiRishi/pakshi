@@ -1,6 +1,7 @@
 import { Records, refusalOf } from "@repo/data";
 import { Call, Refusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
 import { again, Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
@@ -10,6 +11,7 @@ import { actAt } from "../jobs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
 import type { RecordName } from "../rules/taking-over.ts";
+import { freePlaces } from "../settling/places.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { readFacts } from "./facts.ts";
@@ -22,6 +24,8 @@ export interface RefundRequest {
   readonly once: string | null;
   /** For the story of the payment. */
   readonly why: string;
+  /** What another module saves in the same batch, such as the things that came back. */
+  readonly also?: readonly Statement<object>[];
 }
 
 export const refund = Effect.fn("payments.refund")(function* (
@@ -58,7 +62,7 @@ export const startRefund = (request: RefundRequest) =>
   );
 
 const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
-  const { target, amount, keep, once, why } = request;
+  const { target, amount, keep, once, why, also = [] } = request;
   const { sql, save, payments, refunds } = yield* Books;
   const records = yield* Records;
   const name =
@@ -109,15 +113,14 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     },
     facts,
   );
-  yield* save(
-    yield* carryOut(facts, plan, {
-      request: crypto.randomUUID(),
-      why,
-      target: name,
-      once,
-      asked: amount?.minor ?? null,
-    }),
-  );
+  const change = yield* carryOut(facts, plan, {
+    request: crypto.randomUUID(),
+    why,
+    target: name,
+    once,
+    asked: amount?.minor ?? null,
+  });
+  yield* save(together(change, also));
 });
 
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */
@@ -133,7 +136,7 @@ const stopPayment = Effect.fnUntraced(function* (payment: Payment, isPart: boole
   yield* save(
     together(
       payments.change(payment, { state: "closed", closedBecause: "cancelled", heldUntil: null }),
-      yield* (yield* Records).release(payment.creates),
+      yield* freePlaces(payment),
       yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id)),
       yield* note({ payment: payment.id }, "It was cancelled before it was paid."),
     ),

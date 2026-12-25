@@ -8,6 +8,7 @@ import { Books } from "../books/books.ts";
 import { together, type Change } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { newRefund, type Subscription } from "../books/rows.ts";
+import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
 import { moneyText } from "../money-text.ts";
 import { announce } from "../receipts/announce.ts";
@@ -85,7 +86,7 @@ export const carryOut = Effect.fnUntraced(function* (
       const one = rows.subscriptions.get(id);
       return one ? endWithOlder(one, plan) : Effect.succeed(null);
     }),
-    yield* Effect.forEach(plan.closes, (id) => closeAccess(facts, id)),
+    yield* Effect.forEach(plan.closes, (id) => cancelSale(facts, id)),
     plan.removes.length > 0 && [
       yield* (yield* Records).delete(plan.removes),
       // Something else was added to it while this was worked out, so it is worked out again.
@@ -106,8 +107,11 @@ export const carryOut = Effect.fnUntraced(function* (
   );
 });
 
-const closeAccess = Effect.fnUntraced(function* ({ rows }: ReadFacts, id: string) {
+/** What was bought once goes back: the access that it opened, or the goods of another module. */
+const cancelSale = Effect.fnUntraced(function* ({ rows }: ReadFacts, id: string) {
   const payment = rows.payments.get(id);
+  const sold = payment ? soldBy(payment) : null;
+  if (sold) return yield* (yield* Goods).takeBack(sold);
   if (payment?.accountId == null || payment.subscriptionId !== null) return [];
   const access = yield* Access;
   return yield* access.end({ accountId: payment.accountId, kind: "payment", id }, "refunded");

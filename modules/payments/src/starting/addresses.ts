@@ -23,9 +23,15 @@ export const onSite = (path: string, site: URL) => {
   return url?.origin === site.origin ? url : new URL("/", site);
 };
 
-/** The page of the site for people who paid. It isn't a proof that they did. */
-export const returnUrl = Effect.fnUntraced(function* (path: string, payment: string) {
+/**
+ * The page of the site for people who paid. It isn't a proof that they did. What another module
+ * sells has its own name in the path already.
+ */
+export const returnUrl = Effect.fnUntraced(function* (
+  path: string,
+  { id, goods }: { readonly id: string; readonly goods: string | null },
+) {
   const url = onSite(path, yield* siteAddress);
-  url.searchParams.set("payment", payment);
+  if (goods === null) url.searchParams.set("payment", id);
   return url.href;
 });

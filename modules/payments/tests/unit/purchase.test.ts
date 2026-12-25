@@ -6,6 +6,8 @@ import { answersAgain, nothingToPay, purchaseName, type Sale } from "../../src/r
 const sale = (change: Partial<Sale>): Sale => ({
   title: "Ring sling class",
   amount: { minor: 2500, currency: "GBP" },
+  lines: [],
+  goods: null,
   creates: [],
   opens: null,
   until: null,
@@ -56,4 +58,8 @@ it("answers a new start with the payment that is on its way, and with a bill tha
   expect(answersAgain(coming, sale({ creates: booking }))).toBe(true);
   expect(answersAgain({ ...paid, state: "open" }, sale({ creates: booking }))).toBe(false);
   expect(answersAgain(coming, sale({}))).toBe(false);
+  // An order is sold once, also when its money went back.
+  const order = sale({ goods: "order-1" });
+  expect(answersAgain({ ...paid, refunded: 2500 }, order)).toBe(true);
+  expect(answersAgain({ ...paid, state: "open" }, order)).toBe(false);
 });
