@@ -22,6 +22,7 @@ import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
+import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry } from "./entries/open.ts";
 import {
   publishEntry,
@@ -70,6 +71,9 @@ export const staffHandlers = DataStaffCalls.toLayer(
       );
     return {
       "studio.open": handle(openStudio),
+
+      "entries.titles": handle(titlesOfEntries),
+      "entries.find": handle(findEntries),
 
       "content.list": handle(listEntries),
       "content.open": handle(openEntry),

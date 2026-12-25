@@ -9,6 +9,7 @@ import type { AccountDeletion } from "../hooks.ts";
 import { updateAccount } from "./people/change.ts";
 import { addAccount } from "./people/create.ts";
 import { deleteAccount } from "./people/delete.ts";
+import { listAccounts, openAccount } from "./people/list.ts";
 import {
   accountSettings,
   describeRow,
@@ -47,6 +48,8 @@ export const accountsCallsLayer = AccountsCalls.toLayer(
 
 export const accountsStaffLayer = AccountsStaffCalls.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
+    "accounts.list": handle(withAccounts(listAccounts)),
+    "accounts.open": handle(withAccounts(openAccount)),
     "accounts.delete": handle(withAccounts(({ id }) => deleteAccount(id))),
   })),
 );

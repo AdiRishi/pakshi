@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@repo/access": "workspace:*",
+    "@repo/accounts": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/files": "workspace:*",

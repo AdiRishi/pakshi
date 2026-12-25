@@ -1123,6 +1123,12 @@ importers:
 
   packages/staff-client:
     dependencies:
+      '@repo/access':
+        specifier: workspace:*
+        version: link:../../modules/access
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../../modules/accounts
       '@repo/data':
         specifier: workspace:*
         version: link:../../modules/data

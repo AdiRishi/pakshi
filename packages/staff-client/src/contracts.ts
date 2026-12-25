@@ -1,3 +1,5 @@
+import type { AccessStaffCalls } from "@repo/access/contract";
+import type { AccountsStaffCalls } from "@repo/accounts/contract";
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { FileStaffCalls } from "@repo/files/contract";
 import type { ColourStaffCalls } from "@repo/pages/contract";
@@ -13,6 +15,8 @@ export type StaffCall =
   | CallsOf<typeof StaffCalls>
   | CallsOf<typeof AttentionCalls>
   | CallsOf<typeof DataStaffCalls>
+  | CallsOf<typeof AccountsStaffCalls>
+  | CallsOf<typeof AccessStaffCalls>
   | CallsOf<typeof FileStaffCalls>
   | CallsOf<typeof ColourStaffCalls>;
 export type SignInCall = CallsOf<typeof SignInCalls>;

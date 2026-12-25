@@ -31,6 +31,9 @@ export const findForContent = find(isForContent);
 /** Records and forms, for the area "records". */
 export const findForRecords = find(isForRecords);
 
+/** Any that Studio has, for a call that looks into both areas. */
+export const findForStaff = find((one) => isForContent(one) || isForRecords(one));
+
 /** What staff may do with it, whoever they are. */
 export function allowed({ definition }: Collection) {
   const { made, staff = "edit", staffQuestions = false } = definition;

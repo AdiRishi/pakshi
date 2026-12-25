@@ -25,7 +25,13 @@ export const refuseWithoutAccount = Effect.map(
   ([{ sql, guard }, { exists }]) =>
     (accountId: string) =>
       guard(
-        write(new Refusal({ code: "not_found", message: `There is no account ${accountId}.` })),
+        write(
+          new Refusal({
+            code: "not_found",
+            message: `There is no account ${accountId}.`,
+            words: { en: "This account isn't there any more.", fr: "Ce compte n'existe plus." },
+          }),
+        ),
         sql`SELECT 1 WHERE NOT EXISTS (${exists(accountId)})`,
       ),
 );
