@@ -32,11 +32,11 @@ export function PersonPage() {
   const query = useQuery({ ...personQuery(id), enabled: accounts !== null });
   if (!accounts) return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
-  const back = { to: { to: "/people" }, label: t("people.title") } as const;
+  const back = { to: { to: "/people" }, label: t("menu.people") } as const;
   if (query.data)
     return <Person key={id} person={query.data} fields={accounts.fields} back={back} />;
   return (
-    <Page title={t("people.title")} back={back} width="text">
+    <Page title={t("menu.people")} back={back} width="text">
       {query.error ? (
         <LoadFailed error={query.error} retry={() => query.refetch()} />
       ) : (

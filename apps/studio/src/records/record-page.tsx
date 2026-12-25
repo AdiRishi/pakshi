@@ -67,7 +67,7 @@ function Record({ collection, opened: { record, titles }, back }: RecordProps) {
 
   return (
     <Page
-      title={record.title || t("fields.untitled")}
+      title={record.title || t("common.untitled")}
       back={back}
       note={t("records.addedOn", { when: formatMoment(record.createdAt, clock) })}
       actions={
@@ -250,7 +250,7 @@ export function DeleteRecord({
   return (
     <FormDialog
       title={t(forever ? "records.deleteForeverTitle" : "common.deleteTitle", {
-        title: title || t("fields.untitled"),
+        title: title || t("common.untitled"),
       })}
       description={t(forever ? "records.deleteForeverHelp" : "records.deleteHelp")}
       action={t(forever ? "records.deleteForever" : "common.delete")}

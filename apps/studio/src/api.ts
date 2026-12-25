@@ -49,7 +49,7 @@ export const meQuery = queryOptions({
 export type Me = Answer<"staff.me">;
 
 /** What went wrong, for the person who asked. The Runtime says why it refused something. */
-export function describeError(t: TFunction, error: Error) {
+export function describeError(t: TFunction<"start">, error: Error) {
   if (error instanceof StaffRefusal) return error.message;
   // It answered, so the connection is fine.
   if (error instanceof StaffCallFailed && error.cause === undefined) return t("error.server");

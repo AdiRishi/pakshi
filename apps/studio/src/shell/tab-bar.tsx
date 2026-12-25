@@ -1,14 +1,15 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, LogOut, Menu as MenuIcon, Settings, X } from "lucide-react";
-import { useState } from "react";
+import { Menu as MenuIcon } from "lucide-react";
+import { lazy, startTransition, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { MenuItems, Waiting } from "./items.tsx";
-import { useMe } from "./me.ts";
+import { Waiting } from "./items.tsx";
 import { useMenu, type ShownItem } from "./menu.ts";
-import { useSignOut } from "./sign-out.ts";
-import { useSite } from "./site.ts";
+import { loadPart } from "./part.ts";
+
+// Dialogs are heavy, and most first pages have none.
+const loadMenu = () => loadPart(() => import("./phone-menu.tsx"));
+const PhoneMenu = lazy(async () => ({ default: (await loadMenu()).PhoneMenu }));
 
 const tabClass =
   "text-rail-muted aria-[current=page]:text-rail-ink flex min-w-0 flex-1 flex-col items-center gap-1 pt-2.5 pb-2 text-xs aria-[current=page]:font-semibold [&_svg]:size-5.5";
@@ -27,9 +28,13 @@ function chooseTabs(items: readonly ShownItem[]) {
 }
 
 export function TabBar() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const tabs = chooseTabs(useMenu());
-  const [open, setOpen] = useState(false);
+  // Undefined until somebody opens it, and then it stays for the way out.
+  const [open, setOpen] = useState<boolean>();
+  useEffect(() => {
+    if (matchMedia("(width < 64rem)").matches) loadMenu().catch(() => {});
+  }, []);
   return (
     <nav
       aria-label={t("shell.menu")}
@@ -53,55 +58,20 @@ export function TabBar() {
           <span className="max-w-full truncate px-1">{label}</span>
         </Link>
       ))}
-      <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Trigger className={tabClass}>
-          <MenuIcon aria-hidden />
-          <span>{t("shell.menu")}</span>
-        </Dialog.Trigger>
-        <Dialog.Portal>
-          <Dialog.Popup className="on-rail bg-rail text-rail-ink fixed inset-0 z-40 overflow-y-auto overscroll-contain px-3 pt-3 pb-10 transition duration-200 ease-out data-ending-style:translate-y-4 data-ending-style:opacity-0 data-starting-style:translate-y-4 data-starting-style:opacity-0">
-            <Everything onClose={() => setOpen(false)} />
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open ?? false}
+        // Outside of a transition, React waits before it shows what a Suspense brings.
+        onClick={() => startTransition(() => setOpen(true))}
+        className={tabClass}
+      >
+        <MenuIcon aria-hidden />
+        <span>{t("shell.menu")}</span>
+      </button>
+      <Suspense>
+        {open !== undefined && <PhoneMenu open={open} onClose={() => setOpen(false)} />}
+      </Suspense>
     </nav>
-  );
-}
-
-const rowClass =
-  "hover:bg-rail-raised flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left [&_svg]:size-4.5";
-
-function Everything({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
-  const site = useSite();
-  const me = useMe();
-  const signOut = useSignOut();
-  return (
-    <>
-      <div className="flex items-start justify-between gap-3 pb-4 pl-3">
-        <Dialog.Title className="pt-2 text-xl font-bold">{site.name}</Dialog.Title>
-        <Dialog.Close aria-label={t("common.close")} className="grid size-11 place-items-center">
-          <X aria-hidden className="size-5.5" />
-        </Dialog.Close>
-      </div>
-      <div className="grid gap-6">
-        <MenuItems onOpen={onClose} />
-        <div className="border-rail-raised border-t pt-4">
-          <p className="text-rail-muted px-3 pb-1 text-sm">{me.name}</p>
-          <a href={site.address} target="_blank" rel="noreferrer" className={rowClass}>
-            <ExternalLink aria-hidden />
-            {t("shell.seeSite")}
-          </a>
-          <Link to="/me" onClick={onClose} className={rowClass}>
-            <Settings aria-hidden />
-            {t("me.title")}
-          </Link>
-          <button type="button" onClick={() => signOut.mutate()} className={rowClass}>
-            <LogOut aria-hidden />
-            {t("shell.signOut")}
-          </button>
-        </div>
-      </div>
-    </>
   );
 }

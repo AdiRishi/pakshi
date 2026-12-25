@@ -78,7 +78,7 @@ function Wide<Row extends { readonly id: string }>({
                     isNew?.(row) === false ? "font-normal" : "font-semibold",
                   )}
                 >
-                  {titleOf(row) || t("fields.untitled")}
+                  {titleOf(row) || t("common.untitled")}
                 </Link>
               </span>
             </td>
@@ -170,7 +170,7 @@ function Narrow<Row extends { readonly id: string }>({
                   isNew?.(row) === false ? "font-normal" : "font-semibold",
                 )}
               >
-                {titleOf(row) || t("fields.untitled")}
+                {titleOf(row) || t("common.untitled")}
               </span>
               <span className="text-muted mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
                 {columns.slice(0, 3).map((column) => {

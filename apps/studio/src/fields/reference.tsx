@@ -24,7 +24,7 @@ export function ReferenceField(props: EditProps<"reference">) {
   const one = readText(value);
   const ids = many ? readTexts(value) : one ? [one] : [];
   const titleOf = (id: string) =>
-    (picked.get(id) ?? titleIn(titles, field.to, id)) || t("fields.untitled");
+    (picked.get(id) ?? titleIn(titles, field.to, id)) || t("common.untitled");
   const save = (next: readonly string[]) => onChange(many ? next : (next[0] ?? null));
 
   return (

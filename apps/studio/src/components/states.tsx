@@ -26,7 +26,7 @@ export function LoadFailed({
   error: Error;
   retry: () => Promise<object> | Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const explain = useExplain();
   // Trying again changes nothing for somebody whose role doesn't include this.
   if (error instanceof StaffRefusal && error.code === "not_allowed")
@@ -48,7 +48,7 @@ export function LoadFailed({
 
 /** Stays invisible for a moment so that a fast answer doesn't flash placeholders. */
 export function Loading({ rows }: { rows: number }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   return (
     <output className="animate-late block py-4">
       <span className="sr-only">{t("common.loading")}</span>

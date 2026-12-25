@@ -11,7 +11,7 @@ const root = createRoute({
   staticData: {
     menu: ({ site, t }) =>
       site.accounts
-        ? [{ group: "daily", label: t("people.title"), icon: Users, link: { to: "/people" } }]
+        ? [{ group: "daily", label: t("menu.people"), icon: Users, link: { to: "/people" } }]
         : [],
   },
 });

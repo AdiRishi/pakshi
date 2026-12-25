@@ -6,7 +6,7 @@ import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 
 export function useSignOut() {
-  const { t } = useTranslation();
+  const { t } = useTranslation("start");
   const client = useQueryClient();
   const explain = useExplain();
   return useMutation({

@@ -28,7 +28,7 @@ export function MySettingsPage() {
   const close = () => setOpen(undefined);
 
   return (
-    <Page title={t("me.title")} note={me.email} width="text">
+    <Page title={t("menu.me")} note={me.email} width="text">
       <Section title={t("me.you")}>
         <Profile />
       </Section>

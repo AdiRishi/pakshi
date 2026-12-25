@@ -31,7 +31,7 @@ function People() {
   };
   return (
     <ListPage
-      title={t("people.title")}
+      title={t("menu.people")}
       view={view}
       onView={onView}
       query={query}
@@ -39,7 +39,7 @@ function People() {
       empty={<Empty title={t("people.none")} help={t("people.noneHelp")} />}
     >
       <Table
-        label={t("people.title")}
+        label={t("menu.people")}
         rows={people}
         titleOf={nameOfPerson}
         title={{ name: "name", label: t("listing.name"), isSortable: false }}
