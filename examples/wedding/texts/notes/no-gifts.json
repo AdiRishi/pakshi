@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "title": "No gifts, please",
+    "position": 40,
+    "words": "<p>You are travelling a long way, and that is the gift. We already have three rice cookers.</p><p>If your family doesn't let you come with empty hands, <a href=\"https://charity.example/leela-and-tomasz\">give something to the charity that we chose</a>.</p>"
+  },
+  "translations": {
+    "pl": {
+      "fields": {
+        "title": "Prosimy, bez prezentów",
+        "words": "<p>Jedziecie do nas z daleka i to jest prezent. Mamy już trzy garnki do ryżu.</p><p>Jeśli rodzina nie pozwala Wam przyjechać z pustymi rękami, <a href=\"https://charity.example/leela-and-tomasz\">wpłaćcie coś na organizację, którą wybraliśmy</a>.</p>"
+      }
+    }
+  }
+}

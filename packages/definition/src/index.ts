@@ -35,7 +35,7 @@ export type {
   SiteDefinition,
   Where,
 } from "./site.ts";
-export { isTimeOfDay } from "./time-of-day.ts";
+export { isDay, isTimeOfDay } from "./time-of-day.ts";
 export { fieldIn, fieldsIn, isTranslated } from "./translated.ts";
 export { newSecret, sha256 } from "./secrets.ts";
 export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./workers.ts";

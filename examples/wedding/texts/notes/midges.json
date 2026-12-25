@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "title": "The midges",
+    "position": 30,
+    "words": "<p>They are very small, there are very many, and they were here first. They don't like wind, smoke or insect spray. We have a basket of sprays at the barn.</p>"
+  },
+  "translations": {
+    "pl": {
+      "fields": {
+        "title": "Meszki",
+        "words": "<p>Są bardzo małe, jest ich bardzo dużo i były tu pierwsze. Nie lubią wiatru, dymu ani sprayu na owady. W stodole będzie cały kosz sprayów.</p>"
+      }
+    }
+  }
+}

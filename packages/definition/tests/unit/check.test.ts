@@ -79,6 +79,11 @@ it.each<[string, SiteDefinition, string]>([
     `The default of hours.opens is "9:00", which isn't a time of day. Write it as in "09:00" or "18:30".`,
   ],
   [
+    "a default that no calendar has",
+    siteOf({ term: { made: "single", fields: { ends: { kind: "date", default: "2027-02-30" } } } }),
+    `The default of term.ends is "2027-02-30", which isn't a day. Write it as in "2027-02-14".`,
+  ],
+  [
     "a translated text inside a list",
     siteOf({
       front: {
