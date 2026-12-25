@@ -36,6 +36,7 @@ export function make(settings: StripeSettings): PaymentProvider {
     ...refunds(api),
     history: history(api),
     readNotice: (request) => readNotice(settings.STRIPE_WEBHOOK_SECRET, request),
+    asksToReadNotices: false,
     thanks: "",
     check: Effect.gen(function* () {
       const account = Redacted.value(settings.STRIPE_ACCOUNT).trim();

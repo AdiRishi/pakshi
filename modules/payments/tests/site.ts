@@ -5,7 +5,7 @@ import type { CollectionDefinition, Json, SiteDefinition, WireMoney } from "@rep
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
 import { Colours, pagesModule } from "@repo/pages";
-import { Call, Database, Events, Jobs, Refusal, Site, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Limits, Refusal, Site, type Visitor } from "@repo/runtime";
 import {
   activateRelease,
   addRelease,
@@ -13,6 +13,7 @@ import {
   dispatcherOf,
   findRelease,
   jobMigrations,
+  limitsModule,
   migrate,
   releaseMigrations,
   type JobMessage,
@@ -23,6 +24,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -213,7 +215,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         },
       }),
     ),
-    Layer.provideMerge(Layer.mergeAll(noFiles, inbox, noSite)),
+    Layer.provideMerge(Layer.mergeAll(noFiles, inbox, noSite, Limits.layer(Redacted.make("key")))),
     Layer.provideMerge(Layer.mergeAll(people, Colours.layer)),
     Layer.provideMerge(Database.layer(fragile(env.DB, life))),
   );
@@ -236,6 +238,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     migrate([
       { module: "releases", migrations: releaseMigrations },
       { module: "jobs", migrations: jobMigrations },
+      { module: "limits", migrations: limitsModule.migrations },
       { module: "pretend", migrations: pretendMigrations },
       ...[dataModule, pagesModule, accessModule, module].map(({ id, migrations }) => ({
         module: id,

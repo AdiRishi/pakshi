@@ -203,6 +203,7 @@ export function pretendProvider({
         Effect.catchTag("ProviderUnclear", () => Effect.succeed(null)),
       );
     }),
+    asksToReadNotices: false,
     thanks: "",
     check: Effect.asVoid(get("account", Schema.Struct({}))),
   };

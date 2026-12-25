@@ -8,6 +8,7 @@ import {
   Database,
   type Events,
   type Jobs,
+  type Limits,
   type Module,
   Refusal,
   type Site,
@@ -143,6 +144,7 @@ export type PaymentsServices =
   | Access
   | Accounts
   | CurrentAccount
+  | Limits
   | Email
   | Events
   | Jobs

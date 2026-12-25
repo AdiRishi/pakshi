@@ -40,6 +40,7 @@ export function make(settings: RazorpaySettings): PaymentProvider {
     ...refunds(api),
     history: history(api),
     readNotice: (request) => readNotice(settings.RAZORPAY_WEBHOOK_SECRET, request),
+    asksToReadNotices: false,
     thanks: "",
     // Razorpay doesn't say whose key it is, so this can't compare the account.
     check: Effect.asVoid(api.get("orders", Orders, { count: 1 })),

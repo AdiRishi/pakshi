@@ -1,4 +1,4 @@
-import { Call, Jobs } from "@repo/runtime";
+import { Call, Jobs, Limits, networkOf } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -17,6 +17,15 @@ const mostBytes = 256_000;
 const mostWaiting = 500;
 const mostTries = 10;
 
+/** Real ones come from the provider's own network, one or two for each payment. */
+const mayRead = Effect.fnUntraced(function* (provider: string) {
+  const network = networkOf((yield* Call).visitor?.address ?? null);
+  return yield* (yield* Limits).take([
+    { name: ["notices", provider, network], most: 60, minutes: 1 },
+    { name: ["notices", provider], most: 300, minutes: 1 },
+  ]);
+});
+
 const answer = (status: number, text = "") => HttpServerResponse.text(text, { status });
 
 /** `POST /pakshi/webhooks/<provider>`. A message is only a reason to look, so it changes nothing itself. */
@@ -31,6 +40,7 @@ export const noticeRoute = HttpRouter.add(
     const body = yield* Effect.promise(async () => request.text());
     if (body.length > mostBytes) return answer(413);
     const provider = yield* (yield* Providers).get(name);
+    if (provider.asksToReadNotices && !(yield* mayRead(name))) return answer(429);
     const notice = yield* provider
       .readNotice({ headers: request.headers, body })
       .pipe(Effect.result);

@@ -210,6 +210,8 @@ export interface PaymentProvider {
     readonly headers: Headers;
     readonly body: string;
   }) => Effect.Effect<Notice | null, NoticeForged | ProviderUnclear>;
+  /** Whether `readNotice` asks the provider each time, so that Pakshi limits how often. */
+  readonly asksToReadNotices: boolean;
   /** What the provider wants to read as an answer. */
   readonly thanks: string;
 

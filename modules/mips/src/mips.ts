@@ -33,6 +33,7 @@ export function make(settings: MipsSettings): PaymentProvider {
     takenBack: () => Effect.succeed([]),
     history: null,
     readNotice: ({ body }) => readNotice(api, settings, body),
+    asksToReadNotices: true,
     thanks: "success",
     // mIPS looks for an order only for its own merchant, so an order that can't exist is enough.
     check: Effect.gen(function* () {
