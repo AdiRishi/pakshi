@@ -182,7 +182,7 @@ A new installation starts its clock up to 15 minutes later, because Cloudflare t
 
 It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
-1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says.
+1. Write `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
 2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed, as JSON on one line.
 
 | Secret                                   | Value                                                                                    |
@@ -207,3 +207,5 @@ To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names i
 4. Delete the stage with `pnpm --filter @repo/cloud-infra run destroy --stage <name>`.
 
 If the script stops halfway, `node cloud/proof/scripts/clean.ts` deletes its projects.
+
+To prove the Cloud site too, publish the Runtime and put the site online as above, with names that start with `pakshi-try-`. Without keys for R2 or a certificate for the trial's domains, requests have to go through the Worker in `cloud/proof/driver/front.ts`. `passOnCode` in `cloud/projects/tests/pass-on.ts` makes the code for that. Put it in front of the site's built `index.js`, and load it into the command with `node --import`. The Worker needs a name in `arishi.dev`, because one Worker on `workers.dev` can't ask another one there.
