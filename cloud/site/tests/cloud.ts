@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
-import { afterAll, inject } from "vitest";
+import { afterAll, inject, vi } from "vitest";
 import { z } from "zod";
 
 import { allowComputer } from "../src/command/logins";
@@ -19,6 +19,7 @@ type Page = "one" | "two" | "broken" | "shop";
 const { address, domains, runtime, secrets } = inject("cloud");
 passOn({ to: address, domains });
 keepLastTime();
+skipPauses();
 
 export const local = await startTestSite(site, { secrets });
 afterAll(() => local.stop());
@@ -52,6 +53,18 @@ function keepLastTime() {
     }
     return last ? new Response(last, { headers }) : new Response(null, { status: 404 });
   };
+}
+
+/**
+ * On real Cloudflare, a deployment looks again and again until every server has the new release. The
+ * pretend one has it at once, so nobody waits for the next look. What is longer than 5 seconds limits
+ * something that hangs, and stays. `quickClock` in `cloud/projects/tests` does the same.
+ */
+function skipPauses() {
+  const { setTimeout } = globalThis;
+  vi.stubGlobal("setTimeout", (work: () => void, pause = 0) =>
+    setTimeout(work, pause <= 5000 ? 0 : pause),
+  );
 }
 
 /** Does something else right before the next request to an address with these letters. */
