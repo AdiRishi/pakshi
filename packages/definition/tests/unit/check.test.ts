@@ -95,6 +95,22 @@ it.each<[string, SiteDefinition, string]>([
     "front.rows.title is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.",
   ],
   [
+    "a slug that nobody would make in a block of a text",
+    siteOf({
+      front: {
+        made: "single",
+        fields: {
+          title: text,
+          body: {
+            kind: "richText",
+            blocks: { box: { slug: { kind: "slug", from: "title" }, title: text } },
+          },
+        },
+      },
+    }),
+    "front.body.box.slug is a slug, which doesn't work inside a text. Put it into a collection, beside its lists.",
+  ],
+  [
     "a path without its slug",
     siteOf({ classes: { ...classes, path: "/classes/$name" } }),
     "The path of classes has $name, but classes has no slug with that name. Use $slug, or change the path.",

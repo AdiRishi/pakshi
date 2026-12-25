@@ -1,5 +1,5 @@
 import type { CallAnswer, Json, SiteDefinition } from "@repo/definition";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
@@ -55,4 +55,19 @@ it("is online without its payment keys, starts no payment and holds no place", a
     }),
   });
   expect(await ask("data.left", { collection: "bookings", place: {} })).toEqual({ ok: 1 });
+});
+
+it("says which webhook stays at Stripe when the owner has taken the key back", async () => {
+  const { post } = await openDeployer();
+  await post("/deploy/prepare", JSON.stringify(definition));
+  const url = "https://site.example/pakshi/webhooks/stripe";
+  await env.DB.prepare(
+    "INSERT INTO payments_webhooks (provider, account, id, url, secret) VALUES (?, ?, ?, ?, ?)",
+  )
+    .bind("stripe", "acct_1", "we_1", url, "whsec_1")
+    .run();
+  const answer = await post("/deploy/disconnect", "");
+  expect(await answer.json()).toEqual({
+    webhooks: [{ provider: "Stripe", account: "acct_1", url }],
+  });
 });

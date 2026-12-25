@@ -17,7 +17,7 @@ import { runIn, type Context } from "./runtime/context.ts";
 import { rememberGuest, visitorOf } from "./runtime/cookies.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
-import { asPreview } from "./worker/preview.ts";
+import { asPreview, type Preview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
@@ -97,10 +97,13 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
 
       const known = visitorOf(request);
       // Without one, the cookie of an old preview means nothing.
-      const isPreview =
-        known.preview !== null &&
-        (await runIn({ ...context, visitor: known }, () => ask("data.preview", {}))) !== null;
-      const visitor = { ...known, preview: isPreview ? known.preview : null };
+      const preview =
+        known.preview === null
+          ? null
+          : await runIn({ ...context, visitor: known }, () =>
+              ask<Preview | null>("data.preview", {}),
+            );
+      const visitor = { ...known, preview: preview && known.preview };
       const questions = await runIn({ ...context, visitor }, () =>
         questionsFor(request, definition, ask),
       );
@@ -119,7 +122,7 @@ export function createSiteWorker({ site, handler }: SiteWorker) {
       if (sameWithoutSlash) return movedTo(sameWithoutSlash);
       if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
       const page = visit.hasNoScripts ? withoutScripts(response) : response;
-      const shown = isPreview ? asPreview(page) : page;
+      const shown = preview ? asPreview(page, preview) : page;
       return nameVersion(request, env, rememberGuest(visit, shown));
     },
 

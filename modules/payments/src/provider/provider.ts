@@ -118,13 +118,15 @@ export type RefundStanding =
   | { readonly state: "done"; readonly at: Date }
   | { readonly state: "failed"; readonly reason: Reason };
 
-/** Money that went back to the buyer. */
+/** Money that went back to the buyer. A dispute stays in the list after the bank has decided. */
 export interface TakenBack {
   /** `Refund.id` if Pakshi asked for it, and otherwise the provider's own ID. */
   readonly id: string;
   readonly amount: Amount;
   readonly why: "refund" | "dispute";
   readonly at: Date;
+  /** How a dispute ended: "won" if the site's owner has the money again. `null` before that. */
+  readonly decided: "won" | "lost" | null;
 }
 
 export interface History {

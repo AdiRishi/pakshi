@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,6 +36,14 @@ export function PageBeside({ entry, language, state, path, onClose }: PageBeside
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const revision = state?.revision;
+  const { data: unfinished } = useQuery({
+    queryKey: ["content.unfinished", entry, language, revision],
+    queryFn: () => api.call("content.unfinished", { ...entry, language }),
+    enabled: state !== null,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
   const showAgain = useEffectEvent(() => {
     if (frame.current && preview.data) frame.current.src = preview.data.url;
     // It wasn't finished before, and may be now.
@@ -45,7 +53,6 @@ export function PageBeside({ entry, language, state, path, onClose }: PageBeside
   const fixed = path.replace("$language", language);
   const live = state === null && !fixed.includes("$") ? new URL(fixed, address).href : undefined;
   const page = preview.data?.url ?? live;
-  const revision = state?.revision;
   useEffect(() => showAgain(), [revision]);
 
   return (
@@ -60,6 +67,21 @@ export function PageBeside({ entry, language, state, path, onClose }: PageBeside
           <X aria-hidden />
         </IconButton>
       </div>
+      {page !== undefined && unfinished && unfinished.missing.length > 0 && (
+        <div
+          aria-live="polite"
+          className="border-line max-h-40 overflow-y-auto border-t px-5 py-3 text-sm"
+        >
+          <p className="font-medium text-pretty">
+            {t(unfinished.isShown ? "preview.leavesOut" : "preview.isOlder")}
+          </p>
+          <ul className="text-muted mt-1 grid gap-0.5">
+            {unfinished.missing.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {page !== undefined ? (
         <iframe
           ref={frame}

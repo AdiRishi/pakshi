@@ -89,7 +89,10 @@ type PaidFor<S extends SiteDefinition> =
 export type ArrivedPayment<S extends SiteDefinition> = PaymentOf<S> & {
   readonly status: "paid" | "refunded";
   readonly paidAt: Date;
-  /** What went back, oldest first. Together they are `refunded`. */
+  /**
+   * What went back, oldest first. Together they are `refunded`. A dispute stays here if the bank gives
+   * the money to the owner after all.
+   */
   readonly refunds: readonly { readonly amount: Money<CurrencyOf<S>>; readonly at: Date }[];
 };
 /** A bill that nobody has paid yet. */

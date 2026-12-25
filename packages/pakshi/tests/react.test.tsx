@@ -185,7 +185,9 @@ it("shows the staff's questions in a form that also works without JavaScript", a
   expect(calls).toMatchObject([{ call: "forms.questions", input: { forms: ["enquiries"] } }]);
 
   const sent = await (await open("/?sent=enquiries", asBrowser)).text();
-  expect(sent).toContain("<p>Thank you.</p>");
+  // The Runtime sends a browser without JavaScript to this place in the page.
+  expect(html).toContain('<form id="form-enquiries"');
+  expect(sent).toContain('<div id="form-enquiries"><p>Thank you.</p></div>');
   expect(sent).not.toContain("<form");
 });
 

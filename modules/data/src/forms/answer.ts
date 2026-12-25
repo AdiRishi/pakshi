@@ -1,3 +1,4 @@
+import { formAnchor } from "@repo/definition";
 import { chooseLanguage, goOn, html, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -11,10 +12,16 @@ export interface Sender {
   readonly wantsJson: boolean;
   /** The page that the form is on. */
   readonly page: string;
+  /** Where the form is in that page. */
+  readonly place: string;
 }
 
 /** Reads it from the request, without the body. */
-export function senderOf({ url: address, headers }: Request, languages: readonly string[]): Sender {
+export function senderOf(
+  { url: address, headers }: Request,
+  form: string,
+  languages: readonly string[],
+): Sender {
   const url = new URL(address);
   const from = headers.get("Referer");
   const page = from ? URL.parse(from) : null;
@@ -26,17 +33,18 @@ export function senderOf({ url: address, headers }: Request, languages: readonly
     visit: { url, headers, language: chooseLanguage(wanted, languages), framed: false },
     wantsJson: headers.get("Accept")?.includes("application/json") === true,
     page: isOwn ? page.pathname + page.search : "/",
+    place: `#${encodeURIComponent(formAnchor(form))}`,
   };
 }
 
 const always = { "Cache-Control": "no-store" };
 
-export function sent({ visit, wantsJson, page }: Sender, form: string) {
+export function sent({ visit, wantsJson, page, place }: Sender, form: string) {
   if (wantsJson)
     return Effect.succeed(HttpServerResponse.jsonUnsafe({ sent: true }, { headers: always }));
   const back = new URL(page, visit.url);
   back.searchParams.set("sent", form);
-  return goOn(visit, back.pathname + back.search);
+  return goOn(visit, back.pathname + back.search + place);
 }
 
 interface Mistakes {
@@ -52,7 +60,7 @@ interface Mistakes {
 
 /** Says what is wrong. A browser that goes back still has what was typed. */
 export function notSent(
-  { visit, wantsJson, page }: Sender,
+  { visit, wantsJson, page, place }: Sender,
   { status, message, errors = [] }: Mistakes,
 ) {
   if (wantsJson) {
@@ -75,6 +83,6 @@ export function notSent(
           ${list}
         </ul>`
       }
-      <p><a href="${page}">${back}</a></p>`,
+      <p><a href="${page}${place}">${back}</a></p>`,
   });
 }

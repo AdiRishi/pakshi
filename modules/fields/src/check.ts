@@ -1,20 +1,27 @@
 import type { FieldDefinition, Fields, Json } from "@repo/definition";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Schema from "effect/Schema";
 
+import { readItems, readText, storedOr } from "./decode.ts";
 import { keyOf } from "./keys.ts";
-import { inside, itemOf, problemAt, type Place, type Problem } from "./problems.ts";
+import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
+import { partsIn } from "./rich-text.ts";
 import { isOptional, textOf } from "./scalars.ts";
 import type { Stored } from "./values.ts";
 
-const readItems = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const formats = {
   email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/u,
   phone: /^\+?[\d\s().-]{5,}$/u,
   url: /^https?:\/\/[^\s/]+\S*$/u,
 };
+
+/** Whether nobody has written anything. Spaces are nothing, and so is a text of empty paragraphs. */
+function isBlank(field: FieldDefinition, value: Json) {
+  if (value === null) return true;
+  if (field.kind !== "richText") return Predicate.isString(value) && !value.trim();
+  const [document = null, plain = ""] = readText(value) ?? [];
+  return !plain.trim() && !partsIn(document).length;
+}
 
 /**
  * Compares stored values with what their fields allow. Give it only the fields that somebody
@@ -29,9 +36,10 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
       if (field.kind === "privateLink" || field.kind === "slug") continue;
       const here = inside(place, name, field);
       const report = (reason: Reason) => problems.push(problemAt(here, reason));
-      const value = values[keyOf(name, field)] ?? null;
-      const isBlank = value === null || (Predicate.isString(value) && !value.trim());
-      if (isBlank && !isOptional(field)) report({ is: "required" });
+      const key = keyOf(name, field);
+      // Whoever reads it gets the default of what nobody wrote. An emptied value stays empty.
+      const value = key in values ? (values[key] ?? null) : storedOr(name, field, values);
+      if (isBlank(field, value) && !isOptional(field)) report({ is: "required" });
       else if (value !== null) checkValue(field, value, here, report);
     }
   };
@@ -80,7 +88,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         return;
       case "list":
       case "blocks": {
-        const items = Option.getOrElse(readItems(value), () => []);
+        const items = readItems(value) ?? [];
         if (field.kind === "list") checkCount(field, items, report);
         for (const [index, item] of items.entries()) {
           const itemFields = field.kind === "list" ? field.fields : field.types[textOf(item.type)];
@@ -88,6 +96,14 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         }
         return;
       }
+      case "richText":
+        for (const [index, part] of partsIn(readText(value)?.[0] ?? null).entries()) {
+          const here = partOf(place, index, field, part);
+          if (part.type === "block")
+            visit(field.blocks?.[part.attrs.block] ?? {}, part.attrs.values, here);
+          else if (part.attrs.image === null) problems.push(problemAt(here, { is: "no picture" }));
+        }
+        return;
       default:
     }
   };

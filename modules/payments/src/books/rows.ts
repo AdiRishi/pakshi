@@ -79,12 +79,15 @@ export type UnusableReason = (typeof unusableReasons)[number];
 
 export const Amount = Schema.Struct({ minor: Schema.Int, currency: Schema.String });
 
+/** How a dispute ended for the site's owner. */
+export const Decision = Schema.Literals(["won", "lost"]);
+
 /** Who or what sent money back. */
 export const Cause = Schema.TaggedUnion({
   site: {},
   staff: { name: Schema.String },
   unusable: { because: Schema.Literals(unusableReasons) },
-  dispute: { amount: Amount },
+  dispute: { amount: Amount, decided: Schema.NullOr(Decision) },
   dashboard: { amount: Amount, provider: Schema.String },
 });
 export type Cause = typeof Cause.Type;

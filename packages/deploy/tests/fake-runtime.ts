@@ -22,6 +22,8 @@ export interface FakeDatabase {
   live: number | null;
   /** The version of the Runtime that connected the site's payment providers last. */
   activatedBy?: string;
+  /** What `disconnect` answers. */
+  webhooks?: readonly { provider: string; account: string; url: string }[];
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
 }
@@ -100,6 +102,8 @@ export async function fakeRuntime(
       database.activatedBy = version.id;
       return Response.json({ live: release });
     }
+    case "/deploy/disconnect":
+      return Response.json({ webhooks: database.webhooks ?? [] });
     default:
       return new Response("Not found", { status: 404 });
   }

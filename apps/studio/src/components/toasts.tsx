@@ -31,7 +31,7 @@ function ToastList() {
       )}
       <div className="min-w-0 flex-1 py-1.5">
         <Toast.Title className="text-base font-medium wrap-anywhere" />
-        <Toast.Description className="text-rail-muted mt-0.5 text-sm" />
+        <Toast.Description className="text-rail-muted mt-0.5 text-sm whitespace-pre-line" />
       </div>
       <Toast.Action className="hover:bg-ink/20 h-9 shrink-0 rounded-md px-2.5 font-medium underline underline-offset-4" />
       <Toast.Close

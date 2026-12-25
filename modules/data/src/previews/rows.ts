@@ -1,13 +1,14 @@
 import type { Json } from "@repo/definition";
 import { textOf } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Database, Refusal } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { chooseAddresses, withSlugs } from "../publishing/addresses.ts";
 import type { Draft } from "../publishing/draft.ts";
-import { finished, writeSeo } from "../publishing/publish.ts";
+import { showable } from "../publishing/finished.ts";
+import { writeSeo } from "../publishing/publish.ts";
 import { pathOf } from "../reading/pages.ts";
 import { slugsInPath } from "../reading/rows.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
@@ -22,21 +23,14 @@ export const PreviewRows = Schema.fromJsonString(Schema.Array(Row));
 export const writeRows = Schema.encodeSync(PreviewRows);
 export type PreviewRow = typeof Row.Type;
 
-/** Every language in which the draft is finished. The site's code can't show an unfinished one. */
+/** Every language in which a page can show the draft. */
 export const rowsOfDraft = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
   draft: Draft,
 ) {
   const { sql } = yield* Database;
-  const { languages } = (yield* Call).release.definition;
-  const ready = yield* Effect.forEach(languages, (language) =>
-    finished(collection, draft, [language]).pipe(
-      Effect.map((values) => [...values]),
-      Effect.catchTag("Refusal", () => Effect.succeed([])),
-    ),
-  );
-  const values = new Map(ready.flat());
+  const values = yield* showable(collection, draft);
   const addresses = yield* chooseAddresses(collection, [{ id, values }]);
   const live = yield* sql.unsafe<{ language: string; published_at: number }>(
     `SELECT language, published_at FROM ${identifier(collection.table)} WHERE id = ?`,

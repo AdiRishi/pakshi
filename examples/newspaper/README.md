@@ -31,12 +31,12 @@ pnpm pakshi import stories edition/stories --local --publish
 pnpm pakshi import front edition/front --local --publish
 ```
 
-An import can't bring fact boxes, quotes with a name or photos with a credit. Add those to a text in Studio, under "Insérer". `pnpm check` checks the types and runs the tests.
+An import can't bring fact boxes, quotes with a name or photos with a credit. Add those to a text in Studio, under "Insérer". `pnpm check` builds the site, runs the tests and checks the types.
 
 ## For the editors
 
 - Studio has no role that writes without publishing. Give reporters the role Editor ("Rédaction") and agree that an editor puts stories online. An Editor can't open tips.
-- The newspaper writes its own email about a tip, because `notify: "staff"` would put the whole tip into it, and what a source says should stay in Studio.
+- The email about a tip only says that one waits, with a link to Studio, because all answers of that form are `private`.
 - Editors in chief need the role Manager ("Responsable") to read tips. A Helper ("Aide") reads them too, so don't give that role to anybody else.
 - Publish each story in French, or lists won't show it.
 
@@ -47,4 +47,4 @@ An import can't bring fact boxes, quotes with a name or photos with a credit. Ad
 
 ## Parts of Pakshi
 
-`content`, `single`, `records`, `form`, blocks in a formatted text, lists, references, languages, search, a job that starts a workflow, events, email with `unsubscribe`, private links, rate limits, server routes, `<NoScripts />`, `pages.look` and `pakshi import`.
+`content`, `single`, `records`, `form` with private answers, blocks in a formatted text, lists, references, languages, search, a job that starts a workflow, email with `unsubscribe`, private links, rate limits, server routes, `<NoScripts />`, `pages.look` and `pakshi import`.

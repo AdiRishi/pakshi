@@ -26,7 +26,7 @@ import {
   tableStatements,
 } from "./tables.ts";
 
-/** D1 takes 2 MB in one value. */
+/** D1 takes 2 MB in one value. One request carries as much. */
 const largestText = 1_900_000;
 
 /** How much of a restore has reached the live database. It is there only while one runs. */
@@ -63,8 +63,8 @@ const readProgress = Effect.fnUntraced(function* (database: string, { id }: Back
   });
 });
 
-/** The rows of all tables, in steps that are the same each time. */
-function* stepsOf(database: DatabaseSync, tables: readonly Table[]): Generator<DatabaseStatement> {
+/** The rows of all tables, in an order that is the same each time. */
+function* rowsOf(database: DatabaseSync, tables: readonly Table[]): Generator<DatabaseStatement> {
   const Row = Schema.Struct({ row: Schema.String });
   for (const table of tables) {
     const { name, columns, key } = table;
@@ -98,6 +98,26 @@ function* stepsOf(database: DatabaseSync, tables: readonly Table[]): Generator<D
   }
 }
 
+/**
+ * What one request carries. Each request takes half a second, and most of a site's tables have only
+ * a few rows.
+ */
+function* stepsOf(statements: Iterable<DatabaseStatement>) {
+  let step: DatabaseStatement[] = [];
+  let bytes = 0;
+  for (const statement of statements) {
+    const size = Buffer.byteLength(JSON.stringify(statement));
+    if (step.length && bytes + size > largestText) {
+      yield { statements: step, bytes };
+      step = [];
+      bytes = 0;
+    }
+    step.push(statement);
+    bytes += size;
+  }
+  if (step.length) yield { statements: step, bytes };
+}
+
 const createTables = (schema: readonly SchemaItem[], id: string): readonly DatabaseStatement[] => [
   ...[...tableStatements(schema), ...otherStatements(schema, "index")].map((sql) => ({ sql })),
   { sql: `CREATE TABLE ${progressTable} (id TEXT NOT NULL, step INTEGER NOT NULL)` },
@@ -124,14 +144,14 @@ const loadDatabase = Effect.fnUntraced(function* (
   if (progress === null) yield* askDatabase(database, createTables(schema, id));
   let step = 0;
   let bytes = 0;
-  for (const statement of stepsOf(local, readTables(local, without))) {
+  for (const { statements, bytes: size } of stepsOf(rowsOf(local, readTables(local, without)))) {
     step += 1;
-    bytes += Buffer.byteLength(JSON.stringify(statement.params));
+    bytes += size;
     if (step <= (progress ?? 0)) continue;
     if (step % 10 === 0) yield* report(`Saving the records, ${(bytes / 1e6).toFixed(1)} MB so far`);
     // If the answer gets lost, the same rows come again and are ignored.
     yield* askDatabase(database, [
-      statement,
+      ...statements,
       { sql: `UPDATE ${progressTable} SET step = ?`, params: [step] },
     ]);
   }

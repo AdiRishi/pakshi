@@ -45,6 +45,8 @@ export const Refund = Schema.Struct({
   why: Schema.Literals(["refund", "dispute"]),
   at: Schema.Int,
   fails: Schema.Boolean,
+  /** How a dispute ended. */
+  decided: Schema.NullOr(Schema.Literals(["won", "lost"])),
 });
 export type Refund = typeof Refund.Type;
 
@@ -135,15 +137,27 @@ export function pretendBank(store: Store) {
   });
   const refundsMade = Effect.map(store.all("refund"), (all) => all.map(refunds.read));
 
-  const refund = Effect.fnUntraced(function* (refund: Omit<Refund, "at">) {
+  const refund = Effect.fnUntraced(function* (refund: Omit<Refund, "at" | "decided">) {
     const paid = (yield* paymentsMade).find(({ reference }) => reference === refund.payment);
     const back = (yield* refundsMade)
-      .filter(({ payment, fails, id }) => payment === refund.payment && !fails && id !== refund.id)
+      .filter(
+        ({ payment, fails, id, decided }) =>
+          payment === refund.payment && !fails && decided !== "won" && id !== refund.id,
+      )
       .reduce((sum, { minor }) => sum + minor, 0);
     if (!paid || back + refund.minor > paid.minor) return false;
     const at = yield* Clock.currentTimeMillis;
-    yield* store.add("refund", refund.id, refunds.write({ ...refund, at }));
+    yield* store.add("refund", refund.id, refunds.write({ ...refund, at, decided: null }));
     return true;
+  });
+
+  const changeRefund = Effect.fnUntraced(function* (
+    id: string,
+    changes: Partial<Pick<Refund, "fails" | "decided">>,
+  ) {
+    const was = yield* store.get("refund", id);
+    if (was !== null)
+      yield* store.change("refund", id, was, refunds.write({ ...refunds.read(was), ...changes }));
   });
 
   return {
@@ -176,16 +190,9 @@ export function pretendBank(store: Store) {
     takeBack: (payment: string, why: Refund["why"], minor: number, currency: string) =>
       refund({ id: crypto.randomUUID(), payment, minor, currency, why, fails: false }),
     /** The buyer's bank sends a refund back that had arrived there. */
-    returnRefund: Effect.fnUntraced(function* (id: string) {
-      const was = yield* store.get("refund", id);
-      if (was !== null)
-        yield* store.change(
-          "refund",
-          id,
-          was,
-          refunds.write({ ...refunds.read(was), fails: true }),
-        );
-    }),
+    returnRefund: (id: string) => changeRefund(id, { fails: true }),
+    /** The bank says who gets the money of a dispute. */
+    decide: (id: string, decided: "won" | "lost") => changeRefund(id, { decided }),
   };
 }
 export type PretendBank = ReturnType<typeof pretendBank>;

@@ -172,9 +172,10 @@ export function pretendProvider({
       const all = yield* get("refunds", Schema.Array(Bank.Refund));
       return all
         .filter((one) => one.payment === payment && !one.fails)
-        .map(({ id, minor, currency, why, at }) => ({
+        .map(({ id, minor, currency, why, at, decided }) => ({
           id,
           why,
+          decided,
           amount: { minor, currency },
           at: new Date(at),
         }));

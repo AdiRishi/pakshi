@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { labelOf, type Fields } from "@repo/definition";
 import { Email, isAddress } from "@repo/email";
 import { filesIn, keyOf, textIn, textOf, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
@@ -36,18 +36,52 @@ const own = {
   en: {
     inStudio: "in Studio",
     open: "Open it in Studio:",
+    more: "Some answers are only in Studio.",
     title: (form: string, name: string) => `${form}: ${name}`,
   },
   fr: {
     inStudio: "dans Studio",
     open: "À ouvrir dans Studio :",
+    more: "Certaines réponses se trouvent seulement dans Studio.",
     title: (form: string, name: string) => `${form} : ${name}`,
   },
 };
 
-/** The email holds everything, because whoever reads it on a phone wants to answer at once. */
+/** The fields that an email may have, also inside a list. */
+const openFields = (fields: Fields): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]) => {
+      if ("private" in field && field.private) return [];
+      return [
+        [name, field.kind === "list" ? { ...field, fields: openFields(field.fields) } : field],
+      ];
+    }),
+  );
+
+const hasPrivate = (fields: Fields): boolean =>
+  Object.values(fields).some(
+    (field) =>
+      ("private" in field && field.private === true) ||
+      (field.kind === "list" && hasPrivate(field.fields)),
+  );
+
+/** The form without its private fields. So none of them is in the subject or in "Reply-To" either. */
+function withoutPrivate({ fields, definition, ...collection }: Collection): Collection {
+  const open = openFields(definition.fields);
+  return {
+    ...collection,
+    definition: { ...definition, fields: open },
+    fields: new Map([...fields].filter(([name]) => name in open)),
+  };
+}
+
+/**
+ * The email holds everything that isn't private, because whoever reads it on a phone wants to answer
+ * at once.
+ */
 const compose = Effect.fnUntraced(function* (
   collection: Collection,
+  isWhole: boolean,
   row: SavedRow,
   language: TextLanguage,
 ) {
@@ -80,9 +114,10 @@ const compose = Effect.fnUntraced(function* (
   const title = titleReader(collections, collection, clock)(row.title);
   const page = (yield* Studio).linkTo(`/messages/${encodeURIComponent(name)}/${String(row.id)}`);
   return {
-    subject: say.title(labelOf(name, definition), title),
+    subject: title ? say.title(labelOf(name, definition), title) : labelOf(name, definition),
     text: [
       ...lines.map(({ question, answer }) => `${question}\n${answer}`),
+      ...(isWhole ? [] : [say.more]),
       `${say.open}\n${page}`,
     ].join("\n\n"),
   };
@@ -103,9 +138,11 @@ export const notify = Effect.fn("data.notify")(function* ({
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
-  const collection = collections.get(name);
-  const to = collection?.definition.notify;
-  if (!collection || !to) return;
+  const form = collections.get(name);
+  const to = form?.definition.notify;
+  if (!form || !to) return;
+  const collection = withoutPrivate(form);
+  const isWhole = !hasPrivate(form.definition.fields);
   const { languages } = (yield* Call).release.definition;
   const [row] = yield* sql.unsafe<SavedRow>(
     `SELECT ${columnsOf(collection, "e", true)}, 
@@ -115,8 +152,8 @@ export const notify = Effect.fn("data.notify")(function* ({
   );
   if (!row) return;
   const texts = yield* Effect.all({
-    en: compose(collection, row, "en"),
-    fr: compose(collection, row, "fr"),
+    en: compose(collection, isWhole, row, "en"),
+    fr: compose(collection, isWhole, row, "fr"),
   });
   const replyTo = replyAddress(collection, storedIn(collection, row));
   const { sendToStaff } = yield* Email;

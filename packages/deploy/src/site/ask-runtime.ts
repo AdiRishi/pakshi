@@ -20,6 +20,13 @@ const Status = Schema.Struct({
 });
 const Prepared = Schema.Struct({ release: Schema.Int });
 const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));
+/** A webhook that Pakshi made at a payment provider and couldn't delete there. */
+const LeftWebhook = Schema.Struct({
+  provider: Schema.String,
+  account: Schema.String,
+  url: Schema.String,
+});
+const Disconnected = Schema.Struct({ webhooks: Schema.Array(LeftWebhook) });
 const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
 const Candidate = Schema.Struct({
   status: Schema.Int,
@@ -99,43 +106,66 @@ export function runtimeAsker<E, R>({ who, url, version, headers, key }: RuntimeA
 export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
 
 /** What a deployment asks a Runtime for. */
-export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => ({
-  status: ask("say what is live", HttpClientRequest.get("/deploy/status"), Status, "10 seconds"),
-  /** Makes the database fit the definition, while the live release goes on. */
-  prepare: (definition: SiteDefinition) =>
-    ask(
-      "prepare the database",
-      HttpClientRequest.post("/deploy/prepare").pipe(HttpClientRequest.bodyJsonUnsafe(definition)),
-      Prepared,
-    ).pipe(Effect.map(({ release }) => release)),
-  activate: (release: number) =>
+export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
+  const status = ask(
+    "say what is live",
+    HttpClientRequest.get("/deploy/status"),
+    Status,
+    "10 seconds",
+  );
+  const activate = (release: number) =>
     ask(
       "make the release live",
       HttpClientRequest.post("/deploy/activate").pipe(
         HttpClientRequest.bodyJsonUnsafe({ release }),
       ),
       Schema.Unknown,
-    ).pipe(Effect.asVoid),
-  /** Lets somebody become the first owner, or gives an owner a new password. */
-  linkForOwner: (email: string) =>
-    ask(
-      "make a link for the owner",
-      HttpClientRequest.post("/deploy/owner").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
-      Link,
+    ).pipe(Effect.asVoid);
+  return {
+    status,
+    /** Makes the database fit the definition, while the live release goes on. */
+    prepare: (definition: SiteDefinition) =>
+      ask(
+        "prepare the database",
+        HttpClientRequest.post("/deploy/prepare").pipe(
+          HttpClientRequest.bodyJsonUnsafe(definition),
+        ),
+        Prepared,
+      ).pipe(Effect.map(({ release }) => release)),
+    activate,
+    /** Tells payment providers what changed, such as the address, without a deployment. */
+    activateAgain: Effect.flatMap(status, ({ live }) =>
+      live === null ? Effect.void : activate(live),
     ),
-  /** Lets somebody sign in on the site without a code. */
-  linkForAccount: (email: string) =>
-    ask(
-      "make a link for signing in",
-      HttpClientRequest.post("/deploy/sign-in").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
-      Link,
-    ),
-  /** On Pakshi Cloud, opens a page of the site that visitors don't get yet. */
-  openCandidate: (path: string) =>
-    ask(
-      "open the new version of the site",
-      HttpClientRequest.get("/deploy/candidate").pipe(HttpClientRequest.setUrlParam("path", path)),
-      Candidate,
-      "10 seconds",
-    ),
-});
+    /** Deletes the webhooks that Pakshi made at payment providers. Answers with those that stay. */
+    disconnect: ask(
+      "delete the webhooks at the payment providers",
+      HttpClientRequest.post("/deploy/disconnect"),
+      Disconnected,
+    ).pipe(Effect.map(({ webhooks }) => webhooks)),
+    /** Lets somebody become the first owner, or gives an owner a new password. */
+    linkForOwner: (email: string) =>
+      ask(
+        "make a link for the owner",
+        HttpClientRequest.post("/deploy/owner").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
+        Link,
+      ),
+    /** Lets somebody sign in on the site without a code. */
+    linkForAccount: (email: string) =>
+      ask(
+        "make a link for signing in",
+        HttpClientRequest.post("/deploy/sign-in").pipe(HttpClientRequest.bodyJsonUnsafe({ email })),
+        Link,
+      ),
+    /** On Pakshi Cloud, opens a page of the site that visitors don't get yet. */
+    openCandidate: (path: string) =>
+      ask(
+        "open the new version of the site",
+        HttpClientRequest.get("/deploy/candidate").pipe(
+          HttpClientRequest.setUrlParam("path", path),
+        ),
+        Candidate,
+        "10 seconds",
+      ),
+  };
+};

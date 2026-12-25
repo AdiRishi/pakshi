@@ -112,6 +112,11 @@ const compare = Effect.fnUntraced(function* (name: string) {
       const [attempt] = yield* attempts.find(sql`reference = ${reference}`);
       if (attempt) yield* compareTakenBack(attempt);
     }
+    // A bank can decide long after the dispute began, when the history no longer has it.
+    const disputed = yield* attempts.find(sql`provider = ${name} AND id IN (
+      SELECT attempt_id FROM payments_refunds
+      WHERE kind = 'dispute' AND cause ->> 'decided' IS NULL)`);
+    for (const attempt of disputed) yield* compareTakenBack(attempt);
   } else if (restore?.from != null)
     yield* save(
       together(

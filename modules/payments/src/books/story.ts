@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { Reason } from "../provider/reason.ts";
-import { Amount, Cause, endedReasons, unusableReasons } from "./rows.ts";
+import { Amount, Cause, Decision, endedReasons, unusableReasons } from "./rows.ts";
 
 const Text = Schema.String;
 const because = Schema.Literals(unusableReasons);
@@ -25,6 +25,13 @@ export const Note = Schema.TaggedUnion({
   given_by_hand: { staff: Text },
   /** A bank or the provider's dashboard took it, before Pakshi knew. */
   taken_back: { cause: Cause },
+  /** After an appeal, `before` is what the bank said first. */
+  dispute_decided: {
+    refund: Text,
+    amount: Amount,
+    before: Schema.NullOr(Decision),
+    decided: Decision,
+  },
   /** It cost nothing, so only what it gave has ended. */
   cancelled: { cause: Cause },
 

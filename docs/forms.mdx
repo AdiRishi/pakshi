@@ -59,7 +59,7 @@ function Contact() {
 }
 ```
 
-The form works without JavaScript, and Pakshi stops spam. `errors` has one sentence for each field that is wrong.
+The form works without JavaScript, and the visitor then comes back to the same place in the page, where `thanks` is. Pakshi stops spam. `errors` has one sentence for each field that is wrong.
 
 ## React to a form
 
@@ -104,6 +104,7 @@ When it has worked, the message leaves the first page and is under **Dealt with*
 
 - **Name each input after its field.** An input with another name stops the form, so that nothing a visitor wrote is lost. A required field without an input stops it too.
 - **`notify` is only for an email about each answer.** `"staff"` reaches the staff who asked for these emails in Studio and whose role may read messages, so never an Editor. The email has all the answers in it, and a link to them in Studio. Pakshi writes it in the language that each person uses in Studio. A list of addresses, as in `["desk@harbour.example"]`, always gets them. Both need `email` in the definition. A reply goes to the visitor, if a field has `format: "email"`.
+- **What should stay in Studio needs `private: true`,** such as what a source tells a newspaper. The email never has the answer to such a field, also not in its subject or as the address for a reply. It says that some answers are only in Studio. Your code reads them with [`withPrivate: true`](./access.mdx#show-private-fields).
 - **With `staffQuestions: true`, staff add questions in Studio** without a developer. `<Form>` shows them between your inputs and the button, and `record.answers` has the answers as pairs of `question` and `answer`.
 - **A form isn't for everything that visitors send.** Use a server function that writes [records](./records.mdx) if the page needs to look something up first, if there is a limit, or if the visitor should see it again later.
 - **`<Form>` has no design.** It takes `className` and the other attributes of a `<form>`.

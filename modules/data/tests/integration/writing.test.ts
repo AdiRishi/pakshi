@@ -376,7 +376,8 @@ it("lets a visitor name only what is their own", async () => {
     code: "invalid",
     fields: ["scan"],
   });
-  const report = { $text: { document: { type: "doc", content: [scan] }, plain: "" } };
+  const picture = { type: "image", attrs: { image: { $image: { id: "file-1" } } } };
+  const report = { $text: { document: { type: "doc", content: [picture] }, plain: "" } };
   await expect(site.create("visits", { petId: milo.id, report }, tom)).rejects.toMatchObject({
     code: "invalid",
     fields: ["report"],
