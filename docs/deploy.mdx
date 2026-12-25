@@ -14,7 +14,7 @@ npx pakshi owner owner@clinic.example
 
 1. `cf auth login` signs in to Cloudflare in the browser. Where there is no browser, such as in CI, set `CLOUDFLARE_API_TOKEN` instead.
 2. `pakshi deploy` asks for the account and a name, builds the site, tries it, and prints its address. It keeps your answers in `pakshi.json`. Commit that file, so that the next person deploys the same site.
-3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person.
+3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person. Once Studio has an owner, all of its owners get an email about each new link.
 
 If nobody can answer questions, write `pakshi.json` first: `{ "account": "<account ID>", "name": "marlow-dental" }`. The name can't change later. Add `--json` to any command for an answer that a program can read.
 
