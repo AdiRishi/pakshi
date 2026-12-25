@@ -47,7 +47,10 @@ const askAt = Effect.fnUntraced(function* (hostname: string, servers: readonly s
   return true;
 });
 
-/** Tells the Runtime which address goes into emails, and where a payment comes back to. */
+/**
+ * Tells the Runtime which address goes into emails, and where a payment comes back to. The Runtime
+ * tells the payment providers.
+ */
 const setMainAddress = Effect.fnUntraced(function* (
   { runtime, database }: LiveSite,
   address: string,
@@ -61,7 +64,7 @@ const setMainAddress = Effect.fnUntraced(function* (
     tag: writeLabel(runtime.label),
   });
   yield* replaceLive(runtime, version);
-  yield* (yield* openRuntime(runtime, database))(version).status;
+  yield* (yield* openRuntime(runtime, database))(version).activateAgain;
 });
 
 const mainOf = ({ site, runtime }: LiveSite) => readText(runtime.live, addressBinding) ?? site.url;

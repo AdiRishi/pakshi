@@ -26,7 +26,7 @@ function standingOf({
  * before a dispute, `warning_`, takes nothing. https://docs.stripe.com/api/disputes/object
  */
 const tookMoney = ({ status }: typeof objects.Dispute.Type) =>
-  status !== "won" && status !== "prevented" && !status.startsWith("warning_");
+  status !== "prevented" && !status.startsWith("warning_");
 
 export function refunds(api: StripeApi) {
   const refundsOf = (payment: string) =>
@@ -74,9 +74,11 @@ export function refunds(api: StripeApi) {
         id: string,
         why: TakenBack["why"],
         { amount, currency, created }: { amount: number; currency: string; created: number },
+        decided: TakenBack["decided"] = null,
       ): TakenBack => ({
         id,
         why,
+        decided,
         amount: ours(amount, currency.toUpperCase()),
         at: new Date(created * 1000),
       });
@@ -86,7 +88,15 @@ export function refunds(api: StripeApi) {
           .map((refund) =>
             taken(refund.metadata?.["pakshi_refund"] ?? refund.id, "refund", refund),
           ),
-        ...disputes.filter(tookMoney).map((dispute) => taken(dispute.id, "dispute", dispute)),
+        ...disputes.filter(tookMoney).map((dispute) => {
+          const { id, status } = dispute;
+          return taken(
+            id,
+            "dispute",
+            dispute,
+            status === "won" || status === "lost" ? status : null,
+          );
+        }),
       ];
     }),
   };

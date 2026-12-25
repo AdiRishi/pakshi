@@ -14,7 +14,19 @@ export const destroy = ({ confirm }: { readonly confirm: string | null }) =>
         command: "pakshi destroy",
         what: `delete ${what} for good`,
       });
-      yield* destroySite(owned);
-      return { text: `Deleted ${what}.`, data: { deleted: owned.words } };
+      const { webhooks, address } = yield* destroySite(owned);
+      const byHand =
+        webhooks === null
+          ? [
+              `Pakshi's Runtime didn't answer, so it couldn't delete its webhook at the payment provider. If people paid with Stripe, open Developers there, then Webhooks, and delete the one for ${address}/pakshi/webhooks/stripe.`,
+            ]
+          : webhooks.map(
+              ({ provider, account, url }) =>
+                `${provider} still has a webhook of this site, because the site had no working key for the account ${account}. Open Developers there, then Webhooks, and delete the one for ${url}.`,
+            );
+      return {
+        text: [`Deleted ${what}.`, ...byHand].join("\n\n"),
+        data: { deleted: owned.words, webhooks },
+      };
     }),
   );

@@ -63,6 +63,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - `first_price` counts only for somebody who has no plan that the new one takes over from. The credit for unused time is never more than the usual price, so a fee for joining stays paid.
 - Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
 - A dispute about a part of a payment ends nothing. Staff see it and decide.
+- When the bank has decided about a dispute, the payment's page in Studio says how, and staff are no longer asked. The books stay as they are, also if the owner has the money again.
 - A buyer who stops a plan before the next period begins gets the money for it back, also when the bank was asked already. If they keep the plan after all, money that is still on its way counts again.
 - One charge fails once, whoever says so first. A notice about a charge that failed already only makes Pakshi look whether the money came after all.
 - Somebody who is signed in is known by their account only. The guest cookie of a browser says who somebody is until they sign in.

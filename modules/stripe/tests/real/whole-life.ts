@@ -13,7 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { make, sendNoticesTo } from "../../dist/index.js";
+import { make, sendNoticesTo, stopNotices } from "../../dist/index.js";
 
 const file = readFileSync(`${homedir()}/.config/pakshi-test/stripe.env`, "utf8");
 const key = /(?:sk|rk)_test_\w+/u.exec(file)?.[0];
@@ -289,14 +289,19 @@ async function keys() {
 
 async function notices() {
   const url = `https://walks.example/pakshi/payments/${crypto.randomUUID()}`;
-  const secret = await run(sendNoticesTo({ url, secretKey, secret: null }));
-  assert.equal(await run(sendNoticesTo({ url, secretKey, secret })), secret);
-  await run(sendNoticesTo({ url, secretKey, secret: null }));
-  const { data } = Many(await stripe("GET", "webhook_endpoints?limit=100"));
-  const made = data.filter((endpoint) => endpoint.url === url);
-  await Promise.all(made.map(({ id }) => stripe("DELETE", `webhook_endpoints/${id}`)));
-  assert.equal(made.length, 1);
-  say("three deployments ask for notices", "one endpoint, with all events");
+  const before = `${url}/before`;
+  const first = await run(sendNoticesTo({ url: before, secretKey, webhook: null }));
+  assert.deepEqual(await run(sendNoticesTo({ url, secretKey, webhook: first })), { ...first, url });
+  const { id } = await run(sendNoticesTo({ url, secretKey, webhook: null }));
+  const ours = async () => {
+    const { data } = Many(await stripe("GET", "webhook_endpoints?limit=100"));
+    return data.filter((endpoint) => endpoint.url?.startsWith(url)).map((endpoint) => endpoint.url);
+  };
+  assert.deepEqual(await ours(), [url]);
+  await run(stopNotices({ id, secretKey }));
+  await run(stopNotices({ id, secretKey }));
+  assert.deepEqual(await ours(), []);
+  say("three deployments and a new address", "one webhook, and none at the end");
 }
 
 try {

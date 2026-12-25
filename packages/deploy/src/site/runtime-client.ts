@@ -27,6 +27,14 @@ const Prepared = Schema.Struct({ release: Schema.Int });
 const Activated = Schema.Unknown;
 const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));
 
+/** A webhook that Pakshi made at a payment provider and couldn't delete there. */
+const LeftWebhook = Schema.Struct({
+  provider: Schema.String,
+  account: Schema.String,
+  url: Schema.String,
+});
+const Disconnected = Schema.Struct({ webhooks: Schema.Array(LeftWebhook) });
+
 const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
 
 /** Lets whoever has it give orders to the Runtime for some minutes. */
@@ -121,8 +129,18 @@ function runtimeClient<E, R>(
       }),
     );
 
+  const status = ask("say what is live", HttpClientRequest.get("/deploy/status"), Status);
+  const activate = (release: number) =>
+    ask(
+      "make the release live",
+      HttpClientRequest.post("/deploy/activate").pipe(
+        HttpClientRequest.bodyJsonUnsafe({ release }),
+      ),
+      Activated,
+    ).pipe(Effect.asVoid);
+
   return {
-    status: ask("say what is live", HttpClientRequest.get("/deploy/status"), Status),
+    status,
     /** Makes the database fit the definition, while the live release goes on. */
     prepare: (definition: SiteDefinition) =>
       ask(
@@ -132,14 +150,17 @@ function runtimeClient<E, R>(
         ),
         Prepared,
       ).pipe(Effect.map(({ release }) => release)),
-    activate: (release: number) =>
-      ask(
-        "make the release live",
-        HttpClientRequest.post("/deploy/activate").pipe(
-          HttpClientRequest.bodyJsonUnsafe({ release }),
-        ),
-        Activated,
-      ).pipe(Effect.asVoid),
+    activate,
+    /** Tells payment providers what changed, such as the address, without a deployment. */
+    activateAgain: Effect.flatMap(status, ({ live }) =>
+      live === null ? Effect.void : activate(live),
+    ),
+    /** Deletes the webhooks that Pakshi made at payment providers. Answers with those that stay. */
+    disconnect: ask(
+      "delete the webhooks at the payment providers",
+      HttpClientRequest.post("/deploy/disconnect"),
+      Disconnected,
+    ).pipe(Effect.map(({ webhooks }) => webhooks)),
     /** Lets somebody become the first owner, or gives an owner a new password. */
     linkForOwner: (email: string) =>
       ask(

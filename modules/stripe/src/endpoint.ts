@@ -3,51 +3,75 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 
-import { apiVersion, refused, stripeApi } from "./api.ts";
+import { apiVersion, refused, type StripeApi, stripeApi } from "./api.ts";
 import { noticeEvents } from "./notices.ts";
 import { WebhookEndpoint } from "./objects.ts";
 
+/** Where Stripe sends its notices. */
+export interface Webhook {
+  readonly id: string;
+  readonly url: string;
+  /** Signs the notices. Stripe tells it only once. */
+  readonly secret: Redacted.Redacted;
+}
+
 /**
- * Makes Stripe send its notices to `url`, which only this site uses, and answers with the signing
- * secret to keep. A deployment calls it each time. Stripe shows a secret only once, so without the
- * one from before this makes a new endpoint.
+ * Makes Stripe send its notices to `url`, which only this site uses, and answers with the webhook to
+ * keep. A deployment calls it each time. The webhook from before moves to a new address.
  */
 export const sendNoticesTo = Effect.fn("Stripe.sendNoticesTo")(
   function* ({
     url,
     secretKey,
-    secret,
+    webhook,
   }: {
     readonly url: string;
     readonly secretKey: Redacted.Redacted;
     /** From the last time, or `null`. */
-    readonly secret: Redacted.Redacted | null;
+    readonly webhook: Webhook | null;
   }) {
     const api = stripeApi(secretKey);
     const known = yield* api.list("webhook_endpoints", WebhookEndpoint).pipe(
-      Stream.filter((endpoint) => endpoint.url === url),
+      Stream.filter((endpoint) => endpoint.id === webhook?.id || endpoint.url === url),
       Stream.runCollect,
     );
-    const events = { "enabled_events[]": noticeEvents };
+    const wanted = { url, "enabled_events[]": noticeEvents };
     // Stripe can't change the version of an endpoint.
-    const [current] = known.filter((endpoint) => endpoint.api_version === apiVersion);
-    if (secret && current && known.length === 1) {
-      yield* api.post(`webhook_endpoints/${current.id}`, WebhookEndpoint, {
-        ...events,
+    const stays = known.some(
+      ({ id, api_version }) => id === webhook?.id && api_version === apiVersion,
+    );
+    if (webhook && stays)
+      yield* api.post(`webhook_endpoints/${webhook.id}`, WebhookEndpoint, {
+        ...wanted,
         disabled: false,
       });
-      return secret;
-    }
-    const made = yield* api.post("webhook_endpoints", WebhookEndpoint, {
-      ...events,
-      url,
-      api_version: apiVersion,
-      description: "Pakshi",
-    });
-    if (made.secret === undefined)
-      return yield* new ProviderRefused({ message: "Stripe did not give a signing secret." });
-    yield* Effect.forEach(known, ({ id }) => api.remove(`webhook_endpoints/${id}`));
-    return Redacted.make(made.secret);
+    const next = webhook && stays ? { ...webhook, url } : yield* create(api, wanted);
+    const others = known.filter(({ id }) => id !== next.id);
+    yield* Effect.forEach(others, ({ id }) => api.remove(`webhook_endpoints/${id}`));
+    return next;
   },
   Effect.catchTag("StripeDeclined", (declined) => Effect.fail(refused(declined))),
+);
+
+const create = Effect.fnUntraced(function* (
+  api: StripeApi,
+  wanted: { readonly url: string; readonly "enabled_events[]": typeof noticeEvents },
+) {
+  const { id, url, secret } = yield* api.post("webhook_endpoints", WebhookEndpoint, {
+    ...wanted,
+    api_version: apiVersion,
+    description: "Pakshi",
+  });
+  if (secret === undefined)
+    return yield* new ProviderRefused({ message: "Stripe did not give a signing secret." });
+  const made: Webhook = { id, url, secret: Redacted.make(secret) };
+  return made;
+});
+
+/** Makes Stripe forget a webhook. One that is gone already is fine. */
+export const stopNotices = Effect.fn("Stripe.stopNotices")(
+  function* ({ id, secretKey }: { readonly id: string; readonly secretKey: Redacted.Redacted }) {
+    yield* stripeApi(secretKey).remove(`webhook_endpoints/${id}`);
+  },
+  Effect.catchTag("StripeDeclined", () => Effect.void),
 );

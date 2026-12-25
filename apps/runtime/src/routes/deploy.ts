@@ -3,6 +3,7 @@ import type { SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
+import { Providers } from "@repo/payments/runtime";
 import { Refusal } from "@repo/runtime";
 import {
   activateRelease,
@@ -97,6 +98,20 @@ const activate = HttpRouter.add(
   ),
 );
 
+/**
+ * Takes away what Pakshi made at other companies for this site, before the site is deleted. Another
+ * activation makes it again.
+ */
+const disconnect = HttpRouter.add(
+  "POST",
+  "/deploy/disconnect",
+  onlyDeployer(
+    Providers.use(({ disconnect }) => disconnect).pipe(
+      Effect.map((webhooks) => HttpServerResponse.jsonUnsafe({ webhooks })),
+    ),
+  ),
+);
+
 /** A link with which somebody becomes the first owner, or gets back into their account. */
 const owner = HttpRouter.add(
   "POST",
@@ -124,4 +139,4 @@ const signIn = HttpRouter.add(
   ),
 );
 
-export const deployRoutes = Layer.mergeAll(status, prepare, activate, owner, signIn);
+export const deployRoutes = Layer.mergeAll(status, prepare, activate, disconnect, owner, signIn);

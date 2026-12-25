@@ -225,6 +225,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         missing: () => Effect.succeed([]),
         get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
         connect: () => Effect.void,
+        disconnect: Effect.succeed([]),
       });
     }),
   );
@@ -424,6 +425,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       takeBack: (payment: string, why: "refund" | "dispute", minor: number, currency = "GBP") =>
         runtime(bank.takeBack(payment, why, minor, currency)),
       returnRefund: (id: string) => runtime(bank.returnRefund(id)),
+      decide: (id: string, decided: "won" | "lost") => runtime(bank.decide(id, decided)),
       payments: () => runtime(bank.paymentsMade),
       refunds: () => runtime(bank.refundsMade),
       checkouts: () => runtime(bank.checkoutsMade),

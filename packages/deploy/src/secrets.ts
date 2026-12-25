@@ -48,9 +48,7 @@ const changeRuntimeSecret = Effect.fnUntraced(function* (
   const version = yield* changeSecret(runtime, name, value);
   // Before the first deployment there is only a placeholder, which has nothing to say.
   if (!runtime.label || database === null) return;
-  const client = (yield* openRuntime(runtime, database))(version);
-  const { live } = yield* client.status;
-  if (live !== null) yield* client.activate(live);
+  yield* (yield* openRuntime(runtime, database))(version).activateAgain;
 });
 
 const openWorkers = Effect.fnUntraced(function* (name: string) {

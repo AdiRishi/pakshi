@@ -4,7 +4,7 @@ import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
 import { currencies, theirs } from "../../src/currencies.ts";
-import { make } from "../../src/index.ts";
+import { make, sendNoticesTo, stopNotices } from "../../src/index.ts";
 import {
   account,
   key,
@@ -139,14 +139,18 @@ it("refunds once, and lists what went back from the dashboard and through the ba
   const created = now.getTime() / 1000;
   const more = { payment_intent: payment, amount: 300, currency: "gbp", created };
   stripe.refunds.push({ ...more, id: "re_dashboard", status: "succeeded", metadata: {} });
-  for (const status of ["needs_response", "won", "warning_needs_response"])
+  for (const status of ["needs_response", "won", "lost", "warning_needs_response"])
     stripe.disputes.push({ ...more, id: `du_${status}`, status });
   const taken = await run(provider.takenBack(payment));
-  expect(new Set(taken.map(({ id, why, amount }) => [id, why, amount.minor]))).toEqual(
+  expect(
+    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minor, decided])),
+  ).toEqual(
     new Set([
-      [refund.id, "refund", 500],
-      ["re_dashboard", "refund", 300],
-      ["du_needs_response", "dispute", 300],
+      [refund.id, "refund", 500, null],
+      ["re_dashboard", "refund", 300, null],
+      ["du_needs_response", "dispute", 300, null],
+      ["du_won", "dispute", 300, "won"],
+      ["du_lost", "dispute", 300, "lost"],
     ]),
   );
 });
@@ -167,4 +171,29 @@ it("reads who a notice is about, and doesn't take an old one again", async () =>
   expect(await about({ id: "cus_1" })).toBeNull();
   const old = await signed({}, now.getTime() / 1000 - 600);
   expect(await fail(provider.readNotice(old))).toMatchObject({ _tag: "NoticeForged" });
+});
+
+it("has one webhook for a site, also after its address changed, and takes it away again", async () => {
+  const stripe = new PretendStripe();
+  const { run } = new Connection(stripe);
+  const secretKey = Redacted.make(key);
+  const urls = () => [...stripe.webhooks.values()].map(({ url }) => url);
+  const theirs = "https://other.example/pakshi/webhooks/stripe";
+  await run(sendNoticesTo({ url: theirs, secretKey, webhook: null }));
+
+  const first = await run(
+    sendNoticesTo({ url: "https://walks.workers.dev/notices", secretKey, webhook: null }),
+  );
+  const url = "https://walks.example/notices";
+  const moved = await run(sendNoticesTo({ url, secretKey, webhook: first }));
+  expect(urls()).toEqual([theirs, url]);
+  // Stripe never tells the secret again, so losing it here would lose every notice.
+  expect(Redacted.value(moved.secret)).toBe(Redacted.value(first.secret));
+
+  // An older database has forgotten it.
+  const { id } = await run(sendNoticesTo({ url, secretKey, webhook: null }));
+  expect(urls()).toEqual([theirs, url]);
+  await run(stopNotices({ id, secretKey }));
+  await run(stopNotices({ id, secretKey }));
+  expect(urls()).toEqual([theirs]);
 });

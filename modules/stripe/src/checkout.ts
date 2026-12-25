@@ -46,6 +46,8 @@ function questionFor(checkout: Checkout) {
     cancel_url: returnUrl,
     expires_at: Math.floor(checkout.expiresAt.getTime() / 1000),
     locale: languageOf(checkout.language),
+    // Otherwise Stripe asks people to open an account with its own Link.
+    wallet_options: { link: { display: "never" } },
     ...saving,
   };
   if (amount.minor === 0)
