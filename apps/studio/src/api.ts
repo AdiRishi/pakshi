@@ -10,6 +10,8 @@ import {
 import { queryOptions } from "@tanstack/react-query";
 import i18next, { type TFunction } from "i18next";
 
+import { setLanguage } from "./i18n/index.ts";
+
 const listeners = new Set<(refusal: StaffRefusal) => void>();
 /** Hears about every call that the Runtime refused, whoever asked. */
 export function onRefusal(listener: (refusal: StaffRefusal) => void) {
@@ -38,7 +40,10 @@ export const meQuery = queryOptions({
   queryKey: ["staff.me"],
   queryFn: async () => {
     try {
-      return await api.call("staff.me", {});
+      const me = await api.call("staff.me", {});
+      // Before anything shows, because it belongs to the person and not to the browser.
+      if (me.language && me.language !== i18next.language) await setLanguage(me.language);
+      return me;
     } catch (error) {
       if (error instanceof StaffRefusal && error.code === "signed_out") return null;
       throw error;

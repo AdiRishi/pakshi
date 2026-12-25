@@ -72,6 +72,7 @@ export function useLanguageName(all: readonly string[]) {
   };
 }
 
+/** Shows Studio in this language, and the sign-in page of this browser from now on. */
 export async function setLanguage(language: Language) {
   localStorage.setItem(storageKey, language);
   await load(language);

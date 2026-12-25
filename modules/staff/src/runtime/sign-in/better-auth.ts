@@ -61,6 +61,7 @@ export const openAuth = ({ db, secret, origin }: AuthOptions) =>
       additionalFields: {
         role: { type: [...roles], required: true, input: false },
         getsEmails: { type: "boolean", required: true, input: false },
+        language: { type: ["en", "fr"], required: false, input: false },
       },
     },
     session: {

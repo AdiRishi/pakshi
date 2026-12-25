@@ -1,4 +1,4 @@
-import { Database, staffRefusal } from "@repo/runtime";
+import { Database, staffRefusal, type TextLanguage } from "@repo/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -17,6 +17,7 @@ export const me = Effect.map(Member, (member) => ({
   role: member.role,
   areas: areasOf[member.role],
   getsEmails: member.getsEmails,
+  language: member.language,
   hasAuthenticator: member.hasAuthenticator,
   passedSecondStep: member.passedSecondStep,
 }));
@@ -37,6 +38,17 @@ export const saveSettings = Effect.fn("staff.save_settings")(function* (input: {
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   yield* sql`UPDATE staff_users SET name = ${name}, getsEmails = ${input.getsEmails ? 1 : 0},
     updatedAt = ${now} WHERE id = ${id}`.pipe(Effect.orDie);
+  return null;
+});
+
+export const chooseLanguage = Effect.fn("staff.choose_language")(function* ({
+  language,
+}: {
+  readonly language: TextLanguage;
+}) {
+  const { sql } = yield* Database;
+  const { id } = yield* Member;
+  yield* sql`UPDATE staff_users SET language = ${language} WHERE id = ${id}`.pipe(Effect.orDie);
   return null;
 });
 

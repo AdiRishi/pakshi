@@ -6,7 +6,7 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import { SignInCalls, StaffCalls } from "../contract/index.ts";
 import type { Browser } from "./browser/browser.ts";
 import { confirm, connect, disconnect, renewRecoveryCodes } from "./own/authenticator.ts";
-import { changePassword, me, saveSettings, signOut } from "./own/settings.ts";
+import { changePassword, chooseLanguage, me, saveSettings, signOut } from "./own/settings.ts";
 import {
   forgotPassword,
   linkForColleague,
@@ -43,6 +43,7 @@ const staffCalls = StaffCalls.middleware(FromBrowser)
     "staff.me": () => me,
     "staff.sign_out": () => signOut,
     "staff.save_settings": saveSettings,
+    "staff.choose_language": chooseLanguage,
     "staff.change_password": changePassword,
     "staff.connect_authenticator": connect,
     "staff.confirm_authenticator": confirm,
