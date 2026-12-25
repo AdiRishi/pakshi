@@ -58,7 +58,8 @@ export function TodayPage() {
   const clock = useClock();
   const { name, address } = useSite();
   const me = useMe();
-  const query = useQuery({ ...ask("attention.list", {}), refetchInterval: 60_000 });
+  // An email that failed is here some seconds after somebody pressed a button that sends it.
+  const query = useQuery({ ...ask("attention.list", {}), staleTime: 0, refetchInterval: 15_000 });
   const today = new Date(useNow()).toLocaleDateString(clock.locale, {
     weekday: "long",
     day: "numeric",
