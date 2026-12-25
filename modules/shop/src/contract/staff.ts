@@ -11,7 +11,7 @@ import { Order } from "./index.ts";
  *
  * - `content`: products, categories and stock. Products and categories are the collections
  *   `shop/products` and `shop/categories`, with all the calls `content.*`. The ID of an item in the
- *   field `variants` is the ID of the variant, so whoever copies a product must leave these IDs out.
+ *   field `variants` is the ID of the variant. Publishing refuses a variant of another product.
  * - `records`: orders, sending them, taking things back without money, and the export.
  * - `money`: discount codes, the prices of delivery, and everything that gives money back. The last
  *   needs the second step too.

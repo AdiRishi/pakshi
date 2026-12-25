@@ -67,6 +67,33 @@ it("gives a product with its choices, its page and the site's own fields", async
   expect(await get({ id })).toBeNull();
 });
 
+it("refuses to publish a variant that belongs to another product", async () => {
+  const shop = await openShop();
+  const { ids } = await addProduct(shop, { sizes: { S: [1800, 1] } });
+  const scarf = (variants: readonly string[]) =>
+    shop.publishProduct(
+      {},
+      {
+        title: "Silk scarf",
+        variants: variants.map((id) => ({ id, options: [], price: pounds(9900) })),
+      },
+    );
+  await expect(scarf([ids["S"] ?? ""])).rejects.toMatchObject({
+    code: "invalid",
+    words: { en: expect.stringContaining("belongs to another product") },
+  });
+  expect(await listOf(shop, {})).toEqual(["Moor jumper"]);
+  // It can be counted as soon as it is published, without waiting for a job.
+  const own = crypto.randomUUID();
+  await scarf([own]);
+  await expect(
+    shop.staff("shop.change_stock", {
+      once: "copied",
+      changes: [{ product: "a-copy", variant: own, from: 0, to: 5 }],
+    }),
+  ).rejects.toMatchObject({ code: "invalid" });
+});
+
 it("finds products by category and by the words that people type", async () => {
   const shop = await openShop();
   await addCategory(shop, "knits", "Knitwear");

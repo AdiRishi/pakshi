@@ -1,4 +1,4 @@
-import { Published, PublishedChanges, type Row } from "@repo/data";
+import { Published, PublishedChanges, shownItems, type Row } from "@repo/data";
 import { productsCollection, type Fields } from "@repo/definition";
 import { textOf } from "@repo/fields";
 import { Call, Database, Jobs } from "@repo/runtime";
@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 
 import { again, changed } from "../refusals.ts";
 import { shopOfSite } from "../site.ts";
+import { takeVariants } from "./variants.ts";
 
 /** What a product can be found by, in one column. */
 export const termOf = {
@@ -22,23 +23,26 @@ const atOnce = 50;
 /** Writes down what the products are found by that were published since the last time. */
 export const termsJob = call("shop.write_terms", { input: {}, output: Schema.Void });
 
-/** Puts every product that changes on the list, in the same batch as the change. */
+/** Puts every product that changes on the list, and takes its variants, in the batch of the change. */
 export const followProducts = Layer.effect(
   PublishedChanges,
   Effect.gen(function* () {
+    const context = yield* Effect.context<Database>();
     const { sql } = yield* Database;
     const { save } = yield* Jobs;
     const others = yield* PublishedChanges;
     return Effect.fnUntraced(function* (entries) {
       const theirs = yield* others(entries);
       if (!(yield* Call).release.definition.shop) return theirs;
+      const shown = yield* shownItems(productsCollection, "variants", entries);
       return [
         ...theirs,
+        ...(yield* takeVariants(sql`SELECT entry AS product, item AS variant FROM (${shown})`)),
         sql`INSERT OR REPLACE INTO shop_changed (product)
           SELECT id FROM (${entries}) WHERE collection = ${productsCollection}`,
         yield* save(termsJob, {}, { key: "changes" }),
       ];
-    });
+    }, Effect.provideContext(context));
   }),
 );
 
@@ -46,7 +50,6 @@ const Found = Schema.Struct({
   id: Schema.String,
   publishedAt: Schema.Struct({ $date: Schema.String }),
   categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
-  variants: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
 const readFound = Schema.decodeUnknownEffect(Found);
 
@@ -60,14 +63,11 @@ const shortTexts = (own: Fields) => [
 
 const describe = Effect.fnUntraced(function* (row: Row, language: string) {
   const { fields } = yield* shopOfSite;
-  const { id, publishedAt, categoryIds, variants } = yield* Effect.orDie(readFound(row));
+  const { id, publishedAt, categoryIds } = yield* Effect.orDie(readFound(row));
   const words = shortTexts(fields).flatMap((name) => wordsOf(textOf(row[name]), language));
   const terms = new Set([...words.map(termOf.word), ...(categoryIds ?? []).map(termOf.category)]);
   const time = Date.parse(publishedAt.$date);
-  return {
-    terms: [...terms].map((term) => [language, term, time, id] as const),
-    variants: variants.map((variant) => [variant.id, id] as const),
-  };
+  return [...terms].map((term) => [language, term, time, id] as const);
 });
 
 export const writeTerms = Effect.fn("shop.writeTerms")(function* () {
@@ -88,7 +88,6 @@ const writeSome = Effect.gen(function* () {
       Effect.forEach([...rows.values()], (row) => describe(row, language)),
     ),
   );
-  const all = found.flat();
   const numbers = JSON.stringify(waiting.map(({ number }) => number));
   yield* batch([
     // One that changed since it was read has another number now.
@@ -101,10 +100,7 @@ const writeSome = Effect.gen(function* () {
       (SELECT value FROM json_each(${JSON.stringify(products)}))`,
     sql`INSERT INTO shop_terms (language, term, published_at, product)
       SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3
-      FROM json_each(${JSON.stringify(all.flatMap(({ terms }) => terms))})`,
-    sql`INSERT INTO shop_variants (id, product) SELECT value ->> 0, value ->> 1
-      FROM json_each(${JSON.stringify(all.flatMap(({ variants }) => variants))})
-      WHERE true ON CONFLICT (id) DO NOTHING`,
+      FROM json_each(${JSON.stringify(found.flat(2))})`,
     sql`DELETE FROM shop_changed WHERE number IN (SELECT value FROM json_each(${numbers}))`,
   ]);
   return waiting.length === atOnce;

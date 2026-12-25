@@ -2,6 +2,7 @@ import { Call, Database } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { takeVariants } from "../catalogue/variants.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { refuseWith, saveOnce } from "./refuse.ts";
 
@@ -28,7 +29,11 @@ export const changeStock = Effect.fnUntraced(function* ({
   const refuse = yield* refuseWith;
   const { staff } = yield* Call;
   const at = yield* Clock.currentTimeMillis;
-  const statements = changes.flatMap(({ product, variant, from, to }) => [
+  const known = JSON.stringify(changes.map(({ product, variant }) => [product, variant]));
+  const taken = yield* takeVariants(
+    sql`SELECT value ->> 0 AS product, value ->> 1 AS variant FROM json_each(${known})`,
+  );
+  const statements = changes.flatMap(({ variant, from, to }) => [
     sql<object>`INSERT INTO shop_stock_changes ${sql.insert({
       once,
       variant,
@@ -37,8 +42,6 @@ export const changeStock = Effect.fnUntraced(function* ({
       at,
       by: staff?.name ?? null,
     })}`,
-    sql<object>`INSERT INTO shop_variants (id, product) VALUES (${variant}, ${product})
-      ON CONFLICT (id) DO NOTHING`,
     ...(from === null || to === null
       ? [sql<object>`UPDATE shop_variants SET stock = ${to} WHERE id = ${variant}`]
       : [
@@ -54,7 +57,7 @@ export const changeStock = Effect.fnUntraced(function* ({
           sql<object>`UPDATE shop_variants SET stock = stock + ${to - from} WHERE id = ${variant}`,
         ]),
   ]);
-  yield* saveOnce(statements, "shop_stock_changes.");
+  yield* saveOnce([...taken, ...statements], "shop_stock_changes.");
   return null;
 });
 
