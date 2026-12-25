@@ -1,5 +1,6 @@
 import {
   createStaffClient,
+  StaffCallFailed,
   StaffRefusal,
   type Input,
   type Output,
@@ -48,5 +49,9 @@ export const meQuery = queryOptions({
 export type Me = Answer<"staff.me">;
 
 /** What went wrong, for the person who asked. The Runtime says why it refused something. */
-export const describeError = (t: TFunction, error: Error) =>
-  error instanceof StaffRefusal ? error.message : t("error.connection");
+export function describeError(t: TFunction, error: Error) {
+  if (error instanceof StaffRefusal) return error.message;
+  // It answered, so the connection is fine.
+  if (error instanceof StaffCallFailed && error.cause === undefined) return t("error.server");
+  return t("error.connection");
+}

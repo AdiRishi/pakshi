@@ -2,7 +2,6 @@ import type { en } from "./en.ts";
 
 export const fr: typeof en = {
   common: {
-    studio: "Studio",
     save: "Enregistrer",
     saved: "Enregistré",
     cancel: "Annuler",

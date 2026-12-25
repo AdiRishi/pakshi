@@ -1,6 +1,5 @@
 export const en = {
   common: {
-    studio: "Studio",
     save: "Save",
     saved: "Saved",
     cancel: "Cancel",
