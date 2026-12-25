@@ -9,6 +9,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - **Providers answer questions.** A notice, a buyer who comes back and the clock all call `settle`, which asks the provider and acts on the answer. Running it twice changes nothing.
 - **Names instead of memory.** `src/books/names.ts` makes the name of each checkout, charge and refund from what it is for. The same question after a crash or a restore gets the same answer.
 - **The books.** `payments_holdings` says which payment has which money, and whose card it came from. Credit from an older plan moves there, so a refund finds its way back to the right card. For each paid attempt, what the provider keeps equals its holdings and the refunds that are still on their way.
+- **Goods of other modules.** `sell` opens a payment for something that another module keeps, such as an order, with a line for each thing. That module gives its statements for the engine's batches through `Goods` (`src/goods.ts`): to keep the goods, deliver them, let them go or take them back. Goods have their price for as long as they are kept. After that, the payment page leads back to the module's own page.
 - **The hourly comparison.** `src/notices/compare.ts` asks each provider what was paid since the last comparison. After a restore that time is as old as the backup, so it finds everything that the database forgot. Before a card is charged or a payment page opens, Pakshi makes this comparison if the database was put back since the last one, by the mark in `pakshi_restores`.
 
 ## States

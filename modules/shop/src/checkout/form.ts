@@ -161,13 +161,13 @@ export function checkoutForm(shown: Shown) {
         deliveries(shown, say, money),
         quote.deliveries.length > 0 && [
           html`<h2>${say.address}</h2>
-            ${collects && html`<p class="help">${say.addressOnly}</p>`}`,
-          part("line1", "address-line1", { optional: collects }),
+            ${collects && html`<p>${say.addressOnly}</p>`}`,
+          part("line1", "address-line1"),
           part("line2", "address-line2", { optional: true }),
-          part("city", "address-level2", { optional: collects }),
+          part("city", "address-level2"),
           part("region", "address-level1", { optional: true }),
           part("postcode", "postal-code", {
-            optional: collects || !needsPostcode(quote.country),
+            optional: !needsPostcode(quote.country),
           }),
         ],
         // With another country there may be a way.
