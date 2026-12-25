@@ -3,7 +3,6 @@ import { Table2 } from "lucide-react";
 
 import { readView } from "../listing/view.ts";
 import { shellRoute } from "../shell/route.ts";
-import { RecordsPage } from "./list-page.tsx";
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
@@ -25,7 +24,7 @@ const list = createRoute({
   getParentRoute: () => root,
   path: "/",
   validateSearch: readView,
-  component: RecordsPage,
+  component: lazyRouteComponent(() => import("./list-page.tsx"), "RecordsPage"),
 });
 
 const create = createRoute({

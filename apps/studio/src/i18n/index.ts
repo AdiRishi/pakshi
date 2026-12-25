@@ -1,6 +1,6 @@
 import i18next from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 import type { en } from "./en.ts";
 

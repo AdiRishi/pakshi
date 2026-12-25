@@ -50,9 +50,7 @@ export const readBuild = Effect.fn("readBuild")(
     const files = yield* readFiles(path.join(directory, "workers/default/assets"));
 
     const rules = files.filter(({ name }) => assetRules.includes(name));
-    const assets = files
-      .filter(({ name }) => !notServed.includes(name))
-      .map(assetOf);
+    const assets = files.filter(({ name }) => !notServed.includes(name)).map(assetOf);
     const compatibility = {
       date: config.compatibilityDate,
       flags: config.compatibilityFlags ?? [],

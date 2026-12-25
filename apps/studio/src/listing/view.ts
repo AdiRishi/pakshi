@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 /** What a list shows. It is in the address, so that Back and a shared link show the same. */
 const Search = z.object({

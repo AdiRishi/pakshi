@@ -62,7 +62,7 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
       )}
       {hasRoom ? (
         <div className="relative overflow-x-auto">
-          <table aria-label={report.label} className="w-full border-collapse">
+          <table aria-label={report.label} className="min-w-[60%] border-collapse">
             <thead>
               <tr className="border-line border-b">
                 {columns.map(([name, field]) => (

@@ -11,6 +11,12 @@ export const shellRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "studio",
   component: Shell,
-  notFoundComponent: NotFound,
   errorComponent: Crash,
+});
+
+/** Any other address, with the menu still there to go on from. */
+export const elsewhereRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "$",
+  component: NotFound,
 });

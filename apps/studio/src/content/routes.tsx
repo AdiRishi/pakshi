@@ -1,13 +1,13 @@
 import { createRoute, getRouteApi, lazyRouteComponent } from "@tanstack/react-router";
 import { FileText, PanelTop } from "lucide-react";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { shellRoute } from "../shell/route.ts";
 import { useCollection } from "../shell/site.ts";
-import { EntriesPage } from "./list-page.tsx";
 
+const EntriesPage = lazyRouteComponent(() => import("./list-page.tsx"), "EntriesPage");
 const EntryPage = lazyRouteComponent(() => import("./entry-page.tsx"), "EntryPage");
 
 const root = createRoute({

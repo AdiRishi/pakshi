@@ -1,5 +1,5 @@
 import type { Fields, Json, StoredFile, StoredImage } from "@repo/definition";
-import { z } from "zod/mini";
+import * as z from "zod/mini";
 
 /** Values by the name of their field, as they cross between Studio and the Runtime. */
 export type Values = Readonly<Record<string, Json>>;

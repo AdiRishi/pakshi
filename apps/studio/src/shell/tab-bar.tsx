@@ -4,10 +4,10 @@ import { ExternalLink, LogOut, Menu as MenuIcon, Settings, X } from "lucide-reac
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useSignOut } from "./account-menu.tsx";
 import { MenuItems, Waiting } from "./items.tsx";
 import { useMe } from "./me.ts";
 import { useMenu, type ShownItem } from "./menu.ts";
+import { useSignOut } from "./sign-out.ts";
 import { useSite } from "./site.ts";
 
 const tabClass =

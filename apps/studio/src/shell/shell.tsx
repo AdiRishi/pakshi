@@ -1,20 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useLocation } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { meQuery, type Me } from "../api.ts";
 import { LoadFailed } from "../components/states.tsx";
-import { SignInFrame } from "../sign-in/frame.tsx";
-import { SignIn, SignInAgain } from "../sign-in/sign-in.tsx";
 import { MeProvider } from "./me.ts";
 import { Rail } from "./rail.tsx";
 import { SiteProvider, siteQuery } from "./site.ts";
 import { TabBar } from "./tab-bar.tsx";
 
+// Most days, somebody who opens Studio has signed in already.
+const signIn = () => import("../sign-in/sign-in.tsx");
+const SignIn = lazy(async () => ({ default: (await signIn()).SignIn }));
+const SignInAgain = lazy(async () => ({ default: (await signIn()).SignInAgain }));
+
 /** Asks who is there, and keeps the page while somebody signs in again. */
 export function Shell() {
-  const { t } = useTranslation();
   const me = useQuery(meQuery);
   const [known, setKnown] = useState<Me>();
   if (me.data && me.data !== known) setKnown(me.data);
@@ -25,28 +27,24 @@ export function Shell() {
         <MeProvider value={known}>
           <Studio key={known.id} />
         </MeProvider>
-        {me.data === null && <SignInAgain member={known} />}
+        <Suspense>{me.data === null && <SignInAgain member={known} />}</Suspense>
       </>
     );
-  if (me.isError)
-    return (
-      <SignInFrame title={t("common.studio")}>
-        <LoadFailed error={me.error} retry={() => me.refetch()} />
-      </SignInFrame>
-    );
-  return me.data === null ? <SignIn /> : null;
+  if (me.isError) return <Unreachable error={me.error} retry={() => me.refetch()} />;
+  return <Suspense>{me.data === null && <SignIn />}</Suspense>;
 }
+
+const Unreachable = (props: Parameters<typeof LoadFailed>[0]) => (
+  <main className="px-6 py-10">
+    <LoadFailed {...props} />
+  </main>
+);
 
 function Studio() {
   const { t } = useTranslation();
   const site = useQuery(siteQuery);
   const main = useFocusOnNewPage();
-  if (site.isLoadingError)
-    return (
-      <SignInFrame title={t("common.studio")}>
-        <LoadFailed error={site.error} retry={() => site.refetch()} />
-      </SignInFrame>
-    );
+  if (site.isLoadingError) return <Unreachable error={site.error} retry={() => site.refetch()} />;
   if (!site.data) return null;
   return (
     <SiteProvider value={site.data}>

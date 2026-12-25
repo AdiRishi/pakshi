@@ -5,7 +5,6 @@ import { Mail } from "lucide-react";
 import { readView } from "../listing/view.ts";
 import { countsQuery } from "../records/data.ts";
 import { shellRoute } from "../shell/route.ts";
-import { MessagesPage, MessagesStart } from "./list-page.tsx";
 
 const useNewMessages = () =>
   useQuery(countsQuery).data?.reduce((sum, { count }) => sum + count, 0) ?? 0;
@@ -29,13 +28,17 @@ const root = createRoute({
   },
 });
 
-const start = createRoute({ getParentRoute: () => root, path: "/", component: MessagesStart });
+const start = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  component: lazyRouteComponent(() => import("./list-page.tsx"), "MessagesStart"),
+});
 
 const list = createRoute({
   getParentRoute: () => root,
   path: "$form",
   validateSearch: readView,
-  component: MessagesPage,
+  component: lazyRouteComponent(() => import("./list-page.tsx"), "MessagesPage"),
 });
 
 const questions = createRoute({
