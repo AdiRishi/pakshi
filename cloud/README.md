@@ -31,7 +31,7 @@ People are in an organization, or in one project of it. Whoever is in both has t
 
 **Handing over.** `src/transfer.ts` moves a project into the organization of somebody else. An offer is three fields in the project's record: for which account, from whom, and until when. It is for one account, so its link says nothing secret, and it ends with the admin role of whoever made it. Taking it is one batch: the project's organization changes, the offer and the deploy keys go, and whoever took it can keep the giver as a developer. If they are an admin nowhere, they get an organization with room for one project.
 
-Only records change. Everything in Cloudflare has the project's ID or name, so a site that sells moves in the same way as an empty one. A membership in one project only counts while the project is in the organization that it names. So nobody of the earlier organization stays in, however long it takes until their memberships are deleted.
+Only records change. Everything in Cloudflare has the project's ID or name, so a site that sells moves in the same way as an empty one. A membership in one project only counts while the project is in the organization that it names. So nobody of the earlier organization stays in, however long it takes until `clearAfter` has deleted what they leave. All admins of that organization get an email about the offer, and another one when the project has gone.
 
 **Domains.** The records in `domains` say which hostnames somebody wants, and how far each was when somebody looked last. The page and `pakshi domain add` look when somebody asks, and each look costs 4 to 7 requests. The job `look-at-main-domains` looks at each main domain once a day, three a minute, and that is enough for 4,320 projects. When a main domain has stopped working, the next one that works takes its place, or the address of the project, and the admins get an email. The project's record names the main one. When the main domain is removed, emails can lead to it for some seconds, until the run has told the Runtime.
 
@@ -39,9 +39,11 @@ Only records change. Everything in Cloudflare has the project's ID or name, so a
 
 **How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
 
-**The source.** Each project has a Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/), with the project's ID as its name. Those of one installation are in the namespace `CLOUD_NAME`, which Cloudflare makes with the first of them. `pakshi deploy` makes a commit of the folder and pushes it, and the build in our records names the commit. The branch is only the way there, because whoever can save can also replace it. If the source can't be saved, the site goes online all the same.
+**The source.** Each project has a Git repository in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/), with the project's ID as its name. Those of one installation are in the namespace `CLOUD_NAME`, which Cloudflare makes with the first of them. `pakshi deploy` makes a commit of the folder and pushes it, and the build in our records names the commit. A build keeps the first commit that was saved for it, so a later deployment can't give the live release another source. The branch is only the way there, because whoever can save can also replace it. If the source can't be saved, the site goes online all the same.
 
-`git` never gets a token of Artifacts, because one that can write can also read. It asks the Cloud site, with the login or the deploy key of the command, and the Cloud site passes that on. A push and a clone have addresses of their own, so the role of each is where that of every other call is. The command names the commit before its own without having it, so a deploy key can save a source that it can't read. What never leaves a computer is in `apps/cli/src/cloud/source/stays-here.ts`.
+`git` never gets a token of Artifacts, because one that can write can also read. It asks the Cloud site, with the login or the deploy key of the command, and the Cloud site passes that on. A push and a clone have addresses of their own, so the role of each is where that of every other call is. A push can only save one commit in `main`: the Cloud site reads the first lines of it, which say in plain text what it changes, and passes on the rest as it comes. The command gets the text of the newest commit, and not its files, so a deploy key can save a source after one that it can't read.
+
+A repository can have 1 GB. Whoever can save can fill it, with 300 requests of `git` an hour. Nothing is saved for that project then, and its site goes on. Only the operator can help: delete the repository, and the next deployment makes a new one without the earlier sources. What never leaves a computer is in `apps/cli/src/cloud/source/stays-here.ts`.
 
 **What the operator does in Studio.** Under "People", they invite somebody, who gets an organization of their own when they open the site. Whoever was invited by a customer has "Guest" set there and gets none. If the operator takes that away, they get one the next time. Buttons on a project suspend it and end that, and one on an organization sets how many projects it can have. A project that the platform itself failed at is on Studio's first page, with the reason. Nobody can edit records there.
 
@@ -131,10 +133,10 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
 - `findLive` gives `live`: the `build`, `runtime` and `release` that visitors get now, or `null` for a site that isn't online. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
-- `openSource` gives the newest `commit` of a project's source, and makes its repository before the first one. `askGit` passes on one request of `git`, to save or to read.
+- `openSource` gives the `newest` commit of a project's source with its text, and makes its repository before the first one. `askGit` passes on one request of `git`, to save or to read.
 - `isNameTaken` gives `isTaken`. It asks Cloudflare, also about deleted projects, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
 - `publishRuntime` stores a version of Pakshi's Runtime with Studio. No project gets it until its record says so.
-- `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. It changes nothing. Run it after the Cloud site was restored from a backup.
+- `reconcile(projects)` lists what Cloudflare and the bucket have without a project, what a project misses, and which project runs something else than is wanted. In `problems` it says if the token may not see the sources. It changes nothing. Run it after the Cloud site was restored from a backup.
 
 ## What one project may use
 
@@ -211,7 +213,7 @@ Then make the keys for R2's S3 API in Cloudflare's dashboard, under R2 and "Mana
 
 If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. First enable Cloudflare for SaaS there, under SSL/TLS and "Custom Hostnames", which asks for a way to pay. The stack then sets the fallback origin and a route `*/*` to the edge, so nothing else can be in that zone. The API token of the Cloud site needs "SSL and Certificates: Edit" for the zone.
 
-The source of the projects needs nothing in the stack. Its namespace isn't in the stack either, so `destroy` leaves it. Delete it with `DELETE /accounts/<account>/artifacts/namespaces/<CLOUD_NAME>` once its repositories are gone.
+The source of the projects needs nothing in the stack. Its namespace isn't in the stack either, so `destroy` leaves it. Delete it with `DELETE /accounts/<account>/artifacts/namespaces/<CLOUD_NAME>` once its repositories are gone. Cloudflare doesn't make a namespace again by itself if one with its name was deleted: `openSource` then fails with "Namespace is not active". Make it with `POST /accounts/<account>/artifacts/namespaces` and `{ "namespace": "<CLOUD_NAME>" }`.
 
 A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
 
