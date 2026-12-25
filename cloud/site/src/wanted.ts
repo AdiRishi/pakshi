@@ -1,0 +1,89 @@
+import { Refused } from "@repo/cloud-contract";
+
+import { bringAbout } from "./handlers/bring-about";
+import type { Project } from "./projects";
+import { site } from "./site";
+
+/**
+ * Writes down what is wanted for a project, and starts a run that brings it about. The run before
+ * it stops by itself, because the record doesn't name it any more.
+ */
+async function want(
+  projectId: string,
+  changes: {
+    readonly wantedBuildId?: string;
+    readonly runtime?: string;
+    readonly suspended?: boolean;
+  },
+) {
+  const run = crypto.randomUUID();
+  await site.data.projects.update(projectId, {
+    ...changes,
+    run,
+    step: null,
+    progressAt: site.now(),
+    trouble: null,
+    refusedBuildId: null,
+  });
+  try {
+    await bringAbout.start({ projectId, run }, { id: run });
+  } catch (error) {
+    // It is written down, so the job for runs that died starts another one.
+    console.error(`The run of project ${projectId} didn't start.`, error);
+  }
+}
+
+/** For a project whose run has died. It wants the same as before. */
+export const runAgain = (projectId: string) => want(projectId, {});
+
+export const suspend = (projectId: string) => want(projectId, { suspended: true });
+export const bringBack = (projectId: string) => want(projectId, { suspended: false });
+
+async function openUnlessSuspended({ id, name }: Project) {
+  const project = await site.data.projects.get(id, { include: { liveBuild: true } });
+  if (project?.suspended !== false)
+    throw new Refused({
+      reason: `Pakshi Cloud has suspended ${name}, so nothing can be deployed. Its data is still there. Write to us.`,
+    });
+  return project;
+}
+
+/** Puts a build online that `offerBuild` has taken. */
+export async function deploy(project: Project, hash: string, accountId: string) {
+  await openUnlessSuspended(project);
+  const { id } = await site.data.builds.upsert(
+    { projectId: project.id, hash },
+    { deployedBy: accountId, deployedAt: site.now(), problem: null },
+  );
+  // As in an owner's account, a deployment brings the newest Runtime along.
+  await want(project.id, { wantedBuildId: id, runtime: site.secrets.RUNTIME_VERSION });
+}
+
+/** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
+export async function rollBack(project: Project, release: number | null) {
+  const { liveBuild: live } = await openUnlessSuspended(project);
+  if (!live)
+    throw new Refused({
+      reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
+    });
+  const { items } = await site.data.builds.list({
+    where: {
+      projectId: project.id,
+      ...(release === null
+        ? { release: { not: null }, deployedAt: { lt: live.deployedAt } }
+        : { release }),
+    },
+    orderBy: { deployedAt: "desc" },
+    limit: 1,
+  });
+  const [target] = items;
+  if (!target?.release)
+    throw new Refused({
+      reason:
+        release === null
+          ? `${project.name} has no release before the live one.`
+          : `${project.name} has no release ${release}. \`npx pakshi status\` lists those that it has.`,
+    });
+  await want(project.id, { wantedBuildId: target.id });
+  return { build: target.hash, release: target.release };
+}

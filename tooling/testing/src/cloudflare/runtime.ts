@@ -104,6 +104,10 @@ export async function fakeRuntime(
     }
     case "/deploy/disconnect":
       return Response.json({ webhooks: database.webhooks ?? [] });
+    case "/deploy/owner": {
+      const url = new URL("/studio/new-password#only-once", request.url).href;
+      return Response.json({ url, expiresAt: Date.now() + 86_400_000 });
+    }
     default:
       return new Response("Not found", { status: 404 });
   }

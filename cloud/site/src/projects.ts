@@ -1,0 +1,99 @@
+import { NoProject, type ProjectStatus, Refused } from "@repo/cloud-contract";
+import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import { type RecordOf, refused } from "pakshi";
+
+import { listOrganizations } from "./people";
+import { addressesOf, foundIn, openPlatform } from "./platform";
+import { site } from "./site";
+
+export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name">;
+
+const isTaken = (name: string) =>
+  new Refused({
+    reason: `The name "${name}" is taken, or a deleted project had it. Choose another one.`,
+  });
+
+/** The caller has checked that this person is an admin of the organization. */
+export async function makeProject(organizationId: string, name: string) {
+  const reason = refuseProjectName(name);
+  if (reason !== null) throw new Refused({ reason });
+  // After a restore of this site, Cloudflare knows names that aren't in its records.
+  if (await openPlatform().isNameTaken(name)) throw isTaken(name);
+  try {
+    return await site.data.projects.create({ organizationId, name });
+  } catch (error) {
+    if (refused(error, "duplicate")) throw isTaken(name);
+    if (refused(error, "full"))
+      throw new Refused({
+        reason:
+          "Your organization has as many projects as it can have. Write to us if you need more.",
+      });
+    throw error;
+  }
+}
+
+/** Those of all organizations that somebody is in. */
+export async function listProjects(accountId: string) {
+  const organizations = await listOrganizations(accountId);
+  const { items } = await site.data.projects.list({
+    where: { organizationId: { in: organizations.map(({ id }) => id) } },
+    orderBy: { name: "asc" },
+    limit: 100,
+  });
+  return items;
+}
+
+/** As many as Pakshi Cloud keeps for a rollback. */
+const shownBuilds = 10;
+
+export async function readStatus({ id, name }: Project): Promise<ProjectStatus> {
+  const [project, { items }] = await Promise.all([
+    site.data.projects.get(id, { include: { liveBuild: true, refusedBuild: true } }),
+    site.data.builds.list({
+      where: { projectId: id, release: { not: null } },
+      orderBy: { deployedAt: "desc" },
+      limit: shownBuilds + 1,
+    }),
+  ]);
+  if (!project) throw new NoProject({ name });
+  const { liveBuild: live, refusedBuild } = project;
+  const earlier = items.filter((build) => build.id !== live?.id).slice(0, shownBuilds);
+  const people = new Map(
+    await Promise.all(
+      [...new Set(earlier.map(({ deployedBy }) => deployedBy))].map(
+        async (id) => [id, (await site.accounts.get(id))?.email ?? null] as const,
+      ),
+    ),
+  );
+  return {
+    name,
+    ...addressesOf(name),
+    suspended: project.suspended,
+    live:
+      live?.release && live.liveAt
+        ? { release: live.release, build: live.hash, since: live.liveAt }
+        : null,
+    working: project.run === null ? null : (project.step ?? "Waiting to start"),
+    refused: refusedBuild?.problem
+      ? { build: refusedBuild.hash, reason: refusedBuild.problem }
+      : null,
+    earlier: earlier.flatMap(({ release, liveAt, deployedBy }) =>
+      release && liveAt ? [{ release, since: liveAt, by: people.get(deployedBy) ?? null }] : [],
+    ),
+  };
+}
+
+/** Which files of a build the platform doesn't have yet. `manifest` is that of `packBuild`. */
+export async function offerBuild(
+  project: Project,
+  manifest: Parameters<ReturnType<typeof openPlatform>["offerBuild"]>[1],
+) {
+  const { build, missing } = foundIn(await openPlatform().offerBuild(project, manifest));
+  return { build, missing };
+}
+
+/** For whoever becomes an owner in the project's Studio. */
+export async function linkForOwner(project: Project, email: string) {
+  const { url, expiresAt } = foundIn(await openPlatform().linkForOwner(project, email));
+  return { url, expiresAt: new Date(expiresAt) };
+}

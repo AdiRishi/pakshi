@@ -54,7 +54,7 @@ const Page = Schema.Struct({
   trusted: Schema.Boolean,
 });
 
-const runtimeOf = (note: string) =>
+export const runtimeOf = (note: string) =>
   runtimeBuildOf("1.0.0", runtimeCode(note), [
     { name: "studio/index.html", bytes: Buffer.from(`Studio of ${note}`) },
     { name: `studio/assets/${note}.js`, bytes: Buffer.from(note) },
