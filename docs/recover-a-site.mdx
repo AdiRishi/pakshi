@@ -8,7 +8,7 @@ Run these commands in the site's folder. They work for the site in `pakshi.json`
 | What happened | What to do | How far back it goes |
 | --- | --- | --- |
 | A new version of the site is broken | `npx pakshi rollback`, which keeps all records | Up to 30 days |
-| Records are missing or wrong | [Rewind the records](#rewind-the-records) | 30 days, or 7 on Cloudflare's free plan |
+| Records are missing or wrong | [Rewind the records](#rewind-the-records) | 30 days |
 | The site or the Cloudflare account is gone | [Restore a backup](#restore-a-backup) | To your last backup |
 
 ## Rewind the records
@@ -17,7 +17,7 @@ Run these commands in the site's folder. They work for the site in `pakshi.json`
 npx pakshi rewind 2027-03-04T09:00
 ```
 
-This takes all records of the site back to that time, in a few seconds. It can go back a few minutes further, because Cloudflare notes the time only every two minutes, and only while records change. The command says from which moment the records are. The time is in your computer's time zone, unless you add one, as in `2027-03-04T09:00Z`. The command says what it will do and asks for the site's name first. An agent gives the name with `--confirm`.
+This takes all records of the site back to exactly that time, in a few seconds. The time is in your computer's time zone, unless you add one, as in `2027-03-04T09:00Z`. The command says what it will do and asks for the site's name first. An agent gives the name with `--confirm`.
 
 - **Everything saved after that moment disappears**, also bookings, payments and messages. If only a few records are wrong, correct those in Studio instead.
 - The site keeps its newest version. Visitors can see errors while the command runs.
@@ -27,14 +27,14 @@ This takes all records of the site back to that time, in a few seconds. It can g
 
 The command prints another one that returns to the records from before. Keep it until you are sure. For a site on Pakshi Cloud, the project's page shows it too.
 
-A site that is only some minutes old may not have a history yet. Then the command says that Cloudflare has no records from that time, and changes nothing.
+If there are no records from that time, because the site was only just made or the time is too long ago, the command says so and changes nothing.
 
 ## Make a backup
 
 You don't need a backup to undo a mistake. Cloudflare keeps the history of the records for 30 days, and `npx pakshi rewind` uses it. Make a backup for what that history can't help with:
 
 - The site or the whole Cloudflare account is deleted, or you lose access to it.
-- You notice a mistake after more than 30 days, or after 7 on the free plan.
+- You notice a mistake after more than 30 days.
 - You want to copy the site to another name or account, or [to Pakshi Cloud](#move-a-site).
 
 ```sh
@@ -43,16 +43,16 @@ npx pakshi backup ../shop-backup
 
 The folder gets the records as they were at one moment, and every file that they need. Git ignores it, so it never gets into a repository or into the source on Pakshi Cloud. Run it again with the same folder to bring it up to date. It then only downloads files that are new. If the connection breaks, run it again too.
 
-**The site can't read or save records while Cloudflare exports its database.** The command first says how large the database is and how long that takes.
+**Visitors and staff wait while the site copies its records.** So the copy is of one moment. The command first says how large the database is and how long that takes.
 
-| Database | How long | What visitors and staff notice |
-| --- | --- | --- |
-| 5 MB | 3 to 5 seconds | A page or a booking takes that much longer |
-| 200 MB | 10 to 25 seconds | Some see an error after waiting for 10 seconds |
+| Database | How long |
+| --- | --- |
+| 5 MB | 2 or 3 seconds |
+| 200 MB | Almost a minute |
 
-Nothing is lost. A booking is either saved once, or the visitor sees the error and can try again. If visitors would see errors, the command asks for the site's name first. An agent gives the name with `--confirm`. Make the backups of a large site at a quiet hour, such as early in the morning.
+A page or a booking takes that much longer, and goes on by itself. When it's more than 10 seconds, some visitors give up, so the command asks for the site's name first. An agent gives the name with `--confirm`. Make the backups of a large site at a quiet hour, such as early in the morning.
 
-The pause is over when the export is done. The site works as usual while the command downloads records and files.
+After that, the site works as usual while the command downloads the records and files.
 
 **The folder is a secret.** It has the names, addresses and messages of real people, and it isn't encrypted. Keep it outside of the site's repository, and store it as you store passwords.
 
@@ -87,11 +87,11 @@ Don't let the old site and the new one both work for real customers. Each of the
 
 ## Move a site
 
-A backup is the same for a site in a Cloudflare account and one on Pakshi Cloud. So this moves a site to Pakshi Cloud, and the other way round:
+A backup is the same for a site in a Cloudflare account and one on Pakshi Cloud. So this moves a site to Pakshi Cloud, the other way round, or [nearer to its visitors](./deploy.mdx#where-most-visitors-are):
 
 1. Tell people that the site is closed for an hour. What they save after the backup stays in the old site.
 2. Run `npx pakshi backup ../shop-backup` in the site's folder.
-3. Change `pakshi.json` to `{ "cloud": "my-shop" }` for a new project on Pakshi Cloud, or to `{ "account": "<account ID>", "name": "my-shop" }` for a Cloudflare account.
+3. Change `pakshi.json` to `{ "cloud": "my-shop" }` for a new project on Pakshi Cloud, or to `{ "account": "<account ID>", "name": "my-shop-2", "visitors": "asia" }` for a Cloudflare account. In the same account, the new site needs another name.
 4. Run `npx pakshi restore ../shop-backup`, set the secrets that it lists, and try the new site.
 5. Move the domain, and delete the old site. Payment companies tell both sites about payments until the old one is deleted, so don't wait long.
 
