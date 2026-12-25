@@ -1,17 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { seoHead } from "pakshi/react";
 
 import { openHome } from "../pages";
 
-export const Route = createFileRoute("/")({ loader: () => openHome(), component: Home });
+export const Route = createFileRoute("/")({
+  loader: () => openHome(),
+  head: ({ loaderData }) => seoHead(loaderData?.seo),
+  component: Home,
+});
 
 function Home() {
-  const { today, address } = Route.useLoaderData();
+  const { headline } = Route.useLoaderData();
   return (
     <main>
-      <h1>Your new site</h1>
-      <p>
-        It is {today} at {address}
-      </p>
+      <h1>{headline}</h1>
     </main>
   );
 }

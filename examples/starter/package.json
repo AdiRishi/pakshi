@@ -5,6 +5,7 @@
   "scripts": {
     "build": "vite build",
     "check": "tsc --noEmit && vitest run",
+    "deploy": "pakshi deploy",
     "dev": "vite dev",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
@@ -26,5 +27,8 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
   }
 }

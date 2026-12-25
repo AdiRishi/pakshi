@@ -1,0 +1,32 @@
+{
+  "name": "create-pakshi",
+  "version": "0.0.0",
+  "description": "Makes a new website that runs on Pakshi.",
+  "license": "MIT",
+  "bin": {
+    "create-pakshi": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "compile": "tsdown && node src/build-template.ts",
+    "test": "vitest run --dir tests",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "devDependencies": {
+    "@example/starter": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}
