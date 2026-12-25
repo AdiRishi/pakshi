@@ -1,6 +1,6 @@
 import type { Json, WireDate, WireMoney, WireValue } from "@repo/definition";
 
-import { currentContext } from "../runtime/context.ts";
+import { currentContext } from "../calling/context.ts";
 import { fromMinor, type Currency, type Money } from "./money.ts";
 import { refuseText } from "./refuse-text.ts";
 import type { RichTextDocument } from "./rich-text.ts";

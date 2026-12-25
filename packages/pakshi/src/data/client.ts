@@ -2,7 +2,7 @@ import type { Change } from "@repo/data/contract";
 import type { CollectionDefinition } from "@repo/definition";
 
 import { refuseToRun } from "../advice.ts";
-import { requireVisitor } from "../runtime/context.ts";
+import { requireVisitor } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";

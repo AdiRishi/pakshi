@@ -1,5 +1,7 @@
 import { checkDefinition } from "@repo/definition/check";
 
+import { callerOf } from "./calling/calls.ts";
+import { secretsOf } from "./calling/secrets.ts";
 import { clientOf } from "./client.ts";
 import { encodeInput } from "./data/encode.ts";
 import { writeMoneyIn } from "./data/money.ts";
@@ -13,8 +15,6 @@ import type { SiteDefinition } from "./definition/site-definition.ts";
 import { signInPath } from "./features/accounts.ts";
 import { addPaymentProvider, addProvider } from "./handlers/providers.ts";
 import { HandlerRegistry } from "./handlers/registry.ts";
-import { callerOf } from "./runtime/calls.ts";
-import { secretsOf } from "./runtime/secrets.ts";
 import type { Scope } from "./scope.ts";
 import type { Site } from "./site.ts";
 

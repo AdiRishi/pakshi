@@ -2,7 +2,7 @@ import type {
   CloudflareStep,
   RunEvent,
   WorkflowsBinding,
-} from "../runtime/cloudflare-workflows.ts";
+} from "../calling/cloudflare-workflows.ts";
 import { now } from "../time.ts";
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
