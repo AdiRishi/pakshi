@@ -103,6 +103,8 @@ export interface WireRefusal {
   readonly fix?: string;
   readonly collection?: string;
   readonly fields?: readonly string[];
+  /** What is wrong with each field, for whoever filled it in. */
+  readonly problems?: readonly { readonly field: string; readonly message: string }[];
 }
 
 export type CallAnswer =
