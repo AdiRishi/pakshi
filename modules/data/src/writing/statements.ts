@@ -32,6 +32,8 @@ export const statementsFor = Effect.fnUntraced(function* (
   collections: SiteCollections,
   changes: readonly Change[],
   now: number,
+  /** What somebody asked to delete, for the words of a refusal. */
+  goes: "record" | "account" = "record",
 ) {
   const run = yield* toStatement;
   const withoutAccount = yield* refuseWithoutAccount;
@@ -55,11 +57,14 @@ export const statementsFor = Effect.fnUntraced(function* (
     ),
     ...deletingRules(
       collections,
-      cascade(
-        collections,
-        stoppable.map(({ collection }) => collection.name),
-        now,
-      ),
+      stoppable.length === deletions.length
+        ? followed
+        : cascade(
+            collections,
+            stoppable.map(({ collection }) => collection.name),
+            now,
+          ),
+      goes,
     ),
   ];
   const erase = Effect.gen(function* () {

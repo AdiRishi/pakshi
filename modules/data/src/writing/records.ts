@@ -94,9 +94,12 @@ export class Records extends Context.Service<
     Effect.gen(function* () {
       const services = yield* Effect.context<Database | Files | Accounts | Collections>();
 
-      const build = Effect.fnUntraced(function* (changes: readonly Change[]) {
+      const build = Effect.fnUntraced(function* (
+        changes: readonly Change[],
+        goes?: "record" | "account",
+      ) {
         const collections = yield* (yield* Collections).all;
-        return yield* statementsFor(collections, changes, yield* Clock.currentTimeMillis);
+        return yield* statementsFor(collections, changes, yield* Clock.currentTimeMillis, goes);
       });
       const make = Effect.fnUntraced(function* (
         records: readonly RecordToMake[],
@@ -168,6 +171,7 @@ export class Records extends Context.Service<
               forever: false,
             };
           }),
+          "account",
         );
         return [...rules, ...deletions];
       });

@@ -130,7 +130,7 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 - `include: { account: true }` adds the owner.
 - **When an account is deleted, Pakshi deletes its records, and visitors can delete their own account** at `/pakshi/account`. So don't use `owned` for what the business has to keep, such as orders for tomorrow. Use a plain field such as `field.text()` for the account's ID there.
 - **`whenAccountDeleted: "refuse"` keeps the account** while it has a record in this collection, such as a tool that is still on loan. The visitor and staff then read that there is something left in it, by its `label`. Delete the record, and the account can go.
-- **`whenAccountDeleted: "refuseIfUsed"` keeps it only while others need the record,** such as a room that somebody has booked. That is a `field.reference` to it with `whenDeleted: "refuse"`, which is the default. Without this line, an account and its records go whatever points at them.
+- **`whenAccountDeleted: "refuseIfUsed"` keeps it only while others need the record,** such as a room that somebody has booked. That is a `field.reference` to it with `whenDeleted: "refuse"`, which is the default. The visitor and staff then read which collection still needs something of the account, by its `label`. Without this line, an account and its records go whatever points at them.
 
 ## Accounts that belong to a family, a school or a company
 

@@ -92,7 +92,9 @@ it("keeps an account only while others need what it has", async () => {
   });
   const refused = await deleteAccount(host);
   expect(refused.status).toBe(409);
-  expect(await refused.text()).toContain("Rehearsals");
+  expect(await refused.text()).toContain(
+    "This account can&#39;t be deleted while &quot;Rehearsals&quot; still needs something of it.",
+  );
   await host.run(() => site.data.rehearsals.delete(rehearsal.id));
   expect((await deleteAccount(host)).status).toBe(303);
 });
