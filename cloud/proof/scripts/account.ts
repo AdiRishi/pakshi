@@ -2,6 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
+import { workerCompatibility } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
 /** The owner's personal account. The proof never touches another one. */
@@ -59,8 +60,8 @@ export async function putWorker(
   const form = new FormData();
   const metadata = {
     main_module: "worker.js",
-    compatibility_date: "2026-12-01",
-    compatibility_flags: ["nodejs_compat"],
+    compatibility_date: workerCompatibility.compatibilityDate,
+    compatibility_flags: workerCompatibility.compatibilityFlags,
     observability: { enabled: true },
     bindings,
   };

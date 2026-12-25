@@ -888,6 +888,9 @@ importers:
       '@repo/cloud-projects':
         specifier: workspace:*
         version: link:../projects
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
