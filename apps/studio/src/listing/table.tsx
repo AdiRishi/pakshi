@@ -272,6 +272,8 @@ export function useFieldColumns<Row extends FieldRow>(
     const field = fields[name];
     return field ? describe(field, value, titles) : "";
   };
+  /** The database would sort a reference by its ID, which means nothing to anybody. */
+  const isSortable = (name: string) => filters.includes(name) && fields[name]?.kind !== "reference";
   const known = columns.filter((name) => fields[name]);
   const picture = known.find((name) => fields[name]?.kind === "image");
   // Where something stands is what people look for first.
@@ -285,7 +287,7 @@ export function useFieldColumns<Row extends FieldRow>(
     title: {
       name: title ?? "",
       label: title !== null && fields[title] ? nameOf(title, fields[title]) : "",
-      isSortable: title !== null && filters.includes(title),
+      isSortable: title !== null && isSortable(title),
     },
     pictureOf:
       picture === undefined ? undefined : (row: Row) => readImage(row.values[picture])?.url,
@@ -296,7 +298,7 @@ export function useFieldColumns<Row extends FieldRow>(
         {
           name,
           label: nameOf(name, field),
-          isSortable: filters.includes(name),
+          isSortable: isSortable(name),
           isNumber: field.kind === "number" || field.kind === "money",
           cell: (row) => text(name, row.values[name]),
           recordingOf:

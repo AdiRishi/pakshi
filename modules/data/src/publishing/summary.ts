@@ -45,11 +45,22 @@ const system = {
   publishedAt: "published_at",
 };
 
+export type WhichDrafts = "there" | "deleted" | "all";
+const whichRows = {
+  there: "n.deleted_at IS NULL",
+  deleted: "n.deleted_at IS NOT NULL",
+  all: "1",
+} satisfies Record<WhichDrafts, string>;
+
 /**
  * The drafts of a collection in one language, to read them like what is published. `anywhere` has the
  * values in every language, for an entry that nobody has translated yet.
  */
-export function draftsOf(collection: Collection, language: string, isDeleted = false): Collection {
+export function draftsOf(
+  collection: Collection,
+  language: string,
+  which: WhichDrafts = "there",
+): Collection {
   const { name, table, fields } = collection;
   return {
     ...collection,
@@ -58,7 +69,7 @@ export function draftsOf(collection: Collection, language: string, isDeleted = f
         (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
         coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere
       FROM pakshi_entries n WHERE n.collection = ${literal(name)}
-        AND n.deleted_at IS ${isDeleted ? "NOT NULL" : "NULL"})`,
+        AND ${whichRows[which]})`,
     fields: new Map([...fields].map(([field, stored]) => [field, { ...stored, place: "more" }])),
     system: new Map(Object.entries(system)),
     isDrafts: true,
