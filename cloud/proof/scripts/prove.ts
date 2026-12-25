@@ -7,11 +7,13 @@ import { type OpenProject, openProject } from "./project.ts";
 import { changeWhilePeopleVisit } from "./scenarios/change.ts";
 import { useTheEdge } from "./scenarios/edge.ts";
 import { runInAWorker } from "./scenarios/in-a-worker.ts";
+import { useEverything } from "./scenarios/parity.ts";
 import { stopEverywhere } from "./scenarios/stop.ts";
 
 const scenarios = {
   change: changeWhilePeopleVisit,
   edge: useTheEdge,
+  parity: useEverything,
   stop: stopEverywhere,
   worker: runInAWorker,
 };
@@ -20,6 +22,7 @@ const editions = {
   one: await buildSite("one"),
   two: await buildSite("two"),
   broken: await buildSite("broken"),
+  selling: await buildSite("selling"),
 };
 const installation = await findInstallation();
 
@@ -50,8 +53,7 @@ async function prove(name: string, scenario: (typeof scenarios)[keyof typeof sce
 
 const runtimes = { first: await buildRuntime("first"), second: await buildRuntime("second") };
 const anyone = openProject({ installation, masterSecret: "", passOn: fetch }, "nobody");
-for (const runtime of Object.values(runtimes))
-  await anyone.cloud.publishRuntime(runtime, runtime.code);
+for (const runtime of Object.values(runtimes)) await anyone.cloud.publishRuntime(runtime);
 
 const chosen = process.argv.slice(2);
 await Promise.all(

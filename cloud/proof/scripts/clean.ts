@@ -13,7 +13,7 @@ const cloud = openCloud({
 const { unknown } = await cloud.reconcile([]);
 const names = new Map(
   unknown.flatMap(({ kind, name, owner }) =>
-    owner !== null && kind !== "database" && kind !== "bucket" ? [[owner, name]] : [],
+    owner !== null && /^(?:site|runtime|candidate|clock)$/u.test(kind) ? [[owner, name]] : [],
   ),
 );
 for (const { owner } of unknown) if (owner !== null && !names.has(owner)) names.set(owner, "none");

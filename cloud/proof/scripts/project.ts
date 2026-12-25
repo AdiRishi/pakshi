@@ -69,7 +69,9 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
       return { outcome, seconds, calls: calls - before, steps };
     },
     passOn,
-    open: (path = "/") => passOn(at(path)),
+    open: (path = "/", init?: RequestInit) => passOn(at(path), init),
+    openStudio: (path: string, init?: RequestInit) =>
+      passOn(`https://${name}.${installation.studioDomain}${path}`, init),
     post: (what: "book" | "email" | "workflow", booking: string) =>
       passOn(at(`/try?do=${what}&name=${encodeURIComponent(booking)}`), { method: "POST" }),
     bookings: async (): Promise<string[]> => (await passOn(at("/try"))).json(),

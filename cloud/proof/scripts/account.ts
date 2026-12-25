@@ -84,11 +84,13 @@ const Rows = Schema.Array(
 );
 /** Reads the database of a project. */
 export async function query(database: string, sql: string) {
-  const [found] = await ask(
-    Schema.Array(Schema.Struct({ uuid: Schema.String })),
+  const all = await ask(
+    Schema.Array(Schema.Struct({ uuid: Schema.String, name: Schema.String })),
     "GET",
     `${inAccount}/d1/database?name=${database}`,
   );
+  // The filter also finds the database of its search.
+  const found = all.find(({ name }) => name === database);
   const answer = await ask(
     Rows,
     "POST",
@@ -106,7 +108,7 @@ const Zones = Schema.Array(Schema.Struct({ id: Schema.String }));
 const Made = Schema.Struct({ id: Schema.String });
 
 /** Points a hostname of `arishi.dev` at the edge, as a customer does with their own domain. */
-export async function connectHostname(hostname: string, edge: string) {
+async function connectHostname(hostname: string, edge: string) {
   const [zone] = await ask(Zones, "GET", `/zones?name=arishi.dev&account.id=${account}`);
   const inZone = `/zones/${zone?.id}`;
   const record = { type: "AAAA", name: hostname, content: "100::", proxied: true };
@@ -129,34 +131,64 @@ export async function connectHostname(hostname: string, edge: string) {
 }
 
 /**
- * The status that a visitor of the hostname gets. This computer's own resolver can remember for half
- * an hour that a name has no address, so it isn't asked.
+ * What somebody gets at a hostname. This computer's own resolver can remember for half an hour that
+ * a name has no address, so it isn't asked.
  */
-export const openHostname = async (hostname: string) => {
-  const resolver = ["--doh-url", "https://1.1.1.1/dns-query"];
-  const options = ["-s", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}"];
+export async function openHostname(
+  hostname: string,
+  path = "/",
+  {
+    headers = {},
+    body,
+  }: { readonly headers?: Record<string, string>; readonly body?: string } = {},
+) {
   const { stdout } = await promisify(execFile)("curl", [
-    ...resolver,
-    ...options,
-    `https://${hostname}/`,
-  ]).catch(() => ({ stdout: "no answer" }));
-  return stdout;
-};
+    "-s",
+    "-m",
+    "10",
+    "-w",
+    "\n%{http_code}",
+    "--doh-url",
+    "https://1.1.1.1/dns-query",
+    ...Object.entries(headers).flatMap(([name, value]) => ["-H", `${name}: ${value}`]),
+    ...(body === undefined ? [] : ["--data-binary", body]),
+    `https://${hostname}${path}`,
+  ]).catch(() => ({ stdout: "\nno answer" }));
+  const end = stdout.lastIndexOf("\n");
+  return { status: stdout.slice(end + 1), text: stdout.slice(0, end) };
+}
 
 /** What the Cloud site will write for a domain, once a customer has proven that it is theirs. */
-export const writeDomain = (directory: string, hostname: string, project: string) =>
+const writeDomain = (directory: string, hostname: string, project: string) =>
   ask(
     Schema.Unknown,
     "PUT",
     `${inAccount}/storage/kv/namespaces/${directory}/values/${encodeURIComponent(`domain:${hostname}`)}`,
     new Blob([project]),
   );
-export const deleteDomain = (directory: string, hostname: string) =>
+const deleteDomain = (directory: string, hostname: string) =>
   ask(
     Schema.Unknown,
     "DELETE",
     `${inAccount}/storage/kv/namespaces/${directory}/values/${encodeURIComponent(`domain:${hostname}`)}`,
   );
+
+/** Lets a project have a hostname of `arishi.dev` for a while. */
+export async function withDomain<A>(
+  { directory, edge }: { readonly directory: string; readonly edge: string },
+  hostname: string,
+  project: string,
+  work: () => Promise<A>,
+) {
+  await writeDomain(directory, hostname, project);
+  const disconnect = await connectHostname(hostname, edge);
+  try {
+    return await work();
+  } finally {
+    await disconnect();
+    await deleteDomain(directory, hostname);
+  }
+}
 
 /** The `Installation` that the stack printed, found by its names. */
 export async function findInstallation() {

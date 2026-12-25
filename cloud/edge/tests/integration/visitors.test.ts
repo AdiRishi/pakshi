@@ -15,7 +15,7 @@ const edge = {
   RUNTIME_CANDIDATES: fakeNamespace(says("new Runtime")),
 };
 const open = async (url: string, init?: RequestInit) =>
-  (await visit(new Request(url, init), edge)).text();
+  (await visit(new Request<unknown, {}>(url, init), edge)).text();
 const nothing = "There is no site at this address.";
 
 it("finds the Worker for an address", async () => {
@@ -48,7 +48,7 @@ it("passes on a payment provider's notice as it came, at both addresses", async 
   // A provider signs the bytes, so its spaces and its accents have to stay.
   const body = '{ "id":"evt_1",\n  "name": "Zoë" }\n';
   for (const host of ["walks.sites.example", "www.walks.example"]) {
-    const notice = new Request(`https://${host}/pakshi/webhooks/stripe`, {
+    const notice = new Request<unknown, {}>(`https://${host}/pakshi/webhooks/stripe`, {
       method: "POST",
       headers: { "Stripe-Signature": "t=1,v1=2" },
       body,

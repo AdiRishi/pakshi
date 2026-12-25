@@ -1,11 +1,4 @@
-import {
-  connectHostname,
-  deleteDomain,
-  openHostname,
-  prefix,
-  query,
-  writeDomain,
-} from "../account.ts";
+import { openHostname, prefix, query, withDomain } from "../account.ts";
 import { online, type Tools, until } from "./scenario.ts";
 
 /** A project's job, its emails and its workflow, and a form from another project's page. */
@@ -15,17 +8,18 @@ export async function useTheEdge({ installation, editions, runtimes, open, say }
   await project.measure();
 
   const hostname = `${prefix}-own.arishi.dev`;
-  await writeDomain(installation.directory, hostname, project.project.name);
-  const disconnect = await connectHostname(hostname, installation.edge);
-  say(
-    "At a customer's own domain",
-    await until(
+  const atDomain = () =>
+    until(
       () => openHostname(hostname),
-      (status) => status === "200",
-    ),
+      ({ status }) => status === "200",
+    );
+  const { isRight, seconds } = await withDomain(
+    installation,
+    hostname,
+    project.project.name,
+    atDomain,
   );
-  await disconnect();
-  await deleteDomain(installation.directory, hostname);
+  say("At a customer's own domain", isRight, seconds);
 
   await project.post("workflow", "a workflow");
   await Promise.all(["1", "2", "3"].map((name) => project.post("email", name)));

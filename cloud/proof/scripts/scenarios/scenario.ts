@@ -6,18 +6,21 @@ import type { OpenProject } from "../project.ts";
 export interface Tools {
   readonly installation: Installation;
   readonly masterSecret: string;
-  readonly editions: Record<"one" | "two" | "broken", Awaited<ReturnType<typeof buildSite>>>;
+  readonly editions: Record<
+    "one" | "two" | "broken" | "selling",
+    Awaited<ReturnType<typeof buildSite>>
+  >;
   readonly runtimes: Record<"first" | "second", Awaited<ReturnType<typeof buildRuntime>>>;
   /** A project of this scenario, which is deleted at the end. */
   readonly open: (name: string) => OpenProject;
   readonly say: (what: string, ...details: readonly unknown[]) => void;
 }
 
-export const online = (build: string, { version }: { readonly version: string }): Wanted => ({
-  state: "online",
-  build,
-  runtime: version,
-});
+export const online = (
+  build: string,
+  { version }: { readonly version: string },
+  domain: string | null = null,
+): Wanted => ({ state: "online", build, runtime: version, domain });
 
 const patience = 240_000;
 /** Asks again until the answer is right, and gives up after four minutes. */

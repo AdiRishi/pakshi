@@ -20,6 +20,8 @@
     "@repo/cloud-projects": "workspace:*",
     "@repo/deploy": "workspace:*",
     "@repo/runtime-worker": "workspace:*",
+    "@repo/staff-client": "workspace:*",
+    "@repo/studio": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

@@ -9,6 +9,9 @@ type Addresses = Pick<
   "SITES" | "RUNTIMES" | "RUNTIME_CANDIDATES" | "DIRECTORY" | "SITES_DOMAIN" | "STUDIO_DOMAIN"
 >;
 
+/** Only Cloudflare writes this part of a request. */
+type Visit = Request<unknown, { readonly country?: string | undefined }>;
+
 const changesNothing = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
@@ -49,16 +52,16 @@ async function answer(request: Request, env: Addresses) {
  * A Worker in a dispatch namespace has no `request.cf`, so the country travels as the header that
  * Cloudflare itself has for it. Whatever a visitor sends under that name is replaced.
  */
-function nameCountry(request: Request) {
+function nameCountry(request: Visit) {
   const named = new Request(request);
   const country = request.cf?.country;
-  if (typeof country === "string") named.headers.set("CF-IPCountry", country);
+  if (country) named.headers.set("CF-IPCountry", country);
   else named.headers.delete("CF-IPCountry");
   return named;
 }
 
 /** Whoever comes from outside: visitors of the sites, and staff in Studio. */
-export async function visit(request: Request, env: Addresses) {
+export async function visit(request: Visit, env: Addresses) {
   const nothing = () => new Response("There is no site at this address.", { status: 404 });
   try {
     return (await answer(nameCountry(request), env)) ?? nothing();

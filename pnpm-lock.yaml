@@ -863,6 +863,12 @@ importers:
       '@repo/runtime-worker':
         specifier: workspace:*
         version: link:../../apps/runtime
+      '@repo/staff-client':
+        specifier: workspace:*
+        version: link:../../packages/staff-client
+      '@repo/studio':
+        specifier: workspace:*
+        version: link:../../apps/studio
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config

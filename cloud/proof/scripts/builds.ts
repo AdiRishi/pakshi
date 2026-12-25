@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { packBuild, readBuild, runtimeBuildOf } from "@repo/deploy";
+import { packBuild, readBuild, readFiles, runtimeBuildOf } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import { build } from "esbuild";
 
 const home = fileURLToPath(new URL("..", import.meta.url));
 
 /** Builds the site of this folder as `pakshi deploy` does, and packs it for Pakshi Cloud. */
-export async function buildSite(edition: "one" | "two" | "broken") {
+export async function buildSite(edition: "one" | "two" | "broken" | "selling") {
   await promisify(execFile)("pnpm", ["build"], {
     cwd: home,
     env: { ...process.env, EDITION: edition },
@@ -20,11 +20,17 @@ export async function buildSite(edition: "one" | "two" | "broken") {
   return packBuild(await Effect.runPromise(Effect.provide(read, NodeServices.layer)));
 }
 
-/** Pakshi's Runtime. The `note` makes another version of the same code. */
+/** Pakshi's Runtime with Studio. The `note` makes another version of both. */
 export async function buildRuntime(note: string) {
   const worker = fileURLToPath(import.meta.resolve("@repo/runtime-worker"));
   const code = Buffer.concat([await readFile(worker), Buffer.from(`\n// ${note}\n`)]);
-  return { ...runtimeBuildOf("0.0.0", code), code };
+  const studio = await Effect.runPromise(
+    readFiles(`${home}/node_modules/@repo/studio/dist`).pipe(Effect.provide(NodeServices.layer)),
+  );
+  return runtimeBuildOf("0.0.0", code, [
+    ...studio,
+    { name: `studio/assets/${note}.js`, bytes: Buffer.from(`// ${note}`) },
+  ]);
 }
 
 /** `driver/run.ts` as one file for a Worker. */

@@ -58,7 +58,7 @@ const offer = await cloud.offerBuild(project, manifest);
 
 ### The rest
 
-- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it.
+- `setSecret`, `listSecrets` and `deleteSecret`. A value is only in Cloudflare, and each upload keeps it. Never change a secret while `converge` or another change of a secret works on the same project. Cloudflare's upload keeps the secrets that were there when it began, so the new one would be lost without an error. Let `wanted()` give `null` until the secret is set.
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio.
 - `openLiveRuntime` gives the address of the project's Runtime and the headers with which it takes orders. `pakshi import` needs only these. A backup and a restore copy files with them, and also need the project's D1 database, which only the Cloud site can reach.
 - `isNameTaken` asks Cloudflare, after `refuseProjectName` from `@repo/cloud-contract` had no objection.
@@ -67,11 +67,11 @@ const offer = await cloud.offerBuild(project, manifest);
 
 ## What a site knows about its visitor
 
-| | In its owner's account | On Pakshi Cloud |
-| --- | --- | --- |
-| `CF-Connecting-IP` | The visitor's address | The same |
-| `CF-IPCountry` | The visitor's country | The same. The edge sets it, whatever the visitor sends |
-| `request.cf` | City, time zone and more | Missing, because projects are kept apart |
+|                    | In its owner's account   | On Pakshi Cloud                                        |
+| ------------------ | ------------------------ | ------------------------------------------------------ |
+| `CF-Connecting-IP` | The visitor's address    | The same                                               |
+| `CF-IPCountry`     | The visitor's country    | The same. The edge sets it, whatever the visitor sends |
+| `request.cf`       | City, time zone and more | Missing, because projects are kept apart               |
 
 ## How many projects fit
 
