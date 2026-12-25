@@ -20,9 +20,5 @@ export const migrations: Migrations = [
       return_to TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_sign_ins_expire ON accounts_sign_ins (expires_at)`,
     `CREATE INDEX accounts_sign_ins_of ON accounts_sign_ins (email)`,
-    /* What is counted is stored as a hash, because it names people and their networks. */
-    `CREATE TABLE accounts_limits (
-      key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX accounts_limits_until ON accounts_limits (until)`,
   ],
 ];

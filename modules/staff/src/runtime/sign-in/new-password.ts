@@ -1,5 +1,5 @@
 import { Email } from "@repo/email";
-import { Call, Database, Refusal } from "@repo/runtime";
+import { Call, Database, Limits, networkOf, Refusal, type Limit } from "@repo/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +7,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { networkOf, spend } from "../browser/attempts.ts";
 import { Browser } from "../browser/browser.ts";
 import {
   copiedPasswordLinkLasts,
@@ -34,6 +33,10 @@ export const addPasswordLink = Effect.fnUntraced(function* (
   return { url: linkTo(origin, "new-password", token), expiresAt };
 });
 
+const mayAsk = Effect.fnUntraced(function* (limit: Limit) {
+  return yield* (yield* Limits).take([limit]);
+}, Effect.orDie);
+
 const findMember = SqlSchema.findOneOption({
   Request: Schema.String,
   Result: Schema.Struct({ id: Schema.String }),
@@ -47,7 +50,7 @@ const sendPasswordLink = Effect.fnUntraced(function* (origin: string, email: str
   if (Option.isNone(member)) return;
   // Three an hour. Somebody who asks for more already has a link that works, so this keeps nobody
   // out, and it keeps a stranger from filling their inbox.
-  if (!(yield* spend([{ name: `password link ${email}`, max: 3, minutes: 60 }]))) return;
+  if (!(yield* mayAsk({ name: ["staff", "password link", email], most: 3, minutes: 60 }))) return;
   const { url } = yield* addPasswordLink(origin, member.value.id, emailedPasswordLinkLasts);
   yield* (yield* Email).send({
     to: email,
@@ -71,7 +74,8 @@ export const forgotPassword = Effect.fn("sign_in.forgot_password")(function* (in
         "This site doesn't send emails. Ask an owner of the site for a link to choose a new password.",
     });
   const { origin, address } = yield* Browser;
-  if (!(yield* spend([{ name: `password links ${networkOf(address)}`, max: 20, minutes: 60 }])))
+  const network = ["staff", "password links", networkOf(address)];
+  if (!(yield* mayAsk({ name: network, most: 20, minutes: 60 })))
     return yield* new Refusal({
       code: "too_many",
       message: "There were too many requests. Wait an hour and try again.",

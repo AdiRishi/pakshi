@@ -9,11 +9,12 @@ import {
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { Colours, html, pagesModule } from "@repo/pages";
-import { Call, Database, Events, Jobs, Settings, type Visitor } from "@repo/runtime";
+import { Call, Database, Events, Jobs, Limits, Settings, type Visitor } from "@repo/runtime";
 import {
   deliver,
   dispatcherOf,
   jobMigrations,
+  limitsModule,
   migrate,
   releaseMigrations,
   type Answer,
@@ -128,6 +129,7 @@ export async function openSite({ accounts, google }: Options = {}) {
             },
           }),
         ),
+        Layer.provideMerge(Limits.layer(Redacted.make("secret"))),
         Layer.provideMerge(Database.layer(env.DB)),
       ),
     ),
@@ -157,7 +159,7 @@ export async function openSite({ accounts, google }: Options = {}) {
     return result;
   };
 
-  const own = [emailModule, filesModule, pagesModule, accountsModule];
+  const own = [limitsModule, emailModule, filesModule, pagesModule, accountsModule];
   await during(
     migrate([
       { module: "releases", migrations: releaseMigrations },

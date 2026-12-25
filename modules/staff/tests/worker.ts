@@ -1,6 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { emailLayer, emailModule, simulatedDelivery } from "@repo/email/runtime";
-import { Call, Database, Jobs } from "@repo/runtime";
+import { Call, Database, Jobs, Limits } from "@repo/runtime";
 import { deliver, dispatcherOf } from "@repo/runtime/host";
 import { WorkerEntrypoint, env } from "cloudflare:workers";
 import * as Context from "effect/Context";
@@ -73,12 +73,12 @@ const queue = Jobs.layer({
   },
 });
 
-const services = Layer.mergeAll(
-  shopLayer,
-  staffLayer({ db: env.DB, secret: Redacted.make("a secret that the site and Pakshi share") }),
-).pipe(
+const secret = Redacted.make("a secret that the site and Pakshi share");
+const services = Layer.mergeAll(shopLayer, staffLayer({ db: env.DB, secret })).pipe(
   Layer.provideMerge(emailLayer),
-  Layer.provideMerge(Layer.mergeAll(simulatedDelivery, staffAddresses, queue)),
+  Layer.provideMerge(
+    Layer.mergeAll(simulatedDelivery, staffAddresses, queue, Limits.layer(secret)),
+  ),
   Layer.provideMerge(Database.layer(env.DB)),
 );
 export const context = Effect.runSync(Layer.buildWithScope(services, Scope.makeUnsafe()));
