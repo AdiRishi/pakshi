@@ -24,7 +24,7 @@ A project has the same two Workers as a site in its owner's account, with its ow
 | `operator`                 | Versions of the Runtime, and what the operator does after a restore                                                              |
 | `handlers`                 | Jobs, workflows, reports and Studio's buttons, which call the others                                                             |
 
-**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/projects/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after one minute, then after two, three, and four each time.
+**A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/projects/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after ten seconds three times, and then after four minutes each time. The upgrade of a project, for which nobody waits, comes back after one minute, then two, three, and four.
 
 **A record that is older than Cloudflare changes nothing.** After a restore of the Cloud site from a backup, its records don't know what happened since. So each project's site carries its last release and, if somebody deleted the project, the time when its data goes. The record has the same: `newestRelease` is written before visitors get a release, and `dataGoesAt` goes to Cloudflare with the first run after it. If Cloudflare has a higher release or another time, `converge` answers `outdated`, and the run ends with `trouble` for the operator. A rewind is remembered in the bucket under its ID, so an old record never does it a second time.
 
@@ -156,7 +156,7 @@ A preview is code that nobody deployed, next to live data. So everything is clos
 
 A call that is marked with `reads` must not write anything for a preview. `cloud/edge/tests/integration/reading-calls.test.ts` asks all of them and compares the tables.
 
-A preview takes about 7 seconds. In the first minute after a preview was made, Cloudflare goes on with the build before for a while, and then the next one takes up to a minute. `putPreview` waits until the new build answers, without holding the project. It gives the release 90 seconds and then the first page 90 more, and it stops when somebody ends the preview.
+A preview takes about 7 seconds. In the first minute after a preview was made, Cloudflare goes on with the build before for a while, and then the next one takes up to a minute. `putPreview` waits until the new build answers, without holding the project. It gives the release two minutes and then the first page two more, and it stops when somebody ends the preview.
 
 The name of the script is written into the project's folder in the bucket before the script is uploaded. `converge` reads it there, so no preview outlives a site that goes offline.
 

@@ -17,10 +17,10 @@ import {
 const isUpgrade = ({ wantedBuild, wantedRuntime, liveBuildId, liveRuntime }: RunningProject) =>
   wantedBuild !== null && wantedBuild.id === liveBuildId && wantedRuntime !== liveRuntime;
 
-/** One that has to wait means nothing. After so many, some ten minutes, something is wrong that doesn't pass. */
+/** One that has to wait means nothing. After so many, five to ten minutes, something is wrong that doesn't pass. */
 const patience = 5;
 
-/** How often a site that goes offline, or a rewind, is tried again within seconds. */
+/** How often something is tried again within seconds, as long as somebody waits for it. */
 const shortWaits = 3;
 
 /** For a site that was live and can't come back. Nothing is, until somebody deploys again. */
@@ -177,9 +177,8 @@ export async function converge(
       progressAt: site.now(),
       ...(round >= patience && { trouble: next.reason }),
     });
-    // The run before this one stops at its next step. Visitors shouldn't get the site any more, or
-    // somebody waits for the records.
-    return round <= shortWaits && (isOffline(project) || project.rewind) ? "soon" : "later";
+    // Mostly the run before this one is in the way, and it stops at its next step.
+    return round <= shortWaits && !isUpgrade(project) ? "soon" : "later";
   } catch (error) {
     console.error(`The platform failed at project ${project.name}.`, error);
     await saveFor(run, {

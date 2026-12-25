@@ -18,6 +18,15 @@ it("goes back to the release that visitors have, also if nobody had written it d
   expect(status.earlier.map(({ release }) => release)).toEqual([1]);
 });
 
+it("puts a newer build online soon after the run before it has stopped", async () => {
+  const rita = await invite("rita");
+  const newer = await rita.upload("two");
+  before("/deploy/prepare", () => rita.want(newer));
+  await rita.deploy("one");
+  await local.advance("0.5 minutes");
+  expect(await rita.page()).toBe("two");
+});
+
 it("brings a site back after a suspension, also if what was wanted is refused", async () => {
   const lars = await invite("lars");
   await lars.deploy("one");
