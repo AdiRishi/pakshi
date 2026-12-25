@@ -11,13 +11,29 @@ import { develop } from "./develop.ts";
 
 const entry = "virtual:pakshi/worker";
 const entryCode = `
+import { WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 import { createSiteWorker } from "pakshi/worker";
 import handler from "@tanstack/react-start/server-entry";
 import { site } from "/src/site.ts";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
 
-export default createSiteWorker({ site, handler });
+const worker = createSiteWorker({ site, handler });
+
+export default class extends WorkerEntrypoint {
+  fetch(request) {
+    return worker.fetch(request, this.env);
+  }
+  // Pakshi Cloud calls it. A Worker in a dispatch namespace can't have a workflow of its own.
+  runWorkflow(event, step) {
+    return worker.runWorkflow(event, step, this.env);
+  }
+}
+export class Workflows extends WorkflowEntrypoint {
+  run(event, step) {
+    return worker.runWorkflow(event, step, this.env);
+  }
+}
 `;
 
 const output = ".cloudflare/output/v1";
@@ -41,12 +57,14 @@ export function pakshi(): PluginOption {
   // Two projects that run at the same time must not find each other's Runtime.
   const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
   const runtimeName = `pakshi-runtime-${project}`;
+  const siteName = `pakshi-site-${project}`;
 
   const joinSite: Plugin = {
     name: "pakshi",
     enforce: "pre",
     config(_, { command }) {
       isBuild = command === "build";
+      return { server: { watch: { ignored: ["**/.pakshi/**"] } } };
     },
     configResolved(config) {
       root = config.root;
@@ -80,19 +98,27 @@ export function pakshi(): PluginOption {
     joinSite,
     cloudflare({
       inspectorPort: false,
-      persistState: false,
+      persistState: { path: ".pakshi/site" },
       remoteBindings: false,
       config: ({ worker, ...rest }) => ({
         ...rest,
         worker: {
           ...worker,
-          name: `pakshi-site-${project}`,
+          name: siteName,
           entrypoint: entry,
           ...workerCompatibility,
           env: {
             ASSETS: { type: "assets" },
             PAKSHI: { type: "worker", worker: runtimeName, exportName: "SiteApi" },
-            ...(!isBuild && { PAKSHI_SECRET: text(secret) }),
+            ...(!isBuild && {
+              PAKSHI_SECRET: text(secret),
+              WORKFLOWS: {
+                type: "workflow" as const,
+                name: "workflows",
+                worker: siteName,
+                exportName: "Workflows",
+              },
+            }),
           },
         },
       }),

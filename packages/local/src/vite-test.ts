@@ -52,6 +52,7 @@ export function testPlugins(): Plugin[] {
         ...storage,
         bindings: shared,
         serviceBindings: { PAKSHI: { name: runtime, entrypoint: "SiteApi" }, RUNTIME: runtime },
+        workflows: { WORKFLOWS: { name: "workflows", className: "Workflows" } },
         workers: [
           {
             name: runtime,

@@ -1,14 +1,16 @@
 import type { Json } from "@repo/definition";
 
-import { encodeFields, encodeFilter, encodeInput } from "../data/encode.ts";
+import { encodeFilter, encodeInput } from "../data/encode.ts";
 import type { Fields } from "../data/fields.ts";
 import type { ValueObject } from "../data/value.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { RefusalError } from "../refusal.ts";
+import type { StepPlace } from "../runtime/cloudflare-workflows.ts";
+import { currentContext, workflowsOf } from "../runtime/context.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
 import { eventForOwner } from "./events.ts";
-import { listedName, type HandlerRegistry } from "./registry.ts";
+import { listedName, type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -29,10 +31,23 @@ export interface WrittenReport {
   readonly columns: Fields;
   readonly rows: () => Awaitable<readonly ValueObject[]>;
 }
+export interface WrittenWorkflow {
+  readonly input: Fields;
+  readonly run: RunWorkflow;
+}
+
+/** Cloudflare's code for an ID that another run has. */
+const idIsKnown = 10405;
+
+/** The SHA-256 of a text, for an ID that Cloudflare accepts whatever the text is. */
+async function hash(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return new Uint8Array(digest).toHex();
+}
 
 /** What files in `src/handlers` call when the site starts. */
 export function handlersClient(scope: Scope, registry: HandlerRegistry) {
-  const { extension, ask } = scope;
+  const { extension } = scope;
   const { listed } = registry;
 
   return {
@@ -86,16 +101,39 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       });
     },
 
-    workflow(name: string, { input }: { readonly input: Fields }) {
-      if (listed.workflows.some((workflow) => workflow.name === name))
-        throw new Error(`There are two of the workflow "${name}". Give one of them another name.`);
-      const fields = fieldDefinitions(input);
-      listed.workflows.push({ name, input: fields });
+    workflow(name: string, { input, run }: WrittenWorkflow) {
+      const workflow = listedName(extension, name);
+      const fields = fieldDefinitions(input, extension);
+      // Staff start a run again that has failed, from the step that didn't work.
+      registry.add("workflow", name, extension, async (call) => {
+        // SAFETY: It is what the site itself told the Runtime when the run failed.
+        const { id, from } = call as { readonly id: string; readonly from: StepPlace | null };
+        const failed = await workflowsOf(currentContext()).get(id);
+        await failed.restart(from ? { from } : {});
+        return null;
+      });
+      registry.workflows.set(workflow, run);
+      listed.workflows.push({ name: workflow, input: fields });
       return {
         async start(values: ValueObject, { id }: { readonly id: string }) {
-          const files: File[] = [];
-          const encoded = encodeFields(fields, values, { name, files });
-          return ask<void>("workflows.start", { workflow: name, id, input: encoded }, files);
+          const context = currentContext();
+          if (context.visitor?.preview)
+            throw new RefusalError({
+              code: "invalid",
+              message: "This is a preview, so nothing is started. Close the preview first.",
+            });
+          const params = {
+            workflow,
+            input: encodeInput(name, fields, values, { fillIn: true }),
+            origin: context.origin,
+          };
+          // All workflows of a site share one list of IDs.
+          const run = await hash(JSON.stringify([workflow, id]));
+          const { errors } = await workflowsOf(context).createBatch({
+            instances: [{ id: run, params }],
+          });
+          const problem = errors.find(({ code }) => code !== idIsKnown);
+          if (problem) throw new Error(`The workflow ${name} didn't start. ${problem.message}`);
         },
       };
     },
