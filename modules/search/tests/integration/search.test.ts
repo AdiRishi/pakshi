@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
 import { expect, it } from "vitest";
 
-import { wordsOnly } from "../../src/runtime/index.ts";
+import { wordsOnly } from "../../src/runtime.ts";
 import { meaningInMemory } from "../meaning.ts";
 import { openSite, siteOf, text } from "../site.ts";
 

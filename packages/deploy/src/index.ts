@@ -18,7 +18,7 @@ export { type Deployment, describePlan, findWarnings, planDeployment } from "./p
 export { Progress } from "./progress.ts";
 export { rollBack } from "./rollback.ts";
 export { deleteSecret, listSecrets, setSecret } from "./secrets.ts";
-export { SecretName } from "./site/bindings.ts";
-export { Hostname } from "./site/hostname.ts";
-export { SiteName } from "./site/names.ts";
+export { SecretName } from "./site/versions/bindings.ts";
+export { Hostname } from "./site/finding/hostname.ts";
+export { SiteName } from "./site/finding/names.ts";
 export { readStatus } from "./status.ts";

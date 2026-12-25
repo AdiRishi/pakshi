@@ -1,4 +1,4 @@
-import { wordsOf } from "@repo/search/words";
+import { wordsOf } from "@repo/search";
 import type { SqlClient } from "effect/sql/SqlClient";
 
 /** Writes down what staff find an order by: its number, and the address and the name of its buyer. */

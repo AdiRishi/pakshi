@@ -1,10 +1,11 @@
-import { Published, PublishedChanges, shownItems, type Row } from "@repo/data";
+import { Published, PublishedChanges, shownItems } from "@repo/data";
+import type { Row } from "@repo/data/contract";
 import { productsCollection, type Fields } from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
 import { textOf } from "@repo/fields";
 import { Call, Database, Jobs } from "@repo/runtime";
 import { call } from "@repo/runtime/contract";
-import { wordsOf } from "@repo/search/words";
+import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

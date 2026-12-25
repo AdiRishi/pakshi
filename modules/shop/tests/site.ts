@@ -1,6 +1,7 @@
 import { accessLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { dataLayer, dataModule, publish, saveDraft, unpublish } from "@repo/data";
+import { publish, saveDraft, unpublish } from "@repo/data";
+import { dataLayer, dataModule } from "@repo/data/runtime";
 import {
   productsCollection,
   shopCollections,
@@ -10,6 +11,7 @@ import {
 } from "@repo/definition";
 import { Email, type NewEmail } from "@repo/email";
 import { Files } from "@repo/files";
+import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
 import {
@@ -20,11 +22,9 @@ import {
 } from "@repo/payments/pretend";
 import {
   afterDeletingLayer,
-  Books,
   paymentRoutes,
   paymentsLayer,
   paymentsModule,
-  Providers,
 } from "@repo/payments/runtime";
 import { Call, Database } from "@repo/runtime";
 import { openModules } from "@repo/testing/modules";

@@ -1,4 +1,4 @@
-import { currentPreview } from "@repo/data";
+import { currentPreview } from "@repo/data/runtime";
 import type { CallAnswer } from "@repo/definition";
 import { Refusal } from "@repo/runtime";
 import { dispatcherOf, isReading, messageReader } from "@repo/runtime/host";

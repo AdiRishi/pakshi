@@ -1,6 +1,7 @@
 {
   "name": "@repo/testing",
   "private": true,
+  "description": "What the tests of several workspaces share: a Runtime with chosen modules, a clock and a pretend Cloudflare.",
   "type": "module",
   "exports": {
     "./clock": "./src/clock.ts",

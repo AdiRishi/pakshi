@@ -1,6 +1,6 @@
 import { CurrentAccount, Accounts } from "@repo/accounts";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
-import { Books } from "@repo/payments/runtime";
+import { Books } from "@repo/payments";
 import { Database, Site } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

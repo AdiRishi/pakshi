@@ -1,11 +1,12 @@
 {
   "name": "@repo/accounts",
   "private": true,
+  "description": "The people who sign in on the website, and the pages where they do it.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
     "./contract": "./dist/contract/index.js",
-    "./runtime": "./dist/runtime/index.js"
+    "./runtime": "./dist/runtime.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

@@ -1,6 +1,6 @@
 import { toCsv, type Cell } from "@repo/data";
 import { addressLines, decimalsOf, describeThing, wireMoney } from "@repo/definition";
-import { sumRefunded } from "@repo/payments/runtime";
+import { sumRefunded } from "@repo/payments";
 import { Call, Database, staffRefusal } from "@repo/runtime";
 import * as Effect from "effect/Effect";
 

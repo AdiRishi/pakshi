@@ -7,8 +7,8 @@ import * as Schema from "effect/Schema";
 
 import { askDatabase, findBookmark, readAs, travelTo } from "../cloudflare/database.ts";
 import { Progress } from "../progress.ts";
-import { lookAtLiveSite } from "../site/look.ts";
-import { openRuntime } from "../site/runtime-client.ts";
+import { openRuntime } from "../site/asking/runtime-client.ts";
+import { lookAtLiveSite } from "../site/finding/look.ts";
 import { quoted } from "./tables.ts";
 
 const readReleases = readAs(

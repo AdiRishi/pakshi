@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
-import { lookAtLiveSite } from "./site/look.ts";
-import { openRuntime } from "./site/runtime-client.ts";
+import { openRuntime } from "./site/asking/runtime-client.ts";
+import { lookAtLiveSite } from "./site/finding/look.ts";
 
 const openLive = Effect.fnUntraced(function* (name: string) {
   const { runtime, database } = yield* lookAtLiveSite(name);

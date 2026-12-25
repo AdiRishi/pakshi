@@ -13,20 +13,20 @@ import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
-import { filesToKeep, readAssetsRecord, writeAssetsRecord } from "./site/assets-record.ts";
-import { addressBinding, siteBindings } from "./site/bindings.ts";
-import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
+import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import { SecretsMissing } from "./site/errors.ts";
-import { writeLabel } from "./site/label.ts";
+import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
+import { filesToKeep, readAssetsRecord, writeAssetsRecord } from "./site/versions/assets-record.ts";
+import { addressBinding, siteBindings } from "./site/versions/bindings.ts";
+import { writeLabel } from "./site/versions/label.ts";
 import {
   checkStillLive,
   replaceLive,
   testBesideLive,
   uploadOverLive,
-} from "./site/replace-live.ts";
-import { openRuntime, type RuntimeClient } from "./site/runtime-client.ts";
-import { readText, runtimeFingerprint, runtimeVersion } from "./site/runtime-version.ts";
-import { switchTo } from "./site/switch.ts";
+} from "./site/versions/replace-live.ts";
+import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
+import { switchTo } from "./site/versions/switch.ts";
 
 /**
  * Gives the database of the search. A new Runtime also needs it for a release without a search,

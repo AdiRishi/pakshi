@@ -1,6 +1,7 @@
 {
   "name": "@repo/cloud-infra",
   "private": true,
+  "description": "The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.",
   "type": "module",
   "scripts": {
     "deploy": "alchemy deploy",

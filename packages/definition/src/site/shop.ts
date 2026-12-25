@@ -1,0 +1,74 @@
+import type { FieldDefinition, Fields } from "../fields/fields.ts";
+import type { SiteDefinition } from "./site.ts";
+
+/** What staff write for the shop. Both are content, and `shop/` keeps them apart from the site's. */
+export const productsCollection = "shop/products";
+export const categoriesCollection = "shop/categories";
+
+/** A site has one shop, and all of it is sold in the first currency of `payments`. */
+export const shopCurrency = (payments: SiteDefinition["payments"]) =>
+  Object.keys(payments?.currencies ?? {})[0];
+
+const title: FieldDefinition = { kind: "text", translated: true, maxLength: 200 };
+const slug: FieldDefinition = { kind: "slug", from: "title", translated: true };
+
+/** What every product has. The ID of an item in `variants` is the ID of the variant. */
+const productFields = (currency: string): Fields => ({
+  title,
+  description: { kind: "richText", translated: true, optional: true },
+  images: { kind: "list", label: "Pictures", fields: { image: { kind: "image" } } },
+  variants: {
+    kind: "list",
+    min: 1,
+    fields: {
+      options: {
+        kind: "list",
+        help: "Such as Size: S. A product that comes in one kind has none.",
+        fields: { name: { kind: "text" }, value: { kind: "text" } },
+      },
+      price: { kind: "money", currency },
+      was: { kind: "money", currency, optional: true, label: "Price before the sale" },
+      sku: { kind: "text", optional: true, label: "Your own code for it" },
+      image: { kind: "image", optional: true, label: "Picture" },
+    },
+  },
+  categoryIds: {
+    kind: "reference",
+    to: categoriesCollection,
+    many: true,
+    optional: true,
+    whenDeleted: "clear",
+    label: "Categories",
+  },
+  slug,
+});
+
+/** The names that a site can't give to its own fields of a product. */
+export const productNames: ReadonlySet<string> = new Set([
+  ...Object.keys(productFields("GBP")),
+  "id",
+  "publishedAt",
+  "languages",
+  "categories",
+  "from",
+  "options",
+  "url",
+  "seo",
+]);
+
+/** Products are content like any other, so they have drafts, languages, versions and addresses. */
+export const shopCollections = (
+  { path, fields }: NonNullable<SiteDefinition["shop"]>,
+  currency: string,
+): SiteDefinition["collections"] => ({
+  [productsCollection]: {
+    made: "content",
+    label: "Products",
+    ...(path !== undefined && { path }),
+    fields: { ...productFields(currency), ...fields },
+  },
+  [categoriesCollection]: { made: "content", label: "Categories", fields: { title, slug } },
+});
+
+export const isOfShop = (collection: string) =>
+  collection === productsCollection || collection === categoriesCollection;

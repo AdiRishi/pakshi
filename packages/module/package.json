@@ -1,6 +1,7 @@
 {
   "name": "@pakshi/module",
   "version": "0.0.0",
+  "description": "What the authors of extensions and email providers for Pakshi import.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

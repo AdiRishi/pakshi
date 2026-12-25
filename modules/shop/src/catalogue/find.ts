@@ -1,7 +1,7 @@
 import { chooseLanguage, Published } from "@repo/data";
 import { productsCollection } from "@repo/definition";
 import { Database, Refusal } from "@repo/runtime";
-import { wordsOf } from "@repo/search/words";
+import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 
 import type { ShopInput } from "../contract/index.ts";

@@ -1,6 +1,7 @@
 {
   "name": "@repo/cloud-edge",
   "private": true,
+  "description": "The Worker between visitors and projects, and between the two Workers of a project.",
   "type": "module",
   "exports": {
     "./names": "./dist/names.js"

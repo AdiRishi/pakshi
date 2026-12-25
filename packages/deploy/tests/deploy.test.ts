@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { bindingOf, fakeAccount } from "@repo/testing/cloudflare";
 import { expect, it } from "vitest";
 
-import { writeLabel } from "../src/site/label.ts";
+import { writeLabel } from "../src/site/versions/label.ts";
 import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
 
 const search = { articles: ["title"] };

@@ -1,7 +1,7 @@
-import type { FieldDefinition, Fields } from "../fields.ts";
-import type { CollectionDefinition, SiteDefinition } from "../site.ts";
-import { isDay, isTimeOfDay } from "../time-of-day.ts";
-import { isTranslated } from "../translated.ts";
+import type { FieldDefinition, Fields } from "../fields/fields.ts";
+import { isTranslated } from "../fields/translated.ts";
+import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
+import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
 
 /**
  * Checks the fields of a collection, or with `made: null` those that a site adds to its accounts and

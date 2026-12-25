@@ -8,10 +8,10 @@ import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { deleteWorkflow } from "./cloudflare/workflows.ts";
 import { Progress } from "./progress.ts";
-import { addressBinding } from "./site/bindings.ts";
-import { type FoundSite, lookAtSite } from "./site/look.ts";
-import { openRuntime } from "./site/runtime-client.ts";
-import { readText } from "./site/runtime-version.ts";
+import { openRuntime } from "./site/asking/runtime-client.ts";
+import { type FoundSite, lookAtSite } from "./site/finding/look.ts";
+import { addressBinding } from "./site/versions/bindings.ts";
+import { readText } from "./site/versions/runtime-version.ts";
 
 export class NothingToDestroy extends Schema.TaggedError<
   NothingToDestroy,

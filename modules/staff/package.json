@@ -1,10 +1,11 @@
 {
   "name": "@repo/staff",
   "private": true,
+  "description": "The people who work in Studio: how they sign in, their roles and their settings.",
   "type": "module",
   "exports": {
     "./contract": "./dist/contract/index.js",
-    "./runtime": "./dist/runtime/index.js"
+    "./runtime": "./dist/runtime.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

@@ -1,6 +1,7 @@
 {
   "name": "@example/newspaper",
   "private": true,
+  "description": "A newspaper in French and English, with an archive that was imported.",
   "type": "module",
   "scripts": {
     "build": "vite build",

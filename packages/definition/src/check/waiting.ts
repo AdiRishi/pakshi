@@ -1,4 +1,4 @@
-import type { CollectionDefinition } from "../site.ts";
+import type { CollectionDefinition } from "../site/site.ts";
 
 export const checkWaiting = (name: string, { waiting }: CollectionDefinition) =>
   waiting && !Object.keys(waiting).length

@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 import { left } from "./capacity/left.ts";
 import { DataCalls } from "./contract/index.ts";
 import { DataStaffCalls } from "./contract/staff.ts";
-import { emit } from "./events/emit.ts";
+import { emit } from "./emit.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { importHandlers } from "./importing/handlers.ts";

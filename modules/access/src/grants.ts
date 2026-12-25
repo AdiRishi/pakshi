@@ -1,0 +1,105 @@
+import { Accounts } from "@repo/accounts";
+import { Database, Jobs } from "@repo/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import type { Statement } from "effect/sql/Statement";
+
+import { Access, type Period, type Reason } from "./access.ts";
+import { itemsOf, type Item } from "./opens.ts";
+import { compareJob } from "./union.ts";
+
+/** Every kind of reason that a grant can have. */
+type Source =
+  | Reason
+  | {
+      readonly accountId: string;
+      readonly kind: "gift";
+      /** Who gives: "site", or "staff". */
+      readonly id: string;
+    };
+
+const closing = ({ until, closesAt, closesAs = "expired" }: Period) => ({
+  until: until?.getTime() ?? null,
+  closesAt: until === null ? null : Math.max(until.getTime(), closesAt?.getTime() ?? 0),
+  because: closesAs,
+});
+
+/** The change, and the job that tells the site if it matters. */
+export const withNews = Effect.fnUntraced(function* (accountId: string, change: Statement<object>) {
+  const tell = yield* (yield* Jobs).save(compareJob, { accountId }, { key: accountId });
+  return [change, tell];
+});
+
+/** Saves grants. `again` says what a repeated one does. */
+export const insertGrants = Effect.fnUntraced(function* (
+  { accountId, kind, id }: Source,
+  items: readonly Item[],
+  period: Period,
+  again: "nothing" | "replace",
+) {
+  const { sql } = yield* Database;
+  const accounts = yield* Accounts;
+  const now = yield* Clock.currentTimeMillis;
+  const { until, closesAt, because } = closing(period);
+  return sql`INSERT INTO access_grants
+      (account_id, collection, entry, kind, source, since, until, closes_at, closes_because)
+    SELECT ${accountId}, value ->> 'collection', value ->> 'entry', ${kind}, ${id}, ${now},
+      ${until}, ${closesAt}, ${because}
+    FROM json_each(${JSON.stringify(items)}) WHERE EXISTS (${accounts.exists(accountId)})
+    ON CONFLICT ${
+      again === "nothing"
+        ? sql`DO NOTHING`
+        : sql`DO UPDATE SET until = excluded.until, closes_at = excluded.closes_at,
+            closes_because = excluded.closes_because, ended = 0,
+            since = CASE WHEN closes_at > ${now} OR closes_at IS NULL
+              THEN since ELSE excluded.since END`
+    }`;
+});
+
+export const accessServiceLayer = Layer.effect(
+  Access,
+  Effect.gen(function* () {
+    const services = yield* Effect.context<Database | Jobs | Accounts>();
+    const { sql } = yield* Database;
+    const of = ({ accountId, kind, id }: Reason) =>
+      sql`account_id = ${accountId} AND kind = ${kind} AND source = ${id} AND ended = 0`;
+    return Access.of({
+      give: Effect.fnUntraced(function* (reason, opens, period) {
+        const items = yield* itemsOf(opens);
+        const change = yield* insertGrants(reason, items, period, "nothing");
+        return yield* withNews(reason.accountId, change);
+      }, Effect.provideContext(services)),
+      change: Effect.fnUntraced(function* (reason, period) {
+        const { until, closesAt, because } = closing(period);
+        return yield* withNews(
+          reason.accountId,
+          sql`UPDATE access_grants SET until = ${until}, closes_at = ${closesAt},
+            closes_because = ${because} WHERE ${of(reason)}`,
+        );
+      }, Effect.provideContext(services)),
+      end: Effect.fnUntraced(function* (reason, because) {
+        return yield* withNews(
+          reason.accountId,
+          sql`UPDATE access_grants SET closes_at = ${yield* Clock.currentTimeMillis},
+            closes_because = ${because}, ended = 1 WHERE ${of(reason)}`,
+        );
+      }, Effect.provideContext(services)),
+      forGood: (accountId) =>
+        Effect.map(
+          sql<Item>`SELECT DISTINCT collection, entry FROM access_grants
+            WHERE account_id = ${accountId} AND closes_at IS NULL AND ended = 0`,
+          (items) =>
+            Object.fromEntries(
+              [...Map.groupBy(items, ({ collection }) => collection)].map(
+                ([collection, entries]) => [collection, entries.map(({ entry }) => entry)],
+              ),
+            ),
+        ),
+      forget: (accountId) => [
+        sql`DELETE FROM access_grants WHERE account_id = ${accountId}`,
+        sql`DELETE FROM access_told WHERE account_id = ${accountId}`,
+      ],
+    });
+  }),
+);

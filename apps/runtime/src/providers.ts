@@ -1,9 +1,10 @@
 import { isPaymentCompany, paymentCompanies } from "@repo/definition";
 import * as mips from "@repo/mips";
+import { Providers } from "@repo/payments";
 import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
 import { type PaymentProvider, ProviderUnclear } from "@repo/payments/provider";
 import type { ProviderSettings, SettingValues } from "@repo/payments/provider-tools";
-import { type AboutProvider, Providers } from "@repo/payments/runtime";
+import type { AboutProvider } from "@repo/payments/runtime";
 import * as razorpay from "@repo/razorpay";
 import { Settings } from "@repo/runtime";
 import * as stripe from "@repo/stripe";

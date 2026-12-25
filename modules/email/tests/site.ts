@@ -16,7 +16,7 @@ import {
   simulatedDelivery,
   simulatedEmails,
   siteDelivery,
-} from "../src/runtime/index.ts";
+} from "../src/runtime.ts";
 
 const definition: SiteDefinition = {
   format: 1,

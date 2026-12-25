@@ -9,9 +9,9 @@ import { askDatabase, type DatabaseStatement } from "../cloudflare/database.ts";
 import { deploySite } from "../deploy.ts";
 import { type Deployment, planDeployment } from "../plan.ts";
 import { Progress } from "../progress.ts";
-import { secretNames } from "../site/copy-version.ts";
-import { lookAtLiveSite } from "../site/look.ts";
-import type { RuntimeClient } from "../site/runtime-client.ts";
+import type { RuntimeClient } from "../site/asking/runtime-client.ts";
+import { lookAtLiveSite } from "../site/finding/look.ts";
+import { secretNames } from "../site/versions/copy-version.ts";
 import { RestoreRefused } from "./errors.ts";
 import { type Backup, type BackupFolder, openFolder, readBackup } from "./folder.ts";
 import {

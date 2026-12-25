@@ -4,7 +4,7 @@ Sells goods with sizes, stock, discount codes and delivery, and keeps the orders
 
 ## How it works
 
-- **Products are content.** `defineSite` adds the collections `shop/products` and `shop/categories` to the definition (`packages/definition/src/shop.ts`). So drafts, languages, versions, planned prices, addresses, previews, the sitemap and pictures come from `modules/data`, and staff edit them with `content.*`. The ID of an item in `variants` is the ID of the variant.
+- **Products are content.** `defineSite` adds the collections `shop/products` and `shop/categories` to the definition (`packages/definition/src/site/shop.ts`). So drafts, languages, versions, planned prices, addresses, previews, the sitemap and pictures come from `modules/data`, and staff edit them with `content.*`. The ID of an item in `variants` is the ID of the variant.
 - **The rest has its own tables.** Stock, carts, codes, delivery and orders change while people buy, so a draft makes no sense for them. `src/tables.ts` says what each table is for.
 - **The payment engine does everything about money.** `src/checkout/pay.ts` gives it one sale with a line for each thing. `src/orders/goods.ts` answers when the engine needs the goods kept, delivered or released, or the order cancelled. Its statements are in the engine's own batches, so an order is paid at the same moment as its money arrives.
 - **Prices are worked out at the server,** from what is published now. `src/rules/totals.ts` has the one rule for tax, codes, delivery and rounding. The page sends back what it showed, and if that isn't true any more, the buyer sees the new numbers first.

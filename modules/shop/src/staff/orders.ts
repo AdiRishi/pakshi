@@ -1,7 +1,7 @@
 import { wireMoney } from "@repo/definition";
-import { Books, refundsOf } from "@repo/payments/runtime";
+import { Books, refundsOf } from "@repo/payments";
 import { Database } from "@repo/runtime";
-import { wordsOf } from "@repo/search/words";
+import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";

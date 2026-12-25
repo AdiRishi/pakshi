@@ -1,12 +1,14 @@
 {
   "name": "@repo/data",
   "private": true,
+  "description": "Content, singles, records and forms: everything in `data` of a site.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
     "./contract": "./dist/contract/index.js",
     "./contract/importing": "./dist/contract/importing.js",
-    "./contract/staff": "./dist/contract/staff.js"
+    "./contract/staff": "./dist/contract/staff.js",
+    "./runtime": "./dist/runtime.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

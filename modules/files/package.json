@@ -1,12 +1,13 @@
 {
   "name": "@repo/files",
   "private": true,
+  "description": "Photos and documents that staff and visitors upload.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
     "./contract": "./dist/contract/index.js",
     "./picture": "./dist/picture.js",
-    "./runtime": "./dist/runtime/index.js",
+    "./runtime": "./dist/runtime.js",
     "./sizes": "./dist/sizes.js"
   },
   "scripts": {

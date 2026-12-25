@@ -1,13 +1,13 @@
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 
-import { isOwnSecret } from "./site/bindings.ts";
-import { type ClaimedWorker, claimWorkers } from "./site/claim.ts";
-import { copyVersion, secretNames } from "./site/copy-version.ts";
-import { writeLabel } from "./site/label.ts";
-import { checkOwner, lookAtSite } from "./site/look.ts";
-import { replaceLive } from "./site/replace-live.ts";
-import { openRuntime } from "./site/runtime-client.ts";
+import { openRuntime } from "./site/asking/runtime-client.ts";
+import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
+import { checkOwner, lookAtSite } from "./site/finding/look.ts";
+import { isOwnSecret } from "./site/versions/bindings.ts";
+import { copyVersion, secretNames } from "./site/versions/copy-version.ts";
+import { writeLabel } from "./site/versions/label.ts";
+import { replaceLive } from "./site/versions/replace-live.ts";
 
 /** `null` takes the secret away. The same code goes on with it, so nothing has to be deployed. */
 const changeSecret = Effect.fn("changeSecret")(function* (

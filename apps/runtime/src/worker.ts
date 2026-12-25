@@ -1,6 +1,6 @@
 import type { MessageBatch } from "@cloudflare/workers-types";
 import { accountPages } from "@repo/accounts/runtime";
-import { formRoutes, previewRoutes, sitemapRoutes } from "@repo/data";
+import { formRoutes, previewRoutes, sitemapRoutes } from "@repo/data/runtime";
 import { fileRoutes } from "@repo/files/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";

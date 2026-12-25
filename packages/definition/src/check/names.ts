@@ -1,5 +1,5 @@
-import type { CollectionDefinition } from "../site.ts";
-import { ownerOf } from "../wire.ts";
+import type { CollectionDefinition } from "../site/site.ts";
+import { ownerOf } from "../wire/wire.ts";
 import { includedName } from "./included-name.ts";
 
 const isName = (name: string) => /^[a-z][a-z0-9_]*$/iu.test(name);

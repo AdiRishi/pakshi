@@ -1,6 +1,6 @@
 import { chooseLanguage } from "@repo/data";
 import { newSecret } from "@repo/definition";
-import { checkKeys, holdFor } from "@repo/payments/runtime";
+import { checkKeys, holdFor } from "@repo/payments";
 import { Call, Database, Refusal, Site } from "@repo/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

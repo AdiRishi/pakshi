@@ -1,4 +1,5 @@
-import { chooseLanguage, Published, type Row } from "@repo/data";
+import { chooseLanguage, Published } from "@repo/data";
+import type { Row } from "@repo/data/contract";
 import { categoriesCollection } from "@repo/definition";
 import { textOf } from "@repo/fields";
 import * as Effect from "effect/Effect";

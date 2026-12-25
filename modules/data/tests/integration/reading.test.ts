@@ -1,7 +1,8 @@
 import type { Json } from "@repo/definition";
 import { expect, it } from "vitest";
 
-import { publish, saveDraft, type Row } from "../../src/index.ts";
+import type { Row } from "../../src/contract/index.ts";
+import { publish, saveDraft } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 

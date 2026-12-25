@@ -1,4 +1,4 @@
-import type { CollectionDefinition, SiteDefinition } from "../site.ts";
+import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
 
 export function checkCapacity(
   name: string,

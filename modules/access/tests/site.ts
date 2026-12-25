@@ -1,5 +1,9 @@
-import { AccountDeletion } from "@repo/accounts";
-import { accountsLayer, accountsModule, signedInLayer } from "@repo/accounts/runtime";
+import {
+  AccountDeletion,
+  accountsLayer,
+  accountsModule,
+  signedInLayer,
+} from "@repo/accounts/runtime";
 import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
 import { Email } from "@repo/email";
 import { filesLayer, filesModule } from "@repo/files/runtime";
@@ -14,7 +18,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { Access } from "../src/index.ts";
-import { accessLayer, accessModule } from "../src/runtime/index.ts";
+import { accessLayer, accessModule } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {

@@ -1,6 +1,7 @@
 {
   "name": "@repo/docs",
   "private": true,
+  "description": "The website with the guides from `docs`.",
   "type": "module",
   "scripts": {
     "audit": "blume audit",

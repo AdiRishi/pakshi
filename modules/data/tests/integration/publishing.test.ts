@@ -1,16 +1,10 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
 import { afterEach, expect, it, vi } from "vitest";
 
-import {
-  deleteEntry,
-  listVersions,
-  publish,
-  restoreVersion,
-  saveDraft,
-  schedule,
-  unpublish,
-  type Row,
-} from "../../src/index.ts";
+import type { Row } from "../../src/contract/index.ts";
+import { deleteEntry, publish, saveDraft, unpublish } from "../../src/index.ts";
+import { schedule } from "../../src/publishing/schedule.ts";
+import { listVersions, restoreVersion } from "../../src/publishing/versions.ts";
 import type { Seo } from "../../src/reading/pages.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 

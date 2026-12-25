@@ -2,7 +2,7 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Collections, Published } from "@repo/data";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
-import type { PaymentsServices } from "@repo/payments/runtime";
+import type { PaymentsServices } from "@repo/payments";
 import { inModule, type Database, type Events, type Jobs, type Module } from "@repo/runtime";
 import { calls } from "@repo/runtime/contract";
 import * as Effect from "effect/Effect";

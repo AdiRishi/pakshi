@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
-import type { Fields } from "../../src/fields.ts";
-import { hiddenFields } from "../../src/show-if.ts";
-import type { Json } from "../../src/wire.ts";
+import type { Fields } from "../../src/fields/fields.ts";
+import { hiddenFields } from "../../src/fields/show-if.ts";
+import type { Json } from "../../src/wire/wire.ts";
 
 const fields: Fields = {
   online: { kind: "boolean" },

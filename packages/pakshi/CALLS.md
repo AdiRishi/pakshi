@@ -1,6 +1,6 @@
 # What the site and the Runtime ask each other
 
-This is for the people who build the Runtime's modules. `CallMessage`, `HandleMessage` and the wire form of values are in `packages/definition/src/wire.ts`.
+This is for the people who build the Runtime's modules. `CallMessage`, `HandleMessage` and the wire form of values are in `packages/definition/src/wire/wire.ts`.
 
 These rules hold for every call:
 

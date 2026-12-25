@@ -16,14 +16,8 @@ import * as Predicate from "effect/Predicate";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import {
-  dataLayer,
-  dataModule,
-  type DataCalls,
-  type Change,
-  type DataInput,
-  type Row,
-} from "../src/index.ts";
+import type { Change, DataCalls, DataInput, Row } from "../src/contract/index.ts";
+import { dataLayer, dataModule } from "../src/runtime.ts";
 
 export const collection = (
   made: CollectionDefinition["made"],

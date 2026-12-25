@@ -21,14 +21,17 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { AccountDeletion, AccountSections, CurrentAccount, GuestMoves } from "../src/index.ts";
+import { CurrentAccount } from "../src/index.ts";
 import {
+  AccountDeletion,
+  AccountSections,
+  GuestMoves,
   accountPages,
   accountsLayer,
   accountsModule,
   linkForAccount,
   signedInLayer,
-} from "../src/runtime/index.ts";
+} from "../src/runtime.ts";
 import { Browser } from "./browser.ts";
 
 declare global {
