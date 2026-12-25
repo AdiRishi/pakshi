@@ -62,6 +62,17 @@ const definitionOf = (change: Partial<SiteDefinition>): SiteDefinition => ({
   ...change,
 });
 
+/** For a site that has one. */
+export const oneWorkflow: Partial<SiteDefinition> = {
+  handlers: {
+    events: [],
+    jobs: [],
+    actions: [],
+    reports: [],
+    workflows: [{ name: "follow-up", input: {} }],
+  },
+};
+
 /** A build whose home page says `page`, with one script that has the page's name in its own. */
 export function buildOf(page: string, change: Partial<SiteDefinition> = {}): SiteBuild {
   const definition = definitionOf(change);
