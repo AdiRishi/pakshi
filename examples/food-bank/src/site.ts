@@ -35,6 +35,7 @@ export const site = defineSite({
   },
   pages: {
     signIn: "/sign-in",
+    afterSignIn: "/desk",
     look: { accent: "#10313a", background: "#ffffff", text: "#10313a" },
   },
   data: {
