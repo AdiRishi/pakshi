@@ -60,3 +60,28 @@ it("accepts a staff change only from Studio, with Origin alone on older browsers
   expect((await change({ Origin: studioAddress })).status).toBe(200);
   expect(await owner.call("staff.me", {})).toMatchObject({ name: "Ada" });
 });
+
+it("only issues host-bound staff cookies outside local development", async () => {
+  await openSite(siteOf({}));
+  await openAsOwner();
+  for (const origin of [studioAddress, "http://studio.example"]) {
+    const answer = await exports.default.fetch(
+      new Request(origin + "/staff/sign-in", {
+        method: "POST",
+        headers: { Origin: origin },
+        body: JSON.stringify({
+          call: "sign_in.start",
+          input: { email: "olga@site.example", password: "correct horse battery" },
+        }),
+      }),
+    );
+    const cookies = answer.headers.getSetCookie();
+    expect(cookies.length).toBeGreaterThan(0);
+    for (const cookie of cookies) {
+      expect(cookie).toMatch(/^__Host-pakshi-staff\./u);
+      expect(cookie).toMatch(/; Secure(?:;|$)/iu);
+      expect(cookie).toMatch(/; Path=\/(?:;|$)/iu);
+      expect(cookie).not.toMatch(/; Domain=/iu);
+    }
+  }
+});
