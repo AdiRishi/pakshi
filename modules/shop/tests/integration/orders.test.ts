@@ -324,7 +324,8 @@ it("gives the things of an unpaid order to others after the last day to pay it",
   expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
 });
 
-it("keeps an unpaid order until its last day, also if that is in two months", async () => {
+/** Asha's order that isn't paid after all, and that she can pay in the next two months. */
+async function openUnpaid() {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
@@ -336,12 +337,25 @@ it("keeps an unpaid order until its last day, also if that is in two months", as
   await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
   const { left } = await shop.staff("money.payment", { id: payment });
   const wrong = { payment, left, reason: "Another Asha paid", outcome: "owed" } as const;
-  await shop.staff("money.was_a_mistake", { ...wrong, due: "2027-05-10" });
+  const { instead } = await shop.staff("money.was_a_mistake", { ...wrong, due: "2027-05-10" });
   const orders = async () => (await shop.rows("SELECT 1 FROM shop_orders")).length;
+  return { shop, bill: instead ?? "", orders };
+}
+
+it("keeps an unpaid order until its last day, also if that is in two months", async () => {
+  const { shop, orders } = await openUnpaid();
   await shop.advance(58 * day);
   await shop.during(tidy());
   expect(await orders()).toBe(1);
   await shop.advance(10 * day);
+  await shop.during(tidy());
+  expect(await orders()).toBe(0);
+});
+
+it("forgets whose order it was a month after its bill was taken back, and not on its last day", async () => {
+  const { shop, bill, orders } = await openUnpaid();
+  await shop.staff("money.take_bill_back", { payment: bill, cancels: false });
+  await shop.advance(31 * day);
   await shop.during(tidy());
   expect(await orders()).toBe(0);
 });
