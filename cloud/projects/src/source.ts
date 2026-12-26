@@ -16,6 +16,10 @@ import { takePush } from "./push.ts";
 const permission = "Artifacts: Edit";
 const branch = "refs/heads/main";
 
+/**
+ * Cloudflare makes the namespace with the first repository, but not again if somebody has deleted one
+ * with this name. It then says "Namespace is not active", and the operator has to make it.
+ */
 const namespacePath = Effect.gen(function* () {
   const { id } = yield* Account;
   const { prefix } = yield* Platform;

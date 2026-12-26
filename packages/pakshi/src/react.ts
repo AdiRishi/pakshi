@@ -5,6 +5,7 @@ export { NoScripts } from "./react/no-scripts.ts";
 export { Account, Checkout, Payment, SignIn } from "./react/own-pages.tsx";
 export { RichText } from "./react/rich-text.tsx";
 export { seoHead } from "./react/seo-head.ts";
+export { Time } from "./react/time.tsx";
 export { useAction } from "./react/use-action.ts";
 export { useFreshPage } from "./react/use-fresh-page.ts";
 export { useNewPasskey, usePasskey } from "./react/use-passkey.ts";

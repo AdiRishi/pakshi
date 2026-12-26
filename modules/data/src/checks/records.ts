@@ -7,23 +7,19 @@ import { columnsOf, parseMore, readSaved, type SavedRow } from "../reading/rows.
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change, NewRecord } from "../writing/changes.ts";
-import { divide } from "../writing/saving.ts";
+import { divide, savedAs } from "../writing/saving.ts";
 import { deleted, targeted } from "../writing/steps.ts";
 import { askSite, hasCheck, refusalOf } from "./ask-site.ts";
 
 /** A new record as the table would have it. */
-export function rowOf({ fields }: Collection, record: NewRecord, now: number): SavedRow {
-  const { columns, more } = divide(fields.values(), record.values);
-  return {
-    ...Object.fromEntries(columns),
-    id: record.id,
-    version: record.version,
-    created_at: now,
-    updated_at: now,
-    account_id: record.accountId,
-    more: more ?? "{}",
-  };
-}
+export const rowOf = (collection: Collection, record: NewRecord, now: number): SavedRow => ({
+  ...savedAs(collection, record.values),
+  id: record.id,
+  version: record.version,
+  created_at: now,
+  updated_at: now,
+  account_id: record.accountId,
+});
 
 /** The row as it is and as it would be. Nothing if the change makes and changes no record. */
 const rowsFor = Effect.fnUntraced(function* (collection: Collection, change: Change, now: number) {

@@ -46,6 +46,8 @@ export const en = {
   "did.media.delete": "Deleted {thing}",
   "did.media.replace": "Replaced {thing} everywhere",
   "did.data.write": "Changed {thing}",
+  "did.drafts.save": "Wrote on {thing}",
+  "did.drafts.delete": "Deleted {thing}",
   "did.import.run": "Imported into {thing}",
   "did.records.approve": "Approved {thing}",
   "did.records.bring_back": "Brought {thing} back",

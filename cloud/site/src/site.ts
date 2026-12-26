@@ -29,9 +29,13 @@ export const site = defineSite({
     "ADMINISTRATOR",
     // What the stack of cloud/infra printed, as JSON.
     "INSTALLATION",
-    // The account of the projects, and what may change it.
+    // The account of the projects.
     "CLOUDFLARE_ACCOUNT",
+    // It can delete every project, so it belongs nowhere else. It edits Workers Scripts, Workers R2
+    // Storage, Workers KV Storage, Vectorize and Artifacts in the account of the projects. For the
+    // domains of customers, it also edits SSL and Certificates in the zone of SITES_DOMAIN.
     "CLOUDFLARE_TOKEN",
+    // An R2 API token with "Object Read & Write", only for the bucket `<CLOUD_NAME>-builds`.
     "BUILDS_KEY_ID",
     "BUILDS_KEY_SECRET",
   ],
