@@ -64,10 +64,17 @@ export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findByEmail
       ...(person
         ? { kind: "person", id: person.id, accountId: person.id }
         : { kind: "sent_email", id: null }),
+      ...(to !== "staff" && { address: to }),
       name: secret ? forStaff.said("log.secretEmail") : subject,
       fields:
         done === undefined
           ? {}
-          : { to: { label: forStaff.said("log.to"), value: to, needs: "people.read" } },
+          : {
+              to: {
+                label: forStaff.said("log.to"),
+                value: to === "staff" ? { $says: forStaff.said("log.toStaff") } : to,
+                needs: "people.read",
+              },
+            },
     };
   });

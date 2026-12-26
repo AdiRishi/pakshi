@@ -207,6 +207,7 @@ What is left, and for how long:
 | Files of a record that is gone for good | Nothing. No command brings them back |
 | A [backup](./recover-a-site.mdx#make-a-backup) that somebody made | Until they delete it |
 | Payments, with the name and the email address of the buyer | They stay, because the owner needs them for the books |
+| Emails that a button sent, in Studio's activity | The address and the subject are forgotten with the account, and with a record that is gone for good and has the address in a field with `format: "email"` |
 | Emails that the site sent | In the inbox of whoever got them |
 
 So details that must be gone after a year need `retain: "1 year"`, or `forever: true` in your own job. A plain `delete` would have to come after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) and `whenAccountDeleted: "delete"` are deleted with the account, and then stay in Studio for 30 days like after any `delete`.

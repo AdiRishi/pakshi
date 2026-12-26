@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
 import { Collections, type SiteCollections } from "./collections.ts";
-import { assignment, isContent, storedValue } from "./layout.ts";
+import { assignment, type Collection, isContent, storedValue } from "./layout.ts";
 import { allOf, identifier } from "./text.ts";
 
 /**
@@ -26,6 +26,16 @@ const emailsIn = (collections: SiteCollections) =>
             : [],
         ),
   );
+
+/** Selects each `address` that some records of a collection have. `ids` is SQL for a list of IDs. */
+export const addressesOf = (collection: Collection, ids: string) =>
+  emailsIn(new Map([[collection.name, collection]]))
+    .map(({ stored }) => {
+      const value = storedValue(stored, "e");
+      return `SELECT lower(${value}) AS address FROM ${identifier(collection.table)} e
+        WHERE e.id IN ${ids}`;
+    })
+    .join(" UNION ") || "SELECT NULL AS address WHERE 0";
 
 /**
  * Two records that would then have one address under a `unique` rule stop the release, with both,

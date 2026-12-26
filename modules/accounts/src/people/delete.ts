@@ -14,7 +14,7 @@ export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
   yield* batch([
     ...(yield* prepare(id)),
     (yield* Files).forget("accounts", [id]),
-    ...(yield* forgetNames({ accountId: id })),
+    ...(yield* forgetNames({ accountId: id, address: account.email })),
     sql`DELETE FROM accounts_sign_ins WHERE email = ${account.email}`,
     // Its sessions go with it.
     sql`DELETE FROM accounts WHERE id = ${id}`,

@@ -16,6 +16,7 @@ export const fr = translation<typeof en>()({
   "log.name": "Nom",
   "log.secretEmail": "Un e-mail secret",
   "log.to": "À",
+  "log.toStaff": "Toute l'équipe",
   "person.changed": "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
   "person.gone": "Ce compte n'existe plus.",
   "email.code": "Code de connexion",

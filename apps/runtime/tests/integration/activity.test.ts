@@ -27,7 +27,11 @@ const site: SiteDefinition = siteOf({
     bookings: {
       made: "records",
       owned: true,
-      fields: { name: { kind: "text" }, price: { kind: "money", currency: "GBP" } },
+      fields: {
+        name: { kind: "text" },
+        price: { kind: "money", currency: "GBP" },
+        guest: { kind: "text", format: "email", optional: true },
+      },
     },
     news: {
       made: "content",
@@ -221,22 +225,48 @@ it("writes down who put an email into other words, in which language", async () 
   });
 });
 
+const pressedBy = {
+  id: "olga",
+  name: "Olga",
+  press: "1",
+  button: "Remind everybody",
+  permissions: [],
+  hasAuthenticator: false,
+  passedSecondStep: false,
+};
+const plain = { text: "See you.", replyTo: null, unsubscribe: null, once: null, secret: false };
+
+it("forgets an email to somebody without an account with their record, or an account of later", async () => {
+  const { olga, accountId } = await openDesk();
+  const guests = ["Ravi@home.example", "mira@home.example", "jon@home.example"];
+  for (const to of guests)
+    await askAsSite("email.send", { ...plain, to, subject: `For ${to}` }, pressedBy);
+  const values = { name: "Table 4", price: pounds(20), guest: "ravi@home.example", accountId };
+  const evening = { collection: "bookings", id: "evening" };
+  await olga.call("records.create", { ...evening, values });
+  const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
+  await askAsSite("data.write", { changes: [erased] }, null);
+  const person = { email: "mira@home.example", name: "Mira" };
+  const { id } = await olga.call("accounts.create", { person, invite: false });
+  await olga.call("accounts.delete", { id });
+
+  const sent = await linesFor(olga, { together: pressedBy.press });
+  expect(sent.map(({ changes }) => changes.map(({ after }) => after))).toEqual([
+    ["jon@home.example"],
+    [null],
+    [null],
+  ]);
+  expect(
+    JSON.stringify(await inDatabase((sql) => sql.exec("SELECT * FROM pakshi_activity").toArray())),
+  ).not.toMatch(/ravi|mira/iu);
+});
+
 it("shows an email that a button sent on the person who got it", async () => {
   const { olga, accountId } = await openDesk();
-  const pressedBy = {
-    id: "olga",
-    name: "Olga",
-    press: "1",
-    button: "Remind everybody",
-    permissions: [],
-    hasAuthenticator: false,
-    passedSecondStep: false,
-  };
-  const email = { text: "See you.", replyTo: null, unsubscribe: null, once: null, secret: false };
   for (const to of ["asha@home.example", "nobody@home.example"])
-    await askAsSite("email.send", { ...email, to, subject: "Tomorrow at six" }, pressedBy);
+    await askAsSite("email.send", { ...plain, to, subject: "Tomorrow at six" }, pressedBy);
   // A job has no member of staff behind it.
-  await askAsSite("email.send", { ...email, to: "asha@home.example", subject: "News" }, null);
+  await askAsSite("email.send", { ...plain, to: "asha@home.example", subject: "News" }, null);
 
   const person = { kind: "person", collection: null, id: accountId };
   const [line, ...others] = await linesFor(olga, { thing: person });

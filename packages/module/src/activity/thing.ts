@@ -53,6 +53,11 @@ export interface Thing {
   readonly needs?: Permission | readonly Permission[];
   /** The account that it is about. The log forgets the name and the values together with it. */
   readonly accountId?: string | null;
+  /**
+   * The address of somebody who may have no account. The log forgets the name and the values with an
+   * account or a record that has it.
+   */
+  readonly address?: string;
   /** It is about a person, so the log forgets the name once the thing is gone for good. */
   readonly isPersonal?: boolean;
   /** What else the sentence says, as {note}, such as the button that somebody pressed. */

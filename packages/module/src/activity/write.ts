@@ -130,6 +130,7 @@ export const lineFor = Effect.fnUntraced(function* ({
     thing_name: thing && writeLabel(thing.name),
     needs: writeNeeds(thing),
     account_id: thing?.accountId ?? null,
+    address: thing?.address?.toLowerCase() ?? null,
     note: thing?.note ?? null,
     changes: "[]",
     has_failed: 0,
@@ -238,7 +239,7 @@ const finishing = Effect.fnUntraced(function* (
     sql<object>`UPDATE pakshi_activity SET kind = ${thing.kind},
       collection = ${thing.collection ?? null}, thing_id = ${thing.id}, needs = ${writeNeeds(before, after)},
       thing_name = ${isGone && thing.isPersonal ? null : writeLabel(thing.name)},
-      account_id = ${thing.accountId ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
+      account_id = ${thing.accountId ?? null}, address = ${thing.address?.toLowerCase() ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
       changes = ${writeChanges(running ? joined(running.changes, changes) : changes)}
       WHERE id = ${id}`,
   ];
@@ -247,23 +248,32 @@ const finishing = Effect.fnUntraced(function* (
 /**
  * Forgets who and what something was, because somebody erased it or the account that it belongs to.
  * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
- * their own lines. `ids` is a query.
+ * their own lines. `ids` and `addresses` are queries, and an address counts for lines about somebody
+ * who has no account.
  */
 export const forgetNames = Effect.fnUntraced(function* (
   gone:
-    | { readonly accountId: string }
-    | { readonly collection: string; readonly ids: Statement<object> },
+    | { readonly accountId: string; readonly address: string }
+    | {
+        readonly collection: string;
+        readonly ids: Statement<object>;
+        readonly addresses: Statement<object>;
+      },
 ) {
   const { sql } = yield* Database;
   const [lines, items] =
     "accountId" in gone
-      ? [sql`account_id = ${gone.accountId}`, sql`thing_id = ${gone.accountId}`]
+      ? [
+          sql`account_id = ${gone.accountId} OR address = ${gone.address.toLowerCase()}`,
+          sql`thing_id = ${gone.accountId}`,
+        ]
       : [
-          sql`kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids})`,
+          sql`(kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids}))
+            OR (account_id IS NULL AND address IN (${gone.addresses}))`,
           sql`thing_id IN (${gone.ids})`,
         ];
   return [
-    sql<object>`UPDATE pakshi_activity SET thing_name = NULL, changes = (
+    sql<object>`UPDATE pakshi_activity SET thing_name = NULL, address = NULL, changes = (
       SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL,
         '$.isForgotten', json('true')), '$.of'))
       FROM json_each(changes)) WHERE ${lines}`,

@@ -11,6 +11,7 @@ import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { isPaidFor, refuseWithoutAccount, wasPaidFor } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
+import { addressesOf } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
 import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
@@ -77,10 +78,14 @@ export const statementsFor = Effect.fnUntraced(function* (
     const files = yield* Files;
     const erased = eraseRecords(collections, followed.names);
     const idsOf = (name: string) => sql.unsafe<{ id: string }>(`SELECT id FROM ${erasedOf(name)}`);
-    const uses = yield* Effect.forEach(erased, ({ name }) => files.erase(name, idsOf(name)));
-    const lines = yield* Effect.forEach(erased, ({ name }) =>
-      forgetNames({ collection: name, ids: idsOf(name) }),
+    const uses = yield* Effect.forEach(erased, ({ collection: { name } }) =>
+      files.erase(name, idsOf(name)),
     );
+    const lines = yield* Effect.forEach(erased, ({ collection }) => {
+      const { name } = collection;
+      const addresses = sql.unsafe<object>(addressesOf(collection, erasedOf(name)));
+      return forgetNames({ collection: name, ids: idsOf(name), addresses });
+    });
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
       ...uses.flat(),
