@@ -191,6 +191,10 @@ export const shop = {
     uncountedShort: "Not counted",
     soldOut: "Sold out",
     left: "{{count}} left",
+    missing_one:
+      "Buyers have paid for one more than there is. Once you have more, type how many are left for others.",
+    missing_other:
+      "Buyers have paid for {{count}} more than there are. Once you have more, type how many are left for others.",
     toSend_one: "One more is sold and still here. Don't count it.",
     toSend_other: "{{count}} more are sold and still here. Don't count them.",
     held_one: "Somebody is paying for one of these now.",

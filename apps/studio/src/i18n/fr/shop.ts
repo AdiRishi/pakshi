@@ -195,6 +195,10 @@ export const shop: typeof english = {
     uncountedShort: "Pas compté",
     soldOut: "Épuisé",
     left: "Reste {{count}}",
+    missing_one:
+      "Des acheteurs en ont payé un de plus qu'il n'y en a. Quand vous en aurez d'autres, tapez combien il en reste.",
+    missing_other:
+      "Des acheteurs en ont payé {{count}} de plus qu'il n'y en a. Quand vous en aurez d'autres, tapez combien il en reste.",
     toSend_one: "Un de plus est vendu et encore ici. Ne le comptez pas.",
     toSend_other: "{{count}} de plus sont vendus et encore ici. Ne les comptez pas.",
     held_one: "Quelqu'un est en train d'en payer un.",
