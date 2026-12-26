@@ -59,6 +59,8 @@ export const en = {
   "form.firstLanguage": "Write the reply in {language} too. Everybody else gets that one.",
   "form.half": "A reply needs a subject and a text.",
   "form.long": "At most {most} characters.",
+  "form.lostReader":
+    "Nobody gets an email about new answers, because the last one has left the team.",
   "form.outdated": "The automatic reply asks for something that this form doesn't have any more.",
   "form.stray": '"{sign}" isn\'t an answer of this form. Choose one of those below.',
   gone: "This isn't there any more.",
