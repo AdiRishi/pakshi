@@ -139,21 +139,21 @@ const accountsIn = (changes: readonly Change[]): readonly Named[] =>
         return Predicate.isString(id) ? [{ name, id }] : [];
       });
     const owner = "record" in change ? change.record.accountId : null;
+    const named = idsIn(
+      "record" in change ? change.record.values : "edit" in change ? change.edit.values : {},
+    );
     return [
       ...(owner === null ? [] : [{ id: owner }]),
-      ...("record" in change && !("edit" in change)
-        ? idsIn(change.record.values).map(({ id }) => ({ id }))
-        : []),
-      ...("edit" in change
-        ? idsIn(change.edit.values).map(({ name, id }) => ({
-            id,
-            kept: {
-              text: `SELECT 1 FROM ${collection.source} e
-                WHERE ${change.target.where.text} AND ${valueOf(collection, name, "e")} = ?`,
-              values: [...change.target.where.values, id],
-            },
-          }))
-        : []),
+      ...named.map(({ name, id }) => ({
+        id,
+        ...("edit" in change && {
+          kept: {
+            text: `SELECT 1 FROM ${collection.source} e
+              WHERE ${change.target.where.text} AND ${valueOf(collection, name, "e")} = ?`,
+            values: [...change.target.where.values, id],
+          },
+        }),
+      })),
     ];
   });
 

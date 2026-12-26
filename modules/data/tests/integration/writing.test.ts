@@ -2,7 +2,7 @@ import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { Row } from "../../src/contract/index.ts";
+import type { Change, Row } from "../../src/contract/index.ts";
 import { Records } from "../../src/index.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -483,10 +483,25 @@ it("finds an email however it was typed, and reads a list that nobody filled as 
 
 it("refuses a record that names an account which isn't there, and brings only the name of one that is", async () => {
   const site = await openSite(
-    siteOf({ meals: collection("records", { dish: text, cookId: { kind: "account" } }) }),
+    siteOf({
+      meals: collection(
+        "records",
+        { dish: text, cookId: { kind: "account" } },
+        { unique: [["cookId"]] },
+      ),
+    }),
   );
   const gone = { code: "not_found", message: "There is no account nobody." };
   await expect(site.create("meals", { dish: "Dal", cookId: "nobody" })).rejects.toMatchObject(gone);
+  const cookOf = (cookId: string): Change => ({
+    change: "upsert",
+    collection: "meals",
+    mine: false,
+    id: crypto.randomUUID(),
+    key: { cookId },
+    values: { dish: "Dal" },
+  });
+  await expect(site.write([cookOf("nobody")])).rejects.toMatchObject(gone);
 
   const { id } = await site.create("meals", { dish: "Dal", cookId: "tom" });
   const meal = await site.get("meals", id, { include: ["cook"] });
@@ -500,4 +515,6 @@ it("refuses a record that names an account which isn't there, and brings only th
     dish: "Sambar",
     cookId: "nobody",
   });
+  await site.write([cookOf("nobody")]);
+  expect(await site.get("meals", id)).toMatchObject({ dish: "Dal" });
 });
