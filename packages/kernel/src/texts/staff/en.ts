@@ -42,6 +42,27 @@ export const en = {
     "Until somebody does something about these, they stay undone. You get an email about the same problem once a day at most.",
   "problems.when":
     "When Pakshi has given something up, or something else needs a person. About the same problem once a day at most.",
+  "did.receivers.set_address": "Changed where {thing} is",
+  "did.receivers.try": "Sent a test to {thing}",
+  "did.receivers.send_again": "Sent what {thing} hadn't taken again",
+  "receivers.address": "Write an address that begins with https://, without a password in it.",
+  "receivers.name": "Write the name of the service, as in https://api.example.com/hooks.",
+  "receivers.own": "This is an address of your own site. Write the one of the other service.",
+  "receivers.gone": "The site doesn't send anything to this service any more.",
+  "receivers.missing": "{name} has no address yet",
+  "receivers.missingWhy":
+    "The site has something to tell this service. Until somebody writes its address, it gets nothing.",
+  "receivers.failed": "{name} doesn't take what the site sends",
+  "receivers.failedMany": {
+    one: "One message didn't arrive.",
+    other: "{count} messages didn't arrive.",
+  },
+  "receivers.noAnswer": "Nobody answered.",
+  "receivers.lastAnswer": "The last answer was {status}.",
+  "receivers.next":
+    "Ask whoever looks after the service. Then send the messages again in Settings.",
+  "receivers.off":
+    "It said that it wants no more, so Pakshi sends nothing there. Write its address again to go on.",
   "log.byButton": '{what}, with the button "{button}"',
   "log.goneAccount": "an account that was deleted ({id})",
   "log.gone": "something that is gone",

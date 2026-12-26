@@ -3,6 +3,8 @@ export { AddedModules, adopt } from "./added/adopt.ts";
 export { attentionModule } from "./attention/attention.ts";
 export { listGivenUp } from "./attention/problems.ts";
 export { allBackupRules } from "./backup.ts";
+export { pretendReceivers } from "./webhooks/receivers.ts";
+export { webhooksModule } from "./webhooks/module.ts";
 export { siteModule } from "./events.ts";
 export { findModule } from "./finding/find.ts";
 export { deliver } from "./jobs/deliver.ts";

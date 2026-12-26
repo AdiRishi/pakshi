@@ -1664,3 +1664,19 @@ hall.webhook("scale", {
   signedWith: { secret: "DOOR_KEY", as: { header: "X-Signature", hmac: "sha256" } },
   run: () => {},
 });
+// 374. A service that hears of an event that the site doesn't have
+defineSite({
+  ...basics,
+  data: {},
+  secrets: ["CRM_KEY"],
+  // @ts-expect-error
+  webhooks: { crm: { secret: "CRM_KEY", events: ["visit.asked"] } },
+});
+// 375. A service whose secret the site doesn't have
+defineSite({
+  ...basics,
+  data: {},
+  secrets: ["CRM_KEY"],
+  // @ts-expect-error
+  webhooks: { crm: { secret: ["CRM_KEY", "CRM_KEY_NEW"] } },
+});

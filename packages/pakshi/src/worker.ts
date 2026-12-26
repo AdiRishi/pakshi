@@ -94,11 +94,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       return {
         // SAFETY: Every handler gets an object.
         ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(
-            name,
-            // Another service can write an object that looks like a value of Pakshi.
-            (registry.isWebhook(name) ? input : decode(input)) as ValueObject,
-          ),
+          registry.run(name, (registry.takesJson(name) ? input : decode(input)) as ValueObject),
         ),
       };
     } catch (error) {

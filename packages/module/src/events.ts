@@ -11,6 +11,7 @@ import { rowsOf } from "./database/rows.ts";
 import { Jobs } from "./jobs/jobs.ts";
 import { job } from "./operations/job.ts";
 import { hash } from "./secrets.ts";
+import { saveOutgoing } from "./webhooks/outgoing.ts";
 
 export const runHandler = job("site.run", {
   handler: Schema.String,
@@ -47,7 +48,8 @@ export class Events extends Context.Service<
     Events,
     Effect.gen(function* () {
       const jobs = yield* Jobs;
-      const { sql } = yield* Database;
+      const database = yield* Database;
+      const { sql } = database;
       /** Of the job that asks for this event, if one does. */
       const roundsBefore = Effect.fnUntraced(function* () {
         const { run } = yield* Call;
@@ -65,12 +67,26 @@ export class Events extends Context.Service<
         ) {
           const { release } = yield* Call;
           const full = nameWithOwner(event, extension);
-          const hearing = release.definition.handlers.events.filter((one) => one.event === full);
-          if (!hearing.length) return [];
+          const { handlers, webhooks = {} } = release.definition;
+          const hearing = handlers.events.filter((one) => one.event === full);
+          const services = Object.keys(webhooks).filter((name) =>
+            webhooks[name]?.events.includes(full),
+          );
+          if (!hearing.length && !services.length) return [];
+          const forServices = yield* Effect.forEach(
+            services,
+            Effect.fnUntraced(function* (webhook) {
+              const id = yield* hash(eventId, "webhooks", webhook);
+              return yield* saveOutgoing({ id, webhook, event, data: payload }).pipe(
+                Effect.provideService(Database, database),
+                Effect.provideService(Jobs, jobs),
+              );
+            }),
+          );
           const rounds = yield* roundsBefore();
           // Each is a job of its own, so one that fails runs again alone. Each also has an ID of its own:
           // with a shared one, what one of them sends or charges would count as done for the others.
-          return yield* Effect.forEach(
+          const forHandlers = yield* Effect.forEach(
             hearing,
             Effect.fnUntraced(function* (one) {
               const own = yield* hash(eventId, one.name);
@@ -85,6 +101,7 @@ export class Events extends Context.Service<
               );
             }),
           );
+          return [...forHandlers, ...forServices.flat()];
         }),
       });
     }),
