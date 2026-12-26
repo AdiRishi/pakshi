@@ -18,6 +18,12 @@ const en = {
   "did.orders.cancel_parcel": "Cancelled what was in a parcel of order {thing}",
   "did.orders.cancel_parcel_and_refund":
     "Cancelled what was in a parcel of order {thing} and refunded it",
+  "cash.courier": "The courier",
+  "cash.corrected": "The parcel wasn't delivered after all.",
+  "cash.atParcel":
+    "The courier brought this money for a parcel. Open the order and say there what really became of the parcel.",
+  "cash.isOut":
+    "Parcel {number} is on its way, and the courier asks for the money at the door. Say first that it was delivered, came back or got lost.",
   "find.orders": "Orders",
   "home.to_send": "Orders to send",
   "home.to_collect": "Orders to collect",
@@ -39,6 +45,7 @@ const en = {
   "log.tracking": "Tracking",
   "order.address": "Say where this order goes.",
   "order.name": "Write the name of whoever gets it.",
+  "order.slipChanged": "What you can send has changed. Check the parcel and print a new slip.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
   "order.country":
     "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",
@@ -66,6 +73,7 @@ const en = {
   "parcel.which": "Several parcels of this order have left. Say which one it is, by its number.",
   "return.all":
     "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
+  "return.unpaid": "The buyer never paid for these items. Cancel them without a refund.",
   "return.amount": "Write an amount above zero in {currency}.",
   "return.doneBefore": "Your first try worked. Close this to see what came back.",
   "return.stockBack":
@@ -82,6 +90,8 @@ const en = {
   "state.delivered": "Delivered",
   "state.collected": "Collected",
   "state.cancelled": "Cancelled",
+  "email.placed": "The order is there, to be paid at the door",
+  "email.placedWhen": "When somebody orders and chooses cash on delivery.",
   "email.sent": "The order is on its way",
   "email.sentWhen": "When somebody on the team marks an order as sent.",
   "email.link": "The order has a new link",
@@ -101,6 +111,8 @@ const en = {
   "home.arrivedCancelled": "Its things were cancelled, so the buyer may have them for nothing.",
   "home.parcels": "{count} orders have a parcel that waits for you",
   "home.parcelsWhy": "They came back, got lost, or arrived after all.",
+  "home.erased": "The buyer of order {number} was erased",
+  "home.erasedWhy": "Check what happened after the backup before you send or hand over this order.",
   "home.unpaid": "Order {number} isn't paid",
   "home.unpaidWhy":
     "It is packed or partly sent, and its last day to pay is over. Ask the buyer, or take the bill back.",
@@ -126,6 +138,12 @@ const fr = translation<typeof en>()({
   "did.orders.cancel_parcel": "A annulé le contenu d'un colis de la commande {thing}",
   "did.orders.cancel_parcel_and_refund":
     "A annulé et remboursé le contenu d'un colis de la commande {thing}",
+  "cash.courier": "Le livreur",
+  "cash.corrected": "Finalement, le colis n'a pas été livré.",
+  "cash.atParcel":
+    "Le livreur a rapporté cet argent pour un colis. Ouvrez la commande et indiquez-y ce qu'est vraiment devenu le colis.",
+  "cash.isOut":
+    "Le colis {number} est en route, et le livreur demande l'argent à la porte. Indiquez d'abord s'il est livré, revenu ou perdu.",
   "find.orders": "Commandes",
   "home.to_send": "Commandes à envoyer",
   "home.to_collect": "Commandes à retirer",
@@ -147,6 +165,8 @@ const fr = translation<typeof en>()({
   "log.tracking": "Suivi",
   "order.address": "Indiquez où va cette commande.",
   "order.name": "Indiquez le nom du destinataire.",
+  "order.slipChanged":
+    "Les articles disponibles ont changé. Vérifiez le colis et imprimez un nouveau bon.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
   "order.country":
     "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",
@@ -176,6 +196,7 @@ const fr = translation<typeof en>()({
   "parcel.which": "Plusieurs colis de cette commande sont partis. Indiquez lequel, par son numéro.",
   "return.all":
     "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
+  "return.unpaid": "L'acheteur n'a pas payé ces articles. Annulez-les sans remboursement.",
   "return.amount": "Indiquez un montant positif en {currency}.",
   "return.doneBefore":
     "Votre premier essai a réussi. Fermez cette fenêtre pour voir ce qui est revenu.",
@@ -193,6 +214,8 @@ const fr = translation<typeof en>()({
   "state.delivered": "Livrée",
   "state.collected": "Retirée",
   "state.cancelled": "Annulée",
+  "email.placed": "La commande est là, à payer à la livraison",
+  "email.placedWhen": "Quand quelqu'un commande et choisit le paiement à la livraison.",
   "email.sent": "La commande est en route",
   "email.sentWhen": "Quand quelqu'un de l'équipe marque une commande comme envoyée.",
   "email.link": "La commande a un nouveau lien",
@@ -214,6 +237,9 @@ const fr = translation<typeof en>()({
     "Ses articles étaient annulés : l'acheteur les a peut-être sans les avoir payés.",
   "home.parcels": "{count} commandes ont un colis qui vous attend",
   "home.parcelsWhy": "Ils sont revenus, perdus, ou finalement arrivés.",
+  "home.erased": "Les données de l’acheteur de la commande {number} ont été effacées",
+  "home.erasedWhy":
+    "Vérifiez ce qui s’est passé depuis la sauvegarde avant d’expédier ou de remettre cette commande.",
   "home.unpaid": "La commande {number} n'est pas payée",
   "home.unpaidWhy":
     "Elle est prête ou envoyée en partie, et le dernier jour pour la payer est passé. Demandez à l'acheteur, ou retirez la demande de paiement.",

@@ -12,9 +12,9 @@ import { forVisitors } from "../texts/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
-import { countParcels, isOut, isStranded, type ParcelRow } from "./parcels.ts";
+import { countParcels, isStranded, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
-import { hereOf, itemsIn, type LineRow, type OrderRow, poolOf, writeTaxes } from "./rows.ts";
+import { hereOf, itemsIn, type LineRow, type OrderRow, poolHere, writeHere } from "./rows.ts";
 import { writeOrderTerms } from "./terms.ts";
 
 /*
@@ -101,6 +101,18 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
   ]);
   const say = forVisitors.in(yield* readerFor(language));
   yield* ask(orderMoney, "name", { order: id, title: say("order", { number: String(number) }) });
+  const placed = {
+    ...order,
+    status: "placed",
+    number,
+    placed_at: now,
+    ...(order.pay_by === "cash" && { released_at: now }),
+  } as const;
+  const { save } = yield* Events;
+  yield* carryOut([
+    sql`UPDATE shop_orders SET released_at = ${placed.released_at} WHERE id = ${id}`,
+    ...(yield* save("order.placed", { order: yield* presentOrder(placed, lines, []) })),
+  ]);
 });
 
 /** The money covers all of it. */
@@ -110,10 +122,13 @@ export const payOrder = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
-  const paid = { ...order, paid_at: paidAt };
+  const paid = { ...order, paid_at: paidAt, released_at: order.released_at ?? paidAt };
   yield* carryOut([
-    sql`UPDATE shop_orders SET paid_at = ${paidAt}, pay_until = NULL WHERE id = ${order.id}`,
-    ...(yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
+    sql`UPDATE shop_orders SET paid_at = ${paidAt}, released_at = coalesce(released_at, ${paidAt}),
+      paid_once = 1, pay_until = NULL WHERE id = ${order.id}`,
+    ...(order.paid_once
+      ? []
+      : yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
   ]);
 });
 
@@ -125,7 +140,7 @@ export const awaitMoney = Effect.fnUntraced(function* ({ id }: OrderRow, until: 
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
-    sql`UPDATE shop_orders SET paid_at = NULL, pay_until = ${until}, updated_at = ${now}
+    sql`UPDATE shop_orders SET paid_at = NULL, released_at = NULL, pay_until = ${until}, updated_at = ${now}
       WHERE id = ${id}`,
     ...(until === null ? [] : [yield* closeUnpaidAt(id, until)]),
   ]);
@@ -165,7 +180,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
     })),
     sql`UPDATE shop_parcels SET decided = 'cancelled' WHERE order_id = ${id} AND decided IS NULL
       AND state IN ('back', 'lost')`,
-    ...(yield* dropLines(parcels.some(isOut) ? itemsIn(lines) : lines)),
+    ...(yield* dropLines(lines)),
     sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'cancelled', cancelled_at = ${now}, pay_until = NULL,
       updated_at = ${now} WHERE id = ${id}`,
@@ -180,9 +195,9 @@ export const cancelOrder = Effect.fnUntraced(function* (
 const dropLines = Effect.fnUntraced(function* (lines: readonly LineRow[]) {
   const { sql } = yield* Database;
   return lines.map((line) => {
-    const ends = hereOf(line) + line.stranded;
-    const { left } = drop(poolOf(line), ends);
-    return sql<object>`UPDATE shop_order_lines SET cancelled = cancelled + ${ends},
-      unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)} WHERE id = ${line.id}`;
+    // A delivery whose parcel has left keeps its price.
+    const here = poolHere(line);
+    return sql<object>`UPDATE shop_order_lines SET ${sql.update(writeHere(drop(here, here.units).left))},
+      cancelled = cancelled + ${line.kind === "item" ? here.units : 0} WHERE id = ${line.id}`;
   });
 });

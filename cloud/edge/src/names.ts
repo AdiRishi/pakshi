@@ -8,6 +8,7 @@ export const entrypoints = {
   previewToRuntime: "PreviewToRuntime",
   /** The site's `WORKFLOWS`. */
   workflows: "Workflows",
+  backups: "Backups",
   /** The Runtime's `SITE`. */
   toSite: "ToSite",
   /** The Runtime's `CANDIDATE`, a site that no visitor gets yet. */

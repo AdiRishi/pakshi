@@ -1,10 +1,7 @@
 import type { Context } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
-import { refusedByPakshi } from "./stopped.ts";
-
-const withNumber = ({ work }: Context) =>
-  new Error(`This page couldn't be shown. The number for the log is ${work.request}.`);
+import { pageFailure, refusedByPakshi } from "./stopped.ts";
 
 /**
  * Writes what broke in a query into the log, and gives an error in its place that can go to a browser.
@@ -25,7 +22,7 @@ export async function hideFailure<Thrown>(
     : null;
   const hidden = said
     ? Object.assign(new Error(said.message), { code: said.code, fields: said.fields })
-    : withNumber(context);
+    : new Error(pageFailure(context));
   // The page fails with it, and there is a line for the cause already.
   work.told.add(hidden);
   return hidden;

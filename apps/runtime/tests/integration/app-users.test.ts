@@ -3,7 +3,15 @@ import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { askAsSite, listing, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import {
+  askAsSite,
+  listing,
+  onSite,
+  openAsOwner,
+  openSite,
+  siteOf,
+  setPrices,
+} from "../support/studio.ts";
 
 const asha = { id: "user_asha", email: "asha@school.example", name: "आशा", emailVerified: true };
 const art = { collection: "courses", id: "art" };
@@ -218,12 +226,12 @@ it("merges this browser's guest cart when a returning app user signs in", async 
       accounts: { join: "app", signInWith: [], fields: {} },
       payments: { currencies: { GBP: "stripe" } },
       shop,
-      collections: shopCollections(shop, "GBP"),
+      collections: shopCollections(shop),
     }),
   );
   const staff = await openAsOwner();
   const product = { collection: "shop/products", id: "jumper" };
-  const variant = { id: "small", options: [], price: { $money: [1800, "GBP"] } };
+  const variant = { id: "small", options: [] };
   const { revision } = await staff.call("content.save_draft", {
     ...product,
     language: "en",
@@ -231,6 +239,7 @@ it("merges this browser's guest cart when a returning app user signs in", async 
     seo: null,
     revision: null,
   });
+  await setPrices(staff, product.id, { [variant.id]: 1800 });
   await staff.call("content.publish", { ...product, languages: ["en"], revision });
   await staff.call("stock.count", {
     once: "first",

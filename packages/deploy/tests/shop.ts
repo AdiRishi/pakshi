@@ -169,10 +169,14 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
 
   const destroy = findOwned(name).pipe(Effect.flatMap(destroySite));
 
-  const backUpTo = (folder: string) =>
-    Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder));
+  const backUpTo = (folder: string, night?: string) =>
+    Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder, night));
   const restoreFrom = (folder: string, build: SiteBuild) =>
-    restoreSite({ name, visitors: null, build, runtime: runtimeOf("new"), services: {} }, folder);
+    restoreSite(
+      { name, visitors: null, build, runtime: runtimeOf("new"), services: {} },
+      folder,
+      () => Effect.succeed({ accounts: [], files: [] }),
+    );
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;
     if ("backUpTo" in command) return backUpTo(command.backUpTo).pipe(Effect.asVoid, Effect.orDie);
@@ -191,7 +195,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
 
   return {
     account,
-    backUp: (folder: string) => run(backUpTo(folder)),
+    backUp: (folder: string, night?: string) => run(backUpTo(folder, night)),
     restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
     rewind: (at: Date, bookmark: string | null = null) => run(rewindSite(name, { at, bookmark })),
     plan: (build: SiteBuild) => run(deployment(build)),

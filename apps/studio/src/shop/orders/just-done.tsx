@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
+import { usePrintLabel } from "../couriers/print-label.ts";
 import { inTurns } from "./turns.ts";
 import { words } from "./words.ts";
 
@@ -17,6 +18,8 @@ interface JustDone {
     readonly id: string;
     readonly parcel: string;
     readonly name: string;
+    /** The booking whose label is on it. */
+    readonly label?: string | undefined;
   }[];
   readonly step: "sent" | "ready";
   readonly at: number;
@@ -68,6 +71,7 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
     return () => clearTimeout(timer);
   }, [at]);
   const { explain } = useUi();
+  const printLabel = usePrintLabel();
   /** Those that didn't come back, with why. */
   const [refused, setRefused] = useState<Refused>([]);
   const [first, ...others] = orders;
@@ -132,7 +136,13 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
     );
   }
   return (
-    <Notice tone="good" actions={[takeBack(orders)]}>
+    <Notice
+      tone="good"
+      actions={[
+        ...(first.label === undefined ? [] : [printLabel.again(first.label, name)]),
+        takeBack(orders),
+      ]}
+    >
       {!isOne
         ? text.areSent(orders.length, count)
         : step === "sent"

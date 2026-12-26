@@ -8,9 +8,19 @@ import {
 
 import { modulesDefinition } from "./added-module.ts";
 import { collectionDefinitions, fieldDefinitions } from "./collection-definitions.ts";
+import { partsOfCourier } from "./courier.ts";
 import type { ExtensionParts } from "./extension-parts.ts";
 import { paymentsDefinition } from "./payment-provider.ts";
 import type { SiteDefinition } from "./site-definition.ts";
+
+function shopDefinition({ couriers = [], fields, ...shop }: NonNullable<SiteDefinition["shop"]>) {
+  const known = couriers.map(partsOfCourier).map(({ id, about }) => [id, about] as const);
+  return {
+    ...shop,
+    fields: fieldDefinitions(fields),
+    ...(known.length > 0 && { couriers: Object.fromEntries(known) }),
+  };
+}
 
 /** The definition as the Runtime reads it. Only the handlers are missing, which files add later. */
 export function baseDefinition(
@@ -33,7 +43,7 @@ export function baseDefinition(
     events,
     webhooks,
   } = site;
-  const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
+  const shop = site.shop && shopDefinition(site.shop);
   const payments = site.payments && paymentsDefinition(site.payments);
   const currency = shopCurrency(payments);
   return {
@@ -45,7 +55,7 @@ export function baseDefinition(
       Object.assign(
         collectionDefinitions(data, null),
         ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
-        shop && currency !== undefined ? shopCollections(shop, currency, studio?.names) : {},
+        shop && currency !== undefined ? shopCollections(shop, studio?.names) : {},
       ),
     ),
     pages: { ...site.pages },

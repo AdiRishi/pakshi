@@ -8,7 +8,9 @@ import * as Effect from "effect/Effect";
 import type { ShopInput } from "../contract/index.ts";
 import { older, pageOf } from "../finding/pages.ts";
 import { havingAll } from "../finding/terms.ts";
+import { heldByOthers } from "../orders/held.ts";
 import { shopOfSite } from "../site.ts";
+import { available } from "../stock/free.ts";
 import { findCategory } from "./categories.ts";
 import { presentProducts } from "./product.ts";
 import { termOf } from "./terms.ts";
@@ -86,7 +88,11 @@ const hasVariant = Effect.fnUntraced(function* ({ options, inStock }: Wanted) {
   if (!options.length && !inStock) return sql<object>`1`;
   const conditions = [
     sql`v.product = t.product AND v.on_sale = 1`,
-    ...(inStock ? [sql`(v.stock IS NULL OR v.stock > 0)`] : []),
+    ...(inStock
+      ? [
+          sql`(v.stock IS NULL OR ${yield* available} > ${yield* heldByOthers("stock", "v.id", null)})`,
+        ]
+      : []),
     ...options.map(
       ([name, value]) => sql`EXISTS (SELECT 1 FROM json_each(v.options) o
         WHERE o.key = ${name} AND o.value = ${value})`,

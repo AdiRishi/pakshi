@@ -240,7 +240,7 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
               }, work))
           : undefined;
       if (new URL(request.url).pathname.startsWith("/pakshi/"))
-        return tellRequest(request, work, () =>
+        return tellRequest(request, joined.definition, work, () =>
           joined.answerPakshi(request, env, work, context.props ?? {}, readUser),
         );
       return answerApp(request, env, work, readUser, (one) =>

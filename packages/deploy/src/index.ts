@@ -40,3 +40,4 @@ export { Hostname } from "./site/finding/hostname.ts";
 export { SiteName } from "./site/finding/names.ts";
 export { SecretName, Services } from "./site/versions/bindings.ts";
 export { readStatus } from "./status.ts";
+export type { Backup } from "./backup/folder.ts";

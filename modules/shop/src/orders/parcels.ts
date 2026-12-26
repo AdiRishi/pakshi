@@ -4,8 +4,9 @@ import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
+import { add, type Pool, take } from "../rules/books.ts";
 import { parcelStates } from "../rules/order.ts";
-import type { LineRow } from "./rows.ts";
+import { type LineRow, poolHere, poolOut, Taxes, writeHere, writeOut } from "./rows.ts";
 
 /*
  * What leaves of an order leaves in parcels. One that is `packed` hasn't left: it holds a place on the
@@ -29,6 +30,12 @@ const ParcelRow = Schema.Struct({
   sent_at: Time,
   /** What the call that sent it is named, if it has a name. */
   once: Text,
+  /** What the courier asks for at the door. `null` if the buyer has paid before. */
+  collect: Schema.NullOr(Schema.Int),
+  /** The payment in the books, once the courier has the money. */
+  cash_payment: Text,
+  /** What everything in it was worth when it left, with the delivery if it carries it. */
+  value: Schema.Int,
   /** When the buyer got an email about it. */
   told_at: Time,
   /** When staff or the courier said what became of it. */
@@ -51,7 +58,10 @@ export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[])
   const { sql } = yield* Database;
   const rows =
     yield* sql<object>`SELECT p.*, (SELECT json_group_array(json_object('line', x.line_id,
-      'quantity', x.units, 'unfit', x.unfit)) FROM shop_parcel_lines x WHERE x.parcel_id = p.id) AS things
+      'quantity', x.units, 'unfit', x.unfit) ORDER BY l.position) FROM shop_parcel_lines x
+        JOIN shop_order_lines l ON l.id = x.line_id AND l.kind = 'item'
+      WHERE x.parcel_id = p.id) AS things,
+      (SELECT coalesce(sum(value), 0) FROM shop_parcel_lines WHERE parcel_id = p.id) AS value
     FROM json_each(${JSON.stringify(orders)}) wanted
       JOIN shop_parcels p ON p.order_id = wanted.value ORDER BY p.order_id, p.number`;
   return Map.groupBy(yield* checkParcels(rows), (parcel) => parcel.order_id);
@@ -72,6 +82,53 @@ export const isStranded = ({ state }: Pick<ParcelRow, "state">) =>
   state === "back" || state === "lost";
 /** One that the buyer has, or that is on its way to them. */
 export const isOut = (parcel: ParcelRow) => hasLeft(parcel) && !isStranded(parcel);
+
+const checkPieces = checkRows(
+  Schema.Struct({
+    line_id: Schema.String,
+    units: Schema.Int,
+    value: Schema.Int,
+    taxes: Taxes,
+  }),
+);
+
+type Move = (line: LineRow, pieces: Pool) => { readonly here: Pool; readonly out: Pool };
+/** It is on its way to the buyer again, after a report that was wrong. */
+const outAgain: Move = (line, pieces) => {
+  const { gone, left } = take(poolHere(line), pieces);
+  return { here: left, out: add(poolOut(line), gone) };
+};
+/** It didn't reach the buyer, so all that it carried is in the shop's pool again. */
+const back: Move = (line, pieces) => {
+  const { gone, left } = take(poolOut(line), pieces);
+  return { here: add(poolHere(line), gone), out: left };
+};
+/** It came back, and its order is over. */
+const ended: Move = (line, pieces) => ({
+  here: poolHere(line),
+  out: take(poolOut(line), pieces).left,
+});
+
+/** Moves the value of what a parcel carries, the delivery as well, from one pool of its lines to the other. */
+export const moveValues = Effect.fnUntraced(function* (
+  { id }: ParcelRow,
+  lines: readonly LineRow[],
+  move: Move,
+) {
+  const { sql } = yield* Database;
+  const rows = yield* sql<object>`SELECT line_id, units, value, taxes FROM shop_parcel_lines
+    WHERE parcel_id = ${id}`;
+  return (yield* checkPieces(rows)).flatMap(({ line_id, ...pieces }) => {
+    const line = lines.find((one) => one.id === line_id);
+    if (!line) return [];
+    const { here, out } = move(line, pieces);
+    return [
+      sql<object>`UPDATE shop_order_lines SET ${sql.update({ ...writeHere(here), ...writeOut(out) })}
+        WHERE id = ${line_id}`,
+    ];
+  });
+});
+export const moves = { outAgain, back, ended };
 
 /** The lines with what is in a parcel of each. */
 export const linesIn = ({ things }: ParcelRow, lines: readonly LineRow[]) =>
@@ -97,12 +154,13 @@ export const countParcels = (sql: SqlClient, order: string): readonly Statement<
       quantity - cancelled - sent - stranded, 0) WHERE order_id = ${order}`,
   sql<object>`UPDATE shop_orders SET fulfilment_state = CASE
       WHEN NOT EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order}
-          AND sent + stranded > 0)
+          AND kind = 'item' AND sent + stranded > 0)
         THEN iif(EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order} AND state = 'packed'),
           'packed', 'unsent')
       WHEN EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order} AND to_send > 0)
         THEN 'part_sent'
-      WHEN EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order} AND stranded > 0)
+      WHEN EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order} AND kind = 'item'
+          AND stranded > 0)
         THEN 'stranded'
       WHEN EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order}
           AND state IN ('sent', 'refused'))

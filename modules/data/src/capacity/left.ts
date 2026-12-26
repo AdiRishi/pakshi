@@ -71,7 +71,7 @@ const readPlace = Effect.fnUntraced(function* (
       place.set(field, null);
       continue;
     }
-    const value = options && toScalar(options, wanted);
+    const value = options && toScalar(options, wanted, collection.mainLanguage);
     if (value === undefined)
       return yield* invalid(
         collection,

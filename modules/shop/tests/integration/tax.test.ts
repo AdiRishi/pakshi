@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
+import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
 import { openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -43,6 +43,31 @@ it("taxes each thing by its kind, and says so on the receipt and to staff", asyn
   expect(shop.emails[0]?.text).toContain("The total includes £14.00 VAT (20%).");
   const [{ issuer_id: issuer } = {}] = await shop.rows("SELECT issuer_id FROM shop_orders");
   expect(await shop.staff("taxes.places", {})).toMatchObject({ issuer });
+});
+
+it("taxes rounded cash prices and charges the delivery rate on the cash fee", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop, { fee: 200 });
+  await shop.staff("taxes.save_rate", {
+    ...britain,
+    kind: "delivery",
+    from: "2027-03-10",
+    parts: vat(5),
+  });
+  const jumper = await addProduct(shop, { sizes: { S: [1033, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  const order = await asha.orderWithCash();
+  expect(await linesOf(shop)).toMatchObject([
+    { title: "Moor jumper", value: 3005, taxes: "VAT 20% 501" },
+    { title: "Royal Mail", value: 395, taxes: "VAT 5% 19" },
+    { title: "Cash on delivery", value: 200, taxes: "VAT 5% 10" },
+  ]);
+  expect(await shop.staff("orders.get", { order })).toMatchObject({
+    total: pounds(3600),
+    tax: pounds(530),
+  });
 });
 
 const row = (country: string) => ({

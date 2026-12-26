@@ -1,6 +1,14 @@
 import { foldText, type Permission, permissionOn, type Where } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { foldedIn, searchPhrase, decode, filesIn, findFiles, holdsMoney } from "@repo/fields";
+import {
+  foldedIn,
+  searchPhrase,
+  decode,
+  filesIn,
+  findFiles,
+  holdsMoney,
+  phoneNumber,
+} from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
@@ -118,10 +126,18 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
  */
 const matching = Effect.fnUntraced(function* (search: string | null) {
   const { sql } = yield* Database;
-  const fields = accountFields((yield* Call).release.definition);
+  const { definition } = (yield* Call).release;
+  const fields = accountFields(definition);
   const phones = phoneKeys(fields);
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
   const digits = (search ?? "").replaceAll(/[\s().+-]/gu, "");
+  const full = phoneNumber(search ?? "", definition.languages[0]);
+  const inNumber = (column: string) => {
+    const value = digitsOf(sql, column);
+    return full.startsWith("+") && full.slice(1) !== digits
+      ? sql`(instr(${value}, ${digits}) > 0 OR ${value} = ${full.slice(1)})`
+      : sql`instr(${value}, ${digits}) > 0`;
+  };
   const hasWords = sql.and([
     sql`1`,
     ...words.map(foldText).map((word) => {
@@ -133,10 +149,10 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
     }),
   ]);
   if (!/^\d{3,}$/u.test(digits)) return sql`unfinished_since IS NULL AND ${hasWords}`;
-  const hasPhone = sql`(instr(${digitsOf(sql, "phone")}, ${digits}) > 0 OR EXISTS (
+  const hasPhone = sql`(${inNumber("phone")} OR EXISTS (
         SELECT 1 FROM json_each(fields) f
         WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
-          AND instr(${digitsOf(sql, "f.value")}, ${digits}) > 0))`;
+          AND ${inNumber("f.value")}))`;
   return sql`unfinished_since IS NULL AND (${hasWords} OR ${hasPhone})`;
 });
 

@@ -1,8 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { quoted, readSchemaSql } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
-
-export const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /** An entry of `sqlite_schema`: a table, an index or a trigger, with the statement that makes it. */
 export interface SchemaItem {
@@ -18,11 +17,6 @@ export interface Table {
   /** Those that identify a row. */
   readonly key: readonly string[];
 }
-
-/** Everything that doesn't belong to Cloudflare or to SQLite. */
-export const readSchemaSql = `SELECT type, name, sql FROM sqlite_schema WHERE sql IS NOT NULL
-  AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
-  ORDER BY type, name`;
 
 const Items = Schema.Array(
   Schema.Struct({ type: Schema.String, name: Schema.String, sql: Schema.String }),

@@ -1,6 +1,6 @@
 import { productsCollection } from "@repo/definition";
 import { nameOfThing } from "@repo/definition/values";
-import { Mark, Section, TextLink } from "@repo/ui";
+import { Mark, Section, TextLink, useFormat } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import clsx from "clsx";
 import { ImageOff } from "lucide-react";
@@ -39,6 +39,7 @@ export function Items({ order }: { order: Order }) {
             key={line.id}
             line={line}
             isHere={isStillHere(order)}
+            showDay={lines.length > 1}
             hasPicture={hasPictures}
             hasWish={!wish}
             isCancelled={order.status === "cancelled"}
@@ -54,6 +55,7 @@ interface ItemProps {
   line: Order["lines"][number];
   /** Whether it is still to be packed or collected. */
   isHere: boolean;
+  showDay: boolean;
   /** Whether there is a place for one, so that the names stand below each other. */
   hasPicture: boolean;
   /** Whether its wish stands here, and not above all items. */
@@ -66,9 +68,10 @@ const Wish = ({ note }: { note: string }) => (
   <p className="bg-muted rounded-ui px-2.5 py-1.5">{useWords(words).wish(note)}</p>
 );
 
-function Item({ line, isHere, hasPicture, hasWish, isCancelled }: ItemProps) {
+function Item({ line, isHere, showDay, hasPicture, hasWish, isCancelled }: ItemProps) {
   const text = useWords(words);
   const money = useMoney();
+  const { day } = useFormat();
   const products = useCollection(productsCollection);
   const { product, image, sku, note, missing, total } = line;
   const { quantity, toSend, withBuyer, stranded, cancelled, returned } = line;
@@ -104,6 +107,9 @@ function Item({ line, isHere, hasPicture, hasWish, isCancelled }: ItemProps) {
           )}
         </span>
         {sku && <span className="text-muted-foreground select-all">{sku}</span>}
+        {showDay && line.comesOn && (
+          <Mark tone="waiting">{text.waitsUntil(day(line.comesOn))}</Mark>
+        )}
         {missing > 0 && <Mark tone="bad">{text.itemsMissing(missing)}</Mark>}
         {isHere && withBuyer > 0 && (
           <span className="text-muted-foreground">
@@ -127,13 +133,14 @@ function Item({ line, isHere, hasPicture, hasWish, isCancelled }: ItemProps) {
 function Sums({ order }: { order: Order }) {
   const text = useWords(words);
   const money = useMoney();
-  const { discount, delivery, deliveryPrice, total, tax, refunded, isBack } = order;
+  const { discount, delivery, deliveryPrice, fee, total, tax, refunded, isBack } = order;
   return (
     <dl className="grid gap-1">
       {discount && <Sum name={text.code(discount.code)}>−{money(discount.amount)}</Sum>}
       <Sum name={delivery || text.delivery}>
         {deliveryPrice.$money?.[0] === 0 ? text.free : money(deliveryPrice)}
       </Sum>
+      {fee && <Sum name={fee.title}>{money(fee.amount)}</Sum>}
       <Sum name={<strong>{text.total}</strong>}>
         <strong>{money(total)}</strong>
       </Sum>

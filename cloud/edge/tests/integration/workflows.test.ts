@@ -1,8 +1,10 @@
+import { nights } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { runForProject } from "../../src/workflows.ts";
 import { fakeNamespace } from "../namespace.ts";
+import { live, openWalks } from "../walks.ts";
 
 const DIRECTORY = env.DIRECTORY;
 
@@ -57,4 +59,20 @@ it("counts a run that a site starts again", async () => {
   // The rest of the 300 for this minute.
   await env.USAGE.getByName("walks").take("workflows", 299, { most: 300, seconds: 60 });
   expect(await run.restart({}).catch(String)).toContain("has started its 300 runs for this minute");
+});
+
+it("backs up a project's bookings through the edge Workflow", async () => {
+  const walks = await openWalks();
+  await walks.open(live, "/book", { method: "POST", body: new FormData() });
+  await exports.Backups({ props: { project: "walks" } }).create();
+  await vi.waitFor(
+    async () => {
+      const { objects } = await env.FILES.list({ prefix: nights, delimiter: "/" });
+      expect(objects).toHaveLength(1);
+    },
+    { timeout: 15000 },
+  );
+  const { objects } = await env.FILES.list({ prefix: nights });
+  const records = objects.find((file) => file.key.endsWith("/records/0"));
+  expect(await (await env.FILES.get(records?.key ?? ""))?.text()).toContain("Asha");
 });

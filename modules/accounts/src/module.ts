@@ -36,7 +36,7 @@ import { blockPerson, unblockPerson } from "./people/block.ts";
 import { addAccount, saveOwnAccount, updateAccount } from "./people/by-site.ts";
 import { changeAddress, changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { copyPerson } from "./people/copy.ts";
-import { deleteAccount } from "./people/delete.ts";
+import { deleteAccount, rememberErasure, rememberJob } from "./people/delete.ts";
 import { findOrAdd } from "./people/find-or-add.ts";
 import { findPeople } from "./people/finds.ts";
 import {
@@ -168,6 +168,7 @@ export const accountsModule = defineModule(accounts, {
   },
   things: { account: accountThing, sent_email: emailThing },
   jobs: [
+    doing(rememberJob, rememberErasure),
     doing(tidyJob, () => tidy),
     doing(dropUnusedJob, () => dropUnused),
     doing(lateCodeJob, sendLateCode),

@@ -41,6 +41,21 @@ async function giveBack(page: Page, button: string | RegExp) {
   await expect(refundOf(page)).toBeHidden();
 }
 
+it("lets staff keep a bill when they press Back before asking for payment", async () => {
+  const page = await openStudio();
+  await openPage(page, "Payments");
+  await page.getByRole("button", { name: "Ask for a payment" }).click();
+  const title = page.getByLabel("What is it for?");
+  await title.fill("Two singing lessons");
+  await page.goBack();
+  const question = page.getByRole("alertdialog", { name: "Leave without saving?" });
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(title).toHaveValue("Two singing lessons");
+  await page.goBack();
+  await question.getByRole("button", { name: "Leave" }).click();
+  await expect(title).toBeHidden();
+});
+
 it("finds a payment, gives a part back, and then the rest with the booking", async () => {
   const clubId = await addClub();
   const creates = { clubPlaces: [{ child: "Léa", clubId }] };
