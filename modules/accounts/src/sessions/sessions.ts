@@ -32,10 +32,10 @@ const inDatabase = Effect.map(Database, ({ sql, batch }) => ({
   }),
 }));
 
-const currentId = Effect.gen(function* () {
-  const session = (yield* Call).visitor?.session ?? null;
-  return session === null ? null : yield* hash(session);
-});
+/** What a session is kept under. Whoever reads the database can't make the cookie from it. */
+export const sessionIdOf = (secret: string) => hash(secret);
+
+const currentId = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
 
 /** At most once a day, and after the answer, so that a page never waits for it. */
 export const extendSession = Effect.fnUntraced(function* (session: {
@@ -82,7 +82,7 @@ const newSession = Effect.fnUntraced(function* (accountId: string) {
   const now = yield* Clock.currentTimeMillis;
   const secret = newSecret();
   const statement = sql`INSERT INTO accounts_sessions (id, account_id, signed_in_at, expires_at)
-    VALUES (${yield* hash(secret)}, ${accountId}, ${now}, ${now + lifetime})`;
+    VALUES (${yield* sessionIdOf(secret)}, ${accountId}, ${now}, ${now + lifetime})`;
   return { secret, statement };
 });
 

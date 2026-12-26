@@ -1,4 +1,5 @@
 import type { ExecutionContext } from "@cloudflare/workers-types";
+import { sessionIdOf } from "@repo/accounts/runtime";
 import type { PressedBy } from "@repo/definition";
 import { findRelease } from "@repo/kernel";
 import { Call, type Release, type Staff, type Visitor } from "@repo/module/runtime";
@@ -24,6 +25,7 @@ export class Host extends Context.Service<
 interface Caller {
   /** Nobody is taken for the business by mistake, so everyone says it. `asStaff` is for staff. */
   readonly actor: Call["Service"]["actor"];
+  /** With the secret of their session, as the cookie has it. */
   readonly visitor?: Visitor | null;
   readonly staff?: Staff | null;
   readonly pressedBy?: PressedBy | null;
@@ -46,6 +48,14 @@ const readRelease = Effect.fnUntraced(function* (number: number | "live") {
 
 const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   bindings.SIMULATED ? atSimulatedTime(work) : work;
+
+const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: boolean) {
+  // Nobody is signed in to a preview, whatever cookies somebody sends there.
+  if (onlyReads) return { ...visitor, session: null, preview: null };
+  return visitor.session === null
+    ? visitor
+    : { ...visitor, session: yield* sessionIdOf(visitor.session) };
+});
 
 /**
  * Runs something for one caller, with the release that they see. What it leaves for `after` starts
@@ -71,8 +81,7 @@ export const calling = <A, E, R>(
     const call = {
       release,
       actor,
-      // Nobody is signed in to a preview, whatever cookies somebody sends there.
-      visitor: visitor && onlyReads ? { ...visitor, session: null, preview: null } : visitor,
+      visitor: visitor && (yield* readSession(visitor, onlyReads)),
       staff,
       pressedBy,
       extension,
