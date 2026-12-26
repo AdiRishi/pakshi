@@ -1,5 +1,5 @@
 import { ActionMenu, CommandPalette, type Place, Shell } from "@repo/ui";
-import { getRouteApi, Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
   ChevronsUpDown,
@@ -10,7 +10,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { readSites } from "../../pages/sites";
 import { useWords } from "../../words";
@@ -22,7 +22,7 @@ const app = getRouteApi("/_app");
 /** What every page knows about whoever looks. */
 export const useMe = () => app.useLoaderData();
 
-export function Frame() {
+export function Frame({ children }: { readonly children: ReactNode }) {
   const { organization, isAdministrator, hasTeams, teams, waiting } = useMe();
   const text = useWords(words);
   useFocusOnNewPage();
@@ -66,7 +66,7 @@ export function Frame() {
       menu={[{ places }]}
       account={<Account />}
     >
-      <Outlet />
+      {children}
     </Shell>
   );
 }

@@ -283,7 +283,10 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
-  await page.goto(`${address}/people/teams`);
+  await page.goto(`${address}/sites/nothing-here`);
+  await expect(page.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
+  await page.getByRole("link", { name: "People" }).click();
+  await page.getByRole("link", { name: "Teams" }).click();
   await page.getByRole("button", { name: "New team" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Clients");
   await page.getByRole("button", { name: "Make the team" }).click();
