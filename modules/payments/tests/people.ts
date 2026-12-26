@@ -45,13 +45,13 @@ interface Paying {
 
 /** Starts a payment for this visitor, or for the business. */
 export const startAs =
-  (site: TestSite, visitor: Visitor | null) =>
+  (site: TestSite, visitor: Visitor | null, extension: string | null = null) =>
   ({ amount = 1000, currency = "GBP", email, ...sale }: Sale) =>
     site.call(
       "payments.start",
       {
         title: "A sale",
-        amount: money(amount, currency),
+        amount: typeof amount === "number" ? money(amount, currency) : amount,
         returnTo: "/thanks",
         cameFrom: "/shop",
         buyer: { name: null, place: null, email: email ?? null },
@@ -67,7 +67,7 @@ export const startAs =
         once: null,
         ...sale,
       },
-      { visitor },
+      { visitor, extension, actor: visitor ? "visitor" : "business" },
     );
 
 /** Starts a payment as a handler does, for nobody who is there. */

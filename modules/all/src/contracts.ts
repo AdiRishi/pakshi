@@ -13,6 +13,7 @@ import type { ShopCalls } from "@repo/shop/contract";
 import type { couriers } from "@repo/shop/contract/couriers";
 import type { orders } from "@repo/shop/contract/orders";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
+import type { stock } from "@repo/shop/contract/stock";
 import type { taxes } from "@repo/shop/contract/taxes";
 import type { own, team, views } from "@repo/staff/contract";
 import type { transcripts } from "@repo/transcripts/contract";
@@ -49,6 +50,7 @@ export type StaffCall =
       | typeof orders
       | typeof own
       | typeof taxes
+      | typeof stock
       | typeof team
       | typeof transcripts
       | typeof views

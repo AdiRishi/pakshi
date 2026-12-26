@@ -170,9 +170,9 @@ it("refuses to publish a variant that belongs to another product", async () => {
   const own = crypto.randomUUID();
   await scarf([own]);
   await expect(
-    shop.staff("shop.change_stock", {
+    shop.staff("stock.count", {
       once: "copied",
-      changes: [{ product: "a-copy", variant: own, from: 0, to: 5 }],
+      changes: [{ product: "a-copy", variant: own, revision: 0, from: 0, to: 5 }],
     }),
   ).rejects.toMatchObject({ code: "invalid" });
 });

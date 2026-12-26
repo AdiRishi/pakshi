@@ -1,24 +1,64 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
-  "did.shop.change_stock": "Corrected the stock of {thing}",
+  "did.stock.set_warnings": "Changed {thing}",
+  "stock.warnings": "low stock warnings",
+  "stock.usual": "Shop default",
+  "stock.email": "Low stock",
+  "stock.when": "Once a day if more items are running out.",
+  "stock.subject": "{site} is running low on stock",
+  "stock.heading": "Stock is running low",
+  "stock.opening":
+    "These items have fallen below their warning levels. The numbers show how many are still free to sell.",
+  "stock.open": "Open inventory",
+  "stock.site": "Site name",
+  "stock.more":
+    "The full list is in the inventory. The rest will follow in the next email if stock is still low.",
+  "stock.job": "Staff could not get the low stock email.",
+  "did.stock.count": "Counted {thing}",
+  "did.stock.receive": "Received {thing}",
+  "did.stock.take_out": "Took {thing} out of stock",
   "home.count": "Stock to count",
   "home.countWhy": "Nobody can buy these until you say how many there are.",
   "log.andOthers": "{thing}, and others",
-  "stock.bought":
-    "Somebody bought some of these in the meantime, so fewer than none would be left. Look at the number again.",
+  "stock.gone":
+    "Some of these were sent in the meantime, or there are fewer. Look at the number again.",
+  "stock.changed": "Someone counted this item while you were working. Check the new number.",
+  "stock.otherOnce": "This was saved already, with other numbers. Look at the history.",
+  "stock.twice": "Two of these numbers are for the same thing. Leave one out.",
+  "stock.noVariant": "No product in the shop has a variant {id}.",
   "home.short": "Things that are missing",
   "home.shortWhy":
     "Buyers have paid for more of these than there is. Get more, or cancel one of the orders.",
 } as const;
 
 const fr = translation<typeof en>()({
-  "did.shop.change_stock": "A corrigé le stock de {thing}",
+  "did.stock.set_warnings": "A modifié {thing}",
+  "stock.warnings": "les alertes de stock",
+  "stock.usual": "Seuil par défaut",
+  "stock.email": "Stock faible",
+  "stock.when": "Une fois par jour si de nouveaux articles passent sous leur seuil d'alerte.",
+  "stock.subject": "Le stock de {site} est faible",
+  "stock.heading": "Le stock est faible",
+  "stock.opening":
+    "Ces articles sont passés sous leur seuil d'alerte. Les nombres indiquent les quantités encore disponibles à la vente.",
+  "stock.open": "Ouvrir l'inventaire",
+  "stock.site": "Nom du site",
+  "stock.more":
+    "La liste complète figure dans l'inventaire. Les autres articles figureront dans le prochain e-mail si leur stock reste faible.",
+  "stock.job": "L'équipe n'a pas pu recevoir l'alerte de stock.",
+  "did.stock.count": "A compté {thing}",
+  "did.stock.receive": "A reçu {thing}",
+  "did.stock.take_out": "A retiré {thing} du stock",
   "home.count": "Stock à compter",
   "home.countWhy": "Personne ne peut les acheter avant que vous indiquiez leur nombre.",
   "log.andOthers": "{thing}, et d'autres",
-  "stock.bought":
-    "Quelqu'un en a acheté entre-temps, il en resterait donc moins que zéro. Vérifiez à nouveau le nombre.",
+  "stock.gone":
+    "Certains ont été envoyés entre-temps, ou il y en a moins. Vérifiez à nouveau le nombre.",
+  "stock.changed": "Quelqu'un a compté cet article entre-temps. Vérifiez le nouveau nombre.",
+  "stock.otherOnce": "C'est déjà enregistré, avec d'autres nombres. Regardez l'historique.",
+  "stock.twice": "Deux de ces nombres sont pour le même article. Retirez-en un.",
+  "stock.noVariant": "Aucun article de la boutique n'a de variante {id}.",
   "home.short": "Articles qui manquent",
   "home.shortWhy":
     "Des acheteurs en ont payé plus qu'il n'y en a. Commandez-en, ou annulez une des commandes.",

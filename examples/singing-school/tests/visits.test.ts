@@ -1,3 +1,4 @@
+import { money } from "pakshi";
 import { expect, it } from "vitest";
 
 import { book, bookAlone, cancelVisit, join } from "../src/actions";
@@ -8,6 +9,26 @@ import { inChennai, openSchool, placeAfter } from "./school";
 const { local, student, visitor, publishClass } = await openSchool();
 
 const timeZone = "America/Toronto";
+
+it("keeps the price of an open booking when the teacher publishes a new one", async () => {
+  const visit = await publishClass("Early voices", "2026-12-03");
+  const ana = await student("ana", "GB");
+  const sale = await ana.run(() => book({ ...visit, who: "Ana", timeZone }));
+  await local.publish(
+    "classes",
+    {
+      price: { GBP: money(15, "GBP"), INR: money(999, "INR") },
+    },
+    { id: visit.classId },
+  );
+  await local.pay(placeAfter(sale));
+  const [paid] = await ana.run(() => Array.fromAsync(site.payments.all()));
+  expect(paid?.amount.text).toBe("£10.00");
+  const ben = await student("ben", "GB");
+  await local.pay(placeAfter(await ben.run(() => book({ ...visit, who: "Ben", timeZone }))));
+  const [next] = await ben.run(() => Array.fromAsync(site.payments.all()));
+  expect(next?.amount.text).toBe("£15.00");
+});
 
 it("gives the eighth place to one of two people who pay at once", async () => {
   const evening = await publishClass("Evening voices", "2026-12-04");

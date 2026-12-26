@@ -52,7 +52,6 @@ export async function openMarket() {
             return yield* Effect.die(new Error("The seller breaks."));
           if (stall.isEmpty)
             return yield* new Refusal({ code: "full", message: "Somebody else has it." });
-          return false;
         }),
       ),
     ],
