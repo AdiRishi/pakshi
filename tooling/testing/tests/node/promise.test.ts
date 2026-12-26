@@ -108,6 +108,35 @@ it("takes another sentence about a number that no release has yet", async () => 
   await keep(after, more);
 });
 
+it("looks into a record whose names have a limit, and into a shape that has itself inside", async () => {
+  interface Field {
+    readonly kind: string;
+    readonly fields?: { readonly [name: string]: Field };
+  }
+  const Name = Schema.NonEmptyString;
+  const definition = (...kinds: readonly [string, ...string[]]) => {
+    const Any: Schema.Codec<Field> = Schema.Struct({
+      kind: Schema.Literals(kinds),
+      fields: Schema.optionalKey(
+        Schema.Record(
+          Name,
+          Schema.suspend((): Schema.Codec<Field> => Any),
+        ),
+      ),
+    });
+    const Collections = Schema.Record(Name, Schema.Struct({ fields: Schema.Record(Name, Any) }));
+    return { "a definition": { input: Schema.Struct({ collections: Collections }) } };
+  };
+  const { keep, write } = await openContract();
+  await write({ ...before, ...definition("text", "number") });
+  await expect(keep({ ...before, ...definition("text", "number", "link") })).rejects.toThrow(
+    `- a definition, input collections.*.fields.*.kind: a new site can send "link", and an older Runtime doesn't know it.`,
+  );
+  await expect(keep({ ...before, ...definition("text") })).rejects.toThrow(
+    `This change breaks a site from before it:\n- a definition, input collections.*.fields.*.kind: an older site can send "number"`,
+  );
+});
+
 it("only asks to write down what breaks nobody", async () => {
   const { keep, write } = await openContract();
   const after = {
