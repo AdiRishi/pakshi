@@ -179,4 +179,6 @@ export const mfe = translation<typeof en>()({
   "mail.mistakenOver": "Alor li finn anile, ek ou pa dwa nou nanye.",
   "mail.backByHandWhy":
     'Nou pe rann ou {amount} pou "{title}". Ou pa ti peye lor internet, alor ou pou gagn larzan-la ar nou, pa ar enn labank.',
+  tooOften:
+    "Ou finn ouver paz peyman boukou fwa san peye, alor li res ferme pou detrwa zour. Nou pa finn pran nanye. Ekrir nou si ou anvi peye aster.",
 });

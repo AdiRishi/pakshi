@@ -10,7 +10,7 @@ import { doAt, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Entrance, PaymentProvider } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
-import { canBePaid } from "../rules/attempts.ts";
+import { canBePaid, mostTries, triesWithin } from "../rules/attempts.ts";
 import { deliver } from "../settling/arrive.ts";
 import { checkoutOf } from "../settling/asked.ts";
 import { holdLonger } from "../settling/places.ts";
@@ -47,7 +47,9 @@ export type Confirmed =
   | { readonly next: "missing"; readonly what: "beside" }
   /** The place is taken, or the site no longer sells it. */
   | { readonly next: "gone" }
-  | { readonly next: "try_later" };
+  | { readonly next: "try_later" }
+  /** They went to the provider so often that nobody could find another try again. */
+  | { readonly next: "too_often" };
 
 /** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
 export const confirm = Effect.fnUntraced(function* (
@@ -139,7 +141,10 @@ const prepare = Effect.fnUntraced(function* (
       Effect.catchTag("NotAsAgreed", () => Effect.succeed({ next: "look_again" } as const)),
     );
 
-  const number = before.filter(({ kind }) => kind === "checkout").length;
+  const checkouts = before.filter(({ kind }) => kind === "checkout");
+  if (checkouts.filter(({ createdAt }) => createdAt > now - triesWithin).length >= mostTries)
+    return { next: "too_often" } as const;
+  const number = checkouts.length;
   const id = yield* nameFor("checkout", payment.id, number);
   const { currency } = payment;
   const expiresAt = now + pageStaysFor;

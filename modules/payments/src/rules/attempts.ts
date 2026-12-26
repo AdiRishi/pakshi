@@ -20,6 +20,14 @@ export const payableStates = ["asked", "open", "processing"] as const;
 /** Money can still come from it, so Pakshi looks at it from time to time. */
 export const watchedStates = [...payableStates, "late"] as const;
 
+/**
+ * How often somebody can go to a provider for one payment within `triesWithin`. A database that was put
+ * back has to work out the names of all tries that it forgot, so there can't be any number of them.
+ */
+export const mostTries = 12;
+/** Cloudflare can't put a database back further than this. */
+export const triesWithin = 30 * 86_400_000;
+
 const isIn = (states: readonly AttemptState["state"][]) => (attempt: Pick<AttemptState, "state">) =>
   states.includes(attempt.state);
 export const canBePaid = isIn(payableStates);

@@ -212,6 +212,8 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
         besideError: say("besideMissing"),
         ...again,
       });
+    case "too_often":
+      return yield* lookAgain({ trouble: say("tooOften"), ...again });
     case "try_later":
       return yield* lookAgain({ trouble: say("tryLater"), ...again });
     case "gone": {
