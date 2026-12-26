@@ -12,4 +12,6 @@ export const mfe = translation<typeof en>()({
     "Li finn sorti depi enn lot sit, ouswa ou navigater kasiet kot li sorti. Ouver paz-la lor sa sit-la ek sey ankor.",
   failed: "Sa pa finn marse",
   failedWhy: "Fot-la pou nou. Sey ankor dan detrwa minit.",
+  soon: "Sa sit-la pe revini dan enn ti moman. Sey ankor.",
+  closed: "Pe remet bann done sa sit-la. Sey ankor dan detrwa minit.",
 });

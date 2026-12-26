@@ -3,9 +3,10 @@ import type { SiteCaller } from "@repo/definition/hosting";
 import { runtimeLimits, siteLimits } from "./limits.ts";
 
 /** Who asks: `Door` in `apps/runtime`. Without one it is the Runtime's public address. */
-type Door =
-  | { readonly door: "site" | "preview"; readonly release: number }
-  | { readonly door: "platform" };
+interface Door {
+  readonly door: "site" | "preview";
+  readonly release: number;
+}
 
 /** Without `props` it is a visitor, whom the site gives its pages only. */
 export const siteOf = (namespace: DispatchNamespace, project: string, props?: SiteCaller) =>

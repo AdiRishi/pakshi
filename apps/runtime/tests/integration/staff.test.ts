@@ -83,7 +83,13 @@ it("reads no long message of somebody whom nobody knows", async () => {
 it("signs everybody out with another key for the site", async () => {
   await openSite(siteOf({}));
   const studio = await openAsOwner("Olga");
-  expect((await (await openDeployer(studioAddress)).post("/deploy/key", "")).status).toBe(204);
+  expect(
+    (
+      await (
+        await openDeployer(studioAddress)
+      ).post("/deploy/key", JSON.stringify({ duringRewind: false }))
+    ).status,
+  ).toBe(204);
   await expect(studio.call("staff.me", {})).rejects.toMatchObject({ code: "signed_out" });
   await studio.signIn("sign_in.start", {
     email: "olga@site.example",
@@ -103,7 +109,9 @@ it("sends another code after the site got another key", async () => {
     });
   expect((await askForCode()).status).toBe(200);
   await settle();
-  await (await openDeployer(studioAddress)).post("/deploy/key", "");
+  await (
+    await openDeployer(studioAddress)
+  ).post("/deploy/key", JSON.stringify({ duringRewind: false }));
   expect((await askForCode()).status).toBe(200);
 });
 

@@ -4,40 +4,24 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
-import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
-import { isOneOf } from "../database/rows.ts";
-import { CurrentWork, log } from "../log/work.ts";
+import { isOneOf, rowsOf } from "../database/rows.ts";
+import { CurrentWork } from "../log/work.ts";
+import { lock, unlock } from "../secrets.ts";
 
-/** A job on its way. It can arrive twice, so every job must allow that. */
+/** One attempt of a job. The same job can run twice, so every job must allow that. */
 export interface JobMessage {
   readonly id: string;
   readonly name: string;
   readonly payload: Json;
-  /** For a secret payload: what the database keeps in its place if the job fails. */
+  /** For a secret payload: what the database keeps in its place. */
   readonly shown?: Json;
 }
-export const JobMessage: Schema.Codec<JobMessage> = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  payload: Schema.Json,
-  shown: Schema.optionalKey(Schema.Json),
-});
-
-export interface JobQueue {
-  readonly sendBatch: (
-    messages: readonly { readonly body: JobMessage }[],
-  ) => Promise<object | void>;
-}
-
-export class QueueFailed extends Schema.TaggedError<QueueFailed, { readonly brand: unique symbol }>(
-  "@repo/module/QueueFailed",
-)("QueueFailed", { cause: Schema.Defect() }) {}
 
 export interface JobWith<Payload> {
   readonly _tag: string;
@@ -50,33 +34,48 @@ interface Timing {
   readonly at?: Date;
 }
 
-/** Work that happens after the answer, through Cloudflare Queues. */
+interface JobsOptions {
+  /** Locks the payloads that nobody else may read. */
+  readonly secret: Redacted.Redacted;
+  /** Starts what is due now. `null` where a test or a developer's computer does the jobs itself. */
+  readonly begin: (() => void) | null;
+}
+
+/** Work that happens after the answer. The site's object does it, from a table of its database. */
 export class Jobs extends Context.Service<
   Jobs,
   {
-    /** Sends it now. Use it when nothing in the database has to match. */
+    /** Saves it now. Use it when nothing else in the database has to match. */
     readonly send: <Payload>(
       job: JobWith<Payload>,
       payload: Payload,
-    ) => Effect.Effect<void, QueueFailed>;
+    ) => Effect.Effect<void, SqlError>;
     /**
-     * Sends one whose payload nobody else may read, such as a code for signing in. It is never in the
-     * database, so staff see `shown` if it fails, and nobody can start it again.
+     * Saves one whose payload nobody else may read, such as a code for signing in. The database only
+     * has it locked. Staff see `shown` if it fails, and nobody can start it again. It has places of its
+     * own, so other work never holds it up.
      */
-    readonly sendSecret: <Payload>(
+    readonly saveSecret: <Payload>(
       job: JobWith<Payload>,
       payload: Payload,
       shown: Json,
-    ) => Effect.Effect<void, QueueFailed>;
+    ) => Effect.Effect<string, SqlError>;
+    /** The payload of a secret job, or `null` if the site has another key by now. */
+    readonly openSecret: (locked: string) => Json | null;
+    /**
+     * Waits some seconds for the first attempt of a job, for somebody who looks at a page meanwhile.
+     * `false` if it failed or takes longer. The change that saved it has to be over.
+     */
+    readonly isDoneSoon: (id: string) => Effect.Effect<boolean, SqlError>;
     /**
      * Gives you a statement for the batch that makes the change, so that both are saved or neither
-     * is. The job goes to the queue after the answer, or at `at`.
+     * is. The job runs after the answer, or at `at`.
      */
     readonly save: <Payload>(
       job: JobWith<Payload>,
       payload: Payload,
       timing?: Timing,
-    ) => Effect.Effect<Statement<object>, never, Call>;
+    ) => Effect.Effect<Statement<object>>;
     /**
      * Lets staff see work that failed somewhere else, with the reason for people if there is one. The
      * job runs once they start it again.
@@ -100,107 +99,76 @@ export class Jobs extends Context.Service<
       timing: { readonly key: string },
     ) => Statement<object>;
     /** Starts jobs again that were given up. One that waits under the same key is newer, and stays. */
-    readonly runAgain: (ids: readonly string[]) => Effect.Effect<void, RuleBroken | SqlError, Call>;
-    /** Sends the saved jobs that are due. The clock calls it, for those that were left behind. */
-    readonly sweep: Effect.Effect<void, QueueFailed | SqlError | Schema.SchemaError>;
+    readonly runAgain: (ids: readonly string[]) => Effect.Effect<void, RuleBroken | SqlError>;
   }
 >()("@repo/module/Jobs") {
-  static readonly layer = (queue: JobQueue) => Layer.effect(Jobs, make(queue));
+  static readonly layer = (options: JobsOptions) =>
+    Layer.effect(
+      Jobs,
+      Effect.suspend(() => make(options)),
+    );
 }
-
-/** Leaves time for the request that saved a job to send it itself. */
-export const sweepAfter = 30_000;
-/** Cloudflare takes 100 messages and 256 KB at a time. */
-const batchSize = 100;
-const batchBytes = 240_000;
-
-const Saved = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  payload: Schema.String,
-  revision: Schema.String,
-});
-
-const readPayload = Schema.decodeSync(Schema.fromJsonString(Schema.Json));
 
 const idOf = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${key}`;
 
-const make = Effect.fnUntraced(function* (queue: JobQueue) {
+const pause = "100 millis";
+/** Together some seconds. Nobody waits longer for a page. */
+const mostPauses = 60;
+const readState = rowsOf(Schema.Struct({ attempts: Schema.Int, is_running: Schema.Int }));
+const readLocked = Schema.decodeSync(Schema.fromJsonString(Schema.Json));
+
+const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
   const { sql, batch } = yield* Database;
-
-  const enqueue = (jobs: readonly JobMessage[]) =>
-    Effect.tryPromise({
-      try: () => queue.sendBatch(jobs.map((body) => ({ body }))),
-      catch: (cause) => new QueueFailed({ cause }),
-    });
-
-  const readDue = SqlSchema.findAll({
-    Request: Schema.Struct({ now: Schema.Int, revision: Schema.NullOr(Schema.String) }),
-    Result: Saved,
-    execute: ({ now, revision }) =>
-      revision === null
-        ? sql`SELECT id, name, payload, revision FROM pakshi_jobs_saved
-            WHERE due_at <= ${now} ORDER BY due_at LIMIT ${batchSize}`
-        : sql`SELECT id, name, payload, revision FROM pakshi_jobs_saved
-            WHERE revision = ${revision} LIMIT ${batchSize}`,
-  });
-
-  const flush = Effect.fnUntraced(function* (revision: string | null) {
-    for (;;) {
-      const rows = yield* readDue({ now: yield* Clock.currentTimeMillis, revision });
-      let bytes = 0;
-      const fitting = rows.filter(({ payload }, index) => {
-        bytes += payload.length * 3 + 500;
-        return index === 0 || bytes <= batchBytes;
-      });
-      if (!fitting.length) return;
-      yield* enqueue(
-        fitting.map(({ id, name, payload }) => ({ id, name, payload: readPayload(payload) })),
-      );
-      // It may have been saved again under its ID in the meantime, and that one must stay.
-      yield* sql`DELETE FROM pakshi_jobs_saved
-        WHERE ${sql.in(
-          "revision",
-          fitting.map((row) => row.revision),
-        )}`;
-      if (rows.length < batchSize && fitting.length === rows.length) return;
-    }
-  });
-
-  /** Sends it after the answer. If that fails, the clock does it. */
-  const flushSoon = Effect.fnUntraced(function* (revision: string) {
-    (yield* Call).after(
-      flush(revision).pipe(
-        Effect.catchCause((cause) => log.warning("A saved job is sent later", cause)),
-      ),
-    );
-  });
 
   // A payload that doesn't fit its own schema is a mistake in the module.
   const encode = <Payload>({ payloadSchema }: JobWith<Payload>, payload: Payload) =>
     Schema.encodeEffect(Schema.toCodecJson(payloadSchema))(payload).pipe(Effect.orDie);
 
-  return Jobs.of({
-    send: Effect.fnUntraced(function* (job, payload) {
-      yield* enqueue([
-        { id: crypto.randomUUID(), name: job._tag, payload: yield* encode(job, payload) },
-      ]);
-    }),
-    sendSecret: Effect.fnUntraced(function* (job, payload, shown) {
-      yield* enqueue([
-        { id: crypto.randomUUID(), name: job._tag, payload: yield* encode(job, payload), shown },
-      ]);
-    }),
-    save: Effect.fnUntraced(function* (job, payload, { key, at } = {}) {
-      const revision = crypto.randomUUID();
-      const id = key === undefined ? crypto.randomUUID() : idOf(job, key);
-      const dueAt = at?.getTime() ?? (yield* Clock.currentTimeMillis) + sweepAfter;
-      const value = JSON.stringify(yield* encode(job, payload));
-      if (!at) yield* flushSoon(revision);
-      return sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
-        VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${revision})
+  const save: Jobs["Service"]["save"] = Effect.fnUntraced(function* (
+    job,
+    payload,
+    { key, at } = {},
+  ) {
+    const id = key === undefined ? crypto.randomUUID() : idOf(job, key);
+    const dueAt = at?.getTime() ?? (yield* Clock.currentTimeMillis);
+    const value = JSON.stringify(yield* encode(job, payload));
+    // One that runs now goes on, and its end must not take the new one away.
+    return sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+        VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${crypto.randomUUID()})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
-          revision = excluded.revision`;
+          revision = excluded.revision, attempts = 0, is_running = 0, was_cut_off = 0`;
+  });
+
+  return Jobs.of({
+    save,
+    send: Effect.fnUntraced(function* (job, payload) {
+      yield* yield* save(job, payload);
+    }),
+    saveSecret: Effect.fnUntraced(function* (job, payload, shown) {
+      const id = crypto.randomUUID();
+      const secret = lock(key, JSON.stringify(yield* encode(job, payload)));
+      yield* sql`INSERT INTO pakshi_jobs (id, name, payload, secret, due_at, revision)
+        VALUES (${id}, ${job._tag}, ${JSON.stringify(shown)}, ${secret},
+          ${yield* Clock.currentTimeMillis}, ${id})`;
+      return id;
+    }),
+    openSecret: (locked) => {
+      const text = unlock(key, locked);
+      return text === null ? null : readLocked(text);
+    },
+    isDoneSoon: Effect.fnUntraced(function* (id) {
+      if (!begin) return true;
+      begin();
+      for (let pauses = 0; pauses < mostPauses; pauses += 1) {
+        yield* Effect.sleep(pause);
+        const [found] = yield* readState(
+          sql`SELECT attempts, is_running FROM pakshi_jobs WHERE id = ${id}`,
+        );
+        if (!found)
+          return (yield* sql`SELECT 1 FROM pakshi_jobs_failed WHERE id = ${id}`).length === 0;
+        if (found.attempts > 0 && !found.is_running) return false;
+      }
+      return false;
     }),
     giveUp: Effect.fnUntraced(function* (job, payload, { key, error, says, canRunAgain }) {
       const value = JSON.stringify(yield* encode(job, payload));
@@ -218,15 +186,12 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,
     runAgain: Effect.fnUntraced(function* (ids) {
       const these = isOneOf(sql, "id", ids);
-      const revision = crypto.randomUUID();
       yield* batch([
-        sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
-          SELECT id, name, payload, ${(yield* Clock.currentTimeMillis) + sweepAfter}, ${revision}
+        sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+          SELECT id, name, payload, ${yield* Clock.currentTimeMillis}, ${crypto.randomUUID()}
           FROM pakshi_jobs_failed WHERE ${these} ON CONFLICT (id) DO NOTHING`,
         sql`DELETE FROM pakshi_jobs_failed WHERE ${these}`,
       ]);
-      yield* flushSoon(revision);
     }),
-    sweep: flush(null),
   });
 });

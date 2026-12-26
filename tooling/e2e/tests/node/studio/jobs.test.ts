@@ -905,13 +905,19 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
     for (const key of keys) await page.keyboard.press(key);
   };
   await press("ArrowDown", "Space", "ArrowRight", "Escape");
+  // Whoever reads that it is moved can move it again, also when the list takes a while.
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes("records.list"))
+      await new Promise((later) => setTimeout(later, 1000));
+    await route.continue();
+  });
   await press("Space", "ArrowDown", "ArrowDown", "Space");
-  await expect(page.getByText("Tomi is moved")).toBeVisible();
+  await expect(messagesOn(page).getByText("Tomi is moved")).toBeVisible();
   const moved = page.getByLabel(/^Tomi, .*2 Mar 2027, 10:35 to 11:20, Mira$/u);
   await expect(moved).toBeFocused();
 
   await press("Space", "ArrowRight", "Space");
-  await expect(page.getByText("Mira already has something then.")).toBeVisible();
+  await expect(messagesOn(page).getByText("Mira already has something then.")).toBeVisible();
   await expect(moved).toBeFocused();
   const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
   expect(record.values["startsAt"]).toEqual({ $date: "2027-03-02T10:35:00.000Z" });

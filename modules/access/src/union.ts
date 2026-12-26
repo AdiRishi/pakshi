@@ -40,8 +40,19 @@ const Closed = Schema.Struct({
   ]),
 });
 
-/** The rest waits for the next time, a few minutes later. */
 const atATime = 500;
+const aMinute = 60_000;
+const readMoment = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
+
+/** Looks at the same account again at the moment when the next thing ends. */
+const planNext = Effect.fnUntraced(function* (accountId: string) {
+  const { sql } = yield* Database;
+  const [next] = yield* readMoment(sql`SELECT min(holds_until) AS at FROM access_told
+    WHERE account_id = ${accountId}`);
+  if (next?.at == null) return;
+  const timing = { key: `${accountId}:next`, at: new Date(next.at) };
+  yield* yield* (yield* Jobs).save(compareJob, { accountId }, timing);
+});
 
 /**
  * Sends `access.started` and `access.ended` for one account. Each event is saved together
@@ -125,6 +136,7 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
       yield* sql`UPDATE access_told SET holds_until = ${row.closes_at} WHERE ${itemOf(row)}`;
     else yield* row.is_open ? start(row) : end(row);
   }
+  yield* planNext(accountId);
 }, transaction);
 
 const readDue = rowsOf(Schema.Struct({ account_id: Schema.String }));
@@ -132,7 +144,7 @@ const readDue = rowsOf(Schema.Struct({ account_id: Schema.String }));
 /** Starts a comparison for each account for which something ran out since the site last heard. */
 export const compareExpired = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const { send } = yield* Jobs;
+  const { save, send } = yield* Jobs;
   const now = yield* Clock.currentTimeMillis;
   const due = yield* readDue(sql`SELECT DISTINCT account_id FROM access_told
     WHERE holds_until <= ${now} LIMIT ${atATime}`);
@@ -140,4 +152,6 @@ export const compareExpired = Effect.gen(function* () {
     discard: true,
     concurrency: 6,
   });
+  if (due.length === atATime)
+    yield* yield* save(compareExpiredJob, {}, { key: "next", at: new Date(now + aMinute) });
 });

@@ -189,7 +189,7 @@ export async function openSite({ registers = false, definition: site = definitio
     clock,
     browser,
     bucket,
-    /** The names of the jobs that the queue would bring again. */
+    /** The names of the jobs that would be tried again. */
     problems,
     settle,
     advanceTo: opened.advanceTo,

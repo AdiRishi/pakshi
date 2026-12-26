@@ -31,7 +31,7 @@ export async function showPreview({ editions, runtimes, open, say }: Tools) {
   say("The live page", titleOf(await (await project.open()).text()));
 
   const readSaved = async () => {
-    const tables = ["records_bookings", "pakshi_jobs_saved", "pakshi_limits", "accounts"];
+    const tables = ["records_bookings", "pakshi_jobs", "pakshi_limits", "accounts"];
     const counts = tables.map((table) => `(SELECT count(*) FROM ${table}) AS ${table}`);
     return project.query(`SELECT ${counts.join(", ")}`);
   };

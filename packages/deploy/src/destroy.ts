@@ -2,7 +2,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { CloudflareError } from "./cloudflare/errors.ts";
-import { deleteQueue, releaseQueue } from "./cloudflare/queues.ts";
 import { deleteBucket } from "./cloudflare/storage.ts";
 import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
@@ -29,7 +28,7 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const site = ours(state.site);
   const runtime = ours(state.runtime);
   if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
-  const { names, bucket, jobs, deadJobs, workflows } = state;
+  const { names, bucket, workflows } = state;
   const hasSearch = runtime?.live?.bindings?.some(({ name }) => name === "VECTORS") ?? false;
   const searchIndexes = hasSearch ? yield* findVectors(names.mark) : [];
   return {
@@ -43,7 +42,6 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
       ...(workflows ? [`the workflow ${names.workflows} with its runs`] : []),
       ...(runtime ? [`the Worker ${runtime.name} with the site's database`] : []),
       ...(site ? [`the Worker ${site.name}`] : []),
-      ...[jobs, deadJobs].flatMap((queue) => (queue ? [`the queue ${queue.queue_name}`] : [])),
     ],
   };
 });
@@ -72,8 +70,6 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   runtime,
   searchIndexes,
   bucket,
-  jobs,
-  deadJobs,
   workflows,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
   const webhooks = yield* disconnect({ runtime, bucket });
@@ -86,11 +82,7 @@ export const destroySite = Effect.fn("destroySite")(function* ({
       detail: "It is still deleting the files.",
     });
   if (workflows) yield* deleteWorkflow(names.workflows);
-  const queues = [jobs, deadJobs].flatMap((queue) => queue ?? []);
-  // A Worker that reads a queue can't be deleted, and neither can a queue that a Worker writes to.
-  yield* Effect.forEach(queues, releaseQueue, { discard: true });
   if (runtime) yield* deleteWorker(runtime.name);
-  yield* Effect.forEach(queues, deleteQueue, { discard: true });
   if (site) yield* deleteWorker(site.name);
   return {
     /** The webhooks that somebody has to delete by hand. `null` if the Runtime didn't answer. */
