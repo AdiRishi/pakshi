@@ -2,12 +2,12 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { chromium, expect } from "@playwright/test";
-import { it, onTestFinished } from "vitest";
+import { it } from "vitest";
 
-import { copySite, startDev } from "./dev-server";
+import { copySite, startDevWithCleanup } from "./dev-server";
 
-it("shows a site's page and an installed module's own staff query in isolated frames", async () => {
-  const site = await copySite("examples/starter", "tooling/e2e");
+it("opens isolated site and module pages from the Studio menu", async ({ onTestFinished }) => {
+  const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
   const save = (path: string, source: string) => writeFile(join(site, "src", path), source);
   const manifest = join(site, "package.json");
   const pkg = JSON.parse(await readFile(manifest, "utf8"));
@@ -69,20 +69,21 @@ it("shows a site's page and an installed module's own staff query in isolated fr
     }} satisfies StudioPage;
   `,
   );
-  const { studio } = await startDev(site);
+  const { studio } = await startDevWithCleanup(onTestFinished, site);
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const page = await browser.newPage();
   await page.goto(studio);
-  await page.getByRole("link", { name: "Reception" }).click();
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await menu.getByRole("link", { name: "Reception" }).click();
   const inside = page.frameLocator("main iframe");
   await expect(inside.getByText("Private frame")).toBeVisible();
-  await page.getByRole("link", { name: "Today", exact: true }).click();
+  await menu.getByRole("link", { name: "Today", exact: true }).click();
   await expect(inside.getByText("7 patients")).toBeVisible();
 }, 90_000);
 
-it("opens a form answer from an unfiltered page and reports a malformed filter", async () => {
-  const site = await copySite("examples/starter", "tooling/e2e");
+it("opens a form answer and reports malformed filters", async ({ onTestFinished }) => {
+  const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
   const folder = join(site, "src/studio");
   await mkdir(folder);
   await writeFile(
@@ -114,7 +115,7 @@ it("opens a form answer from an unfiltered page and reports a malformed filter",
     } satisfies StudioPage;
   `,
   );
-  const { address, studio } = await startDev(site);
+  const { address, studio } = await startDevWithCleanup(onTestFinished, site);
   const response = await fetch(`${address}/pakshi/forms/volunteers`, {
     method: "POST",
     headers: { Accept: "application/json" },
@@ -129,15 +130,16 @@ it("opens a form answer from an unfiltered page and reports a malformed filter",
   onTestFinished(() => browser.close());
   const page = await browser.newPage();
   await page.goto(studio);
-  await page.getByRole("link", { name: "Offers", exact: true }).click();
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await menu.getByRole("link", { name: "Offers", exact: true }).click();
   const inside = page.frameLocator("main iframe");
   await expect(inside.getByRole("alert")).toContainText("Check the filters");
   await inside.getByRole("button", { name: "Nora" }).click();
   await expect(page.getByRole("dialog", { name: "Nora" })).toContainText("Free on Fridays");
 }, 90_000);
 
-it("updates the open page after a local stylesheet edit and keeps its styles inside the frame", async () => {
-  const site = await copySite("examples/starter", "tooling/e2e");
+it("applies stylesheet edits inside the open frame", async ({ onTestFinished }) => {
+  const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
   const folder = join(site, "src/studio");
   await mkdir(folder);
   const color = (value: string) =>
@@ -153,7 +155,7 @@ it("updates the open page after a local stylesheet edit and keeps its styles ins
     } satisfies StudioPage;
   `,
   );
-  const { studio } = await startDev(site);
+  const { studio } = await startDevWithCleanup(onTestFinished, site);
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const page = await browser.newPage();
