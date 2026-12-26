@@ -1,7 +1,7 @@
 import type { DurableObjectState } from "@cloudflare/workers-types";
 import { tokenIn } from "@repo/accounts/runtime";
 import type { PressedBy } from "@repo/definition";
-import { findRelease } from "@repo/kernel";
+import { findRelease, nameRelease } from "@repo/kernel";
 import { Call, type Database, type Release, type Staff, type Visitor } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -35,17 +35,19 @@ interface Caller {
   readonly rememberGuest?: () => void;
 }
 
-/** The releases that this object has read. One never changes once it has a number. */
-export class Releases extends Context.Service<Releases, Map<number, Release>>()(
-  "@repo/runtime/Releases",
-) {}
+/** The releases that this object has read, by their number. Reading one again takes a while. */
+export class Releases extends Context.Service<
+  Releases,
+  Map<number, { readonly release: Release; readonly preparedAt: number }>
+>()("@repo/runtime/Releases") {}
 
-const readRelease = Effect.fnUntraced(function* (number: number | "live") {
+const readRelease = Effect.fnUntraced(function* (asked: number | "live") {
   const releases = yield* Releases;
-  const known = number === "live" ? undefined : releases.get(number);
-  if (known) return known;
+  const { number, prepared_at: preparedAt } = yield* nameRelease(asked);
+  const known = releases.get(number);
+  if (known?.preparedAt === preparedAt) return known.release;
   const release = yield* findRelease(number);
-  releases.set(release.number, release);
+  releases.set(number, { release, preparedAt });
   return release;
 });
 

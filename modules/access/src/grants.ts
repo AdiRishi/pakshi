@@ -11,6 +11,8 @@ import { Access, type Period, type Reason } from "./access.ts";
 import { itemsOf, type Item } from "./opens.ts";
 import { compareJob, openAt } from "./union.ts";
 
+const readItems = rowsOf(Schema.Struct({ collection: Schema.String, entry: Schema.String }));
+
 /** Every kind of reason that a grant can have. */
 type Source =
   | Reason
@@ -117,8 +119,8 @@ export const accessServiceLayer = Layer.effect(
       }, Effect.provideContext(services)),
       forGood: (accountId) =>
         Effect.map(
-          sql<Item>`SELECT DISTINCT collection, entry FROM access_grants
-            WHERE account_id = ${accountId} AND closes_at IS NULL AND ended = 0`,
+          readItems(sql`SELECT DISTINCT collection, entry FROM access_grants
+            WHERE account_id = ${accountId} AND closes_at IS NULL AND ended = 0`),
           (items) =>
             Object.fromEntries(
               [...Map.groupBy(items, ({ collection }) => collection)].map(

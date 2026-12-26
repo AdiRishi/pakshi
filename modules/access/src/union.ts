@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { ownerOf } from "@repo/definition/wire";
 import { job } from "@repo/module/contract";
-import { Database, Events, Jobs, type RuleBroken } from "@repo/module/runtime";
+import { Database, Events, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -43,21 +43,14 @@ const Closed = Schema.Struct({
 /** The rest waits for the next time, a few minutes later. */
 const atATime = 500;
 
-const changedMeanwhile = "access changed";
-/** Another run has told the site already, or a new grant makes this out of date. */
-const wasFaster = (broken: RuleBroken) =>
-  broken.rule === changedMeanwhile || broken.rule.startsWith("access_told.")
-    ? Effect.void
-    : Effect.die(broken);
-
 /**
- * Sends `access.started` and `access.ended` for one account. Each event is saved in the batch that
- * remembers it, and that batch only goes through while it is still true. So the site hears of every
+ * Sends `access.started` and `access.ended` for one account. Each event is saved together
+ * with what remembers it, and nobody gives or ends anything in between. So the site hears of every
  * change once, whether a payment, a colleague or the clock made it, and hears nothing if one reason
  * takes over from another.
  */
 export const compare = Effect.fnUntraced(function* (accountId: string) {
-  const { sql, batch, guard } = yield* Database;
+  const { sql } = yield* Database;
   const events = yield* Events;
   const now = yield* Clock.currentTimeMillis;
   const isOpen = openAt(sql, now);
@@ -90,8 +83,6 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
 
   const itemOf = ({ collection, entry }: Item) =>
     sql`account_id = ${accountId} AND collection = ${collection} AND entry = ${entry}`;
-  const openGrant = (item: Item) =>
-    sql`SELECT 1 FROM access_grants WHERE ${itemOf(item)} AND ${isOpen}`;
   const payload = (row: Item) => ({
     account,
     collection: row.collection,
@@ -99,15 +90,12 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
   });
 
   const start = Effect.fnUntraced(function* (row: typeof Row.Type) {
-    const known = covers(row, "is_told");
-    yield* batch([
-      guard(changedMeanwhile, sql`SELECT 1 WHERE NOT EXISTS (${openGrant(row)})`),
-      sql`INSERT INTO access_told (account_id, collection, entry, holds_until)
-        VALUES (${accountId}, ${row.collection}, ${row.entry}, ${row.closes_at})`,
-      ...(known
-        ? []
-        : yield* events.save("access.started", payload(row), ownerOf(row.collection).extension)),
-    ]);
+    yield* sql`INSERT INTO access_told (account_id, collection, entry, holds_until)
+      VALUES (${accountId}, ${row.collection}, ${row.entry}, ${row.closes_at})`;
+    if (covers(row, "is_told")) return;
+    yield* Effect.all(
+      yield* events.save("access.started", payload(row), ownerOf(row.collection).extension),
+    );
   });
 
   const findEnding = SqlSchema.findOneOption({
@@ -117,43 +105,37 @@ export const compare = Effect.fnUntraced(function* (accountId: string) {
       WHERE ${itemOf(item)} AND closes_at <= ${now} ORDER BY closes_at DESC LIMIT 1`,
   });
   const end = Effect.fnUntraced(function* (row: typeof Row.Type) {
-    const known = covers(row, "is_open");
+    yield* sql`DELETE FROM access_told WHERE ${itemOf(row)}`;
+    if (covers(row, "is_open")) return;
     const reason: Ending = Option.match(yield* findEnding(row), {
       onNone: () => "removed",
       onSome: ({ closes_because }) => closes_because,
     });
-    yield* batch([
-      guard(
-        changedMeanwhile,
-        sql`SELECT 1 WHERE EXISTS (${openGrant(row)})
-          OR NOT EXISTS (SELECT 1 FROM access_told WHERE ${itemOf(row)})`,
+    yield* Effect.all(
+      yield* events.save(
+        "access.ended",
+        { ...payload(row), reason },
+        ownerOf(row.collection).extension,
       ),
-      sql`DELETE FROM access_told WHERE ${itemOf(row)}`,
-      ...(known
-        ? []
-        : yield* events.save(
-            "access.ended",
-            { ...payload(row), reason },
-            ownerOf(row.collection).extension,
-          )),
-    ]);
+    );
   });
 
   for (const row of rows) {
     if (row.is_open && row.is_told)
       yield* sql`UPDATE access_told SET holds_until = ${row.closes_at} WHERE ${itemOf(row)}`;
-    else
-      yield* (row.is_open ? start(row) : end(row)).pipe(Effect.catchTag("RuleBroken", wasFaster));
+    else yield* row.is_open ? start(row) : end(row);
   }
-});
+}, transaction);
+
+const readDue = rowsOf(Schema.Struct({ account_id: Schema.String }));
 
 /** Starts a comparison for each account for which something ran out since the site last heard. */
 export const compareExpired = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { send } = yield* Jobs;
   const now = yield* Clock.currentTimeMillis;
-  const due = yield* sql<{ account_id: string }>`SELECT DISTINCT account_id FROM access_told
-    WHERE holds_until <= ${now} LIMIT ${atATime}`;
+  const due = yield* readDue(sql`SELECT DISTINCT account_id FROM access_told
+    WHERE holds_until <= ${now} LIMIT ${atATime}`);
   yield* Effect.forEach(due, ({ account_id }) => send(compareJob, { accountId: account_id }), {
     discard: true,
     concurrency: 6,

@@ -11,6 +11,7 @@ import { together } from "../books/change.ts";
 import { names } from "../books/names.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
 import { actAt, compareJob } from "../jobs.ts";
+import type { PaymentsServices } from "../module.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { findWebhook } from "./webhooks.ts";
@@ -32,33 +33,40 @@ const mayRead = Effect.fnUntraced(function* (provider: string) {
 
 const answer = (status: number, text = "") => HttpServerResponse.text(text, { status });
 
-/** `POST /pakshi/webhooks/<provider>`. A message is only a reason to look, so it changes nothing itself. */
-export const noticeRoute = HttpRouter.add(
-  "POST",
-  "/pakshi/webhooks/:provider",
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
-    const name = new URL(request.url).pathname.split("/")[3] ?? "";
-    const { payments } = (yield* Call).release.definition;
-    if (!Object.values(payments?.currencies ?? {}).includes(name)) return answer(404, "Not found");
-    const body = yield* Effect.promise(async () => request.text());
-    if (body.length > mostBytes) return answer(413);
-    const provider = yield* (yield* Providers).get(name);
-    if (provider.asksToReadNotices && !(yield* mayRead(name))) return answer(429);
-    const notice = yield* provider
-      .readNotice({ headers: request.headers, body }, yield* findWebhook(name, provider))
-      .pipe(Effect.result);
-    if (notice._tag === "Success") {
-      if (notice.success) yield* lookBecause(name, notice.success);
-      return answer(200, provider.thanks);
-    }
-    if (Schema.is(NoticeForged)(notice.failure)) return answer(400, "Wrong signature");
-    return (yield* keep(name, request.headers, body)) ? answer(200, provider.thanks) : answer(503);
-  }).pipe(
-    Effect.catchCause((cause) =>
-      Effect.as(Effect.logError("A notice couldn't be read", cause), answer(500)),
-    ),
+const receive = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
+  const name = new URL(request.url).pathname.split("/")[3] ?? "";
+  const { payments } = (yield* Call).release.definition;
+  if (!Object.values(payments?.currencies ?? {}).includes(name)) return answer(404, "Not found");
+  const body = yield* Effect.promise(async () => request.text());
+  if (body.length > mostBytes) return answer(413);
+  const provider = yield* (yield* Providers).get(name);
+  if (provider.asksToReadNotices && !(yield* mayRead(name))) return answer(429);
+  const notice = yield* provider
+    .readNotice({ headers: request.headers, body }, yield* findWebhook(name, provider))
+    .pipe(Effect.result);
+  if (notice._tag === "Success") {
+    if (notice.success) yield* lookBecause(name, notice.success);
+    return answer(200, provider.thanks);
+  }
+  if (Schema.is(NoticeForged)(notice.failure)) return answer(400, "Wrong signature");
+  return (yield* keep(name, request.headers, body)) ? answer(200, provider.thanks) : answer(503);
+}).pipe(
+  Effect.catchCause((cause) =>
+    Effect.as(Effect.logError("A notice couldn't be read", cause), answer(500)),
   ),
+);
+
+/** `POST /pakshi/webhooks/<provider>`. A message is only a reason to look, so it changes nothing itself. */
+export const noticeRoute = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const services = yield* Effect.context<PaymentsServices>();
+    yield* router.add(
+      "POST",
+      "/pakshi/webhooks/:provider",
+      receive.pipe(Effect.provideContext(services)),
+    );
+  }),
 );
 
 /** Saves the job that asks the provider, so that the provider gets its answer at once. */
