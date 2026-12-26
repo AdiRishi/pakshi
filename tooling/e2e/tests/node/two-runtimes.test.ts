@@ -1,17 +1,17 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, type TestContext } from "vitest";
 
 import { openRuntimes } from "./two-runtimes";
 
 /** A site without the module is live, and the next release adds it. */
-async function addModule() {
-  const site = await openRuntimes({ first: false, second: true });
+async function addModule(context: TestContext, { manualJobs = false } = {}) {
+  const site = await openRuntimes(context, { first: false, second: true }, { manualJobs });
   const before = await site.prepare("first", false);
   await site.activate(before);
   return { ...site, before, added: await site.prepare("second", true) };
 }
 
-it("gives a release that comes right after another one the Runtime of now", async () => {
-  const { prepare, activate, ask, added } = await addModule();
+it("gives a release that comes right after another one the Runtime of now", async (context) => {
+  const { prepare, activate, ask, added } = await addModule(context);
   await activate(added);
   const next = await prepare("second", true);
   expect(await ask(next)).toBe("second");
@@ -20,26 +20,30 @@ it("gives a release that comes right after another one the Runtime of now", asyn
   expect(await ask(added)).toBe("second");
 });
 
-it("leaves visitors the module of a release that nobody has activated, while the next one is prepared", async () => {
-  const { prepare, ask, added } = await addModule();
+it("leaves visitors the module of a release that nobody has activated, while the next one is prepared", async (context) => {
+  const { prepare, ask, added } = await addModule(context);
   expect(await ask(added)).toBe("second");
   await prepare("second", true);
   expect(await ask(added)).toBe("second");
 });
 
-it("does the job of a new release once the Runtime that knows it is live", async () => {
-  const { activate, ask, jobsDone, added } = await addModule();
-  await ask(added, { leavesJob: true });
-  // The Runtime that is live wakes for it, and doesn't have the module.
-  await new Promise((resolve) => setTimeout(resolve, 3000));
-  expect(await jobsDone()).toEqual([]);
+it("runs a prepared release's job once its module goes live", async (context) => {
+  const { activate, ask, settle, works, before, added } = await addModule(context, {
+    manualJobs: true,
+  });
+  expect(await ask(added, "queue")).toBe("second");
+  await settle();
+  expect(await works(before)).toBe(true);
+  expect(await ask(added, "deliveries")).toEqual([]);
+
   await activate(added);
-  await vi.waitFor(async () => expect(await jobsDone()).toEqual(["second"]), { timeout: 10_000 });
+  await settle();
+  expect(await ask(added, "deliveries")).toEqual([{ runtime: "second", release: added }]);
 });
 
-it("goes back and forth between releases, each with its own Runtime", async () => {
+it("runs a waiting job on the restored release even with a newer Runtime available", async (context) => {
   // The second release adds the module, and the third takes it out.
-  const site = await openRuntimes({ first: false, second: true, third: false });
+  const site = await openRuntimes(context, { first: false, second: true, third: false });
   const release = { first: 0, second: 0, third: 0 };
   for (const version of ["first", "second", "third"] as const) {
     release[version] = await site.prepare(version, version === "second");
@@ -47,20 +51,23 @@ it("goes back and forth between releases, each with its own Runtime", async () =
   }
   await site.activate(release.first);
   expect(await site.works(release.second)).toBe(true);
+  expect(await site.ask(release.second, "queue")).toBe("second");
   await site.activate(release.second);
-  expect(await site.ask(release.second)).toBe("second");
+  await expect
+    .poll(() => site.ask(release.second, "deliveries"))
+    .toEqual([{ runtime: "second", release: release.second }]);
 });
 
-it("refuses a release whose Runtime is gone, if the live one lacks its module", async () => {
-  const site = await openRuntimes({ first: true, second: false });
+it("refuses a release whose Runtime is gone, if the live one lacks its module", async (context) => {
+  const site = await openRuntimes(context, { first: true, second: false });
   const older = await site.prepare("first", true);
   // As if the script had lost the version of this release.
   await site.switchTo("second");
   expect(await site.works(older)).toBe(false);
 });
 
-it("makes the version live that a rollback has tested, also after a rewind", async () => {
-  const site = await openRuntimes({ first: true, second: false });
+it("makes the version live that a rollback has tested, also after a rewind", async (context) => {
+  const site = await openRuntimes(context, { first: true, second: false });
   const older = await site.prepare("first", true);
   await site.activate(older);
   await site.switchTo("first");
@@ -71,29 +78,31 @@ it("makes the version live that a rollback has tested, also after a rewind", asy
   expect(await site.ask(older)).toBe("first");
 });
 
-it("keeps the Runtime of the live release, however many others are prepared", async () => {
-  const { activate, ask, prepare, added } = await addModule();
+it("keeps the Runtime of the live release, however many others are prepared", async (context) => {
+  const { activate, ask, prepare, added } = await addModule(context);
   await activate(added);
   for (let others = 0; others < 25; others += 1) await prepare("second", true);
   expect(await ask(added)).toBe("second");
 });
 
-it("keeps the jobs of a release while somebody goes back from it", async () => {
-  const { activate, ask, jobs, jobsDone, before, added } = await addModule();
+it("holds a pending job during rollback and runs it once when the module returns", async (context) => {
+  const { activate, ask, settle, works, before, added } = await addModule(context, {
+    manualJobs: true,
+  });
   await activate(added);
-  await ask(added, { leavesJob: true });
+  expect(await ask(added, "queue")).toBe("second");
   await activate(before);
-  // The Runtime from before wakes, and doesn't know the job.
-  await vi.waitFor(
-    async () => expect(await jobs()).toEqual([{ attempts: 0, dueAt: Number.MAX_SAFE_INTEGER }]),
-    { timeout: 10_000 },
-  );
+  await settle();
+  expect(await works(before)).toBe(true);
+  expect(await ask(added, "deliveries")).toEqual([]);
+
   await activate(added);
-  await vi.waitFor(async () => expect(await jobsDone()).toEqual(["second"]), { timeout: 10_000 });
+  await settle();
+  expect(await ask(added, "deliveries")).toEqual([{ runtime: "second", release: added }]);
 });
 
-it("leaves the old site its module during a deployment that follows a rollback or a rewind", async () => {
-  const site = await openRuntimes({ first: true, second: true, third: false });
+it("leaves the old site its module during a deployment that follows a rollback or a rewind", async (context) => {
+  const site = await openRuntimes(context, { first: true, second: true, third: false });
   const first = await site.prepare("first", true);
   await site.activate(first);
   await site.activate(await site.prepare("second", true));
@@ -108,21 +117,20 @@ it("leaves the old site its module during a deployment that follows a rollback o
   expect(await site.ask(first)).toBe("second");
 });
 
-it("leaves a job of a release that never goes live alone, and gives it to the next one", async () => {
-  const { activate, ask, jobs, jobsDone, prepare, added } = await addModule();
-  await ask(added, { leavesJob: true });
-  // Nothing wakes for it, until a release is live that can do it.
-  await vi.waitFor(
-    async () => expect(await jobs()).toEqual([{ attempts: 0, dueAt: Number.MAX_SAFE_INTEGER }]),
-    { timeout: 5000 },
-  );
+it("runs a skipped release's job once on the next release with the module", async (context) => {
+  const { activate, ask, settle, prepare, added } = await addModule(context, { manualJobs: true });
+  expect(await ask(added, "queue")).toBe("second");
+  await settle();
+  expect(await ask(added, "deliveries")).toEqual([]);
+
   const next = await prepare("second", true);
   await activate(next);
-  await vi.waitFor(async () => expect(await jobsDone()).toEqual(["second"]), { timeout: 10_000 });
+  await settle();
+  expect(await ask(next, "deliveries")).toEqual([{ runtime: "second", release: next }]);
 });
 
-it("gives everybody the same Runtime after a rewind", async () => {
-  const { activate, ask, prepare, switchTo } = await openRuntimes({
+it("gives everybody the same Runtime after a rewind", async (context) => {
+  const { activate, ask, prepare, switchTo } = await openRuntimes(context, {
     first: true,
     second: true,
     third: true,
