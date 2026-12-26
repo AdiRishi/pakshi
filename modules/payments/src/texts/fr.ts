@@ -76,6 +76,10 @@ export const fr = translation<typeof en>()({
     "Ceci vous appartient pour de bon, il n'y a donc rien à payer. Vous payez encore pour {plans}. Voulez-vous l'arrêter ?",
   ownedStop: "L'arrêter le {day}",
   ownedKeep: "Le garder",
+  byParts: "Vous le payez déjà en plusieurs fois",
+  byPartsWhy:
+    "{plan} correspond à cet achat, il n'y a donc rien d'autre à acheter. Une fois tous les paiements faits, il est à vous pour de bon.",
+  byPartsSee: "Voir mes paiements",
   other: "Ceci appartient à un autre compte",
   otherWhy: "Connectez-vous avec le compte pour lequel il a été créé.",
   signIn: "Se connecter",

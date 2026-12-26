@@ -1,7 +1,8 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
-import type { Deal, Payer, Payment } from "../books/rows.ts";
+import { boughtInParts } from "../books/in-parts.ts";
+import type { Deal, Payer, Payment, Subscription } from "../books/rows.ts";
 import { newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
@@ -43,7 +44,9 @@ export type Shown =
   /** Nothing is left to pay. */
   | { readonly kind: "done" }
   /** They own it already, and could stop these plans. */
-  | { readonly kind: "owned"; readonly stops: readonly Named[] };
+  | { readonly kind: "owned"; readonly stops: readonly Named[] }
+  /** They pay for it in parts already. */
+  | { readonly kind: "in_parts"; readonly plan: Subscription };
 
 /**
  * Works out what a payment costs and changes. The page shows it, and the server works it out again
@@ -76,10 +79,12 @@ export const offerFor = Effect.fnUntraced(function* (
   const { accountId, buyerEmail, every } = payment;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   const sale = saleOf(payment);
+  const inParts = payment.subscriptionId === null ? yield* boughtInParts(accountId, sale) : null;
   if (every === null) {
     const isNothing = nothingToPay({ ...sale, creates: withValues(payment.creates) }, owns);
-    return isNothing === "owned"
-      ? ({ kind: "done" } as const)
+    if (isNothing === "owned") return { kind: "done" } as const;
+    return inParts
+      ? ({ kind: "in_parts", plan: inParts } as const)
       : ({ kind: "offer", offer: once } as const);
   }
   // The next period of a plan that they have, or the first one of a plan that they agreed to.
@@ -113,6 +118,7 @@ export const offerFor = Effect.fnUntraced(function* (
     return decision.stops.length && !forAnother
       ? ({ kind: "owned", stops: decision.stops.map(named) } as const)
       : ({ kind: "done" } as const);
+  if (inParts) return { kind: "in_parts", plan: inParts } as const;
 
   const { starts, until, calendar, waits, due, credit, stops, beside, asksToStop } = decision;
   const offer: Offer = {

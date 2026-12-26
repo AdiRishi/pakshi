@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { boughtInParts } from "../books/in-parts.ts";
 import { nameFor } from "../books/names.ts";
 import {
   newRefund,
@@ -30,6 +31,7 @@ import { closeOwedParts } from "../renewing/stop.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { isPaidUp } from "../rules/renewals.ts";
+import { saleOf } from "../starting/sale.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { freePlaces } from "./places.ts";
 import { asPaidBy, buyerIn, isForAnother } from "./whose.ts";
@@ -142,7 +144,11 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
     // Whoever has the plan can have changed since they agreed, for example because somebody signed in.
     method: forAnother ? null : arrived.method,
   };
-  if (payment.subscriptionId === null) return yield* beginPlan(payment, deal, collector);
+  if (payment.subscriptionId === null) {
+    if (yield* boughtInParts(payment.accountId, saleOf(payment)))
+      return yield* new NotAsAgreed({ because: "same_plan" });
+    return yield* beginPlan(payment, deal, collector);
+  }
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
   yield* renew(one, payment, deal, { collector, isForAnother: forAnother });
@@ -152,6 +158,8 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
 const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const { id, accountId, opens, opensUntil } = payment;
   if (!opens || accountId === null) return;
+  if (yield* boughtInParts(accountId, saleOf(payment)))
+    return yield* new NotAsAgreed({ because: "same_plan" });
   const access = yield* Access;
   const onlyOpens = !payment.creates.length && !recordFor(payment);
   if (onlyOpens && payment.price > 0 && covers(opensOf(yield* access.forGood(accountId)), opens))

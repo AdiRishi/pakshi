@@ -94,7 +94,7 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
     return { next: "look_again" } as const;
   const shown = yield* offerFor(payment, at, payer);
   if (shown.kind === "done") return { next: "wait" } as const;
-  if (shown.kind === "owned" || textOf(shown.offer) !== seen || needsOwner(shown.offer))
+  if (shown.kind !== "offer" || textOf(shown.offer) !== seen || needsOwner(shown.offer))
     return { next: "look_again" } as const;
   const { offer } = shown;
   if (offer.beside.length && beside === null) return { next: "missing", what: "beside" } as const;
