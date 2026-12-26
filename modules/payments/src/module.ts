@@ -28,9 +28,10 @@ import { PaymentsCalls } from "./contract/index.ts";
 import { PaymentsStaffCalls } from "./contract/staff.ts";
 import { actJob, compareJob, sweepJob } from "./jobs.ts";
 import { compareAll } from "./notices/compare.ts";
-import { readAgain } from "./notices/receive.ts";
+import { noticeRoute, readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
 import { connectProvider } from "./notices/webhooks.ts";
+import { paymentRoutes } from "./page/routes.ts";
 import { type FindProvider, Providers, providersIn } from "./providers.ts";
 import {
   cancel,
@@ -101,9 +102,7 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
 });
 
 /** `find` describes the providers, because they are other modules. */
-export const paymentsModule = (
-  find: FindProvider,
-): Module<Books | Database | Jobs | Providers | Site> => ({
+export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => ({
   id: "payments",
   migrations,
   // Pakshi makes these secrets again when a release goes live.
@@ -118,6 +117,7 @@ export const paymentsModule = (
     answerTo(accounts, "opens", whatTheyPaid),
     answerTo(accounts, "section", showBooks),
   ],
+  pages: Layer.mergeAll(paymentRoutes, noticeRoute),
   emails: paymentEmails,
   prepare: Effect.fn("payments.prepare")(function* (site) {
     const unknown = providersIn(site).find((name) => find(site, name) === null);

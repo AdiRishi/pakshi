@@ -108,14 +108,13 @@ export const saveView = Effect.fnUntraced(function* ({
   const { names } = yield* choose(list.operation, asked);
   if (!(yield* seesAll)(names))
     return yield* staffRefusal("not_allowed", forStaff.said("view.notTheirs"));
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const known = yield* readKnown(list);
   const isSame = (one: string) => one.toLocaleLowerCase() === name.toLocaleLowerCase();
   if (known.some((one) => one.id !== id && isSame(one.name)))
     return yield* staffRefusal("duplicate", forStaff.said("view.taken"), { fields: ["name"] });
   const mine = JSON.stringify(known.map((one) => one.id));
-  const [saved] = yield* batch([
-    sql`INSERT INTO staff_views
+  const [saved] = yield* sql`INSERT INTO staff_views
         (id, operation, collection, name, asked, view, names, is_counted, changed_at)
       VALUES (${id}, ${list.operation}, ${list.collection}, ${name}, ${question}, ${look},
         ${JSON.stringify(names)}, ${isCounted ? 1 : 0}, ${yield* Clock.currentTimeMillis})
@@ -123,9 +122,8 @@ export const saveView = Effect.fnUntraced(function* ({
         view = excluded.view, names = excluded.names, is_counted = excluded.is_counted,
         changed_at = excluded.changed_at
         WHERE id IN (SELECT value FROM json_each(${mine}))
-      RETURNING id`,
-  ]);
-  if (!saved.length) return yield* gone();
+      RETURNING id`;
+  if (!saved) return yield* gone();
 });
 
 export const deleteView = Effect.fnUntraced(function* ({
@@ -134,6 +132,6 @@ export const deleteView = Effect.fnUntraced(function* ({
 }: InputOf<typeof views, "delete_view">) {
   yield* (yield* Doors).open(list);
   if (!(yield* readKnown(list)).some((one) => one.id === id)) return yield* gone();
-  const { sql, batch } = yield* Database;
-  yield* batch([sql`DELETE FROM staff_views WHERE id = ${id}`]);
+  const { sql } = yield* Database;
+  yield* sql`DELETE FROM staff_views WHERE id = ${id}`;
 });
