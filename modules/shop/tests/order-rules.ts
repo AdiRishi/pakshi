@@ -55,6 +55,35 @@ const rules = {
       AND o.fulfilment_state = 'unsent'`,
 };
 
+/** Paid and cancelled orders that the site never heard of. */
+export async function unheard(shop: Shop) {
+  const hears = (name: string, id: string) =>
+    shop.events.some((one) => one.name === name && JSON.stringify(one.event).includes(id));
+  const orders = await shop.rows(`SELECT id, status, paid_at FROM shop_orders o
+    WHERE EXISTS (SELECT 1 FROM payments p WHERE p.goods = o.id AND p.state = 'paid')`);
+  return orders.flatMap(({ id, status, paid_at: paidAt }) => [
+    ...(paidAt === null || hears("order.paid", String(id)) ? [] : [`${id} was paid`]),
+    ...(status !== "cancelled" || hears("order.cancelled", String(id)) ? [] : [`${id} ended`]),
+  ]);
+}
+
+/**
+ * How many pieces and uses of a code drafts keep beyond what there is. Staff who count less and late
+ * money can bring that about, and what a buyer does never can.
+ */
+export async function keptTooMuch(shop: Shop) {
+  const [kept] = await shop.rows(
+    `SELECT coalesce(sum(max(0, held - max(0, free))), 0) AS amount FROM (
+      SELECT sum(h.amount) AS held, coalesce(
+        (SELECT stock FROM shop_variants WHERE id = h.key AND h.kind = 'stock'),
+        (SELECT most - used FROM shop_codes WHERE code = h.key AND h.kind = 'code')) AS free
+      FROM shop_holds h JOIN shop_orders o ON o.id = h.order_id
+      WHERE o.held_until > ? GROUP BY h.kind, h.key) WHERE free IS NOT NULL`,
+    shop.now(),
+  );
+  return Number(kept?.["amount"]);
+}
+
 /** The rules that the tables break now, with what breaks them. */
 export async function brokenRules(shop: Shop) {
   const broken: Record<string, readonly object[]> = {};

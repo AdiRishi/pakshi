@@ -3,13 +3,14 @@ import { expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
 import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
-import { brokenRules, changedIn, shopTables } from "../order-rules.ts";
+import { brokenRules, changedIn, keptTooMuch, shopTables, unheard } from "../order-rules.ts";
 import { day, openShop } from "../site.ts";
 
 /*
  * Buyers, banks and staff do things in any order, backups are put back, and time passes. After each step
- * the tables keep the rules of an order (`order-rules.ts`), nothing is sold twice, what is refused has
- * changed nothing, and nobody's cart changes without them.
+ * the tables keep the rules of an order (`order-rules.ts`), no piece is lost or kept for two buyers, the
+ * site has heard of what was paid and cancelled, what is refused has changed nothing, and nobody's cart
+ * changes without them.
  */
 
 const steps = 70;
@@ -180,7 +181,14 @@ async function walk(seed: number) {
       AS quantity FROM shop_orders o JOIN shop_order_lines l ON l.order_id = o.id
       WHERE l.kind = 'item' AND o.status <> 'draft'`);
     const pieces = Number(out?.["quantity"]) + ((await stock())?.stock ?? 0);
-    return { story: [...story], pieces, broken: await brokenRules(shop), carts: await carts() };
+    const broken = await brokenRules(shop);
+    return {
+      story: [...story],
+      pieces,
+      broken,
+      unheard: await unheard(shop),
+      carts: await carts(),
+    };
   };
 
   for (let step = 0; step < steps; step += 1) {
@@ -193,6 +201,7 @@ async function walk(seed: number) {
     const [name, work] = pick([...all, ...often, ...often]) ?? ["nothing", async () => {}];
     story.push(name);
     const [before, tables] = [await carts(), await shopTables(shop)];
+    const tooMuch = await keptTooMuch(shop);
     let changed: readonly string[] = [];
     try {
       await work();
@@ -208,11 +217,14 @@ async function walk(seed: number) {
     // Money by hand and late money place an order, and old carts are forgotten after a month.
     const mayChange =
       isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
-    expect({ ...after, changed }).toEqual({
+    const isKeptTwice = isOfBuyers && (await keptTooMuch(shop)) > tooMuch;
+    expect({ ...after, isKeptTwice, changed }).toEqual({
       story,
       changed: [],
       pieces: counted,
       broken: {},
+      unheard: [],
+      isKeptTwice: false,
       carts: mayChange ? after.carts : before,
     });
   }
