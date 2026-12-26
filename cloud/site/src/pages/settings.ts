@@ -1,8 +1,10 @@
 import { isAllowed } from "@repo/cloud-contract";
+import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { action, field, query } from "pakshi";
 
 import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
 import { addKey, endKey, listKeys } from "../command/keys";
+import { limitOne, readLimits } from "../installation/limits";
 import { openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
@@ -15,14 +17,16 @@ export const openSettings = query({
   input: one,
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    const [domains, keys, teams] = await Promise.all([
+    const [domains, keys, teams, limits] = await Promise.all([
       answerOf(() => listDomains(project)),
       listKeys(project.id),
       isAllowed(project.role, "lead")
         ? site.system.data.teams.all({ orderBy: { name: "asc" } })
         : [],
+      readLimits(),
     ]);
     return {
+      emails: { own: project.emailsADay, forAll: limits.forAll },
       domains,
       keys: await Promise.all(
         keys.map(async ({ id, name, madeBy, usedAt }) => ({
@@ -84,6 +88,17 @@ export const forgetSecret = action({
   run: ({ input: { name, secret }, account, refuse }) =>
     orRefuse(refuse, async () =>
       deleteSecret(await openProjectFor(account, name, "developer"), secret),
+    ),
+});
+
+/** Without a number, the site has the one for all again. */
+export const limitEmails = action({
+  signedIn: true,
+  input: { ...one, emailsADay: field.number({ optional: true, min: 1, max: mostEmailsADay }) },
+  refusals,
+  run: ({ input: { name, emailsADay }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      limitOne(await openProjectFor(account, name, "administrator"), emailsADay),
     ),
 });
 

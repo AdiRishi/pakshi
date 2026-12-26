@@ -1,8 +1,10 @@
+import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { action, field, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { deeds } from "../deeds/kinds";
 import { listDeeds } from "../deeds/list";
+import { limitAll, readLimits } from "../installation/limits";
 import { findDifferences, writeDownAll } from "../installation/reconcile";
 import { tellLeads } from "../installation/restores";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
@@ -21,13 +23,15 @@ export const openInstallation = query({
     await orNotFound(openAsAdministrator(account));
     const { projects } = site.system.data;
     const online = { liveBuildId: { not: null }, takenOffline: false, dataGoesAt: null } as const;
-    const [{ items: versions }, { items: restores }, sites, live, troubled] = await Promise.all([
-      site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
-      site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
-      projects.count({ where: { dataGoesAt: null } }),
-      projects.all({ where: online, orderBy: { name: "asc" } }),
-      projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
-    ]);
+    const [{ items: versions }, { items: restores }, sites, live, troubled, sending] =
+      await Promise.all([
+        site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
+        site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
+        projects.count({ where: { dataGoesAt: null } }),
+        projects.all({ where: online, orderBy: { name: "asc" } }),
+        projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
+        readLimits(),
+      ]);
     const released = versions.filter(({ releasedAt }) => releasedAt !== null);
     const newest = released.toSorted(
       (a, b) => (b.releasedAt?.getTime() ?? 0) - (a.releasedAt?.getTime() ?? 0),
@@ -52,6 +56,7 @@ export const openInstallation = query({
         refusedBy: version.refusedBy,
       })),
       troubled: troubled.map(({ name, trouble }) => ({ name, trouble: trouble ?? "" })),
+      sending,
       restores: restores.map(({ id, from, until, toldAt }) => ({ id, from, until, toldAt })),
     };
   },
@@ -73,6 +78,14 @@ export const giveVersion = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => giveRuntime(await openAsAdministrator(account), input.id)),
+});
+
+export const limitAllEmails = action({
+  signedIn: true,
+  input: { emailsADay: field.number({ min: 1, max: mostEmailsADay }) },
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => limitAll(await openAsAdministrator(account), input.emailsADay)),
 });
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */

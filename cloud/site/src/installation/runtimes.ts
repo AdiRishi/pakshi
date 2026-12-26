@@ -1,4 +1,4 @@
-import { refuseUpgrade } from "@repo/cloud-projects";
+import { refuseUpgrade } from "@repo/cloud-projects/rules";
 import type { RecordOf } from "pakshi";
 
 import { openPlatform } from "../platform";

@@ -2,7 +2,6 @@ import { workerCompatibility } from "@repo/definition/hosting";
 import { type BuildManifest, filesOf } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { signUpload } from "../account/bucket-with-keys.ts";
 import { Refused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 import { fileKey, readBuild, writeBuild } from "./store.ts";
@@ -67,25 +66,6 @@ export const offerBuild = Effect.fn("offerBuild")(function* (
   const build = yield* writeBuild(project, manifest);
   const known = yield* tidyBuilds(project, { build, manifest }, needed);
   return { build, missing: filesMissing(manifest, known) };
-});
-
-/** The same, with an address for each missing file to which a computer uploads it with `PUT`. */
-export const offerWithAddresses = Effect.fnUntraced(function* (
-  project: Project,
-  manifest: BuildManifest,
-  needed: readonly string[],
-) {
-  const { build, missing } = yield* offerBuild(project, manifest, needed);
-  const uploads = yield* Effect.forEach(
-    missing,
-    ({ hash, size }) =>
-      Effect.map(signUpload(fileKey(project, hash), { hash, size }), (upload) => ({
-        hash,
-        ...upload,
-      })),
-    { concurrency: 16 },
-  );
-  return { build, missing: uploads };
 });
 
 /** Where a file goes that a build has, and how large it is. Nobody can upload anything else. */
