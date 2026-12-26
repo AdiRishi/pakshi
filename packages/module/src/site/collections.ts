@@ -1,6 +1,5 @@
 import type {
   CapacityRule as RuleDefinition,
-  CollectionDefinition,
   Fields as FieldDefinitions,
   OwnName,
 } from "@repo/definition";
@@ -35,9 +34,11 @@ export interface Collection<
   readonly kept: Kept;
 }
 /** Leaves `unique`, `owned` and `capacity` out, for the same reason as in `Fields`. */
+type Made = "content" | "single" | "records" | "form";
+
 export type Collections = {
   readonly [name: string]: {
-    readonly made: "content" | "single" | "records" | "form";
+    readonly made: Made;
     readonly fields: Fields;
   };
 };
@@ -46,7 +47,7 @@ type WrittenRule = Omit<RuleDefinition, "where"> & { readonly where?: ValueObjec
 
 /** A collection as the functions below keep it. The type of each one says which options it takes. */
 export interface CollectionOptions {
-  readonly made: "content" | "single" | "records" | "form";
+  readonly made: Made;
   readonly label?: string;
   readonly path?: string;
   readonly fields: FieldDefinitions;
@@ -65,7 +66,7 @@ export interface CollectionOptions {
 
 type Retain = `${number} ${"day" | "month" | "year"}${"" | "s"}`;
 
-type WhenAccountDeleted = NonNullable<CollectionDefinition["whenAccountDeleted"]>;
+type WhenAccountDeleted = "delete" | "keep" | "refuse" | "refuseIfUsed";
 export type Scalar<F extends Fields> = keyof Where<F> & string;
 export type OwnedName<O> = O extends true ? "accountId" : never;
 type ShowIf<F extends Fields> = {
@@ -92,7 +93,6 @@ export type PerName<F extends Fields> = {
   [K in Single<F>]: F[K] extends { optional: false } | { kind: "reference" } ? K : never;
 }[Single<F>];
 
-type Made = CollectionOptions["made"];
 /** Why nobody could give a field its value. `never` if somebody can. */
 type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hidden" }
   ? M extends "content" | "single"
