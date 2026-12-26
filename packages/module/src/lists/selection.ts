@@ -16,6 +16,11 @@ export interface Many {
    * is paid by now. Without it, staff read that it isn't in the list any more.
    */
   readonly saysWhy?: boolean;
+  /**
+   * One after the other, because the site has a rule that can look at those before. The others are
+   * done some at a time.
+   */
+  readonly inOrder?: boolean;
 }
 
 /** The rule that undoes what another request has done already with one of many. */

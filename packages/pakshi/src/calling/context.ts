@@ -102,7 +102,7 @@ const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
 
 interface PageFunction {
-  readonly kind: "query" | "action";
+  readonly kind: "query" | "action" | "check";
   /** What the entries that it read say about their pages. */
   readonly heads: HeadAt[];
 }
@@ -110,13 +110,16 @@ const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<PageFunction>();
 
 /**
  * Runs the author's part of a query or an action. An action that a query calls still only reads, because
- * a link of anybody can lead to a page that asks it.
+ * a link of anybody can lead to a page that asks it. So does all that a rule of the site calls.
  */
 export const runAs = <Result>(
-  kind: PageFunction["kind"],
+  kind: "query" | "action",
   work: () => Result,
   heads: HeadAt[] = [],
-) => pageFunctions.run({ kind: isInQuery() ? "query" : kind, heads }, work);
+) => {
+  const around = isInCheck() ? "check" : isInQuery() ? "query" : kind;
+  return pageFunctions.run({ kind: around, heads }, work);
+};
 export const isInQuery = () => pageFunctions.getStore()?.kind === "query";
 /** What staff wrote about an entry, and the address of the page that shows it. */
 export interface HeadAt {
@@ -134,6 +137,10 @@ export function noteHeadOf(entry: Value, asked?: string) {
   const { seo, url } = entry as Value & HeadAt["seo"] & { seo: Seo; url: string };
   pageFunctions.getStore()?.heads.push({ href: asked ?? url, seo });
 }
+/** A rule of the site, which only looks at what somebody wants to save. */
+export const runAsCheck = <Result>(work: () => Result) =>
+  pageFunctions.run({ kind: "check", heads: [] }, work);
+export const isInCheck = () => pageFunctions.getStore()?.kind === "check";
 /** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
 export const isPressed = () =>
   pageFunctions.getStore()?.kind === "action" || (!isInQuery() && !currentContext().isOpened);

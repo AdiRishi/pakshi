@@ -10,9 +10,10 @@ import type { Statement } from "effect/sql/Statement";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
+import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
 import { readTyped } from "../reading/links.ts";
-import { Seo } from "../reading/pages.ts";
+import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
@@ -65,8 +66,6 @@ export interface ToPublish extends EntryName {
   /** Its time has come, so what somebody planned goes out and not the draft of today. */
   readonly isPlanned?: boolean;
 }
-
-export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
 
 /** An entry that has everything that it needs to be published. */
 export interface Ready extends ToPublish {
@@ -157,6 +156,7 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
 export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
   const collection = yield* findContent(input.collection);
   const ready = yield* prepare(collection, [input]);
+  for (const one of ready) yield* checkContent(collection, one);
   return yield* publishReady(collection, ready).pipe(
     Effect.catchTag("SlugTaken", ({ refusal, addresses }) =>
       Effect.flatMap(whoHasIt(input, addresses, refusal), Effect.fail),
@@ -177,7 +177,9 @@ export const publishTogether = Effect.fnUntraced(function* (
   collection: Collection,
   inputs: readonly AsItIsNow[],
 ) {
-  yield* publishReady(collection, yield* prepare(collection, inputs)).pipe(
+  const ready = yield* prepare(collection, inputs);
+  for (const one of ready) yield* checkContent(collection, one);
+  yield* publishReady(collection, ready).pipe(
     Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
   );
 });

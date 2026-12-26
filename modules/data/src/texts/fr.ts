@@ -38,6 +38,7 @@ export const fr = translation<typeof en>()({
   "form.tooOften": "Trop d'envois depuis votre réseau. Réessayez plus tard.",
   "form.tooLarge": "Ces fichiers sont trop lourds. Choisissez-en de plus petits.",
   "form.unreadable": "Le formulaire n'a pas pu être lu. Revenez en arrière et renvoyez-le.",
+  "form.notNow": "L'envoi n'a pas pu se faire à l'instant. Réessayez dans un moment.",
   "form.preview": "Ceci est un aperçu, rien n'a été envoyé.",
   "form.gone": "Ce formulaire n'existe plus.",
   "form.another": "Choisissez autre chose.",

@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { checkContent } from "../checks/content.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
@@ -49,7 +50,8 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   const isUnchanged = yield* unchanged;
   const collection = yield* findContent(input.collection);
   const { draft } = yield* findEntry(input);
-  yield* finished(collection, draft, input.languages);
+  const values = yield* finished(collection, draft, input.languages);
+  yield* checkContent(collection, { id: input.id, out: draft, values });
   const { collection: name, id, revision, languages } = input;
   const at = yield* Clock.currentTimeMillis;
   const review = writeReview({ kind: "asked", by: yield* whoAsks, at, languages });

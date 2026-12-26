@@ -15,6 +15,7 @@ import { checkShowIf } from "./check/show-if.ts";
 import { checkStudio } from "./check/studio.ts";
 import { checkTodo } from "./check/todo.ts";
 import { checkViews } from "./check/views.ts";
+import { findSameLabel } from "./fields/labels.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
@@ -52,6 +53,7 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkViews(name, collection),
       ...checkRetain(name, collection),
     ]),
+    ...checkLabels(site),
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),
     ...checkShop(site),
@@ -63,6 +65,16 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }
+
+const checkLabels = ({ collections }: Checked) =>
+  findSameLabel(collections).map(({ name, before, label }) => {
+    const other = isOfShop(before)
+      ? "a list of the shop"
+      : before.includes("/")
+        ? "a list of an extension"
+        : before;
+    return `${name} and ${other} are both called "${label}", so staff can't tell them apart in Studio. Give ${name} another label.`;
+  });
 
 const checkReaders = (collection: string, { fields, readers = [] }: CollectionDefinition) =>
   readers

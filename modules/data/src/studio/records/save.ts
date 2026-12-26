@@ -1,8 +1,9 @@
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Database, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, Database, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { checkRecord } from "../../checks/records.ts";
 import type { Row } from "../../contract/index.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { Collections } from "../../schema/collections.ts";
@@ -36,11 +37,14 @@ const refuseTheSites = ({ whole, seen }: Found, values: Row) =>
     }),
   );
 
+/** Records have no language, so the rule of the site hears the main one. */
+const checked = Effect.map(Call, ({ release }) => ({ checkIn: release.definition.languages[0] }));
+
 export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"records.create">) {
   const found = yield* findForRecords(input.collection);
   yield* mayDo(found.whole, "create");
   yield* refuseTheSites(found, input.values);
-  yield* write({ changes: [{ change: "create", ...input }] }).pipe(
+  yield* write({ changes: [{ change: "create", ...input }] }, Effect.void, yield* checked).pipe(
     Effect.catchTag("Refusal", namingWhatIsFull(found.whole, input)),
   );
   return yield* recordAfter(input);
@@ -64,9 +68,11 @@ export const changeRecord = Effect.fnUntraced(function* ({
   const collection = found.whole;
   yield* mayDo(collection, "change");
   yield* refuseTheSites(found, input.values);
-  yield* write({
-    changes: [{ change: "update", ...input, if: { version } }],
-  }).pipe(
+  yield* write(
+    { changes: [{ change: "update", ...input, if: { version } }] },
+    Effect.void,
+    yield* checked,
+  ).pipe(
     orChangedSince(collection.name),
     Effect.catchTag("Refusal", namingWhatIsFull(collection, input)),
   );
@@ -88,7 +94,7 @@ export const deleteRecord = Effect.fnUntraced(function* ({
   return null;
 });
 
-/** Its place, and what no two records share, may belong to somebody else by now. */
+/** Its place, and what no two records share, may belong to somebody else by now, and the rule of the site may refuse it. */
 export const bringBackRecord = Effect.fnUntraced(function* ({
   collection: name,
   id,
@@ -99,6 +105,7 @@ export const bringBackRecord = Effect.fnUntraced(function* ({
   yield* mayDo(collection, "delete");
   const target = { where: { text: "e.id = ?", values: [id] }, account: null };
   const again: Change = { change: "bringBack", collection, target, version: crypto.randomUUID() };
+  yield* checkRecord(collection, again, (yield* checked).checkIn);
   const parts = yield* partsFor(
     yield* (yield* Collections).all,
     [again],
