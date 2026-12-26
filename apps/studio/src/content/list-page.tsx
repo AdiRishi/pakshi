@@ -17,7 +17,7 @@ import { useEffect } from "react";
 
 import { api, type Answer, type Question } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { stillThere, toAddress, toView, whereOf } from "../lists/address.ts";
+import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
@@ -69,7 +69,7 @@ export function EntriesPage({ collection }: { collection: Collection }) {
   const text = useWords(words);
   const { name, label, can } = collection;
   const { list } = route.useSearch();
-  const isDeleted = list === "deleted";
+  const isDeleted = can.delete && list === "deleted";
   const add: Action = {
     label: text.new,
     icon: <Plus aria-hidden />,
@@ -137,8 +137,8 @@ function Entries({ collection, add }: EntriesProps) {
   const { languages } = useSite();
   const { name, label } = collection;
   const lists = useLists(collection);
-  const address = stillThere(route.useSearch(), collection, lists);
-  const view = toView(address, "all");
+  const search = stillThere(route.useSearch(), collection, lists);
+  const view = toView(search, "all");
   const { cursor, pages } = useCursorPages(view);
   const query = useQuery({
     ...entriesPage({
@@ -161,6 +161,7 @@ function Entries({ collection, add }: EntriesProps) {
     titles: query.data?.titles ?? [],
     playing,
   });
+  const address = withKnownColumns(search, columns);
   const { past } = usePeriods();
   const filters = useFieldFilters(collection, "content");
   const linkTo = ({ id }: Pick<Row, "id">) => (
@@ -183,7 +184,7 @@ function Entries({ collection, add }: EntriesProps) {
           { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
         ]}
         search={text.search}
-        view={view}
+        view={toView(address, "all")}
         onView={useShow(collection)}
         views={lists}
         pages={pages(query.data?.nextCursor)}
@@ -234,7 +235,10 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
       cell: (row) => <EntryMark state={row} />,
     },
     ...added,
-    ...ofFields.columns,
+    // The state stands beside the title already.
+    ...ofFields.columns.map((column) =>
+      column.onPhone === "beside" ? { ...column, onPhone: "below" as const } : column,
+    ),
     ...(languages.length > 1 && !isSameEverywhere(collection)
       ? [
           {

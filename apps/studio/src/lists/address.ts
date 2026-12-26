@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
 import type { Clock } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
-import type { FilterValue, ListView } from "@repo/ui";
+import type { Column, FilterValue, ListView } from "@repo/ui";
 import * as z from "zod/mini";
 
 import { addDays, fromLocalInput } from "../format/clock.ts";
@@ -12,6 +12,9 @@ const Picked = z.object({ picked: z.array(z.object({ value: z.string(), label: z
 const Range = z.object({ days: z.tuple([z.string(), z.string()]) });
 const Numbers = z.object({ from: z.nullable(z.number()), to: z.nullable(z.number()) });
 const Filters = z.record(z.string(), z.union([Choices, Picked, Range, Numbers]));
+
+/** Stands for a field that nobody has filled in. */
+export const nothing = "";
 
 /** What a list shows. It is in the address, so that Back and a shared link show the same. */
 const Search = z.object({
@@ -50,19 +53,37 @@ export const toAddress = ({ id, search, filters, sort, columns }: ListView): Lis
   ...(columns && { columns }),
 });
 
+type Compared = Pick<Collection, "fields" | "filters" | "owned">;
+
 /** The database would sort a reference by its ID, which means nothing to anybody. */
-export const canSort = ({ fields, filters }: Collection, name: string) =>
+export const canSort = ({ fields, filters }: Compared, name: string) =>
   filters.includes(name) && fields[name]?.kind !== "reference";
+
+/** Whether the server compares the field with one choice only. */
+export const takesOne = (field: FieldDefinition) =>
+  field.kind === "boolean" || ("many" in field && field.many === true);
+
+/** What the server can be asked for, so that the page doesn't say more than that. */
+function askable(field: FieldDefinition | undefined, value: FilterValue): FilterValue {
+  if (!field) return value;
+  if ("picked" in value) return takesOne(field) ? { picked: value.picked.slice(0, 1) } : value;
+  if (!("choices" in value)) return value;
+  const { choices } = value;
+  if (takesOne(field)) return { choices: choices.slice(0, 1) };
+  return choices.length > 1 ? { choices: choices.filter((one) => one !== nothing) } : value;
+}
 
 /** Without what an old address asks for and isn't there any more: a list, a filter or an order. */
 export function stillThere(
   { list, filters = {}, sort, ...address }: ListAddress,
-  collection: Collection,
+  collection: Compared,
   lists: readonly { readonly id: string }[],
 ): ListAddress {
-  const known = Object.entries(filters).filter(
-    ([name]) => collection.filters.includes(name) || (collection.owned && name === "accountId"),
-  );
+  const known = Object.entries(filters)
+    .filter(
+      ([name]) => collection.filters.includes(name) || (collection.owned && name === "accountId"),
+    )
+    .map(([name, value]) => [name, askable(collection.fields[name], value)] as const);
   return {
     ...address,
     ...(lists.some(({ id }) => id === list) && { list }),
@@ -71,18 +92,24 @@ export function stillThere(
   };
 }
 
-type Where = Record<string, Json>;
+/** Without the columns that the list doesn't have. */
+export const withKnownColumns = (
+  { columns, ...address }: ListAddress,
+  known: readonly Pick<Column<never>, "name">[],
+): ListAddress => ({
+  ...address,
+  ...(columns && { columns: columns.filter((name) => known.some((one) => one.name === name)) }),
+});
 
-/** Stands for a field that nobody has filled in. */
-export const nothing = "";
+type Where = Record<string, Json>;
 
 function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json | undefined {
   if ("choices" in value || "picked" in value) {
     const chosen = "choices" in value ? value.choices : value.picked.map((one) => one.value);
     const [first] = chosen;
     if (first === undefined) return undefined;
-    if (field.kind === "boolean") return chosen.length > 1 ? undefined : first === "true";
-    if (chosen.includes(nothing)) return null;
+    if (first === nothing) return null;
+    if (field.kind === "boolean") return first === "true";
     if ("many" in field && field.many) return { has: first };
     return chosen.length > 1 ? { in: chosen } : first;
   }

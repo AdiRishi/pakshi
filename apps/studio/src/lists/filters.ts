@@ -9,7 +9,7 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { nameOfPerson } from "../people/data.ts";
 import { useClock, useSite, type Collection } from "../shell/site.ts";
-import { nothing } from "./address.ts";
+import { nothing, takesOne } from "./address.ts";
 import { words } from "./words.ts";
 
 /** Whom something can belong to. Two people can have the same name, and never the same address. */
@@ -84,15 +84,15 @@ export function useFieldFilters(
   const choices = useChoices(collection, area);
 
   const filterOf = (name: string, field: FieldDefinition): Filter | undefined => {
-    const own = { name, label: nameOf(name, field) };
-    const empty =
-      "optional" in field && field.optional ? [{ value: nothing, label: text.isEmpty }] : [];
+    const own = { name, label: nameOf(name, field), takesOne: takesOne(field) };
     switch (field.kind) {
       case "select":
         return {
           ...own,
           kind: "choice",
-          choices: [...field.options.map((value) => ({ value, label: value })), ...empty],
+          choices: field.options.map((value) => ({ value, label: value })),
+          ...("optional" in field &&
+            field.optional && { alone: { value: nothing, label: text.isEmpty } }),
         };
       case "boolean":
         return {
