@@ -7,6 +7,8 @@ const studio = siteOf({
   roles: {
     desk: { label: "Front desk", can: ["people.read", "lessons.edit"] },
     helper: { label: "Helper", can: ["people.edit"] },
+    teacher: { label: "Teacher", can: ["lessons.edit"] },
+    clerk: { label: "Clerk", can: ["people.edit", "fees.read"] },
   },
   accounts: {
     join: "anyone",
@@ -24,6 +26,7 @@ const studio = siteOf({
   collections: {
     courses: { made: "content", fields: { title: { kind: "text" } } },
     lessons: { made: "records", owned: true, fields: { topic: { kind: "text" } } },
+    fees: { made: "records", owned: true, fields: { due: { kind: "money", currency: "GBP" } } },
   },
 });
 
@@ -116,6 +119,68 @@ it("keeps a record and access for somebody who called and has no account", async
       }),
     ]),
   );
+});
+
+it("lets nobody set the address of a person who has more than their own role shows", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const hal = await openAsColleague(olga, "Hal", "helper");
+  const setAddress = async (staff: typeof olga, id: string, email: string) => {
+    const { version } = await staff.call("accounts.open", { id });
+    return staff.call("accounts.change", { id, version, values: { email } });
+  };
+  const patient = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
+  const caller = { person: { phone: "+230 5123 4567" }, invite: false };
+  const { id: callerId } = await olga.call("accounts.create", caller);
+  const { id: strangerId } = await olga.call("accounts.create", caller);
+  for (const accountId of [patient, callerId])
+    await olga.call("records.create", {
+      collection: "lessons",
+      id: `of-${accountId}`,
+      values: { topic: "A private diagnosis", accountId },
+    });
+
+  const refused = { code: "not_allowed", message: expect.stringContaining("Lessons") };
+  await expect(setAddress(hal, patient, "hal@evil.example")).rejects.toMatchObject(refused);
+  await expect(setAddress(hal, callerId, "hal@evil.example")).rejects.toMatchObject(refused);
+  await setAddress(olga, callerId, "ines@home.example");
+  await expect(hal.call("accounts.invite", { id: callerId })).rejects.toMatchObject(refused);
+  // Nothing is theirs, so there is nothing to see.
+  expect(await setAddress(hal, strangerId, "tom@home.example")).toMatchObject({
+    email: "tom@home.example",
+  });
+  // Clea reads the fees without their amounts, and the site shows those to the owner.
+  const clea = await openAsColleague(olga, "Clea", "clerk");
+  await olga.call("records.create", {
+    collection: "fees",
+    id: "march",
+    values: { due: { $money: [2500, "GBP"] }, accountId: strangerId },
+  });
+  await expect(setAddress(clea, strangerId, "clea@evil.example")).rejects.toMatchObject({
+    code: "not_allowed",
+    message: expect.stringContaining("Fees"),
+  });
+  await olga.call("records.delete", { collection: "fees", id: "march", forever: false });
+  await olga.call("access.give", {
+    accountId: strangerId,
+    opens: { courses: "all" },
+    until: null,
+  });
+  await expect(setAddress(hal, strangerId, "hal@evil.example")).rejects.toMatchObject({
+    code: "not_allowed",
+    message: expect.stringContaining("Courses"),
+  });
+});
+
+it("shows whose a record is without their number and address to staff who don't see people", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const tim = await openAsColleague(olga, "Tim", "teacher");
+  const accountId = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
+  const lesson = { collection: "lessons", id: "first" };
+  await olga.call("records.create", { ...lesson, values: { topic: "Breathing", accountId } });
+  const { record } = await tim.call("records.open", lesson);
+  expect(record.account).toEqual({ id: accountId, name: "Asha Rao", email: null, phone: null });
 });
 
 it("lets only the staff that a field names change it, also through a button of the site", async () => {

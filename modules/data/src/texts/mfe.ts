@@ -3,8 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
-  "account.has": 'Sa kont-la pa kapav efase tanki li ena kitsoz dan "{collection}".',
-  "account.needed": 'Sa kont-la pa kapav efase tanki "{collection}" ankor bizin kitsoz ladan.',
+  "account.has": 'Ankor ena kitsoz dan "{collection}", alor pankor kapav efase.',
+  "account.needed": '"{collection}" ankor bizin kitsoz isi, alor pankor kapav efase.',
   atLeastOne: '"{field}" bizin omwin 1.',
   choiceGone: '"{field}" nepli la, ouswa li pa finn pibliye. Swazir ankor.',
   duplicate: 'Deza ena enn avek mem "{fields}", ouswa kikenn pe pey pou li.',

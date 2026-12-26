@@ -7,6 +7,7 @@ import { together } from "./books/change.ts";
 import { writingFor } from "./page/look.ts";
 import { endNow } from "./renewing/over.ts";
 import { manageUrl } from "./starting/addresses.ts";
+import { forStaff } from "./texts/staff/index.ts";
 
 interface Moved {
   readonly guest: string;
@@ -101,4 +102,19 @@ export const showBooks = Effect.fnUntraced(function* ({
         ]
       : []),
   ];
+});
+
+/** Somebody who has paid or subscribed sees it on their account page. */
+export const whatTheyPaid = Effect.fnUntraced(function* ({
+  account,
+}: {
+  readonly account: string;
+}) {
+  const { sql } = yield* Books;
+  const found =
+    yield* sql`SELECT 1 WHERE EXISTS (SELECT 1 FROM payments WHERE account_id = ${account})
+    OR EXISTS (SELECT 1 FROM payments_subscriptions WHERE account_id = ${account})`;
+  return found.length
+    ? [{ needs: "payments.read" as const, label: forStaff.said("opens.payments") }]
+    : [];
 });

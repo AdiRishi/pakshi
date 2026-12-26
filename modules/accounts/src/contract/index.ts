@@ -1,3 +1,4 @@
+import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import { call, calls, contract, hook, listing, operation, pageOf } from "@repo/module/contract";
 import { Html } from "@repo/pages/html";
 import * as Schema from "effect/Schema";
@@ -193,6 +194,18 @@ export const accounts = contract("accounts", {
       says: "A person goes, and their row is still there. Delete what is theirs, or refuse with a sentence for them and for staff.",
       input: { account: Schema.String },
       output: Schema.Void,
+    }),
+    opens: hook({
+      says: "A member of staff sets the address with which somebody signs in. Name what this account shows of yours, and what somebody needs to see the same in Studio.",
+      input: { account: Schema.String },
+      output: Schema.Array(
+        Schema.Struct({
+          needs: PermissionSchema,
+          /** What staff call it, such as "Orders". */
+          label: SaidSchema,
+        }),
+      ),
+      reads: true,
     }),
     section: hook({
       says: "Somebody looks at their account page. Show what they have here, each part as a `<section>` with a heading.",

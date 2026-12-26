@@ -136,6 +136,7 @@ export const pages = {
     account: "Account",
     canSignIn: "Can sign in",
     noAccount: "No account",
+    canJoin: "They have no account yet. They get one when they sign in with this address.",
     canInvite: "They have no account. To let them sign in, send an invitation.",
     joined: "Signed in for the first time: {{when}}.",
     neverSignedIn: "They haven't signed in yet.",

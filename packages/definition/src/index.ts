@@ -35,6 +35,7 @@ export {
   type Permission,
   permissionOn,
   permissionsIn,
+  permissionToSee,
   type PressedBy,
   type StaffRights,
   type Verb,

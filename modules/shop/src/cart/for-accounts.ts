@@ -2,6 +2,8 @@ import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { forStaff } from "../texts/staff/index.ts";
+
 interface Moved {
   readonly guest: string;
   readonly account: string;
@@ -48,4 +50,16 @@ export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly a
     sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,
     sql`DELETE FROM shop_carts WHERE owner = ${account}`,
   ]);
+});
+
+export const whatTheyOrdered = Effect.fnUntraced(function* ({
+  account,
+}: {
+  readonly account: string;
+}) {
+  const { sql } = yield* Database;
+  const found = yield* sql`SELECT 1 FROM shop_orders WHERE account_id = ${account} LIMIT 1`;
+  return found.length
+    ? [{ needs: "orders.read" as const, label: forStaff.said("opens.orders") }]
+    : [];
 });

@@ -82,13 +82,14 @@ it("lets nobody in on an invited site whom staff only wrote down, until they inv
   ]);
 });
 
-it("gives an account to somebody whom the site's code adds, with what they told before", async () => {
+it("gives an account to somebody whom the site's code adds, and keeps what staff wrote down", async () => {
   const site = await openSite({ accounts: { fields: { school } } });
   const id = await addCaller(site);
   const add = (name: string) =>
     site.ask("accounts.add", { person: { email: ines, name, school: "Hill Road" }, invite: {} });
-  const account = { id, name: "Ines Moreau", phone: "+230 5123 4567", school: "Hill Road" };
-  expect(await add("Ines Moreau")).toMatchObject({ ok: account });
+  const account = { id, name: "Ines", phone: "+230 5123 4567", school: "Hill Road" };
+  // Anybody can type the address of somebody else into a form of the site.
+  expect(await add("Mallory")).toMatchObject({ ok: account });
   expect(await add("Somebody else")).toMatchObject({ ok: account });
   expect(await site.emails()).toHaveLength(1);
   expect(await site.events()).toHaveLength(1);
@@ -110,6 +111,19 @@ it("knows who orders again by the address alone, and changes nothing about them"
   await signIn(site, browser, ines);
   expect(await site.currentId(visitorOf(browser))).toBe(id);
   expect(await site.findOrAdd(order)).toBe(id);
+});
+
+it("lets staff empty what a caller needn't have, and takes no odd value for a missing address", async () => {
+  const site = await openSite({ accounts: { fields: { school } } });
+  const id = await addCaller(site);
+  await change(site, id, { school: "Hill Road" });
+  expect(await change(site, id, { school: null })).toMatchObject({
+    ok: { values: { school: null } },
+  });
+  expect(await change(site, id, { email: 5 })).toMatchObject({
+    refused: { problems: [{ path: "email" }] },
+  });
+  expect(await site.ask("accounts.open", { id })).toMatchObject({ ok: { email: ines } });
 });
 
 it("lets staff correct an address until somebody has signed in with it", async () => {

@@ -59,7 +59,8 @@ function OnePerson({ person, accounts, back }: PersonProps) {
   const { collections } = useSite();
   const languageName = useSiteLanguageName();
   const { hasAccount, joinedAt } = person;
-  const withoutAccount = t(person.email ? "people.canInvite" : "people.cantSignIn");
+  const howToJoin = accounts.join === "anyone" ? "people.canJoin" : "people.canInvite";
+  const withoutAccount = t(person.email ? howToJoin : "people.cantSignIn");
   const joined =
     joinedAt === null
       ? t("people.neverSignedIn")

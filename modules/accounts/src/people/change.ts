@@ -2,8 +2,10 @@ import type { Json } from "@repo/definition/wire";
 import { isAddress } from "@repo/email";
 import {
   checkLocked,
+  fallbackOf,
   inside,
   isNothing,
+  keyOf,
   needsValue,
   problemAt,
   readGiven,
@@ -29,6 +31,7 @@ import {
   tellCreated,
   useFiles,
 } from "./create.ts";
+import { checkOpens } from "./opens.ts";
 import { findPerson, findPersonByEmail, noAccount, type PersonRow, versionOf } from "./rows.ts";
 
 type Change = Partial<Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at">>;
@@ -63,6 +66,8 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       const { email, name, phone, language, fields, may_sign_in } = next;
       const isNew = may_sign_in && !before.may_sign_in;
       yield* checkFindable(next);
+      const isTheirsNow = email !== null && email !== before.email;
+      if (isNew || isTheirsNow) yield* checkOpens(before);
       if (isNew) yield* checkRequired(next);
       yield* batch([
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
@@ -119,6 +124,24 @@ const correctEmail = Effect.fnUntraced(function* (before: PersonRow, email: stri
   return email;
 });
 
+type About = ReturnType<typeof splitAbout>["about"];
+/** What nobody has written down yet. */
+const missingIn = (before: PersonRow, { name, phone, language }: About): About => ({
+  ...(before.name === null && name !== undefined && { name }),
+  ...(before.phone === null && phone !== undefined && { phone }),
+  ...(before.language === null && language !== undefined && { language }),
+});
+/** The same for the site's own fields. Nobody has chosen a default. */
+const missingOf = (fields: AccountFields, before: Stored, given: Stored): Stored => {
+  const chosen = new Set(
+    Object.entries(fields).flatMap(([name, field]) => {
+      const value = storedOr(name, field, before);
+      return isNothing(value) || value === fallbackOf(field) ? [] : [keyOf(name, field)];
+    }),
+  );
+  return Object.fromEntries(Object.entries(given).filter(([key]) => !chosen.has(key)));
+};
+
 interface Changing {
   /** With one, it is refused if the person isn't as they were then. */
   readonly version?: string;
@@ -126,13 +149,15 @@ interface Changing {
   readonly email?: string | null | undefined;
   /** Whether they can sign in from now on. */
   readonly letIn?: boolean;
+  /** Keeps what is there already, unless it is only the default. */
+  readonly onlyMissing?: boolean;
 }
 
 /** What the site's code and staff do. It can also set what the person can't, such as a role. */
 export const updatePerson = Effect.fnUntraced(function* (
   id: string,
   changes: Values,
-  { version, email, letIn = false }: Changing = {},
+  { version, email, letIn = false, onlyMissing = false }: Changing = {},
 ) {
   const { definition } = (yield* Call).release;
   const own = accountFields(definition);
@@ -141,20 +166,32 @@ export const updatePerson = Effect.fnUntraced(function* (
   yield* refuseUnseenAmounts(own, given);
   // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readGiven(fields, given);
-  yield* refuseProblems("accounts", problems);
   return yield* savePerson(
     id,
     Effect.fnUntraced(function* (before) {
       if (version !== undefined && version !== (yield* versionOf(before)))
         return yield* staffRefusal("condition", forStaff.said("person.changed"));
+      const hasAccount = before.may_sign_in || letIn;
+      yield* refuseProblems(
+        "accounts",
+        problems.filter(({ reason }) => hasAccount || reason.is !== "required"),
+      );
       const sums = yield* readGiven(own, addTo(own, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
-      const next = splitAbout({ ...before.fields, ...stored, ...sums.stored });
+      const changed = splitAbout(stored);
+      const next = {
+        about: onlyMissing ? missingIn(before, changed.about) : changed.about,
+        fields: {
+          ...before.fields,
+          ...(onlyMissing ? missingOf(own, before.fields, changed.fields) : changed.fields),
+          ...sums.stored,
+        },
+      };
       yield* checkLocked(own, before.fields, next.fields);
       return {
         ...next.about,
         fields: next.fields,
-        may_sign_in: before.may_sign_in || letIn,
+        may_sign_in: hasAccount,
         ...(email !== undefined && { email: yield* correctEmail(before, email) }),
       };
     }),

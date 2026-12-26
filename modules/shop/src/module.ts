@@ -21,7 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
-import { forgetCart, moveCart } from "./cart/for-accounts.ts";
+import { forgetCart, moveCart, whatTheyOrdered } from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
@@ -84,7 +84,11 @@ export const shopModule: Module<
     code: codeThing,
   },
   jobs: ShopJobs,
-  answers: [answerTo(accounts, "moved", moveCart), answerTo(accounts, "erased", forgetCart)],
+  answers: [
+    answerTo(accounts, "moved", moveCart),
+    answerTo(accounts, "erased", forgetCart),
+    answerTo(accounts, "opens", whatTheyOrdered),
+  ],
   finds: findOrders,
   waits: findWaiting,
   attention: findAttention,

@@ -1,4 +1,6 @@
-import { Database } from "@repo/module/runtime";
+import { labelOf, permissionToSee } from "@repo/definition";
+import { holdsMoney } from "@repo/fields";
+import { Call, Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -51,4 +53,36 @@ export const eraseRecords = Effect.fnUntraced(function* ({
     }));
   const deletions = yield* statementsFor(collections, changes, now, "account");
   yield* batch([...rules, ...left, ...deletions]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+});
+
+/**
+ * The collections in which something belongs to a person. A deleted record counts too, because
+ * somebody can bring it back. Studio shows an amount only with "payments.read", and the site shows it
+ * to the owner.
+ */
+export const recordsOpened = Effect.fnUntraced(function* ({
+  account,
+}: {
+  readonly account: string;
+}) {
+  const { sql } = yield* Database;
+  const { definition: site } = (yield* Call).release;
+  const owned = [...(yield* (yield* Collections).all).values()].filter(
+    ({ definition }) => definition.owned,
+  );
+  const found = yield* Effect.forEach(
+    owned,
+    Effect.fnUntraced(function* ({ name, table, definition }) {
+      const [any] = yield* sql`SELECT 1 FROM ${sql(table)}
+        WHERE account_id = ${account} LIMIT 1`;
+      if (!any) return [];
+      const label = labelOf(name, definition);
+      const hasAmounts = Object.values(definition.fields).some(holdsMoney);
+      return [
+        { needs: permissionToSee(site, name), label },
+        ...(hasAmounts ? [{ needs: "payments.read" as const, label }] : []),
+      ];
+    }),
+  );
+  return found.flat();
 });

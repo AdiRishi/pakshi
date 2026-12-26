@@ -70,7 +70,7 @@ export const listAll = createServerFn().handler(async () => {
   const { leader } = await site.accounts.require();
   if (!leader) throw redirect({ to: "/" });
   const { items } = await site.data.absences.list({ include: { account: true }, limit: 100 });
-  return items.map(({ evening, account }) => ({ evening, who: account?.name ?? account?.email }));
+  return items.map(({ evening, account }) => ({ evening, who: account?.name ?? account?.email ?? account?.phone }));
 });
 ```
 
@@ -162,13 +162,15 @@ const meals = records({
 
 Staff can add somebody in Studio with only a name or a phone number, such as a caller who leaves an order. That person is in the list under **People**, and has no account. `site.accounts` doesn't find them, and they can't sign in.
 
-A record can belong to them, and staff can give them [access](./access.mdx). They see both once they can sign in. So `include: { account: true }`, `site.system.access.holders` and the access events can bring somebody whose `email` is `null`, and whose required fields of yours are `null` too. Look before you send an email, as in `if (account?.email)`.
+A record can belong to them, and staff can give them [access](./access.mdx). They see both once they can sign in. So `include: { account: true }`, `site.system.access.holders` and the access events can bring somebody whose `email` is `null`, and whose required fields of yours are `null` too. Look before you send an email, as in `if (account?.email)`, and tell staff whom you couldn't write to.
+
+Whoever sets the address of a person could sign in as them. So a member of staff can only do it, or invite somebody, if their role shows in Studio everything that belongs to this person: their records, orders, payments, and what they can open. A payment that renews needs an owner who can sign in, and `site.payments.start` refuses with `cannot_pay` until then.
 
 They get an account in one of three ways, and keep their records:
 
 - They sign in with the address that staff wrote down, on a site where anyone can join.
 - Staff send them an invitation. The required account fields have to be filled in first.
-- Your code calls `site.accounts.add` with their address. The values that you pass replace what staff wrote down, and the rest stays.
+- Your code calls `site.accounts.add` with their address. The values that you pass fill in what is missing. What staff wrote down stays, because a visitor can type the address of somebody else into your form. `site.accounts.update` replaces it afterwards.
 
 `account.created` runs at that moment, once.
 

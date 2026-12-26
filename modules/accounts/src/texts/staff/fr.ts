@@ -9,7 +9,7 @@ export const fr = translation<typeof en>()({
   "did.accounts.add": "A ajouté {thing}",
   "did.accounts.change": "A modifié {thing}",
   "did.accounts.create": "A ajouté {thing}",
-  "did.accounts.delete": "A supprimé un compte",
+  "did.accounts.delete": "A supprimé la fiche d'une personne",
   "did.accounts.invite": "A invité {thing} à se connecter",
   "did.accounts.update": "A modifié {thing}",
   "field.locked":
@@ -19,9 +19,12 @@ export const fr = translation<typeof en>()({
   "log.language": "Langue",
   "log.name": "Nom",
   "log.phone": "Téléphone",
-  "person.changed": "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
-  "person.gone": "Ce compte n'existe plus.",
+  "person.changed": "Cette fiche a changé entre-temps. Ouvrez-la à nouveau pour voir.",
+  "person.gone": "Cette fiche n'existe plus.",
   "person.nameless": "Indiquez au moins un nom, une adresse e-mail ou un numéro de téléphone.",
+  "person.noAccount": "Cette personne n'a pas encore de compte.",
+  "person.opensMore":
+    "Cette personne a quelque chose dans {things} que votre rôle ne montre pas. Demandez à quelqu'un qui peut le voir.",
   "person.noEmail":
     "Ajoutez d'abord une adresse e-mail. Personne ne peut se connecter sans adresse.",
   "email.code": "Code de connexion",

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { end, give, has, list } from "./calls.ts";
 import { access } from "./contract/index.ts";
-import { forgetGrants } from "./grants.ts";
+import { forgetGrants, whatIsOpen } from "./grants.ts";
 import { listHolders } from "./holders.ts";
 import { migrations } from "./tables.ts";
 import { accessThing } from "./thing.ts";
@@ -39,7 +39,7 @@ export const accessModule = defineModule(access, {
     doing(compareJob, ({ accountId }) => compare(accountId)),
     doing(compareExpiredJob, () => compareExpired),
   ],
-  answers: [answerTo(accounts, "erased", forgetGrants)],
+  answers: [answerTo(accounts, "erased", forgetGrants), answerTo(accounts, "opens", whatIsOpen)],
   schedules: ({ accounts: hasAccounts }) =>
     hasAccounts
       ? [

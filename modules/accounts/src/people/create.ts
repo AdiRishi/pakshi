@@ -92,8 +92,11 @@ export const asAccount = Effect.fnUntraced(function* (row: PersonRow) {
 });
 
 /** An address as somebody wrote it, or `null` if they wrote none. */
-export const writtenEmail = (email: Json | undefined) =>
-  (Predicate.isString(email) && cleanEmail(email)) || null;
+export function writtenEmail(email: Json | undefined) {
+  if (email === undefined || email === null) return null;
+  // Anything else than a text is a wrong address, and not a missing one.
+  return cleanEmail(Predicate.isString(email) ? email : JSON.stringify(email)) || null;
+}
 
 /** Whoever is in the list has something that staff can find them by. */
 export const checkFindable = ({

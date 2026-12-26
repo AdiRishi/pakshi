@@ -94,7 +94,7 @@ export interface Accounts<S extends SiteDefinition> {
   /**
    * For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass
    * your own required account fields too. If they have an account, you get that one, unchanged. If
-   * they only ordered before, they get an account with these values.
+   * they only ordered before, they get an account, and these values fill in what is missing.
    */
   add(
     person: { readonly email: string } & About<S> & New<AccountFields<S>>,
