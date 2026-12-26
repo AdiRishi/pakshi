@@ -69,30 +69,40 @@ export const minutesUntilNetwork = Effect.gen(function* () {
 }).pipe(Effect.orDie);
 
 /**
- * Counts one more code that this browser asks for, or says for whom there are none now, and until when.
- * It is the same for every address.
+ * For whom there are no codes now, and until when. It is the same for every address, and counts nothing,
+ * so somebody who gets no code uses up none. What strangers leave open doesn't stop somebody in a
+ * browser where they have signed in.
  */
-export const openCode = Effect.fnUntraced(function* (email: string, browser: string) {
-  if (!(yield* takeOfHost)) {
-    const minutes = yield* (yield* Limits).minutesLeft(yield* allOf);
-    return { notFor: "new accounts", minutes: minutes ?? 1 } as const;
+export const findClosed = Effect.fnUntraced(function* ({
+  inBrowser,
+}: {
+  readonly inBrowser: boolean;
+}) {
+  const ofHost = yield* (yield* Limits).minutesLeft(yield* allOf);
+  if (ofHost !== null) return { notFor: "new accounts", minutes: ofHost } as const;
+  if (inBrowser) return null;
+  for (const limit of mostOpen.toReversed()) {
+    const minutes = yield* minutesUntilOpen(limit);
+    if (minutes !== null) return { notFor: "strangers", minutes } as const;
   }
+  return null;
+}, Effect.orDie);
+
+/** Counts one more code that this browser asks for. If somebody else just got the last, it says so. */
+export const openCode = Effect.fnUntraced(function* (email: string, browser: string) {
+  if (!(yield* takeOfHost)) return yield* findClosed({ inBrowser: true });
   const { sql, transaction } = yield* Database;
   const mark = yield* markOf(email, browser);
   const network = yield* networkMark;
   const now = yield* Clock.currentTimeMillis;
-  return yield* transaction(
+  yield* transaction(
     Effect.gen(function* () {
       yield* sql`DELETE FROM accounts_open_codes WHERE asked_at <= ${now - day * minute}`;
-      for (const limit of mostOpen.toReversed()) {
-        const minutes = yield* minutesUntilOpen(limit);
-        if (minutes !== null) return { notFor: "strangers", minutes } as const;
-      }
       yield* sql`INSERT INTO accounts_open_codes (id, mark, network, asked_at)
         VALUES (${crypto.randomUUID()}, ${mark}, ${network}, ${now})`;
-      return null;
     }),
   );
+  return null;
 }, Effect.orDie);
 
 /**

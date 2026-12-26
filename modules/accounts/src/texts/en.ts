@@ -43,9 +43,9 @@ export const en = {
     other: "We sent an email to {email}. The code in it works for {count} minutes.",
   },
   onlyAccounts:
-    "So many codes are being asked for at the moment that we only send one if this address has an account here already.",
+    "So many codes are being asked for at the moment that we only send one if this address has an account here already. Until then, each account gets three a day at most.",
   onlyOldAccounts:
-    "So many codes were asked for today that we only send one if this address has had an account here for more than a day.",
+    "So many codes were asked for today that we only send one if this address has had an account here for more than a day. Until then, each account gets three a day at most.",
   onlyFromHere:
     "Too many codes were asked for this address today. We only send another one if you have signed in before in this browser or in this network.",
   elseMinutes: {

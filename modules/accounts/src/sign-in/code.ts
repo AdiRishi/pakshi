@@ -15,8 +15,8 @@ import { forVisitors } from "../texts/index.ts";
 import { Auth } from "./auth.ts";
 import type { OfBrowser } from "./browser.ts";
 import { codeLasts, issueCode } from "./issue-code.ts";
-import { codesFor, guessing } from "./limits.ts";
-import { closeCodes, minutesUntilNetwork, openCode, takeOfHost } from "./open-codes.ts";
+import { codesFor, guessing, takeOfAccount } from "./limits.ts";
+import { closeCodes, findClosed, minutesUntilNetwork, openCode, takeOfHost } from "./open-codes.ts";
 import { isKnownHere } from "./places.ts";
 
 /** Whether somebody with this address can sign in here at all, once they have proven it. */
@@ -53,20 +53,25 @@ const emailCode = Effect.fnUntraced(
   Effect.catchTag("AuthRefused", Effect.die),
 );
 
-/** `mayGet` was decided before, and only this job knows it. */
+/** `mayGet` was decided before, and only this job knows it. With `isScarce`, an account gets few of them. */
 export const lateCodeJob = job("accounts.late_code", {
   email: Schema.String,
   origin: Schema.String,
   language: Schema.String,
   mayGet: Schema.Boolean,
+  isScarce: Schema.Boolean,
+  isKnownHere: Schema.Boolean,
 });
 export const sendLateCode = Effect.fnUntraced(function* ({
   email,
   origin,
   language,
   mayGet,
+  isScarce,
+  isKnownHere: isKnown,
 }: typeof lateCodeJob.payloadSchema.Type) {
   if (!mayGet) return;
+  if (isScarce && (yield* takeOfAccount(email, { isKnownHere: isKnown })) !== null) return;
   const browser = {
     url: new URL(origin),
     headers: new Headers(),
@@ -96,11 +101,12 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
   const from = { address: visitor?.address ?? null, browser: known.inBrowser ? guest : null };
   const codes = codesFor(email, from);
   // What others in a network leave open doesn't stop somebody in a browser where they have signed in.
-  const tooMany =
-    (known.inBrowser ? null : yield* minutesUntilNetwork) ?? (yield* codes.takeFromHere);
+  const ofNetwork = known.inBrowser ? null : yield* minutesUntilNetwork;
+  const closed = yield* findClosed(known);
+  const tooMany = ofNetwork ?? (yield* closed === null ? codes.takeFromHere : codes.takeLate);
   if (tooMany !== null) return { is: "too_many", minutes: tooMany } as const;
-  const ofAddress = yield* codes.takeFromAll;
-  const ofSite = ofAddress === null ? yield* openCode(email, guest) : null;
+  const ofAddress = closed === null ? yield* codes.takeFromAll : null;
+  const ofSite = closed ?? (ofAddress === null ? yield* openCode(email, guest) : null);
   const sent = { is: "sent", email, newGuest: visitor?.guest ? null : guest } as const;
   if (ofAddress === null && ofSite === null) {
     yield* emailCode(browser, email, { isAwaited: true });
@@ -110,10 +116,7 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
   const before = timeText((yield* Clock.currentTimeMillis) - oneDay);
   const isOld = person !== null && person.created_at < before;
   const fromKnown =
-    ofSite === null &&
-    known.here &&
-    (yield* codes.takeFromKnown) === null &&
-    ((yield* takeOfHost) || isOld);
+    ofSite === null && known.here && (yield* codes.takeFromKnown) === null && (yield* takeOfHost);
   const [mayGet, who, minutes] =
     ofSite === null
       ? ([fromKnown, "onlyFromHere", ofAddress ?? 0] as const)
@@ -124,7 +127,14 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
   // It has the places of the codes that somebody waits for, so no letter comes before it.
   yield* (yield* Jobs).saveSecret(
     lateCodeJob,
-    { email, origin: browser.url.origin, language: browser.language.tag, mayGet },
+    {
+      email,
+      origin: browser.url.origin,
+      language: browser.language.tag,
+      mayGet,
+      isScarce: ofSite !== null,
+      isKnownHere: known.here,
+    },
     {},
   );
   return {

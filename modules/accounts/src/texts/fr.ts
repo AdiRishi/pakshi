@@ -50,9 +50,9 @@ export const fr = translation<typeof en>()({
     other: "Nous avons envoyé un e-mail à {email}. Son code est valable {count} minutes.",
   },
   onlyAccounts:
-    "Tant de codes sont demandés en ce moment que nous n'en envoyons un que si cette adresse a déjà un compte ici.",
+    "Tant de codes sont demandés en ce moment que nous n'en envoyons un que si cette adresse a déjà un compte ici. D'ici là, chaque compte en reçoit trois par jour au maximum.",
   onlyOldAccounts:
-    "Tant de codes ont été demandés aujourd'hui que nous n'en envoyons un que si cette adresse a un compte ici depuis plus d'un jour.",
+    "Tant de codes ont été demandés aujourd'hui que nous n'en envoyons un que si cette adresse a un compte ici depuis plus d'un jour. D'ici là, chaque compte en reçoit trois par jour au maximum.",
   onlyFromHere:
     "Trop de codes ont été demandés pour cette adresse aujourd'hui. Nous n'en envoyons un autre que si vous vous êtes déjà connecté avec ce navigateur ou sur ce réseau.",
   elseMinutes: {
