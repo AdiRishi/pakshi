@@ -198,6 +198,3 @@ export interface SiteDefinition {
 }
 
 export type Language<S extends SiteDefinition> = S["languages"][number];
-export type Several<S extends SiteDefinition> = S["languages"] extends readonly [string]
-  ? false
-  : true;

@@ -37,6 +37,11 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
   return yield* (yield* openLive(project)).runtime.linkForAccount(email);
 });
 
+/** What Pakshi has given up in a project. `null` if its Runtime couldn't say. */
+export const findGivenUp = Effect.fn("findGivenUp")(function* (project: Project) {
+  return { problems: yield* (yield* openLive(project)).runtime.problems };
+});
+
 /** Gives the site another key for what it signs. Everybody has to sign in again. */
 export const renewKey = Effect.fn("renewKey")(function* (project: Project) {
   yield* (yield* openLive(project)).runtime.renewKey({ duringRewind: false });

@@ -1,5 +1,6 @@
 import { SaidSchema } from "@repo/definition/schema";
-import type { FailedWork } from "@repo/module/host";
+import type { Said } from "@repo/definition/texts";
+import { type FailedWork, runHandler } from "@repo/module/host";
 import {
   Call,
   Database,
@@ -26,9 +27,11 @@ const job = {
 };
 const Failed = Schema.Struct({ ...job, id: Schema.String });
 const readFailed = rowsOf(Failed);
-/** One job, or all that failed for one reason. The payload is that of the last one. */
+/** All that failed of one kind. Everything else in it is that of the last one. */
 const Listed = Schema.Struct({
   ...job,
+  kind: Schema.String,
+  times: Schema.fromJsonString(Schema.NonEmptyArray(Schema.Int)),
   ids: Schema.fromJsonString(Schema.NonEmptyArray(Schema.String)),
   can_run_again: Schema.BooleanFromBit,
   status: Schema.Literals(["retrying", "failed"]),
@@ -64,45 +67,106 @@ const explain = <Services>(
   return owner?.explainJob?.(name, payload) ?? unknown;
 };
 
-/** The jobs that failed in the last 30 days and haven't succeeded since. */
-export const failedJobs = Effect.fnUntraced(function* <Services>(
+interface FailedJob {
+  readonly shown: Noticed;
+  /** The handler, the job or the workflow, such as "event:order.paid:Send the ticket". */
+  readonly kind: string;
+  readonly count: number;
+  /** How often and since when, or nothing for a single one. */
+  readonly often: Said;
+  /** When the first and the last of them failed. */
+  readonly since: number;
+  readonly at: number;
+  /** Why, if the last one knows. */
+  readonly says: Said | null;
+  readonly canRunAgain: boolean;
+  readonly request: string | null;
+  readonly isQuiet: boolean;
+}
+
+/** As many lines as somebody reads, and more kinds than usually break at once. */
+const most = 20;
+
+/**
+ * The jobs that failed in the last 30 days and haven't succeeded since. All of one kind are one line,
+ * so that a handler which fails for everybody doesn't hide the others. The first line of each kind
+ * comes before the second one of any.
+ */
+export const findFailedJobs = Effect.fnUntraced(function* <Services>(
   modules: readonly Module<Services>[],
+  { onlyGivenUp = false }: { readonly onlyGivenUp?: boolean } = {},
 ) {
   const { sql } = yield* Database;
+  const { timeZone } = (yield* Call).release.definition;
   const many = new Map(modules.flatMap(({ explainMany = {} }) => Object.entries(explainMany)));
   const names = JSON.stringify([...many.keys()]);
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Listed,
-    // Beside `max`, SQLite takes the other columns from the row that has it.
+    // Beside a single `max`, SQLite takes the other columns from the row that has it.
     execute:
-      () => sql`SELECT name, payload, is_forgotten, can_run_again, status, says, request, max(failed_at) AS failed_at,
-          json_group_array(id) AS ids FROM pakshi_jobs_failed
-        GROUP BY CASE WHEN NOT is_forgotten AND name IN (SELECT value FROM json_each(${names}))
-          THEN name || can_run_again || status || error || coalesce(says, '') ELSE id END
-        ORDER BY max(failed_at) DESC LIMIT 20`,
+      () => sql`SELECT name, kind, payload, is_forgotten, can_run_again, status, says, request,
+          max(failed_at) AS failed_at, json_group_array(id) AS ids,
+          json_group_array(failed_at) AS times
+        FROM (SELECT *, coalesce(iif(name = ${runHandler._tag}, payload ->> 'handler', name), name)
+            AS kind FROM pakshi_jobs_failed ${onlyGivenUp ? sql`WHERE status = 'failed'` : sql``})
+        GROUP BY kind, status, can_run_again, is_forgotten,
+          iif(name IN (SELECT value FROM json_each(${names})), error || coalesce(says, ''), '')
+        ORDER BY row_number() OVER (PARTITION BY kind ORDER BY max(failed_at) DESC),
+          max(failed_at) DESC LIMIT ${most}`,
   });
   const rows = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-  return rows.map(
-    ({ ids, can_run_again: canRunAgain, status, says, request, failed_at, ...job }): Noticed => {
-      const { needs, title, advice } = explain(modules, job);
+  const all = rows.map(
+    ({
+      ids,
+      times,
+      can_run_again: canRunAgain,
+      status,
+      says,
+      request,
+      failed_at,
+      kind,
+      ...job
+    }) => {
+      const { needs, title, advice, isQuiet = false } = explain(modules, job);
       const isOver = status === "failed";
-      const next = isOver ? over : goesOn;
-      const why = says ?? advice;
-      return {
+      const since = Math.min(...times);
+      const ofMany = ids.length > 1 ? many.get(job.name)?.(ids.length) : undefined;
+      const often =
+        ids.length > 1
+          ? forStaff.said("job.often", { count: ids.length, since: { moment: since, timeZone } })
+          : "";
+      const shown: Noticed = {
         needs,
         section: "problem",
-        title: ids.length > 1 ? (many.get(job.name)?.(ids.length) ?? title) : title,
-        detail: why === undefined ? next : [next, why],
+        title: ofMany ?? title,
+        detail: [ofMany ? "" : often, isOver ? over : goesOn, says ?? advice ?? ""].filter(Boolean),
         count: null,
         at: failed_at,
         by: null,
         opens: null,
         ...(isOver ? { failedJobs: { ids, canRunAgain, request } } : undefined),
       };
+      return {
+        shown,
+        kind,
+        count: ids.length,
+        often: ofMany ? "" : often,
+        since,
+        at: failed_at,
+        says,
+        canRunAgain,
+        request,
+        isQuiet,
+      } satisfies FailedJob;
     },
   );
+  return all.toSorted((one, other) => other.at - one.at);
 });
+
+/** The same for Studio, which shows all of them. */
+export const failedJobs = <Services>(modules: readonly Module<Services>[]) =>
+  Effect.map(findFailedJobs(modules), (all) => all.map(({ shown }) => shown));
 
 /**
  * Those of these jobs that Pakshi has given up and that whoever asks can see. A colleague may have

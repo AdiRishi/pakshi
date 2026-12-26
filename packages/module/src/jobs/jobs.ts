@@ -4,11 +4,13 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
+import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
 import { isOneOf, rowsOf } from "../database/rows.ts";
 import { CurrentWork } from "../log/work.ts";
@@ -109,6 +111,12 @@ export class Jobs extends Context.Service<
     );
 }
 
+/** The release for which somebody works now, or `null` for work that belongs to none. */
+const currentRelease = Effect.map(
+  Effect.serviceOption(Call),
+  Option.match({ onNone: () => null, onSome: ({ release }) => release.number }),
+);
+
 const idOf = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${key}`;
 
 const pause = "100 millis";
@@ -130,13 +138,16 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
     { key, at } = {},
   ) {
     const id = key === undefined ? crypto.randomUUID() : idOf(job, key);
-    const dueAt = at?.getTime() ?? (yield* Clock.currentTimeMillis);
+    const now = yield* Clock.currentTimeMillis;
+    const dueAt = at?.getTime() ?? now;
     const value = JSON.stringify(yield* encode(job, payload));
     // One that runs now goes on, and its end must not take the new one away.
-    return sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
-        VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${crypto.randomUUID()})
+    return sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision, release, saved_at)
+        VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${crypto.randomUUID()},
+          ${yield* currentRelease}, ${now})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
-          revision = excluded.revision, attempts = 0, is_running = 0, was_cut_off = 0`;
+          revision = excluded.revision, release = excluded.release, saved_at = excluded.saved_at,
+          attempts = 0, is_running = 0, was_cut_off = 0`;
   });
 
   return Jobs.of({
@@ -147,9 +158,11 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
     saveSecret: Effect.fnUntraced(function* (job, payload, shown) {
       const id = crypto.randomUUID();
       const secret = lock(key, JSON.stringify(yield* encode(job, payload)));
-      yield* sql`INSERT INTO pakshi_jobs (id, name, payload, secret, due_at, revision)
-        VALUES (${id}, ${job._tag}, ${JSON.stringify(shown)}, ${secret},
-          ${yield* Clock.currentTimeMillis}, ${id})`;
+      const now = yield* Clock.currentTimeMillis;
+      yield* sql`INSERT INTO pakshi_jobs
+        (id, name, payload, secret, due_at, revision, release, saved_at)
+        VALUES (${id}, ${job._tag}, ${JSON.stringify(shown)}, ${secret}, ${now}, ${id},
+          ${yield* currentRelease}, ${now})`;
       return id;
     }),
     openSecret: (locked) => {
@@ -172,23 +185,27 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
     }),
     giveUp: Effect.fnUntraced(function* (job, payload, { key, error, says, canRunAgain }) {
       const value = JSON.stringify(yield* encode(job, payload));
+      const now = yield* Clock.currentTimeMillis;
       yield* sql`INSERT INTO pakshi_jobs_failed
-        (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
+        (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at,
+          release, saved_at)
         VALUES (${idOf(job, key)}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
           ${error}, ${says && JSON.stringify(says)}, ${(yield* CurrentWork)?.request ?? null},
-          ${yield* Clock.currentTimeMillis})
+          ${now}, ${yield* currentRelease}, ${now})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload,
           can_run_again = excluded.can_run_again, status = excluded.status,
           error = excluded.error, says = excluded.says, request = excluded.request,
-          failed_at = excluded.failed_at, is_forgotten = 0`;
+          failed_at = excluded.failed_at, is_forgotten = 0, release = excluded.release,
+          saved_at = excluded.saved_at`;
     }),
     forgetFailure: (job, { key }) =>
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,
     runAgain: Effect.fnUntraced(function* (ids) {
       const these = isOneOf(sql, "id", ids);
       yield* batch([
-        sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
-          SELECT id, name, payload, ${yield* Clock.currentTimeMillis}, ${crypto.randomUUID()}
+        sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision, release, saved_at)
+          SELECT id, name, payload, ${yield* Clock.currentTimeMillis}, ${crypto.randomUUID()},
+            release, saved_at
           FROM pakshi_jobs_failed WHERE ${these} ON CONFLICT (id) DO NOTHING`,
         sql`DELETE FROM pakshi_jobs_failed WHERE ${these}`,
       ]);

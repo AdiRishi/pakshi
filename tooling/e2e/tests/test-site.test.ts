@@ -81,7 +81,7 @@ it("publishes formatted text, and a translation of the same entry", async () => 
   });
 });
 
-it("needs no language for a single that is the same in all of them", async () => {
+it("publishes a single in which nothing is translated in all languages at once", async () => {
   await local.publish("hours", { opens: "10:30" });
   const visitor = await local.visitor();
   expect(await visitor.run(() => site.data.hours.get())).toMatchObject({ opens: "10:30" });

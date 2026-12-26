@@ -86,11 +86,12 @@ export class Email extends Context.Service<
     ) => Effect.Effect<void, Refusal, Call>;
     /**
      * Tells staff, each person in the language that they use Studio in. `factsFor` gives what this
-     * one may know, such as no amounts to whoever doesn't see money.
+     * one may know, such as no amounts to whoever doesn't see money. `null` is for somebody who gets
+     * no email.
      */
     readonly tellStaff: <Facts>(
       kind: Kind<Facts>,
-      factsFor: (reader: StaffReader) => Facts,
+      factsFor: (reader: StaffReader) => Facts | null,
       sending: ToStaff,
     ) => Effect.Effect<void, Refusal, Call>;
   }

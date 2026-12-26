@@ -1,8 +1,8 @@
 import type { SiteDefinition } from "@repo/definition";
-import { languageOfPage } from "@repo/definition/texts";
 
 import type { Ask } from "../calling/calls.ts";
 import type { Question } from "../react/questions.ts";
+import { languageHere } from "../scope.ts";
 
 const isForPeople = ({ method, headers }: Pick<Request, "method" | "headers">) =>
   method === "GET" && headers.get("Accept")?.includes("text/html") === true;
@@ -37,10 +37,9 @@ export async function thanksOn(
   definition: SiteDefinition,
   ask: Ask,
 ): Promise<Thanks | null> {
-  const { pathname, searchParams } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
   const form = searchParams.get("sent") ?? "";
   if (definition.collections[form]?.made !== "form" || !isForPeople(request)) return null;
-  const accepted = request.headers.get("Accept-Language");
-  const { tag: language } = languageOfPage(pathname, accepted, definition);
+  const language = languageHere(definition);
   return { form, text: await ask("forms.thanks", { form, language }) };
 }

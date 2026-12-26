@@ -8,6 +8,7 @@ export type {
   PlainCall,
   StartedModule,
 } from "./added/protocol.ts";
+export { tellAt, tellJob } from "./attention/tell-soon.ts";
 export { fromNow, runNow } from "./added/run-now.ts";
 export { faultInNames } from "./added/names.ts";
 export { InTransaction } from "./database/database.ts";
