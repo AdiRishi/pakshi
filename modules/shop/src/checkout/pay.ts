@@ -97,8 +97,6 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
   const { language } = order;
   const say = forVisitors.in(yield* readerFor(language));
 
-  const returnTo = new URL(order.return_to, "https://site.invalid");
-  returnTo.searchParams.set("order", order.id);
   const payment = {
     order: order.id,
     once: null,
@@ -108,7 +106,7 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
     currency,
     buyer: { accountId: order.account_id, guest: order.guest, name, email },
     language,
-    returnTo: `${returnTo.pathname}${returnTo.search}`,
+    returnTo: order.return_to,
     cameFrom: yield* checkoutPath(order),
   };
   yield* ask(orderMoney, "prepare", payment);

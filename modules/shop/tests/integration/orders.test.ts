@@ -501,3 +501,100 @@ it("keeps nothing for somebody who was about to pay when they delete their accou
     toSend: 0,
   });
 });
+
+/** Somebody buys a jumper by post, and anybody else can open the link of the order. */
+async function buyOne(account: string | null = null) {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "tab", account);
+  await asha.add(jumper.ids["S"] ?? "", 2);
+  const { bank, url } = await asha.goToPay(post);
+  const link = async () => {
+    const [row] = await shop.rows("SELECT link FROM shop_orders");
+    return `/pakshi/order/${String(row?.["link"])}`;
+  };
+  const [row] = await shop.rows("SELECT id FROM shop_orders");
+  const elsewhere = browserOf(shop, "another-device");
+  const read = async (path: string) => (await elsewhere.get(path)).text;
+  return { shop, asha, bank: bank ?? "", url, id: String(row?.["id"]), link, elsewhere, read };
+}
+const notThere = "There is no such order";
+
+it("says on the page of an order what matters now, to whoever has the link", async () => {
+  const { shop, bank, id, link, read } = await buyOne();
+  const page = await link();
+  expect(await read(page)).toContain(notThere);
+  await shop.pay(bank, { days: 3 });
+  await shop.compareWithBank();
+  expect(await read(page)).toContain("You don't have to pay again.");
+  await shop.advance(4 * day);
+  expect(await read(page)).toContain("Thank you, Asha Verma");
+
+  await shop.staff("orders.send", { id, tracking: "https://post.example/AB1" });
+  await shop.settle();
+  expect(await read(page)).toMatch(/We sent your order on 14 March 2027 See where it is.*Leeds/u);
+  expect(shop.emails.at(-1)?.text).toContain(page);
+  // Somebody looks for the old email in summer.
+  await shop.advance(31 * day);
+  const later = await read(page);
+  expect(later).toMatch(/Moor jumper, S × 2 £20.00.*only here for 30 days/u);
+  for (const secret of ["Asha", "Leeds", "See where it is"]) expect(later).not.toContain(secret);
+  const mine = browserOf(shop, "new-phone", "asha");
+  expect((await mine.get(page)).text).toMatch(/See where it is.*Leeds/u);
+});
+
+it("ends the links in old emails once an order has another email address or no buyer", async () => {
+  const { shop, asha, bank, url, id, link, read } = await buyOne();
+  await shop.pay(bank);
+  await asha.comeBack(url);
+  // Asha mistyped her address, and calls.
+  const first = await link();
+  const address = {
+    line1: "99 Secret Lane",
+    line2: "",
+    city: "York",
+    region: "",
+    postcode: "YO1 7HH",
+    country: "GB",
+  };
+  const buyer = { id, name: "Asha Verma", phone: null, address };
+  await shop.staff("orders.change_buyer", { ...buyer, email: "asha@new.example" });
+  expect(await read(first)).toContain(notThere);
+  const second = await link();
+  expect(await read(second)).toContain("99 Secret Lane");
+  await shop.staff("orders.change_buyer", { ...buyer, email: "asha@home.example" });
+
+  const third = await link();
+  await shop.changeAddress("asha", "asha@home.example", "asha@work.example");
+  expect(await read(third)).toContain(notThere);
+  const last = await link();
+  await shop.erase("asha");
+  expect(await read(last)).toContain(notThere);
+});
+
+it("says that money went back only once the bank has sent it", async () => {
+  const { shop, asha, bank, url, id, link, read } = await buyOne();
+  await shop.pay(bank);
+  await asha.comeBack(url);
+  await shop.bankAnswersRefunds("refused");
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  const page = await read(await link());
+  expect(page).toMatch(/Your order is cancelled.*On its way back to you £23.95/u);
+  expect(page).not.toContain("Gone back to you");
+});
+
+it("leads a buyer to their order while the bank takes its time, and nobody else", async () => {
+  const { shop, asha, bank, url, link, elsewhere } = await buyOne();
+  await shop.pay(bank, { days: 3 });
+  expect((await asha.comeBack(url)).location).toBe(await link());
+  // The bank opens its own browser, and a friend can have the link for paying.
+  const waiting = await elsewhere.comeBack(url);
+  expect(waiting).toMatchObject({ location: null });
+  expect(waiting.text).toContain("Your payment is on its way");
+  await shop.advance(4 * day);
+  const paid = await elsewhere.get(url);
+  expect(paid).toMatchObject({ location: null });
+  expect(paid.text).toContain("This order is paid.");
+});

@@ -52,7 +52,7 @@ await school.payments.start({ title: "Course", amount: 4999, returnTo: "/" });
 await school.access.has("course", "id");
 // 7. A feature that is off
 // @ts-expect-error
-await school.shop.checkout({ returnTo: "/" });
+await school.shop.checkout();
 // 8. An event of a feature that is off
 // @ts-expect-error
 school.on("order.paid", { name: "x", run: () => {} });
@@ -1474,7 +1474,7 @@ await Array.fromAsync(school.payments.all({ accountId: "x" }));
 await school.system.payments.subscriptions();
 // 263. A cart without a visitor
 // @ts-expect-error
-await store.system.shop.checkout({ returnTo: "/" });
+await store.system.shop.checkout();
 // 267. A bill in a page for a record that nobody owns
 // @ts-expect-error
 await bunkhouse.payments.start({ ...tidy, for: { stays: "id" }, once: "rest" });

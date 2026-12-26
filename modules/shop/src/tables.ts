@@ -70,9 +70,9 @@ export const migrations: Migrations = [
        and gets its number then. While "held_until" lasts, a draft keeps what is in "shop_holds".
        "paid_at" is when the money covered all of it. An order that waits for its money again has none,
        and "pay_until" says for how long. "fulfilment_state" is "unsent" or the state of its parcel, for
-       the lists. */
+       the lists. "secret" opens the checkout, and "link" the page of the order for whoever has it. */
     `CREATE TABLE shop_orders (
-      id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, number INTEGER UNIQUE,
+      id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, link TEXT UNIQUE, number INTEGER UNIQUE,
       status TEXT NOT NULL CHECK (status IN ('draft', 'placed', 'cancelled')),
       account_id TEXT, guest TEXT, language TEXT NOT NULL,
       follows_browser INTEGER NOT NULL DEFAULT 0,

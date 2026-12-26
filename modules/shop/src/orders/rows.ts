@@ -39,6 +39,7 @@ export const writeTaxes = Schema.encodeSync(Taxes);
 export const OrderRow = Schema.Struct({
   id: Schema.String,
   secret: Schema.String,
+  link: Schema.String,
   /** `null` in a draft. */
   number: Schema.NullOr(Schema.Int),
   status: Schema.Literals(["draft", "placed", "cancelled"]),
