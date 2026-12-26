@@ -1,21 +1,12 @@
 import { runDurableObjectAlarm } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-it("counts what each project starts, however few calls it makes", async () => {
-  const jobs = Array.from({ length: 100 }, (_, id) => ({ body: { id } }));
-  for (let call = 1; call <= 3; call += 1)
-    await exports.JobQueue({ props: { project: "walks" } }).sendBatch(jobs);
-  // One more than the 300 of a minute.
-  const takeOne = (project: string) =>
-    env.USAGE.getByName(project).take("jobs", 1, { most: 300, seconds: 60 });
-  expect([await takeOne("walks"), await takeOne("songs")]).toEqual([false, true]);
-});
-
-it("counts the emails of a day", async () => {
-  const take = () =>
-    env.USAGE.getByName("walks").take("emails", 1, { most: 2, seconds: 24 * 60 * 60 });
+it("counts the emails of a day for each project", async () => {
+  const take = (project = "walks") =>
+    env.USAGE.getByName(project).take("emails", 1, { most: 2, seconds: 24 * 60 * 60 });
   expect([await take(), await take(), await take()]).toEqual([true, true, false]);
+  expect(await take("songs")).toBe(true);
 });
 
 it("goes on counting after it has forgotten a quiet day", async () => {

@@ -1,6 +1,7 @@
 export const en = {
   "did.jobs.dismiss": "Took off the list: {thing}",
   "did.jobs.run_again": "Tried again: {thing}",
+  "job.locked": "The site got another key before this was done, and only the old one opens it.",
   "job.cutOff": "It took too long, so it was stopped each time.",
   "job.forgotten": "Something failed that was about somebody who is erased",
   "job.goesOn": "Pakshi is still trying.",

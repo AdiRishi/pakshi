@@ -76,7 +76,7 @@ const asItSays = <Services>({ run, ...one }: Runnable<Services> | RunnableOperat
     : run;
 
 /**
- * Finds operations, jobs and calls by name, and runs them, for one of the doors or the queue. So it
+ * Finds operations, jobs and calls by name, and runs them, for one of the doors or for a job. So it
  * leaves out the operations that are only for other modules. Effect's own RpcServer isn't used, because
  * its format can change with Effect, while a site that is live keeps the format it was built with.
  */

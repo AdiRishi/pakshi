@@ -5,10 +5,10 @@ import * as Layer from "effect/Layer";
 import { forStaff } from "../texts/staff/index.ts";
 import { Printer, PrintFailed } from "./printer.ts";
 
-/** Pakshi Cloud stops a job after 30 seconds. One document takes less than two. */
+/** One document takes less than two seconds. */
 const patience = 20_000;
 
-/** The other limit is for each second, and it is over before the queue tries again. */
+/** The other limit is for each second, and it is over before the job is tried again. */
 const usedUp = /time limit exceeded/iu;
 
 const failed = (why: string) =>

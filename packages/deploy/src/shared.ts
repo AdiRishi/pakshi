@@ -28,6 +28,7 @@ export {
   backupCalls,
   databaseCalls,
   type DatabaseStatement,
+  type Moment,
 } from "./site/asking/runtime-client.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 // Cloud's own functions can fail with all of these, so TypeScript has to find them by name.

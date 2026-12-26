@@ -420,7 +420,7 @@ it("keeps a payment that arrived when an older answer of the bank comes late", a
   await booksAgree(site);
 });
 
-it("tells the site once when the queue brings a job twice", async () => {
+it("tells the site once when a job runs twice", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
   const { url } = await guest.start({ title: "A gift", email });
