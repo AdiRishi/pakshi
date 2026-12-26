@@ -216,6 +216,24 @@ it("asks a buyer in India for their state, because the tax depends on it", async
   ]);
 });
 
+it("takes the tax of the buyer's state also for an invoice that had to wait", async () => {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  const asha = browserOf(site, "asha");
+  const place = { ...jaipur.place, line1: "", city: "", region: "MH", postcode: "" };
+  const { id, url } = await asha.start({
+    title: "A course",
+    amount: 50_000,
+    currency: "INR",
+    buyer: { name: "Asha Verma", email: null, place },
+  });
+  await asha.payAt(url);
+  await saveIssuer(site, jaipur);
+  await site.settleDown();
+  expect(await documentsOf(site, id)).toMatchObject([
+    { place: { country: "IN", region: "MH" }, taxes: [{ name: "IGST", amount: 7627 }] },
+  ]);
+});
+
 it("asks a buyer of a French business for their name and address, which they can keep", async () => {
   const site = await openSite({ definition: vat });
   await saveIssuer(site, {
