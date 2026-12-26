@@ -17,7 +17,6 @@ import { Plus, Trash2, Undo2 } from "lucide-react";
 import { useEffect } from "react";
 
 import { api, type Answer, type Question } from "../api.ts";
-import { useWords } from "../i18n/words.ts";
 import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
@@ -30,9 +29,9 @@ import { mostAtOnce } from "../many/use-send.ts";
 import { useClock, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
 import { deletedQuery, entriesPage, refreshLists } from "./data.ts";
-import { words } from "./list-words.ts";
 import { useManyDeleted, useManyEntries } from "./many.tsx";
 import { EntryMark } from "./state.tsx";
+import { useListWords } from "./use-list-words.ts";
 
 const route = getRouteApi("/studio/content/$collection/");
 const pageSize = 50;
@@ -45,7 +44,7 @@ interface List extends SavedView {
 
 /** All of them, then what somebody still has to do, and what each language lacks. */
 function useLists(collection: Collection) {
-  const text = useWords(words);
+  const text = useListWords(collection.name);
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
   const list = (show: List["show"], id: string, name: string, title: string, why: string) => ({
@@ -79,7 +78,7 @@ function useLists(collection: Collection) {
 }
 
 export function EntriesPage({ collection }: { collection: Collection }) {
-  const text = useWords(words);
+  const text = useListWords(collection.name);
   const { name, label, can } = collection;
   const { list } = route.useSearch();
   const isDeleted = can.delete && list === "deleted";
@@ -148,17 +147,18 @@ interface EntriesProps {
 }
 
 function Entries({ collection, add }: EntriesProps) {
-  const text = useWords(words);
+  const text = useListWords(collection.name);
   const clock = useClock();
   const { languages } = useSite();
   const { name, label } = collection;
+  const own = additionsTo(name).useFilters();
   const askedOf = ({ show }: List, { search: words, filters, sort }: KeptView) =>
     ({
       collection: name,
       language: languages[0],
       show,
       search: words.trim() || null,
-      where: whereOf(collection, filters, clock),
+      where: { ...whereOf(collection, filters, clock), ...own.whereOf(filters) },
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
   const { lists, openOf, isLoading, savingOf } = useTeamViews({
@@ -172,7 +172,8 @@ function Entries({ collection, add }: EntriesProps) {
     },
   });
   const wanted = route.useSearch();
-  const known = stillThere(wanted, collection, lists);
+  const compared = [...collection.filters, ...own.filters.map((filter) => filter.name)];
+  const known = stillThere(wanted, { ...collection, filters: compared }, lists);
   const list = openOf(toView(known, "all"));
   const { isBroken } = list;
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
@@ -232,6 +233,7 @@ function Entries({ collection, add }: EntriesProps) {
         columns={columns}
         filters={[
           ...filters,
+          ...own.filters,
           { name: "publishedAt", label: text.onlineSince, kind: "days", presets: past },
           { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
         ]}
@@ -276,7 +278,7 @@ interface EntryColumnsOptions extends Omit<
 
 /** Where an entry stands, its fields, its languages, and who changed it when. */
 function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) {
-  const text = useWords(words);
+  const text = useListWords(collection.name);
   const { moment } = useFormat();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
@@ -292,7 +294,7 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
       name: "state",
       label: text.state,
       onPhone: "beside",
-      cell: (row) => <EntryMark state={row} />,
+      cell: (row) => <EntryMark state={row} collection={collection.name} />,
     },
     ...added,
     // The state stands beside the title already.
@@ -333,7 +335,7 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
 
 /** What somebody can bring back for 30 days. */
 function Deleted({ collection }: { collection: Collection }) {
-  const text = useWords(words);
+  const text = useListWords(collection.name);
   const { moment } = useFormat();
   const { languages } = useSite();
   const { name, label } = collection;

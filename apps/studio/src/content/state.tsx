@@ -1,17 +1,21 @@
 import { Mark, useFormat, type Tone } from "@repo/ui";
 
 import type { Answer } from "../api.ts";
-import { useWords } from "../i18n/words.ts";
-import { words } from "./list-words.ts";
+import { useListWords } from "./use-list-words.ts";
 
 type State = Pick<
   Answer<"content.save_draft">,
   "problem" | "scheduled" | "review" | "published" | "changed" | "offline"
 >;
 
+interface EntryMarkProps {
+  state: State | null;
+  collection: string;
+}
+
 /** Where an entry stands, in a few words that a visitor of the office would understand too. */
-export function EntryMark({ state }: { state: State | null }) {
-  const text = useWords(words);
+export function EntryMark({ state, collection }: EntryMarkProps) {
+  const text = useListWords(collection);
   const { momentInside } = useFormat();
   const [tone, said]: [Tone, string] = (() => {
     if (state?.problem) return ["bad", text.isStopped];
