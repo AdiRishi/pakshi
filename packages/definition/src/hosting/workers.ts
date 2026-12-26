@@ -9,10 +9,9 @@ export const workerCompatibility = {
 };
 
 /**
- * What Cloudflare keeps of a Worker for a week. Pakshi writes its own line for each request, because
- * Cloudflare's has the headers too. It still adds the path of the request to each of our lines. There
- * it hides what looks like a key, and no name. A trace says in which town the visitor is, so nobody
- * gets traces who didn't ask for them.
+ * Cloudflare's invocation logs include request headers. Pakshi writes its own summaries and samples
+ * them after it knows the outcome, so every failure stays. Cloudflare still adds the path and hides
+ * what looks like a key there. Traces include the visitor's town, so they stay off by default.
  */
 export const observability = {
   enabled: true,
