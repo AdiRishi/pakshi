@@ -239,8 +239,11 @@ export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker:
   );
 });
 
-/** Seconds that an object may finish what it does before it starts again with new code. */
-const objectTakesCodeWithin = 30;
+/**
+ * An object may finish what it does for this many seconds before it starts again with new code. One
+ * that never rests would keep its old code for up to five minutes by default.
+ */
+export const codeUpdate = { mode: "deferred", max_delay: 30 };
 
 /**
  * Gives all visitors one version. `candidate` gets none, and answers the requests that name it with
@@ -263,8 +266,7 @@ export const deployVersion = Effect.fn("deployVersion")(function* (
         { version_id: live, percentage: 100 },
         ...(candidate === undefined ? [] : [{ version_id: candidate, percentage: 0 }]),
       ],
-      // An object that never rests would keep its old code for up to five minutes by default.
-      code_update_strategy: { mode: "deferred", max_delay: objectTakesCodeWithin },
+      code_update_strategy: codeUpdate,
     },
     answer: Schema.Unknown,
   });
