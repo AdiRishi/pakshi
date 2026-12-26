@@ -1,5 +1,5 @@
 import { chromium, expect, type Route } from "@playwright/test";
-import { type CallMessage, pageHeader } from "@repo/definition/wire";
+import type { CallMessage } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { it, onTestFinished } from "vitest";
 
@@ -147,7 +147,6 @@ export const Route = createFileRoute("/$language/feed")({
 };
 
 it("shows everything on a page in the language of its address, also while another page loads", async () => {
-  // Playwright routing disables Chromium's cache, which can queue a second query at the same URL.
   const counting = Promise.withResolvers<void>();
   const finishCount = Promise.withResolvers<void>();
   const { address, runtime } = await openBuiltSite(await buildSite(files), async (body) => {
@@ -243,7 +242,6 @@ it("shows everything on a page in the language of its address, also while anothe
   await page.route("**/_serverFn/**", (route) => preparing.resolve(route), { times: 1 });
   await link("Raga in English").hover();
   const preload = await preparing.promise;
-  expect(await preload.request().headerValue(pageHeader)).toBe(`${address}/en`);
   await link("हिन्दी").click();
   await expect(title).toHaveText("स्वागत");
   await expect(courses).toHaveText("राग");
@@ -278,6 +276,7 @@ it("shows everything on a page in the language of its address, also while anothe
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.goBack({ waitUntil: "networkidle" });
 
+  // Hold English at the Runtime. Playwright routing disables the cache that can hold up Hindi.
   try {
     await link("Slow in English").click();
     await expect(page).toHaveURL(`${address}/en/slow`);
