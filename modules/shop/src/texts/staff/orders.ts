@@ -72,6 +72,7 @@ const en = {
   "parcel.which": "Several parcels of this order have left. Say which one it is, by its number.",
   "return.all":
     "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
+  "return.unpaid": "The buyer never paid for these items. Cancel them without a refund.",
   "return.amount": "Write an amount above zero in {currency}.",
   "return.doneBefore": "Your first try worked. Close this to see what came back.",
   "return.stockBack":
@@ -190,6 +191,7 @@ const fr = translation<typeof en>()({
   "parcel.which": "Plusieurs colis de cette commande sont partis. Indiquez lequel, par son numéro.",
   "return.all":
     "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
+  "return.unpaid": "L'acheteur n'a pas payé ces articles. Annulez-les sans remboursement.",
   "return.amount": "Indiquez un montant positif en {currency}.",
   "return.doneBefore":
     "Votre premier essai a réussi. Fermez cette fenêtre pour voir ce qui est revenu.",

@@ -239,6 +239,8 @@ export const orders = contract("orders", {
         isBack: Schema.Boolean,
         /** Why some of it hasn't, such as a bank that refused it, in sentences for staff. */
         refundProblems: Schema.Array(Schema.String),
+        /** Whether the buyer paid for items left out or in a parcel that never arrived. */
+        canRefundUnsent: Schema.Boolean,
         /**
          * What staff can leave out before it is sent. `some` is all but the last piece, because an order
          * without anything is a cancelled one.

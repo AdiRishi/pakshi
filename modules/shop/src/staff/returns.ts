@@ -62,13 +62,18 @@ const isReturned = ({ from }: Taken) => from === "buyer";
 const unitsOf = (things: Things, line: string) =>
   things.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
 
+/** Only a buyer who paid in advance can get a refund for goods that never reached them. */
+export const canRefundUnsent = (order: OrderRow) => order.pay_by === "online";
+
 /** What the buyer paid for some things of an order that are still theirs. */
 export const priceThings = Effect.fnUntraced(function* ({
   id,
   from,
   things,
 }: InputOf<typeof orders, "price_of">) {
-  const { currency } = yield* releasedOrder(id);
+  const order = yield* releasedOrder(id);
+  const { currency } = order;
+  if (from === "shelf" && !canRefundUnsent(order)) return wireMoney(0, currency);
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const minorUnits = lines.reduce((sum, line) => {
     const pool = from === "buyer" ? poolOut(line) : poolHere(line);
@@ -211,6 +216,8 @@ const refundToo = Effect.fnUntraced(function* (
   { $money: [minorUnits, currency] }: WireMoney,
 ) {
   const order = yield* releasedOrder(id);
+  if (!isReturned(taken) && !canRefundUnsent(order))
+    return yield* staffRefusal("condition", forStaff.said("return.unpaid"));
   if (minorUnits <= 0 || currency !== order.currency || order.payment_id === null)
     return yield* staffRefusal(
       "invalid",

@@ -61,7 +61,11 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const [once] = useState(() => crypto.randomUUID());
   const [isConnecting, setIsConnecting] = useState(false);
 
-  const canRefund = useCan()("payments.refund") && status !== "cancelled" && order.payment !== null;
+  const canRefund =
+    useCan()("payments.refund") &&
+    status !== "cancelled" &&
+    order.payment !== null &&
+    (from === "buyer" || order.canRefundUnsent);
   const prepared = useQuery({
     ...ask("money.prepare_refund", { payment: order.payment ?? "", left: null }),
     staleTime: 0,

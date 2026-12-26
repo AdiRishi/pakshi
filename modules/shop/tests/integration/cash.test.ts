@@ -134,3 +134,21 @@ it("sells for cash before the owner has any payment keys, and offers nothing els
   const id = await asha.orderWithCash();
   expect(await shop.staff("orders.get", { order: id })).toMatchObject({ status: "to_send" });
 });
+
+it("never refunds a refused parcel out of the cash for a delivered one", async () => {
+  const { shop, id, order, send, report, line } = await orderThree();
+  await send(2);
+  await send(1);
+  await report(1, "delivered");
+  await report(2, "refused");
+  await report(2, "back");
+  const parcel = { id, once: "refused", parcel: 2 };
+  await expect(
+    shop.staff("orders.cancel_parcel_and_refund", { ...parcel, amount: pounds(1002) }),
+  ).rejects.toMatchObject({ code: "condition" });
+  const things = [{ line, quantity: 1, restock: true }];
+  expect(await shop.staff("orders.price_of", { id, from: "shelf", things })).toEqual(pounds(0));
+  expect(await order()).toMatchObject({ canRefundUnsent: false });
+  await shop.staff("orders.cancel_parcel", parcel);
+  expect(await order()).toMatchObject({ refunded: null, due: pounds(0) });
+});

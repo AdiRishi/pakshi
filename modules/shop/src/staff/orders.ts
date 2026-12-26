@@ -27,7 +27,7 @@ import {
 import { notedAmong, orderLine, refundedOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 import { orderNamed } from "./refuse.ts";
-import { canLeaveOut, readReturns } from "./returns.ts";
+import { canLeaveOut, canRefundUnsent, readReturns } from "./returns.ts";
 
 /** The pictures of some things as they are online now, by the ID of the variant. */
 const picturesOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
@@ -112,6 +112,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     isBack,
     refundProblems: problems,
     canLeaveOut: canLeaveOut(order, lines),
+    canRefundUnsent: canRefundUnsent(order),
     returns: returns.map(({ things, amount, at, by, never_left: neverLeft, parcel }) => ({
       at,
       by,
