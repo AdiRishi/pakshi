@@ -23,13 +23,12 @@ export const Cart = Schema.Struct({
       image: Schema.NullOr(WireImage),
       quantity: Schema.Int,
       total: WireMoney,
-      problem: Text,
       note: Text,
     }),
   ),
   count: Schema.Int,
   discount: Schema.NullOr(Discount),
-  codeProblem: Text,
+  problems: Schema.Array(Schema.String),
   total: WireMoney,
 });
 export type Cart = typeof Cart.Type;

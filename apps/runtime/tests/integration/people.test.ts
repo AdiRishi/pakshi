@@ -126,7 +126,7 @@ it("shows people to the front desk, and leaves changing them to those who may", 
 it("keeps a record and access for somebody who called and has no account", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
-  const phone = "+230 5123 4567";
+  const phone = "+23051234567";
   const { id: accountId } = await olga.call("accounts.create", {
     person: { phone },
     invite: false,

@@ -29,7 +29,7 @@ function Homepage() {
       <p>{homepage.welcome}</p>
       {homepage.photo && <Image image={homepage.photo} />}
       <ul>
-        {homepage.openingHours?.map(({ id, day, hours }) => (
+        {homepage.openingHours.map(({ id, day, hours }) => (
           <li key={id}>
             {day}: {hours}
           </li>

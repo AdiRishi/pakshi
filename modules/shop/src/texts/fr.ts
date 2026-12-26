@@ -62,9 +62,12 @@ export const fr = translation<typeof en>()({
   lost: "Cette commande n'existe pas",
   lostWhy:
     "Ouvrez cette page dans le navigateur où vous avez rempli votre panier, ou recommencez-y.",
-  "cart.gone": "Cet article n'est plus en vente.",
-  "cart.soldOut": "Cet article est épuisé.",
-  "cart.only": { other: "Il n'en reste que {count}." },
+  "cart.gone": "{thing} n'est plus en vente.",
+  "cart.soldOut": "{thing} est épuisé.",
+  "cart.only": {
+    one: "Il ne reste que {count} exemplaire de {thing}.",
+    other: "Il ne reste que {count} exemplaires de {thing}.",
+  },
   "code.unknown": "Ce code n'existe pas.",
   "code.notYet": "Ce code est utilisable à partir du {day}.",
   "code.over": "Ce code n'est plus valable.",

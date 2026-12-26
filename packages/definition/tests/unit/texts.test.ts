@@ -94,6 +94,25 @@ describe("texts", () => {
     ]);
   });
 
+  it("asks only for the texts of the features the site uses", () => {
+    const words = {
+      "shop.back": "Back",
+      "accounts.signIn": "Sign in",
+      "payments.pay": "Pay now",
+      "invoices.number": "Invoice number",
+      "email.notNow": "Try again",
+      "browser.broke": "Check the connection",
+    };
+    const site = {
+      languages: ["it"],
+      texts: { it: { "browser.broke": "Controlla la connessione" } },
+    } as const;
+    expect(untranslatedTexts(site, words)).toEqual([]);
+    expect(
+      untranslatedTexts({ ...site, payments: { currencies: { EUR: "stripe" } } }, words),
+    ).toEqual([expect.stringContaining("Write payments.pay, invoices.number into")]);
+  });
+
   it("names each mistake in a site's file", () => {
     // As a file can be, whatever the types say.
     const texts = JSON.parse(`{

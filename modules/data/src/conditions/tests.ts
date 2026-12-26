@@ -33,6 +33,7 @@ export const readWhere = (
   readTests(
     {
       name: collection.name,
+      language: collection.mainLanguage,
       names: [...collection.fields.keys(), "id"].filter((name) => comparable(collection, name)),
       fieldOf: (name) => comparable(collection, name),
     },
