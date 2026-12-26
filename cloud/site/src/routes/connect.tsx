@@ -13,9 +13,10 @@ export const Route = createFileRoute("/connect")({
 });
 
 const abilities = [
-  "Deploy your projects, and go back to an earlier release",
+  "Deploy the websites of your teams, and go back to an earlier release",
   "Read what is online, and why a deployment was refused",
-  "Where you are an admin: change domains and secrets, make links with which somebody becomes an owner in Studio, and delete projects",
+  "Change their secrets, import content, and sign in there as a visitor",
+  "Where you are a lead: copy all data, change domains, make links with which somebody becomes an owner in Studio, and delete them",
 ];
 
 function Connect() {

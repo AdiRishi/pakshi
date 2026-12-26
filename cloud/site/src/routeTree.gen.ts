@@ -11,21 +11,22 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
-import { Route as OrganizationsIdRouteImport } from './routes/organizations.$id'
+import { Route as PeopleIndexRouteImport } from './routes/people.index'
+import { Route as PeopleIdRouteImport } from './routes/people.$id'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
+import { Route as TeamsIdRouteImport } from './routes/teams.$id'
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
 import { Route as ProjectsNameDataRouteImport } from './routes/projects.$name.data'
 import { Route as ProjectsNameDeleteRouteImport } from './routes/projects.$name.delete'
 import { Route as ProjectsNameDomainsRouteImport } from './routes/projects.$name.domains'
-import { Route as ProjectsNameHandOverRouteImport } from './routes/projects.$name.hand-over'
 import { Route as ProjectsNameKeysRouteImport } from './routes/projects.$name.keys'
-import { Route as ProjectsNamePeopleRouteImport } from './routes/projects.$name.people'
 import { Route as ProjectsNameSecretsRouteImport } from './routes/projects.$name.secrets'
-import { Route as ProjectsNameTakenRouteImport } from './routes/projects.$name.taken'
+import { Route as ProjectsNameTransferRouteImport } from './routes/projects.$name.transfer'
 import { Route as ProjectsNameTakeRouteImport } from './routes/projects.$name_.take'
 
 const IndexRoute = IndexRouteImport.update({
@@ -36,6 +37,11 @@ const IndexRoute = IndexRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ActivityRoute = ActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectRoute = ConnectRouteImport.update({
@@ -53,9 +59,14 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrganizationsIdRoute = OrganizationsIdRouteImport.update({
-  id: '/organizations/$id',
-  path: '/organizations/$id',
+const PeopleIndexRoute = PeopleIndexRouteImport.update({
+  id: '/people/',
+  path: '/people/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PeopleIdRoute = PeopleIdRouteImport.update({
+  id: '/people/$id',
+  path: '/people/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
@@ -66,6 +77,11 @@ const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
 const ProjectsNameRoute = ProjectsNameRouteImport.update({
   id: '/projects/$name',
   path: '/projects/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamsIdRoute = TeamsIdRouteImport.update({
+  id: '/teams/$id',
+  path: '/teams/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
@@ -88,19 +104,9 @@ const ProjectsNameDomainsRoute = ProjectsNameDomainsRouteImport.update({
   path: '/domains',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
-const ProjectsNameHandOverRoute = ProjectsNameHandOverRouteImport.update({
-  id: '/hand-over',
-  path: '/hand-over',
-  getParentRoute: () => ProjectsNameRoute,
-} as any)
 const ProjectsNameKeysRoute = ProjectsNameKeysRouteImport.update({
   id: '/keys',
   path: '/keys',
-  getParentRoute: () => ProjectsNameRoute,
-} as any)
-const ProjectsNamePeopleRoute = ProjectsNamePeopleRouteImport.update({
-  id: '/people',
-  path: '/people',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
 const ProjectsNameSecretsRoute = ProjectsNameSecretsRouteImport.update({
@@ -108,9 +114,9 @@ const ProjectsNameSecretsRoute = ProjectsNameSecretsRouteImport.update({
   path: '/secrets',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
-const ProjectsNameTakenRoute = ProjectsNameTakenRouteImport.update({
-  id: '/taken',
-  path: '/taken',
+const ProjectsNameTransferRoute = ProjectsNameTransferRouteImport.update({
+  id: '/transfer',
+  path: '/transfer',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
 const ProjectsNameTakeRoute = ProjectsNameTakeRouteImport.update({
@@ -122,39 +128,41 @@ const ProjectsNameTakeRoute = ProjectsNameTakeRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/activity': typeof ActivityRoute
   '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/organizations/$id': typeof OrganizationsIdRoute
+  '/people/$id': typeof PeopleIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
+  '/teams/$id': typeof TeamsIdRoute
+  '/people/': typeof PeopleIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
-  '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
   '/projects/$name/keys': typeof ProjectsNameKeysRoute
-  '/projects/$name/people': typeof ProjectsNamePeopleRoute
   '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
-  '/projects/$name/taken': typeof ProjectsNameTakenRoute
+  '/projects/$name/transfer': typeof ProjectsNameTransferRoute
   '/projects/$name/take': typeof ProjectsNameTakeRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/activity': typeof ActivityRoute
   '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/organizations/$id': typeof OrganizationsIdRoute
+  '/people/$id': typeof PeopleIdRoute
+  '/teams/$id': typeof TeamsIdRoute
+  '/people': typeof PeopleIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
-  '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
   '/projects/$name/keys': typeof ProjectsNameKeysRoute
-  '/projects/$name/people': typeof ProjectsNamePeopleRoute
   '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
-  '/projects/$name/taken': typeof ProjectsNameTakenRoute
+  '/projects/$name/transfer': typeof ProjectsNameTransferRoute
   '/projects/$name/take': typeof ProjectsNameTakeRoute
   '/projects/$name': typeof ProjectsNameIndexRoute
 }
@@ -162,20 +170,21 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/activity': typeof ActivityRoute
   '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/organizations/$id': typeof OrganizationsIdRoute
+  '/people/$id': typeof PeopleIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
+  '/teams/$id': typeof TeamsIdRoute
+  '/people/': typeof PeopleIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$name/data': typeof ProjectsNameDataRoute
   '/projects/$name/delete': typeof ProjectsNameDeleteRoute
   '/projects/$name/domains': typeof ProjectsNameDomainsRoute
-  '/projects/$name/hand-over': typeof ProjectsNameHandOverRoute
   '/projects/$name/keys': typeof ProjectsNameKeysRoute
-  '/projects/$name/people': typeof ProjectsNamePeopleRoute
   '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
-  '/projects/$name/taken': typeof ProjectsNameTakenRoute
+  '/projects/$name/transfer': typeof ProjectsNameTransferRoute
   '/projects/$name_/take': typeof ProjectsNameTakeRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
 }
@@ -184,59 +193,62 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/activity'
     | '/connect'
     | '/sign-in'
     | '/api/$'
-    | '/organizations/$id'
+    | '/people/$id'
     | '/projects/$name'
+    | '/teams/$id'
+    | '/people/'
     | '/projects/'
     | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
-    | '/projects/$name/hand-over'
     | '/projects/$name/keys'
-    | '/projects/$name/people'
     | '/projects/$name/secrets'
-    | '/projects/$name/taken'
+    | '/projects/$name/transfer'
     | '/projects/$name/take'
     | '/projects/$name/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/account'
+    | '/activity'
     | '/connect'
     | '/sign-in'
     | '/api/$'
-    | '/organizations/$id'
+    | '/people/$id'
+    | '/teams/$id'
+    | '/people'
     | '/projects'
     | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
-    | '/projects/$name/hand-over'
     | '/projects/$name/keys'
-    | '/projects/$name/people'
     | '/projects/$name/secrets'
-    | '/projects/$name/taken'
+    | '/projects/$name/transfer'
     | '/projects/$name/take'
     | '/projects/$name'
   id:
     | '__root__'
     | '/'
     | '/account'
+    | '/activity'
     | '/connect'
     | '/sign-in'
     | '/api/$'
-    | '/organizations/$id'
+    | '/people/$id'
     | '/projects/$name'
+    | '/teams/$id'
+    | '/people/'
     | '/projects/'
     | '/projects/$name/data'
     | '/projects/$name/delete'
     | '/projects/$name/domains'
-    | '/projects/$name/hand-over'
     | '/projects/$name/keys'
-    | '/projects/$name/people'
     | '/projects/$name/secrets'
-    | '/projects/$name/taken'
+    | '/projects/$name/transfer'
     | '/projects/$name_/take'
     | '/projects/$name/'
   fileRoutesById: FileRoutesById
@@ -244,11 +256,14 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  ActivityRoute: typeof ActivityRoute
   ConnectRoute: typeof ConnectRoute
   SignInRoute: typeof SignInRoute
   ApiSplatRoute: typeof ApiSplatRoute
-  OrganizationsIdRoute: typeof OrganizationsIdRoute
+  PeopleIdRoute: typeof PeopleIdRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
+  TeamsIdRoute: typeof TeamsIdRoute
+  PeopleIndexRoute: typeof PeopleIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsNameTakeRoute: typeof ProjectsNameTakeRoute
 }
@@ -267,6 +282,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/activity': {
+      id: '/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof ActivityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect': {
@@ -290,11 +312,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/organizations/$id': {
-      id: '/organizations/$id'
-      path: '/organizations/$id'
-      fullPath: '/organizations/$id'
-      preLoaderRoute: typeof OrganizationsIdRouteImport
+    '/people/': {
+      id: '/people/'
+      path: '/people'
+      fullPath: '/people/'
+      preLoaderRoute: typeof PeopleIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/people/$id': {
+      id: '/people/$id'
+      path: '/people/$id'
+      fullPath: '/people/$id'
+      preLoaderRoute: typeof PeopleIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/': {
@@ -309,6 +338,13 @@ declare module '@tanstack/react-router' {
       path: '/projects/$name'
       fullPath: '/projects/$name'
       preLoaderRoute: typeof ProjectsNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/teams/$id': {
+      id: '/teams/$id'
+      path: '/teams/$id'
+      fullPath: '/teams/$id'
+      preLoaderRoute: typeof TeamsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/$name/': {
@@ -339,25 +375,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameDomainsRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
-    '/projects/$name/hand-over': {
-      id: '/projects/$name/hand-over'
-      path: '/hand-over'
-      fullPath: '/projects/$name/hand-over'
-      preLoaderRoute: typeof ProjectsNameHandOverRouteImport
-      parentRoute: typeof ProjectsNameRoute
-    }
     '/projects/$name/keys': {
       id: '/projects/$name/keys'
       path: '/keys'
       fullPath: '/projects/$name/keys'
       preLoaderRoute: typeof ProjectsNameKeysRouteImport
-      parentRoute: typeof ProjectsNameRoute
-    }
-    '/projects/$name/people': {
-      id: '/projects/$name/people'
-      path: '/people'
-      fullPath: '/projects/$name/people'
-      preLoaderRoute: typeof ProjectsNamePeopleRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
     '/projects/$name/secrets': {
@@ -367,11 +389,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameSecretsRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
-    '/projects/$name/taken': {
-      id: '/projects/$name/taken'
-      path: '/taken'
-      fullPath: '/projects/$name/taken'
-      preLoaderRoute: typeof ProjectsNameTakenRouteImport
+    '/projects/$name/transfer': {
+      id: '/projects/$name/transfer'
+      path: '/transfer'
+      fullPath: '/projects/$name/transfer'
+      preLoaderRoute: typeof ProjectsNameTransferRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
     '/projects/$name_/take': {
@@ -388,11 +410,9 @@ interface ProjectsNameRouteChildren {
   ProjectsNameDataRoute: typeof ProjectsNameDataRoute
   ProjectsNameDeleteRoute: typeof ProjectsNameDeleteRoute
   ProjectsNameDomainsRoute: typeof ProjectsNameDomainsRoute
-  ProjectsNameHandOverRoute: typeof ProjectsNameHandOverRoute
   ProjectsNameKeysRoute: typeof ProjectsNameKeysRoute
-  ProjectsNamePeopleRoute: typeof ProjectsNamePeopleRoute
   ProjectsNameSecretsRoute: typeof ProjectsNameSecretsRoute
-  ProjectsNameTakenRoute: typeof ProjectsNameTakenRoute
+  ProjectsNameTransferRoute: typeof ProjectsNameTransferRoute
   ProjectsNameIndexRoute: typeof ProjectsNameIndexRoute
 }
 
@@ -400,11 +420,9 @@ const ProjectsNameRouteChildren: ProjectsNameRouteChildren = {
   ProjectsNameDataRoute: ProjectsNameDataRoute,
   ProjectsNameDeleteRoute: ProjectsNameDeleteRoute,
   ProjectsNameDomainsRoute: ProjectsNameDomainsRoute,
-  ProjectsNameHandOverRoute: ProjectsNameHandOverRoute,
   ProjectsNameKeysRoute: ProjectsNameKeysRoute,
-  ProjectsNamePeopleRoute: ProjectsNamePeopleRoute,
   ProjectsNameSecretsRoute: ProjectsNameSecretsRoute,
-  ProjectsNameTakenRoute: ProjectsNameTakenRoute,
+  ProjectsNameTransferRoute: ProjectsNameTransferRoute,
   ProjectsNameIndexRoute: ProjectsNameIndexRoute,
 }
 
@@ -415,11 +433,14 @@ const ProjectsNameRouteWithChildren = ProjectsNameRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  ActivityRoute: ActivityRoute,
   ConnectRoute: ConnectRoute,
   SignInRoute: SignInRoute,
   ApiSplatRoute: ApiSplatRoute,
-  OrganizationsIdRoute: OrganizationsIdRoute,
+  PeopleIdRoute: PeopleIdRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
+  TeamsIdRoute: TeamsIdRoute,
+  PeopleIndexRoute: PeopleIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsNameTakeRoute: ProjectsNameTakeRoute,
 }

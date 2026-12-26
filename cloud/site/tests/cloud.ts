@@ -10,7 +10,7 @@ import { afterAll, inject, vi } from "vitest";
 import { z } from "zod";
 
 import { allowComputer } from "../src/command/logins";
-import { addOrganization, listOrganizations } from "../src/people/people";
+import { openProjectFor, openTeamFor } from "../src/people/people";
 import { openPlatform } from "../src/platform";
 import { addProject } from "../src/projects/projects";
 import { site } from "../src/site";
@@ -102,6 +102,7 @@ export function commandOf(visitor: TestVisitor, token: string | null = null) {
 export const outside = (happens: {
   readonly records?: readonly { readonly name: string; readonly value: string }[];
   readonly hostnames?: "active" | "pending" | "renewing";
+  readonly staff?: readonly string[];
   readonly webhooks?: readonly { provider: string; account: string; url: string }[];
   readonly history?: Date;
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
@@ -116,16 +117,16 @@ export async function login(visitor: TestVisitor, computer: string) {
   return { token, ask: commandOf(visitor, token) };
 }
 
-/** Somebody who was invited, with a project and the login of their command. */
+/** The lead of a team of their own, with a project and the login of their command. */
 export async function invite(name: string) {
   const visitor = await local.visitor({ email: `${name}@example.com`, name });
   const accountId = visitor.accountId ?? "";
-  const { organizationId, projectId } = await visitor.run(async () => {
-    await addOrganization({ id: accountId, email: `${name}@example.com`, name });
-    const [organization] = await listOrganizations(accountId);
-    const organizationId = organization?.id ?? "";
-    const { id: projectId } = await addProject(organizationId, `${name}-site`, "asia");
-    return { organizationId, projectId };
+  const { teamId, projectId } = await visitor.run(async () => {
+    await site.system.accounts.update(accountId, { hasArrived: true });
+    const { id: teamId } = await site.system.data.teams.create({ name: `Team of ${name}` });
+    await site.system.data.memberships.create({ accountId, teamId, role: "lead" });
+    const team = await openTeamFor(accountId, teamId, "lead");
+    return { teamId, projectId: await addProject(team, `${name}-site`, "asia") };
   });
   const { token, ask } = await login(visitor, `${name}'s laptop`);
   const params = { project: `${name}-site` };
@@ -134,11 +135,14 @@ export async function invite(name: string) {
   return {
     visitor,
     accountId,
-    organizationId,
+    teamId,
     projectId,
     token,
     params,
     ask,
+    /** The project as they have it, for what the pages and the command call. */
+    opened: () =>
+      visitor.run(async () => openProjectFor({ id: accountId }, params.project, "lead")),
     /** What the operator sees. */
     record: () => visitor.run(async () => site.system.data.projects.get({ id: projectId })),
     status: () => ask((cloud) => cloud.project.status({ params })),

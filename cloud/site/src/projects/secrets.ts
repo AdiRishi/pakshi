@@ -1,6 +1,8 @@
 import { Refused } from "@repo/cloud-contract";
 import type { SecretReader } from "@repo/cloud-projects";
 
+import { noted } from "../deeds/note";
+import type { Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
@@ -41,7 +43,7 @@ async function startRuntimeAgain(projectId: string, isLive: boolean) {
  * was refused goes on once it has the last one that it needs. Gives those that it still needs.
  */
 export async function saveSecrets(
-  project: Project,
+  project: Asked,
   secrets: readonly {
     readonly name: string;
     readonly value: string;
@@ -56,7 +58,9 @@ export async function saveSecrets(
   let isForRuntime = false;
   try {
     for (const secret of secrets) {
-      foundIn(await openPlatform().setSecret(project, secret));
+      await noted(project.actor, { what: "secret.set", project, about: secret.name }, async () =>
+        foundIn(await openPlatform().setSecret(project, secret)),
+      );
       saved.add(secret.name);
       isForRuntime ||= secret.reader === "runtime";
     }
@@ -70,20 +74,28 @@ export async function saveSecrets(
   return { missing };
 }
 
-export async function deleteSecret(project: Project, name: string) {
+export async function deleteSecret(project: Asked, name: string) {
   const { liveBuildId } = await openToChange(project);
   await limitChanges(project);
-  const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
-  if (!readers.length)
-    throw new Refused({
-      reason: `${project.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
-    });
+  const readers = await noted(
+    project.actor,
+    { what: "secret.deleted", project, about: name },
+    async () => {
+      const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
+      if (readers.length) return readers;
+      throw new Refused({
+        reason: `${project.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
+      });
+    },
+  );
   if (readers.includes("runtime")) await startRuntimeAgain(project.id, liveBuildId !== null);
 }
 
 /** Another key for what the project's site signs itself. It has no value that anybody could see. */
-export async function renewKey(project: Project) {
+export async function renewKey(project: Asked) {
   await openToChange(project);
   await limitChanges(project);
-  foundIn(await openPlatform().renewKey(project));
+  await noted(project.actor, { what: "key.renewed", project }, async () =>
+    foundIn(await openPlatform().renewKey(project)),
+  );
 }

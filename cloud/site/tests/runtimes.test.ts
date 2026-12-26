@@ -101,7 +101,7 @@ it("gives no new Runtime to a project that is offline, and to it once it comes b
   expect(await greta.page()).toBe("one");
 });
 
-it("skips projects whose release is too old for a version, and tells their admins once", async () => {
+it("skips projects whose release is too old for a version, and tells their leads once", async () => {
   const people = await Promise.all(["edith", "bruno", "clara", "dario"].map(invite));
   const [edith] = people;
   if (!edith) throw new Error("Nobody came.");

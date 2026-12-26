@@ -2,6 +2,7 @@ import { Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
 import { refuseVersion } from "../operator/runtimes";
+import { onlyWith, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { findBuild, openToChange, type Project } from "./projects";
@@ -50,7 +51,7 @@ const isEnded = () =>
   new Refused({ reason: "While this preview was made, somebody ended it. Try again." });
 
 /** Shows a build that `offerBuild` has taken, in place of the preview that the project has. */
-export async function putPreview(project: Project, hash: string) {
+export async function putPreview(project: Asked, hash: string) {
   await openToChange(project);
   await limitTo(6, "preview", project.id);
   const { id: previewBuildId } = await findBuild(project, hash);
@@ -60,8 +61,14 @@ export async function putPreview(project: Project, hash: string) {
       // The time comes first, so that the job ends the preview also if this stops halfway.
       async claim() {
         const isOnline = { suspended: false, dataGoesAt: null };
-        if (!(await writeIf(project.id, { previewUntil: until }, { if: isOnline })))
-          throw isEnded();
+        try {
+          await site.system.batch((data) => {
+            onlyWith(data, project.right);
+            data.projects.update(project.id, { previewUntil: until }, { if: isOnline });
+          });
+        } catch (error) {
+          throw refused(error, "condition", "not_found") ? isEnded() : error;
+        }
       },
       async note(previewAddress) {
         const isWanted = { previewUntil: { gt: site.now() } };
@@ -114,17 +121,19 @@ export async function endOldPreviews() {
 // For projects that somebody can't deploy any more. The code of a preview can be theirs, and it reads
 // the live data for whoever has the link.
 
-async function drop(project: Pick<Project, "id" | "name">) {
+export async function dropPreview(projectId: string) {
+  const project = await site.system.data.projects.get({ id: projectId });
+  if (!project?.previewUntil) return;
   await site.system.data.projects.update(project.id, previewIsOver());
   await clear(project);
 }
 
-export async function dropPreview(projectId: string) {
-  const project = await site.system.data.projects.get({ id: projectId });
-  if (project?.previewUntil) await drop(project);
-}
-
-export async function dropPreviewsOf(organizationId: string) {
-  const shown = { organizationId, previewUntil: { not: null } };
-  for await (const project of site.system.data.projects.all({ where: shown })) await drop(project);
+/**
+ * Says that the previews of these teams are over, or for `null` all of them. `endOldPreviews` takes
+ * them away.
+ */
+export async function closePreviews(teams: readonly string[] | null) {
+  const shown = { previewUntil: { not: null }, ...(teams && { teamId: { in: teams } }) };
+  for await (const { id } of site.system.data.projects.all({ where: shown }))
+    await site.system.data.projects.update(id, previewIsOver());
 }

@@ -1,7 +1,9 @@
 import { NotNow, type ProjectDomain, Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
-import { listAdmins } from "../people/members";
+import { noteIn } from "../deeds/note";
+import { listLeads } from "../people/members";
+import type { Asked } from "../people/people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
@@ -73,7 +75,7 @@ async function look(project: Project, { id, hostname, proof, state: before }: Do
 }
 
 /** The domain of the project with this name, made now unless there is one. */
-async function findOrAdd(project: Project, hostname: string) {
+async function findOrAdd(project: Asked, hostname: string) {
   const key = { projectId: project.id, hostname };
   const known = await site.system.data.domains.get(key);
   if (known) return { domain: known, isNew: false };
@@ -81,10 +83,13 @@ async function findOrAdd(project: Project, hostname: string) {
   // Refuses a name that can't be a domain.
   foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
   try {
-    return {
-      domain: await site.system.data.domains.create({ ...key, proof, state: "unproven" }),
-      isNew: true,
-    };
+    await site.system.batch((data) => {
+      data.domains.create({ ...key, proof, state: "unproven" });
+      noteIn(data, project.actor, { what: "domain.connected", project, about: hostname });
+    });
+    const domain = await site.system.data.domains.get(key);
+    if (domain) return { domain, isNew: true };
+    throw new Refused({ reason: "Somebody else has just removed it." });
   } catch (error) {
     if (refused(error, "duplicate"))
       throw new Refused({ reason: "Somebody else has just added it." });
@@ -101,7 +106,7 @@ async function findOrAdd(project: Project, hostname: string) {
  * becomes the main one, and a later one if it is asked for. One that has stopped working isn't the
  * main one any more.
  */
-export async function connectDomain(project: Project, typed: string, asMain: boolean) {
+export async function connectDomain(project: Asked, typed: string, asMain: boolean) {
   const { mainDomainId } = await openToChange(project);
   await limitLooks(project);
   const { domain: found, isNew } = await findOrAdd(project, typed.trim().toLowerCase());
@@ -122,7 +127,7 @@ export async function connectDomain(project: Project, typed: string, asMain: boo
 }
 
 /** Gives the main address from now on. */
-export async function removeDomain(project: Project, typed: string) {
+export async function removeDomain(project: Asked, typed: string) {
   const { mainDomainId } = await openToChange(project);
   const hostname = typed.trim().toLowerCase();
   const domain = await site.system.data.domains.get({ projectId: project.id, hostname });
@@ -132,7 +137,10 @@ export async function removeDomain(project: Project, typed: string) {
     });
   await limitLooks(project);
   foundIn(await openPlatform().removeDomain(project, hostname));
-  await site.system.data.domains.delete(domain.id, { forever: true });
+  await site.system.batch((data) => {
+    data.domains.delete(domain.id, { forever: true });
+    noteIn(data, project.actor, { what: "domain.removed", project, about: hostname });
+  });
   if (domain.id === mainDomainId) {
     const next = await findNextMain(project.id, hostname);
     await useAsMain(project.id, next);
@@ -166,7 +174,7 @@ async function lookAtMain(project: Project, main: Domain) {
   const next = await findNextMain(project.id, main.hostname);
   await useAsMain(project.id, next);
   const address = mainAddressOf(project.name, next);
-  for (const to of await listAdmins(project))
+  for (const to of await listLeads(project.teamId))
     await site.system.email.send({
       to,
       subject: `${main.hostname} doesn't show ${project.name} any more`,

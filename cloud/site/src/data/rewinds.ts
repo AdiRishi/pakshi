@@ -1,3 +1,5 @@
+import { clearStudios } from "../handlers/clear-studios";
+import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
 import { previewIsOver } from "../projects/previews";
 import type { Project } from "../projects/projects";
@@ -33,10 +35,16 @@ export async function takeBack(project: RunningProject, report: (step: string) =
     const isTakenBack = outcome.status === "done" && outcome.problem === null;
     data.projects.update(
       project.id,
-      { rewindId: null, ...(isTakenBack && project.previewUntil && previewIsOver()) },
+      {
+        rewindId: null,
+        // The earlier records can have somebody on the staff who was removed since.
+        staffCheckedAt: neverChecked,
+        ...(isTakenBack && project.previewUntil && previewIsOver()),
+      },
       { if: { rewindId: id } },
     );
   });
+  await clearStudios.start({}, { id: crypto.randomUUID() });
   return null;
 }
 

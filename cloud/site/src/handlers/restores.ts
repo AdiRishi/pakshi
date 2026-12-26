@@ -2,7 +2,7 @@ import { field } from "pakshi";
 
 import { answerFor } from "../operator/answer-for";
 import { markDifferences, reportDifferences, writeDownAll } from "../operator/reconcile";
-import { lookForRestore, tellAdmins } from "../operator/restores";
+import { lookForRestore, tellLeads } from "../operator/restores";
 import { site } from "../site";
 
 site.report("cloudflare", {
@@ -34,13 +34,13 @@ site.action("restores", "write-down-all", {
     }),
 });
 
-site.action("restores", "tell-admins", {
-  label: "Tell the admins",
+site.action("restores", "tell-leads", {
+  label: "Tell the leads",
   needs: "restores.edit",
   when: { toldAt: null },
   confirm:
-    "Every admin gets one email. It says from when the records are, and asks them to look at their people and deploy keys.",
+    "Every lead and administrator gets one email. It says from when the records are, and asks them to look at their people and deploy keys.",
   async run({ record }) {
-    return `${await tellAdmins(record)} admins get an email.`;
+    return `${await tellLeads(record)} people get an email.`;
   },
 });

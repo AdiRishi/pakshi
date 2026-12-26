@@ -1,4 +1,4 @@
-import { NoProject, type ProjectStatus, Refused } from "@repo/cloud-contract";
+import { LeadNeeded, NoProject, type ProjectStatus, Refused } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import type { Place } from "@repo/definition/hosting";
 import type { BuildManifest } from "@repo/deploy/shared";
@@ -6,61 +6,53 @@ import { type RecordOf, refused } from "pakshi";
 
 import { noticesFor } from "../data/notices";
 import { readLastRewind } from "../data/rewinds";
+import { noted, noteIn } from "../deeds/note";
 import { runtimeFor } from "../operator/runtimes";
-import { listOrganizations } from "../people/people";
+import type { By } from "../people/members";
+import { handOut, listTeams, onlyWith, type Asked } from "../people/people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { isOffline } from "./record";
 
-export type Project = Pick<
-  RecordOf<typeof site.system.data.projects>,
-  "id" | "name" | "organizationId"
->;
+export type Project = Pick<RecordOf<typeof site.system.data.projects>, "id" | "name" | "teamId">;
 
 const isTaken = (name: string) =>
   new Refused({
     reason: `The name "${name}" is taken, or a deleted project had it. Choose another one.`,
   });
 
-export const isFull = () =>
-  new Refused({
-    reason: "Your organization has as many projects as it can have. Write to us if you need more.",
-  });
-
-/** The caller has checked that this person is an admin of the organization. */
-export async function addProject(organizationId: string, name: string, visitors: Place | null) {
+/** The caller has checked that this person leads the team. */
+export async function addProject(
+  { id: teamId, actor, right }: { readonly id: string } & By,
+  name: string,
+  visitors: Place | null,
+) {
   const reason = refuseProjectName(name);
   if (reason !== null) throw new Refused({ reason });
-  await limitTo(20, "new-project", organizationId);
+  await limitTo(20, "new-project", teamId);
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
   try {
-    return await site.system.data.projects.create({ organizationId, name, visitors });
+    return await site.system.batch((data) => {
+      onlyWith(data, right);
+      const id = data.projects.create({ teamId, name, visitors, staffCheckedAt: site.now() });
+      noteIn(data, actor, { what: "site.made", project: { id, name, teamId } });
+      return id;
+    });
   } catch (error) {
     if (refused(error, "duplicate")) throw isTaken(name);
-    if (refused(error, "full")) throw isFull();
+    if (refused(error, "condition", "not_found")) throw new LeadNeeded();
     throw error;
   }
 }
 
-/** Those of all organizations that somebody is in, and those to which they were invited alone. */
+/** Those of all teams that somebody is in. An administrator sees every one. */
 export async function listProjects(accountId: string) {
-  const organizations = await listOrganizations(accountId);
-  const projects = await Array.fromAsync(
-    site.system.data.projects.all({
-      where: { organizationId: { in: organizations.map(({ id }) => id) } },
-      orderBy: { name: "asc" },
-    }),
-  );
-  const known = new Set(projects.map(({ id }) => id));
-  const alone = site.system.data.projectMemberships.all({
-    where: { accountId },
-    include: { project: true },
+  const teams = await listTeams(accountId);
+  return site.system.data.projects.all({
+    where: { teamId: { in: teams.map(({ id }) => id) } },
+    orderBy: { name: "asc" },
   });
-  for await (const { project, organizationId } of alone)
-    if (project?.organizationId === organizationId && !known.has(project.id))
-      projects.push(project);
-  return projects;
 }
 
 /** As many as Pakshi Cloud keeps for a rollback. */
@@ -143,7 +135,7 @@ export async function openToChange({ id, name }: Project) {
   if (!project) throw new NoProject({ project: name });
   if (project.dataGoesAt)
     throw new Refused({
-      reason: `${name} is deleted, and its data goes soon. An admin can bring it back at ${site.url(`/projects/${name}`)}.`,
+      reason: `${name} is deleted, and its data goes soon. A lead can bring it back at ${site.url(`/projects/${name}`)}.`,
     });
   if (project.suspended)
     throw new Refused({
@@ -187,18 +179,28 @@ export async function planDeployment(asked: Project, manifest: BuildManifest) {
   return foundIn(await openPlatform().planDeployment(asked, manifest, await runtimeFor(project)));
 }
 
-/** For whoever becomes an owner in the project's Studio. */
-export async function linkForOwner(project: Project, email: string) {
+/** For whoever becomes an owner in the project's Studio. The link ends if whoever asked is removed. */
+export async function linkForOwner(project: Asked, email: string) {
   await limitTo(20, "owner-link", project.id);
-  const { url, expiresAt } = foundIn(await openPlatform().linkForOwner(project, email));
+  const { actor } = project;
+  const { url, expiresAt } = await handOut(project, () =>
+    noted(actor, { what: "studio.owner_link", project, about: email }, async () =>
+      foundIn(await openPlatform().linkForOwner(project, { email, askedBy: actor.email })),
+    ),
+  );
+  await site.system.data.projects.update(project.id, { needsOwner: false });
   return { url, expiresAt: new Date(expiresAt) };
 }
 
 /** For somebody who tries the project's site with an account, before its emails can bring a code. */
-export async function linkForAccount(project: Project, email: string) {
+export async function linkForAccount(project: Asked, email: string) {
   await openToChange(project);
   await limitTo(10, "sign-in-link", project.id, "minute");
   await limitTo(60, "sign-in-link", project.id);
-  const { url, expiresAt } = foundIn(await openPlatform().linkForAccount(project, email));
+  const { url, expiresAt } = await handOut(project, () =>
+    noted(project.actor, { what: "site.sign_in_link", project, about: email }, async () =>
+      foundIn(await openPlatform().linkForAccount(project, email)),
+    ),
+  );
   return { url, expiresAt: new Date(expiresAt) };
 }

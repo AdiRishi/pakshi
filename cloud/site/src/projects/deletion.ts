@@ -1,14 +1,14 @@
 import { describeLeftWebhooks, type LeftWebhooks } from "@repo/cloud-projects";
 
-import { listAdmins } from "../people/members";
+import { listLeads } from "../people/members";
 import { mainAddressOf } from "../platform";
 import { site } from "../site";
 import type { Project } from "./projects";
 
-/** Whoever deleted it, or the admins if that person has left. */
-async function findReaders(project: Project, deletedBy: string | null) {
+/** Whoever deleted it, or the leads if that person has left. */
+async function findReaders({ teamId }: Project, deletedBy: string | null) {
   const account = deletedBy === null ? null : await site.system.accounts.get({ id: deletedBy });
-  return account ? [account.email] : listAdmins(project);
+  return account ? [account.email] : listLeads(teamId);
 }
 
 /**

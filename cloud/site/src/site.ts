@@ -1,24 +1,22 @@
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
-/** So that one page shows them all. */
-export const mostPeople = 100;
+import { deeds } from "./deeds/kinds";
+import { organization } from "./organization";
+
 export const longestName = 60;
-const role = field.select({ options: ["admin", "developer"] });
 
 export const site = defineSite({
-  name: "Pakshi Cloud",
+  name: `Pakshi at ${organization.name}`,
   timeZone: "UTC",
   languages: ["en"],
-  email: { from: "Pakshi Cloud <cloud@mail.arishi.dev>" },
+  email: { from: `Pakshi at ${organization.name} <${organization.email}>` },
   accounts: {
-    join: "invited",
+    join: { domains: organization.domains },
+    signInWith: organization.signInWith,
     fields: {
-      guest: field.boolean({
-        visitor: "hidden",
-        label: "Guest",
-        help: "Somebody else invited them to a project or an organization. Take it away, and they get an organization of their own the next time that they open the website.",
-      }),
+      // As long as there is one team, whoever comes for the first time gets into it.
+      hasArrived: field.boolean({ visitor: "hidden", label: "Has opened the website" }),
     },
   },
   pages: {
@@ -35,6 +33,8 @@ export const site = defineSite({
     },
   },
   secrets: [
+    // The address of the first administrator. Another one makes that person an administrator too.
+    "ADMINISTRATOR",
     // What the stack of cloud/infra printed, as JSON.
     "INSTALLATION",
     // The account of the projects, and what may change it.
@@ -44,62 +44,78 @@ export const site = defineSite({
     "BUILDS_KEY_SECRET",
   ],
   data: {
-    organizations: records({
-      label: "Organizations",
+    teams: records({
+      label: "Teams",
       staff: "read",
-      fields: {
-        // It is in the subject of invitations.
-        name: field.text({ maxLength: longestName }),
-        projectLimit: field.number({ min: 0, default: 3, label: "Projects that it can have" }),
-        // One of its admins. Whoever leaves hands this over first, so there always is one. It goes
-        // with their account, unless a project or somebody else still needs it.
-        keeperId: field.reference({
-          to: "memberships",
-          optional: true,
-          whenDeleted: "delete",
-          label: "Admin who can't just leave",
-        }),
-        // Not a reference, so that the organization stays when this person leaves. Somebody who takes
-        // a project over after that gets another one, without it.
-        madeFor: field.text({ optional: true, label: "Account of its first admin" }),
-      },
-      unique: ["madeFor"],
+      fields: { name: field.text({ maxLength: longestName }) },
+      unique: ["name"],
     }),
     memberships: records({
       label: "Memberships",
       staff: "read",
       owned: true,
-      whenAccountDeleted: "refuseIfUsed",
-      fields: {
-        organizationId: field.reference({ to: "organizations" }),
-        role,
-      },
-      unique: [["accountId", "organizationId"]],
-      capacity: { max: mostPeople, per: ["organizationId"], where: "all" },
-      indexes: ["organizationId"],
-    }),
-    /** For people who work on one project, and don't see the others of the organization. */
-    projectMemberships: records({
-      label: "Memberships in one project",
-      staff: "read",
-      owned: true,
       whenAccountDeleted: "delete",
       fields: {
-        projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
-        // It only counts while the project is in this one. Whoever takes a project over gets nobody.
-        organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
-        role,
+        teamId: field.reference({ to: "teams", whenDeleted: "delete" }),
+        role: field.select({ options: ["developer", "lead"] }),
       },
-      unique: [["accountId", "projectId", "organizationId"]],
-      capacity: { max: mostPeople, per: ["projectId", "organizationId"], where: "all" },
-      indexes: ["projectId", ["accountId", "organizationId"]],
+      unique: [["accountId", "teamId"]],
+      indexes: ["teamId"],
     }),
+    /** They look after the installation, and may do in each team what its leads do. */
+    administrators: records({
+      label: "Administrators",
+      staff: "read",
+      owned: true,
+      // Only another one can take this away, so there always is one.
+      whenAccountDeleted: "refuseIfUsed",
+      fields: { since: field.datetime() },
+      unique: ["accountId"],
+    }),
+    /**
+     * Those who were removed. Their accounts are blocked, and they have to go from the staff of each
+     * project, also of one whose records somebody takes back to an earlier time.
+     */
+    removals: records({
+      label: "People who were removed",
+      staff: "read",
+      fields: {
+        // Not a reference, because `site.system.accounts` doesn't know somebody who is blocked.
+        person: field.text(),
+        name: field.text({ optional: true }),
+        /** The first is the one that they had last. */
+        addresses: field.list({ fields: { email: field.text() } }),
+        by: field.text({ label: "Who removed them" }),
+        at: field.datetime(),
+      },
+      unique: ["person"],
+      indexes: ["at"],
+    }),
+    /** Who did what. Lines only come, and nothing changes or deletes one. */
+    deeds: records({
+      label: "Who did what",
+      staff: "read",
+      fields: {
+        what: field.select({ options: deeds }),
+        // No references, so that a line stays when a person, a project or a team goes.
+        person: field.text({ optional: true }),
+        by: field.text({ label: "Address of who did it" }),
+        deployKey: field.text({ optional: true }),
+        project: field.text({ optional: true }),
+        projectName: field.text({ optional: true }),
+        team: field.text({ optional: true, label: "Team that had the project then" }),
+        about: field.text({ optional: true }),
+      },
+      indexes: ["project", "person"],
+    }),
+    /** One record: the address in the secret ADMINISTRATOR that has become an administrator. */
+    beginnings: records({ staff: "hidden", fields: { administrator: field.text() } }),
     projects: records({
       label: "Projects",
       staff: "read",
       fields: {
         name: field.text(),
-        organizationId: field.reference({ to: "organizations" }),
+        teamId: field.reference({ to: "teams" }),
         visitors: field.select({
           options: placeNames,
           optional: true,
@@ -110,13 +126,21 @@ export const site = defineSite({
         dataGoesAt: field.datetime({
           optional: true,
           label: "When its data goes",
-          help: "An admin deleted the project. Until then, one can bring it back.",
+          help: "A lead deleted the project. Until then, one can bring it back.",
         }),
         deletedBy: field.text({ optional: true, label: "Account of who deleted it" }),
-        // One person, so that a link in the wrong hands gives nothing away.
-        offeredTo: field.text({ optional: true, label: "Account that can take it over" }),
+        offeredToId: field.reference({
+          to: "teams",
+          optional: true,
+          whenDeleted: "clear",
+          label: "Team that can take it over",
+        }),
         offeredBy: field.text({ optional: true, label: "Account of who offered it" }),
-        offerEndsAt: field.datetime({ optional: true, label: "When the offer ends" }),
+        staffCheckedAt: field.datetime({
+          label: "Last time that its staff were compared",
+          help: "Nobody who was removed before that is in its Studio.",
+        }),
+        needsOwner: field.boolean({ label: "Its Studio has no owner any more" }),
         mainDomainId: field.reference({
           to: "domains",
           optional: true,
@@ -177,9 +201,10 @@ export const site = defineSite({
         }),
       },
       unique: ["name"],
-      capacity: { max: { organizationId: "projectLimit" }, where: { dataGoesAt: null } },
       indexes: [
-        ["organizationId", "name"],
+        ["teamId", "name"],
+        "offeredToId",
+        "staffCheckedAt",
         "progressAt",
         "dataGoesAt",
         "mainSeenAt",
@@ -256,7 +281,7 @@ export const site = defineSite({
         projectsSkipped: field.number({
           default: 0,
           label: "Projects that can't get it yet",
-          help: "Each says why. Its admins know if they have to deploy with a newer Pakshi first.",
+          help: "Each says why. Its leads know if they have to deploy with a newer Pakshi first.",
         }),
         isOlder: field.boolean({
           label: "Older than the one that all projects get",
@@ -277,7 +302,7 @@ export const site = defineSite({
           label: "What is missing goes on until",
           help: "Pakshi Cloud was at work until then.",
         }),
-        toldAt: field.datetime({ optional: true, label: "The admins were told" }),
+        toldAt: field.datetime({ optional: true, label: "The leads were told" }),
       },
       todo: { toldAt: null },
     }),
@@ -303,7 +328,7 @@ export const site = defineSite({
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         name: field.text({ maxLength: 60 }),
         hash: field.text(),
-        // It works as long as this person is an admin of the project.
+        // It works as long as this person leads the team.
         madeBy: field.text(),
         usedAt: field.datetime({ optional: true }),
       },

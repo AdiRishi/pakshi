@@ -3,7 +3,7 @@ import { newSecret, sha256 } from "../values/secrets.ts";
 /**
  * Who may give orders to a Runtime, for 15 minutes: whoever can write where nobody else can. They make
  * a key and leave an empty file there, named after the key's hash. In an owner's account that is the
- * site's bucket. On Pakshi Cloud, a restore lets an admin of the project write into that one, so
+ * site's bucket. On Pakshi Cloud, a restore lets a lead of the team write into that one, so
  * there it is the installation's own bucket, and only Pakshi Cloud makes keys.
  */
 

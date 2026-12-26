@@ -4,44 +4,42 @@ import * as Schema from "effect/Schema";
 import { confirmWith } from "../confirm.ts";
 import { withProject } from "../with-site.ts";
 
-class NobodyNamed extends Schema.TaggedError<NobodyNamed, { readonly brand: unique symbol }>(
-  "@pakshi/cli/NobodyNamed",
-)("NobodyNamed", {}) {
+class NoTeamNamed extends Schema.TaggedError<NoTeamNamed, { readonly brand: unique symbol }>(
+  "@pakshi/cli/NoTeamNamed",
+)("NoTeamNamed", {}) {
   override get message() {
-    return "Name who should get the project: `npx pakshi transfer <email>`. `npx pakshi transfer --cancel` takes an offer back.";
+    return 'Name the team that gets the project: `npx pakshi transfer "Client sites"`. `npx pakshi transfer --cancel` keeps it in its own.';
   }
 }
 
 export const transfer = ({
-  email,
+  team,
   cancel,
   confirm,
 }: {
-  readonly email: string | null;
+  readonly team: string | null;
   readonly cancel: boolean;
   readonly confirm: string | null;
 }) =>
   withProject(
-    "This hands over a project on Pakshi Cloud. This site is in its owner's Cloudflare account. `npx pakshi backup` and `npx pakshi restore` bring it into another one.",
+    "This moves a project on Pakshi Cloud to another team. This site is in its owner's Cloudflare account. `npx pakshi backup` and `npx pakshi restore` bring it into another one.",
     Effect.fnUntraced(function* ({ cloud, name, params }) {
       if (cancel) {
         yield* cloud.transfer.cancel({ params });
-        return {
-          text: `Nobody can take over ${name} now.`,
-          data: { email: null, url: null, until: null },
-        };
+        return { text: `${name} stays in its team.`, data: { team: null, hasMoved: false } };
       }
-      if (email === null) return yield* new NobodyNamed();
+      if (team === null) return yield* new NoTeamNamed();
       yield* confirmWith(confirm, {
         site: name,
-        command: `npx pakshi transfer ${email}`,
-        what: `let ${email} take over ${name}, with its data, secrets and source. You then lose it, unless they keep you as a developer`,
+        command: `npx pakshi transfer ${JSON.stringify(team)}`,
+        what: `give ${name} to the team ${team}, with its data, secrets and source. Whoever isn't in that team can't open it any more, and its deploy keys end`,
       });
-      const offer = yield* cloud.transfer.offer({ params, payload: { email } });
-      const until = offer.until.toISOString();
+      const moved = yield* cloud.transfer.start({ params, payload: { team } });
       return {
-        text: `${offer.email} can take over ${name} with this link until ${until.slice(0, 10)}. It works for nobody else, and they also get it by email. Until they confirm it, nothing changes. To take the offer back, run \`npx pakshi transfer --cancel\`.\n${offer.url}`,
-        data: { email: offer.email, url: offer.url, until },
+        text: moved.hasMoved
+          ? `${name} is in the team ${moved.team} now. Its site goes on as it was.`
+          : `A lead of ${moved.team} can take ${name} over at ${moved.url}, and has an email about it. Until then, nothing changes. \`npx pakshi transfer --cancel\` takes that back.`,
+        data: moved,
       };
     }),
   );

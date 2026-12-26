@@ -1,6 +1,6 @@
 import { type RecordOf, refused } from "pakshi";
 
-import { listAdmins } from "../people/members";
+import { listLeads } from "../people/members";
 import { previewWith } from "../projects/previews";
 import type { Project } from "../projects/projects";
 import { atRest } from "../projects/record";
@@ -87,7 +87,7 @@ export async function releaseRuntime({ id, name, storedAt }: Runtime) {
     });
 }
 
-/** Its admins hear of it once, and not again with each version. */
+/** Its leads hear of it once, and not again with each version. */
 async function skip(
   project: Project,
   { name: version, oldestFormat }: Runtime,
@@ -99,7 +99,7 @@ async function skip(
   });
   if (format == null || format >= oldestFormat) return;
   const { id, name } = project;
-  for (const to of await listAdmins(project))
+  for (const to of await listLeads(project.teamId))
     await site.system.email.send({
       to,
       subject: `${name} needs a newer version of Pakshi`,
