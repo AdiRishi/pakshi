@@ -77,6 +77,9 @@ export async function loadPlaceForm(country: string): Promise<PlaceForm> {
 export function describeError(t: TFunction<"start">, error: Error) {
   if (error instanceof StaffRefusal) return error.message;
   // It answered, so the connection is fine.
-  if (error instanceof StaffCallFailed && error.cause === undefined) return t("error.server");
+  if (error instanceof StaffCallFailed && error.cause === undefined)
+    return error.request === null
+      ? t("error.server")
+      : t("error.serverWithId", { id: error.request });
   return t("error.connection");
 }

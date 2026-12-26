@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { RuleBroken } from "../database/database.ts";
 import { doneOnce } from "../lists/selection.ts";
+import { CurrentWork, log, note } from "../log/work.ts";
 import { inOneGo } from "../operations/in-one-go.ts";
 import type { Runnable, RunnableOperation } from "../operations/run.ts";
 import { Refusal, staffRefusal } from "../refusal.ts";
@@ -14,11 +15,14 @@ import { forStaff } from "../texts/staff/index.ts";
 import type { Call } from "./call.ts";
 import { decodeInput } from "./input.ts";
 
-/** What the other side gets. `failed` is for people to read, and the cause is in the log. */
+/**
+ * What the other side gets. `failed` is for people to read. The cause is in the log, in the line with
+ * this `request`.
+ */
 export type Answer =
   | { readonly ok: Json }
   | { readonly refused: typeof Refusal.Encoded }
-  | { readonly failed: string };
+  | { readonly failed: string; readonly request?: string };
 
 type CallInput = Schema.Struct.Type<Schema.Struct.Fields>;
 /** A call as `call()` makes it, which needs no services to read or write its values. */
@@ -33,18 +37,25 @@ type Run = (input: CallInput) => Effect.Effect<unknown, Refusal, Call>;
 
 const doneAlready = () => staffRefusal("condition", forStaff.said("doneAlready"));
 
+/** Answers with a refusal, and keeps its code for the line of the request. */
+export const answerRefusal = (refusal: Refusal): Effect.Effect<Answer> =>
+  Effect.as(note({ code: refusal.code }), { refused: Schema.encodeSync(Refusal)(refusal) });
+
 /** What the other side reads when something was refused or broke. */
-export const answerFailure = (cause: Cause.Cause<unknown>): Effect.Effect<Answer> => {
+export const answerFailure = Effect.fnUntraced(function* (cause: Cause.Cause<unknown>) {
   const error = Cause.squash(cause);
-  if (Schema.is(Refusal)(error))
-    return Effect.succeed({ refused: Schema.encodeSync(Refusal)(error) });
+  if (Schema.is(Refusal)(error)) return yield* answerRefusal(error);
   // Two windows did it at the same moment, and this one was slower. Nothing broke.
   if (error instanceof RuleBroken && error.rule === doneOnce)
-    return Effect.succeed({ refused: Schema.encodeSync(Refusal)(doneAlready()) });
-  return Effect.logError("A call failed", cause).pipe(
-    Effect.as({ failed: "Pakshi could not do this. The reason is in the Runtime's log." }),
-  );
-};
+    return yield* answerRefusal(doneAlready());
+  yield* log.error("A call failed", cause);
+  const work = yield* CurrentWork;
+  const why = work ? ` It has the ID ${work.request}.` : "";
+  return {
+    failed: `Pakshi could not do this. The reason is in the Runtime's log.${why}`,
+    ...(work && { request: work.request }),
+  } satisfies Answer;
+});
 
 /** Turns every outcome into something that the other side can read. */
 export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
@@ -104,12 +115,15 @@ export const dispatcherOf = <Services = never>(
     );
   });
 
+  const has = (tag: string) => known.has(tag) || named.has(tag);
+
   /** Fails with a `Refusal`, and dies with anything that nobody expected. */
   const run = (tag: string, payload: Json) => Effect.withSpan(find(tag, payload), tag);
 
   /** The same, for a caller who needs an answer in any case. */
   const answer = (tag: string, payload: Json) =>
-    answering(run(tag, payload)).pipe(Effect.annotateLogs({ call: tag }));
+    // Anybody can send a name that isn't one.
+    Effect.andThen(has(tag) ? note({ operation: tag }) : Effect.void, answering(run(tag, payload)));
 
-  return { run, answer, has: (tag: string) => known.has(tag) || named.has(tag) };
+  return { run, answer, has };
 };

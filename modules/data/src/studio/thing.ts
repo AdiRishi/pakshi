@@ -164,14 +164,23 @@ const readName = Schema.decodeUnknownOption(
     id: Schema.String,
     /** The button that somebody pressed. */
     action: Schema.optionalKey(Schema.String),
+    /** They erase it. */
+    forever: Schema.optionalKey(Schema.Boolean),
   }),
 );
 export const entryThing: ReadThing<ThingServices> = Effect.fnUntraced(function* (input) {
   const name = Option.getOrUndefined(readName(input));
   const thing = name && (yield* thingOf(name));
-  if (!thing || name.action === undefined) return thing ?? null;
+  if (!thing) return null;
   const { handlers } = (yield* Call).release.definition;
   const collection = (yield* (yield* Collections).forStaff).get(name.collection);
+  if (name.forever && collection)
+    return {
+      ...thing,
+      note: labelOf(collection.name, collection.definition),
+      did: "data.staff.did.records.erase",
+    };
+  if (name.action === undefined) return thing;
   const action =
     collection && actionsOn(collection, handlers).find((one) => one.name === name.action);
   return { ...thing, note: action?.label ?? name.action };

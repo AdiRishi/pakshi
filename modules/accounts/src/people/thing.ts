@@ -53,3 +53,38 @@ export const accountThing: ReadThing<Effect.Services<ReturnType<typeof findPerso
       },
     };
   });
+
+const readEmail = Schema.decodeUnknownOption(
+  Schema.Struct({ to: Schema.String, subject: Schema.String, secret: Schema.Boolean }),
+);
+
+/**
+ * An email that the code of a button sends. If the address belongs to an account, it is about that
+ * person, so whoever looks at them finds it. `done` tells before from after.
+ */
+export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findPersonByEmail>>> =
+  Effect.fnUntraced(function* (input, done) {
+    const email = Option.getOrUndefined(readEmail(input));
+    if (!email) return null;
+    const { to, subject, secret } = email;
+    const from = (yield* Call).pressedBy?.record;
+    const person = to === "staff" ? undefined : yield* findPersonByEmail(to);
+    return {
+      ...(person
+        ? { kind: "person", id: person.id, accountId: person.id }
+        : { kind: "sent_email", id: null }),
+      ...(to !== "staff" && { address: to }),
+      ...(from && { from }),
+      name: secret ? forStaff.said("log.secretEmail") : subject,
+      fields:
+        done === undefined
+          ? {}
+          : {
+              to: {
+                label: forStaff.said("log.to"),
+                value: to === "staff" ? { $says: forStaff.said("log.toStaff") } : to,
+                needs: "people.read",
+              },
+            },
+    };
+  });

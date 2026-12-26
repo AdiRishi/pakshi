@@ -42,6 +42,7 @@ export { plainText } from "./text/rich-text.ts";
 export { withoutUnfinished } from "./checking/unfinished.ts";
 export { Stored, storedInside, type StoredValue, type Values } from "./stored/values.ts";
 export { clockTimeOf, momentOf } from "./text/clock-time.ts";
+export { fromText } from "./text/from-text.ts";
 export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
 export { forPeople, saidTo } from "./checking/for-people.ts";
 export { type Problem, inside, problemAt, refuseProblems } from "./checking/problems.ts";

@@ -1,6 +1,6 @@
 import { Email } from "@repo/email";
 import { call } from "@repo/module/contract";
-import { readerFor } from "@repo/module/runtime";
+import { readerFor, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -44,7 +44,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
   ).pipe(
     // The site has no email any more, or the address can't be one.
     Effect.catchTag("Refusal", (refusal) =>
-      Effect.logWarning("An email about an order wasn't sent", refusal),
+      log.warning("An email about an order wasn't sent", refusal),
     ),
   );
 });

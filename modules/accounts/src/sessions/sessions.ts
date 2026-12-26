@@ -1,4 +1,4 @@
-import { Call, Database, isSignedBy, rowsOf, sign } from "@repo/module/runtime";
+import { Call, Database, isSignedBy, log, rowsOf, sign } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -53,7 +53,7 @@ export const extendSession = Effect.fnUntraced(function* (
   after(
     sql`UPDATE accounts_sessions SET expires_at = ${timeText(now + sessionLasts)}
       WHERE token = ${session.token}`.pipe(
-      Effect.catch((error) => Effect.logWarning("A session was not extended", error)),
+      Effect.catch((error) => log.warning("A session was not extended", error)),
       Effect.asVoid,
     ),
   );

@@ -68,10 +68,11 @@ it("hides a price, an amount in any currency and money inside a list the same wa
   expect(sheet.csv).toMatch(/^\uFEFFCreated,Name,Sizes\r\n[^,\r]+,Raga,Small\r\n$/u);
   const lines = await hal.call("activity.list", { search: null, cursor: null });
   const hiddenAmount = { $money: null };
+  const changed = { entry: null, isForgotten: false, before: hiddenAmount, after: hiddenAmount };
   expect(lines.items.find(({ operation }) => operation === "records.change")?.changes).toEqual([
-    { label: "Price (GBP)", entry: null, before: hiddenAmount, after: hiddenAmount },
-    { label: "Paid", entry: null, before: null, after: hiddenAmount },
-    { label: "Extra (GBP) (Small)", entry: null, before: hiddenAmount, after: hiddenAmount },
+    { ...changed, label: "Price (GBP)" },
+    { ...changed, label: "Paid", before: null },
+    { ...changed, label: "Extra (GBP) (Small)" },
   ]);
 
   // They send the amounts back as they got them, and those stay what they were.

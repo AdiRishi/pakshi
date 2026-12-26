@@ -1,7 +1,16 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, emails, openPage, openStudio, order, settle, staff } from "./school";
+import {
+  addJumper,
+  emails,
+  messagesOn,
+  openPage,
+  openStudio,
+  order,
+  settle,
+  staff,
+} from "./school";
 
 it("puts an email into the words of the staff, and buyers get those", async () => {
   const { small } = await addJumper("Autumn jumper", 5);
@@ -21,7 +30,7 @@ it("puts an email into the words of the staff, and buyers get those", async () =
   await expect(preview.getByText("Ring the bell <b>twice</b>.")).toBeVisible();
   await expect(main.getByText(/We packed \d+ for you/u)).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Email saved")).toBeVisible();
+  await expect(messagesOn(page).getByText("Email saved")).toBeVisible();
 
   await order([small]);
   const { items } = await staff.call("shop.orders", {

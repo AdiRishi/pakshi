@@ -1,4 +1,5 @@
 import type { ImageWidth } from "@repo/definition/wire";
+import { log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -68,9 +69,9 @@ export const readCopy = Effect.fn("readCopy")(function* (
   if (!original) return null;
   const copy = yield* shrink(images, original, width).pipe(
     Effect.catch((error) =>
-      Effect.logWarning("An image is sent in full size, because its copy failed", error).pipe(
-        Effect.as(null),
-      ),
+      log
+        .warning("An image is sent in full size, because its copy failed", error)
+        .pipe(Effect.as(null)),
     ),
   );
   if (copy === null) return null;
@@ -78,8 +79,6 @@ export const readCopy = Effect.fn("readCopy")(function* (
     await bucket.put(copyKey, copy);
     // Somebody can have erased the photo while its copy was made.
     if (!(await bucket.head(key))) await bucket.delete(copyKey);
-  }).pipe(
-    Effect.catch((error) => Effect.logWarning("A smaller copy of an image wasn't kept", error)),
-  );
+  }).pipe(Effect.catch((error) => log.warning("A smaller copy of an image wasn't kept", error)));
   return { body: copy, size: copy.byteLength };
 });
