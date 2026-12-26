@@ -1,8 +1,8 @@
 import { randomBytes, randomInt } from "node:crypto";
 
 import { hashOf, LoginNeeded, Refused } from "@repo/cloud-contract";
-import { refused } from "pakshi";
 
+import { failWith, ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import { site } from "../site";
 import { isNewUse } from "./uses";
@@ -30,19 +30,18 @@ export async function allowComputer(asked: {
   readonly computer: string;
 }) {
   const code = newCode();
-  try {
-    await site.data.loginRequests.create({
+  await site.data.loginRequests
+    .create({
       ...asked,
       code: hashOf(code),
       until: new Date(site.now().getTime() + 10 * minute),
-    });
-  } catch (error) {
-    if (refused(error, "duplicate"))
-      throw new Refused({
-        reason: "This link was used already. Run `npx pakshi login` again for a new one.",
-      });
-    throw error;
-  }
+    })
+    .catch(
+      failWith(
+        "This link was used already. Run `npx pakshi login` again for a new one.",
+        "duplicate",
+      ),
+    );
   return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
@@ -58,13 +57,10 @@ export async function finishLogin({
   const account = asked && (await site.system.accounts.get({ id: asked.accountId }));
   if (!account || asked.until < site.now()) throw over();
   const { id: accountId, email } = account;
-  try {
-    // Before the look at the code, so that several guesses at once all count.
-    await site.system.data.loginRequests.update(asked.id, { tries: { add: 1 } });
-  } catch (error) {
-    if (refused(error, "out_of_range") || refused(error, "not_found")) throw over();
-    throw error;
-  }
+  // Before the look at the code, so that several guesses at once all count.
+  await site.system.data.loginRequests
+    .update(asked.id, { tries: { add: 1 } })
+    .catch(failWith(over, "out_of_range", "not_found"));
   if (hashOf(readCode(code)) !== asked.code)
     throw new Refused({
       reason: "This isn't the code on the page. Look again, and type it once more.",
@@ -72,8 +68,8 @@ export async function finishLogin({
 
   const token = `pakshi_login_${randomBytes(32).toString("base64url")}`;
   const { computer } = asked;
-  try {
-    await site.system.batch((data) => {
+  await site.system
+    .batch((data) => {
       data.loginRequests.delete(asked.id, { forever: true });
       data.logins.create({
         accountId,
@@ -83,11 +79,8 @@ export async function finishLogin({
       });
       const actor = { accountId, email, deployKey: null };
       noteIn(data, actor, { what: "computer.connected", about: computer });
-    });
-  } catch (error) {
-    if (refused(error, "not_found")) throw over();
-    throw error;
-  }
+    })
+    .catch(failWith(over, "not_found"));
   await site.system.email.send({
     to: email,
     subject: `${computer} can now deploy your websites`,
@@ -117,12 +110,7 @@ export async function listComputers() {
 
 /** The visitor ends the login of one of their own computers. */
 export async function disconnect(id: string) {
-  try {
-    await site.data.logins.delete(id, { forever: true });
-  } catch (error) {
-    // It has ended in another way.
-    if (!refused(error, "not_found")) throw error;
-  }
+  await site.data.logins.delete(id, { forever: true }).catch(ignore("not_found"));
 }
 
 export async function forgetOldLogins() {

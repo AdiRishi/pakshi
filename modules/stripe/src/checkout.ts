@@ -5,6 +5,7 @@ import {
   type SavedMethod,
   type Standing,
 } from "@repo/payments/provider";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -17,7 +18,7 @@ import { savedMethod } from "./method.ts";
 import { CheckoutSession, ListedSession } from "./objects.ts";
 
 const mostLines = 100;
-const day = 24 * 60 * 60;
+const lookbackSeconds = Duration.toSeconds({ days: 1, minutes: 1 });
 
 /** Stripe has no line below zero, such as a discount, and no more than 100 lines. */
 function linesOf({ lines, amount }: Checkout) {
@@ -133,7 +134,7 @@ export function checkouts(api: StripeApi) {
     const expires = Math.floor(checkout.expiresAt.getTime() / 1000);
     const found = yield* api
       .list("checkout/sessions", ListedSession, {
-        created: { gte: expires - day - 60, lte: expires },
+        created: { gte: expires - lookbackSeconds, lte: expires },
       })
       .pipe(
         Stream.filter(({ metadata }) => metadata?.["pakshi_checkout"] === checkout.id),

@@ -38,10 +38,7 @@ export const Route = createFileRoute("/promises")({
         </section>
         <section>
           <h2>Your address</h2>
-          <p className="mt-3">
-            I write to my students now and then. The link at the end of each letter stops them with
-            one click. I give your address to nobody.
-          </p>
+          <p className="mt-3">I give your address to nobody.</p>
         </section>
         <section>
           <h2>Rupees or pounds</h2>

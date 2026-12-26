@@ -1,5 +1,10 @@
 import type { JsonObject } from "@repo/module/site";
-import { type AddedModule, addedModuleFrom, type AnyContract } from "pakshi/extension";
+import {
+  type AddedModule,
+  type AddedModuleParts,
+  addedModuleFrom,
+  type AnyContract,
+} from "pakshi/extension";
 
 /**
  * What a site puts into `modules` of `defineSite`. Give it the type of your contract, so that the site
@@ -31,4 +36,6 @@ export const siteModule = <One extends AnyContract>({
   readonly package: string;
   /** What the site chose. The module reads it with `optionsOf`. */
   readonly options?: JsonObject;
+  /** Each key names a React page exported at "./studio/<key>" by this package. Its menu name is "<id>/<key>". */
+  readonly studio?: NonNullable<AddedModuleParts["studio"]>;
 }): AddedModule<One> => addedModuleFrom<One>({ ...parts, options });

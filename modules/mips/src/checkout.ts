@@ -7,6 +7,7 @@ import {
   type Standing,
 } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -26,7 +27,7 @@ const PaymentZone = Schema.Struct({
 });
 
 /** mIPS doesn't say how late a bank can answer. Four days is what Razorpay's banks need at most. */
-const lateMillis = 4 * 24 * 60 * 60 * 1000;
+const lateMillis = Duration.toMillis("4 days");
 
 /** Such as "2026-12-25 14:03:59", in Mauritius. The present if mIPS doesn't say. */
 const paidAt = Effect.fnUntraced(function* ({ last_transaction_date: date }: typeof Order.Type) {

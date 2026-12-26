@@ -1,6 +1,7 @@
 import { NoProject, NotNow, Refused, type Actor } from "@repo/cloud-contract";
-import { type BatchOf, refused } from "pakshi";
+import type { BatchOf } from "pakshi";
 
+import { failWith, ignore } from "../data/refusals";
 import { type Asked, onlyWith } from "../people/people";
 import { site } from "../site";
 import type { DeedKind, deedStates } from "./kinds";
@@ -42,11 +43,7 @@ export async function endDeed(
   state: Exclude<(typeof deedStates)[number], "began">,
 ) {
   if (id === null) return;
-  try {
-    await site.system.data.deeds.update(id, { state });
-  } catch (error) {
-    if (!refused(error, "not_found")) throw error;
-  }
+  await site.system.data.deeds.update(id, { state }).catch(ignore("not_found"));
 }
 
 /** Lets nobody change something whose role has just ended. */
@@ -54,12 +51,9 @@ export async function asLongAsAllowed<Saved>(
   { name }: Pick<Asked, "name">,
   work: () => Promise<Saved>,
 ) {
-  try {
-    return await work();
-  } catch (error) {
-    if (refused(error, "condition", "not_found")) throw new NoProject({ project: name });
-    throw error;
-  }
+  return await work().catch(
+    failWith(() => new NoProject({ project: name }), "condition", "not_found"),
+  );
 }
 
 /**

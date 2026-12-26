@@ -109,9 +109,7 @@ function Room() {
       </section>
 
       <p className="border-ink/20 max-w-none border-t pt-8">
-        <a href="/you/details">
-          Your name, my letters, your payments, and how to delete your account
-        </a>
+        <a href="/you/details">Your name, your payments, and how to delete your account</a>
       </p>
     </main>
   );

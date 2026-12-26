@@ -1,0 +1,26 @@
+---
+title: "Check visits and page views"
+description: "Put the visits report in Studio's menu so staff can check how readers reach the site."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Harbour News" }) } }),
+  },
+  studio: { menu: [{ collection: "home" }, "visits"] },
+});
+```
+
+Open **Visits** in Studio. Choose today, the last seven days, the last 30 days or the last 12 months. The report uses the site's time zone. Compare the totals with the previous period when it is available. Check the pages people read, the sites that referred them and the countries they visited from.
+
+The report works without a tracking script of your own. A visit counts an arrival. A reader who lands on the homepage and follows a link to a story adds one visit and two page views. Visits don't count distinct people. Someone who returns tomorrow can start another visit.
+
+To try it, open the site in a fresh browser tab. Follow an internal link to a second page. Refresh the report in Studio. Changing only a search parameter on that page doesn't count another route. A request made by a script can also differ from opening a page in a browser.
+
+The report groups addresses by route. For an invitation such as `/invitation/$token`, staff see a group for invitations, without the token or query string. All staff can open the report.

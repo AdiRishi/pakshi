@@ -1,5 +1,5 @@
 import type { Bound } from "./bindings.ts";
-import * as simulation from "./simulation/index.ts";
+import { tools } from "./simulation/index.ts";
 
 declare global {
   /** The bundler drops both imports of simulation code when this is false. */
@@ -7,5 +7,4 @@ declare global {
 }
 
 /** The local build also runs without simulation in tests of deployments. */
-export const localTools = (bound: Bound) =>
-  LOCAL_BUILD && bound.SIMULATED ? simulation : undefined;
+export const localTools = (bound: Bound) => (LOCAL_BUILD && bound.SIMULATED ? tools : undefined);

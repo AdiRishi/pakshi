@@ -102,7 +102,7 @@ it("runs Pakshi beside an app that has only Wrangler", async () => {
     "src/worker.ts": worker,
     "src/site.ts": siteWith('heading: field.text({ default: "Harbour" })'),
   };
-  const { save, see, read, send, stop } = await startApp(files);
+  const { save, see, read, send, stop, address } = await startApp(files);
   await see("Studio:");
   await see("Ready on");
   expect(await read("/own")).toBe("Our own");
@@ -111,15 +111,12 @@ it("runs Pakshi beside an app that has only Wrangler", async () => {
   await save("src/handlers/letters.ts", handler("record.text."));
   await see("letters.ts");
   await save("src/handlers/letters.ts", handler("record.text"));
+  // Wrangler can serve the app before the Runtime knows the handler. Polling with POSTs can exhaust the form limit.
   await expect
-    .poll(
-      async () => {
-        await send("Ahoy");
-        return read("/");
-      },
-      { timeout: 30_000 },
-    )
-    .toContain("Harbour, Ahoy");
+    .poll(async () => (await fetch(`${address}/pakshi/release`)).json(), { timeout: 30_000 })
+    .toEqual({ release: 2 });
+  expect((await send("Ahoy")).status).toBe(200);
+  await expect.poll(() => read("/")).toBe("Harbour, Ahoy");
 
   await save("src/site.ts", siteWith('heading: field.text({ default: "Welcome" })'));
   await expect.poll(() => read("/"), { timeout: 30_000 }).toContain("Welcome");

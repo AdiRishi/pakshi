@@ -9,9 +9,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 /** What was asked for can't be done. The reason is for the person who asked, and says what to do. */
-export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>(
-  "@repo/cloud-projects/Refused",
-)("Refused", {
+export class ProjectRefused extends Schema.TaggedError<
+  ProjectRefused,
+  { readonly brand: unique symbol }
+>("@repo/cloud-projects/ProjectRefused")("ProjectRefused", {
   reason: Schema.String,
   /** The new version of the site was there, and didn't work. */
   isTried: Schema.optionalKey(Schema.Literal(true)),
@@ -40,7 +41,7 @@ export type Outcome<Found = unknown> =
 // wrong was there before.
 
 export const isRefusal = (error: { readonly message: string }) =>
-  error instanceof Refused ||
+  error instanceof ProjectRefused ||
   error instanceof DefinitionRefused ||
   error instanceof RestoreRefused ||
   error instanceof NoHistory;
@@ -55,7 +56,7 @@ const isPassing = (error: { readonly message: string }) =>
 const isTried = (error: { readonly message: string }) =>
   error instanceof NoAnswer ||
   error instanceof DefinitionRefused ||
-  (error instanceof Refused && error.isTried === true);
+  (error instanceof ProjectRefused && error.isTried === true);
 
 /** Puts the answer in the form that every call has. What is left fails, and only we can mend it. */
 export const outcomeOf = <Found extends object, E extends { readonly message: string }, R>(

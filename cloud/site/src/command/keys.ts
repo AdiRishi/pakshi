@@ -5,12 +5,10 @@ import {
   DeployKeyRefused,
   hashOf,
   isAllowed,
-  NoProject,
   type Person,
-  Refused,
 } from "@repo/cloud-contract";
-import { refused } from "pakshi";
 
+import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noteIn } from "../deeds/note";
 import { findStanding, onlyWith, type Asked } from "../people/people";
 import { dropPreview } from "../projects/previews";
@@ -25,8 +23,8 @@ const start = "pakshi_key_";
 /** The key itself is only in the answer, and nobody can read it again. */
 export async function addKey(project: Asked, name: string) {
   const key = `${start}${randomBytes(32).toString("base64url")}`;
-  try {
-    await site.system.batch((data) => {
+  await asLongAsAllowed(project, () =>
+    site.system.batch((data) => {
       onlyWith(data, project.right);
       data.deployKeys.create({
         projectId: project.id,
@@ -35,12 +33,8 @@ export async function addKey(project: Asked, name: string) {
         madeBy: project.actor.accountId,
       });
       noteIn(data, project.actor, { what: "deploy_key.made", project, about: name });
-    });
-  } catch (error) {
-    if (refused(error, "condition", "not_found")) throw new NoProject({ project: project.name });
-    if (!refused(error, "full")) throw error;
-    throw new Refused({ reason: "A site has at most 10 deploy keys. End one first." });
-  }
+    }),
+  ).catch(failWith("A site has at most 10 deploy keys. End one first.", "full"));
   return key;
 }
 
