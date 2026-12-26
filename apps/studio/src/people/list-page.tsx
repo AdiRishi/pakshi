@@ -13,10 +13,10 @@ import {
 } from "@repo/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { useEffect } from "react";
 
-import { api, type Answer } from "../api.ts";
+import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { useFieldColumns } from "../lists/field-columns.tsx";
@@ -33,6 +33,8 @@ import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
 import { nameOfPerson, peopleQuery } from "./data.ts";
 import { useHasLanguages, useTitlesIn, type Accounts } from "./fields.ts";
+import { words as ofGroups } from "./group-words.ts";
+import { inGroup, useGroups } from "./groups.tsx";
 import { useManyPeople } from "./many.tsx";
 import { words } from "./words.ts";
 
@@ -40,6 +42,15 @@ const route = getRouteApi("/studio/people/");
 const pageSize = 50;
 
 type Row = Answer<"accounts.list">["items"][number];
+
+/** What the list calls the filter for whoever has an order. */
+const hasBought = "in.buyers";
+
+/** Whether this person can see who has bought what. */
+function useSeesOrders() {
+  const { shop } = useSite();
+  return useCan()("orders.read") && shop !== null;
+}
 
 /** Everybody whom the website knows, also without an account. */
 export function PeoplePage() {
@@ -50,6 +61,7 @@ export function PeoplePage() {
 /** The list as the parts for collections see it, with the site's own fields and those of Pakshi. */
 function useList({ fields, filters }: Accounts) {
   const { languages } = useSite();
+  const seesOrders = useSeesOrders();
   return {
     made: "records",
     title: null,
@@ -61,14 +73,27 @@ function useList({ fields, filters }: Accounts) {
       name: { kind: "text" },
       hasAccount: { kind: "boolean" },
       language: { kind: "select", options: languages },
+      [inGroup]: { kind: "select", options: [] },
+      [hasBought]: { kind: "boolean" },
     },
-    filters: [...filters, "name", "hasAccount", "language", "createdAt"],
+    filters: [
+      ...filters,
+      "name",
+      "hasAccount",
+      "language",
+      "createdAt",
+      inGroup,
+      ...(seesOrders ? [hasBought] : []),
+    ],
   } as const satisfies Parameters<typeof stillThere>[1] &
     Parameters<typeof useFieldColumns>[0]["collection"];
 }
 
-function useFilters({ fields, filters }: Accounts): readonly Filter[] {
+function useFilters({ join, fields, filters }: Accounts): readonly Filter[] {
   const text = useWords(words);
+  const textOfGroups = useWords(ofGroups);
+  const seesOrders = useSeesOrders();
+  const groups = useGroups();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
   const hasLanguages = useHasLanguages();
@@ -77,16 +102,41 @@ function useFilters({ fields, filters }: Accounts): readonly Filter[] {
   const canSearch = useCan()("people.edit");
   const own = useFieldFilters({ name: "accounts", fields, filters }, "accounts");
   return [
-    {
-      name: "hasAccount",
-      label: text.account,
-      kind: "choice",
-      takesOne: true,
-      choices: [
-        { value: "true", label: text.hasOne },
-        { value: "false", label: text.hasNone },
-      ],
-    },
+    ...(seesOrders
+      ? [
+          {
+            name: hasBought,
+            label: text.orders,
+            kind: "choice",
+            takesOne: true,
+            choices: [{ value: "true", label: text.hasBought }],
+          } as const,
+        ]
+      : []),
+    ...(groups.length
+      ? [
+          {
+            name: inGroup,
+            label: textOfGroups.groups,
+            kind: "choice",
+            choices: groups.map(({ id: value, name: label }) => ({ value, label })),
+          } as const,
+        ]
+      : []),
+    ...(join === null
+      ? []
+      : [
+          {
+            name: "hasAccount",
+            label: text.account,
+            kind: "choice",
+            takesOne: true,
+            choices: [
+              { value: "true", label: text.hasOne },
+              { value: "false", label: text.hasNone },
+            ],
+          } as const,
+        ]),
     ...own.filter(({ kind }) => canSearch || kind !== "pick"),
     ...(hasLanguages
       ? [
@@ -102,12 +152,25 @@ function useFilters({ fields, filters }: Accounts): readonly Filter[] {
   ];
 }
 
+/** How many orders each of these people has, and when the last one came. */
+function useOrdersOf(people: readonly string[]) {
+  const isAsked = useSeesOrders() && people.length > 0;
+  const { data = [] } = useQuery({
+    ...ask("orders.of_people", { people }),
+    enabled: isAsked,
+    placeholderData: keepPreviousData,
+  });
+  return new Map(data.map((one) => [one.person, one]));
+}
+
 function People({ accounts }: { accounts: Accounts }) {
   const text = useWords(words);
-  const domains = domainsIn(accounts.join);
+  const textOfGroups = useWords(ofGroups);
+  const { join } = accounts;
+  const domains = join && domainsIn(join);
   const names = usePageNames();
   const newOne = useNewOne();
-  const { moment } = useFormat();
+  const { moment, number } = useFormat();
   const clock = useClock();
   const navigate = useNavigate();
   const whileHere = useWhileHere();
@@ -168,6 +231,8 @@ function People({ accounts }: { accounts: Accounts }) {
     sent: accounts.filters,
     usual: 2,
   });
+  const seesOrders = useSeesOrders();
+  const ordersOf = useOrdersOf(rows?.map(({ id }) => id) ?? []);
   const columns: readonly Column<Row>[] = [
     { name: "email", label: text.email, onPhone: "below", cell: ({ email }) => email },
     {
@@ -176,18 +241,55 @@ function People({ accounts }: { accounts: Accounts }) {
       onPhone: "below",
       cell: ({ phone }) => phone && <bdi dir="ltr">{phone}</bdi>,
     },
+    ...(seesOrders
+      ? [
+          {
+            name: "orders",
+            label: text.orders,
+            isNumber: true,
+            onPhone: "hidden",
+            cell: ({ id }: Row) => {
+              const count = ordersOf.get(id)?.orders;
+              return count !== undefined && number(count);
+            },
+          } as const,
+          {
+            name: "lastOrder",
+            label: text.lastOrder,
+            onPhone: "hidden",
+            cell: ({ id }: Row) => {
+              const last = ordersOf.get(id)?.last;
+              return last !== undefined && moment(last);
+            },
+          } as const,
+        ]
+      : []),
+    ...(filters.some(({ name }) => name === inGroup)
+      ? [
+          {
+            name: "groups",
+            label: textOfGroups.groups,
+            onPhone: "below",
+            cell: ({ groups }: Row) => groups.map(({ name }) => name).join(", "),
+          } as const,
+        ]
+      : []),
     ...ofFields.columns.map((column) => ({
       ...column,
       onPhone: "hidden" as const,
       cell: (row: Row) => column.cell({ ...row, title: nameOfPerson(row) }),
     })),
-    {
-      name: "hasAccount",
-      label: text.account,
-      onPhone: "hidden",
-      cell: ({ hasAccount, blockedAt }) =>
-        blockedAt !== null ? text.isBlocked : hasAccount ? text.hasOne : text.hasNone,
-    },
+    ...(join === null
+      ? []
+      : [
+          {
+            name: "hasAccount",
+            label: text.account,
+            onPhone: "hidden",
+            cell: ({ hasAccount, blockedAt }: Row) =>
+              blockedAt !== null ? text.isBlocked : hasAccount ? text.hasOne : text.hasNone,
+          } as const,
+        ]),
     ...(hasLanguages
       ? [
           {
@@ -228,7 +330,17 @@ function People({ accounts }: { accounts: Accounts }) {
     seen: seen ?? "",
   });
   return (
-    <Page title={names.people} {...(canEdit && { mainAction: add })}>
+    <Page
+      title={names.people}
+      {...(canEdit && { mainAction: add })}
+      actions={[
+        {
+          label: textOfGroups.groups,
+          icon: <Users aria-hidden />,
+          link: <Link to="/people/groups" />,
+        },
+      ]}
+    >
       <LostFilters asked={search} known={wanted} />
       <DataTable
         label={names.people}
@@ -260,9 +372,11 @@ function People({ accounts }: { accounts: Accounts }) {
           title: text.none,
           text: domains
             ? text.noneWhyDomains(domains.join(", "))
-            : accounts.join === "invited"
-              ? text.noneWhyInvited
-              : text.noneWhy,
+            : join === null
+              ? text.noneWhyShop
+              : join === "invited"
+                ? text.noneWhyInvited
+                : text.noneWhy,
           ...(canEdit && { action: add }),
         }}
       />

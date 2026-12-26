@@ -11,6 +11,10 @@ export const words = inLanguages({
     noneWhyInvited: "Only people whom you add here can sign in on your website.",
     noneWhyDomains: (domains: string) =>
       `Whoever has an address at ${domains} can sign in on your website, and whom you add here.`,
+    noneWhyShop: "Whoever buys in your shop shows up here. You can also add somebody yourself.",
+    orders: "Orders",
+    lastOrder: "Last order",
+    hasBought: "Has bought",
     email: "Email",
     phone: "Phone",
     language: "Language",
@@ -88,6 +92,8 @@ export const words = inLanguages({
       "Whoever is signed in is signed out. What belongs to each of them, and what they could open, goes with them. Nobody can bring it back.",
     membershipEnds: "A membership ends at once, and no money goes back.",
     membershipsEnd: "Their memberships end at once, and no money goes back.",
+    ordersStay:
+      "Orders stay for your books, without the name, the address, the email and the phone.",
     deleteConfirm: (count: string) => `Delete ${count}`,
     deleted: (name: string) => `${name} is deleted`,
 
@@ -145,6 +151,11 @@ export const words = inLanguages({
       "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
     noneWhyDomains: (domains) =>
       `Peuvent se connecter à votre site les personnes qui ont une adresse chez ${domains}, et celles que vous ajoutez ici.`,
+    noneWhyShop:
+      "Toute personne qui achète dans votre boutique apparaît ici. Vous pouvez aussi en ajouter une.",
+    orders: "Commandes",
+    lastOrder: "Dernière commande",
+    hasBought: "A déjà acheté",
     email: "E-mail",
     phone: "Téléphone",
     language: "Langue",
@@ -226,6 +237,8 @@ export const words = inLanguages({
       "Les personnes connectées sont déconnectées. Ce qui appartient à chacune, et ce qu'elle pouvait ouvrir, disparaît avec sa fiche. Personne ne peut le rétablir.",
     membershipEnds: "Un abonnement s'arrête aussitôt, sans remboursement.",
     membershipsEnd: "Leurs abonnements s'arrêtent aussitôt, sans remboursement.",
+    ordersStay:
+      "Les commandes restent pour votre comptabilité, sans le nom, l'adresse, l'e-mail ni le téléphone.",
     deleteConfirm: (count) => `En supprimer ${count}`,
     deleted: (name) => `La fiche ${de(name)} est supprimée`,
 

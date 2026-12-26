@@ -1,6 +1,6 @@
 import { useFormat, useUi, type Action, type Selected } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound, Mail, Trash2 } from "lucide-react";
+import { KeyRound, Mail, Trash2, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { readObject, readText } from "../fields/values.ts";
@@ -9,6 +9,8 @@ import { choiceIn, useSend, type Choice, type ListNow } from "../many/use-send.t
 import { useSite } from "../shell/site.ts";
 import { AccessDialog, useParts } from "./access-dialog.tsx";
 import { nameOfPerson, peopleQuery } from "./data.ts";
+import { words as ofGroups } from "./group-words.ts";
+import { ChooseGroup, useGroups } from "./groups.tsx";
 import { words } from "./words.ts";
 
 interface ManyPeople {
@@ -51,14 +53,31 @@ export function useManyPeople(options: ListNow): ManyPeople {
   const { number } = useFormat();
   const send = useSend(options);
   const parts = useParts();
-  const hasMemberships = useSite().accounts?.hasMemberships === true;
+  const { accounts, shop } = useSite();
+  const canSignIn = accounts !== null && accounts.join !== null;
+  const textOfGroups = useWords(ofGroups);
+  const hasGroups = useGroups().length > 0;
   const [open, setOpen] = useState<{ does: "give" | "end"; choice: Choice }>();
+  const [sorted, setSorted] = useState<{ does: "join" | "leave"; choice: Choice }>();
   const without = useWithoutAccount(open?.does === "give" ? open.choice : undefined);
   const close = () => setOpen(undefined);
   return {
     bulkActions: choiceIn(options, (choice) => {
       const count = number(choice.count);
       return [
+        {
+          label: textOfGroups.join,
+          icon: <Users aria-hidden />,
+          onAction: () => setSorted({ does: "join", choice }),
+        },
+        ...(hasGroups
+          ? [
+              {
+                label: textOfGroups.leave,
+                onAction: () => setSorted({ does: "leave", choice }),
+              },
+            ]
+          : []),
         ...(parts.length
           ? [
               {
@@ -69,17 +88,22 @@ export function useManyPeople(options: ListNow): ManyPeople {
               { label: text.endMany, onAction: () => setOpen({ does: "end", choice }) },
             ]
           : []),
-        {
-          label: text.invite,
-          icon: <Mail aria-hidden />,
-          onAction: () => send({ call: "accounts.invite", input: {}, label: text.invite }, choice),
-          asks: {
-            kind: "send",
-            question: text.inviteManyTitle(count),
-            consequence: text.inviteManyWhy,
-            confirm: text.inviteConfirm,
-          },
-        },
+        ...(canSignIn
+          ? [
+              {
+                label: text.invite,
+                icon: <Mail aria-hidden />,
+                onAction: () =>
+                  send({ call: "accounts.invite", input: {}, label: text.invite }, choice),
+                asks: {
+                  kind: "send",
+                  question: text.inviteManyTitle(count),
+                  consequence: text.inviteManyWhy,
+                  confirm: text.inviteConfirm,
+                } as const,
+              },
+            ]
+          : []),
         {
           label: text.delete,
           icon: <Trash2 aria-hidden />,
@@ -91,34 +115,49 @@ export function useManyPeople(options: ListNow): ManyPeople {
           asks: {
             kind: "delete",
             question: text.deleteManyTitle(count),
-            consequence: hasMemberships
-              ? `${text.deleteManyWhy} ${text.membershipsEnd}`
-              : text.deleteManyWhy,
+            consequence: [
+              canSignIn ? text.deleteManyWhy : text.deleteWhyNoAccount,
+              ...(accounts?.hasMemberships ? [text.membershipsEnd] : []),
+              ...(shop ? [text.ordersStay] : []),
+            ].join(" "),
             confirm: text.deleteConfirm(count),
           },
         },
       ];
     }),
-    dialog: open && (
-      <AccessDialog
-        parts={parts}
-        does={open.does}
-        title={(open.does === "give" ? text.giveTitle : text.endManyTitle)(
-          number(open.choice.count),
-        )}
-        why={(scope) => {
-          if (open.does === "give") return [text.giveManyWhy, ...without].join(" ");
-          return scope === "all" ? text.endAllManyWhy : text.endManyWhy;
+    dialog: sorted ? (
+      <ChooseGroup
+        does={sorted.does}
+        count={number(sorted.choice.count)}
+        send={async (group) => {
+          const { does, choice } = sorted;
+          const label = does === "join" ? textOfGroups.joinDone : textOfGroups.leaveDone;
+          await send({ call: `groups.${does}`, input: { group }, label }, choice);
         }}
-        send={async (opens, until) => {
-          const { choice, does } = open;
-          if (does === "give") {
-            const input = { opens, until };
-            await send({ call: "access.give", input, label: text.giveConfirm }, choice);
-          } else await send({ call: "access.end", input: { opens }, label: text.end }, choice);
-        }}
-        onClose={close}
+        onClose={() => setSorted(undefined)}
       />
+    ) : (
+      open && (
+        <AccessDialog
+          parts={parts}
+          does={open.does}
+          title={(open.does === "give" ? text.giveTitle : text.endManyTitle)(
+            number(open.choice.count),
+          )}
+          why={(scope) => {
+            if (open.does === "give") return [text.giveManyWhy, ...without].join(" ");
+            return scope === "all" ? text.endAllManyWhy : text.endManyWhy;
+          }}
+          send={async (opens, until) => {
+            const { choice, does } = open;
+            if (does === "give") {
+              const input = { opens, until };
+              await send({ call: "access.give", input, label: text.giveConfirm }, choice);
+            } else await send({ call: "access.end", input: { opens }, label: text.end }, choice);
+          }}
+          onClose={close}
+        />
+      )
     ),
   };
 }

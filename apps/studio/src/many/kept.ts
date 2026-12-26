@@ -16,6 +16,8 @@ const manyCalls = [
   "content.run_action",
   "accounts.invite",
   "accounts.delete",
+  "groups.join",
+  "groups.leave",
   "access.give",
   "access.end",
   "money.take_bill_back",
