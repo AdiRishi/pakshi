@@ -12,7 +12,7 @@ import { leaveCookies } from "./calling/cookies.ts";
 import { withoutScripts } from "./worker/html.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, catchPageErrors, tellRequest, type Work } from "./worker/log.ts";
-import { keepPrivate } from "./worker/page.ts";
+import { protectPage } from "./worker/page.ts";
 import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
 import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
@@ -51,10 +51,11 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const { pathname, origin } = new URL(request.url);
     if (pathname.startsWith("/pakshi/")) return joined.answerPakshi(request, env, work, caller);
 
-    const { visit: opened, draft } = await joined.open(
-      request,
-      joined.contextFor(request, env, work),
-    );
+    const {
+      visit: opened,
+      draft,
+      studio,
+    } = await joined.open(request, joined.contextFor(request, env, work));
     const visit = { ...opened, wordsAsked: joined.askForWords(request, opened) };
     const toSite = (one: Request) => runIn(visit, () => handler.fetch(one));
     const action = postedAction(request, parts.serverFunctions);
@@ -85,7 +86,7 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const shown = visit.onlyLooks ? asPreview(finished, draft) : finished;
     const answer = leaveCookies(visit, shown);
     visit.countPage?.(request, answer);
-    return nameVersion(request, env, visit.hasPrivateLink ? keepPrivate(answer) : answer);
+    return nameVersion(request, env, protectPage(answer, studio, visit.hasPrivateLink));
   }
 
   return {

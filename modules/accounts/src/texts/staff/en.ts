@@ -16,6 +16,7 @@ export const en = {
   "did.accounts.change_address": "Gave {thing} another email address",
   "did.accounts.new_address": "{thing} changed their own email address",
   "did.accounts.create": "Added {thing}",
+  "did.accounts.copy": "Downloaded personal data for {thing}",
   "did.accounts.delete": "Deleted a person",
   "did.accounts.invite": "Invited {thing} to sign in",
   "did.accounts.link": "Somebody who can deploy the website made a link that signs in as {thing}",
