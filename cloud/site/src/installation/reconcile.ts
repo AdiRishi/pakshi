@@ -1,7 +1,8 @@
 import { Refused } from "@repo/cloud-contract";
 import type { Reconciled } from "@repo/cloud-projects";
-import { type RecordOf, refused } from "pakshi";
+import type { RecordOf } from "pakshi";
 
+import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { foundIn, limitTo, openPlatform } from "../platform";
@@ -109,16 +110,14 @@ export async function markDifferences() {
     const trouble = run === null && before === null ? troubles.get(id) : undefined;
     const isOther = others.has(id);
     if (trouble === undefined && !isOther) continue;
-    try {
-      await site.system.data.projects.update(
+    await site.system.data.projects
+      .update(
         id,
         { ...(trouble !== undefined && { trouble }), ...(isOther && previewIsOver()) },
         // Something can have happened to it since the look at its record.
         { if: { version } },
-      );
-    } catch (error) {
-      if (!refused(error, "condition")) throw error;
-    }
+      )
+      .catch(ignore("condition"));
   }
 }
 

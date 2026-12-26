@@ -1,8 +1,10 @@
+import { useSettledChange } from "@repo/ui";
 import { useRouter } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useState } from "react";
 
+import { useWords } from "../i18n/words.ts";
+import { words } from "./words.ts";
 interface SearchBoxProps {
   label: string;
   value: string;
@@ -10,7 +12,7 @@ interface SearchBoxProps {
 }
 
 export function SearchBox({ label, value, onChange }: SearchBoxProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const router = useRouter();
   const [text, setText] = useState(value);
   const [sent, setSent] = useState(value);
@@ -25,17 +27,14 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
     }
   }
 
-  const send = useEffectEvent((next: string) => {
+  useSettledChange(text, value, (typed) => {
+    const next = typed.trim();
+    if (next === value) return;
     // Somebody opened something meanwhile. Searching now would bring them back to the list.
     if (router.latestLocation.pathname !== router.state.resolvedLocation?.pathname) return;
     setSent(next);
     onChange(next);
   });
-  useEffect(() => {
-    if (text.trim() === value) return;
-    const timer = setTimeout(() => send(text.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [text, value]);
 
   return (
     <div className="relative min-w-40 flex-1 sm:max-w-72">
@@ -49,7 +48,7 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
         enterKeyHint="search"
         autoComplete="off"
         aria-label={label}
-        placeholder={t("common.search")}
+        placeholder={labels.search}
         value={text}
         onChange={(event) => setText(event.target.value)}
         className="bg-wash placeholder:text-muted-foreground focus:ring-accent focus:bg-raised h-11 w-full rounded-lg px-9 text-base focus:ring-2 focus:outline-none focus:ring-inset lg:h-9"
@@ -57,7 +56,7 @@ export function SearchBox({ label, value, onChange }: SearchBoxProps) {
       {text && (
         <button
           type="button"
-          aria-label={t("common.clearSearch")}
+          aria-label={labels.clearSearch}
           onClick={() => setText("")}
           className="text-muted-foreground hover:text-ink absolute inset-y-0 right-0 grid w-10 place-items-center rounded-lg"
         >

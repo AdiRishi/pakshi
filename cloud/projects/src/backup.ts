@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import { findObjectNamespace } from "./account/scripts.ts";
 import { scriptsOf } from "./deploy/look.ts";
 import { openLive } from "./live-runtime.ts";
-import { Later, Refused } from "./outcome.ts";
+import { Later, ProjectRefused } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 import { listSecrets } from "./secrets.ts";
 
@@ -16,7 +16,9 @@ import { listSecrets } from "./secrets.ts";
 export const planBackup = Effect.fn("planBackup")(function* (project: Project) {
   const { site } = yield* openLive(project);
   if (!site)
-    return yield* new Refused({ reason: `${project.name} isn't online, so it can't be copied.` });
+    return yield* new ProjectRefused({
+      reason: `${project.name} isn't online, so it can't be copied.`,
+    });
   return {
     release: site.release,
     /** Only their names. */
@@ -37,7 +39,7 @@ export const exportDatabase = Effect.fn("exportDatabase")(function* (
   const { runtime } = yield* scriptsOf(project);
   const namespace = yield* findObjectNamespace(runtime, siteObjectClass);
   if (namespace === null)
-    return yield* new Refused({ reason: `${project.name} has no database yet.` });
+    return yield* new ProjectRefused({ reason: `${project.name} has no database yet.` });
   const copy = yield* exportObject(namespace, bookmark);
   if (!copy)
     return yield* new Later({ reason: "Cloudflare doesn't have this moment in its own copy yet." });

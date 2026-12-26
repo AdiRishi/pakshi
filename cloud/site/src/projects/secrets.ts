@@ -1,7 +1,7 @@
 import type { SecretReader } from "@repo/cloud-projects";
-import { refused } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
+import { ignore } from "../data/refusals";
 import { noted } from "../deeds/note";
 import type { Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
@@ -41,11 +41,7 @@ async function startRuntimeAgain(projectId: string, isLive: boolean) {
 
 /** Lets a deployment go on that waited, unless it was stopped while the secrets were on their way. */
 async function goOn(project: Awaited<ReturnType<typeof openToChange>>, refusedBuildId: string) {
-  try {
-    await wantBuild(project, refusedBuildId, {}, { refusedBuildId });
-  } catch (error) {
-    if (!refused(error, "condition")) throw error;
-  }
+  await wantBuild(project, refusedBuildId, {}, { refusedBuildId }).catch(ignore("condition"));
 }
 
 /**
