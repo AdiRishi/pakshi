@@ -43,6 +43,7 @@ Run these commands at the repository root.
 | Scope                                             | Command                                                              |
 | ------------------------------------------------- | -------------------------------------------------------------------- |
 | One case, by the line where the test starts       | `pnpm test --filter=@repo/payments -- tests/unit/periods.test.ts:27` |
+| All tests in the shop module                      | `pnpm test --filter=@repo/shop`                                      |
 | Order tests in payments and shop                  | `pnpm test:files orders.test.ts`                                     |
 | Unit test folders                                 | `pnpm test:files tests/unit/`                                        |
 | Integration test folders                          | `pnpm test:files tests/integration/`                                 |
@@ -51,6 +52,8 @@ Run these commands at the repository root.
 | Tests affected since the branch split from main   | `TURBO_SCM_BASE=origin/main pnpm test --affected`                    |
 | All packages, including examples and guide checks | `pnpm test`                                                          |
 
-`test:files` matches part of a Vitest file path relative to each package. It fails if no files match. Some tests live outside the level folders, so use `pnpm test` for the whole suite. Avoid Turbo's `--only` flag. It skips dependencies and can reuse a passing result after a fixture changes.
+`test:files` matches paths inside each package. For example, `pnpm test:files shop` finds files named after the shop but skips the tests in `modules/shop`. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails. Some tests live outside the level folders, so use `pnpm test` for the whole suite.
+
+Turbo includes the file filter in its cache key. A new filter can trigger recompilation. Repeating the same command can reuse the build. Avoid `--only` because it skips dependencies and can reuse a passing result after a fixture changes.
 
 Read [AGENTS.md](AGENTS.md) before you work on Pakshi. To build a site, give a coding agent [the start page](https://adirishi.github.io/pakshi/agents.md) and your brief. Find the [guides by job](docs/what-to-use.mdx) or run `pnpm docs:dev` to read them locally.
