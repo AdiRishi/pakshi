@@ -1,7 +1,6 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
-import type { Records } from "@repo/data";
 import { type SiteDefinition } from "@repo/definition";
 import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
@@ -128,7 +127,6 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
 export type PaymentsServices =
   | Books
   | Database
-  | Records
   | Access
   | Accounts
   | CurrentAccount

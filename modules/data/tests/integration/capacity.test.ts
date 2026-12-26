@@ -1,10 +1,11 @@
 import type { CapacityRule, FieldDefinition } from "@repo/definition";
-import { Database, Refusal } from "@repo/module/runtime";
+import { ask, Database, Refusal } from "@repo/module/runtime";
 import { watched } from "@repo/testing/watched-storage";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { AfterDeleting, isDeleted, Records, refusalOf } from "../../src/index.ts";
+import { records } from "../../src/contract/index.ts";
+import { AfterDeleting, isDeleted } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -349,23 +350,12 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
     accountId: null,
     paymentId: `payment of ${id}`,
   });
-  const inBatch = (
-    work: (records: Records["Service"]) => ReturnType<Records["Service"]["create"]>,
-  ) =>
-    site.during(
-      Effect.gen(function* () {
-        const { batch } = yield* Database;
-        yield* batch(yield* work(yield* Records));
-      }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
-    );
-  const soon = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+  const soon = (minutes: number) => Date.now() + minutes * 60_000;
   const guest = (name: string) => ({
     visitor: { session: null, guest: name, preview: null, address: null },
   });
 
-  await inBatch(({ hold }) =>
-    hold([booking("one", "a@x.com")], { until: soon(30), by: "a", areTheirs: true }),
-  );
+  await site.hold([booking("one", "a@x.com")], soon(30), "a");
   expect((await site.list("bookings")).items).toEqual([]);
   expect(await site.get("bookings", "one")).toBeNull();
   expect(await site.left("bookings", place)).toBe(1);
@@ -375,31 +365,23 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
   });
 
   await site.create("bookings", { ...place, email: "b@x.com" });
-  await expect(
-    inBatch(({ hold }) =>
-      hold([booking("two", "c@x.com")], { until: soon(30), by: "c", areTheirs: true }),
-    ),
-  ).rejects.toMatchObject({ code: "full", collection: "bookings", fields: ["day"] });
+  await expect(site.hold([booking("two", "c@x.com")], soon(30), "c")).rejects.toMatchObject({
+    code: "full",
+    collection: "bookings",
+    fields: ["day"],
+  });
 
   // The money arrives, and the hold becomes the booking.
-  await site.during(
-    Effect.gen(function* () {
-      const { batch } = yield* Database;
-      const records = yield* Records;
-      const paid = [booking("one", "a@x.com")];
-      yield* batch([...(yield* records.release(paid)), ...(yield* records.create(paid))]);
-    }),
-  );
+  const names = [{ collection: "bookings", id: "one" }];
+  await site.during(ask(records, "keep", { records: names, hold: null }));
   expect(await site.get("bookings", "one", { withPrivate: true })).toMatchObject({
     email: "a@x.com",
     paymentId: "payment of one",
     link: { $link: { url: expect.stringMatching(/^\/b\/[0-9a-f]{40}$/u) } },
   });
 
-  await inBatch((records) => records.delete([booking("one", "")]));
-  await inBatch(({ hold }) =>
-    hold([booking("three", "c@x.com")], { until: soon(-1), by: "c", areTheirs: true }),
-  );
+  await site.during(ask(records, "remove", { records: names }));
+  await site.hold([booking("three", "c@x.com")], soon(-1), "c");
   // That one ran out at once, so both the place and the address are free.
   expect(await site.left("bookings", place)).toBe(1);
   await site.create("bookings", { ...place, email: "c@x.com" });
@@ -418,21 +400,12 @@ it("gives buyers the place that they held, also when staff have lowered the numb
   const buy = (id: string) => [
     { collection: "bookings", id, values: { classId }, accountId: null, paymentId: "payment" },
   ];
-  const inBatch = (
-    work: (records: Records["Service"]) => ReturnType<Records["Service"]["create"]>,
-  ) =>
-    site.during(
-      Effect.gen(function* () {
-        yield* (yield* Database).batch(yield* work(yield* Records));
-      }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
-    );
-  const until = new Date(Date.now() + 60_000);
-  await inBatch(({ hold }) => hold(buy("held"), { until, by: "a", areTheirs: true }));
+  const until = Date.now() + 60_000;
+  await site.hold(buy("held"), until, "a");
   await site.update("classes", classId, { places: 1 });
-  await expect(inBatch(({ create }) => create(buy("late")))).rejects.toMatchObject({
-    code: "full",
-  });
-  await inBatch(({ create }) => create(buy("held")));
+  await expect(site.hold(buy("late"), until, "a")).rejects.toMatchObject({ code: "full" });
+  const names = [{ collection: "bookings", id: "held" }];
+  await site.during(ask(records, "keep", { records: names, hold: null }));
   expect(await site.get("bookings", "held")).toMatchObject({ classId, paymentId: "payment" });
 });
 
@@ -470,29 +443,26 @@ it("makes a held record real, also after its time if nobody took the place", asy
     }),
   );
   const place = { day: "2027-01-01" };
-  const names = [{ collection: "bookings", id: "one" }];
-  const booking = { ...names[0]!, values: place, accountId: null, paymentId: "payment" };
-  const inBatch = (work: (records: Records["Service"]) => ReturnType<Records["Service"]["keep"]>) =>
-    site.during(
-      Effect.gen(function* () {
-        const { batch } = yield* Database;
-        yield* batch(yield* work(yield* Records));
-      }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
-    );
-  const over = { until: new Date(Date.now() - 60_000), by: "a", areTheirs: true };
+  const booking = {
+    collection: "bookings",
+    id: "one",
+    values: place,
+    accountId: null,
+    paymentId: "payment",
+  };
+  const makeReal = (id: string) =>
+    site.during(ask(records, "keep", { records: [{ collection: "bookings", id }], hold: null }));
 
-  await inBatch(({ hold }) => hold([booking], over));
+  await site.hold([booking], Date.now() - 60_000, "a");
   const other = (await site.create("bookings", place)).id;
-  await expect(inBatch(({ keep }) => keep(names, null))).rejects.toMatchObject({ code: "full" });
+  await expect(makeReal("one")).rejects.toMatchObject({ code: "full" });
   await site.delete("bookings", other);
-  await inBatch(({ keep }) => keep(names, null));
+  await makeReal("one");
   expect(await site.get("bookings", "one")).toMatchObject({ ...place, paymentId: "payment" });
-  await expect(
-    inBatch(({ keep }) => keep([{ collection: "bookings", id: "never" }], null)),
-  ).rejects.toMatchObject({ code: "not_found" });
+  await expect(makeReal("never")).rejects.toMatchObject({ code: "not_found" });
 });
 
-it("knows what a deletion takes with it, and tells other modules in the same batch", async () => {
+it("knows what a deletion takes with it, and tells other modules in the same transaction", async () => {
   const site = await openSite(
     siteOf({
       stays: collection("records", { name: text }),
@@ -518,20 +488,19 @@ it("knows what a deletion takes with it, and tells other modules in the same bat
   ];
   await site.during(
     Effect.gen(function* () {
-      const { sql, batch } = yield* Database;
-      const records = yield* Records;
-      expect(yield* records.goingWith([all[0]!])).toEqual(all);
+      const { sql } = yield* Database;
+      expect(yield* ask(records, "going_with", { records: [all[0]!] })).toEqual(all);
       yield* sql`CREATE TABLE heard (collection TEXT, id TEXT)`;
       const hear = sql`INSERT INTO heard SELECT DISTINCT collection, id FROM pakshi_touched
         WHERE ${isDeleted(sql, "collection", "id")}`;
-      yield* batch(
-        yield* records
-          .delete([all[0]!])
-          .pipe(Effect.provideService(AfterDeleting, Effect.succeed([hear]))),
+      yield* ask(records, "remove", { records: [all[0]!] }).pipe(
+        Effect.provideService(AfterDeleting, Effect.succeed([hear])),
       );
       expect(yield* sql`SELECT collection, id FROM heard`).toEqual(expect.arrayContaining(all));
-      expect(yield* records.find(all[1]!)).toMatchObject({ isDeleted: true });
-      expect(yield* records.describe(all)).toMatchObject({ stays: [{ id: stay, name: "Asha" }] });
+      expect(yield* ask(records, "find", all[1]!)).toMatchObject({ isDeleted: true });
+      expect(yield* ask(records, "describe", { records: all })).toMatchObject({
+        stays: [{ id: stay, name: "Asha" }],
+      });
     }),
   );
 });

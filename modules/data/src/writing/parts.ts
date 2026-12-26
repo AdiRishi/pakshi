@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-import { orRefuse, refuseIf } from "../refusals.ts";
+import { orRefuse } from "../refusals.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Step } from "./steps.ts";
 
@@ -57,12 +57,3 @@ export const carryOut = Effect.fnUntraced(
   },
   Effect.catchTag("RuleBroken", explain),
 );
-
-/** The same for a batch of another module, which reads a refusal out of the rule that broke. */
-export const asStatements = Effect.fnUntraced(function* (parts: readonly Part[]) {
-  const refuse = yield* refuseIf;
-  return parts.map((part) => {
-    if ("look" in part) throw new Error("A batch of statements can't look at a record first.");
-    return "refusal" in part ? refuse(part.refusal, part.broken) : part;
-  });
-});

@@ -1,10 +1,10 @@
 import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import type { RecordName } from "../../contract/records.ts";
 import { readSaved } from "../../reading/rows.ts";
 import { identifier } from "../../schema/text.ts";
 import { forStaff } from "../../texts/staff/index.ts";
-import type { RecordName } from "../../writing/looking.ts";
 import { findForRecords } from "../find.ts";
 import { recordColumns, showRecords } from "./show.ts";
 
