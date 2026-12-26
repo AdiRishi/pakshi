@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SignIn } from "pakshi/react";
+
+import { SignIn } from "../blocks/sign-in";
+import { openSignIn } from "../blocks/sign-in-actions";
 
 export const Route = createFileRoute("/come-in")({
+  loader: () => openSignIn(),
   head: () => ({ meta: [{ title: "Come in | Asha’s Music Room" }] }),
   component: () => (
     <main className="page grid gap-x-12 gap-y-8 py-12 lg:grid-cols-2">
@@ -14,7 +17,7 @@ export const Route = createFileRoute("/come-in")({
           Is it for your child? Use your own address. You book and pay, and you say who comes.
         </p>
       </div>
-      <SignIn />
+      <SignIn signIn={Route.useLoaderData()} />
     </main>
   ),
 });

@@ -36,6 +36,7 @@ import { findPeople } from "./people/finds.ts";
 import { chooseAccounts, listAccounts, openPerson, pageOfAccounts } from "./people/list.ts";
 import {
   accountSettings,
+  describeOwn,
   describeRow,
   findAccount,
   findAccountByEmail,
@@ -73,7 +74,9 @@ const shown = (row: Effect.Success<ReturnType<typeof findAccount>>) =>
 export const accountsModule = defineModule(accounts, {
   migrations,
   handlers: {
-    current: withAccounts(() => Effect.flatMap(findSignedIn, shown)),
+    current: withAccounts(() =>
+      Effect.flatMap(findSignedIn, (row) => (row ? describeOwn(row) : Effect.succeed(null))),
+    ),
     open_sign_in: openSignIn,
     send_code: sendCodeTo,
     check_code: checkCode,

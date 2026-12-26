@@ -1,7 +1,7 @@
 import type { Problem, Unavailable } from "@repo/module/site";
 import type { NotFoundError } from "@tanstack/react-router";
 
-import type { AccountOf } from "../features/accounts.ts";
+import type { OwnAccountOf } from "../features/accounts.ts";
 import type { RefusalCode } from "../refusal.ts";
 import type { RegisteredDefinition } from "../register.ts";
 import type { Args, FieldsOf, InputOf, InputProblems } from "./input.ts";
@@ -91,7 +91,7 @@ export type Refuse<X> = <Code extends (keyof X & string) | "not_found" | "sign_i
 ) => never;
 
 type Signed<G> = G extends true
-  ? { readonly account: AccountOf<RegisteredDefinition> }
+  ? { readonly account: OwnAccountOf<RegisteredDefinition> }
   : {
       readonly account: Unavailable<"Say signedIn: true on this query or action. Pakshi then asks before run, and run gets the account.">;
     };
