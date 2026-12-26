@@ -1,9 +1,18 @@
 import type { Place } from "./address.ts";
+import { findCountry } from "./find.ts";
 import { readRegions } from "./regions.ts";
-import { world } from "./world.gen.ts";
 
-/** A town, a street or a name that isn't in Latin letters. */
-const isInOwnScript = ({ line1, city }: Place) => /(?!\p{Script=Latin})\p{L}/u.test(line1 + city);
+/** The scripts of the regions' names, apart from Latin. */
+const scripts = [
+  /\p{Script=Han}/u,
+  /\p{Script=Hangul}/u,
+  /\p{Script=Arabic}/u,
+  /\p{Script=Devanagari}/u,
+  /\p{Script=Cyrillic}/u,
+  /\p{Script=Thai}/u,
+  /\p{Script=Armenian}/u,
+];
+const otherLetter = /(?!\p{Script=Latin})\p{L}/u;
 
 /** What stands right before a value, such as "CH-" before a postcode, goes with it. */
 const place = /([^\s%,]*)%(\w)/gu;
@@ -21,6 +30,18 @@ const withSecondLine = (format: string) => {
   return format.replace("%A", /%A$/mu.test(format) ? "%A\n%D" : "%A, %D");
 };
 
+/** A region in the letters of the address that it belongs to. */
+function nameLike(
+  text: string,
+  { written, own, translated }: ReturnType<typeof readRegions>[number],
+) {
+  const script = scripts.find((one) => one.test(text));
+  return (
+    [written, own, ...translated.map(([, name]) => name)].find((name) => script?.test(name)) ??
+    written
+  );
+}
+
 /**
  * An address as the post of its country writes it, with the country in the language of the reader. A
  * `name` stands where it belongs there, which is mostly the first line. Nothing that somebody typed
@@ -31,11 +52,12 @@ export function addressLines(
   locale: string,
 ): readonly string[] {
   const { name = "", line1, line2, city, region, postcode } = address;
-  const country = world[address.country] ?? { format: "%N\n%A\n%C", needs: "" };
-  const isLocal = isInOwnScript(address);
+  const country = findCountry(address.country) ?? { format: "%N\n%A\n%C", needs: "" };
+  const isLocal = otherLetter.test(line1 + city);
   const format = (isLocal ? undefined : country.latin) ?? country.format;
   const known = readRegions(country).find(({ code }) => code === region);
-  const written = isLocal || !country.regions?.latin ? known?.written : known?.latin;
+  const latin = country.regions?.latin ? known?.latin : known?.written;
+  const written = isLocal ? known && nameLike(line1 + city, known) : latin;
   const values = new Map([
     ["N", name],
     ["A", line1],
@@ -57,10 +79,11 @@ export function addressLines(
   const elsewhere = [...values].filter(
     ([letter]) => !format.includes(`%${letter}`) && letter !== "D",
   );
-  const names = new Intl.DisplayNames(locale, { type: "region" });
+  // It throws for a text that can't be the code of anything.
+  const inWords = findCountry(address.country) && new Intl.DisplayNames(locale, { type: "region" });
   return [
     ...lines,
     ...elsewhere.map(([, value]) => value),
-    address.country && (names.of(address.country) ?? address.country),
+    inWords?.of(address.country) ?? address.country,
   ].filter(Boolean);
 }

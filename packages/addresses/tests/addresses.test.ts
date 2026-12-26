@@ -1,7 +1,7 @@
 import { readerOf } from "@repo/definition/texts";
 import { describe, expect, it } from "vitest";
 
-import { type Place, readPlace, regionsAt, tidyPostcode } from "../src/index.ts";
+import { moveTo, type Place, readPlace, regionsAt, tidyPostcode } from "../src/index.ts";
 import { addressLines, countries, placeForm } from "../src/world.ts";
 
 const formOf = (country: string, language = "en") => {
@@ -55,6 +55,15 @@ describe("lines", () => {
       "Japon",
     ]);
   });
+
+  it("writes the region in the script of the address", () => {
+    const island = { city: "Central", region: "Hong Kong Island" };
+    const chinese = place("HK", { ...island, line1: "皇后大道中1號", city: "中環" });
+    expect(addressLines(chinese, "en")[0]).toBe("香港島");
+    expect(addressLines(place("HK", { ...island, line1: "1 Queen's Road" }), "en")).toContain(
+      "Hong Kong Island",
+    );
+  });
 });
 
 describe("a form", () => {
@@ -70,7 +79,14 @@ describe("a form", () => {
     expect(formOf("AU").labels.city).toBe("Suburb");
     expect(formOf("CA", "fr").regions.map(({ name }) => name)).toContain("Québec");
     expect(formOf("JP", "ja").rows[0]).toEqual(["postcode"]);
-    expect(placeForm("XX", readerOf("en", {}))).toBeUndefined();
+    expect(formOf("KR", "ko").rows).toEqual([
+      ["region", "city"],
+      ["line2"],
+      ["line1"],
+      ["postcode"],
+    ]);
+    for (const code of ["XX", "constructor"])
+      expect(placeForm(code, readerOf("en", {}))).toBeUndefined();
   });
 });
 
@@ -84,6 +100,9 @@ describe("what somebody typed", () => {
     ["JP", "1500002", "150-0002"],
     ["US", "22162-1010", "22162-1010"],
     ["NL", "1012nx", "1012 NX"],
+    ["JP", "JP-150-0002", "150-0002"],
+    ["IN", "WRONG400001", null],
+    ["IE", "FLAT1234567", null],
     ["IN", "40000", null],
     ["GB", "97210", null],
     ["AE", "12345", null],
@@ -104,6 +123,20 @@ describe("what somebody typed", () => {
       mistakes: {},
     });
     expect(read("CA", "H3Z 2Y7", "Quebec").place.region).toBe("QC");
+  });
+
+  it("keeps nothing that the country doesn't have in its addresses", () => {
+    const portland = {
+      line1: "2210 Thurman St",
+      city: "Portland",
+      region: "OR",
+      postcode: "97210",
+    };
+    const { place: dubai } = readPlace(formOf("AE"), place("AE", { ...portland, region: "DU" }));
+    expect(dubai).toEqual(place("AE", { line1: "2210 Thurman St", region: "DU" }));
+    expect(moveTo(formOf("IN"), place("IN", portland))).toEqual(
+      place("IN", { line1: "2210 Thurman St", city: "Portland" }),
+    );
   });
 
   it("says beside each part what is wrong with it, with an example", () => {
@@ -132,7 +165,8 @@ it("can read Google's own example of every country, and all of their regions", (
   const wrong = forms.flatMap(({ country, postcode, rows, regions }) => {
     // Throws if a beginning isn't a regular expression.
     regionsAt({ regions }, "1");
-    const isRead = !postcode || tidyPostcode({ postcode }, postcode.example) === postcode.example;
+    const isRead =
+      !postcode || tidyPostcode({ country, postcode }, postcode.example) === postcode.example;
     const hasOwnNames = new Set(regions.map(({ name }) => name)).size === regions.length;
     return isRead && hasOwnNames && rows.flat().includes("line1") ? [] : [country];
   });

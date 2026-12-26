@@ -27,11 +27,11 @@ export const mfe = translation<typeof en>()({
   "region.province": "Provins",
   "region.state": "Leta",
   "postcode.eircode": "Eircode",
-  "postcode.pin": "Kod PIN",
+  "postcode.pin": "Kod postal (PIN)",
   "postcode.postal": "Kod postal",
   "postcode.zip": "Kod postal (ZIP)",
   country: "Pei",
   missing: "Ranpli sa, silvouple.",
-  postcodeWrong: "Get li ankor enn fwa. Li bizin kouma {example}.",
+  postcodeWrong: "Verifie li ankor enn fwa. Li bizin kouma {example}.",
   regionWrong: "Swazir enn dan lalis.",
 });

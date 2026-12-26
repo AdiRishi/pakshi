@@ -117,7 +117,16 @@ export function AddressField<Value extends Place>({
             <CountrySelect
               value={country || null}
               countries={countries}
-              onChange={(chosen) => onChange({ ...value, country: chosen, region: "" })}
+              onChange={(chosen) =>
+                onChange({
+                  ...value,
+                  country: chosen,
+                  line2: "",
+                  city: "",
+                  region: "",
+                  postcode: "",
+                })
+              }
               isRequired={isRequired}
             />
             {isRequired && !country && (

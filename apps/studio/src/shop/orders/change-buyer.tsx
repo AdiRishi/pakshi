@@ -53,6 +53,7 @@ export function ChangeBuyer({ order, isOpen, onOpenChange }: ChangeBuyerProps) {
           countries={[typed.country]}
           value={typed}
           onChange={(changed) => form.change("address", changed)}
+          mistakeAt={(part) => form.mistakeAt(`address.${part}`)}
           isRequired
         />
       )}

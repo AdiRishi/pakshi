@@ -2,10 +2,10 @@ import type { Reader } from "@repo/definition/texts";
 
 import { partsOfPlace, type PlacePart } from "./address.ts";
 import type { Country } from "./country.ts";
+import { findCountry } from "./find.ts";
 import type { PlaceForm, Region } from "./form.ts";
 import { readRegions } from "./regions.ts";
 import { forVisitors } from "./texts/index.ts";
-import { world } from "./world.gen.ts";
 
 const letters = { line1: "A", line2: "D", city: "C", region: "S", postcode: "Z" } as const;
 const partOf = new Map<string, PlacePart>(partsOfPlace.map((part) => [letters[part], part]));
@@ -41,22 +41,23 @@ function rowsOf(format: string) {
       [...line.matchAll(/%(\w)/gu)].flatMap(([, letter = ""]) => partOf.get(letter) ?? []),
     );
   const alone = (part: PlacePart) => part === "line1" || part === "line2";
-  const rows = lines.flatMap((line): PlacePart[][] => {
-    const others = line.filter((part) => !alone(part));
-    const street = line.filter(alone).map((part) => [part]);
-    return others.length ? [...street, others] : street;
+  const rows = lines.flatMap((line) => {
+    const inRows: PlacePart[][] = [];
+    for (const part of line) {
+      const last = inRows.at(-1);
+      if (last && !alone(part) && !last.some(alone)) last.push(part);
+      else inRows.push([part]);
+    }
+    return inRows;
   });
   if (!format.includes("%D"))
     rows.splice(1 + rows.findIndex((row) => row.includes("line1")), 0, ["line2"]);
   return rows;
 }
 
-/** Every country that has a code. */
-export const countries: readonly string[] = Object.keys(world);
-
 /** What an address needs in this country, or `undefined` if there is no such country. */
 export function placeForm(code: string, reader: Reader): PlaceForm | undefined {
-  const country = world[code];
+  const country = findCountry(code);
   if (!country) return undefined;
   const say = forVisitors.in(reader);
   const { format, latin = format, needs, postcode } = country;
@@ -64,6 +65,7 @@ export function placeForm(code: string, reader: Reader): PlaceForm | undefined {
   const rows = rowsOf(readsIt(country, reader.tag) ? format : latin);
   const asked = rows.flat();
   const [pattern = "", example = ""] = postcode ?? [];
+  const prefix = /([^\s%]+)%Z/u.exec(format)?.[1];
   return {
     country: code,
     rows,
@@ -75,7 +77,7 @@ export function placeForm(code: string, reader: Reader): PlaceForm | undefined {
       postcode: say(`postcode.${zip}`),
     },
     needs: asked.filter((part) => needs.includes(letters[part])),
-    postcode: asked.includes("postcode") ? { pattern, example } : null,
+    postcode: asked.includes("postcode") ? { pattern, example, ...(prefix && { prefix }) } : null,
     regions: asked.includes("region") ? regionsFor(country, reader) : [],
     mistakes: {
       missing: say("missing"),
@@ -85,4 +87,5 @@ export function placeForm(code: string, reader: Reader): PlaceForm | undefined {
   };
 }
 
+export { countries } from "./find.ts";
 export { addressLines } from "./lines.ts";

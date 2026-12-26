@@ -24,7 +24,12 @@ export interface PlaceForm {
   /** What can't be left out. */
   readonly needs: readonly PlacePart[];
   /** Where the country has none, nobody is asked for one. */
-  readonly postcode: { readonly pattern: string; readonly example: string } | null;
+  readonly postcode: {
+    readonly pattern: string;
+    readonly example: string;
+    /** What the post there writes in front of it, such as "CH-". */
+    readonly prefix?: string;
+  } | null;
   /** All that there are, by their names. Empty if people write the region themselves. */
   readonly regions: readonly Region[];
   /** What to say beside a part. */
@@ -68,13 +73,25 @@ function spacedLike(example: string, bare: string) {
  * A postcode as the post writes it: "ls61ah" becomes "LS6 1AH", and "CH-8001" becomes "8001".
  * `null` if it can't be one of this country.
  */
-export function tidyPostcode({ postcode }: Pick<PlaceForm, "postcode">, typed: string) {
+export function tidyPostcode(
+  { country, postcode }: Pick<PlaceForm, "country" | "postcode">,
+  typed: string,
+) {
   if (!postcode) return null;
   const text = plainDigits(typed).trim().toUpperCase().replaceAll(/\s+/gu, " ");
-  const bare = text.replaceAll(/[^\p{L}\d]/gu, "");
   const pattern = new RegExp(`^(?:${postcode.pattern})$`, "u");
-  const ways = [spacedLike(postcode.example, bare), text, bare, bare.replace(/^\p{L}+/u, "")];
-  return ways.find((way) => pattern.test(way)) ?? null;
+  // In Britain "CH" is Chester, so all of it is tried first.
+  const starts = ["", postcode.prefix, country].filter((start) => start !== undefined);
+  return (
+    starts
+      .filter((start) => text.startsWith(start))
+      .map((start) => text.slice(start.length).replace(/^[ -]+/u, ""))
+      .flatMap((rest) => {
+        const bare = rest.replaceAll(/[^\p{L}\d]/gu, "");
+        return [spacedLike(postcode.example, bare), rest, bare];
+      })
+      .find((way) => pattern.test(way)) ?? null
+  );
 }
 
 /**
@@ -98,7 +115,8 @@ const findRegion = ({ regions }: PlaceForm, typed: string) =>
 
 /**
  * Reads what somebody typed: the postcode as the post writes it, the region as its code, and from the
- * postcode if they left it out. A postcode that is of another region than the chosen one is fine,
+ * postcode if they left it out. What the country doesn't have in its addresses is dropped, such as a ZIP
+ * code from before they chose the Emirates. A postcode that is of another region than the chosen one is fine,
  * because no list is always right, and nobody should be unable to order for that.
  */
 export function readPlace(form: PlaceForm, typed: Place) {
@@ -111,24 +129,36 @@ export function readPlace(form: PlaceForm, typed: Place) {
     : others.length
       ? undefined
       : only?.code;
+  const askedFor = (part: PlacePart, text = typed[part]) => (asked.has(part) ? text.trim() : "");
   const place: Place = {
     country: form.country,
-    line1: typed.line1.trim(),
-    line2: typed.line2.trim(),
-    city: typed.city.trim(),
-    region: known ?? typed.region.trim(),
-    postcode: postcode ?? typed.postcode.trim(),
+    line1: askedFor("line1"),
+    line2: askedFor("line2"),
+    city: askedFor("city"),
+    region: askedFor("region", known),
+    postcode: askedFor("postcode", postcode ?? undefined),
   };
   const mistakes: { [Part in PlacePart]?: string } = Object.fromEntries(
     needs.filter((part) => !place[part]).map((part) => [part, say.missing]),
   );
-  if (asked.has("postcode") && place.postcode && postcode === null)
-    mistakes.postcode = say.postcode;
-  if (asked.has("region") && place.region && regions.length && known === undefined)
-    mistakes.region = say.region;
+  if (place.postcode && postcode === null) mistakes.postcode = say.postcode;
+  if (place.region && regions.length && known === undefined) mistakes.region = say.region;
   // The right postcode mostly fills in the region.
   if (mistakes.postcode && !place.region && regions.some(({ postcodes }) => postcodes))
     delete mistakes.region;
   return { place, mistakes };
 }
 export type PlaceMistakes = ReturnType<typeof readPlace>["mistakes"];
+
+/**
+ * What is left of an address when somebody chooses this country for it. A browser that fills in a form
+ * chooses the country at the same moment, so what can be right there stays.
+ */
+export function moveTo(form: PlaceForm, typed: Place): Place {
+  const { place, mistakes } = readPlace(form, typed);
+  return {
+    ...place,
+    region: mistakes.region === undefined ? place.region : "",
+    postcode: mistakes.postcode === undefined ? place.postcode : "",
+  };
+}

@@ -114,10 +114,12 @@ export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
   const { sql, payments } = yield* Books;
   const order = yield* placedOrder(id);
   const name = typed.trim();
-  if (!isAddress(email)) return yield* staffRefusal("invalid", forStaff.said("order.email"));
+  if (!isAddress(email))
+    return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
   if (address && address.country !== order.address?.country)
     return yield* staffRefusal("invalid", forStaff.said("order.country"));
-  if (!name) return yield* staffRefusal("invalid", forStaff.said("order.name"));
+  if (!name)
+    return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
   const place = order.collects ? null : yield* placeOf(address);
   yield* saveOnce([
     yield* onlyIf(id, sql`state = 'paid'`),

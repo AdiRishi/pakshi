@@ -91,7 +91,9 @@ it("tells a page what an address needs in one country, on the site and in Studio
     labels: { postcode: "PIN code" },
     regions: expect.arrayContaining([expect.objectContaining({ code: "MH", name: "Maharashtra" })]),
   });
-  expect(await open("IN?language=fr", studio)).toMatchObject({ labels: { postcode: "Code PIN" } });
+  expect(await open("IN?language=fr", studio)).toMatchObject({
+    labels: { postcode: "Code postal (PIN)" },
+  });
   expect(await open("UK", asSite)).toBe(404);
 });
 

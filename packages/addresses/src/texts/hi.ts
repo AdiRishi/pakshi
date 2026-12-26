@@ -16,7 +16,7 @@ export const hi = translation<typeof en>()({
   "city.suburb": "इलाक़ा या शहर",
   "region.area": "इलाक़ा",
   "region.county": "काउंटी",
-  "region.department": "विभाग",
+  "region.department": "डिपार्टमेंट",
   "region.district": "ज़िला",
   "region.do_si": "प्रांत या शहर",
   "region.emirate": "अमीरात",
@@ -32,6 +32,6 @@ export const hi = translation<typeof en>()({
   "postcode.zip": "ज़िप कोड",
   country: "देश",
   missing: "कृपया इसे भरें।",
-  postcodeWrong: "इसे फिर से देखें। यह {example} जैसा होना चाहिए।",
-  regionWrong: "सूची में से एक चुनें।",
+  postcodeWrong: "इसे फिर से जाँचें। यह {example} जैसा होना चाहिए।",
+  regionWrong: "लिस्ट में से एक चुनें।",
 });
