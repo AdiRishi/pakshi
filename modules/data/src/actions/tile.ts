@@ -27,10 +27,14 @@ const readAnswer = Schema.decodeUnknownEffect(
 /** The other parts of Home are there at once, so somebody reads them and then looks here again. */
 const patience = "10 seconds";
 
-/** A list or a report that they can't open, or that can't show only what is counted, is no link. */
+/** A destination that they can't open, or that can't show only what is counted, is no link. */
 const linkFor = Effect.fnUntraced(function* (to: typeof TileTarget.Type) {
   if (to === null) return null;
   const call = yield* Call;
+  if ("page" in to) {
+    const page = call.release.definition.handlers.pages?.find(({ name }) => name === to.page);
+    return page && mayDo(call.staff, page.needs) ? to : null;
+  }
   if ("report" in to) {
     const { reports } = call.release.definition.handlers;
     const report = reports.find(({ name }) => name === to.report);

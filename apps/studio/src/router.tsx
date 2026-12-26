@@ -7,6 +7,7 @@ import { mediaRoute } from "./media/routes.ts";
 import { menusRoute } from "./menus/routes.ts";
 import { moneyRoute } from "./money/routes.ts";
 import { oldAddressesRoute } from "./old-addresses/routes.ts";
+import { ownPagesRoute } from "./own/routes.ts";
 import { peopleRoute } from "./people/routes.ts";
 import { recordsRoute } from "./records/routes.ts";
 import { reportsRoute, visitsRoute } from "./reports/routes.ts";
@@ -34,6 +35,7 @@ const routeTree = rootRoute.addChildren([
     peopleRoute,
     visitsRoute,
     reportsRoute,
+    ownPagesRoute,
     settingsRoute,
     meRoute,
     signOutRoute,
