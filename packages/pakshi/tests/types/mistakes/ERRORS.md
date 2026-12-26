@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 255 mistakes.
-- 145 answer with a sentence of Pakshi's in the first line.
+- 257 mistakes.
+- 147 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
 - 100 are TypeScript's own message.
 
@@ -2621,4 +2621,24 @@ await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, lim
 
 ```text
 Type '{ gte: "A"; lt: string | undefined; }' is not assignable to type '{ readonly gte: "A"; readonly lt: string | undefined; } & Problem<"family.lt may be undefined, and that would match more than you asked for. Check it first.">'.
+```
+
+## 320. Something in an answer that comes later
+
+```ts
+look((await slowly()).now);
+```
+
+```text
+Property 'now' does not exist on type 'Problem<"later in this answer is a promise or a stream. Await it, or make it a query of its own.">'.
+```
+
+## 321. The same deeper, in an action
+
+```ts
+if (rows.ok) look(rows.value.rows);
+```
+
+```text
+Property 'rows' does not exist on type 'Problem<"all in this answer is a promise or a stream. Await it, or make it a query of its own.">'.
 ```

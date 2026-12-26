@@ -11,13 +11,16 @@ interface PageFunction {
   readonly [about]: Served;
 }
 
-/** Tells a query or an action where it stands in the site, and where a browser reaches it. */
+/**
+ * Tells a query or an action where it stands in the site. One that a page uses also has a server
+ * function, and so an address for the browser.
+ */
 export function connect(
   one: PageFunction,
-  serverFunction: { readonly url: string },
   place: Pick<Served, "file" | "name">,
+  serverFunction?: { readonly url: string },
 ) {
-  Object.assign(one[about], { ...place, url: serverFunction.url });
+  Object.assign(one[about], place, serverFunction && { url: serverFunction.url });
 }
 
 /** Answers a browser. */

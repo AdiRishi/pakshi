@@ -93,6 +93,26 @@ interface OtherNames {
   /** @deprecated */ validator?: Problem<"Describe the input with field, as in { input: { slug: field.text() }, run: ... }. Pakshi checks it.">;
 }
 
+type Later = PromiseLike<any> | ReadableStream;
+/** The names under which an answer has something that isn't there yet, a few steps deep. */
+type LaterIn<T, Steps extends 0[] = [0, 0, 0]> = Steps extends [0, ...infer Rest extends 0[]]
+  ? T extends string | number | boolean | null | undefined | Date | Blob
+    ? never
+    : T extends readonly (infer Item)[]
+      ? LaterIn<Item, Rest>
+      : {
+          [K in keyof T]-?: [T[K]] extends [never]
+            ? never
+            : T[K] extends Later
+              ? K
+              : LaterIn<T[K], Rest>;
+        }[keyof T]
+  : never;
+/** What `run` returned, or a sentence for whoever uses it if a part of it is still on its way. */
+export type Answered<R> = [LaterIn<R>] extends [never]
+  ? R
+  : Problem<`${LaterIn<R> & string} in this answer is a promise or a stream. Await it, or make it a query of its own.`>;
+
 export interface QueryOptions<I, R, G> extends OtherNames {
   /** What the page passes, described with `field`. */
   input?: InputProblems<I>;

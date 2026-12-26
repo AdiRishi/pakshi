@@ -149,6 +149,8 @@ it("says all that is wrong at once, beside each input", async () => {
       fields: { gift: expect.any(String) },
     });
   const right = await gift(500);
+  const nothing = await gift(-0);
+  expect(nothing.ok && nothing.value.gift?.text).toBe("£0.00");
   expect(right.ok && right.value.gift?.text).toBe("£5.00");
   const picture = new File([new Uint8Array(21 * 1024 * 1024)], "a.png", { type: "image/png" });
   expect(await guest.run(() => look({ name: "Ana", picture }))).toMatchObject({

@@ -14,12 +14,14 @@ import { isObject } from "./loosen.ts";
 import { parts, unpack } from "./pack.ts";
 import { readForm } from "./read-form.ts";
 import { readInput } from "./read-input.ts";
+import { refusePromises } from "./refuse-promises.ts";
 import { sendFile } from "./send-file.ts";
 import { failed, refusedByPakshi, refusedBySite, Stopped, type NotDone } from "./stopped.ts";
 import type {
   Action,
   ActionOptions,
   Answer,
+  Answered,
   Awaitable,
   Go,
   Refuse,
@@ -103,7 +105,7 @@ export function action<
   options:
     | ((call: { readonly refuse: Refuse<{}> }) => Awaitable<R | NotFoundError>)
     | ActionOptions<I, R, X, G>,
-): Action<Passed<FieldsOf<I>>, Exclude<Awaited<R>, Go>, keyof X & string>;
+): Action<Passed<FieldsOf<I>>, Answered<Exclude<Awaited<R>, Go>>, keyof X & string>;
 export function action(written: Written | Run) {
   const options = written instanceof Function ? { run: written } : written;
   const { input, signedIn = false, refusals = {}, limit, run }: Written = options;
@@ -129,6 +131,7 @@ export function action(written: Written | Run) {
       const value = await run({ input: values, account, refuse } as never);
       if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
+      refusePromises(value);
       const goTo = addressIn(value, context.origin);
       return { answer: { ok: true, value: goTo === null ? value : undefined, go: goTo } };
     } catch (error) {
