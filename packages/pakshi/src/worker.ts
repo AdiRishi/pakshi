@@ -11,7 +11,7 @@ import type { ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
-import { runIn, type Context } from "./calling/context.ts";
+import { contextOf, runIn, type Context } from "./calling/context.ts";
 import { rememberGuest, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
@@ -52,26 +52,18 @@ interface SiteWorker {
   readonly look?: SiteLook;
 }
 
-/** For work without a visitor. */
-const contextOf = (env: SiteBindings, origin: string, work: Work): Context => ({
-  work,
-  askRuntime: (call) => {
-    call.headers.set(requestHeaderName, work.request);
-    return env.PAKSHI.fetch(call);
-  },
-  findSecret: (name) => findText(env, name),
-  workflows: env.WORKFLOWS,
-  onlyLooks: env.PREVIEW !== undefined,
-  origin,
-  page: "/",
-  cameFrom: null,
-  visitor: null,
-  questions: {},
-  guestIsUsed: false,
-  hasNoScripts: false,
-  run: null,
-  pressedBy: null,
-});
+const contextIn = (env: SiteBindings, origin: string, work: Work) =>
+  contextOf({
+    work,
+    askRuntime: (call) => {
+      call.headers.set(requestHeaderName, work.request);
+      return env.PAKSHI.fetch(call);
+    },
+    findSecret: (name) => findText(env, name),
+    workflows: env.WORKFLOWS,
+    onlyLooks: env.PREVIEW !== undefined,
+    origin,
+  });
 
 /** Joins a site with its pages and with the Runtime. */
 export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
@@ -102,7 +94,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
   async function answer(request: Request, env: SiteBindings, work: Work): Promise<Response> {
     const { pathname, origin } = new URL(request.url);
     const context = {
-      ...contextOf(env, origin, work),
+      ...contextIn(env, origin, work),
       page: pageOf(request),
       cameFrom: wayBack(request.headers.get("Referer"), request.url),
     };
@@ -155,7 +147,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       const { origin, pressedBy } = event.payload;
       // Cloudflare can wake it up many times, and all of them have this ID.
       const context = {
-        ...contextOf(
+        ...contextIn(
           env,
           origin,
           beginWork(event.instanceId.slice(0, 16), env.VERSION !== undefined),

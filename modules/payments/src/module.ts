@@ -1,11 +1,13 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
+import { accounts } from "@repo/accounts/contract";
 import type { Records } from "@repo/data";
 import { type SiteDefinition } from "@repo/definition";
 import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
 import { calls } from "@repo/module/contract";
 import {
+  answerTo,
   type Call,
   Database,
   type Events,
@@ -19,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { closeBooks, moveBooks, showBooks, whatTheyPaid } from "./accounts.ts";
 import { Books } from "./books/books.ts";
 import { migrations } from "./books/tables.ts";
 import { PaymentsCalls } from "./contract/index.ts";
@@ -108,6 +111,12 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
   staff: PaymentsStaffCalls,
   things: { payment: paymentThing, subscription: subscriptionThing },
   jobs: PaymentsJobs,
+  answers: [
+    answerTo(accounts, "moved", moveBooks),
+    answerTo(accounts, "erased", closeBooks),
+    answerTo(accounts, "opens", whatTheyPaid),
+    answerTo(accounts, "section", showBooks),
+  ],
   pages: Layer.mergeAll(paymentRoutes, noticeRoute),
   emails: paymentEmails,
   prepare: Effect.fn("payments.prepare")(function* (site) {

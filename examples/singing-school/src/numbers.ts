@@ -64,7 +64,7 @@ export async function listQuietStudents() {
       limit: 1,
     });
     quiet.push({
-      name: account.name ?? account.email,
+      name: account.name ?? account.email ?? account.phone ?? "",
       email: account.email,
       lastPractice: items[0]?.updatedAt ?? null,
     });

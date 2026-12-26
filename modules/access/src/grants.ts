@@ -1,5 +1,6 @@
 import { Accounts } from "@repo/accounts";
-import { Database, Jobs, rowsOf } from "@repo/module/runtime";
+import { labelOf, permissionToSee } from "@repo/definition";
+import { Call, Database, Jobs, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,7 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Access, type Period, type Reason } from "./access.ts";
 import { itemsOf, type Item } from "./opens.ts";
-import { compareJob } from "./union.ts";
+import { compareJob, openAt } from "./union.ts";
 
 const readItems = rowsOf(Schema.Struct({ collection: Schema.String, entry: Schema.String }));
 
@@ -60,6 +61,34 @@ export const insertGrants = Effect.fnUntraced(function* (
     }`;
 });
 
+/** The site hears nothing, because `account.deleted` says it all. */
+export const forgetGrants = Effect.fnUntraced(function* ({
+  account,
+}: {
+  readonly account: string;
+}) {
+  const { sql, batch } = yield* Database;
+  yield* batch([
+    sql`DELETE FROM access_grants WHERE account_id = ${account}`,
+    sql`DELETE FROM access_told WHERE account_id = ${account}`,
+  ]);
+});
+
+const readOpen = rowsOf(Schema.Struct({ collection: Schema.String }));
+
+/** The collections in which somebody may open something now. */
+export const whatIsOpen = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
+  const { sql } = yield* Database;
+  const { definition } = (yield* Call).release;
+  const now = yield* Clock.currentTimeMillis;
+  const open = yield* readOpen(sql`SELECT DISTINCT collection FROM access_grants
+    WHERE account_id = ${account} AND ${openAt(sql, now)}`);
+  return open.map(({ collection }) => ({
+    needs: permissionToSee(definition, collection),
+    label: labelOf(collection, definition.collections[collection] ?? {}),
+  }));
+});
+
 export const accessServiceLayer = Layer.effect(
   Access,
   Effect.gen(function* () {
@@ -99,10 +128,6 @@ export const accessServiceLayer = Layer.effect(
               ),
             ),
         ),
-      forget: (accountId) => [
-        sql`DELETE FROM access_grants WHERE account_id = ${accountId}`,
-        sql`DELETE FROM access_told WHERE account_id = ${accountId}`,
-      ],
     });
   }),
 );

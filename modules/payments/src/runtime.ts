@@ -1,4 +1,3 @@
-export { accountHooks } from "./accounts.ts";
 export { paymentsLayer, paymentsModule } from "./module.ts";
 export { noticeRoute } from "./notices/receive.ts";
 export { disconnectProviders } from "./notices/webhooks.ts";

@@ -68,6 +68,8 @@ export const fr = translation<typeof en>()({
   "log.planned": "Mise en ligne",
   "log.published": "Publiés",
   "media.gone": "Ce fichier n'est plus là.",
+  "media.held":
+    "Quelque chose en dehors du site utilise ce fichier, comme une commande. Il reste donc tel quel.",
   "media.kept":
     "Ce fichier appartient à quelque chose qui n'est pas public, comme une fiche. Envoyez-le ici comme nouveau fichier.",
   "media.hiddenPage": "une page que votre rôle ne montre pas",

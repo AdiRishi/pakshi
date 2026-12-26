@@ -10,15 +10,11 @@ import type { Statement } from "effect/sql/Statement";
 
 import type { Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 import type { Change, NewRecord } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { describe, find, goingWith, type FoundRecord, type RecordName } from "./looking.ts";
 import { readNew } from "./read-values.ts";
-import { accountRules } from "./rules.ts";
 import { statementsFor } from "./statements.ts";
-import { toStatement } from "./steps.ts";
 
 export interface RecordToMake {
   readonly collection: string;
@@ -83,12 +79,6 @@ export class Records extends Context.Service<
     readonly describe: (
       records: readonly RecordName[],
     ) => Effect.Effect<{ readonly [collection: string]: readonly Row[] }, SqlError, Call>;
-    /**
-     * The same for everything that belongs to an account. The batch is refused while a collection
-     * with `whenAccountDeleted: "refuse"` has something of it, and while others still need what goes
-     * with one that has "refuseIfUsed". The records of one with "keep" stay, and lose their owner.
-     */
-    readonly deleteAllOf: (accountId: string) => Statements;
   }
 >()("@repo/data/Records") {
   static readonly layer = Layer.effect(
@@ -96,12 +86,9 @@ export class Records extends Context.Service<
     Effect.gen(function* () {
       const services = yield* Effect.context<Database | Files | Accounts | Collections>();
 
-      const build = Effect.fnUntraced(function* (
-        changes: readonly Change[],
-        goes?: "record" | "account",
-      ) {
+      const build = Effect.fnUntraced(function* (changes: readonly Change[]) {
         const collections = yield* (yield* Collections).all;
-        return yield* statementsFor(collections, changes, yield* Clock.currentTimeMillis, goes);
+        return yield* statementsFor(collections, changes, yield* Clock.currentTimeMillis);
       });
       const make = Effect.fnUntraced(function* (
         records: readonly RecordToMake[],
@@ -155,41 +142,6 @@ export class Records extends Context.Service<
         return yield* build(changes);
       });
 
-      const allOf = Effect.fnUntraced(function* (accountId: string) {
-        const collections = yield* (yield* Collections).all;
-        const target = { where: { text: "e.account_id = ?", values: [accountId] }, account: null };
-        const owned = [...collections.values()].filter(({ definition }) => definition.owned);
-        const run = yield* toStatement;
-        const rules = accountRules(owned, accountId).map(run);
-        const isKept = ({ definition }: Collection) => definition.whenAccountDeleted === "keep";
-        const now = yield* Clock.currentTimeMillis;
-        const left = owned.filter(isKept).map(({ table }) =>
-          run({
-            text: `UPDATE ${identifier(table)} SET account_id = NULL, version = ?, updated_at = ?
-              WHERE account_id = ?`,
-            values: [crypto.randomUUID(), now, accountId],
-          }),
-        );
-        const deletions = yield* build(
-          owned
-            .filter((collection) => !isKept(collection))
-            .map((collection): Change => {
-              return {
-                change: "delete",
-                collection,
-                target,
-                condition: null,
-                mayBeGone: true,
-                // A person can delete their account whatever points at it, unless the site says so.
-                evenIfUsed: collection.definition.whenAccountDeleted !== "refuseIfUsed",
-                forever: false,
-              };
-            }),
-          "account",
-        );
-        return [...rules, ...left, ...deletions];
-      });
-
       return Records.of({
         create: (records) => Effect.provideContext(make(records, null), services),
         hold: Effect.fnUntraced(function* (records, { until, by }) {
@@ -213,7 +165,6 @@ export class Records extends Context.Service<
         goingWith: (records) => Effect.provideContext(goingWith(records), services),
         find: (record) => Effect.provideContext(find(record), services),
         describe: (records) => Effect.provideContext(describe(records), services),
-        deleteAllOf: (accountId) => Effect.provideContext(allOf(accountId), services),
       });
     }),
   );

@@ -16,7 +16,7 @@ import { nameOfPerson, peopleQuery } from "./data.ts";
 
 const route = getRouteApi("/studio/people/");
 
-/** Everybody who has an account on the website. */
+/** Everybody whom the website knows, also without an account. */
 export function PeoplePage() {
   const { accounts } = useSite();
   return accounts ? <People join={accounts.join} /> : <NotFound />;
@@ -67,6 +67,18 @@ function People({ join }: Pick<NonNullable<Site["accounts"]>, "join">) {
             label: t("people.email"),
             isSortable: false,
             cell: ({ name, email }) => name && email,
+          },
+          {
+            name: "phone",
+            label: t("people.phone"),
+            isSortable: false,
+            cell: ({ name, email, phone }) => (name || email) && phone,
+          },
+          {
+            name: "hasAccount",
+            label: t("people.account"),
+            isSortable: false,
+            cell: ({ hasAccount }) => t(hasAccount ? "people.canSignIn" : "people.noAccount"),
           },
           {
             name: "createdAt",

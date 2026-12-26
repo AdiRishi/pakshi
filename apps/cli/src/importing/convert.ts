@@ -12,7 +12,11 @@ import {
 } from "./values.ts";
 
 /** What the site says about the collection that everything goes into. */
-export type Target = Output<StaffCall, "import.open"> & { readonly collection: string };
+export type Target = Output<StaffCall, "import.open"> & {
+  readonly collection: string;
+  /** When the command began. */
+  readonly now: number;
+};
 
 interface InOneLanguage {
   readonly language: string;
@@ -41,7 +45,7 @@ const isOldAddress = (text: string) =>
   new URL(text, "https://site").pathname !== "/";
 
 export function convertEntry(
-  { collection, made, fields, hasPages, languages, timeZone }: Target,
+  { collection, made, fields, hasPages, languages, timeZone, now }: Target,
   { name, file, entry }: NamedEntry,
   idOf: Conversion["idOf"],
 ): Converted {
@@ -87,7 +91,7 @@ export function convertEntry(
   const written = entry.publishedAt;
   const publishedAt = written === undefined ? null : (readTime(written, timeZone) ?? NaN);
   if (Number.isNaN(publishedAt)) own("publishedAt", 'needs a time, such as "2019-05-04T09:30".');
-  if (publishedAt !== null && publishedAt > Date.now())
+  if (publishedAt !== null && publishedAt > now)
     own("publishedAt", "is in the future. Leave it out, and plan the entry in Studio.");
   return {
     name,

@@ -40,6 +40,25 @@ export interface Context {
   readonly pressedBy: CallMessage["pressedBy"];
 }
 
+/** What the surroundings of a site say about every piece of its work. */
+type Surroundings = Pick<
+  Context,
+  "work" | "askRuntime" | "findSecret" | "workflows" | "onlyLooks" | "origin"
+>;
+
+/** For work without a visitor. Whoever starts it adds what it knows. */
+export const contextOf = (surroundings: Surroundings): Context => ({
+  ...surroundings,
+  page: "/",
+  cameFrom: null,
+  visitor: null,
+  questions: {},
+  guestIsUsed: false,
+  hasNoScripts: false,
+  run: null,
+  pressedBy: null,
+});
+
 const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);

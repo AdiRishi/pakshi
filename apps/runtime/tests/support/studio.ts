@@ -110,12 +110,18 @@ export async function openAsColleague(owner: Studio, name: string, role: string)
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
 
 /** Asks as the site's own code does. */
-export async function askAsSite(call: string, input: Json, pressedBy: PressedBy | null) {
+export async function askAsSite(
+  call: string,
+  input: Json,
+  pressedBy: PressedBy | null,
+  /** The session cookie of a visitor, if a page asks for them. */
+  session: string | null = null,
+) {
   const message = {
-    actor: "business",
+    actor: session === null ? "business" : "visitor",
     call,
     input,
-    visitor: null,
+    visitor: session === null ? null : { session, guest: null, preview: null, address: null },
     extension: null,
     run: null,
     pressedBy,

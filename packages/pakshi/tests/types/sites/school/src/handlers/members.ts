@@ -3,7 +3,7 @@ import { field } from "pakshi";
 import { site } from "../site";
 
 site.on("access.started", async ({ account, collection, entryId }) => {
-  if (collection !== "courses") return;
+  if (collection !== "courses" || !account.email) return;
   const course = entryId === "all" ? null : await site.data.courses.get(entryId);
   await site.email.send({
     to: account.email,
@@ -20,7 +20,11 @@ site.report("quiet-learners", {
   label: "Learners who stopped",
   needs: "any staff",
   help: "They can open a course, but haven't finished a lesson for three weeks.",
-  columns: { name: field.text({ optional: true }), email: field.text(), joined: field.datetime() },
+  columns: {
+    name: field.text({ optional: true }),
+    email: field.text({ optional: true }),
+    joined: field.datetime(),
+  },
   async rows() {
     const threeWeeksAgo = new Date(site.now().getTime() - 21 * day);
     const busy = new Set<string>();

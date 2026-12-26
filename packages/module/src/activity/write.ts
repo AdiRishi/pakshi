@@ -253,7 +253,7 @@ const finishing = Effect.fnUntraced(function* (
  */
 export const forgetNames = Effect.fnUntraced(function* (
   gone:
-    | { readonly accountId: string; readonly address: string }
+    | { readonly accountId: string; readonly address: string | null }
     | {
         readonly collection: string;
         readonly ids: Statement<object>;
@@ -264,7 +264,7 @@ export const forgetNames = Effect.fnUntraced(function* (
   const [lines, items] =
     "accountId" in gone
       ? [
-          sql`account_id = ${gone.accountId} OR address = ${gone.address.toLowerCase()}`,
+          sql`account_id = ${gone.accountId} OR address = ${gone.address?.toLowerCase() ?? null}`,
           sql`thing_id = ${gone.accountId}`,
         ]
       : [

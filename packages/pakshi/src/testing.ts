@@ -6,7 +6,7 @@ import { runWithStartContext } from "@tanstack/start-storage-context";
 
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
-import { runIn, type Visitor } from "./calling/context.ts";
+import { contextOf, runIn, type Visitor } from "./calling/context.ts";
 import { visitorOf } from "./calling/cookies.ts";
 import type { Differs } from "./data/client-types.ts";
 import { decode } from "./data/decode.ts";
@@ -21,7 +21,7 @@ import type { Site } from "./site.ts";
 import { millisecondsOf } from "./testing/duration.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
 import { formatTexts } from "./testing/formatted-text.ts";
-import { shopAsStaff, type TestShop } from "./testing/shop.ts";
+import { type PutOnline, shopAsStaff, type TestShop } from "./testing/shop.ts";
 import { WorkflowRuns } from "./testing/workflow-runs.ts";
 import { moveClock, now, startOf } from "./time.ts";
 import { createSiteWorker, type SiteBindings } from "./worker.ts";
@@ -224,23 +224,16 @@ export async function startTestSite<S extends AnySite>(
     } while (runs.areBusy);
   }
 
+  const surroundings = contextOf({
+    work: beginWork(crypto.randomUUID(), false),
+    askRuntime,
+    findSecret: (name) => secrets.get(name),
+    workflows: runs.binding,
+    onlyLooks: false,
+    origin: address,
+  });
   const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
-    const context = {
-      work: beginWork(crypto.randomUUID(), false),
-      askRuntime,
-      findSecret: (name: string) => secrets.get(name),
-      workflows: runs.binding,
-      onlyLooks: false,
-      origin: address,
-      page: "/",
-      cameFrom: null,
-      visitor,
-      questions: {},
-      guestIsUsed: false,
-      hasNoScripts: false,
-      run: null,
-      pressedBy: null,
-    };
+    const context = { ...surroundings, visitor };
     const work = async () =>
       runWithStartContext(
         {
@@ -281,6 +274,14 @@ export async function startTestSite<S extends AnySite>(
   await staff.call("staff.me", {});
   const [firstLanguage] = definition.languages;
 
+  /** Saves these values in wire form as staff do, and publishes the entry. */
+  const putOnline: PutOnline = async (entry, language, values, before, files = []) => {
+    const draft = { ...entry, language, values, seo: null, revision: before };
+    const { revision } = await staff.call("content.save_draft", draft, { files });
+    await staff.call("content.publish", { ...entry, languages: [language], revision });
+    await settle();
+  };
+
   async function publish(
     collection: string,
     values: ValueObject,
@@ -294,19 +295,13 @@ export async function startTestSite<S extends AnySite>(
     const known = existing === undefined ? null : await staff.call("content.open", entry);
     const place = { name: collection, files };
     const encoded = encodeFields(fields, formatTexts(fields, values), place);
-    const { revision } = await staff.call(
-      "content.save_draft",
-      { ...entry, language, values: encoded, seo: null, revision: known?.state?.revision ?? null },
-      { files },
-    );
-    await staff.call("content.publish", { ...entry, languages: [language], revision });
-    await settle();
+    await putOnline(entry, language, encoded, known?.state?.revision ?? null, files);
     return { id };
   }
 
   return {
     // SAFETY: The type offers it only if the definition has a shop.
-    shop: shopAsStaff({ definition, publish, staff, settle }) as never,
+    shop: shopAsStaff({ definition, publish, putOnline, staff, settle }) as never,
     // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
     publish: publish as TestSite<S>["publish"],
     async submit(form, values) {

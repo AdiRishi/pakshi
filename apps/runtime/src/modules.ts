@@ -1,12 +1,12 @@
 import type { Access } from "@repo/access";
 import { accessModule } from "@repo/access/runtime";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { accountsModule } from "@repo/accounts/runtime";
+import { accountsModule, rateLimitModule } from "@repo/accounts/runtime";
 import type { Collections, Published, Records } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
 import { type Delivery, emailModule } from "@repo/email/runtime";
-import type { Files, Shelf } from "@repo/files";
+import type { Files } from "@repo/files";
 import { type FileServices, filesModule } from "@repo/files/runtime";
 import {
   activityModule,
@@ -52,7 +52,6 @@ type Services =
   | Events
   | Files
   | FileServices
-  | Shelf
   | Jobs
   | Limits
   | Modules
@@ -75,6 +74,7 @@ const parts: readonly Module<Services>[] = [
   emailModule(() => emails),
   dataModule,
   accountsModule,
+  rateLimitModule,
   accessModule,
   paymentsModule(findProvider),
   shopModule,

@@ -1,8 +1,5 @@
 export const en = {
-  "media.changed": "Somebody else has just changed this file. Have a look before you go on.",
   "media.gone": "This file isn't there any more.",
-  "media.held":
-    "Something beside the website uses this file, such as an order. So it stays as it is.",
   "media.noFormer": "This former file isn't there any more.",
   "media.noUpload": "The new file didn't arrive. Choose it again.",
   "media.used": "The website uses this file, so it can't be deleted.",

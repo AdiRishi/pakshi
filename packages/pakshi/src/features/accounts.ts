@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import type {
   Checked,
   Changes,
@@ -15,7 +16,7 @@ import { signInRedirect } from "../calling/redirect.ts";
 import type { Page } from "../data/client-types.ts";
 import { largestPage, pageSize, type ListOptions } from "../data/client.ts";
 import { encodeFields, encodeFilter } from "../data/encode.ts";
-import type { SiteDefinition } from "../definition/site-definition.ts";
+import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import type { Scope } from "../scope.ts";
 
 type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
@@ -23,25 +24,58 @@ type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
 }
   ? F
   : {};
-export type AccountOf<S extends SiteDefinition> = Simplify<Account & Read<AccountFields<S>, false>>;
+export type AccountOf<S extends SiteDefinition> = Simplify<
+  Omit<Account, "language"> & AboutOf<S> & Read<AccountFields<S>, false>
+>;
+/** Somebody whom a record or access belongs to, with or without an account. */
+export type PersonOf<S extends SiteDefinition> = Simplify<
+  Omit<Person, "language"> & AboutOf<S> & Incomplete<AccountFields<S>>
+>;
+interface AboutOf<S extends SiteDefinition> {
+  /** The language of their emails, or `null` for the first of the site. */
+  readonly language: Language<S> | null;
+}
+/** Your own fields, where nobody has asked for what is required yet. */
+type Incomplete<F extends Fields> = {
+  readonly [K in keyof Read<F, false>]:
+    | Read<F, false>[K]
+    | (K extends keyof F ? (F[K] extends { hasDefault: true } ? never : null) : never);
+};
 
-/** Someone who signed in on the website. Never a member of staff. */
-export interface Account {
-  readonly id: string;
+/** Someone who can sign in on the website. Never a member of staff. */
+export interface Account extends Person {
   readonly email: string;
+}
+/** Someone whom the site knows, such as whoever ordered on the phone. */
+export interface Person {
+  readonly id: string;
+  /** `null` for somebody who never gave one. They can't sign in. */
+  readonly email: string | null;
   readonly name: string | null;
+  readonly phone: string | null;
+  readonly language: string | null;
 }
 type EveryAccount = {
   id: Field<"text", string, string, false>;
   email: Field<"text", string, string, false>;
   name: Field<"text", string, string, true>;
+  phone: Field<"text", string, string, true>;
+  language: Field<"text", string, string, true>;
 };
+/** What every person can have, for whoever writes it. */
+interface About<S extends SiteDefinition> {
+  readonly name?: string | null;
+  readonly phone?: string | null;
+  /** In which language of the site they get their emails. */
+  readonly language?: Language<S> | null;
+}
 type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
 export interface Accounts<S extends SiteDefinition> {
   /** The visitor's account, or `null` if they aren't signed in. Always `null` in src/handlers. */
   current(): Promise<AccountOf<S> | null>;
   /** The visitor's account. Sends anyone else to the sign-in page and back. */
   require(): Promise<AccountOf<S>>;
+  /** An account by its ID or its email, or `null`. Somebody who only ordered has none. */
   get(who: string | { readonly email: string }): Promise<AccountOf<S> | null>;
   /**
    * One page of all accounts, the newest first. It doesn't check who asks, so in a page look first
@@ -60,10 +94,11 @@ export interface Accounts<S extends SiteDefinition> {
   }): AsyncIterable<AccountOf<S>>;
   /**
    * For someone who hasn't signed in yet, such as a caller. They sign in with this email later. Pass
-   * your own required account fields too. If they have an account, you get that one, unchanged.
+   * your own required account fields too. If they have an account, you get that one, unchanged. If
+   * they only ordered before, they get an account, and these values fill in what is missing.
    */
   add(
-    person: { readonly email: string; readonly name?: string } & New<AccountFields<S>>,
+    person: { readonly email: string } & About<S> & New<AccountFields<S>>,
     options?: {
       /**
        * Sends the invitation that Studio sends: an email that says how to sign in, with a link. Nobody
@@ -75,11 +110,8 @@ export interface Accounts<S extends SiteDefinition> {
       invite?: boolean | Invitation;
     },
   ): Promise<AccountOf<S>>;
-  /** Changes the name or your own account fields, also those that the person can't change themselves. */
-  update(
-    id: string,
-    changes: { readonly name?: string } & Changes<AccountFields<S>>,
-  ): Promise<AccountOf<S>>;
+  /** Changes everything but the address, also what the person can't change themselves. */
+  update(id: string, changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
 }
 
 /** Words for one invitation, in the language of whoever gets it. */
@@ -95,15 +127,16 @@ export interface Invitation {
 type FoundAccount = Account & ValueObject;
 
 /** Pakshi's own page, unless the site has one. */
-export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? "/pakshi/sign-in";
+export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? signInPage;
 
 export function accountsClient({ ask, definition }: Scope) {
   const current = async (): Promise<FoundAccount | null> =>
     currentContext().visitor ? ask("accounts.current", {}) : null;
-  /** The site's own fields, and the name and email that every account has. */
+  /** The site's own fields, and what every account has. */
   const encode = (values: ValueObject) => {
     const files: File[] = [];
-    const known = { email: { kind: "text" }, name: { kind: "text" } } as const;
+    const text = { kind: "text" } as const;
+    const known = { email: text, name: text, phone: text, language: text };
     const fields = { ...definition.accounts?.fields, ...known };
     return { values: encodeFields(fields, values, { name: "accounts", files }), files };
   };

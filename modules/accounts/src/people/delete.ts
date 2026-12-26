@@ -1,23 +1,26 @@
 import { Files } from "@repo/files";
-import { Database, Events, forgetNames } from "@repo/module/runtime";
+import { Database, Events, forgetNames, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { AccountDeletion } from "../hooks.ts";
-import { findById, noAccount } from "./rows.ts";
+import { accounts } from "../contract/index.ts";
+import { findPerson, noAccount } from "./rows.ts";
 
-/** Deletes an account and everything that belongs to it, in one batch, and tells the site. */
+/** Deletes a person and everything that belongs to them, and tells the site. */
 export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
-  const { sql, batch } = yield* Database;
-  const account = yield* findById(id);
-  if (!account) return yield* noAccount(id);
-  const { prepare, orRefuse } = yield* AccountDeletion;
-  yield* batch([
-    ...(yield* prepare(id)),
-    (yield* Files).forget("accounts", [id]),
-    ...(yield* forgetNames({ accountId: id, address: account.email })),
-    sql`DELETE FROM accounts_sign_ins WHERE email = ${account.email}`,
-    // Its sessions go with it.
-    sql`DELETE FROM accounts WHERE id = ${id}`,
-    ...(yield* (yield* Events).save("account.deleted", { accountId: id })),
-  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  const { sql, batch, transaction } = yield* Database;
+  yield* transaction(
+    Effect.gen(function* () {
+      const person = yield* findPerson(id);
+      if (!person) return yield* noAccount(id);
+      yield* tell(accounts, "erased", { account: id });
+      yield* batch([
+        (yield* Files).forget("accounts", [id]),
+        ...(yield* forgetNames({ accountId: id, address: person.email })),
+        sql`DELETE FROM accounts_sign_ins WHERE email = ${person.email}`,
+        // Its sessions go with it.
+        sql`DELETE FROM accounts WHERE id = ${id}`,
+        ...(yield* (yield* Events).save("account.deleted", { accountId: id })),
+      ]);
+    }),
+  );
 });

@@ -19,8 +19,9 @@ const readingCalls = all.flatMap((one) => {
   if (one instanceof Object && "operations" in one)
     return onlyForStudio.includes(one.id)
       ? []
-      : Object.entries(one.operations).flatMap(([name, { reads }]) =>
-          reads ? [`${one.id}.${name}`] : [],
+      : Object.entries(one.operations).flatMap(([name, { reads, who }]) =>
+          // The site has no way to one that is only for other modules.
+          reads && !who.modules ? [`${one.id}.${name}`] : [],
         );
   if (one instanceof Object && "requests" in one)
     return [...one.requests].flatMap(([name, call]) =>
@@ -41,6 +42,8 @@ const inputs = (booking: string, account: string, file: string) => ({
   "access.list": { accountId: account },
   "accounts.current": {},
   "accounts.get": { by: { id: account } },
+  "accounts.list": { search: null, limit: 10, cursor: null },
+  "accounts.open": { id: account },
   "accounts.page": { where: {}, limit: 10, cursor: null },
   "data.count": { ...bookings, where: {} },
   "data.find_moved": { path: "/old" },

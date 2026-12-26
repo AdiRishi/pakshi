@@ -9,6 +9,7 @@ import type {
 } from "@repo/module/site";
 
 import { currentContext } from "../calling/context.ts";
+import { pageSize } from "../data/client.ts";
 import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
 import { languageOf, type Scope } from "../scope.ts";
 
@@ -188,7 +189,13 @@ export function shopClient(scope: Scope): Shop<SiteDefinition> {
           by: idOrSlug instanceof Object ? { slug: idOrSlug.slug } : { id: idOrSlug },
           language: languageOf(scope, options.language),
         }),
-      list: async ({ category, search, limit = 25, cursor = null, language }: ProductQuery = {}) =>
+      list: async ({
+        category,
+        search,
+        limit = pageSize,
+        cursor = null,
+        language,
+      }: ProductQuery = {}) =>
         ask("shop.products.list", {
           category: category ?? null,
           search: search ?? null,

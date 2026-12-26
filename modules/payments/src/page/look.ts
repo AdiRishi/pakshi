@@ -16,7 +16,7 @@ export const languageOf = (payment: Payment | null, ofBrowser: Reader) =>
     : readerFor(payment.language);
 
 /** How amounts, dates and texts are written for one visitor. */
-export const writingFor = Effect.fnUntraced(function* ({ language }: Visit) {
+export const writingFor = Effect.fnUntraced(function* ({ language }: Pick<Visit, "language">) {
   const timeZone = yield* siteTimeZone;
   return {
     say: forVisitors.in(language),

@@ -1,68 +1,224 @@
-import { call, calls, listing, pageOf } from "@repo/module/contract";
+import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
+import { call, calls, contract, hook, listing, operation, pageOf } from "@repo/module/contract";
+import { Html } from "@repo/pages/html";
 import * as Schema from "effect/Schema";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
+const id = { id: Schema.String };
 
+const about = {
+  ...id,
+  name: Schema.NullOr(Schema.String),
+  phone: Schema.NullOr(Schema.String),
+  /** One of the site's. */
+  language: Schema.NullOr(Schema.String),
+};
 /** What every account has, with the site's own fields in wire form. Private fields are left out. */
-export const Account = Schema.StructWithRest(
-  Schema.Struct({ id: Schema.String, email: Schema.String, name: Schema.NullOr(Schema.String) }),
+export const Account = Schema.StructWithRest(Schema.Struct({ ...about, email: Schema.String }), [
+  Values,
+]);
+export type Account = typeof Account.Type;
+/** Whom records, payments and access belong to. Not everybody has an account, or an address. */
+export const Person = Schema.StructWithRest(
+  Schema.Struct({ ...about, email: Schema.NullOr(Schema.String) }),
   [Values],
 );
-export type Account = typeof Account.Type;
+export type Person = typeof Person.Type;
 
-/** What `site.accounts` asks the Runtime for. */
-export const AccountsCalls = calls(
-  /** The visitor's own, or `null` if nobody is signed in. */
-  call("accounts.current", { input: {}, output: Schema.NullOr(Account), reads: true }),
-  call("accounts.get", {
-    input: {
-      by: Schema.Union([
-        Schema.Struct({ id: Schema.String }),
-        Schema.Struct({ email: Schema.String }),
-      ]),
-    },
-    output: Schema.NullOr(Account),
-    reads: true,
-  }),
-  /** One page of all accounts, the newest first. */
-  call("accounts.page", {
-    input: {
-      where: Values,
-      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
-      cursor: Schema.NullOr(Schema.String),
-    },
-    output: Schema.Struct({
-      items: Schema.Array(Account),
-      nextCursor: Schema.NullOr(Schema.String),
+const ListedPerson = Schema.Struct({
+  ...about,
+  email: Schema.NullOr(Schema.String),
+  /** Without one they can't sign in, such as somebody who only ordered. */
+  hasAccount: Schema.Boolean,
+  /** Milliseconds since 1970. */
+  createdAt: Schema.Int,
+});
+const OpenedPerson = Schema.Struct({
+  ...ListedPerson.fields,
+  /** When they first signed in, in milliseconds since 1970. `null` if they never did. */
+  joinedAt: Schema.NullOr(Schema.Int),
+  /** They have signed in with their address, so staff can't change it any more. */
+  isEmailProven: Schema.Boolean,
+  /** Goes back with a change. If the account has changed since, that is refused with `condition`. */
+  version: Schema.String,
+  /** The site's own fields, also the private ones. */
+  values: Values,
+});
+
+/** `site.accounts` asks for these in a page as well, where its own code checks who is there. */
+const site = { visitor: true } as const;
+const reading = { staff: { can: "people.read" } } as const;
+const changing = { staff: { can: "people.edit" } } as const;
+
+/** The people whom the site knows, and their accounts. */
+export const accounts = contract("accounts", {
+  operations: {
+    current: operation({
+      says: "The account of the visitor, or `null` if nobody is signed in.",
+      input: {},
+      output: Schema.NullOr(Account),
+      who: site,
+      reads: true,
     }),
-    reads: true,
-  }),
-  /** If there is an account with this email, it comes back unchanged. */
-  call("accounts.add", {
-    input: {
-      /** `email`, perhaps `name`, and the site's own fields. */
-      person: Values,
-      /** Tells them by email how to sign in, unless they had an account. `null` doesn't. */
-      invite: Schema.NullOr(
+    get: operation({
+      says: "One account, by its ID or its email address, or `null`.",
+      input: {
+        by: Schema.Union([Schema.Struct(id), Schema.Struct({ email: Schema.String })]),
+      },
+      output: Schema.NullOr(Account),
+      who: site,
+      reads: true,
+    }),
+    page: operation({
+      says: "One page of all accounts, the newest first.",
+      input: {
+        where: Values,
+        limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
+        cursor: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Struct({
+        items: Schema.Array(Account),
+        nextCursor: Schema.NullOr(Schema.String),
+      }),
+      who: site,
+      reads: true,
+    }),
+    add: operation({
+      says: "Makes an account for somebody. If there is one with this email, it comes back unchanged.",
+      input: {
+        /** `email`, perhaps `name`, `phone` and `language`, and the site's own fields. */
+        person: Values,
+        /** Tells them by email how to sign in, unless they had an account. `null` doesn't. */
+        invite: Schema.NullOr(
+          Schema.Struct({
+            /** Who invites. Without it, the site does. */
+            from: Schema.optionalKey(Schema.String),
+            /** In place of what every invitation says there. */
+            subject: Schema.optionalKey(Schema.String),
+            text: Schema.optionalKey(Schema.String),
+          }),
+        ),
+      },
+      output: Account,
+      who: site,
+      waits: true,
+      thing: "account",
+    }),
+    update: operation({
+      says: "Changes an account, also what the person can't change themselves.",
+      /** A value, or `{ add: n }` for a number. */
+      input: { ...id, changes: Values },
+      output: Account,
+      who: site,
+      waits: true,
+      thing: "account",
+    }),
+
+    list: operation({
+      says: "Everybody whom the site knows, whoever came last first.",
+      /** `search` finds words in names and email addresses, and three digits or more of a phone number. */
+      input: listing,
+      output: Schema.Struct(pageOf(ListedPerson)),
+      who: reading,
+      reads: true,
+    }),
+    open: operation({
+      says: "One person, with everything that the site keeps about them.",
+      input: id,
+      output: OpenedPerson,
+      who: reading,
+      reads: true,
+    }),
+    create: operation({
+      says: "Adds somebody. With an email they have an account, and one that is there already is a `duplicate`.",
+      input: {
+        /** `email`, `name` or `phone`, perhaps `language`, and the site's own fields. */
+        person: Values,
+        /** Tells them by email how to sign in. */
+        invite: Schema.Boolean,
+      },
+      output: OpenedPerson,
+      who: changing,
+      waits: true,
+      thing: "account",
+    }),
+    change: operation({
+      says: 'Changes a person, also the fields with `visitor: "read"` or `"hidden"`.',
+      input: {
+        ...id,
+        version: Schema.String,
+        /** Only what they changed, also `email` until they have signed in with it. */
+        values: Values,
+      },
+      output: OpenedPerson,
+      who: changing,
+      waits: true,
+      thing: "account",
+    }),
+    invite: operation({
+      says: "Sends the email from `create`, also a second time, and gives them an account if they had none.",
+      input: id,
+      output: Schema.Void,
+      who: changing,
+      waits: true,
+      thing: "account",
+    }),
+    delete: operation({
+      says: "Deletes a person with everything that belongs to them.",
+      input: id,
+      output: Schema.Void,
+      who: changing,
+      thing: "account",
+    }),
+
+    find_or_add: operation({
+      says: "The person whom something is for, such as an order. Whoever isn't known by the address is added without an account.",
+      input: {
+        email: Schema.NullOr(Schema.String),
+        name: Schema.NullOr(Schema.String),
+        phone: Schema.NullOr(Schema.String),
+        /** One of the site's. */
+        language: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Struct(id),
+      who: { modules: true },
+    }),
+  },
+  hooks: {
+    moved: hook({
+      says: "Somebody signs in who used this browser as a guest. Give them what belonged to the guest, unless it names another address.",
+      input: { guest: Schema.String, account: Schema.String, email: Schema.String },
+      output: Schema.Void,
+    }),
+    erased: hook({
+      says: "A person goes, and their row is still there. Delete what is theirs, or refuse with a sentence for them and for staff.",
+      input: { account: Schema.String },
+      output: Schema.Void,
+    }),
+    opens: hook({
+      says: "A member of staff sets the address with which somebody signs in. Name what this account shows of yours, and what somebody needs to see the same in Studio.",
+      input: { account: Schema.String },
+      output: Schema.Array(
         Schema.Struct({
-          /** Who invites. Without it, the site does. */
-          from: Schema.optionalKey(Schema.String),
-          /** In place of what every invitation says there. */
-          subject: Schema.optionalKey(Schema.String),
-          text: Schema.optionalKey(Schema.String),
+          needs: PermissionSchema,
+          /** What staff call it, such as "Orders". */
+          label: SaidSchema,
         }),
       ),
-    },
-    output: Account,
-    thing: "account",
-  }),
-  call("accounts.update", {
-    /** A value, or `{ add: n }` for a number. */
-    input: { id: Schema.String, changes: Values },
-    output: Account,
-    thing: "account",
-  }),
-);
+      reads: true,
+    }),
+    section: hook({
+      says: "Somebody looks at their account page. Show what they have here, each part as a `<section>` with a heading.",
+      input: {
+        account: Schema.String,
+        /** The language of the page. */
+        language: Schema.String,
+      },
+      output: Schema.Array(Schema.instanceOf(Html)),
+      reads: true,
+    }),
+  },
+});
 
 /** What `site.rateLimit` asks. This module answers it, because it knows who is visiting. */
 export const LimitCalls = calls(
@@ -80,80 +236,5 @@ export const LimitCalls = calls(
     // A page that counts its visitors must still open in a preview.
     inPreview: true,
     log: "never",
-  }),
-);
-
-const Person = Schema.Struct({
-  id: Schema.String,
-  email: Schema.String,
-  name: Schema.NullOr(Schema.String),
-  /** From the first of the site's own fields with `format: "phone"` that they filled in. */
-  phone: Schema.NullOr(Schema.String),
-  /** Milliseconds since 1970. */
-  createdAt: Schema.Int,
-});
-const OpenedPerson = Schema.Struct({
-  ...Person.fields,
-  /** Goes back with a change. If the account has changed since, that is refused with `condition`. */
-  version: Schema.String,
-  /** The site's own fields, also the private ones. */
-  values: Values,
-});
-const reading = { can: "people.read" } as const;
-const changing = { can: "people.edit" } as const;
-
-/** What staff ask for in Studio. */
-export const AccountsStaffCalls = calls(
-  /** The people with an account, whoever came last first. */
-  call("accounts.list", {
-    /** `search` finds words in names and email addresses, and three digits or more of a phone number. */
-    input: listing,
-    output: Schema.Struct(pageOf(Person)),
-    staff: reading,
-    reads: true,
-  }),
-  call("accounts.open", {
-    input: { id: Schema.String },
-    output: OpenedPerson,
-    staff: reading,
-    reads: true,
-  }),
-  /** For somebody who hasn't signed in yet. An email that has an account is a `duplicate`. */
-  call("accounts.create", {
-    input: {
-      /** `email`, perhaps `name`, and the site's own fields. */
-      person: Values,
-      /** Tells them by email how to sign in. */
-      invite: Schema.Boolean,
-    },
-    output: OpenedPerson,
-    staff: changing,
-    thing: "account",
-  }),
-  /** Also what the person can't change, which are the fields with `visitor: "read"` or `"hidden"`. */
-  call("accounts.change", {
-    input: {
-      id: Schema.String,
-      version: Schema.String,
-      /** Only what they changed: `name` and the site's own fields. */
-      values: Values,
-    },
-    output: OpenedPerson,
-    staff: changing,
-    thing: "account",
-  }),
-  /** Sends the email from `accounts.create`, also a second time. */
-  call("accounts.invite", {
-    input: { id: Schema.String },
-    output: Schema.Void,
-    staff: changing,
-    thing: "account",
-  }),
-  /** Deletes an account with everything that belongs to it. */
-  call("accounts.delete", {
-    input: { id: Schema.String },
-    output: Schema.Void,
-    staff: changing,
-    thing: "account",
   }),
 );

@@ -1,12 +1,9 @@
 import { newSecret } from "@repo/definition/values";
-import { Call, Database, hash, log } from "@repo/module/runtime";
+import { Call, Database, hash, log, rowsOf } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
-import type { Statement } from "effect/sql/Statement";
 
 const day = 86_400_000;
 /** Somebody who comes back within this time stays signed in. */
@@ -21,16 +18,7 @@ const Session = Schema.Struct({
   expires_at: Schema.Int,
 });
 
-const inDatabase = Effect.map(Database, ({ sql, batch }) => ({
-  sql,
-  batch,
-  find: SqlSchema.findOneOption({
-    Request: Schema.Struct({ id: Schema.String, now: Schema.Int }),
-    Result: Session,
-    execute: ({ id, now }) => sql`SELECT id, account_id, signed_in_at, expires_at
-      FROM accounts_sessions WHERE id = ${id} AND expires_at > ${now}`,
-  }),
-}));
+const readSessions = rowsOf(Session);
 
 /** What a session is kept under. Whoever reads the database can't make the cookie from it. */
 export const sessionIdOf = (secret: string) => hash(secret);
@@ -58,13 +46,13 @@ export const extendSession = Effect.fnUntraced(function* (session: {
 export const findSession = Effect.gen(function* () {
   const id = yield* currentId;
   if (id === null) return null;
-  const { find } = yield* inDatabase;
-  const found = yield* find({ id, now: yield* Clock.currentTimeMillis }).pipe(
-    Effect.catchTag("SchemaError", Effect.die),
-  );
-  if (Option.isNone(found)) return null;
-  yield* extendSession(found.value);
-  return found.value;
+  const { sql } = yield* Database;
+  const [found] = yield* readSessions(sql`SELECT id, account_id, signed_in_at, expires_at
+    FROM accounts_sessions
+    WHERE id = ${id} AND expires_at > ${yield* Clock.currentTimeMillis}`);
+  if (!found) return null;
+  yield* extendSession(found);
+  return found;
 });
 
 /** The part of a query that finds the visitor's session, or `null` if there is no cookie. */
@@ -76,33 +64,17 @@ export const sessionCondition = Effect.gen(function* () {
     AND accounts_sessions.expires_at > ${yield* Clock.currentTimeMillis}`;
 });
 
-/** A session with a new secret, which nobody else can know. */
-const newSession = Effect.fnUntraced(function* (accountId: string) {
-  const { sql } = yield* Database;
+/** Signs in with a secret that nobody else can know, and ends the session that this browser had. */
+export const startSession = Effect.fnUntraced(function* (accountId: string) {
+  const { sql, batch } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const secret = newSecret();
-  const statement = sql`INSERT INTO accounts_sessions (id, account_id, signed_in_at, expires_at)
-    VALUES (${yield* sessionIdOf(secret)}, ${accountId}, ${now}, ${now + lifetime})`;
-  return { secret, statement };
-});
-
-/** Signs in, and ends the session that this browser had before. */
-export const startSession = Effect.fnUntraced(function* (accountId: string) {
-  const { sql } = yield* Database;
-  const { secret, statement } = yield* newSession(accountId);
-  const statements: readonly Statement<object>[] = [
+  yield* batch([
     sql`DELETE FROM accounts_sessions WHERE id = ${yield* currentId}`,
-    statement,
-  ];
-  const cookie: NewCookie = { kept: "session", value: secret, seconds: cookieSeconds };
-  return { statements, cookie };
-});
-
-/** For tests: signs in without a code, and gives the value of the browser's cookie. */
-export const simulatedSession = Effect.fnUntraced(function* (accountId: string) {
-  const { secret, statement } = yield* newSession(accountId);
-  yield* statement;
-  return secret;
+    sql`INSERT INTO accounts_sessions (id, account_id, signed_in_at, expires_at)
+      VALUES (${yield* sessionIdOf(secret)}, ${accountId}, ${now}, ${now + lifetime})`,
+  ]);
+  return { kept: "session", value: secret, seconds: cookieSeconds } satisfies NewCookie;
 });
 
 export const noSession: NewCookie = { kept: "session", value: null, seconds: 0 };
