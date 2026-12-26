@@ -7,7 +7,6 @@ import * as Effect from "effect/Effect";
 
 import { refuseUsedUp } from "../cart/code.ts";
 import { writeOptions } from "../catalogue/options.ts";
-import { keepStock, thingsOf } from "../catalogue/stock.ts";
 import { type OrderRow, writeAddress } from "../orders/rows.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/totals.ts";
@@ -64,64 +63,59 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
   const number = yield* numberOf(order);
   const total = subtotal - discount + delivery.price;
 
-  const save = Effect.fnUntraced(
-    function* (held: { payment: string; until: number }) {
-      const usedCode = code.takes ? code.name : null;
-      const now = yield* Clock.currentTimeMillis;
-      return [
-        yield* refuseUsedUp(order.id, usedCode),
-        sql<object>`UPDATE shop_orders SET ${sql.update({
-          language,
-          email,
-          name,
-          phone,
-          address: address && writeAddress(address),
-          country,
-          delivery_id: delivery.id,
-          delivery_name: delivery.name,
-          collects: Number(delivery.collects),
-          currency,
-          subtotal,
-          code: usedCode,
-          discount,
-          delivery: delivery.price,
-          total,
-          tax: tax ? taxIn(total, tax.percent) : null,
-          payment_id: held.payment,
-          pays_until: held.until,
-          updated_at: now,
-        })} WHERE id = ${order.id}`,
-        sql<object>`DELETE FROM shop_order_lines WHERE order_id = ${order.id}`,
-        ...things.map(
-          ({ product, variant, title, options, sku, note, quantity, price }, position) =>
-            sql<object>`INSERT INTO shop_order_lines ${sql.insert({
-              id: crypto.randomUUID(),
-              order_id: order.id,
-              position,
-              product,
-              variant,
-              title,
-              options: writeOptions(options),
-              sku,
-              note,
-              quantity,
-              price,
-              total: lines[position] ?? 0,
-            })}`,
-        ),
-        ...writeOrderTerms(sql, { id: order.id, number, email, name, language }),
-        ...(yield* keepStock(order.id, yield* thingsOf(order.id), held.until)),
-      ];
-    },
-    Effect.provideService(Database, database),
-  );
+  const save = Effect.gen(function* () {
+    const usedCode = code.takes ? code.name : null;
+    const now = yield* Clock.currentTimeMillis;
+    return [
+      yield* refuseUsedUp(order.id, usedCode),
+      sql<object>`UPDATE shop_orders SET ${sql.update({
+        language,
+        email,
+        name,
+        phone,
+        address: address && writeAddress(address),
+        country,
+        delivery_id: delivery.id,
+        delivery_name: delivery.name,
+        collects: Number(delivery.collects),
+        currency,
+        subtotal,
+        code: usedCode,
+        discount,
+        delivery: delivery.price,
+        total,
+        tax: tax ? taxIn(total, tax.percent) : null,
+        updated_at: now,
+      })} WHERE id = ${order.id}`,
+      sql<object>`DELETE FROM shop_order_lines WHERE order_id = ${order.id}`,
+      ...things.map(
+        ({ product, variant, title, options, sku, note, quantity, price }, position) =>
+          sql<object>`INSERT INTO shop_order_lines ${sql.insert({
+            id: crypto.randomUUID(),
+            order_id: order.id,
+            position,
+            product,
+            variant,
+            title,
+            options: writeOptions(options),
+            sku,
+            note,
+            quantity,
+            price,
+            total: lines[position] ?? 0,
+          })}`,
+      ),
+      ...writeOrderTerms(sql, { id: order.id, number, email, name, language }),
+    ];
+  }).pipe(Effect.provideService(Database, database));
 
   const returnTo = new URL(order.return_to, "https://site.invalid");
   returnTo.searchParams.set("order", order.id);
   const { url } = yield* sell({
     goods: order.id,
+    once: null,
     title: say("order", { number: String(number) }),
-    currency,
+    amount: { minorUnits: total, currency },
     lines: [
       ...things.map((thing, index) => ({
         title: code.takes

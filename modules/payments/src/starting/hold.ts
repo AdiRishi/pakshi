@@ -9,6 +9,7 @@ import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { isTheirs, type Sale } from "../rules/purchase.ts";
+import { askOrder } from "../settling/order-changed.ts";
 import { freePlaces, holderOf } from "../settling/places.ts";
 import { close } from "../settling/settle.ts";
 import type { KnownBuyer } from "./buyer.ts";
@@ -30,11 +31,8 @@ export const closePages = Effect.fnUntraced(function* ({ id }: Payment) {
   return isPaid;
 });
 
-/** What a module saves about its goods in the transaction that opens or changes their payment. */
-export type SaveGoods = (held: {
-  readonly payment: string;
-  readonly until: number;
-}) => Effect.Effect<readonly Statement<object>[], Refusal | SqlError, Call>;
+/** What the shop saves about an order in the transaction that opens or changes its payment. */
+export type SaveGoods = Effect.Effect<readonly Statement<object>[], Refusal | SqlError, Call>;
 
 /**
  * Makes what keeps the places of what it creates while they pay, or the goods. Files that the site
@@ -52,7 +50,8 @@ export const prepareHold = Effect.fnUntraced(function* (
   const by = holderOf(payment);
   const holdWith = <E, R>(work: Effect.Effect<void, E, R>) =>
     Effect.andThen(payments.update(payment.id, { heldUntil: until }), work);
-  if (saveGoods) return holdWith(runTheirs(saveGoods({ payment: payment.id, until })));
+  if (saveGoods)
+    return Effect.andThen(holdWith(runTheirs(saveGoods)), Effect.asVoid(askOrder(payment.goods)));
   if (known && (yield* Call).files.length === 0)
     return holdWith(ask(records, "keep", { records: known.creates, hold: { until, by } }));
   const collections = (yield* Call).release.definition.collections;
