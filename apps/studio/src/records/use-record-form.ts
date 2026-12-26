@@ -59,10 +59,16 @@ export function useRecordForm({ fields, saved, required = [], send }: Options): 
       try {
         return await send(values, Object.fromEntries(sent));
       } catch (error) {
-        if (!(error instanceof StaffRefusal) || !error.problems.length) throw error;
-        setRefused(error.problems);
+        if (!(error instanceof StaffRefusal)) throw error;
+        const { message } = error;
+        const ofFields = error.fields.flatMap((name): readonly Problem[] =>
+          fields[name] ? [{ field: name, path: name, label: name, message }] : [],
+        );
+        const found = error.problems.length ? error.problems : ofFields;
+        if (!found.length) throw error;
+        setRefused(found);
         const mistakes: Mistakes<Record<string, Json>> = Object.fromEntries(
-          error.problems.map(({ path, message }) => [path, message]),
+          found.map((problem) => [problem.path, problem.message]),
         );
         return { mistakes };
       }

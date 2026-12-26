@@ -3,14 +3,14 @@ import type { Fields } from "@repo/definition";
 import { applyChange } from "../fields/change.ts";
 import type { Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
-import { EditingProvider } from "../fields/editing.ts";
+import { EditingProvider, type Editing } from "../fields/editing.ts";
 import { useSite } from "../shell/site.ts";
 import type { RecordForm } from "./use-record-form.ts";
 
 interface RecordFieldsProps {
   /** The collection that has these fields. The input of a button has the one that it belongs to. */
   collection: string;
-  area?: "records" | "content";
+  area?: Editing["area"];
   fields: Fields;
   form: RecordForm;
   titles: Titles;

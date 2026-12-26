@@ -18,10 +18,10 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import type { accounts } from "../contract/index.ts";
-import { accountFields } from "../fields/kinds.ts";
+import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { phoneKeys } from "./called.ts";
-import { createdAt, filterAccounts } from "./filter.ts";
+import { comparable, createdAt, filterAccounts } from "./filter.ts";
 import {
   AccountRow,
   describeRows,
@@ -152,10 +152,14 @@ export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"
     ...page,
     list: [search, where],
   });
-  return { items: rows.map(showListed), nextCursor, total, seen };
+  const fields = accountFields((yield* Call).release.definition);
+  return { items: rows.map((row) => showListed(fields, row)), nextCursor, total, seen };
 });
 
-const showListed = ({ id, email, name, phone, language, may_sign_in, created_at }: PersonRow) => ({
+const showListed = (
+  all: AccountFields,
+  { id, email, name, phone, language, fields, may_sign_in, created_at }: PersonRow,
+) => ({
   id,
   email,
   name,
@@ -163,6 +167,12 @@ const showListed = ({ id, email, name, phone, language, may_sign_in, created_at 
   language,
   hasAccount: may_sign_in,
   createdAt: Date.parse(created_at),
+  // None of these holds a file.
+  values: decode(comparable(all), fields, {
+    withPrivate: true,
+    whole: false,
+    fileOf: () => undefined,
+  }),
 });
 
 /**
@@ -199,7 +209,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
   const fields = accountFields((yield* Call).release.definition);
   const fileOf = yield* findFiles(filesIn(fields, row.fields, true));
   return {
-    ...showListed(row),
+    ...showListed(fields, row),
     joinedAt: row.joined_at,
     hasSignedIn: hasSignedIn(row),
     version: yield* versionOf(row),

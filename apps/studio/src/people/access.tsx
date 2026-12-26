@@ -1,21 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { Button, Loaded, Section, TextLink, toast, useFormat, type Action } from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { api, ask, type Answer } from "../api.ts";
-import { Button } from "../components/button.tsx";
-import { FormDialog } from "../components/dialog.tsx";
-import { Loading, LoadFailed } from "../components/states.tsx";
-import { toasts } from "../components/toasts.tsx";
-import { useExplain } from "../errors.ts";
 import { titleIn } from "../fields/describe.ts";
-import { formatMoment } from "../format/dates.ts";
-import { Section } from "../layout/page.tsx";
+import { useWords } from "../i18n/words.ts";
+import { linkToRecord } from "../records/link.ts";
 import { useCan } from "../shell/me.ts";
-import { useClock, useSite } from "../shell/site.ts";
-import { everything, useTitles } from "./data.ts";
-import { GiveAccess } from "./give-access.tsx";
+import { useSite } from "../shell/site.ts";
+import { AccessDialog, useParts } from "./access-dialog.tsx";
+import { everything, refreshPeople, useTitles } from "./data.ts";
+import { words } from "./words.ts";
 
 type Grant = Answer<"access.list">[number];
 
@@ -26,128 +22,97 @@ interface AccessProps {
 
 /** What somebody may open on the website, and why. */
 export function Access({ accountId, name }: AccessProps) {
-  const { t } = useTranslation();
+  const text = useWords(words);
+  const { momentInside } = useFormat();
   const client = useQueryClient();
-  const clock = useClock();
-  const parts = useSite().accounts?.opens ?? [];
-  const mayEdit = useCan()("people.edit");
-  const canGive = mayEdit && parts.some((part) => part.canGive);
-  const [open, setOpen] = useState<
-    { kind: "give" } | { kind: "end"; grant: Grant; what: string }
-  >();
-  const grantsQuery = ask("access.list", { accountId });
-  const grants = useQuery(grantsQuery);
-  const entries = (grants.data ?? [])
-    .filter(({ opens }) => opens !== everything)
-    .map(({ collection, opens }) => ({ collection, id: opens }));
-  const titles = useTitles(entries);
-  const showAgain = () => client.invalidateQueries({ queryKey: grantsQuery.queryKey });
+  const { accounts, collections } = useSite();
+  const canEdit = useCan()("people.edit");
+  const parts = useParts();
+  const [isGiving, setIsGiving] = useState(false);
+  const query = useQuery(ask("access.list", { accountId }));
+  const titles = useTitles(
+    (query.data ?? [])
+      .filter(({ opens }) => opens !== everything)
+      .map(({ collection, opens }) => ({ collection, id: opens })),
+  );
 
-  const labelOf = (collection: string) =>
-    parts.find((one) => one.collection === collection)?.label ?? "";
+  const partOf = (collection: string) =>
+    accounts?.opens.find((one) => one.collection === collection)?.label ?? "";
   const whatIs = ({ collection, opens }: Grant) =>
     opens === everything
-      ? t("access.everythingIn", { label: labelOf(collection) })
-      : `${titleIn(titles, collection, opens) || t("common.untitled")}, ${labelOf(collection)}`;
-
-  return (
-    <Section
-      title={t("access.title")}
-      actions={
-        canGive && (
-          <Button icon={<KeyRound aria-hidden />} onClick={() => setOpen({ kind: "give" })}>
-            {t("access.give")}
-          </Button>
-        )
-      }
-    >
-      {grants.isPending && <Loading rows={1} />}
-      {grants.isLoadingError && <LoadFailed error={grants.error} retry={() => grants.refetch()} />}
-      {grants.data?.length === 0 && <p className="text-muted-foreground">{t("access.none")}</p>}
-      <ul className="divide-line border-line divide-y border-y empty:hidden">
-        {grants.data?.map((grant) => {
-          const { collection, opens, because, since, until } = grant;
-          const what = whatIs(grant);
-          return (
-            <li
-              key={`${collection} ${opens} ${because} ${since}`}
-              className="flex items-center gap-4 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-medium wrap-anywhere">{what}</p>
-                <p className="text-muted-foreground text-sm">
-                  {[
-                    t(`access.because.${because}`),
-                    until === null
-                      ? t("access.forGood")
-                      : t("access.until", { when: formatMoment(until, clock) }),
-                  ].join(" ")}
-                </p>
-              </div>
-              {mayEdit && because === "gift" && (
-                <Button
-                  aria-label={`${t("access.end")}: ${what}`}
-                  onClick={() => setOpen({ kind: "end", grant, what })}
-                >
-                  {t("access.end")}
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {open?.kind === "give" && (
-        <GiveAccess
-          accountId={accountId}
-          name={name}
-          onDone={showAgain}
-          onClose={() => setOpen(undefined)}
-        />
-      )}
-      {open?.kind === "end" && (
-        <EndAccess
-          accountId={accountId}
-          grant={open.grant}
-          what={open.what}
-          onDone={showAgain}
-          onClose={() => setOpen(undefined)}
-        />
-      )}
-    </Section>
-  );
-}
-
-interface EndAccessProps {
-  accountId: string;
-  grant: Grant;
-  what: string;
-  onDone: () => Promise<void>;
-  onClose: () => void;
-}
-
-function EndAccess({ accountId, grant, what, onDone, onClose }: EndAccessProps) {
-  const { t } = useTranslation();
-  const explain = useExplain();
-  const end = useMutation({
-    mutationFn: () =>
-      api.call("access.end", { accountId, opens: { [grant.collection]: grant.opens } }),
-    onSuccess: async () => {
-      await onDone();
-      toasts.add({ title: t("access.ended") });
-      onClose();
+      ? text.everythingIn(partOf(collection))
+      : text.oneIn(titleIn(titles, collection, opens) || text.untitled, partOf(collection));
+  const linkTo = ({ collection, opens }: Grant) => {
+    const known = collections.find((one) => one.name === collection);
+    return known && opens !== everything ? <Link {...linkToRecord(known, opens)} /> : undefined;
+  };
+  const end = (grant: Grant, what: string): Action => ({
+    label: text.end,
+    about: what,
+    onAction: async () => {
+      await api.call("access.end", { accountId, opens: { [grant.collection]: grant.opens } });
+      toast.success(text.ended);
+      await refreshPeople(client);
+    },
+    asks: {
+      kind: "allow",
+      question: text.endTitle,
+      consequence: grant.opens === everything ? text.endAllWhy : text.endWhy(what),
+      confirm: text.end,
     },
   });
   return (
-    <FormDialog
-      title={t("access.endTitle")}
-      description={t(grant.opens === everything ? "access.endAllHelp" : "access.endHelp", {
-        what,
-      })}
-      action={t("access.end")}
-      pending={end.isPending}
-      problem={end.error ? explain(end.error) : undefined}
-      onClose={onClose}
-      onSubmit={() => end.mutate()}
-    />
+    <Section
+      title={text.access}
+      action={
+        canEdit && parts.length > 0
+          ? { label: text.give, onAction: () => setIsGiving(true) }
+          : undefined
+      }
+    >
+      <Loaded from={query}>
+        {(grants) =>
+          grants.length === 0 ? (
+            <p className="text-muted-foreground">{text.accessNone}</p>
+          ) : (
+            <ul aria-label={text.access} className="border-border divide-border divide-y border-y">
+              {grants.map((grant) => {
+                const { collection, opens, because, since, until } = grant;
+                const what = whatIs(grant);
+                const link = linkTo(grant);
+                const lasts = until === null ? text.forGood : text.until(momentInside(until));
+                return (
+                  <li
+                    key={`${collection} ${opens} ${because} ${since}`}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1 basis-56">
+                      <p className="font-semibold wrap-anywhere">
+                        {link ? <TextLink link={link}>{what}</TextLink> : what}
+                      </p>
+                      <p className="text-muted-foreground">{`${text.because[because]}, ${lasts}`}</p>
+                    </div>
+                    {canEdit && because === "gift" && <Button {...end(grant, what)} />}
+                  </li>
+                );
+              })}
+            </ul>
+          )
+        }
+      </Loaded>
+      {isGiving && (
+        <AccessDialog
+          parts={parts}
+          does="give"
+          title={text.giveTitle(name)}
+          send={async (opens, until) => {
+            await api.call("access.give", { accountId, opens, until });
+            toast.success(text.given(name));
+            await refreshPeople(client);
+          }}
+          onClose={() => setIsGiving(false)}
+        />
+      )}
+    </Section>
   );
 }

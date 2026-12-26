@@ -98,7 +98,7 @@ interface FixedProps {
 }
 
 /** A value among the others that nobody can change here. */
-export const Fixed = ({ label, why, children }: FixedProps) => (
+const Fixed = ({ label, why, children }: FixedProps) => (
   <div className="grid gap-1.5">
     <p className="font-medium">{label}</p>
     <div className="bg-wash rounded-lg px-3 py-2">{children}</div>

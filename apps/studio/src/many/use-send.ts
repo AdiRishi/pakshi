@@ -7,7 +7,7 @@ import { useMany, type Job } from "./provider.tsx";
 
 /** The list that somebody chooses in, as the page shows it now. */
 export interface ListNow {
-  readonly collection: Collection;
+  readonly collection: Pick<Collection, "name" | "label">;
   readonly area: Kept["area"];
   /** What the list was asked, without its page. */
   readonly asked: Readonly<Record<string, Json>>;

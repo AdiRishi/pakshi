@@ -32,6 +32,8 @@ const ListedPerson = Schema.Struct({
   hasAccount: Schema.Boolean,
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
+  /** The site's own fields that a list can be narrowed by. */
+  values: Values,
 });
 const OpenedPerson = Schema.Struct({
   ...ListedPerson.fields,

@@ -1,229 +1,256 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { AtSign, Ellipsis, Mail, Pencil, Trash2 } from "lucide-react";
+import { Facts, Form, Loaded, Section, TextLink, toast, useFormat, type Action } from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { AtSign, Mail, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
+import { useHistoryOf } from "../activity/use-history.tsx";
 import { api } from "../api.ts";
-import { Button, IconButton } from "../components/button.tsx";
-import { FormDialog } from "../components/dialog.tsx";
-import { Menu, MenuItem } from "../components/menu.tsx";
-import { Loading, LoadFailed } from "../components/states.tsx";
-import { toasts } from "../components/toasts.tsx";
-import { useExplain } from "../errors.ts";
-import { ShowAll } from "../fields/show.tsx";
-import { readText, readTexts } from "../fields/values.ts";
-import { formatMoment } from "../format/dates.ts";
-import { Page, Section } from "../layout/page.tsx";
+import { Anchor } from "../components/anchor.tsx";
+import { nameOf } from "../fields/describe.ts";
+import { Show } from "../fields/show.tsx";
+import { isBlank } from "../fields/values.ts";
+import { useWords } from "../i18n/words.ts";
+import { wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { RecordsOf } from "../records/related.tsx";
+import { editable, isSetBySite, useRecordForm } from "../records/use-record-form.ts";
+import { saveOver } from "../saving/merge.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useSite, useSiteLanguageName, type Site } from "../shell/site.ts";
+import { Page } from "../shell/page.tsx";
+import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { Access } from "./access.tsx";
 import { ChangeAddress } from "./change-address.tsx";
-import { nameOfPerson, personQuery, refreshPeople, useTitles, type Person } from "./data.ts";
-import { PersonForm } from "./person-form.tsx";
+import { nameOfPerson, personQuery, refreshPeople, valuesOf, type Person } from "./data.ts";
+import {
+  languageField,
+  useAbout,
+  useHasLanguages,
+  useOwnFields,
+  useTitlesIn,
+  type Accounts,
+} from "./fields.ts";
+import { PersonFields } from "./person-fields.tsx";
+import { words } from "./words.ts";
 
-const route = getRouteApi("/studio/people/$id");
+/** Leads back to the list as somebody left it. */
+function useBack() {
+  const { title } = useWords(words);
+  return {
+    label: title,
+    link: <Link to="/people" search={wayOf("accounts")?.address ?? {}} />,
+  };
+}
 
 export function PersonPage() {
-  const { t } = useTranslation();
-  const { id } = route.useParams();
+  const { title } = useWords(words);
+  const back = useBack();
+  const { id } = getRouteApi("/studio/people/$id").useParams();
   const { accounts } = useSite();
   const query = useQuery({ ...personQuery(id), enabled: accounts !== null });
   if (!accounts) return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
-  const back = { to: { to: "/people" }, label: t("menu.people") } as const;
-  if (query.data) return <OnePerson key={id} person={query.data} accounts={accounts} back={back} />;
+  if (query.data) return <OnePerson key={id} person={query.data} accounts={accounts} />;
   return (
-    <Page title={t("menu.people")} back={back} width="text">
-      {query.error ? (
-        <LoadFailed error={query.error} retry={() => query.refetch()} />
-      ) : (
-        <Loading rows={5} />
-      )}
+    <Page title={title} back={back}>
+      <Loaded from={query}>{() => null}</Loaded>
     </Page>
   );
 }
 
-interface PersonProps {
-  person: Person;
-  accounts: NonNullable<Site["accounts"]>;
-  back: Parameters<typeof Page>[0]["back"];
-}
-
-function OnePerson({ person, accounts, back }: PersonProps) {
-  const { t } = useTranslation();
-  const clock = useClock();
+function OnePerson({ person, accounts }: { person: Person; accounts: Accounts }) {
+  const { id, email, phone, hasAccount, joinedAt, hasSignedIn, createdAt } = person;
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const client = useQueryClient();
   const { collections } = useSite();
   const languageName = useSiteLanguageName();
-  const { hasAccount, joinedAt } = person;
-  const howToJoin = accounts.join === "anyone" ? "people.canJoin" : "people.canInvite";
-  const withoutAccount = t(person.email ? howToJoin : "people.cantSignIn");
-  const joined =
-    joinedAt === null
-      ? t("people.neverSignedIn")
-      : t("people.joined", { when: formatMoment(joinedAt, clock) });
-  const { fields } = accounts;
-  const can = useCan();
-  const [isEditing, setIsEditing] = useState(false);
-  const [asks, setAsks] = useState<"address" | "invite" | "delete">();
-  const close = () => setAsks(undefined);
-  const titles = useTitles(
-    Object.entries(fields).flatMap(([name, field]) =>
-      field.kind === "reference"
-        ? (field.many ? readTexts(person.values[name]) : [readText(person.values[name]) ?? ""])
-            .filter(Boolean)
-            .map((id) => ({ collection: field.to, id }))
-        : [],
+  const hasLanguages = useHasLanguages();
+  const canEdit = useCan()("people.edit");
+  const name = nameOfPerson(person);
+  const back = useBack();
+  const saved = valuesOf(person);
+  const titles = useTitlesIn(accounts, [saved]);
+
+  const about = useAbout(!hasSignedIn);
+  const all = useOwnFields(accounts);
+  const own = editable(all);
+  const form = useRecordForm({
+    fields: { ...own, ...about, ...languageField },
+    saved,
+    send: async (_, values) => {
+      const isSaved = await saveOver({
+        saved,
+        changes: values,
+        version: person.version,
+        send: (version) => api.call("accounts.change", { id, values, version }),
+        readAgain: async () => {
+          const theirs = await client.query({ ...personQuery(id), staleTime: 0 });
+          return { values: valuesOf(theirs), version: theirs.version };
+        },
+      });
+      if (!isSaved) return { problem: text.changedMeanwhile };
+      await refreshPeople(client);
+      return undefined;
+    },
+  });
+
+  const { invite, remove } = useActions(person);
+  const [isReaddressing, setIsReaddressing] = useState(false);
+  const address: Action = {
+    label: text.address,
+    icon: <AtSign aria-hidden />,
+    onAction: () => setIsReaddressing(true),
+  };
+  const history = useHistoryOf({ kind: "person", collection: null, id, name });
+  const howToJoin = accounts.join === "anyone" ? text.canJoin : text.canInvite;
+  const account = !hasAccount
+    ? email
+      ? howToJoin
+      : text.cantSignIn
+    : joinedAt === null
+      ? text.neverSignedIn
+      : text.joined(momentInside(joinedAt));
+
+  const ids = wayOf("accounts")?.ids ?? [];
+  const at = ids.indexOf(id);
+  const beside = (label: string, other: string | undefined) =>
+    at < 0 || other === undefined
+      ? undefined
+      : { label, link: <Link to="/people/$id" params={{ id: other }} /> };
+
+  const read = {
+    ...(!canEdit && { ...about, ...(hasLanguages && { language: languageOnly(text.language) }) }),
+    ...Object.fromEntries(
+      Object.entries(all).filter(([, field]) => !canEdit || isSetBySite(field)),
     ),
-  );
-  const owned = collections.filter((collection) => collection.owned);
+  };
+  const shown = Object.entries(read).filter(([field]) => !isBlank(saved[field]));
   return (
     <Page
-      title={nameOfPerson(person)}
+      title={name}
       back={back}
-      width="text"
-      note={[
-        t("people.sinceWhen", { when: formatMoment(person.createdAt, clock) }),
-        hasAccount ? joined : withoutAccount,
-      ].join(" ")}
-      actions={
-        !isEditing &&
-        can("people.edit") && (
-          <>
-            <Button icon={<Pencil aria-hidden />} onClick={() => setIsEditing(true)}>
-              {t("common.change")}
-            </Button>
-            <Menu
-              align="end"
-              trigger={
-                <IconButton label={t("common.more")}>
-                  <Ellipsis aria-hidden />
-                </IconButton>
-              }
-            >
-              {person.email && (
-                <MenuItem onClick={() => setAsks("invite")}>
-                  <Mail aria-hidden />
-                  {t("people.invite")}
-                </MenuItem>
-              )}
-              {person.hasSignedIn && (
-                <MenuItem onClick={() => setAsks("address")}>
-                  <AtSign aria-hidden />
-                  {t("people.address")}
-                </MenuItem>
-              )}
-              <MenuItem onClick={() => setAsks("delete")}>
-                <Trash2 aria-hidden />
-                {t("people.delete")}
-              </MenuItem>
-            </Menu>
-          </>
-        )
+      facts={
+        <span className="flex flex-wrap gap-x-4">
+          <span>{text.addedOn(momentInside(createdAt))}</span>
+          <span>{account}</span>
+          {email && <TextLink link={<Anchor href={`mailto:${email}`} />}>{email}</TextLink>}
+          {phone && (
+            <TextLink link={<Anchor href={`tel:${phone.replaceAll(/[^\d+]/gu, "")}`} />}>
+              <bdi dir="ltr">{phone}</bdi>
+            </TextLink>
+          )}
+        </span>
       }
+      actions={invite && joinedAt === null ? [invite] : []}
+      more={[
+        [
+          ...(invite && joinedAt !== null ? [invite] : []),
+          ...(canEdit && hasSignedIn ? [address] : []),
+        ],
+        history,
+        ...(canEdit ? [[remove]] : []),
+      ]}
+      beside={{
+        previous: beside(text.previous, ids[at - 1]),
+        next: beside(text.next, ids[at + 1]),
+      }}
     >
-      <Section title={t("people.details")}>
-        {isEditing ? (
-          <PersonForm
-            accounts={accounts}
-            person={person}
-            titles={titles}
-            onDone={() => setIsEditing(false)}
-          />
-        ) : (
-          <ShowAll
-            fields={{
-              email: { kind: "text", format: "email", label: t("people.email") },
-              phone: { kind: "text", format: "phone", label: t("people.phone") },
-              language: { kind: "text", label: t("people.language") },
-              ...fields,
-            }}
-            values={{
-              email: person.email,
-              phone: person.phone,
-              language: person.language && languageName(person.language),
-              ...person.values,
-            }}
-            titles={titles}
-          />
+      <div className="grid max-w-2xl gap-10">
+        {canEdit && (
+          <Form form={form}>
+            <PersonFields about={about} own={own} form={form} titles={titles} />
+            {hasSignedIn && <p className="text-muted-foreground">{text.emailFixed}</p>}
+          </Form>
         )}
-      </Section>
-      <Access accountId={person.id} name={nameOfPerson(person)} />
-      <MoneyAbout about={{ accountId: person.id }} {...(person.email && { email: person.email })} />
-      {owned.map((collection) => (
-        <RecordsOf
-          key={collection.name}
-          collection={collection}
-          by={{ field: "accountId", id: person.id, title: nameOfPerson(person) }}
-        />
-      ))}
-      {asks === "address" && <ChangeAddress person={person} onClose={close} />}
-      {asks === "invite" && <InvitePerson person={person} onClose={close} />}
-      {asks === "delete" && <DeletePerson person={person} onClose={close} />}
+        {shown.length > 0 && (
+          <Section title={canEdit ? text.notYours : text.details}>
+            <Facts
+              items={shown.map(([field, one]) => [
+                nameOf(field, one),
+                field === "language" && person.language ? (
+                  languageName(person.language)
+                ) : (
+                  <Show key={field} field={one} value={saved[field]} titles={titles} />
+                ),
+              ])}
+            />
+          </Section>
+        )}
+        <Access accountId={id} name={name} />
+        <div className="empty:hidden">
+          <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
+        </div>
+        {collections
+          .filter(({ owned }) => owned)
+          .map((collection) => (
+            <RecordsOf
+              key={collection.name}
+              collection={collection}
+              by={{ field: "accountId", id, title: name }}
+            />
+          ))}
+      </div>
+      {isReaddressing && <ChangeAddress person={person} onClose={() => setIsReaddressing(false)} />}
     </Page>
   );
 }
 
-interface AskProps {
-  person: Person;
-  onClose: () => void;
+const languageOnly = (label: string) => ({ kind: "text", label }) as const;
+
+interface PersonActions {
+  /** Only for somebody with an address, and by whoever may change people. */
+  readonly invite: Action | undefined;
+  readonly remove: Action;
 }
 
-function InvitePerson({ person, onClose }: AskProps) {
+function useActions(person: Person): PersonActions {
   const { id, email, hasAccount } = person;
-  const { t } = useTranslation();
-  const client = useQueryClient();
-  const explain = useExplain();
-  const invite = useMutation({
-    mutationFn: () => api.call("accounts.invite", { id }),
-    onSuccess: async () => {
-      await refreshPeople(client);
-      toasts.add({ title: t("team.sent", { email }) });
-      onClose();
-    },
-  });
-  return (
-    <FormDialog
-      title={t("people.inviteTitle", { name: nameOfPerson(person) })}
-      description={t(hasAccount ? "people.inviteHelp" : "people.inviteHelpNew", { email })}
-      action={t("people.send")}
-      pending={invite.isPending}
-      problem={invite.error ? explain(invite.error) : undefined}
-      onClose={onClose}
-      onSubmit={() => invite.mutate()}
-    />
-  );
-}
-
-function DeletePerson({ person, onClose }: AskProps) {
-  const { id } = person;
-  const name = nameOfPerson(person);
-  const { t } = useTranslation();
+  const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
-  const explain = useExplain();
-  const remove = useMutation({
-    mutationFn: () => api.call("accounts.delete", { id }),
-    onSuccess: async () => {
-      toasts.add({ title: t("people.deleted", { name }) });
-      await navigate({ to: "/people" });
-      await client.invalidateQueries();
+  const canEdit = useCan()("people.edit");
+  const name = nameOfPerson(person);
+  return {
+    invite:
+      canEdit && email
+        ? {
+            label: text.invite,
+            icon: <Mail aria-hidden />,
+            onAction: async () => {
+              await api.call("accounts.invite", { id });
+              toast.success(text.invited(email));
+              await refreshPeople(client);
+            },
+            asks: {
+              kind: "send",
+              question: text.inviteTitle(name),
+              consequence: hasAccount ? text.inviteWhy(email) : text.inviteWhyNew(email),
+              confirm: text.inviteConfirm,
+            },
+          }
+        : undefined,
+    remove: {
+      label: text.delete,
+      icon: <Trash2 aria-hidden />,
+      onAction: async () => {
+        await api.call("accounts.delete", { id });
+        toast.success(text.deleted(name));
+        await navigate({
+          to: "/people",
+          search: wayOf("accounts")?.address ?? {},
+          ignoreBlocker: true,
+        });
+        await refreshPeople(client);
+      },
+      asks: {
+        kind: "delete",
+        question: text.deleteTitle(name),
+        consequence: hasAccount ? text.deleteWhy : text.deleteWhyNoAccount,
+        confirm: text.delete,
+      },
     },
-  });
-  return (
-    <FormDialog
-      title={t("people.deleteTitle", { name })}
-      description={t(person.hasAccount ? "people.deleteHelp" : "people.deleteHelpNoAccount")}
-      action={t("people.delete")}
-      danger
-      pending={remove.isPending}
-      problem={remove.error ? explain(remove.error) : undefined}
-      onClose={onClose}
-      onSubmit={() => remove.mutate()}
-    />
-  );
+  };
 }

@@ -9,7 +9,6 @@ import {
 import { X } from "lucide-react";
 import { useState } from "react";
 
-import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { searchPeople, useChoices } from "../lists/filters.ts";
 import { titleIn } from "./describe.ts";
@@ -96,16 +95,7 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
 
 function useSearch(to: string): SearchFound {
   const { collection, area } = useEditing();
-  const choices = useChoices(collection, area === "content" ? "content" : "records");
+  const choices = useChoices(collection, area);
   // A field that names a person chooses among the people with an account.
-  if (to === "accounts") return searchPeople;
-  if (area !== "accounts") return choices(to);
-  return async (text, options) => {
-    const found = await api.call(
-      "entries.find",
-      { collection: to, search: text.trim() || null },
-      options,
-    );
-    return { items: found.map(({ id, title }) => ({ value: id, label: title })), hasMore: false };
-  };
+  return to === "accounts" ? searchPeople : choices(to);
 }

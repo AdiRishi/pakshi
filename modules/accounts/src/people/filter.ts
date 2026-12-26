@@ -13,7 +13,7 @@ import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { accountFields } from "../fields/kinds.ts";
+import { accountFields, type AccountFields } from "../fields/kinds.ts";
 
 /** What every person has, in a column of its own. */
 const columns = new Map<string, FieldDefinition>([
@@ -45,14 +45,14 @@ function valueOf(name: string, field: FieldDefinition, bind: (value: Scalar) => 
   return `coalesce(${value}, ${bind(isScalar ? fallback : JSON.stringify(fallback))})`;
 }
 
+/** The site's own fields that a list can be narrowed by. They all fit into a line of it. */
+export const comparable = (fields: AccountFields): AccountFields =>
+  Object.fromEntries(Object.entries(fields).filter(([, field]) => isComparable(field)));
+
 /** Reads a `where` as a condition, and refuses what would match by accident. */
 export const filterAccounts = Effect.fnUntraced(function* (where: Where, asks: "site" | "staff") {
   const { sql } = yield* Database;
-  const own = new Map(
-    Object.entries(accountFields((yield* Call).release.definition)).filter(([, field]) =>
-      isComparable(field),
-    ),
-  );
+  const own = new Map(Object.entries(comparable(accountFields((yield* Call).release.definition))));
   const others = new Map([...columns, ...(asks === "staff" ? forStaff : [])]);
   const fieldOf = (name: string) => others.get(name) ?? own.get(name);
   const names = [...own.keys(), ...others.keys()];
