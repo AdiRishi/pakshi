@@ -45,7 +45,7 @@ import {
   planDeployment,
   readStatus,
 } from "../projects/projects";
-import { deleteSecret, listSecrets, saveSecrets } from "../projects/secrets";
+import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { askGit, findSource, openSource } from "../projects/source";
 import { cancelOffer, offerProject } from "../projects/transfer";
 import { deleteProject, deploy, rewind, rollBack } from "../projects/wanted";
@@ -218,7 +218,8 @@ const secrets = HttpApiBuilder.group(CloudApi, "secrets", (calls) =>
     )
     .handle("delete", ({ params: { name } }) =>
       forProject((project) => deleteSecret(project, name), Refused, NotNow),
-    ),
+    )
+    .handle("renewKey", () => forProject(renewKey, Refused, NotNow)),
 );
 
 const domains = HttpApiBuilder.group(CloudApi, "domains", (calls) =>

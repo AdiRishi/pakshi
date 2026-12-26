@@ -22,7 +22,7 @@ it("never sends a form twice", async () => {
   const cutOff = await post("/pakshi/forms/questions", "question=Why", "text/plain");
   // Nobody knows whether it was saved.
   expect([cutOff.status, await cutOff.json()]).toEqual([
-    500,
+    503,
     { failed: expect.stringContaining("Something went wrong"), request: expect.any(String) },
   ]);
   const later = await post("/pakshi/forms/questions", "question=How", "text/plain");

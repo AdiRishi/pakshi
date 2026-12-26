@@ -62,7 +62,6 @@ interface Options<Services, E> {
   /** Answers what a module asks the site's own code. Without it, there is none. */
   readonly site?: {
     readonly send: (request: Request) => Promise<Response>;
-    readonly secret: string;
   };
   /** Who asks, if a test doesn't say it. */
   readonly caller?: Omit<Caller, "release">;

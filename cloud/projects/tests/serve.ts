@@ -47,7 +47,7 @@ const Outside = Schema.fromJsonString(
  */
 export async function serveFakeCloud() {
   const account = fakeCloud();
-  const keys = { account: accountId, token: account.token, masterSecret: "master" };
+  const keys = { account: accountId, token: account.token };
   const bucketKeys = { id: "key", secret: "secret" };
   const runtime = runtimeOf("first");
   await openCloud({ installation, ...keys, bucketKeys, fetch: account.fetch }).publishRuntime(
@@ -90,7 +90,6 @@ export async function serveFakeCloud() {
       INSTALLATION: JSON.stringify(installation),
       CLOUDFLARE_ACCOUNT: keys.account,
       CLOUDFLARE_TOKEN: keys.token,
-      MASTER_SECRET: keys.masterSecret,
       BUILDS_KEY_ID: bucketKeys.id,
       BUILDS_KEY_SECRET: bucketKeys.secret,
     },

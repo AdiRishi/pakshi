@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
@@ -28,7 +29,12 @@ const NewVersion = Schema.Struct({
       class_name: Schema.optionalKey(Schema.String),
       service: Schema.optionalKey(Schema.String),
       entrypoint: Schema.optionalKey(Schema.String),
-      props: Schema.optionalKey(Schema.Struct({ release: Schema.Int })),
+      props: Schema.optionalKey(
+        Schema.Struct({
+          release: Schema.optionalKey(Schema.Int),
+          from: Schema.optionalKey(Schema.String),
+        }),
+      ),
       bucket_name: Schema.optionalKey(Schema.String),
       queue_name: Schema.optionalKey(Schema.String),
       index_name: Schema.optionalKey(Schema.String),
@@ -161,6 +167,7 @@ export const newDatabase = (name: string): FakeDatabase => ({
   releases: [],
   live: null,
   liveRuntime: null,
+  key: randomUUID(),
   preparedBy: null,
 });
 
@@ -609,11 +616,10 @@ export function fakeAccount() {
       release: pakshi?.props?.release ?? null,
       secrets: Object.fromEntries(
         version.bindings.flatMap(({ name, type, text }) =>
-          type === "secret_text" && name !== "PAKSHI_SECRET" ? [[name, text ?? ""]] : [],
+          type === "secret_text" ? [[name, text ?? ""]] : [],
         ),
       ),
-      trusted:
-        bindingOf(version, "PAKSHI_SECRET")?.text === bindingOf(runtime, "PAKSHI_SECRET")?.text,
+      trusted: bindingOf(runtime, "SITE")?.props?.from === "pakshi",
     };
     return Response.json(page, { headers });
   }
@@ -626,7 +632,9 @@ export function fakeAccount() {
     if (!version) return new Response("There is nothing here yet", { status: 404 });
     // An object takes new code at once here, while some servers still have the Worker from before.
     return isRuntime(version)
-      ? fakeRuntime(liveVersion(name) ?? version, databases.get(name), request, files, version)
+      ? fakeRuntime(liveVersion(name) ?? version, databases.get(name), request, files, {
+          entrance: version,
+        })
       : runSite(version, url);
   }
 

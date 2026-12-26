@@ -341,7 +341,9 @@ it("changes nothing for a release that the Runtime can't work with", async () =>
   await shop.deploy(buildOf("two"));
   const fromAnotherTime = (version: typeof first) =>
     Object.assign(version ?? {}, {
-      annotations: { "workers/tag": writeLabel({ ...unpaired, format: 0 }) },
+      annotations: {
+        "workers/tag": writeLabel({ build: "one", release: 1, secrets: 0, format: 0 }),
+      },
     });
   fromAnotherTime(first);
   await expect(shop.rollBack(1)).rejects.toThrow("Update `pakshi` in the site");
@@ -352,8 +354,6 @@ it("changes nothing for a release that the Runtime can't work with", async () =>
   await expect(shop.deploy(buildOf("three"), "new")).rejects.toThrow("Nothing was changed");
   expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
 });
-
-const unpaired = { build: "one", release: 1, secrets: 0, pair: "other" };
 
 it("stops before a site with records in D1 would go online empty", async () => {
   const shop = openShop();
@@ -368,18 +368,6 @@ it("stops before a site with records in D1 would go online empty", async () => {
   await shop.destroy();
   await shop.deploy(buildOf("two"), "new");
   expect(await shop.page()).toMatchObject({ page: "two", release: 1 });
-});
-
-it("never changes the key that sessions and signed addresses depend on", async () => {
-  const shop = openShop();
-  await shop.deploy(buildOf("one"), "old");
-  const key = shop.settingOfRuntime("PAKSHI_KEY");
-  expect(key).toHaveLength(64);
-  // The site and the Runtime no longer match, as after a deployment that stopped halfway.
-  const site = shop.account.liveVersion("shop");
-  Object.assign(site ?? {}, { annotations: { "workers/tag": writeLabel(unpaired) } });
-  await shop.deploy(buildOf("two"), "new");
-  expect(shop.settingOfRuntime("PAKSHI_KEY")).toBe(key);
 });
 
 it("asks for the secrets that the site needs before it changes anything", async () => {

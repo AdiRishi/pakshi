@@ -1,4 +1,4 @@
-import { newDeployerKey } from "@repo/definition/hosting";
+import { fromPakshi, newDeployerKey } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, money, records } from "pakshi";
@@ -96,10 +96,9 @@ async function openDeployer() {
 }
 
 async function readDefinition() {
-  const headers = { Authorization: "Bearer shared" };
-  const bindings = { PAKSHI: { fetch: async () => new Response() }, PAKSHI_SECRET: "shared" };
-  const asked = new Request("https://site/pakshi/definition", { headers });
-  return (await worker.fetch(asked, bindings)).text();
+  const bindings = { PAKSHI: { fetch: async () => new Response() } };
+  const asked = new Request("https://site/pakshi/definition");
+  return (await worker.fetch(asked, bindings, fromPakshi)).text();
 }
 
 type Order = Awaited<ReturnType<typeof openDeployer>>;
@@ -241,11 +240,11 @@ export async function openWalks() {
     SITES_DOMAIN: "sites.example",
     STUDIO_DOMAIN: "studio.example",
     SITES: fakeNamespace({
-      walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live, PAKSHI_SECRET: "shared" }),
+      walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live }),
     }),
     PREVIEWS: fakeNamespace({
       "walks--0123456789ab": (request) =>
-        worker.fetch(request, { PAKSHI: PAKSHI.preview, PAKSHI_SECRET: "another", PREVIEW: "1" }),
+        worker.fetch(request, { PAKSHI: PAKSHI.preview, PREVIEW: "1" }),
     }),
   };
   const ask = (host: string, path = "/", init?: RequestInit) =>

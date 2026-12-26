@@ -15,6 +15,7 @@ export const fr = translation<typeof en>()({
   "job.unknownAdvice": "Si cela reste ici, prévenez la personne qui s'occupe du site.",
   "job.refused": "La personne qui a appuyé sur le bouton a reçu un refus : « {why} »",
   "log.byButton": "{what}, avec le bouton « {button} »",
+  "log.goneAccount": "un compte supprimé ({id})",
   "log.gone": "quelque chose qui n'existe plus",
   "log.hidden": "quelque chose que votre rôle ne montre pas",
 });

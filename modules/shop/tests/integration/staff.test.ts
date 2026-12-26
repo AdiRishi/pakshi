@@ -113,6 +113,20 @@ it("lets staff correct what they sent, and send it again", async () => {
   expect(await subjects()).toHaveLength(4);
 });
 
+it("writes to the new address of a buyer who changed theirs, and staff find the order by it", async () => {
+  const { shop, id, subjects } = await sellOne();
+  // A guest placed it, with the address that this account has.
+  expect(await shop.opens("asha", null)).toEqual([]);
+  const needed = (await shop.opens("asha", "asha@home.example")).map(({ needs }) => needs);
+  expect(needed.toSorted()).toEqual(["orders.read", "payments.read"]);
+  await shop.changeAddress("asha", "asha@home.example", "asha@work.example");
+  const search = "asha@work.example";
+  const { items } = await shop.staff("shop.orders", { status: null, search, cursor: null });
+  expect(items).toMatchObject([{ id, buyer: { email: "asha@work.example" } }]);
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  expect((await subjects()).at(-1)).toBe("asha@work.example: Your order 1001 is on its way");
+});
+
 it("corrects the buyer and the address until an order is sent", async () => {
   const { shop, id, subjects } = await sellOne();
   const { address: found } = await shop.staff("shop.order", { id });

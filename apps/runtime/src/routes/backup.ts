@@ -1,4 +1,5 @@
-import { DeploymentApi } from "@repo/definition/deployment-api";
+import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
+import { ownFolder } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -44,6 +45,9 @@ const write = Effect.fnUntraced(function* (
   key: string,
   request: HttpServerRequest.HttpServerRequest,
 ) {
+  // The folder of a backup can come from anybody, and a file there would open the site for them.
+  if (key.startsWith(ownFolder))
+    return yield* new OrderRefused({ refused: `No file of a site can be called ${key}.` });
   const { body } = yield* Effect.orDie(HttpServerRequest.toWeb(request));
   const { FILES } = yield* Bindings;
   yield* Effect.promise(() => FILES.put(key, body));

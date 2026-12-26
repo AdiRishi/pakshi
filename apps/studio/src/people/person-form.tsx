@@ -124,7 +124,7 @@ interface PersonFormProps {
 export function PersonForm({ accounts, person, titles, onDone }: PersonFormProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const { id, email, isEmailProven } = person;
+  const { id, email, hasSignedIn } = person;
   const { nameOf, withTag } = useLanguages();
   const withAll = (one: Person) => {
     const { email, name, phone, language } = one;
@@ -135,7 +135,7 @@ export function PersonForm({ accounts, person, titles, onDone }: PersonFormProps
     <SavedForm
       collection="accounts"
       area="accounts"
-      fields={useFields(accounts, !isEmailProven)}
+      fields={useFields(accounts, !hasSignedIn)}
       titles={titles}
       saved={withAll(person)}
       save={async (values, version = person.version) =>
@@ -148,7 +148,7 @@ export function PersonForm({ accounts, person, titles, onDone }: PersonFormProps
         onDone();
       }}
       onCancel={onDone}
-      {...(isEmailProven && {
+      {...(hasSignedIn && {
         first: {
           isMissing: false,
           show: () => (

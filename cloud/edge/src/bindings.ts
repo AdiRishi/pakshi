@@ -16,6 +16,8 @@ export interface Bindings {
   readonly PREVIEWS: DispatchNamespace;
   /** Read and written with `directory`. */
   readonly DIRECTORY: KVNamespace;
+  /** The bucket with all builds. The edge only looks for the files of keys there. */
+  readonly BUILDS: R2Bucket;
   readonly JOBS: Queue<ProjectMessage>;
   readonly WORKFLOWS: Workflow<ProjectRun>;
   readonly EMAIL: SendEmail;

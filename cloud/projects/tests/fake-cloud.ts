@@ -34,7 +34,11 @@ const Metadata = Schema.fromJsonString(
         service: Schema.optionalKey(Schema.String),
         entrypoint: Schema.optionalKey(Schema.String),
         props: Schema.optionalKey(
-          Schema.Struct({ project: Schema.String, release: Schema.optionalKey(Schema.Int) }),
+          Schema.Struct({
+            project: Schema.String,
+            release: Schema.optionalKey(Schema.Int),
+            folder: Schema.optionalKey(Schema.String),
+          }),
         ),
       }),
     ),
@@ -381,10 +385,11 @@ export function fakeCloud() {
     if (script.code === "broken page")
       return new Response("Something went wrong", { status: 500, headers });
     const secrets = script.bindings.flatMap(({ type, name, text }) =>
-      type === "secret_text" && name !== "PAKSHI_SECRET" ? [[name, text]] : [],
+      type === "secret_text" ? [[name, text]] : [],
     );
+    // No Runtime is bound to a preview, so nobody can run what is in it.
     const trusted =
-      bindingOf(script, "PAKSHI_SECRET")?.text === bindingOf(runtime, "PAKSHI_SECRET")?.text;
+      bindingOf(runtime, "SITE")?.entrypoint === "ToSite" && !bindingOf(script, "PREVIEW");
     return Response.json(
       { page: script.code, release: pakshi.release, secrets: Object.fromEntries(secrets), trusted },
       { headers },
@@ -399,6 +404,8 @@ export function fakeCloud() {
       (newest && behind.get(`${key} ${bindingOf(newest, "VERSION")?.json?.id}`)) ?? newest;
     const database = account.databases.get(key);
     if (!script || !database) return new Response("Nothing here", { status: 404 });
+    const folder = bindingOf(script, "DEPLOYERS")?.props?.folder;
+    const hasKey = (file: string) => objects.has(`${folder}${file}`);
     const version: FakeVersion = {
       ...script,
       id: bindingOf(script, "VERSION")?.json?.id ?? "",
@@ -416,12 +423,13 @@ export function fakeCloud() {
       return new Response(file, { status: file ? 200 : 404 });
     }
     if (url.pathname !== "/deploy/candidate")
-      return fakeRuntime(version, database, request, account.files);
+      return fakeRuntime(version, database, request, account.files, { hasKey });
     const { ok } = await fakeRuntime(
       version,
       database,
       new Request(new URL("/deploy/status", url), { headers: request.headers }),
       account.files,
+      { hasKey },
     );
     if (!ok) return new Response("Not found", { status: 404 });
     const page = openSite(

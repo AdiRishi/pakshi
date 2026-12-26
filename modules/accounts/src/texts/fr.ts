@@ -57,6 +57,20 @@ export const fr = translation<typeof en>()({
   emailLanguage: "Langue de nos e-mails",
   save: "Enregistrer",
   saved: "Vos coordonnées sont enregistrées.",
+  emailWhy: "Vous vous connectez avec {email}, et nos e-mails y arrivent.",
+  newAddressStart: "Changer d'adresse",
+  newAddressTitle: "Votre nouvelle adresse e-mail",
+  newAddressLead:
+    "Nous y enverrons un code. Votre compte aura la nouvelle adresse dès que vous aurez saisi ce code.",
+  newAddress: "Nouvelle adresse e-mail",
+  newAddressYes: "Changer d'adresse",
+  newAddressNo: "Garder mon adresse",
+  newAddressTaken:
+    "Quelqu'un d'autre a cette adresse ici. Prenez-en une autre, ou déconnectez-vous et connectez-vous avec elle.",
+  newAddressKnown:
+    "Nous connaissons déjà quelqu'un d'autre avec cette adresse. Prenez-en une autre, ou écrivez-nous.",
+  newAddressAgainWhy:
+    "Votre connexion date un peu. Pour être sûr que c'est vous, reconnectez-vous, puis vous pourrez changer d'adresse.",
   signingOut: "Déconnexion",
   everywhereWhy:
     "Si vous avez ouvert votre compte sur un téléphone ou un ordinateur que vous n'avez plus, déconnectez-vous partout.",
@@ -83,6 +97,25 @@ export const fr = translation<typeof en>()({
   },
   "mail.codeCare":
     "Ne le donnez à personne. Personne de {site} ne vous le demandera.\n\nSi vous n'avez pas demandé de code, vous pouvez ignorer cet e-mail.",
+  "mail.newAddress": "{code} confirme votre nouvelle adresse pour {site}",
+  "mail.newAddressText": {
+    one: "Avec ce code, votre compte chez {site} aura cette adresse. Saisissez-le sur la page qui le demande. Il est valable {count} minute. Si vous recevez un autre code, utilisez le plus récent.",
+    other:
+      "Avec ce code, votre compte chez {site} aura cette adresse. Saisissez-le sur la page qui le demande. Il est valable {count} minutes. Si vous recevez un autre code, utilisez le plus récent.",
+  },
+  "mail.newAddressCare":
+    "Ne le donnez à personne. Si vous n'avez pas demandé à {site} d'utiliser cette adresse, ignorez cet e-mail.",
+  "mail.replaced": "Votre adresse e-mail chez {site} a changé",
+  "mail.replacedHeading": "Votre adresse a changé",
+  "mail.replacedText":
+    "Nous écrivons désormais à une autre adresse, et celle-ci n'ouvre plus votre compte.",
+  "mail.replacedCare": "Si ce n'était pas vous, prévenez {site} tout de suite.",
+  "mail.replacedByStaff":
+    "Quelqu'un chez {site} a donné une autre adresse à votre compte le {day}. Nous écrivons désormais à celle-là, et celle-ci n'ouvre plus votre compte.",
+  "mail.replacedByStaffCare": "Si vous ne l'avez pas demandé, répondez tout de suite à cet e-mail.",
+  "mail.given": "Votre compte chez {site} a maintenant cette adresse",
+  "mail.givenHeading": "Votre compte a maintenant cette adresse",
+  "mail.givenText": "{site} l'a changée pour vous. Connectez-vous désormais avec cette adresse.",
   "mail.strangerHeading": "Il n'y a pas de compte pour cette adresse",
   "mail.strangerText":
     "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec cette adresse. Seules les personnes invitées ont un compte. Si vous avez reçu une invitation, connectez-vous avec l'adresse qui l'a reçue.",

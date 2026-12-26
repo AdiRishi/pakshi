@@ -65,10 +65,16 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
     const isClosing = (because: NonNullable<Payment["closedBecause"]>) =>
       ({ state: "closed", closedBecause: because, heldUntil: null }) as const;
 
+    /** The links that somebody has open nothing any more. */
+    const renewLinks = (table: string) => (where: Statement<object>) =>
+      sql`UPDATE ${sql(table)} SET secret = lower(hex(randomblob(20))), version = version + 1
+        WHERE ${where}`;
+
     return {
       sql,
       payments: {
         ...payments,
+        renewLinks: renewLinks("payments"),
         /** Nobody can pay it any more. What still arrives for it goes back. */
         close: (id: string, because: NonNullable<Payment["closedBecause"]>) =>
           payments.update(id, isClosing(because)),
@@ -81,6 +87,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       },
       subscriptions: {
         ...subscriptions,
+        renewLinks: renewLinks("payments_subscriptions"),
         /** They are over. The clock ends their access and tells the site. */
         endAll: (where: Statement<object>, because: Subscription["endedBecause"], now: number) =>
           subscriptions.updateAll(where, {

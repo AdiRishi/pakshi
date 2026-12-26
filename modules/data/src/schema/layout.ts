@@ -197,6 +197,9 @@ export function withoutDroppedIn({ key, field }: StoredField, alias: string) {
   };
 }
 
+/** Another one for each row, for a private link. */
+export const newToken = "lower(hex(randomblob(20)))";
+
 /** What follows SET to change one value with SQL. Lists are given as JSON text. */
 export function assignment({ key, place, field }: StoredField, value: string) {
   if (place === "column") return `${identifier(key)} = ${value}`;

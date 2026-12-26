@@ -10,7 +10,10 @@ export const edgeOf = ({ name }: Project) =>
   Effect.map(
     Platform,
     ({ edge }) =>
-      (entrypoint: Entrypoint, props: { readonly release?: number } = {}) =>
+      (
+        entrypoint: Entrypoint,
+        props: { readonly release?: number; readonly folder?: string } = {},
+      ) =>
         ({
           type: "service",
           service: edge,

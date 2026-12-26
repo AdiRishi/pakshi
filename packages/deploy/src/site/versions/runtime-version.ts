@@ -1,7 +1,5 @@
-import { randomBytes } from "node:crypto";
-
-import { ownBindings, type Place } from "@repo/definition/hosting";
-import * as Redacted from "effect/Redacted";
+import { fromPakshi, ownBindings, type Place } from "@repo/definition/hosting";
+import type * as Redacted from "effect/Redacted";
 
 import { fingerprint } from "../../build/fingerprint.ts";
 import {
@@ -13,17 +11,9 @@ import type { Asset } from "../../cloudflare/assets.ts";
 import type { Module, NewBinding, NewVersion, Version } from "../../cloudflare/workers.ts";
 import type { Names } from "../finding/names.ts";
 import { writeAssetsRecord } from "./assets-record.ts";
-import { runtimeBindings, sharedSecret, siteObjectClass } from "./bindings.ts";
+import { runtimeBindings, siteObjectClass } from "./bindings.ts";
 import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
-
-/**
- * Sessions of staff and visitors, their second step and the addresses of private files depend on it.
- * It is made once, and every later version takes it over.
- */
-const lastingKey = "PAKSHI_KEY";
-
-const newKey = () => Redacted.make(randomBytes(32).toString("hex"));
 
 export const readText = ({ bindings = [] }: Version, name: string) =>
   bindings.find((binding) => binding.name === name)?.text;
@@ -43,7 +33,6 @@ export function runtimeVersion(
     searchIndex,
     address,
     studioAddress,
-    secret,
     label,
     studio,
   }: {
@@ -58,7 +47,6 @@ export function runtimeVersion(
     readonly searchIndex: string | null;
     readonly address: string;
     readonly studioAddress: string;
-    readonly secret: Redacted.Redacted | null;
     readonly label: Label;
     /** What `uploadAssets` gave for its files. */
     readonly studio: { readonly proof: Redacted.Redacted; readonly kept: readonly Asset[] };
@@ -66,7 +54,6 @@ export function runtimeVersion(
 ): NewVersion {
   const inherit = (name: string) =>
     ({ type: "inherit", name, version_id: live.id }) satisfies NewBinding;
-  const secrets = secretNames(live);
   const script = runtimeScript(kept, build.module);
   return {
     main: script.main,
@@ -82,16 +69,13 @@ export function runtimeVersion(
         studioAddress,
         JOBS: { type: "queue", queue_name: names.jobs },
         EMAIL: { type: "send_email" },
-        SITE: { type: "service", service: names.site },
+        SITE: { type: "service", service: names.site, props: fromPakshi },
         CANDIDATE: null,
+        DEPLOYERS: null,
         HOURS_HEARD_A_DAY: null,
         VERSION: { type: "version_metadata" },
-        PAKSHI_SECRET: secret ? { type: "secret_text", text: secret } : inherit(sharedSecret),
-        PAKSHI_KEY: secrets.includes(lastingKey)
-          ? inherit(lastingKey)
-          : { type: "secret_text", text: newKey() },
       }),
-      ...secrets.filter((name) => name !== sharedSecret && name !== lastingKey).map(inherit),
+      ...secretNames(live).map(inherit),
     ],
     assets: { proof: studio.proof, workerFirst: true },
     tag: writeLabel(label),

@@ -17,6 +17,7 @@ import {
   tableColumns,
   type Collection,
   type StoredField,
+  newToken,
 } from "./layout.ts";
 import { refuseBrokenPromises } from "./saved-entries.ts";
 import { identifier } from "./text.ts";
@@ -117,7 +118,7 @@ const createTable = ({ table, definition }: Collection, columns: readonly string
  * goes on saving. It doesn't know the field.
  */
 function fillLinks({ table }: Collection, link: StoredField) {
-  const token = assignment(link, "lower(hex(randomblob(20)))");
+  const token = assignment(link, newToken);
   return [
     `UPDATE ${identifier(table)} SET ${token} WHERE ${storedValue(link, identifier(table))} IS NULL`,
     `CREATE TRIGGER ${identifier(`${table} ${link.key}`)} AFTER INSERT ON ${identifier(table)}

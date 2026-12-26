@@ -16,6 +16,12 @@ export interface Inviting {
   readonly text?: string | undefined;
 }
 
+/** The page where people sign in, which can be one of the site. */
+export const signInLink = Effect.gen(function* () {
+  const { pages } = (yield* Call).release.definition;
+  return new URL(pages.signIn ?? signInPage, (yield* Site).address).href;
+});
+
 const textOf = (text: string | undefined) => text?.trim() || undefined;
 
 /** Tells somebody that they have an account, in their language or else the first of the site. */
@@ -24,7 +30,7 @@ export const emailInvitation = Effect.fnUntraced(function* (
   { from, subject, text }: Inviting,
 ) {
   const { definition } = (yield* Call).release;
-  const { name: site, pages } = definition;
+  const { name: site } = definition;
   const { signInWith } = yield* accountSettings;
   yield* (yield* Email).tell(
     invitationEmail,
@@ -32,7 +38,7 @@ export const emailInvitation = Effect.fnUntraced(function* (
       site,
       from: textOf(from) ?? site,
       to,
-      link: new URL(pages.signIn ?? signInPage, (yield* Site).address).href,
+      link: yield* signInLink,
       withCode: signInWith.includes("email"),
       instead: { subject: textOf(subject), opening: textOf(text) },
     },

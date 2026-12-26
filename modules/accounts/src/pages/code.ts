@@ -23,10 +23,29 @@ import { codePath, detailsAddress, signInAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { addressAfter, showSignIn, textIn, tooOften } from "./sign-in.ts";
 
+/** The input for a code from an email. */
+export const codeInput = (visit: Visit, isWrong: boolean) => {
+  const say = forVisitors.in(visit.language);
+  return formParts(visit.language).input({
+    name: "code",
+    label: say("code"),
+    help: say("codeHelp"),
+    error: isWrong ? say("codeWrong") : undefined,
+    attributes: {
+      class: "code",
+      autocomplete: "one-time-code",
+      inputmode: "numeric",
+      // The two groups would change places on a page from right to left.
+      dir: "ltr",
+      maxlength: 20,
+      autofocus: true,
+    },
+  });
+};
+
 /** Asks for the code that went to an address. */
 export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWrong = false) => {
   const say = forVisitors.in(visit.language);
-  const parts = formParts(visit.language);
   const body = html`<p class="lead">
       ${inBold(say("codeLead", { email, count: codeMinutes }), email)}
     </p>
@@ -34,21 +53,7 @@ export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWr
       { to: codePath },
       hidden("returnTo", returnTo),
       hidden("email", email),
-      parts.input({
-        name: "code",
-        label: say("code"),
-        help: say("codeHelp"),
-        error: isWrong ? say("codeWrong") : undefined,
-        attributes: {
-          class: "code",
-          autocomplete: "one-time-code",
-          inputmode: "numeric",
-          // The two groups would change places on a page from right to left.
-          dir: "ltr",
-          maxlength: 20,
-          autofocus: true,
-        },
-      }),
+      codeInput(visit, isWrong),
       button(say("signIn")),
     )}
     <div class="others">
