@@ -95,8 +95,23 @@ it("ends a subscription once when its owner goes, together with the record that 
   const states = () => rows("SELECT state, ended_because FROM payments_subscriptions");
   expect(await states()).toEqual([{ state: "active", ended_because: null }]);
 
+  const { version } = await olga.call("accounts.open", { id: accountId });
+  const { data } = await olga.call("accounts.copy", { id: accountId, version });
+  expect(data).toMatchObject({
+    payments: [{ title: "Stable", amount: 1000, currency: "GBP" }],
+    subscriptions: [{ title: "Stable", every: "month" }],
+  });
   await olga.call("accounts.delete", { id: accountId });
   await settle();
+  for (const table of [
+    "payments",
+    "payments_attempts",
+    "payments_subscriptions",
+    "pretend_bank",
+    "email_simulated",
+  ]) {
+    expect(JSON.stringify(await rows(`SELECT * FROM ${table}`))).not.toContain("ines@home.example");
+  }
   expect(await states()).toEqual([{ state: "ended", ended_because: "removed" }]);
   expect((await handlersSeen()).toSorted()).toEqual([
     "event:account.deleted:Hear it",

@@ -40,7 +40,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       isUpload(found.runtime, runtimeSettings.label);
     if (!site || !isDeployed) yield* deployRelease(deployment, found);
     else if ((yield* next.status).live !== site.release)
-      yield* step(`Making release ${site.release} live`, open().activate(site.release));
+      yield* step("Making the release live", open().activate(site.release));
     else {
       yield* step("Letting its workflows go on", tellOnline(project.name));
       const isEverywhere =

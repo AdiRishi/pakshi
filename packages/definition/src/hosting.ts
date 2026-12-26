@@ -35,6 +35,7 @@ export {
   fromPakshi,
   isTruePath,
   localProofHeader,
+  studioOriginPath,
   type SiteCaller,
 } from "./hosting/site-caller.ts";
 export {

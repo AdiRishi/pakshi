@@ -25,6 +25,7 @@ export type PermissionOf<S extends SiteDefinition> =
       : "website.read" | "website.edit" | "website.publish")
   | "people.read"
   | "people.edit"
+  | "people.export"
   | "activity.read"
   | "settings.edit"
   | "staff.edit"

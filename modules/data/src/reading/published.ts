@@ -26,6 +26,7 @@ const asVisitors = { include: [], withPrivate: false } as const;
 export const readPublished = Effect.fnUntraced(function* (
   asked: Input<"read"> & {
     readonly withPrivate?: boolean;
+    readonly whole?: boolean;
     readonly needs?: (name: string) => boolean;
   },
 ) {
@@ -36,7 +37,7 @@ export const readPublished = Effect.fnUntraced(function* (
   // Ordered by nothing, or SQLite walks through the whole collection to save the sorting.
   const rows = yield* readSaved(
     sql.unsafe(
-      `SELECT ${columnsOf(collection, "e", false, asked.needs)} FROM json_each(?) wanted
+      `SELECT ${columnsOf(collection, "e", asked.whole ?? false, asked.needs)} FROM json_each(?) wanted
         CROSS JOIN ${collection.source} e ON e.id = wanted.value AND e.language = ?`,
       [JSON.stringify(asked.ids), language],
     ),
@@ -45,7 +46,7 @@ export const readPublished = Effect.fnUntraced(function* (
     withPrivate: false,
     ...(asked.withPrivate && (yield* rightsTo(collection, rows, { withPrivate: true }))),
     needs: asked.needs,
-    whole: false,
+    whole: asked.whole ?? false,
     currencies: yield* currenciesFor(asked.currency),
   });
   return Object.fromEntries(shown.map((item) => [textOf(item.id), item]));

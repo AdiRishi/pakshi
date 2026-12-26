@@ -7,6 +7,8 @@ export interface CodeFor {
   readonly email: string;
 }
 
+export const codePrefix = (type: CodeFor["type"]) => `${type}-otp-`;
+
 /** Finds a code in `accounts_codes`, by the name that Better Auth gives it. */
 export const codeOf = (sql: Database["Service"]["sql"], { type, email }: CodeFor) =>
-  sql`identifier = ${`${type}-otp-${email.toLowerCase()}`}`;
+  sql`identifier = ${`${codePrefix(type)}${email.toLowerCase()}`}`;

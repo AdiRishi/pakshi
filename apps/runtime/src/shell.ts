@@ -12,6 +12,7 @@ import {
   siteObjectName,
   staffCallPath,
   staffSignInPath,
+  studioOriginPath,
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { createRewinding, rewindingTable } from "@repo/definition/hosting";
@@ -128,6 +129,7 @@ interface ShellBound {
   /** Studio's files. */
   readonly ASSETS?: Fetcher;
   readonly SITE_ADDRESS: string;
+  readonly STUDIO_ADDRESS: string;
 }
 
 const aSecond = 1000;
@@ -299,6 +301,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const { props } = this.ctx;
       const { pathname } = new URL(request.url);
       const { FILES: bucket, IMAGES: images, ASSETS, SITE_ADDRESS: siteAddress } = this.env;
+      if (props.door !== undefined && pathname === studioOriginPath)
+        return new Response(new URL(this.env.STUDIO_ADDRESS).origin);
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
         return studioFile(ASSETS, { request, path: pathname, siteAddress });
       try {
@@ -311,7 +315,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
             "The site's object asked somebody for keys who can't make them",
             500,
           );
-        return await withStoredBody({ bucket, images }, request, answer);
+        return await withStoredBody({ bucket, images, ctx: this.ctx }, request, answer);
       } catch (error) {
         // Cloudflare can take some seconds until it starts the object of a new site.
         return failed(request, "The site's object gave no answer", 503, error);

@@ -1,6 +1,6 @@
 import { nameOfThing } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Database, staffRefusal, transaction } from "@repo/module/runtime";
+import { Database, Events, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -77,7 +77,7 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
       SELECT ${id}, line_id, units FROM (${taken})`,
     ...countParcels(sql, order),
   ];
-  return { id, statements };
+  return { id, number, statements };
 });
 
 /** So many of each line, without those that have none. */
@@ -151,6 +151,11 @@ export const markSent = Effect.fn("orders.send")(function* ({
     yield* onlyIf(id, hasStatus(sql, "to_send", "part_sent")),
     ...parcel.statements,
     yield* emailBuyer(id, { about: "sent", parcel: parcel.id }, canTakeBack),
+    ...(yield* (yield* Events).save("order.sent", {
+      orderId: id,
+      parcel: parcel.number,
+      items: wanted,
+    })),
   ]);
   return { parcel: parcel.id };
 }, transaction);
@@ -216,6 +221,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
         sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, once = NULL WHERE id = ${parcel}`
       : sql`DELETE FROM shop_parcels WHERE id = ${parcel}`,
     ...countParcels(sql, id),
+    ...(yield* (yield* Events).save("order.reverted", { orderId: id, parcel: found.number, from })),
   ]);
   yield* followMoney({ order: id });
 }, transaction);
@@ -232,6 +238,7 @@ export const markReady = Effect.fn("orders.ready")(function* ({
     yield* onlyIf(id, hasStatus(sql, "to_collect")),
     ...parcel.statements,
     yield* emailBuyer(id, { about: "ready", parcel: parcel.id }, canTakeBack),
+    ...(yield* (yield* Events).save("order.ready", { orderId: id })),
   ]);
   return { parcel: parcel.id };
 });
@@ -244,5 +251,9 @@ export const markCollected = Effect.fn("orders.collected")(function* ({
   const at = yield* Clock.currentTimeMillis;
   const all = pieces(yield* linesOfOrder(id), hereOf);
   const parcel = yield* nextParcel(id, { state: "delivered", sent_at: at }, all);
-  yield* saveOnce([yield* onlyIf(id, hasStatus(sql, "to_collect", "ready")), ...parcel.statements]);
+  yield* saveOnce([
+    yield* onlyIf(id, hasStatus(sql, "to_collect", "ready")),
+    ...parcel.statements,
+    ...(yield* (yield* Events).save("order.collected", { orderId: id })),
+  ]);
 });
