@@ -31,7 +31,7 @@ import {
   tableStatements,
 } from "./tables.ts";
 
-/** One value, and one request, carries this much. */
+/** One request carries this much, and so does one value unless a single row is larger. */
 const largestText = 1_900_000;
 
 const Values = Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])));

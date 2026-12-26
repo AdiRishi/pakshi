@@ -72,7 +72,8 @@ export const addRelease = Effect.fn("addRelease")(function* (definition: Release
   const [added] = yield* sql<{ number: number }>`INSERT INTO pakshi_releases
     (number, definition, prepared_at)
     SELECT coalesce(max(number), 0) + 1, ${text}, ${now} FROM pakshi_releases RETURNING number`;
-  if (!added) return yield* Effect.die(new Error("D1 didn't return the number of the release."));
+  if (!added)
+    return yield* Effect.die(new Error("The database didn't return the number of the release."));
   return added.number;
 });
 

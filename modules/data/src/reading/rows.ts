@@ -6,7 +6,7 @@ import { valueOf } from "../conditions/sql.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 
-/** A row of a collection's table, as D1 returns it. */
+/** A row of a collection's table, as the database returns it. */
 export interface SavedRow {
   readonly [column: string]: string | number | null;
 }

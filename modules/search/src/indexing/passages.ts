@@ -32,7 +32,7 @@ export const findPassages = Effect.fnUntraced(function* (ids: readonly string[])
   return new Map(rows.map((passage) => [passage.id, passage]));
 });
 
-/** Keeps each batch below the 2 MB that D1 takes, also where a letter has three bytes. */
+/** Keeps each batch small, because nobody else gets an answer from the site's object while it runs. */
 const passagesAtOnce = 500;
 
 /** Vectorize hears of it later, so both this and `addPassages` work while Cloudflare's AI fails. */
