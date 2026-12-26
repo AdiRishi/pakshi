@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { writeLine } from "../log/line.ts";
-import { requestIdOf } from "../log/request.ts";
+import { requestIdOf } from "../log/request-id.ts";
 
 /*
  * The site's object decides who gets a file, and the Worker in front of it sends the bytes. So a

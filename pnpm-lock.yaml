@@ -2390,6 +2390,9 @@ importers:
       create-pakshi:
         specifier: workspace:*
         version: link:../../apps/create-pakshi
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261217.1(@types/node@26.6.12)
       pakshi:
         specifier: workspace:*
         version: link:../../packages/pakshi

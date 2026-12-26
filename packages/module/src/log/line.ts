@@ -47,6 +47,12 @@ export interface Line extends Facts, Partial<Problem> {
   readonly request: string | null;
 }
 
+/**
+ * The site's code gives a step its name, so it may be a sentence. What stands for one person, such as
+ * a number or an address, doesn't get in.
+ */
+const stepName = (name: string) => name.replaceAll(/\S*@\S*|\d+/gu, "#").slice(0, 120);
+
 /** It has no space and no "@", so a name, an address and most sentences don't fit. */
 const plain = /^[\w.:/*$-]{1,120}$/u;
 export const isPlain = (text: string) => plain.test(text);
@@ -73,6 +79,7 @@ const names = [
 const factsIn = (facts: Facts) =>
   Object.fromEntries(
     names.flatMap((name) => {
+      if (name === "step" && facts.step !== undefined) return [[name, stepName(facts.step)]];
       const value = facts[name];
       return value === undefined || !isPlain(String(value)) ? [] : [[name, value]];
     }),

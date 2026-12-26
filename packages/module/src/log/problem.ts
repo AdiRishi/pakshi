@@ -28,16 +28,21 @@ function framesOf({ stack = "", message }: Error) {
   );
 }
 
+/** The kinds of an error and of what caused it. */
+export function kindsOf<E>(error: E) {
+  const kinds: string[] = [];
+  for (let one: unknown = error; one instanceof Error && kinds.length < mostCauses; one = next(one))
+    kinds.push(nameOf(one));
+  return kinds;
+}
+
 /**
  * What can be told about an error to somebody who may not see the site's data. `placed` is the same
  * error with a better stack, if there is one.
  */
 export function problemOf<E>(error: E, placed: E | Error = error): Problem {
-  const kinds: string[] = [];
-  for (let one: unknown = error; one instanceof Error && kinds.length < mostCauses; one = next(one))
-    kinds.push(nameOf(one));
   return {
-    error: kinds.join(" < ") || "Unknown",
+    error: kindsOf(error).join(" < ") || "Unknown",
     at: placed instanceof Error ? framesOf(placed) : [],
   };
 }

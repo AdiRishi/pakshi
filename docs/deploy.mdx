@@ -310,7 +310,7 @@ On Pakshi Cloud, `destroy` takes the site offline at once, and its data goes a w
 
 Staff see in Studio what needs them, such as an email or a job that failed. Everything else is in the logs of the two Workers in your Cloudflare account, for seven days. `<name>` is the site, and `<name>-runtime` is Pakshi.
 
-`npx pakshi failures` shows the last 20 things that broke, in your code and in Pakshi:
+`npx pakshi failures` shows the last 20 things that broke, in your code and in Pakshi. If there are more, it says how many, and `--limit 100` shows more of them:
 
 ```txt
 2027-03-04 09:12:40  A handler failed, event:order.paid
@@ -323,9 +323,13 @@ When something breaks in Studio, its message has such an ID. `npx pakshi failure
 
 To watch the lines as they come, run `npx wrangler tail <name>-runtime --format json`. Every request and every job has one, with how long it took in `ms`, and with `code` if Pakshi refused something.
 
-**An error that your own code throws has its `message` in the line,** in a page, a server function, a handler or a workflow. So don't put what a visitor wrote into the message of an error: everybody who may open your Cloudflare account can read the logs. What your code writes with `console.log` is there as you write it.
+**Each error that your own code throws makes one line,** in a loader, a server function, a page while it renders, a handler, or a step of a workflow. The line has the ID, the place and the `message`. So don't put what a visitor wrote into the message of an error: everybody who may open your Cloudflare account can read the logs. A refusal that a server function throws has a line with its `code`, and it doesn't count as a failure. What your code writes with `console.log` is there as you write it.
 
-Any other error only has its kind and its place, because its message can have a value in it: those of Pakshi, of a database, of `JSON.parse` and of a schema such as Zod. No line has the value of a field, an address, words that somebody searched for or a link. On your own computer, `npm run dev` shows the whole error.
+Any other error only has its kind and its place, because its message can have a value in it: those of Pakshi, of a database, of `JSON.parse`, of `Intl` and of a schema such as Zod, and also one of yours that has such an error as its `cause`. On your own computer, `npm run dev` shows the whole error.
+
+Pakshi writes no value of a field, no address, no words that somebody searched for and no link. The name of a step comes from your code, so it is there, with `#` in place of each number.
+
+A job has the same ID each time that Pakshi tries it again, and so has a workflow. Studio shows it where it says that they failed.
 
 ### See why something is slow
 

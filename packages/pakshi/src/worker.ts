@@ -6,6 +6,7 @@ import {
 } from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
 import { type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
+import { requestIdOf } from "@repo/module/log";
 import type { ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
@@ -16,7 +17,7 @@ import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { wayBack } from "./react/way-back.ts";
-import { catchPageErrors, requestIdOf, tellFailure, tellRequest } from "./worker/log.ts";
+import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
@@ -24,6 +25,8 @@ import { questionsFor } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 import { knowsSecret } from "./worker/secret.ts";
+
+export { watchFunction, watchRouter } from "./worker/tanstack.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
 export interface SiteBindings {
@@ -50,10 +53,10 @@ interface SiteWorker {
 }
 
 /** For work without a visitor. */
-const contextOf = (env: SiteBindings, origin: string, request: string): Context => ({
-  work: { request, isOnline: env.VERSION !== undefined },
+const contextOf = (env: SiteBindings, origin: string, work: Work): Context => ({
+  work,
   askRuntime: (call) => {
-    call.headers.set(requestHeaderName, request);
+    call.headers.set(requestHeaderName, work.request);
     return env.PAKSHI.fetch(call);
   },
   findSecret: (name) => findText(env, name),
@@ -91,16 +94,15 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         ),
       };
     } catch (error) {
-      if (error instanceof Error)
-        tellFailure("A handler failed", context.work, { handler: name }, error);
+      tellFailure("A handler failed", context.work, { handler: name }, error);
       return { failed: error instanceof Error ? error.message : String(error) };
     }
   }
 
-  async function answer(request: Request, env: SiteBindings, id: string): Promise<Response> {
+  async function answer(request: Request, env: SiteBindings, work: Work): Promise<Response> {
     const { pathname, origin } = new URL(request.url);
     const context = {
-      ...contextOf(env, origin, id),
+      ...contextOf(env, origin, work),
       page: pageOf(request),
       cameFrom: wayBack(request.headers.get("Referer"), request.url),
     };
@@ -144,17 +146,20 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
 
   return {
     fetch(request: Request, env: SiteBindings): Promise<Response> {
-      const id = requestIdOf(request);
-      return tellRequest(request, { request: id, isOnline: env.VERSION !== undefined }, () =>
-        answer(request, env, id),
-      );
+      const work = beginWork(requestIdOf(request), env.VERSION !== undefined);
+      return tellRequest(request, work, () => answer(request, env, work));
     },
 
     /** Cloudflare Workflows calls it, through the class that the build adds to the site's Worker. */
     runWorkflow(event: RunEvent, step: CloudflareStep, env: SiteBindings) {
       const { origin, pressedBy } = event.payload;
+      // Cloudflare can wake it up many times, and all of them have this ID.
       const context = {
-        ...contextOf(env, origin, crypto.randomUUID()),
+        ...contextOf(
+          env,
+          origin,
+          beginWork(event.instanceId.slice(0, 16), env.VERSION !== undefined),
+        ),
         run: event.instanceId,
         pressedBy,
       };

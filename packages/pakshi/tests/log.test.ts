@@ -7,7 +7,7 @@ import { openSite } from "./support/site-worker.ts";
 // TanStack writes to the same console, and the site's Worker stands between.
 const written: string[] = [];
 const keep = (...all: readonly unknown[]) => void written.push(JSON.stringify(all[0]));
-Object.assign(console, { error: keep, info: keep });
+Object.assign(console, { error: keep, warn: keep, info: keep });
 beforeEach(() => void written.splice(0));
 const lines = () => written.map((line): { [name: string]: Json } => JSON.parse(line));
 
@@ -17,60 +17,70 @@ const site = defineSite({
   languages: ["en"],
   data: { notes: records({ fields: { text: field.text() } }) },
 });
-site.job("tidy", {
-  cron: "0 9 * * *",
-  run: () => {
-    throw new TypeError("The list of rooms is empty.");
-  },
-});
-site.job("read", { cron: "0 9 * * *", run: () => void JSON.parse("asha@home.example") });
 
-it("says why the site's own code failed, in a handler and on a page", async () => {
-  const { handle, open } = openSite(site, {
+it("says once why the site's own code failed, and answers instead of throwing it on", async () => {
+  const { open } = openSite(site, {
     isOnline: true,
     pages: async () => {
-      // As TanStack does with what a loader throws.
-      console.error(new Error("No such course."));
-      return new Response("Something went wrong", { status: 500 });
+      const error = new Error("No such course.");
+      // As TanStack does with what breaks while a page renders.
+      console.error("Error in renderToReadableStream:", error, { componentStack: "at Page" });
+      throw error;
     },
   });
-  await handle("job:tidy", {});
-  await open("/bookings/a-private-key?words=asha", { headers: { "Cf-Ray": "8f2c41-LHR" } });
+  const answered = await open("/bookings/a-private-key?words=asha", {
+    headers: { "Cf-Ray": "8f2c41-LHR" },
+  });
+  expect(answered.status).toBe(500);
+  expect(await answered.text()).toContain("8f2c41");
   expect(lines()).toMatchObject([
-    {
-      what: "A handler failed",
-      handler: "job:tidy",
-      error: "TypeError",
-      message: "The list of rooms is empty.",
-    },
-    { what: "Request", door: "runtime" },
     { what: "A page failed", request: "8f2c41", error: "Error", message: "No such course." },
-    { what: "Request", door: "visitor", request: "8f2c41", status: 500 },
+    { what: "Request", level: "info", door: "visitor", request: "8f2c41", status: 500 },
   ]);
   expect(written.join("\n")).not.toMatch(/private-key|asha/u);
 });
 
-it("keeps back the message of an error that isn't the site's own", async () => {
-  const refusal = {
-    _tag: "Refusal",
-    code: "invalid",
-    message: 'notes.text is "asha@home.example".',
-  };
-  const { handle, open } = openSite(site, {
+it("counts an answer as a failure that nobody explained", async () => {
+  const { open } = openSite(site, {
+    isOnline: true,
+    pages: async () => new Response("Something went wrong", { status: 503 }),
+  });
+  await open("/");
+  expect(lines()).toMatchObject([{ what: "Request", level: "error", status: 503 }]);
+});
+
+const asha = "asha@home.example";
+const refusal = { _tag: "Refusal", code: "invalid", message: `notes.text is "${asha}".` };
+
+it("keeps back a message that can say what somebody wrote", async () => {
+  const breaks: readonly (() => object | Promise<object>)[] = [
+    () => JSON.parse(asha),
+    () => new Intl.NumberFormat("en", { style: "currency", currency: asha }),
+    // As TanStack does with what a schema found.
+    () => {
+      throw new Error(JSON.stringify([{ input: asha }]));
+    },
+    () => site.data.notes.list(),
+    () =>
+      site.data.notes.list().catch((cause: Error) => {
+        throw new Error(`It wasn't saved: ${cause.message}`, { cause });
+      }),
+  ];
+  const { open } = openSite(site, {
     isOnline: true,
     answer: () => ({ refused: refusal }),
-    pages: async () => {
-      await site.data.notes.list().catch((error: Error) => console.error(error));
-      return new Response("Something went wrong", { status: 500 });
+    pages: async (request) => {
+      await breaks[Number(new URL(request.url).pathname.slice(1))]?.();
+      return new Response();
     },
   });
-  await handle("job:read", {});
-  await open("/");
-  expect(lines()).toMatchObject([
-    { handler: "job:read", error: "SyntaxError" },
-    { what: "Request" },
-    { what: "A page failed", error: "Refusal", code: "invalid" },
-    { what: "Request" },
+  for (const index of breaks.keys()) await open(`/${index}`);
+  expect(lines().filter(({ level }) => level === "error")).toMatchObject([
+    { error: "SyntaxError" },
+    { error: "RangeError" },
+    { error: "Error" },
+    { error: "Refusal", code: "invalid" },
+    { error: "Error < Refusal" },
   ]);
   expect(written.join("\n")).not.toContain("asha");
 });

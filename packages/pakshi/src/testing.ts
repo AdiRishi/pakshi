@@ -25,6 +25,7 @@ import { shopAsStaff, type TestShop } from "./testing/shop.ts";
 import { WorkflowRuns } from "./testing/workflow-runs.ts";
 import { moveClock, now, startOf } from "./time.ts";
 import { createSiteWorker, type SiteBindings } from "./worker.ts";
+import { beginWork } from "./worker/log.ts";
 
 type DefinitionOf<S> = S extends Site<infer D> ? D : never;
 type DataOf<S> = DefinitionOf<S>["data"];
@@ -225,7 +226,7 @@ export async function startTestSite<S extends AnySite>(
 
   const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
     const context = {
-      work: { request: crypto.randomUUID(), isOnline: false },
+      work: beginWork(crypto.randomUUID(), false),
       askRuntime,
       findSecret: (name: string) => secrets.get(name),
       workflows: runs.binding,

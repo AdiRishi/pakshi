@@ -69,6 +69,41 @@ const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "defa
 export const worker = createSiteWorker({ site, handler, texts, look });
 `;
 
+/**
+ * TanStack finds the site's own `src/router.tsx` and `src/start.ts` under these names, or something
+ * empty of its own. In a build, Pakshi stands between, and writes a line for what fails there.
+ */
+const between = new Map([
+  [
+    "#tanstack-router-entry",
+    `
+import { getRouter as make } from "#tanstack-router-entry";
+import { watchRouter } from "pakshi/worker";
+
+export const getRouter = watchRouter(make);
+`,
+  ],
+  // Without a file of the site, TanStack keeps other websites from its server functions by itself.
+  [
+    "#tanstack-start-entry",
+    `
+import * as own from "#tanstack-start-entry";
+import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
+import { watchFunction } from "pakshi/worker";
+
+const watching = createMiddleware({ type: "function" }).server(watchFunction);
+const usual = {
+  requestMiddleware: [createCsrfMiddleware({ filter: ({ handlerType }) => handlerType === "serverFn" })],
+};
+export const startInstance = createStart(async () => {
+  const options = own.startInstance ? await own.startInstance.getOptions() : usual;
+  return { ...options, functionMiddleware: [watching, ...(options.functionMiddleware ?? [])] };
+});
+`,
+  ],
+]);
+const standIn = "\0virtual:pakshi/between/";
+
 /** Vite leaves a linked package as it is. If it bundled this one, `pakshi` would be there twice. */
 const bundledByVite = import.meta.url.includes("/node_modules/") ? ["pakshi/worker"] : [];
 
@@ -94,6 +129,8 @@ export function pakshi(): PluginOption {
   let isBuild = false;
   let siteChanged: ((modules: readonly EnvironmentModuleNode[]) => void) | undefined;
   let root = process.cwd();
+  /** What TanStack's names stand for, which Vite puts in their place before it asks anybody. */
+  let entries = new Map<string, string>();
   // Two projects that run at the same time must not find each other's Runtime.
   const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
   const runtimeName = `pakshi-runtime-${project}`;
@@ -110,15 +147,27 @@ export function pakshi(): PluginOption {
     },
     configResolved(config) {
       root = config.root;
+      entries = new Map(
+        [...between.keys()].flatMap((name) => [
+          [name, name],
+          ...config.resolve.alias
+            .filter(({ find }) => find === name)
+            .map(({ replacement }) => [replacement, name] as const),
+        ]),
+      );
     },
     configEnvironment: (name) =>
       name === "ssr"
         ? // Otherwise Vite finds each package while the site loads, and starts that again.
           { optimizeDeps: { entries: ["src/**/*.{ts,tsx}"], include: bundledByVite } }
         : undefined,
-    resolveId: (id) =>
-      id === entry || id === loadedSite || id === lookOfSite ? `\0${id}` : undefined,
+    resolveId(id, importer) {
+      if (id === entry || id === loadedSite || id === lookOfSite) return `\0${id}`;
+      const name = isBuild && this.environment.name === "ssr" ? entries.get(id) : undefined;
+      return name && !importer?.startsWith(standIn) ? standIn + name : undefined;
+    },
     async load(id) {
+      if (id.startsWith(standIn)) return between.get(id.slice(standIn.length));
       if (id === `\0${entry}`) return entryCode(isBuild);
       if (id === `\0${loadedSite}`) return siteCode;
       if (id !== `\0${lookOfSite}`) return undefined;

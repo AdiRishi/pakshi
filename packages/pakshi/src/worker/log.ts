@@ -1,5 +1,4 @@
-import { requestHeaderName } from "@repo/definition/hosting";
-import { type Facts, isPlain, problemOf, writeLine } from "@repo/module/log";
+import { type Facts, kindsOf, problemOf, writeLine } from "@repo/module/log";
 
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
@@ -9,22 +8,25 @@ export interface Work {
   readonly request: string;
   /** A developer sees the whole error on their own computer. Online, there is a line for it. */
   readonly isOnline: boolean;
+  /** Some line says already why it failed. */
+  hasFailed: boolean;
 }
-
-/** Cloudflare gives one to each visitor's request, and the Runtime passes its own on. */
-export function requestIdOf({ headers }: Request) {
-  const given = headers.get("Cf-Ray")?.split("-")[0] ?? headers.get(requestHeaderName);
-  return given && isPlain(given) ? given : crypto.randomUUID();
-}
+export const beginWork = (request: string, isOnline: boolean): Work => ({
+  request,
+  isOnline,
+  hasFailed: false,
+});
 
 /**
- * Errors that say what somebody typed or saved: Pakshi's own, those of JSON and those of the usual
- * schemas. `SyntaxError` is what `JSON.parse` throws, with a piece of the text.
+ * Errors that say what somebody typed or saved: Pakshi's own, those of the usual schemas, and two of
+ * JavaScript. `JSON.parse` throws a `SyntaxError` with a piece of the text, and `Intl` a `RangeError`
+ * with the currency or the time zone that it got.
  */
 const saysValues = new Set([
   "Refusal",
   "RuntimeFailed",
   "AmountError",
+  "RangeError",
   "SyntaxError",
   "SchemaError",
   "ZodError",
@@ -32,38 +34,66 @@ const saysValues = new Set([
   "ValiError",
 ]);
 const ofDatabase = /\b(?:D1|SQLITE)_[A-Z]/u;
+/** TanStack throws what a schema found as an error of its own, with the values in it. */
+const isJson = /^\s*[[{]/u;
 const longest = 1000;
 
 /** The message of an error that the site's own code threw. Its author has to find the mistake. */
-const ownMessage = ({ name, message }: Error) =>
-  saysValues.has(name) || ofDatabase.test(message) ? undefined : message.slice(0, longest);
+function ownMessage(error: Error) {
+  const { message } = error;
+  // Whoever wraps an error often repeats what it says.
+  const isOwn = !kindsOf(error).some((kind) => saysValues.has(kind));
+  return isOwn && !ofDatabase.test(message) && !isJson.test(message)
+    ? message.slice(0, longest)
+    : undefined;
+}
 
-/** Writes what went wrong in the site's own code. */
-export function tellFailure(what: string, { request, isOnline }: Work, facts: Facts, error: Error) {
-  if (!isOnline) return console.error(`${what}: ${Object.values(facts).join(", ")}`, error);
-  const code = isRefusal(error) ? { code: error.code } : {};
-  writeLine("error", { what, request, ...facts, ...code, ...problemOf(error) }, ownMessage(error));
+/** What there is a line for. An error passes through several hands on its way out of a page. */
+const told = new WeakSet<Error>();
+
+/** Writes what went wrong in the site's own code. It says each error once. */
+export function tellFailure<Thrown>(
+  what: string,
+  work: Work,
+  facts: Facts,
+  thrown: Thrown,
+  level: "warn" | "error" = "error",
+) {
+  if (!work.isOnline) return console[level](`${what}: ${Object.values(facts).join(", ")}`, thrown);
+  const isError = thrown instanceof Error;
+  if (isError && told.has(thrown)) return;
+  // A loader can fail later because of what was only worth a warning.
+  if (level === "error") {
+    work.hasFailed = true;
+    if (isError) told.add(thrown);
+  }
+  const code = isRefusal(thrown) ? { code: thrown.code } : {};
+  const message = isError ? ownMessage(thrown) : undefined;
+  writeLine(
+    level,
+    { what, request: work.request, ...facts, ...code, ...problemOf(thrown) },
+    message,
+  );
 }
 
 let isCatching = false;
-/** What TanStack writes before an error of a page. It writes one of a loader without a word. */
-const beforeOne = new Set(["Render to string error:", "Error processing appStream:"]);
-
 /**
- * TanStack catches what a page, a loader or a server function throws, and writes the whole error to
- * the console. Online, this makes a line of it. Whatever else the site writes stays as it is.
+ * What renders a page catches each error, and writes all of it to the console with what the visitor
+ * typed. Online, this makes a line of it. What the site writes itself stays as it is, unless there is
+ * an error in it.
  */
 export function catchPageErrors() {
   if (isCatching) return;
   isCatching = true;
-  const { error: write } = console;
-  console.error = (...all: readonly unknown[]) => {
-    const [first, second] = all;
-    const thrown = all.length === 1 ? first : beforeOne.has(String(first)) ? second : undefined;
-    const work = currentWork();
-    if (work?.isOnline && thrown instanceof Error) tellFailure("A page failed", work, {}, thrown);
-    else write.apply(console, [...all]);
-  };
+  for (const level of ["error", "warn"] as const) {
+    const write = console[level].bind(console);
+    console[level] = (...all: readonly unknown[]) => {
+      const thrown = all.find((one) => one instanceof Error);
+      const work = currentWork();
+      if (work?.isOnline && thrown) tellFailure("A page failed", work, {}, thrown, level);
+      else write(...all);
+    };
+  }
 }
 
 /** Answers a request and writes how it went. The address isn't in it, because it can be a private link. */
@@ -76,11 +106,16 @@ export async function tellRequest(
   // The Runtime asks for a handler at this one.
   const door = new URL(url).pathname === "/pakshi/handle" ? "runtime" : "visitor";
   const began = Date.now();
-  const response = await answer().catch((error: Error) => {
-    tellFailure("A request failed", work, { door, method }, error);
-    throw error;
+  // If this threw it on, Cloudflare would keep the whole message.
+  const response = await answer().catch(<Thrown>(thrown: Thrown) => {
+    tellFailure("A request failed", work, { door, method }, thrown);
+    return new Response(`Something went wrong here. It has the ID ${work.request}.`, {
+      status: 500,
+    });
   });
   const [status, ms] = [response.status, Date.now() - began];
-  writeLine("info", { what: "Request", request: work.request, door, method, status, ms });
+  // A page can answer like this and tell nobody why.
+  const level = status >= 500 && !work.hasFailed ? "error" : "info";
+  writeLine(level, { what: "Request", request: work.request, door, method, status, ms });
   return response;
 }

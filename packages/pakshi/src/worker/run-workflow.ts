@@ -93,7 +93,7 @@ export async function runWorkflow(
     // SAFETY: `start` wrote an object with the fields of the workflow.
     await runIn(context, () => run({ input: decode(input) as ValueObject, step }));
   } catch (error) {
-    if (error instanceof Error) tellFailure("A workflow failed", context.work, facts, error);
+    tellFailure("A workflow failed", context.work, facts, error);
     const from = started.find(({ isDone }) => !isDone) ?? started.at(-1);
     await cloudflare.do("Tell staff that it failed", settings, () =>
       runIn(context, () =>
@@ -106,6 +106,7 @@ export async function runWorkflow(
         }),
       ),
     );
-    throw error;
+    // Cloudflare writes the whole message of what comes out of here into the log.
+    throw context.work.isOnline ? new Error("The workflow failed. Its own line says why.") : error;
   }
 }

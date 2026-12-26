@@ -1,4 +1,3 @@
-import { requestHeaderName } from "@repo/definition/hosting";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -6,18 +5,10 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { isPlain, writeLine } from "./line.ts";
+import { writeLine } from "./line.ts";
 import { problemOf } from "./problem.ts";
+import { answerBroken, requestIdOf } from "./request-id.ts";
 import { beginWork, log, note, type Work } from "./work.ts";
-
-/**
- * The ID of a request. Cloudflare gives it one, which its own logs have too, and the site passes on
- * that of its visitor.
- */
-export const requestIdOf = ({ headers }: Request) => {
-  const given = headers.get("Cf-Ray")?.split("-")[0] ?? headers.get(requestHeaderName);
-  return given && isPlain(given) ? given : crypto.randomUUID();
-};
 
 interface Asked {
   readonly door: string;
@@ -33,7 +24,7 @@ export async function answerAndLog(
 ) {
   const work = beginWork(requestIdOf(request), { door, method: request.method });
   const began = Date.now();
-  const response = await answer(work).catch((error: Error) => {
+  const answered = await answer(work).catch((error: Error) => {
     if (isQuiet) throw error;
     writeLine("error", {
       what: "A request failed",
@@ -41,8 +32,11 @@ export async function answerAndLog(
       ...work.facts,
       ...problemOf(error),
     });
-    return new Response("Pakshi could not do this.", { status: 500 });
+    return answerBroken(request, work.request);
   });
+  // A route that broke has a line by now, and the router answers for it without a word.
+  const isEmpty = answered.status === 500 && answered.body === null;
+  const response = isEmpty ? answerBroken(request, work.request) : answered;
   const [status, ms] = [response.status, Date.now() - began];
   if (!isQuiet)
     writeLine("info", { what: "Request", request: work.request, ...work.facts, status, ms });
