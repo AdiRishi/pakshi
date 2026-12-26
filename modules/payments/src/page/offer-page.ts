@@ -25,6 +25,9 @@ export interface Tried {
 interface Around extends Tried {
   /** Where the owner of a plan signs in, if nobody knows whether it is them. */
   readonly signIn: string | null;
+  readonly goesToAnother: boolean;
+  /** The name on the bill, for whoever pays it for somebody else. */
+  readonly paysFor: string | null;
 }
 
 /** What is bought, what it costs when, what stops, and what the buyer has to say. */
@@ -62,7 +65,7 @@ export const showOffer = Effect.fnUntraced(function* (
   return yield* show(visit, {
     title: payment.title,
     body: html`${tried.trouble !== undefined && trouble(tried.trouble)}
-      ${yield* describeOffer(visit, payment, offer)}
+      ${yield* describeOffer(visit, payment, offer, tried)}
       ${tried.signIn !== null && html`<p><a href="${tried.signIn}">${say("isYours")}</a></p>`}
       ${form(
         { to: path },
@@ -105,7 +108,12 @@ export const showOffer = Effect.fnUntraced(function* (
 });
 
 /** What is due now and later, and what stops, in sentences. */
-const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment, offer: Offer) {
+const describeOffer = Effect.fnUntraced(function* (
+  visit: Visit,
+  payment: Payment,
+  offer: Offer,
+  { goesToAnother, paysFor }: Around,
+) {
   const { say, money, date } = yield* writingFor(visit);
   const { currency, every, lines } = payment;
   const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop } = offer;
@@ -137,7 +145,8 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
     </dl>
     ${deal?.waits && html`<p><strong>${say("nothingNow")}</strong></p>`}
     ${deal && !deal.waits && due === 0 && html`<p>${say("nothingNow")} ${say(credit > 0 ? "coveredUntil" : "freeUntil", { day: date(deal.until) })}</p>`}
-    ${every && isForAnother && html`<p>${payment.buyerName === null ? say(`once_${every}`) : say(`once_${every}_for`, { name: payment.buyerName })}</p>`}
+    ${goesToAnother && !isForAnother && html`<p>${paysFor === null ? say("goesTo") : say("goesTo_for", { name: paysFor })}</p>`}
+    ${every && isForAnother && html`<p>${paysFor === null ? say(`once_${every}`) : say(`once_${every}_for`, { name: paysFor })}</p>`}
     ${
       after &&
       every &&

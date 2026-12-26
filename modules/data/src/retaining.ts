@@ -2,7 +2,7 @@ import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import { dayOf, firstDayKept } from "@repo/definition/values";
 import { momentOf } from "@repo/fields";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Call, Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -26,16 +26,13 @@ const atOnce = 100;
 const inOneRun = 20 * atOnce;
 
 /** Deletes a part of what a collection keeps no longer, and asks for the next part. */
-export const forgetJob = call("data.forget", {
-  input: {
-    collection: Schema.String,
-    /** When the last record that a run before looked at was made, and its ID. */
-    after: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.String])),
-    /** How many had to stay so far, and why the first one did. Nobody knows yet who will read it. */
-    stayed: Schema.Int,
-    why: Schema.NullOr(SaidSchema),
-  },
-  output: Schema.Void,
+export const forgetJob = job("data.forget", {
+  collection: Schema.String,
+  /** When the last record that a run before looked at was made, and its ID. */
+  after: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.String])),
+  /** How many had to stay so far, and why the first one did. Nobody knows yet who will read it. */
+  stayed: Schema.Int,
+  why: Schema.NullOr(SaidSchema),
 });
 
 const paidFor = forStaff.said("paidFor");

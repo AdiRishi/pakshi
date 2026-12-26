@@ -49,7 +49,7 @@ const broughtFor = Effect.fnUntraced(function* (id: string) {
   const agreed = yield* attempts.find(sql`payment_id = ${id} AND payer IS NOT NULL`);
   const payer = agreed.at(-1)?.payer;
   const isAlone = payer && agreed.every((one) => isSamePerson(one.payer, payer));
-  return isAlone && payment.state === "open" ? yield* asPaidBy(payment, payer) : payment;
+  return isAlone && payment.state === "open" ? asPaidBy(payment, payer) : payment;
 });
 
 /** The attempt with which staff wrote this payment down, if they did. */

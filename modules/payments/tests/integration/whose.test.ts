@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 
 import type { SavedMethod } from "../../src/provider/index.ts";
 import { browserOf, business, createRecord, type SeenPage } from "../people.ts";
-import { day, openSite, type Sale } from "../site.ts";
+import { day, money, openSite, type Sale } from "../site.ts";
 
 type Browser = ReturnType<typeof browserOf>;
 const gone = { code: "not_found" };
@@ -65,6 +65,73 @@ it.each([
   await expect(ben.refund(id)).rejects.toMatchObject(gone);
   expect(await anna.payment(id)).toMatchObject({ status: "paid", buyer: typed("anna") });
   expect(await site.bank.payments()).toHaveLength(1);
+});
+
+it("shows a bill at once to the account whose address the business wrote on it", async () => {
+  const { site, id, url, anna } = await openBill(typed("member"));
+  const member = browserOf(site, "member");
+  expect(await member.payment(id)).toMatchObject({ status: "unpaid", accountId: "member" });
+  await anna.payAt(url);
+  expect(await member.payment(id)).toMatchObject({ status: "paid", buyer: typed("member") });
+  await expect(anna.refund(id)).rejects.toMatchObject(gone);
+
+  // Somebody who types the address gives nothing to its owner.
+  const gift = await anna.start({ title: "A gift", ...typed("member") });
+  expect(await member.payment(gift.id)).toBeNull();
+});
+
+it("opens a course in the account that the bill names, whoever pays", async () => {
+  const site = await openSite();
+  const sale = { title: "Singing", opens: { videos: "all" }, amount: 5000 } as const;
+  const bill = await business(site).start({ ...sale, ...typed("member") });
+  // Her father has no account, and pays without one.
+  const father = browserOf(site, null, "guest-a");
+  const { text } = await father.get(bill.url);
+  expect(text).toContain("You pay this for somebody else. It goes to their account.");
+  expect(text).not.toContain("member");
+  await father.payAt(bill.url);
+  expect(await father.payment(bill.id)).toMatchObject({ status: "paid", buyer: null });
+  expect(await site.has("member", "videos")).toBe(true);
+
+  // Ann has never signed in, and the course waits there for her.
+  const other = await business(site).start({ ...sale, ...typed("ann") });
+  const eve = browserOf(site, "eve");
+  await eve.payAt(other.url);
+  expect(await eve.payment(other.id)).toMatchObject({ status: "paid", buyer: null });
+  expect(await site.has("eve", "videos")).toBe(false);
+  expect(await site.has("ann", "videos")).toBe(true);
+  expect(await browserOf(site, "ann").payment(other.id)).toMatchObject({ accountId: "ann" });
+});
+
+it("starts a free month only for the owner of the plan, who gives a card", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const { url } = await asha.start({
+    title: "The club",
+    every: "month",
+    opens: { videos: "all" },
+    first: money(0),
+  });
+  const other = await browserOf(site, null, "guest-a").get(url);
+  expect(other.location).toContain("/pakshi/sign-in?returnTo=");
+  expect((await browserOf(site, "eve").get(url)).status).toBe(403);
+  await asha.payAt(url);
+  expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
+});
+
+it("refuses what is no address, and names on the page only whom the business wrote", async () => {
+  const { site, url } = await openBill({ every: "month", ...typed("member") });
+  for (const email of ["not an address", "Ann <ann@home.example>"])
+    await expect(business(site).start({ title: "A gift", email })).rejects.toMatchObject({
+      code: "invalid",
+      fields: ["email"],
+    });
+  // As if she had bought it with the name in her account, and had another one since.
+  await site.rows("UPDATE payments SET account_id = 'member', buyer_name = 'Her former name'");
+  const father = browserOf(site, null, "guest-a");
+  expect((await father.get(url)).text).not.toContain("former");
+  await site.rows("UPDATE payments SET name_is_given = 1, buyer_name = 'Ann'");
+  expect((await father.get(url)).text).toContain("This pays one month for Ann.");
 });
 
 it("tells whoever tried to pay that their bank said no", async () => {

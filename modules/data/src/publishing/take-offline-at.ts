@@ -1,4 +1,4 @@
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,9 +11,10 @@ import { findContent, findEntry, type EntryName } from "./draft.ts";
 import { unpublish } from "./unpublish.ts";
 
 /** Takes an entry offline whose time is over. */
-export const unpublishJob = call("data.unpublish", {
-  input: { collection: Schema.String, id: Schema.String, at: Schema.Int },
-  output: Schema.Void,
+export const unpublishJob = job("data.unpublish", {
+  collection: Schema.String,
+  id: Schema.String,
+  at: Schema.Int,
 });
 
 /** Chooses when an entry goes offline by itself, or with `null` that it doesn't. */
@@ -29,7 +30,7 @@ export const takeOfflineAt = Effect.fn("data.takeOfflineAt")(function* ({
     return yield* staffRefusal("invalid", forStaff.said("publish.offlinePassed"), { collection });
   const by = at === null ? null : (staff?.name ?? null);
   // An earlier job finds that this is another time.
-  const job =
+  const saved =
     at === null
       ? []
       : [
@@ -42,7 +43,7 @@ export const takeOfflineAt = Effect.fn("data.takeOfflineAt")(function* ({
   yield* saveAll([
     sql`UPDATE pakshi_entries SET offline_at = ${at}, offline_by = ${by}
       WHERE collection = ${collection} AND id = ${id}`,
-    ...job,
+    ...saved,
   ]);
 });
 
