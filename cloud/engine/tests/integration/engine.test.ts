@@ -72,6 +72,9 @@ it("refuses a build that names a Worker to be bound to", async () => {
   expect((await env.BUILDS.list()).objects).toEqual([]);
 });
 
+/** `expect` looks at more than the answer, and each look at a call to another Worker is a call too. */
+const answerOf = async (call: PromiseLike<unknown>) => call;
+
 it("lets nobody name anything else in the account", async () => {
   const gone = { state: "deleted", goesAt: 1, known: 0 } as const;
   const wanted = async () => gone;
@@ -82,16 +85,18 @@ it("lets nobody name anything else in the account", async () => {
     { ...walks, name: "x/../../../customer/scripts/shop" },
   ];
   for (const project of elsewhere) {
-    await expect(engine.converge(project, { wanted })).rejects.toThrow(otherForm);
-    await expect(engine.removePeople(project, { accounts: [], emails: [] })).rejects.toThrow(
+    await expect(answerOf(engine.converge(project, { wanted }))).rejects.toThrow(otherForm);
+    await expect(
+      answerOf(engine.removePeople(project, { accounts: [], emails: [] })),
+    ).rejects.toThrow(otherForm);
+    await expect(answerOf(engine.reconcile([{ ...project, wanted: gone }]))).rejects.toThrow(
       otherForm,
     );
-    await expect(engine.reconcile([{ ...project, wanted: gone }])).rejects.toThrow(otherForm);
   }
   const secret = { name: "../../shop", value: "x", reader: "site" } as const;
-  await expect(engine.setSecret(walks, secret)).rejects.toThrow(otherForm);
-  await expect(engine.removeDomain(walks, "evil.example/")).rejects.toThrow(otherForm);
-  await expect(engine.findFormats("../projects")).rejects.toThrow(otherForm);
+  await expect(answerOf(engine.setSecret(walks, secret))).rejects.toThrow(otherForm);
+  await expect(answerOf(engine.removeDomain(walks, "evil.example/"))).rejects.toThrow(otherForm);
+  await expect(answerOf(engine.findFormats("../projects"))).rejects.toThrow(otherForm);
   const lies = async () => ({
     state: "online" as const,
     build: "../../x",
@@ -100,7 +105,7 @@ it("lets nobody name anything else in the account", async () => {
     visitors: null,
     known: 0,
   });
-  await expect(engine.converge(walks, { wanted: lies })).rejects.toThrow(otherForm);
+  await expect(answerOf(engine.converge(walks, { wanted: lies }))).rejects.toThrow(otherForm);
   // @ts-expect-error Uploads are made of it, and it isn't for the Cloud site.
-  await expect(engine.findUpload(walks, "", "")).rejects.toThrow("findUpload");
+  await expect(answerOf(engine.findUpload(walks, "", ""))).rejects.toThrow("findUpload");
 });
