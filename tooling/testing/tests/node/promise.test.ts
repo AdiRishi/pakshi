@@ -153,3 +153,15 @@ it("only asks to write down what breaks nobody", async () => {
   await write(after);
   await keep(after);
 });
+
+it("rejects an import that stops accepting null descriptions but allows new help text", async () => {
+  const { keep, write } = await openContract();
+  const product = (description: Schema.Top) => ({
+    ...before,
+    import: { input: Schema.Struct({ description }) },
+  });
+  const description = Schema.NullOr(Schema.String);
+  await write(product(description.annotate({ description: "Product summary" })));
+  await keep(product(description.annotate({ description: "Short product summary" })));
+  await expect(keep(product(Schema.String))).rejects.toThrow("import, input description");
+});
