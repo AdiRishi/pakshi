@@ -12,14 +12,16 @@ import { words as ofMoney } from "../../money/words.ts";
 import { useCan, useHasSecondStep } from "../../shell/me.ts";
 import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
+import { useThings } from "../things.ts";
 import { type Chosen, chosenOf, Counts } from "./counts.tsx";
+import type { Parcel } from "./parcel-list.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
 interface ReturnProps {
   order: Order;
-  /** `shelf`: it never leaves. `buyer`: it came back. */
-  from: "shelf" | "buyer";
+  /** `shelf`: it never leaves. `buyer`: it came back. Or a parcel that didn't arrive, with all of it. */
+  from: "shelf" | "buyer" | Parcel;
   onClose: () => void;
 }
 
@@ -41,10 +43,17 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const whoGivesBack = useWhoGivesBack();
   const hasSecondStep = useHasSecondStep();
   const call = useOrderCall();
+  const describe = useThings();
   const currency = useSite().shop?.currency ?? "";
   const { id, buyer, status, canLeaveOut } = order;
   const isHere = from === "shelf";
-  const mostOf = ({ toSend, withBuyer }: Order["lines"][number]) => (isHere ? toSend : withBuyer);
+  const parcel = typeof from === "string" ? null : from;
+  const mostOf = ({ id: line, toSend, withBuyer }: Order["lines"][number]) =>
+    parcel
+      ? (parcel.things.find((thing) => thing.line === line)?.quantity ?? 0)
+      : isHere
+        ? toSend
+        : withBuyer;
   const lines = order.lines.filter((line) => mostOf(line) > 0);
   const [only] = lines;
   const isOne = lines.length === 1 && only !== undefined && mostOf(only) === 1;
@@ -67,7 +76,11 @@ export function Return({ order, from, onClose }: ReturnProps) {
 
   const form = useForm<Asked>({
     saved: {
-      counts: isOne ? { [only.id]: 1 } : {},
+      counts: parcel
+        ? Object.fromEntries(lines.map((line) => [line.id, mostOf(line)]))
+        : isOne
+          ? { [only.id]: 1 }
+          : {},
       restock: true,
       money: null,
       typed: null,
@@ -83,7 +96,12 @@ export function Return({ order, from, onClose }: ReturnProps) {
         setIsConnecting(true);
         return;
       }
-      if (amount) await call("orders.take_back_and_refund", { id, once, from, things, amount });
+      if (typeof from !== "string") {
+        const what = { id, once, parcel: from.number };
+        if (amount) await call("orders.cancel_parcel_and_refund", { ...what, amount });
+        else await call("orders.cancel_parcel", what);
+      } else if (amount)
+        await call("orders.take_back_and_refund", { id, once, from, things, amount });
       else await call("orders.take_back", { id, once, from, things });
       toast.success(amount ? text.isRefunded(money(amount), buyer.name) : text.isNoted);
       onClose();
@@ -120,8 +138,16 @@ export function Return({ order, from, onClose }: ReturnProps) {
         if (!isOpen) onClose();
       }}
       form={{ ...form, isSaving: form.isSaving || isAsking }}
-      title={isHere ? text.leaveOutTitle : text.returnTitle}
-      description={isHere ? text.leaveOutHelp : text.returnHelp}
+      title={parcel ? text.cancelParcelTitle : isHere ? text.leaveOutTitle : text.returnTitle}
+      description={
+        parcel
+          ? text.cancelParcelHelp(
+              describe(lines.map((line) => ({ ...line, quantity: mostOf(line) }))),
+            )
+          : isHere
+            ? text.leaveOutHelp
+            : text.returnHelp
+      }
       submit={amount ? text.confirmRefund(money(amount)) : text.confirmReturn}
       needsPerson={
         pays && things.length
@@ -129,18 +155,22 @@ export function Return({ order, from, onClose }: ReturnProps) {
           : undefined
       }
     >
-      <Counts
-        lines={lines}
-        mostOf={mostOf}
-        counts={values.counts}
-        onChange={(counts) => {
-          form.change("counts", counts);
-          form.change("typed", null);
-        }}
-        error={form.field("counts").error}
-      />
+      {!parcel && (
+        <Counts
+          lines={lines}
+          mostOf={mostOf}
+          counts={values.counts}
+          onChange={(counts) => {
+            form.change("counts", counts);
+            form.change("typed", null);
+          }}
+          error={form.field("counts").error}
+        />
+      )}
       {isAll && isHere && canLeaveOut === "some" && <Notice tone="waiting">{text.rather}</Notice>}
-      <CheckField label={text.restock} hint={text.restockHint} {...form.field("restock")} />
+      {!parcel && (
+        <CheckField label={text.restock} hint={text.restockHint} {...form.field("restock")} />
+      )}
       {canRefund && (
         <RadioField
           label={text.money}

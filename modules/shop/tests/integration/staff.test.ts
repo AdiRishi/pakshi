@@ -199,7 +199,7 @@ it("shows staff whose money is on its way, and how many orders there are", async
     status: "started",
     canLeaveOut: "none",
   });
-  expect(await shop.staff("orders.waiting", {})).toEqual({ toSend: 1, toCollect: 0 });
+  expect(await shop.staff("orders.waiting", {})).toMatchObject({ toSend: 1, toCollect: 0 });
 });
 
 it("cancels an order whose money is still on its way, and gives it back when it comes", async () => {

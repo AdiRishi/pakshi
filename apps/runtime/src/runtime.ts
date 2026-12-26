@@ -215,6 +215,7 @@ export function open(host: ObjectHost<Bound>) {
       !host.resting.get() &&
       bound.SIMULATED === undefined &&
       hasTables(),
+    isLive: () => versions.live() === version,
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
 

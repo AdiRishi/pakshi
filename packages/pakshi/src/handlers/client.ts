@@ -14,6 +14,7 @@ import { now } from "../time.ts";
 import { eventForOwner, type EventValues } from "./events.ts";
 import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 import { needsIn, type StaffMember, staffMemberOf } from "./staff.ts";
+import { readFields, type WrittenWebhook } from "./webhooks.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -86,6 +87,13 @@ async function verdictOf(collection: string, run: WrittenCheck, entry: ValueObje
     if (refused === undefined) throw error;
   }
   return refused === undefined ? null : { refused };
+}
+
+/** What the Runtime keeps of a message until its handler has run. */
+interface SentMessage {
+  readonly body: Json;
+  readonly headers: { readonly [name: string]: string };
+  readonly eventId: string;
 }
 
 /** Cloudflare's code for an ID that another run has. */
@@ -199,6 +207,33 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         label,
         needs: needsIn(scope, needs),
       });
+    },
+
+    webhook(name: string, webhook: WrittenWebhook) {
+      if (!/^[a-z0-9][a-z0-9-]*$/u.test(name))
+        throw new Error(
+          `"${name}" can't name a webhook, because its name is in its address. Use small letters, digits and hyphens.`,
+        );
+      const { signedWith, once, run } = webhook;
+      const missing = [signedWith.secret]
+        .flat()
+        .filter((secret) => !scope.definition.secrets.includes(secret));
+      if (missing.length)
+        throw new Error(
+          `The webhook ${name} is signed with ${missing.join(" and ")}, which isn't in secrets of defineSite.`,
+        );
+      if (typeof signedWith.as === "object" && !once)
+        throw new Error(
+          `Say in once where the ID of a message to the webhook ${name} is, so that one that comes twice runs once. Many services have it in a header, as in once: { header: "X-Shopify-Webhook-Id" }. The ID of an order or a person isn't one: every later message about it would be lost.`,
+        );
+      registry.add("webhook", name, extension, async (sent) => {
+        // SAFETY: The Runtime gives back what `receive` sent.
+        const { body, headers, eventId } = sent as ValueObject & SentMessage;
+        const input = await readFields(scope, webhook, body);
+        await run({ input, body, headers: new Headers(headers), eventId });
+        return null;
+      });
+      registry.webhooks.set(name, webhook);
     },
 
     workflow(name: string, { input, run }: WrittenWorkflow) {

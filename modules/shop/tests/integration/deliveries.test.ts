@@ -1,0 +1,194 @@
+import { expect, it } from "vitest";
+
+import type { StaffInput } from "../../src/contract/staff.ts";
+import { addProduct, browserOf } from "../buyer.ts";
+import { openShop, pounds, type Shop } from "../site.ts";
+
+const way = {
+  help: {},
+  notTo: [],
+  collects: false,
+  freeFrom: null,
+  notFor: [],
+};
+const highlands = {
+  id: "highlands",
+  name: "Highlands",
+  countries: ["GB"],
+  regions: [],
+  postcodes: ["iv1 to iv63", "KW"],
+};
+
+async function openCheckout(shop: Shop) {
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "");
+  const url = await asha.checkout();
+  return { asha, url, page: await asha.get(url) };
+}
+
+it("asks a buyer in a zone for its price before they pay, and takes no other", async () => {
+  const shop = await openShop();
+  await shop.staff("shop.save_zone", highlands);
+  const save = (
+    id: string,
+    name: string,
+    price: number,
+    places: Partial<StaffInput<"shop.save_delivery">>,
+  ) =>
+    shop.staff("shop.save_delivery", {
+      ...way,
+      goesTo: ["GB"],
+      id,
+      name: { "en-GB": name },
+      price: { by: "order", price: pounds(price) },
+      ...places,
+    });
+  await save("post", "Royal Mail", 395, { notTo: ["highlands"] });
+  await save("north", "Northern Carrier", 1200, { goesTo: ["highlands"] });
+
+  const { asha, url, page } = await openCheckout(shop);
+  expect(page.text).toContain("Pay £21.95");
+  expect(page.text).not.toContain("Northern Carrier");
+  const north = { postcode: "iv23aa", city: "Inverness" };
+  const seen = await asha.fill(url, page, { ...north, delivery: "post" });
+  expect(seen.location).toBeNull();
+  expect(seen.text).toContain("Northern Carrier, £12.00");
+  expect(seen.text).not.toContain("Royal Mail");
+  expect(seen.text).toContain("Pay £30.00");
+  const { bank, url: payment } = await asha.pressPay(url, seen, { ...north, delivery: "north" });
+  await shop.pay(bank ?? "");
+  const back = await asha.comeBack(payment);
+  const id = await asha.orderAt(back);
+  expect(await asha.order(id)).toMatchObject({ delivery: pounds(1200), total: pounds(3000) });
+
+  await expect(shop.staff("shop.delete_zone", { id: "highlands" })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("asks where somebody is if nothing goes to all of their country, and says if nothing goes there", async () => {
+  const shop = await openShop();
+  await shop.staff("shop.save_zone", highlands);
+  await shop.staff("shop.save_delivery", {
+    ...way,
+    id: "north",
+    goesTo: ["highlands"],
+    name: { "en-GB": "Northern Carrier" },
+    price: { by: "order", price: pounds(1200) },
+  });
+  const { asha, url, page } = await openCheckout(shop);
+  expect(page.text).toContain("Write your address to see how your order can reach you.");
+  const north = { postcode: "KW1 4AA", city: "Wick" };
+  const inWick = await asha.fill(url, page, { ...north, looks: "yes" });
+  expect(inWick.text).toContain("Northern Carrier, £12.00");
+  expect(inWick.html).toContain('value="KW1 4AA"');
+
+  const inLeeds = await asha.fill(url, inWick, { delivery: "north" });
+  expect(inLeeds.location).toBeNull();
+  expect(inLeeds.text).toContain("We don't deliver to this address at the moment.");
+  // They can write another one on the same page.
+  expect(inLeeds.html).toContain('name="postcode"');
+});
+
+it("prices by weight, also for a thing whose weight nobody wrote down, and says if it is too much", async () => {
+  const shop = await openShop();
+  const save = (steps: readonly { readonly upTo: number | null; readonly price: number }[]) =>
+    shop.staff("shop.save_delivery", {
+      ...way,
+      id: "post",
+      goesTo: ["GB"],
+      name: { "en-GB": "Royal Mail" },
+      price: {
+        by: "weight",
+        steps: steps.map(({ upTo, price }) => ({ upTo, price: pounds(price) })),
+        gramsWithout: 600,
+      },
+    });
+  await save([
+    { upTo: 500, price: 395 },
+    { upTo: 2000, price: 695 },
+  ]);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 9] } });
+  const mug = await addProduct(shop, { title: "Mug", sizes: { "": [900, 9] }, grams: 300 });
+  const asha = browserOf(shop, "guest-1");
+  const seen = async () => (await asha.get(await asha.checkout())).text;
+  await asha.add(mug.ids[""] ?? "");
+  expect(await seen()).toContain("Royal Mail, £3.95");
+  await asha.add(jumper.ids["S"] ?? "");
+  expect(await seen()).toContain("Royal Mail, £6.95");
+  await asha.add(jumper.ids["S"] ?? "", 2);
+  expect(await seen()).toContain("We can't deliver an order of this size to you.");
+
+  for (const steps of [
+    [],
+    [
+      { upTo: 500, price: 1 },
+      { upTo: 500, price: 2 },
+    ],
+    [
+      { upTo: null, price: 1 },
+      { upTo: 500, price: 2 },
+    ],
+  ])
+    await expect(save(steps)).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("offers only ways that take everything in the cart, and names what they don't", async () => {
+  const shop = await openShop();
+  const save = (id: string, name: string, price: number, notFor: readonly string[]) =>
+    shop.staff("shop.save_delivery", {
+      ...way,
+      id,
+      goesTo: ["GB"],
+      name: { "en-GB": name },
+      price: { by: "order", price: pounds(price) },
+      notFor,
+    });
+  await save("air", "By air", 300, ["Fuel", "glass"]);
+  await save("road", "By road", 900, ["glass"]);
+  const lamp = await addProduct(shop, {
+    title: "Oil lamp",
+    sizes: { "": [2000, 9] },
+    more: { tags: "home, fuel" },
+  });
+  const vase = await addProduct(shop, {
+    title: "Vase",
+    sizes: { "": [2000, 9] },
+    more: { tags: "glass" },
+  });
+  const asha = browserOf(shop, "guest-1");
+  const seen = async () => (await asha.get(await asha.checkout())).text;
+  await asha.add(lamp.ids[""] ?? "");
+  const withLamp = await seen();
+  expect(withLamp).toContain("By road, £9.00");
+  expect(withLamp).not.toContain("By air");
+
+  await asha.add(vase.ids[""] ?? "");
+  expect(await seen()).toContain("We can't deliver this to you: Oil lamp and Vase.");
+  await shop.staff("shop.save_delivery", {
+    ...way,
+    id: "collect",
+    goesTo: [],
+    collects: true,
+    name: { "en-GB": "Collect it" },
+    price: { by: "order", price: pounds(0) },
+  });
+  // Whoever only finds "Collect it" reads why.
+  const both = await seen();
+  expect(both).toContain("Collect it, free");
+  expect(both).toContain("We can't deliver this to you");
+});
+
+it("tidies the postcodes of a zone, and says which one it can't read", async () => {
+  const shop = await openShop();
+  await shop.staff("shop.save_zone", highlands);
+  expect(await shop.staff("shop.zones", {})).toMatchObject([{ postcodes: ["IV1 - IV63", "KW"] }]);
+  const save = (change: Partial<typeof highlands>) =>
+    shop.staff("shop.save_zone", { ...highlands, ...change });
+  await expect(save({ postcodes: ["KW", "Wick!"] })).rejects.toMatchObject({
+    message: expect.stringContaining("Wick!"),
+    fields: ["postcodes"],
+  });
+  await expect(save({ countries: ["GB", "IE"] })).rejects.toMatchObject({ fields: ["countries"] });
+});

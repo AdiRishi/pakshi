@@ -1,4 +1,3 @@
-import type { HiddenMoney } from "@repo/definition/wire";
 import { LinkList, Mark, Page, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -9,8 +8,8 @@ import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { toneOfEmails } from "./connections-page.tsx";
-import { deliveriesQuery, type Delivery } from "./delivery/data.ts";
-import { words as deliveryWords } from "./delivery/words.ts";
+import { deliveriesQuery } from "./delivery/data.ts";
+import { usePriceText } from "./delivery/use-price-text.ts";
 import { emailStandingQuery } from "./emails/data.ts";
 import { issuersQuery } from "./invoices/data.ts";
 import { useMissing } from "./languages-page.tsx";
@@ -124,20 +123,14 @@ function useInvoices(enabled: boolean): Line {
 
 function useDelivery(enabled: boolean): Line {
   const { nobodyCanOrder } = useWords(words);
-  const { free } = useWords(deliveryWords);
-  const { money } = useFormat();
+  const priceText = usePriceText();
   const [language] = useSite().languages;
   const few = useFew();
   const { data } = useQuery({ ...deliveriesQuery, enabled });
-  const priceOf = ({ $money }: Delivery["price"] | HiddenMoney) => {
-    if ($money === null) return "";
-    const [amount, currency] = $money;
-    return amount ? money(amount, currency) : free;
-  };
   return {
     detail:
       data &&
-      few(data.map(({ name, price }) => `${name[language] ?? ""} ${priceOf(price)}`.trim())),
+      few(data.map(({ name, price }) => `${name[language] ?? ""} ${priceText(price)}`.trim())),
     end: data?.length === 0 ? <Mark tone="bad">{nobodyCanOrder}</Mark> : undefined,
   };
 }

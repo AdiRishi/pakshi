@@ -27,6 +27,7 @@ import { Route as AppSitesNewRouteImport } from './routes/_app/sites.new'
 import { Route as AppTeamsIndexRouteImport } from './routes/_app/teams.index'
 import { Route as AppTeamsIdRouteImport } from './routes/_app/teams.$id'
 import { Route as AppSitesNameIndexRouteImport } from './routes/_app/sites.$name.index'
+import { Route as AppSitesNameFailuresRouteImport } from './routes/_app/sites.$name.failures'
 import { Route as AppSitesNameReleasesRouteImport } from './routes/_app/sites.$name.releases'
 import { Route as AppSitesNameSettingsRouteImport } from './routes/_app/sites.$name.settings'
 import { Route as AppSitesNameTakeRouteImport } from './routes/_app/sites.$name_.take'
@@ -120,6 +121,11 @@ const AppSitesNameIndexRoute = AppSitesNameIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSitesNameRoute,
 } as any)
+const AppSitesNameFailuresRoute = AppSitesNameFailuresRouteImport.update({
+  id: '/failures',
+  path: '/failures',
+  getParentRoute: () => AppSitesNameRoute,
+} as any)
 const AppSitesNameReleasesRoute = AppSitesNameReleasesRouteImport.update({
   id: '/releases',
   path: '/releases',
@@ -153,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/people/': typeof AppPeopleIndexRoute
   '/sites/': typeof AppSitesIndexRoute
   '/teams/': typeof AppTeamsIndexRoute
+  '/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/sites/$name/releases': typeof AppSitesNameReleasesRoute
   '/sites/$name/settings': typeof AppSitesNameSettingsRoute
   '/sites/$name/take': typeof AppSitesNameTakeRoute
@@ -174,6 +181,7 @@ export interface FileRoutesByTo {
   '/people': typeof AppPeopleIndexRoute
   '/sites': typeof AppSitesIndexRoute
   '/teams': typeof AppTeamsIndexRoute
+  '/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/sites/$name/releases': typeof AppSitesNameReleasesRoute
   '/sites/$name/settings': typeof AppSitesNameSettingsRoute
   '/sites/$name/take': typeof AppSitesNameTakeRoute
@@ -198,6 +206,7 @@ export interface FileRoutesById {
   '/_app/people/': typeof AppPeopleIndexRoute
   '/_app/sites/': typeof AppSitesIndexRoute
   '/_app/teams/': typeof AppTeamsIndexRoute
+  '/_app/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/_app/sites/$name/releases': typeof AppSitesNameReleasesRoute
   '/_app/sites/$name/settings': typeof AppSitesNameSettingsRoute
   '/_app/sites/$name_/take': typeof AppSitesNameTakeRoute
@@ -222,6 +231,7 @@ export interface FileRouteTypes {
     | '/people/'
     | '/sites/'
     | '/teams/'
+    | '/sites/$name/failures'
     | '/sites/$name/releases'
     | '/sites/$name/settings'
     | '/sites/$name/take'
@@ -243,6 +253,7 @@ export interface FileRouteTypes {
     | '/people'
     | '/sites'
     | '/teams'
+    | '/sites/$name/failures'
     | '/sites/$name/releases'
     | '/sites/$name/settings'
     | '/sites/$name/take'
@@ -266,6 +277,7 @@ export interface FileRouteTypes {
     | '/_app/people/'
     | '/_app/sites/'
     | '/_app/teams/'
+    | '/_app/sites/$name/failures'
     | '/_app/sites/$name/releases'
     | '/_app/sites/$name/settings'
     | '/_app/sites/$name_/take'
@@ -407,6 +419,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesNameIndexRouteImport
       parentRoute: typeof AppSitesNameRoute
     }
+    '/_app/sites/$name/failures': {
+      id: '/_app/sites/$name/failures'
+      path: '/failures'
+      fullPath: '/sites/$name/failures'
+      preLoaderRoute: typeof AppSitesNameFailuresRouteImport
+      parentRoute: typeof AppSitesNameRoute
+    }
     '/_app/sites/$name/releases': {
       id: '/_app/sites/$name/releases'
       path: '/releases'
@@ -432,12 +451,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSitesNameRouteChildren {
+  AppSitesNameFailuresRoute: typeof AppSitesNameFailuresRoute
   AppSitesNameReleasesRoute: typeof AppSitesNameReleasesRoute
   AppSitesNameSettingsRoute: typeof AppSitesNameSettingsRoute
   AppSitesNameIndexRoute: typeof AppSitesNameIndexRoute
 }
 
 const AppSitesNameRouteChildren: AppSitesNameRouteChildren = {
+  AppSitesNameFailuresRoute: AppSitesNameFailuresRoute,
   AppSitesNameReleasesRoute: AppSitesNameReleasesRoute,
   AppSitesNameSettingsRoute: AppSitesNameSettingsRoute,
   AppSitesNameIndexRoute: AppSitesNameIndexRoute,

@@ -29,6 +29,13 @@ export const ProductCalls = calls(
     staff: { can: "products.edit" },
     thing: "copied_product",
   }),
+  /** How many products that are in the shop each of these categories has. */
+  call("shop.category_counts", {
+    input: { categories: Schema.Array(Schema.String) },
+    output: Schema.Array(Schema.Struct({ category: Schema.String, products: Schema.Int })),
+    staff: { can: "products.read" },
+    reads: true,
+  }),
   /** What at most 100 products cost in the shop, or in the draft of one that isn't there. */
   call("shop.price_list", {
     input: { products: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) },

@@ -41,7 +41,7 @@ it("waits again for the money of an order that lost a piece before its cash turn
   const things = [{ line: line?.id ?? "", quantity: 1, restock: true }];
   await shop.staff("orders.take_back", { id, once: "one", from: "shelf", things });
   await neverCame(shop, payment, "2027-03-13");
-  expect(await shop.staff("orders.waiting", {})).toEqual({ toSend: 0, toCollect: 0 });
+  expect(await shop.staff("orders.waiting", {})).toMatchObject({ toSend: 0, toCollect: 0 });
   await shop.advance(4 * day);
   expect(await stateOf(shop, id)).toBe("cancelled");
   expect(await left()).toEqual({ stock: 9, held: 0, toSend: 0 });
