@@ -5,7 +5,7 @@ import { findRuntime } from "./site/finding/look.ts";
 
 const openLive = Effect.fnUntraced(function* (name: string) {
   const { runtime, bucket } = yield* findRuntime(name);
-  return (yield* openRuntime(runtime, bucket))();
+  return yield* openRuntime(runtime, bucket);
 });
 
 /**

@@ -1,4 +1,5 @@
 import type { Reader } from "@repo/definition/texts";
+import { minute } from "@repo/definition/values";
 import { transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -13,8 +14,6 @@ import { saveSubscription } from "../renewing/saving.ts";
 import { siteAddress } from "../site.ts";
 import { agreementFor, pageStaysFor } from "./checkout.ts";
 import { enter } from "./confirm.ts";
-
-const minute = 60_000;
 
 /** Whether the provider can take another card now, or only with the next payment. */
 export const canChangeCard = Effect.fnUntraced(function* ({

@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  accountGone: "Ce compte n'existe plus.",
   "person.inApp":
     "L'application gère la connexion et les coordonnées. Modifiez-les dans l'application.",
   "address.hadBySeveral":

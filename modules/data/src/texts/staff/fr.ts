@@ -3,7 +3,6 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
-  accountGone: "Ce compte n'existe plus.",
   "address.above":
     "« {title} » n'a pas encore d'adresse en {language}. Publiez d'abord cette page dans cette langue.",
   "address.inUse": "Cette page a cette adresse en ce moment. Donnez-lui-en d'abord une autre.",

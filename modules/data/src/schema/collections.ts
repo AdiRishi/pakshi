@@ -112,6 +112,9 @@ export class Collections extends Context.Service<
     readonly forStaff: Effect.Effect<ShownCollections, SqlError, Call>;
   }
 >()("@repo/data/Collections") {
+  static readonly all = Collections.use(({ all }) => all);
+  static readonly forStaff = Collections.use(({ forStaff }) => forStaff);
+
   static readonly layer = Layer.effect(
     Collections,
     Effect.gen(function* () {
@@ -152,7 +155,7 @@ export class Collections extends Context.Service<
 }
 
 export const findCollection = Effect.fnUntraced(function* (name: string) {
-  const all = yield* (yield* Collections).all;
+  const all = yield* Collections.all;
   const collection = all.get(name);
   if (collection) return collection;
   return yield* new Refusal({

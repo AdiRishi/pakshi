@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/values";
 import { call } from "@repo/module/contract";
 import { Database, letOthersIn, rowsOf } from "@repo/module/runtime";
 import { forgetUnpaid } from "@repo/payments";
@@ -9,7 +10,6 @@ import { refreshNew } from "./catalogue/terms.ts";
 import { closeUnpaidAt } from "./orders/close-unpaid.ts";
 import { forgetBegun, readBegun } from "./orders/forget-begun.ts";
 
-const day = 86_400_000;
 const keepCarts = 30 * day;
 const atOnce = 100;
 

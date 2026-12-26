@@ -6,7 +6,7 @@ import { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
 import { overfull, takesNothing } from "../capacity/guards.ts";
-import { capacitiesOf, type Capacity } from "../capacity/rules.ts";
+import { capacitiesOf, fullPlace, type Capacity } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import { readersOf } from "../reading/scope.ts";
 import type { SiteCollections } from "../schema/collections.ts";
@@ -159,14 +159,17 @@ const capacityRules = (collections: SiteCollections, collection: Collection): St
             },
           ]),
       {
-        refusal: new Refusal({
-          code: "full",
-          ...saying(noPlace(collection, capacity)),
-          fix: `Ask left first, and offer what is free. The limit${rule === undefined ? "" : ` "${rule}"`} is ${most}${fields.length ? `, for each ${names(fields)}` : ""}.`,
-          collection: name,
-          ...(rule !== undefined && { rule }),
-          fields,
-        }),
+        refusal: Object.assign(
+          new Refusal({
+            code: "full",
+            ...saying(noPlace(collection, capacity)),
+            fix: `Ask left first, and offer what is free. The limit${rule === undefined ? "" : ` "${rule}"`} is ${most}${fields.length ? `, for each ${names(fields)}` : ""}.`,
+            collection: name,
+            ...(rule !== undefined && { rule }),
+            fields,
+          }),
+          { [fullPlace]: capacity },
+        ),
         text: overfull(capacity, name),
       },
     ];

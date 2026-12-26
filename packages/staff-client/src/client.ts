@@ -1,5 +1,5 @@
 import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definition/hosting";
-import type { Json, WireRefusal } from "@repo/definition/wire";
+import { callBody, type Json, type WireRefusal } from "@repo/definition/wire";
 import type { Input, ManyAsked, ManyDone, Output, Selection, Tag } from "@repo/module/contract";
 
 import type { SignInCall, StaffCall } from "./contracts.ts";
@@ -21,15 +21,6 @@ function readAnswer<Value>(text: string): Answer<Value> {
 }
 
 type Fetch = (path: string, init: RequestInit) => Promise<Response>;
-
-/** Files travel beside the message, and `{ $file: 0 }` in the input stands for the first one. */
-function bodyOf(message: string, files: readonly File[]) {
-  if (!files.length) return message;
-  const form = new FormData();
-  form.set("call", message);
-  files.forEach((file, index) => form.set(String(index), file));
-  return form;
-}
 
 interface ManyOptions {
   /** `crypto.randomUUID()` for each time that somebody begins, and not for each try. */
@@ -148,7 +139,7 @@ export function createStaffClient({
     files: readonly File[] = [],
     signal?: AbortSignal,
   ) =>
-    ask<Value>(path, { method: "POST", body: bodyOf(message, files), ...(signal && { signal }) });
+    ask<Value>(path, { method: "POST", body: callBody(message, files), ...(signal && { signal }) });
   /** Sends it again with a code as long as the Runtime asks for one and somebody gives it. */
   async function askWithCode<Value>(
     message: Message,

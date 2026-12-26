@@ -65,7 +65,7 @@ function optionIn(fields: Fields, where: Where) {
 const needed = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const singles = [...collections.values()].filter(
     (collection) =>
       isForContent(collection) &&
@@ -102,7 +102,7 @@ const needed = Effect.gen(function* () {
 const arrived = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const forms = [...collections.values()].filter(
     (collection) => isForRecords(collection) && collection.definition.made === "form",
   );
@@ -153,7 +153,7 @@ const entries = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const known = JSON.stringify(
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );
@@ -264,7 +264,7 @@ const entries = Effect.gen(function* () {
 
 /** The collections that still have records which they promised to forget by now. */
 const overdue = Effect.gen(function* () {
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   return (yield* keptLonger).flatMap(({ collection, count, why }): Noticed[] => {
     const found = collections.get(collection);
     if (!found) return [];

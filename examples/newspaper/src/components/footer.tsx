@@ -8,9 +8,6 @@ export function Footer({ language, photos }: { language: Language; photos: strin
   return (
     <footer className="footer">
       <nav aria-label="La Vigie">
-        <Link to="/$language/lettre" params={{ language }}>
-          {text.letter}
-        </Link>
         <Link to="/$language/informer" params={{ language }}>
           {text.tip}
         </Link>

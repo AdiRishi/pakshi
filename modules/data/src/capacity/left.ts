@@ -134,7 +134,7 @@ const roomIn = Effect.fnUntraced(function* (
 
 /** How much one more record may take. */
 export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) {
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const collection = yield* findCollection(input.collection);
   const rules = yield* chooseRules(collections, collection, input.rule);
   const place = yield* readPlace(collection, rules, input.place);

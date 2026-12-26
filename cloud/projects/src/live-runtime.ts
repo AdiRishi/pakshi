@@ -5,11 +5,13 @@ import * as Effect from "effect/Effect";
 import { readBuild } from "./builds/store.ts";
 import { lookAt } from "./deploy/look.ts";
 import { closeDoors, keyFor, openRuntime } from "./deploy/runtime-client.ts";
-import { Refused } from "./outcome.ts";
+import { ProjectRefused } from "./outcome.ts";
 import { type Project, studioAddress } from "./platform.ts";
 
 const notDeployed = () =>
-  new Refused({ reason: "Deploy the site first. It has no Studio and no data before that." });
+  new ProjectRefused({
+    reason: "Deploy the site first. It has no Studio and no data before that.",
+  });
 
 /**
  * What a project has once it was deployed. `site` is `null` while it is offline. `runtime` is the

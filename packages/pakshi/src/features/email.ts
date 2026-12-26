@@ -30,9 +30,9 @@ type Message = {
   subject: string;
   replyTo?: string;
   /**
-   * For letters to many people: the address of a page where this reader stops them, as in
-   * `reader.link.url`. Gmail and others then show a button of their own, which sends a POST there
-   * without cookies, so that page needs a server route that answers it. Include the address in the email too.
+   * For optional notifications, such as reminders. Give each recipient a private URL that accepts
+   * a POST without cookies to stop the notifications. Email apps can show an unsubscribe button.
+   * Include the link in the message too. Cloudflare Email Service only sends transactional email.
    */
   unsubscribe?: string;
   once?: string;

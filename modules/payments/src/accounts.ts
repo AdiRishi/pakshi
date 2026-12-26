@@ -166,7 +166,7 @@ export const showBooks = Effect.fnUntraced(function* ({
   const books = yield* Books;
   const { sql } = books;
   const { say, money, date } = yield* writingFor({ language: yield* readerFor(language) });
-  const { items: payments } = yield* books.payments.page(
+  const payments = yield* books.payments.latest(
     sql`account_id = ${account} AND state IN ('paid', 'processing') AND amount > 0`,
     50,
   );

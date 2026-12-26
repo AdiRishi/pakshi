@@ -1,3 +1,4 @@
+import { minute } from "@repo/definition/values";
 import { job } from "@repo/module/contract";
 import { Jobs } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -50,7 +51,6 @@ export const compareSoon = Effect.gen(function* () {
   yield* yield* (yield* Jobs).save(compareJob, {}, { key: "soon" });
 });
 
-const minute = 60_000;
 /** Until the next night, which compares them in any case. */
 const mostTries = 24;
 

@@ -2,7 +2,7 @@ import { workerCompatibility } from "@repo/definition/hosting";
 import { type BuildManifest, filesOf } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { Refused } from "../outcome.ts";
+import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 import { fileKey, readBuild, writeBuild } from "./store.ts";
 import { tidyBuilds } from "./tidy.ts";
@@ -44,7 +44,7 @@ function refuse(manifest: BuildManifest) {
 /** Refuses a build that the platform can't take. */
 export const checkLimits = Effect.fnUntraced(function* (manifest: BuildManifest) {
   const reason = refuse(manifest);
-  if (reason !== null) return yield* new Refused({ reason });
+  if (reason !== null) return yield* new ProjectRefused({ reason });
 });
 
 /** The files of a build that the platform doesn't have in the right size. */
@@ -75,6 +75,6 @@ export const findUpload = Effect.fnUntraced(function* (
   hash: string,
 ) {
   const file = filesOf(yield* readBuild(project, build)).get(hash);
-  if (!file) return yield* new Refused({ reason: "This build has no such file." });
+  if (!file) return yield* new ProjectRefused({ reason: "This build has no such file." });
   return { key: fileKey(project, hash), size: file.size };
 });

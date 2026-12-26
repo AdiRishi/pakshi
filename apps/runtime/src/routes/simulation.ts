@@ -6,13 +6,18 @@ import { checkOutAsBuyer } from "@repo/shop/pretend";
 import { signInDeveloper } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as HttpServer from "effect/http/HttpServer";
+import * as Layer from "effect/Layer";
 
 import { calling } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "../simulation/clock.ts";
 import { advanceTo, readNextDue, runJobNow, settle, stepTo } from "../simulation/run.ts";
-import { orRefuse } from "./only-deployer.ts";
+import { onlyDeployer, orRefuse } from "./only-deployer.ts";
 
-export const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation", (calls) =>
+export { pretendRoutes } from "@repo/payments/pretend";
+export { emailRoutes } from "./emails.ts";
+
+const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation", (calls) =>
   calls
     .handle("emails", ({ query }) => orRefuse(simulatedEmails(query.skip)))
     .handle("signIn", ({ payload }) =>
@@ -43,6 +48,11 @@ export const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation",
     .handle("advance", ({ payload }) => orRefuse(advanceTo(payload.to))),
 );
 
-export const developerCalls = HttpApiBuilder.group(SimulationApi, "developer", (calls) =>
+const developerCalls = HttpApiBuilder.group(SimulationApi, "developer", (calls) =>
   calls.handle("openStudio", () => Effect.orDie(signInDeveloper)),
+);
+
+export const simulationRoutes = HttpApiBuilder.layer(SimulationApi).pipe(
+  Layer.provide([simulationCalls, developerCalls]),
+  Layer.provide([onlyDeployer, HttpServer.layerServices]),
 );

@@ -29,7 +29,7 @@ export const namingWhatNeeds = (id: string) =>
   Effect.fnUntraced(function* (error: Refusal) {
     const { code, collection: name = "", fields: [field = "", ...others] = [] } = error;
     const { staff, release } = yield* Call;
-    const collections = yield* (yield* Collections).forStaff;
+    const collections = yield* Collections.forStaff;
     const seen = collections.get(name);
     const pointer = seen?.fields.get(field)?.field;
     const isTheirs = seen && mayDo(staff, permissionOn(name, "read"));

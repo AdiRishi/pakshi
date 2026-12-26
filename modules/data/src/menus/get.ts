@@ -24,7 +24,7 @@ export const getMenu = Effect.fn("menus.get")(function* ({
   const menu = (yield* readMenus).find((one) => one.name === name);
   if (!menu) return yield* staffRefusal("not_found", forStaff.said("menu.gone"));
   const pageOf = yield* readPages(pagesIn(menu.entries));
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
 
   /** `undefined` for a page that isn't online in this language, and for one that says nothing. */
   const show = ({ label, to }: MenuLink) => {

@@ -14,6 +14,7 @@ export const en = {
   order: "Order {number}",
   withCode: "{thing} (with {code})",
   discount: "Discount {code}",
+  rounding: "Rounding",
   forDelivery: "Delivery",
   total: "Total",
   email: "Email address",

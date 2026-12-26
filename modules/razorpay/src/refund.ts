@@ -32,32 +32,47 @@ const deducted = ({ status, amount, amount_deducted }: typeof objects.Dispute.Ty
   return amount_deducted || (status === "lost" ? amount : 0);
 };
 
-export function refunds(api: RazorpayApi) {
-  const refundsOf = (payment: string) =>
+const ourName = ({ notes }: typeof objects.Refund.Type) => objects.ourNotes(notes).pakshi_refund;
+
+/** Razorpay can't look for the disputes of one payment, so this reads all since it was made. */
+const disputesOf = Effect.fnUntraced(function* (api: RazorpayApi, payment: string) {
+  const { created_at: from } = yield* api.get(`payments/${payment}`, objects.Payment);
+  const all = yield* Stream.paginate(0, (skip) =>
     api
-      .get(`payments/${payment}/refunds`, objects.Refunds, { count: 100 })
-      .pipe(Effect.map(({ items }) => items));
-  const ourName = ({ notes }: typeof objects.Refund.Type) => objects.ourNotes(notes).pakshi_refund;
-
-  const look = Effect.fn("Razorpay.lookRefund")(function* ({ id, payment }: Refund) {
-    const found = (yield* refundsOf(payment)).find((one) => ourName(one) === id);
-    return found ? standingOf(found) : null;
-  });
-
-  /** Razorpay can't look for the disputes of one payment, so this reads all since it was made. */
-  const disputesOf = Effect.fnUntraced(function* (payment: string) {
-    const { created_at: from } = yield* api.get(`payments/${payment}`, objects.Payment);
-    const all = yield* Stream.paginate(0, (skip) =>
-      api
-        .get("disputes", objects.Disputes, { from, count: 100, skip })
-        .pipe(
-          Effect.map(
-            ({ items = [], has_more }) =>
-              [items, has_more ? Option.some(skip + 100) : Option.none()] as const,
-          ),
+      .get("disputes", objects.Disputes, { from, count: 100, skip })
+      .pipe(
+        Effect.map(
+          ({ items = [], has_more }) =>
+            [items, has_more ? Option.some(skip + 100) : Option.none()] as const,
         ),
-    ).pipe(Stream.runCollect);
-    return all.filter((one) => one.payment_id === payment);
+      ),
+  ).pipe(Stream.runCollect);
+  return all.filter((one) => one.payment_id === payment);
+});
+
+const entry = (
+  id: string,
+  why: TakenBack["why"],
+  units: number,
+  { currency, created_at }: typeof objects.Refund.Type | typeof objects.Dispute.Type,
+  decided: TakenBack["decided"] = null,
+): TakenBack => ({
+  id,
+  why,
+  decided,
+  amount: ours(units, currency),
+  at: new Date(created_at * 1000),
+});
+
+const refundsOf = (api: RazorpayApi, payment: string) =>
+  api
+    .get(`payments/${payment}/refunds`, objects.Refunds, { count: 100 })
+    .pipe(Effect.map(({ items }) => items));
+
+export function refunds(api: RazorpayApi) {
+  const look = Effect.fn("Razorpay.lookRefund")(function* ({ id, payment }: Refund) {
+    const found = (yield* refundsOf(api, payment)).find((one) => ourName(one) === id);
+    return found ? standingOf(found) : null;
   });
 
   return {
@@ -86,9 +101,10 @@ export function refunds(api: RazorpayApi) {
     }),
     lookRefund: look,
     takenBack: Effect.fn("Razorpay.takenBack")(function* (payment: string) {
-      const [sentBack, disputes] = yield* Effect.all([refundsOf(payment), disputesOf(payment)], {
-        concurrency: "unbounded",
-      });
+      const [sentBack, disputes] = yield* Effect.all(
+        [refundsOf(api, payment), disputesOf(api, payment)],
+        { concurrency: "unbounded" },
+      );
       const processed = sentBack.filter(({ status }) => status === "processed");
       const taken = disputes.filter(
         (dispute) =>
@@ -102,19 +118,6 @@ export function refunds(api: RazorpayApi) {
               refund.created_at >= dispute.created_at,
           ),
       );
-      const entry = (
-        id: string,
-        why: TakenBack["why"],
-        units: number,
-        { currency, created_at }: { readonly currency: string; readonly created_at: number },
-        decided: TakenBack["decided"] = null,
-      ): TakenBack => ({
-        id,
-        why,
-        decided,
-        amount: ours(units, currency),
-        at: new Date(created_at * 1000),
-      });
       return [
         ...processed.map((one) => entry(ourName(one) ?? one.id, "refund", one.amount, one)),
         ...taken.map((one) => {

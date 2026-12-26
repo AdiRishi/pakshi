@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { isEmailAddress } from "@repo/definition/values";
+import { minute, isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
 import {
@@ -39,7 +39,6 @@ import { showOffer, type Tried } from "./offer-page.ts";
 import { needsOwner, offerFor, textOf } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
 
-const minute = 60_000;
 const oneYear = 365 * 24 * 60 * 60;
 /** After this long, the waiting page says that it can take a while. */
 const patience = minute;

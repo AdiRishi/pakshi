@@ -5,6 +5,7 @@ import {
   ask,
   Call,
   Database,
+  isOneOf,
   hash,
   Jobs,
   rowsOf,
@@ -65,8 +66,11 @@ const listEverything = Effect.fnUntraced(function* (searched: readonly string[],
 /** Crosses entries off the list, and says how many of them were still on it. */
 const crossOff = Effect.fnUntraced(function* (some: readonly Waiting[], madeFor: string) {
   const { sql } = yield* Database;
-  const done = yield* sql`DELETE FROM pakshi_search_waiting WHERE number IN
-    (SELECT value FROM json_each(${JSON.stringify(some.map(({ number }) => number))}))
+  const done = yield* sql`DELETE FROM pakshi_search_waiting WHERE ${isOneOf(
+    sql,
+    "number",
+    some.map(({ number }) => number),
+  )}
     RETURNING number`;
   // Another release can have gone live and been done with these before this one wrote them.
   const [made] = yield* readMade(sql`SELECT what FROM pakshi_search_made_for`);

@@ -1,6 +1,7 @@
 import type { Seen, Wanted } from "@repo/cloud-projects";
-import { type ChangesOf, type RecordOf, refused } from "pakshi";
+import type { ChangesOf, RecordOf } from "pakshi";
 
+import { ignore } from "../data/refusals";
 import { site } from "../site";
 import { noteRelease } from "./releases";
 
@@ -28,11 +29,9 @@ export async function saveFor(
   { projectId, run }: Run,
   changes: ChangesOf<typeof site.system.data.projects>,
 ) {
-  try {
-    await site.system.data.projects.update(projectId, changes, { if: { run } });
-  } catch (error) {
-    if (!refused(error, "condition")) throw error;
-  }
+  await site.system.data.projects
+    .update(projectId, changes, { if: { run } })
+    .catch(ignore("condition"));
 }
 
 export const isOffline = ({

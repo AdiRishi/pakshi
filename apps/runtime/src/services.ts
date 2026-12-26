@@ -21,7 +21,7 @@ import {
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
 import { cloudflareMeaning, SearchIndex, wordsOnly } from "@repo/search/runtime";
-import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
+import { couriersThroughSite, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -32,10 +32,10 @@ import added from "./added-modules.js";
 import { Bindings, type Bound, settingValues } from "./bindings.ts";
 import { Releases } from "./calling.ts";
 import { delivery } from "./delivery.ts";
+import { localTools } from "./local.ts";
 import { modules } from "./modules.ts";
 import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
-import { simulation } from "./simulation/module.ts";
 import { online, wholeErrors } from "./watching.ts";
 
 interface Options {
@@ -47,11 +47,11 @@ interface Options {
   readonly begin: () => void;
 }
 
-const kernelOf = ({ bound, storage, key, begin }: Options) =>
+const kernelOf = ({ bound, storage, key, begin }: Options, local: ReturnType<typeof localTools>) =>
   Layer.mergeAll(
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
-    Modules.layer(bound.SIMULATED ? [...modules, simulation] : modules, { areAll: true }),
+    Modules.layer(local ? [...modules, local.simulation] : modules, { areAll: true }),
     AddedModules.layer(added, { storage, address: bound.SITE_ADDRESS }),
     Limits.layer(key),
     Settings.layer(settingValues(bound)),
@@ -64,12 +64,12 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
     Events.layer.pipe(
       Layer.provideMerge(
         // A test and a developer's computer do the jobs themselves.
-        Jobs.layer({ secret: deriveKey(key, "jobs"), begin: bound.SIMULATED ? null : begin }),
+        Jobs.layer({ secret: deriveKey(key, "jobs"), begin: local ? null : begin }),
       ),
     ),
     FetchHttpClient.layer,
     Layer.succeed(Bucket, bound.FILES),
-    printer(bound),
+    local?.pretendPrinter ?? printer(bound),
     Layer.succeed(CodesADay, {
       most: bound.CODES_A_DAY === undefined ? null : Number(bound.CODES_A_DAY),
     }),
@@ -85,7 +85,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
     ),
     // One object answers many requests, and work for one must never wait in the queue of another.
     Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
-    bound.SIMULATED ? wholeErrors : online,
+    local ? wholeErrors : online,
   ).pipe(Layer.provideMerge(Database.layer(storage)));
 
 /**
@@ -94,14 +94,15 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
  */
 export const servicesOf = (options: Options) => {
   const { bound, storage, key } = options;
-  const { AI, FILES, SIMULATED, VECTORS } = bound;
+  const { AI, FILES, VECTORS } = bound;
+  const local = localTools(bound);
   return Layer.mergeAll(staffLayer({ storage, secret: key }), shopLayer).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, Collections.layer)),
     Layer.provideMerge(
       Layer.mergeAll(
         Books.layer,
-        providers(Boolean(SIMULATED)),
-        SIMULATED ? pretendCouriers : couriersThroughSite,
+        local?.pretendProviders ?? providers,
+        local?.pretendCouriers ?? couriersThroughSite,
       ),
     ),
     Layer.provideMerge(
@@ -111,8 +112,10 @@ export const servicesOf = (options: Options) => {
     Layer.provideMerge(
       Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
     ),
-    Layer.provideMerge(Layer.mergeAll(delivery(bound), staffAddressesServiceLayer)),
-    Layer.provideMerge(kernelOf(options)),
+    Layer.provideMerge(
+      Layer.mergeAll(local?.simulatedDelivery ?? delivery(bound), staffAddressesServiceLayer),
+    ),
+    Layer.provideMerge(kernelOf(options, local)),
   );
 };
 

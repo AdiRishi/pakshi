@@ -112,7 +112,7 @@ export const narrow = Effect.fnUntraced(function* (
 ) {
   yield* checkAmounts(collection, asked);
   const { search, where } = asked;
-  const found = searchFor(yield* (yield* Collections).forStaff, collection, language, search);
+  const found = searchFor(yield* Collections.forStaff, collection, language, search);
   const filters = Object.entries(where);
   const own = Object.fromEntries(filters.filter(([name]) => !isOfOthers(name)));
   const filter = filterOf(collection, yield* Effect.fromResult(readWhere(collection, own)), "e");

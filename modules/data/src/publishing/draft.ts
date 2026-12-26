@@ -2,7 +2,7 @@ import { isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
 import { checkLocked, encode, refuseProblems, Stored, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -87,7 +87,7 @@ export const readEntries = Effect.fnUntraced(function* (
     yield* readRows(sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by,
         updated_at, updated_by, updated_by_id, dated_at
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
-        AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
+        AND ${isOneOf(sql, "id", ids)}`);
   return new Map(entries.map((entry) => [entry.id, entry]));
 });
 

@@ -7,7 +7,7 @@
     ".": "./dist/worker.js"
   },
   "scripts": {
-    "compile": "tsdown && node scripts/write-texts.ts",
+    "compile": "rm -rf dist && tsdown && node scripts/write-texts.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests && tsc -p scripts"
   },

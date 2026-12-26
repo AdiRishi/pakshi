@@ -24,5 +24,5 @@ export const readCopyRows = rowsOf(
 );
 
 /** Whether a column has one of these values. It is one bound value, however many there are. */
-export const isOneOf = (sql: SqlClient, column: string, values: readonly string[]) =>
+export const isOneOf = (sql: SqlClient, column: string, values: readonly (string | number)[]) =>
   sql`${sql(column)} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;

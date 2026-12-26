@@ -1,6 +1,7 @@
 import { Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
+import { failWith } from "../data/refusals";
 import { noted } from "../deeds/note";
 import { refuseVersion } from "../installation/runtimes";
 import { onlyWith, type Asked } from "../people/people";
@@ -69,14 +70,12 @@ async function makePreview(project: Asked, { build: hash, commit }: BuildTaken) 
       // The time comes first, so that the job ends the preview also if this stops halfway.
       async claim() {
         const isOnline = { takenOffline: false, dataGoesAt: null };
-        try {
-          await site.system.batch((data) => {
+        await site.system
+          .batch((data) => {
             onlyWith(data, project.right);
             data.projects.update(project.id, { previewUntil: until }, { if: isOnline });
-          });
-        } catch (error) {
-          throw refused(error, "condition", "not_found") ? isEnded() : error;
-        }
+          })
+          .catch(failWith(isEnded, "condition", "not_found"));
       },
       async note(previewAddress) {
         const isWanted = { previewUntil: { gt: site.now() } };

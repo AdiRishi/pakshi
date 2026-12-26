@@ -1,10 +1,8 @@
-import { SaidSchema } from "@repo/definition/schema";
+import { SaidSchema, TranscriptLines } from "@repo/definition/schema";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-
-import { Line } from "../contract/index.ts";
 
 const Progress = Schema.Struct({
   status: Schema.Literals(["writing", "failed", "done"]),
@@ -35,7 +33,7 @@ export const readLines = Effect.fnUntraced(function* (recording: string) {
   const { sql } = yield* Database;
   const read = SqlSchema.findAll({
     Request: Schema.String,
-    Result: Schema.Struct({ lines: Schema.fromJsonString(Schema.Array(Line)) }),
+    Result: Schema.Struct({ lines: Schema.fromJsonString(TranscriptLines) }),
     execute: (id) => sql`SELECT lines FROM transcripts_pieces WHERE file_id = ${id} ORDER BY at`,
   });
   return (yield* read(recording)).flatMap(({ lines }) => lines);

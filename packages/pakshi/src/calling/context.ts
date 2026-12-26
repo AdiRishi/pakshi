@@ -20,7 +20,7 @@ export interface Context {
   /** For code that isn't given the site, such as a query. */
   readonly site: Pick<Scope, "ask" | "definition">;
   /** Sends a request to the Runtime Worker. */
-  readonly askRuntime: (request: Request) => Promise<Response>;
+  readonly askRuntime: (makeRequest: () => Request) => Promise<Response>;
   /** Looks up a secret of the site among the Worker's bindings. */
   readonly findSecret: (name: string) => string | undefined;
   /** A deployment only makes the binding for a site that has workflows. */

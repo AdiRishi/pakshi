@@ -1,11 +1,12 @@
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 import { SearchBox } from "../components/search-box.tsx";
 import { Alert, Empty, Loading, LoadFailed } from "../components/states.tsx";
+import { words } from "../components/words.ts";
 import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import { Page } from "../layout/page.tsx";
 import type { ChangeView, ListView } from "./view.ts";
 
@@ -45,7 +46,7 @@ export function ListPage<Data>({
   empty,
   children,
 }: ListPageProps<Data>) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const explain = useExplain();
   const isNarrowed = Boolean(view.q ?? view.where ?? (isPart ? undefined : view.show));
   const hasTools = isPart || isNarrowed || !isEmpty || query.isPending;
@@ -57,7 +58,7 @@ export function ListPage<Data>({
           {tabs}
           <div className="flex flex-wrap items-center gap-2">
             <SearchBox
-              label={t("common.searchIn", { what: title })}
+              label={labels.searchIn(title)}
               value={view.q ?? ""}
               onChange={(q) => onView({ q: q || undefined })}
             />
@@ -72,9 +73,9 @@ export function ListPage<Data>({
       {query.data !== undefined &&
         (isEmpty ? (
           isNarrowed ? (
-            <Empty title={t("common.nothingFound")} help={t("listing.nothingFits")}>
+            <Empty title={labels.nothingFound} help={labels.nothingFits}>
               <Button onClick={() => onView({ q: undefined, where: undefined, show: undefined })}>
-                {t("listing.showAll")}
+                {labels.showAll}
               </Button>
             </Empty>
           ) : (
@@ -96,7 +97,7 @@ export function ListPage<Data>({
                     query.fetchNextPage().catch(reportError);
                   }}
                 >
-                  {t("listing.more")}
+                  {labels.more}
                 </Button>
               </div>
             )}

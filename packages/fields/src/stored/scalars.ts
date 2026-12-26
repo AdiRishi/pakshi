@@ -1,4 +1,10 @@
-import { type FieldDefinition, hasOneText, isMinorUnits, readPlain } from "@repo/definition";
+import {
+  type FieldDefinition,
+  hasOneText,
+  isMinorUnits,
+  readPlain,
+  isOptional,
+} from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
@@ -163,10 +169,6 @@ export function fallbackOf(field: FieldDefinition): StoredValue | undefined {
 /** Whether it holds a list of IDs or options, which is kept as JSON. */
 export const holdsMany = (field: FieldDefinition) =>
   (field.kind === "select" || field.kind === "reference") && field.many === true;
-
-/** Fields without `optional` in their options can never be empty. */
-export const isOptional = (field: FieldDefinition) =>
-  "optional" in field && field.optional === true;
 
 /** Whether somebody has to give a value. Pakshi makes slugs and private links itself. */
 export function needsValue(field: FieldDefinition) {

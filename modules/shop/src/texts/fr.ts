@@ -19,6 +19,7 @@ export const fr = translation<typeof en>()({
   order: "Commande {number}",
   withCode: "{thing} (avec {code})",
   discount: "Réduction {code}",
+  rounding: "Arrondi",
   forDelivery: "Livraison",
   total: "Total",
   email: "Adresse e-mail",

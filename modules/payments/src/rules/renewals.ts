@@ -1,7 +1,6 @@
-import { endOf, next, type Calendar, type Every } from "./periods.ts";
+import { day, hour } from "@repo/definition/values";
 
-const hour = 3_600_000;
-const day = 24 * hour;
+import { endOf, next, type Calendar, type Every } from "./periods.ts";
 
 /** How long a plan goes on after an unpaid end. */
 export const graceDays = 7;

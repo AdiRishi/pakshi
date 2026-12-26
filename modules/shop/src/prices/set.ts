@@ -2,7 +2,7 @@ import { refuseIf } from "@repo/data";
 import { priceFields } from "@repo/definition";
 import { inEnglish } from "@repo/definition/texts";
 import type { WireMoney } from "@repo/definition/wire";
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { Database, isOneOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -73,9 +73,10 @@ export const refuseWithoutPrice = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
+  const ids = shown.map(({ item }) => item);
   const priced = yield* sql<{ variant: string }>`SELECT variant FROM shop_prices
     WHERE currency = ${currency} AND price IS NOT NULL
-      AND variant IN (SELECT value FROM json_each(${JSON.stringify(shown.map(({ item }) => item))}))`;
+      AND ${isOneOf(sql, "variant", ids)}`;
   const known = new Set(priced.map(({ variant }) => variant));
   const says = forStaff.said("price.missing");
   const problems = [...Map.groupBy(shown, ({ entry }) => entry).values()].flatMap((variants) =>

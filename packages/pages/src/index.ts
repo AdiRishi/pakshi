@@ -1,4 +1,4 @@
-export { type NewCookie, writeCookie } from "./cookies.ts";
+export { type NewCookie, writeCookie } from "@repo/definition/wire";
 export { attributes, Html, html, inBold, type Part } from "./html.ts";
 export { sayClosed } from "./page/closed.ts";
 export { goOn, leave, show, type Page, answerScript } from "./page/answers.ts";

@@ -181,7 +181,7 @@ const takeExport = Effect.fnUntraced(function* <
 export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
   const { site, runtime, bucket, release: known } = yield* findRuntime(name);
   const { id: account } = yield* Account;
-  const live = (yield* openRuntime(runtime, bucket))();
+  const live = yield* openRuntime(runtime, bucket);
   const release = known ?? (yield* live.status).live;
   if (release === null) return yield* new NotDeployed({ site: name });
   const namespace = runtime.live.bindings?.find(

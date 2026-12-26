@@ -92,7 +92,7 @@ const findFirst = Effect.fnUntraced(function* (wanted: readonly Wanted[]) {
  */
 export const findPageAt = Effect.fnUntraced(function* (path: string) {
   const { languages } = (yield* Call).release.definition;
-  const all = [...(yield* (yield* Collections).all).values()];
+  const all = [...(yield* Collections.all).values()];
   return yield* findFirst(wantedIn(all, languages)(path).map((one) => ({ ...one, path })));
 });
 
@@ -103,7 +103,7 @@ export const findMeeting = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const others = [...(yield* (yield* Collections).all).values()].filter(
+  const others = [...(yield* Collections.all).values()].filter(
     ({ name, definition }) => name !== collection.name && definition.path !== undefined,
   );
   if (collection.definition.path === undefined || !others.length) return undefined;

@@ -1,3 +1,4 @@
+import { day, hour, minute } from "@repo/definition/values";
 import { log, transaction } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -25,10 +26,9 @@ import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
 import { holdLonger } from "./places.ts";
 
-const minute = 60_000;
 /** Money can come days later, so it looks for as long as anything can still change. */
 const looksAfter = [1, 5, 15, 60].map((minutes) => minutes * minute);
-const lookAfter = (looks: number) => looksAfter[looks] ?? 4 * 60 * minute;
+const lookAfter = (looks: number) => looksAfter[looks] ?? 4 * hour;
 /** After this many looks without an answer, staff hear of it. */
 const patience = 5;
 
@@ -239,7 +239,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
       yield* lookLater(attempt, { state: "processing" });
       if (!payment) return "processing";
       if (attempt.state !== "processing") yield* onItsWay(payment);
-      yield* transaction(holdLonger(payment, now + 14 * 24 * 60 * minute)).pipe(
+      yield* transaction(holdLonger(payment, now + 14 * day)).pipe(
         // Somebody else has the place. If it isn't free when the money comes, the money goes back.
         Effect.catchTag("Refusal", () => Effect.void),
       );

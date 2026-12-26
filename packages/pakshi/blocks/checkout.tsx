@@ -38,6 +38,7 @@ const words = {
   payment: "How would you like to pay?",
   payNow: "Pay now",
   cash: "Cash on delivery",
+  rounding: "Rounding",
   orderFor: (amount: string) => `Order for ${amount}`,
   pay: (amount: string) => `Pay ${amount}`,
   place: "Place the order",
@@ -119,6 +120,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
             />
           )}
           {cash && cash.fee.minorUnits > 0 && <Row name={words.cash} amount={cash.fee.text} />}
+          {cash && cash.rounding.minorUnits > 0 && (
+            <Row name={words.rounding} amount={`−${cash.rounding.text}`} />
+          )}
           {payment && (
             <Row
               name={words.total}

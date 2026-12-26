@@ -11,7 +11,7 @@ import {
   readObject,
   writeObject,
 } from "../account/bucket.ts";
-import { Refused } from "../outcome.ts";
+import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 
 const allFolders = "projects/";
@@ -62,11 +62,11 @@ export const readBuild = Effect.fn("readBuild")(function* (project: Project, bui
   // Anything else could lead out of the project's folder.
   const found = isBuildId(build) ? yield* readObject(buildKey(project, build)) : null;
   if (!found)
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: `Pakshi Cloud no longer has the build ${build}. Deploy the site from its source instead.`,
     });
   return yield* Schema.decodeEffect(Stored)(new TextDecoder().decode(found.bytes)).pipe(
-    Effect.mapError(({ message }) => new Refused({ reason: message })),
+    Effect.mapError(({ message }) => new ProjectRefused({ reason: message })),
   );
 });
 
@@ -83,7 +83,7 @@ export const readFile = Effect.fnUntraced(function* (project: Project, hash: str
   if (found && createHash("sha256").update(found.bytes).digest("hex") === hash) return found.bytes;
   // Otherwise the next offer would find it there, and not ask for the right one.
   if (found) yield* deleteObject(key);
-  return yield* new Refused({
+  return yield* new ProjectRefused({
     reason: "Some files of this build are missing on Pakshi Cloud. Deploy the site again.",
   });
 });

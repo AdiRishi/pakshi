@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Bindings } from "../bindings.ts";
+import { localTools } from "../local.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 const start = job("backups.copy", {});
@@ -32,7 +33,7 @@ export const backupsModule: Module<Bindings | Database | Jobs> = {
   ],
   prepare: () =>
     Effect.gen(function* () {
-      if ((yield* Bindings).SIMULATED) return;
+      if (localTools(yield* Bindings)) return;
       const { sql } = yield* Database;
       yield* sql`INSERT INTO pakshi_backups (began,completed) SELECT ${yield* Clock.currentTimeMillis},NULL WHERE NOT EXISTS (SELECT 1 FROM pakshi_backups)`;
     }).pipe(Effect.orDie),
@@ -45,8 +46,9 @@ export const backupsModule: Module<Bindings | Database | Jobs> = {
   work: [
     doing(start, () =>
       Effect.gen(function* () {
-        const { BACKUPS, SIMULATED } = yield* Bindings;
-        if (SIMULATED) return;
+        const bound = yield* Bindings;
+        if (localTools(bound)) return;
+        const { BACKUPS } = bound;
         const deadline = yield* due;
         if (deadline > (yield* Clock.currentTimeMillis)) yield* tellAt(deadline);
         if (!BACKUPS) return yield* Effect.die(new Error("The Runtime has no BACKUPS binding."));

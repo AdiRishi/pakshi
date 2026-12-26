@@ -1,4 +1,4 @@
-import { Accounts } from "@repo/accounts";
+import { accountGone, Accounts } from "@repo/accounts";
 import { Database, Refusal, type RuleBroken, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -39,11 +39,7 @@ export const refuseWithoutAccount = Effect.map(
   Effect.all([Database, Accounts]),
   ([{ sql }, { exists }]) =>
     (accountId: string, kept: Statement<object> = sql`SELECT 1 WHERE 0`) => ({
-      refusal: new Refusal({
-        code: "not_found",
-        message: `There is no account ${accountId}.`,
-        says: forStaff.said("accountGone"),
-      }),
+      refusal: accountGone(accountId),
       broken: sql`SELECT 1 WHERE NOT EXISTS (${exists(accountId)}) AND NOT EXISTS (${kept})`,
     }),
 );

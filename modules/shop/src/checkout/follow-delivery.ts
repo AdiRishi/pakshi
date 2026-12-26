@@ -3,35 +3,42 @@ export const ofDelivery = {
   price: "delivery-price",
   total: "delivery-total",
   button: "delivery-button",
+  fee: "cash-fee",
+  rounding: "cash-rounding",
+  choice: "cash-choice",
 } as const;
-/** The rows for the fee, and the choice of how to pay. */
-export const ofCash = { fee: "cash-fee", choice: "cash-choice" } as const;
 
-/** Shows what the order costs with the ways that are chosen. The server wrote it beside each delivery. */
-export const followDelivery = `
-{
-  const { form } = document.querySelector('[name="seen"]');
+/** Shows the totals that the server wrote beside each delivery. */
+function follow(ids: typeof ofDelivery) {
+  const form = document.querySelector<HTMLInputElement>('[name="seen"]')?.form;
+  if (!form) return;
   const showTotal = () => {
-    const chosen = form.querySelector('[name="delivery"]:checked');
+    const chosen = form.querySelector<HTMLInputElement>('[name="delivery"]:checked');
     if (!chosen) return;
     const { dataset } = chosen;
-    const choice = document.getElementById("${ofCash.choice}");
-    const cash = choice?.querySelector('[value="cash"]');
-    const online = choice?.querySelector('[value="online"]');
-    const canPayCash = dataset.cashSeen !== undefined;
-    if (choice) choice.hidden = !canPayCash;
-    const isCash = canPayCash && cash?.checked === true;
-    const totals = isCash
-      ? { total: dataset.cashTotal, button: dataset.cashButton }
-      : { total: dataset.total, button: dataset.button };
-    for (const [part, id] of ${JSON.stringify(Object.entries(ofDelivery))})
-      document.getElementById(id).textContent = { price: dataset.price, ...totals }[part];
-    const fee = document.getElementById("${ofCash.fee}");
-    if (fee) fee.hidden = !isCash;
-    if (!online && cash) cash.checked = true;
-    form.elements.namedItem("seen").value = isCash ? dataset.cashSeen : dataset.seen;
+    const choice = document.getElementById(ids.choice);
+    const cash = choice?.querySelector<HTMLInputElement>('[value="cash"]');
+    if (choice) choice.hidden = !dataset.cashSeen;
+    if (cash && !choice?.querySelector('[value="online"]')) cash.checked = true;
+    const isCash = dataset.cashSeen && cash?.checked;
+    document.getElementById(ids.price)!.textContent = dataset.price!;
+    document.getElementById(ids.total)!.textContent = (isCash ? dataset.cashTotal : dataset.total)!;
+    document.getElementById(ids.button)!.textContent = (
+      isCash ? dataset.cashButton : dataset.button
+    )!;
+    for (const key of ["fee", "rounding"] as const) {
+      const row = document.getElementById(ids[key]);
+      if (!row) continue;
+      row.hidden = !isCash || !dataset[key];
+      row.querySelector("dd")!.textContent = dataset[key] ?? "";
+    }
+    form.querySelector<HTMLInputElement>('[name="seen"]')!.value = (
+      isCash ? dataset.cashSeen : dataset.seen
+    )!;
   };
   form.addEventListener("change", showTotal);
   // A browser remembers what was chosen when somebody comes back to the page.
   addEventListener("pageshow", showTotal);
-}`;
+}
+
+export const followDelivery = `(${follow.toString()})(${JSON.stringify(ofDelivery)});`;

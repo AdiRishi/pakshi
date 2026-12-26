@@ -1,4 +1,4 @@
-import { foldText, type FieldDefinition, type Where } from "@repo/definition";
+import { foldText, type FieldDefinition, type Where, isOptional } from "@repo/definition";
 import {
   boundFilter,
   fallbackOf,
@@ -7,7 +7,6 @@ import {
   searchPhrase,
   holdsMany,
   isComparable,
-  isOptional,
   keyOf,
   readTests,
   type Scalar,

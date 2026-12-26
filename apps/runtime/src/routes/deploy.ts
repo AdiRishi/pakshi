@@ -14,6 +14,7 @@ import { overdue } from "../backup/module.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
+import { localTools } from "../local.ts";
 import { backupRules, modules } from "../modules.ts";
 import {
   goLive,
@@ -141,12 +142,12 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     )
     .handle("removeStaff", ({ payload }) => orRefuse(removeStaff(payload.emails)))
     .handle("linkForAccount", ({ payload }) =>
-      Effect.flatMap(Bindings, ({ SIMULATED }) =>
+      Effect.flatMap(Bindings, (bound) =>
         // On their own computer, a developer is whoever invites people.
         orRefuse(
           calling(
             { actor: "business" },
-            linkForAccount(payload.email, { invites: SIMULATED !== undefined }),
+            linkForAccount(payload.email, { invites: localTools(bound) !== undefined }),
           ),
         ),
       ),

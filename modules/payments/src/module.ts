@@ -9,6 +9,7 @@ import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { invoices } from "@repo/invoices/contract";
 import {
+  isOneOf,
   nightly,
   answerTo,
   choosing,
@@ -127,7 +128,7 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
   const [renewing] = yield* readRenewing(sql`
     SELECT currency, count(*) AS count FROM payments_subscriptions
     WHERE state IN ('active', 'waiting') AND renews = 1
-      AND currency NOT IN (SELECT value FROM json_each(${JSON.stringify(kept)}))
+      AND NOT ${isOneOf(sql, "currency", kept)}
     GROUP BY currency`).pipe(Effect.orDie);
   if (renewing)
     return yield* new Refusal({

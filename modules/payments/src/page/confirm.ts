@@ -1,3 +1,4 @@
+import { minute } from "@repo/definition/values";
 import { transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -19,7 +20,6 @@ import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { checkoutFor, pageStaysFor } from "./checkout.ts";
 import { needsOwner, offerFor, textOf, type Offer } from "./offer.ts";
 
-const minute = 60_000;
 const holdAfter = 5 * minute;
 /** An amount holds for as long as the page that shows it can reasonably be open. */
 const offerHolds = 60 * minute;

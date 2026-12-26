@@ -1,11 +1,19 @@
 import type { Values } from "@repo/fields";
-import type { Call, Events, Modules, Refusal } from "@repo/module/runtime";
+import { type Call, type Events, type Modules, Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import type { Person } from "./contract/index.ts";
+import { forStaff } from "./texts/staff/index.ts";
+
+export const accountGone = (id: string) =>
+  new Refusal({
+    code: "not_found",
+    message: `There is no account ${id}.`,
+    says: forStaff.said("accountGone"),
+  });
 
 /** The people whom the site knows, for other modules. Not everybody has an account. */
 export class Accounts extends Context.Service<

@@ -43,7 +43,7 @@ export const chooseDeleted = Effect.fnUntraced(function* (input: Asked) {
 
 export const listDeleted = Effect.fn("content.list_deleted")(function* (input: Asked) {
   const { seen: collection, language, asked } = yield* findDeleted(input);
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const { rows, nextCursor, total, seen } = yield* readPageOf({
     ...asked,
     columns: `e.id, e.deleted_at, ${titleColumn(collections, asked.collection, "e", language)} AS title`,

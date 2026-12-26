@@ -4,7 +4,7 @@ import { Call, Database, type ReadThing, staffRefusal, transaction } from "@repo
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../contract/staff.ts";
-import { listZones } from "../delivery/rows.ts";
+import { listZones, writeZone } from "../delivery/rows.ts";
 import { readPostcodes } from "../rules/postcodes.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -38,12 +38,7 @@ export const saveZone = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
       ? wrong("postcodes", forStaff.said("zone.postcode", { typed }))
       : Effect.succeed(read);
   });
-  const row = {
-    name,
-    countries: JSON.stringify(countries),
-    regions: JSON.stringify(regions),
-    postcodes: JSON.stringify([...new Set(postcodes)]),
-  };
+  const row = writeZone({ name, countries, regions, postcodes: [...new Set(postcodes)] });
   yield* sql`INSERT INTO shop_zones ${sql.insert({ id, ...row })}
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
   return null;

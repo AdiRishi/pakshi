@@ -1,4 +1,3 @@
-import { notFound } from "@tanstack/react-router";
 import { field, query } from "pakshi";
 
 import { currencyOfCountry, readPrices, readWaitingPayment } from "./buyers";
@@ -12,7 +11,6 @@ import {
   readLesson,
 } from "./courses";
 import { isStudent, listHomework } from "./homework";
-import { isLetterLink } from "./letters";
 import { DAYS_TO_CHANGE_YOUR_MIND, offerMembership, readMembership } from "./membership";
 import { FREE_CLASSES_A_MONTH, site } from "./site";
 import { canStillCancel, countFreePlaces, listFreeTimes, listOpenMeetings } from "./timetable";
@@ -252,11 +250,4 @@ export const openConcert = query({
 export const openTicket = query({
   input: { token: field.text() },
   run: ({ input }) => readTicket(input.token),
-});
-
-export const openLetterLink = query({
-  input: { token: field.text() },
-  run: async ({ input }) => {
-    if (!(await isLetterLink(input.token))) throw notFound();
-  },
 });

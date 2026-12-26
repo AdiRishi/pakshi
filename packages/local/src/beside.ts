@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
 import { localProofHeader, noAddedModules } from "@repo/definition/hosting";
+import { parseSiteDefinition } from "@repo/definition/schema";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
@@ -20,6 +21,7 @@ import { problemWithVisits } from "./visits.ts";
 
 interface Development {
   readonly runtime: LocalRuntime;
+  keyBefore: string;
   /** The modules that the site added, as this Runtime has them. */
   readonly added: string;
   /** Where visitors open the site. */
@@ -30,8 +32,8 @@ interface Development {
   emailsSeen: number;
 }
 
-/** A server for development can start again, and the Runtime goes on. */
-let current: Promise<Development> | undefined;
+/** Vite can restart one site while the other sites in this process keep running. */
+const byRoot = new Map<string, Promise<Development>>();
 
 /** Both would work with the records of one of them, so this one must not go on. */
 class AnotherCopy extends Error {
@@ -103,43 +105,43 @@ function isAlive(pid: number) {
 }
 
 /** The port that Studio had here before, because a browser keeps its settings for each port. */
-async function lastPort({ workersList, name }: Options) {
-  let previous: { url: string; pid: number } | undefined;
+async function lastPort({ root, workersList, name }: Options) {
+  let previous: unknown;
   try {
-    previous = JSON.parse(await readFile(localKeyFile, "utf8"));
+    previous = JSON.parse(await readFile(join(root, localKeyFile), "utf8"));
   } catch {
     // There is no file before the first start or while it is being written.
   }
-  const port = previous && Number(URL.parse(previous.url)?.port);
-  if (previous && port && isAlive(previous.pid) && (await isListening("127.0.0.1", port)))
-    throw new AnotherCopy(previous.pid);
+  let port: number | undefined;
+  if (previous instanceof Object && "url" in previous && typeof previous.url === "string") {
+    port = Number(URL.parse(previous.url)?.port);
+    if (
+      port &&
+      "pid" in previous &&
+      typeof previous.pid === "number" &&
+      isAlive(previous.pid) &&
+      (await isListening("127.0.0.1", port))
+    )
+      throw new AnotherCopy(previous.pid);
+  }
   if (workersList && (await isRunning(workersList, name))) throw new AnotherCopy();
   return port || undefined;
 }
 
 async function start(options: Options, address: string, added: string): Promise<Development> {
-  const { name, site, workersList } = options;
+  const { root, name, site, workersList } = options;
   const runtime = await startLocalRuntime({
     worker: await runtimeWorker(),
     added,
     studioFiles: studioFiles(),
     address,
     port: await lastPort(options),
-    storage: ".pakshi/data",
+    storage: join(root, ".pakshi/data"),
     sharedAs: name,
     ...(workersList !== undefined && { workersList }),
     site,
   });
-  return { runtime, address, added, definition: "", emailsSeen: 0 };
-}
-
-let keyBefore = "";
-/** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
-async function writeKey({ url, deployerKey }: LocalRuntime) {
-  const key = await deployerKey();
-  if (key !== keyBefore)
-    await writeFile(localKeyFile, JSON.stringify({ url, key, pid: process.pid }), { mode: 0o600 });
-  keyBefore = key;
+  return { runtime, address, added, keyBefore: "", definition: "", emailsSeen: 0 };
 }
 
 /** A site with a mistake in it has no modules yet. Whoever reads its definition says what is wrong. */
@@ -154,11 +156,12 @@ const modulesAtFirst = (root: string) =>
  * It does as well for other modules, because they are a part of it.
  */
 async function startAt(options: Options, address: string, added?: string) {
-  const running = await current;
+  const running = await byRoot.get(options.root);
   const next = added ?? running?.added ?? (await modulesAtFirst(options.root));
   if (running?.address === address && running.added === next) return running;
   await running?.runtime.stop();
-  current = start(options, address, next);
+  const current = start(options, address, next);
+  byRoot.set(options.root, current);
   return current;
 }
 
@@ -193,6 +196,16 @@ async function beforeSelling(runtime: LocalRuntime, terminal: Terminal) {
 export async function runBeside(options: Options) {
   const { terminal } = options;
   let development = await startAt(options, options.address);
+
+  /** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
+  async function writeKey(current: Development) {
+    const { url, deployerKey } = current.runtime;
+    const key = await deployerKey();
+    if (key === current.keyBefore) return;
+    const file = join(options.root, localKeyFile);
+    await writeFile(file, JSON.stringify({ url, key, pid: process.pid }), { mode: 0o600 });
+    current.keyBefore = key;
+  }
 
   let toldAboutSearch = false;
   let toldAboutShop = false;
@@ -259,7 +272,7 @@ export async function runBeside(options: Options) {
   async function settle() {
     if (!development.definition) return;
     const { runtime } = development;
-    await writeKey(runtime);
+    await writeKey(development);
     await runtime.settle();
     const emails = await runtime.emails(development.emailsSeen);
     for (const email of emails) terminal.info(describeEmail(email), { timestamp: true });
@@ -274,7 +287,7 @@ export async function runBeside(options: Options) {
     /** The Runtime starts again if this is another address. */
     async moveTo(address: string) {
       development = await startAt(options, address);
-      await writeKey(development.runtime);
+      await writeKey(development);
     },
 
     /**
@@ -289,7 +302,7 @@ export async function runBeside(options: Options) {
       if (response.headers.get(localProofHeader) === "false") throw new AnotherCopy();
       if (response.status === 404 && options.notJoined !== null) throw new Error(options.notJoined);
       if (!response.ok) return null;
-      const definition: SiteDefinition = JSON.parse(text);
+      const definition = parseSiteDefinition(text);
       const { code, sources } = await buildAddedModules(options.root, definition);
       const hasNewRuntime = code !== development.added;
       if (hasNewRuntime) development = await startAt(options, development.address, code);
@@ -324,6 +337,9 @@ export async function runBeside(options: Options) {
 
     sayWhereStudioIs: () => terminal.info(`  ➜  Studio:  ${development.runtime.studio}`),
 
-    stop: () => development.runtime.stop(),
+    stop: () => {
+      byRoot.delete(options.root);
+      return development.runtime.stop();
+    },
   };
 }

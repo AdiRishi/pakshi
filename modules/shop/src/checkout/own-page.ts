@@ -90,7 +90,12 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
       seen,
       price: money(price),
       total: money(total),
-      cash: cash && { fee: money(cash.fee), total: money(cash.total), seen: cash.seen },
+      cash: cash && {
+        fee: money(cash.fee),
+        rounding: money(cash.odd),
+        total: money(cash.total),
+        seen: cash.seen,
+      },
     })),
     deliveryId: deliveryOf(quote, typed.delivery)?.id ?? null,
     pakshiPage: new URL(pageOf(checkout), (yield* Site).address).href,

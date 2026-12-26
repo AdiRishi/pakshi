@@ -126,7 +126,7 @@ export const openRuntime = Effect.fnUntraced(function* (
 ) {
   const key = yield* openKey(bucket);
   /** `version` is one that the site's object has. Without it, the one that visitors get answers. */
-  return (version?: string) => {
+  const atVersion = (version?: string) => {
     const door = {
       who: version === undefined ? "Pakshi's Runtime" : "The new version of Pakshi's Runtime",
       url,
@@ -138,6 +138,6 @@ export const openRuntime = Effect.fnUntraced(function* (
       ...databaseCalls(door),
     };
   };
+  return { ...atVersion(), atVersion };
 });
-export type OpenRuntime = Effect.Success<ReturnType<typeof openRuntime>>;
-export type RuntimeClient = ReturnType<OpenRuntime>;
+export type RuntimeClient = ReturnType<Effect.Success<ReturnType<typeof openRuntime>>["atVersion"]>;

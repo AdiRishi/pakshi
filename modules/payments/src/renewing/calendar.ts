@@ -1,12 +1,11 @@
 import type { Period } from "@repo/access";
+import { day } from "@repo/definition/values";
 import { rulesOf } from "@repo/invoices/rules";
 import * as Effect from "effect/Effect";
 
 import type { Subscription } from "../books/rows.ts";
 import { chargesAlone, Providers, providerNameFor } from "../providers.ts";
 import { graceDays, isPaidUp, nextStep, noticeFor } from "../rules/renewals.ts";
-
-const day = 86_400_000;
 
 /**
  * Hours that a charge without the buyer takes, or `null` if they pay the next one themselves. That is

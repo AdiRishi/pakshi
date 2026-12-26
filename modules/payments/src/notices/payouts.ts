@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/values";
 import { log, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,6 @@ import { Books } from "../books/books.ts";
 import { Providers } from "../providers.ts";
 import { siteTimeZone } from "../site.ts";
 
-const day = 86_400_000;
 /** A provider can write a payout down some days after it was made. */
 const overlap = 3 * day;
 

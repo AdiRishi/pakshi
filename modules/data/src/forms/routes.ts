@@ -43,7 +43,7 @@ const mostBytes = 60 * 1024 * 1024;
 
 const requested = Effect.gen(function* () {
   const { form = "" } = yield* HttpRouter.params;
-  const collection = (yield* (yield* Collections).all).get(form);
+  const collection = (yield* Collections.all).get(form);
   const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
   return {
     form,

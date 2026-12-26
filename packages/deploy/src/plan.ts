@@ -110,7 +110,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const release = site?.label?.release;
   // A new Runtime can need new tables, and it only makes them for a new release.
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
-  const client = runtime?.label && bucket !== null ? (yield* openRuntime(runtime, bucket))() : null;
+  const client = runtime?.label && bucket !== null ? yield* openRuntime(runtime, bucket) : null;
   const status = same && client ? yield* client.status : null;
   const runsWith =
     status?.releases.find((one) => one.release === release)?.version ?? status?.runtimes.live;

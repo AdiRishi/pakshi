@@ -1,10 +1,9 @@
 import { Files } from "@repo/files";
-import { Database, tell } from "@repo/module/runtime";
+import { Database, isOneOf, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { published } from "../contract/published.ts";
 import { staysOnline, withoutPlan } from "../schema/tables.ts";
-import { identifier } from "../schema/text.ts";
 import { findContent, findEntry, languagesWith, type EntryName, unchanged } from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
@@ -29,7 +28,6 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
   const collection = yield* findContent(input.collection);
   const entry = yield* findEntry(input);
   const taken = yield* languagesWith(collection, input.languages);
-  const languages = JSON.stringify(taken);
   const left = Object.keys(entry.live).filter((language) => !taken.includes(language));
   const planned = left.length
     ? (entry.publish_languages ?? []).filter((language) => !taken.includes(language))
@@ -40,7 +38,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
     : planned.length
       ? sql`publish_languages = ${JSON.stringify(planned)}`
       : sql.literal(left.length ? withoutPlan : `${withoutPlan}, ${staysOnline}`);
-  const others = sql`NOT IN (SELECT value FROM json_each(${languages}))`;
+  const removed = isOneOf(sql, "value", taken);
   const isUnchanged = yield* unchanged;
   const online = left.length ? [yield* readOnline(input, left)] : [];
   yield* savePublication(
@@ -48,16 +46,13 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
     [input.id],
     [
       ...(input.revision === undefined ? [] : [isUnchanged(input, input.revision)]),
-      sql.unsafe<object>(
-        `DELETE FROM ${identifier(collection.table)}
-        WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
-        [input.id, languages],
-      ),
+      sql`DELETE FROM ${sql(collection.table)}
+        WHERE id = ${input.id} AND ${isOneOf(sql, "language", taken)}`,
       sql`UPDATE pakshi_entries SET
-        live = (SELECT json_group_object(key, json(value)) FROM json_each(live) WHERE key ${others}),
-        changed = (SELECT json_group_array(value) FROM json_each(changed) WHERE value ${others}),
-        rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE value ${others}),
-        lacking = (SELECT json_group_array(value) FROM json_each(lacking) WHERE value ${others}),
+        live = (SELECT json_group_object(key, json(value)) FROM json_each(live) WHERE NOT ${isOneOf(sql, "key", taken)}),
+        changed = (SELECT json_group_array(value) FROM json_each(changed) WHERE NOT ${removed}),
+        rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE NOT ${removed}),
+        lacking = (SELECT json_group_array(value) FROM json_each(lacking) WHERE NOT ${removed}),
         ${plan}, last_step = ${yield* stepOf(isOver ? "over" : "unpublish")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${collection.name} AND id = ${input.id}`,
       ...(keepsPlan ? [] : files.use(ownerOf.plan(input), [])),

@@ -1,7 +1,8 @@
 import { NotNow, type ProjectDomain, Refused } from "@repo/cloud-contract";
-import { type RecordOf, refused } from "pakshi";
+import type { RecordOf } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
+import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noted } from "../deeds/note";
 import { listLeads } from "../people/members";
 import type { Asked } from "../people/people";
@@ -101,20 +102,18 @@ async function addDomain(project: Asked, hostname: string) {
   const proof = crypto.randomUUID().replaceAll("-", "");
   // Refuses a name that can't be a domain.
   foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
-  try {
-    await site.system.data.domains.create({ ...key, proof, state: "unproven" });
-    const domain = await site.system.data.domains.get(key);
-    if (domain) return domain;
-    throw new Refused({ reason: "Somebody else has just removed it." });
-  } catch (error) {
-    if (refused(error, "duplicate"))
-      throw new Refused({ reason: "Somebody else has just added it." });
-    if (refused(error, "full"))
-      throw new Refused({
-        reason: `${project.name} has as many domains as a project can have. Remove one first.`,
-      });
-    throw error;
-  }
+  await site.system.data.domains
+    .create({ ...key, proof, state: "unproven" })
+    .catch(failWith("Somebody else has just added it.", "duplicate"))
+    .catch(
+      failWith(
+        `${project.name} has as many domains as a project can have. Remove one first.`,
+        "full",
+      ),
+    );
+  const domain = await site.system.data.domains.get(key);
+  if (domain) return domain;
+  throw new Refused({ reason: "Somebody else has just removed it." });
 }
 
 /**

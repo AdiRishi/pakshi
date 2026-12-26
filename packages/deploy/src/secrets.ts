@@ -37,7 +37,7 @@ const changeRuntimeSecret = Effect.fnUntraced(function* (
   const version = yield* changeSecret(runtime, name, value);
   // Before the first deployment there is only a placeholder, which has nothing to say.
   if (!runtime.label || bucket === null) return;
-  const live = (yield* openRuntime(runtime, bucket))();
+  const live = yield* openRuntime(runtime, bucket);
   yield* live.runs(version);
   yield* live.activateAgain;
 });
@@ -78,7 +78,7 @@ export const listSecrets = Effect.fn("listSecrets")(function* (site: string) {
 /** Gives the live site another key for what it signs itself. Everybody has to sign in again. */
 export const renewKey = Effect.fn("renewKey")(function* (name: string) {
   const { runtime, bucket } = yield* findRuntime(name);
-  yield* (yield* openRuntime(runtime, bucket))().renewKey({ duringRewind: false });
+  yield* (yield* openRuntime(runtime, bucket)).renewKey({ duringRewind: false });
 });
 
 /** `false` if there was no such secret. */

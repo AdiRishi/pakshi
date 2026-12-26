@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { hasObjects, type NewScript, type Script, uploadScript } from "../account/scripts.ts";
 import { findRuntimeOf } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
-import { Refused } from "../outcome.ts";
+import { ProjectRefused } from "../outcome.ts";
 import { namesOf } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
 import { type Found, scriptsOf } from "./look.ts";
@@ -59,7 +59,7 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   const { project, runtime, runtimeSettings, open, step } = deployment;
   const script = (yield* scriptsOf(project)).runtime;
   if (found.runtime && !(yield* hasObjects(script)))
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
     });
   yield* claimStorage(deployment);
@@ -124,7 +124,7 @@ const findBuildBefore = ({ project, want }: Deployment, { site }: Found) =>
   site && site.build !== want.build
     ? readBuild(project, site.build).pipe(
         // Then its scripts are gone too, and only a page that is still open misses them.
-        Effect.catchTag("Refused", () => Effect.succeed(null)),
+        Effect.catchTag("ProjectRefused", () => Effect.succeed(null)),
       )
     : Effect.succeed(null);
 
@@ -134,7 +134,7 @@ const cantStart = 10021;
 /** For an upload of the site's own code. If that can't start, its author has to know why. */
 export const orCantStart = Effect.mapError((error: Effect.Error<ReturnType<typeof uploadScript>>) =>
   error instanceof CloudflareError && error.codes.includes(cantStart)
-    ? new Refused({
+    ? new ProjectRefused({
         isTried: true,
         reason: `Cloudflare can't start the new version of the site. Visitors still get what was live before. It said: ${error.detail}`,
       })

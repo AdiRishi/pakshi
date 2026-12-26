@@ -1,15 +1,9 @@
+import { TranscriptLines } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** The ID of an uploaded file. Whoever asks must be able to see an entry that has it. */
 const input = { recording: Schema.String };
-
-/** The seconds in which somebody starts and ends to say it. */
-export const Line = Schema.Struct({
-  at: Schema.Finite,
-  end: Schema.Finite,
-  text: Schema.String,
-});
 
 const Transcript = Schema.Struct({
   /**
@@ -25,7 +19,7 @@ const Transcript = Schema.Struct({
    */
   why: Schema.NullOr(Schema.String),
   /** Only with `done`. It is empty if nobody speaks. */
-  lines: Schema.Array(Line),
+  lines: TranscriptLines,
 });
 
 /**

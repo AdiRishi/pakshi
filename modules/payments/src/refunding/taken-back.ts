@@ -1,4 +1,4 @@
-import { transaction } from "@repo/module/runtime";
+import { isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -62,10 +62,10 @@ const findReturned = Effect.fnUntraced(function* (
 ) {
   if (!provider.refunds || reference === null) return;
   const { sql, refunds } = yield* Books;
-  const listed = JSON.stringify(all.map((taken) => taken.id));
+  const listed = all.map((taken) => taken.id);
   const missing = yield* refunds.find(sql`attempt_id = ${id} AND kind IN ('asked', 'undelivered')
     AND state IN ('done', 'processing') AND counts_at IS NOT NULL
-    AND name NOT IN (SELECT value FROM json_each(${listed}))`);
+    AND NOT ${isOneOf(sql, "name", listed)}`);
   for (const row of missing) {
     const asked = { id: row.name, payment: reference, amount: sumOf(row) };
     const standing = yield* provider.lookRefund(asked);

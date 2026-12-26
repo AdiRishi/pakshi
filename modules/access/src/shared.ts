@@ -1,7 +1,7 @@
 import { everyPointing, pointingOf } from "@repo/accounts";
 import { labelOf, permissionToSee } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, Refusal, rowsOf, tell } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Refusal, rowsOf, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -93,7 +93,7 @@ export const whatJoiningOpens = Effect.fnUntraced(function* ({
   const { definition } = (yield* Call).release;
   const now = yield* Clock.currentTimeMillis;
   const open = yield* readOpen(sql`SELECT DISTINCT collection FROM access_shared
-    WHERE through = ${collection} AND holder IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+    WHERE through = ${collection} AND ${isOneOf(sql, "holder", ids)}
       AND (until IS NULL OR until > ${now})`);
   return open.map((one) => ({
     needs: permissionToSee(definition, one.collection),
@@ -108,5 +108,5 @@ export const forgetShared = Effect.fnUntraced(function* ({
 }: InputOf<typeof access, "forget">) {
   const { sql } = yield* Database;
   yield* sql`DELETE FROM access_shared WHERE through = ${collection}
-    AND holder IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+    AND ${isOneOf(sql, "holder", ids)}`;
 });

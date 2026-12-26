@@ -1,8 +1,10 @@
 import type { StoredImage } from "@repo/definition/wire";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/button.tsx";
 import { Dialog, DialogActions } from "../../components/dialog.tsx";
+import { words as fieldWords } from "../../fields/words.ts";
+import { useWords } from "../../i18n/words.ts";
+import { words } from "./variant-words.ts";
 
 interface ChoosePictureProps {
   /** Such as "Moss". */
@@ -15,7 +17,8 @@ interface ChoosePictureProps {
 
 /** One of the pictures that the product has already, for everything in a colour. */
 export function ChoosePicture({ name, pictures, chosen, onChoose, onClose }: ChoosePictureProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
+  const fieldText = useWords(fieldWords);
   const choose = (image: StoredImage | null) => {
     onChoose(image);
     onClose();
@@ -23,8 +26,8 @@ export function ChoosePicture({ name, pictures, chosen, onChoose, onClose }: Cho
   return (
     <Dialog
       open
-      title={t("product.pictureOf", { name })}
-      description={t(pictures.length ? "product.pictureHelp" : "product.noPictures")}
+      title={labels.pictureOf(name)}
+      description={pictures.length ? labels.pictureHelp : labels.noPictures}
       onClose={onClose}
     >
       <ul className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4">
@@ -33,7 +36,7 @@ export function ChoosePicture({ name, pictures, chosen, onChoose, onClose }: Cho
             <button
               type="button"
               aria-pressed={image.id === chosen?.id}
-              aria-label={image.alt || t("product.pictureNumber", { number: index + 1 })}
+              aria-label={image.alt || labels.pictureNumber(index + 1)}
               onClick={() => choose(image)}
               className="aria-pressed:ring-accent hover:ring-control block w-full rounded-xl p-1 ring-2 ring-transparent"
             >
@@ -47,8 +50,8 @@ export function ChoosePicture({ name, pictures, chosen, onChoose, onClose }: Cho
         ))}
       </ul>
       <DialogActions>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        {chosen && <Button onClick={() => choose(null)}>{t("product.noPicture")}</Button>}
+        <Button onClick={onClose}>{fieldText.cancel}</Button>
+        {chosen && <Button onClick={() => choose(null)}>{labels.noPicture}</Button>}
       </DialogActions>
     </Dialog>
   );

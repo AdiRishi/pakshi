@@ -264,8 +264,7 @@ const writeSome = Effect.gen(function* () {
       sql`SELECT 1 FROM json_each(${numbers})
         WHERE value NOT IN (SELECT number FROM shop_changed)`,
     ),
-    sql`DELETE FROM shop_terms WHERE product IN
-      (SELECT value FROM json_each(${JSON.stringify(products)}))`,
+    sql`DELETE FROM shop_terms WHERE ${isOneOf(sql, "product", products)}`,
     sql`INSERT INTO shop_terms (language, term, place, product)
       SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3
       FROM json_each(${JSON.stringify(all.flatMap(({ terms }) => terms))})`,

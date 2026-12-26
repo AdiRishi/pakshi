@@ -1,5 +1,10 @@
 import type { SiteDefinition } from "@repo/definition";
-import { isUnknownRelease, releaseHeaderName, releasePath } from "@repo/definition/hosting";
+import {
+  isUnknownRelease,
+  releaseHeaderName,
+  releasePath,
+  requestHeaderName,
+} from "@repo/definition/hosting";
 import { sha256 } from "@repo/definition/values";
 import { appUserHeader, type CallAnswer } from "@repo/definition/wire";
 import { writeLine } from "@repo/module/log";
@@ -47,28 +52,33 @@ export function introduce(definition: SiteDefinition) {
 
   return {
     text,
-    /** `isOwn` for what the site's code asks, whose files are in memory anyway. */
+    /** The site can send its own files again. A visitor's upload is a stream. */
     async ask(
       env: SiteBindings,
-      request: Request,
+      source: Request | (() => Request),
       work: Work,
-      {
-        isOwn = false,
-        readUser,
-      }: { isOwn?: boolean; readUser?: (() => Promise<string | null>) | undefined } = {},
+      readUser?: () => Promise<string | null>,
     ) {
       const runtime = runtimeIn(env);
-      request.headers.delete(appUserHeader);
       const user = await readUser?.();
-      if (user) request.headers.set(appUserHeader, user);
-      request.headers.set(releaseHeaderName, await (name ??= sha256(text)));
-      const again = isOwn || isShort(request) ? request.clone() : null;
-      const answer = await runtime.fetch(request);
+      const release = await (name ??= sha256(text));
+      const isOwn = typeof source === "function";
+      const send = (request: Request) => {
+        if (isOwn) request.headers.set(requestHeaderName, work.request);
+        request.headers.delete(appUserHeader);
+        if (user) request.headers.set(appUserHeader, user);
+        request.headers.set(releaseHeaderName, release);
+        return runtime.fetch(request);
+      };
+      const request = isOwn ? source() : source;
+      const again = !isOwn && isShort(request) ? request.clone() : null;
+      const answer = await send(request);
       if (!isUnknownRelease(answer)) return answer;
       const told = await runtime.fetch(
         new Request(new URL(releasePath, "https://runtime"), { method: "POST", body: text }),
       );
-      if (told.ok && again) return runtime.fetch(again);
+      if (told.ok && isOwn) return send(source());
+      if (told.ok && again) return send(again);
       const message = offlineFor(request, definition)("retry");
       if (!told.ok) return whyNot(told, work, isOwn, message);
       return new Response(message, { status: 503, headers: { "Retry-After": "1" } });

@@ -2,9 +2,10 @@ import { LeadNeeded, NoProject, NotNow, type ProjectStatus, Refused } from "@rep
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import type { Place } from "@repo/definition/hosting";
 import type { BuildManifest } from "@repo/deploy/shared";
-import { type RecordOf, refused } from "pakshi";
+import type { RecordOf } from "pakshi";
 
 import { noticesFor } from "../data/notices";
+import { failWith } from "../data/refusals";
 import { readLastRewind } from "../data/rewinds";
 import { noted, noteIn } from "../deeds/note";
 import { runtimeFor } from "../installation/runtimes";
@@ -33,18 +34,15 @@ export async function addProject(
   await limitTo(20, "new-project", teamId);
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
-  try {
-    return await site.system.batch((data) => {
+  return await site.system
+    .batch((data) => {
       onlyWith(data, right);
       const id = data.projects.create({ teamId, name, visitors, staffCheckedAt: site.now() });
       noteIn(data, actor, { what: "site.made", project: { id, name, teamId } });
       return id;
-    });
-  } catch (error) {
-    if (refused(error, "duplicate")) throw isTaken(name);
-    if (refused(error, "condition", "not_found")) throw new LeadNeeded();
-    throw error;
-  }
+    })
+    .catch(failWith(() => isTaken(name), "duplicate"))
+    .catch(failWith(() => new LeadNeeded(), "condition", "not_found"));
 }
 
 /** Those of all teams that somebody is in. An administrator sees every one. */

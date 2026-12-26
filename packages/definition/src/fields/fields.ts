@@ -20,3 +20,7 @@ export const sentByVisitors = (fields: Fields): Fields =>
 
 /** The name under which the values of a field are kept, which stays when the field is renamed. */
 export const storedName = (name: string, { renamedFrom = name }: FieldDefinition) => renamedFrom;
+
+/** Fields without `optional` in their options can never be empty. */
+export const isOptional = (field: FieldDefinition) =>
+  "optional" in field && field.optional === true;

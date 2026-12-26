@@ -1,4 +1,5 @@
 import { records } from "@repo/data/contract";
+import { day } from "@repo/definition/values";
 import { ask, Call, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -21,8 +22,6 @@ import { saveSubscription } from "../renewing/saving.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { freePlaces } from "../settling/places.ts";
 
-const minute = 60_000;
-const day = 24 * 60 * minute;
 /** An open payment that nobody came back to. One for a record stays for as long as the record. */
 const forgetOpenAfter = 90 * day;
 const forgetNewsAfter = 60 * day;

@@ -94,7 +94,7 @@ export const findRuntimeOf = Effect.fnUntraced(function* (project: Project, vers
   if (hash === null) return null;
   const code = yield* readFile(project, hash).pipe(
     Effect.map(asText),
-    Effect.catchTag("Refused", () => Effect.succeed(null)),
+    Effect.catchTag("ProjectRefused", () => Effect.succeed(null)),
   );
   return code === null ? null : withModules(runtime, hash, code);
 });

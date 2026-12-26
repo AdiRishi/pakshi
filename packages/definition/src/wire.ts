@@ -1,6 +1,8 @@
 export {
   isPlainLocalhost,
+  type NewCookie,
   readVisitorCookie,
+  writeCookie,
   visitorCookieName,
   type VisitorCookie,
   cameFromHeader,
@@ -87,6 +89,15 @@ export {
   type WireText,
   type WireValue,
 } from "./wire/wire.ts";
+
+/** Files travel beside the message, and `{ $file: 0 }` in the input stands for the first one. */
+export function callBody(message: string, files: readonly File[]) {
+  if (!files.length) return message;
+  const form = new FormData();
+  form.set("call", message);
+  files.forEach((file, index) => form.set(String(index), file));
+  return form;
+}
 
 /** Only the site's binding can tell the Runtime who signed in to the app. */
 export const appUserHeader = "Pakshi-User";

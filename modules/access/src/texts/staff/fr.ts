@@ -4,7 +4,6 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   accountChanged: "Quelqu'un a modifié cette personne entre-temps. Regardez avant de continuer.",
-  accountGone: "Ce compte n'existe plus.",
   cantSee:
     "Votre rôle ne montre pas « {label} », donc vous ne pouvez pas y donner accès. Demandez à quelqu'un qui peut le voir.",
   dayPassed: "Choisissez un jour à venir.",

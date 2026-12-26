@@ -9,8 +9,7 @@ import { readText } from "./site/versions/runtime-version.ts";
 /** What is live, from the point of view of visitors and of the Runtime. */
 export const readStatus = Effect.fn("readStatus")(function* (name: string) {
   const { site, runtime, bucket, release } = yield* findRuntime(name);
-  const open = yield* openRuntime(runtime, bucket);
-  const client = open();
+  const client = yield* openRuntime(runtime, bucket);
   const [{ version, live }, problems, domains] = yield* Effect.all(
     [client.status, client.problems, listDomains(name)],
     { concurrency: "unbounded" },

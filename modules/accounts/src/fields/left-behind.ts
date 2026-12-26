@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { keyOf } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, rowsOf, storedDefinitions } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf, storedDefinitions } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -20,9 +20,9 @@ const readUnknown = rowsOf(Schema.Struct({ key: Schema.String, entries: Schema.I
 /** How many people have a value that none of these releases knows, by what it is kept under. */
 const findUnknown = Effect.fnUntraced(function* (...sites: readonly SiteDefinition[]) {
   const { sql } = yield* Database;
-  const known = JSON.stringify([...keysIn(...sites).keys()]);
+  const known = [...keysIn(...sites).keys()];
   return yield* readUnknown(sql`SELECT one.key, count(*) AS entries FROM accounts, json_each(accounts.fields) one
-    WHERE one.key NOT IN (SELECT value FROM json_each(${known})) AND one.type <> 'null'
+    WHERE NOT ${isOneOf(sql, "one.key", known)} AND one.type <> 'null'
       AND one.value <> '[]'
     GROUP BY one.key`);
 });

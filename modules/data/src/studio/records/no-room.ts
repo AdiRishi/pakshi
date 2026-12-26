@@ -1,8 +1,8 @@
-import { Call, Refusal, staffRefusal } from "@repo/module/runtime";
+import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { capacitiesOf } from "../../capacity/rules.ts";
+import { fullPlace, type WriteRefusal } from "../../capacity/rules.ts";
 import type { Row } from "../../contract/index.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
@@ -28,29 +28,25 @@ const nameThere = Effect.fnUntraced(function* (
     (yield* openRecord({ collection: collection.name, id }).pipe(
       Effect.map(({ record }) => record.values[name]),
       // It is a new one.
-      Effect.catchTag("Refusal", () => Effect.succeed(undefined)),
+      Effect.catchTag("Refusal", () => Effect.undefined),
     ));
   const said = Predicate.isString(value) ? value : "";
   if (field.kind !== "reference") return said;
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const [found] = yield* titlesOf(collections, [{ to: field.to, id: said }], languages[0]);
   return found?.title ?? "";
 });
 
 /** Tells staff who or what is full, because a rule itself only knows the name of the field. */
 export const namingWhatIsFull = (collection: Collection, wanted: Wanted) =>
-  Effect.fnUntraced(function* (error: Refusal) {
-    if (error.code !== "full") return yield* error;
-    const all = yield* (yield* Collections).all;
-    const full = capacitiesOf(all, collection).find(
-      ({ place, rule: { name, during = [] } }) =>
-        name === error.rule && String([...place, ...during]) === String(error.fields),
-    );
-    const [field, ...others] = full?.place ?? [];
-    const name =
-      field !== undefined && !others.length ? yield* nameThere(collection, field, wanted) : "";
-    if (!full || !name) return yield* error;
+  Effect.fnUntraced(function* (error: WriteRefusal) {
+    const full = error[fullPlace];
+    if (!full) return yield* error;
+    const [field, ...others] = full.place;
+    if (field === undefined || others.length) return yield* error;
+    const name = yield* nameThere(collection, field, wanted);
+    if (!name) return yield* error;
     const { during, max, counts } = full.rule;
     const says =
       during === undefined

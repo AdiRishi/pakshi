@@ -5,7 +5,6 @@ import {
   type FieldDefinition,
   type Fields,
 } from "@repo/definition";
-import { type Json } from "@repo/definition/wire";
 import { ActionMenu, Button, Disclosure, GroupField, Mark, SortableList, toast } from "@repo/ui";
 import { CircleAlert, Plus } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
@@ -25,18 +24,8 @@ import {
 } from "./values.ts";
 import { words } from "./words.ts";
 
-/** Another item can have changed since this page was drawn, so each change starts from the list as it is. */
-const changeItems = (change: (items: readonly Item[]) => readonly Item[]) => (now?: Json) =>
-  change(readItems(now));
-
-/** A list of items of one kind, or the blocks that a page is built from. */
-export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "blocks">) {
-  const { field, path } = props;
-  const text = useWords(words);
-  const { problems, missing = [], names, tries, titles, reached } = useEditing();
-  const describe = useDescribe();
-  const own = useOwn(props);
-  const items = readItems(value);
+function useOpenItems(path: string, items: readonly Item[]) {
+  const { problems, tries, reached } = useEditing();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   // A list inside an item is only drawn once that opens, and then it has to open its own item too.
   const [seen, setSeen] = useState<Pick<Editing, "tries" | "reached">>({ tries: 0 });
@@ -50,6 +39,25 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
     });
     setOpen(new Set([...open, ...wanted.map(({ id }) => id)]));
   }
+
+  const toggle = (id: string, isOpen: boolean) =>
+    setOpen((now) => new Set(isOpen ? [...now, id] : [...now].filter((other) => other !== id)));
+
+  return { open, toggle };
+}
+
+/** A list of items of one kind, or the blocks that a page is built from. */
+export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "blocks">) {
+  const { field, path } = props;
+  const text = useWords(words);
+  const { problems, missing = [], names, titles } = useEditing();
+  const describe = useDescribe();
+  const own = useOwn(props);
+  const items = readItems(value);
+  const { open, toggle } = useOpenItems(path, items);
+  // An upload or undo can finish after the list changes.
+  const change = (how: (items: readonly Item[]) => readonly Item[]) =>
+    onChange((now) => how(readItems(now)));
 
   const typeOf = (item: Item) => readText(item.type) ?? "";
   const fieldsOf = (item: Item): Fields =>
@@ -73,9 +81,6 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   /** The item below which somebody chooses what comes next. */
   const [below, setBelow] = useState<string>();
   const added = useRef<string>(undefined);
-  const toggle = (id: string, isOpen: boolean) =>
-    setOpen((now) => new Set(isOpen ? [...now, id] : [...now].filter((other) => other !== id)));
-
   const startOf = (type: string): Values => ({
     ...startingValues((field.kind === "blocks" && field.types[type]) || {}),
     type,
@@ -84,12 +89,10 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   /** Puts it behind another one, or at the end, and opens it. */
   function add(values: Values, behind?: Item) {
     const id = crypto.randomUUID();
-    onChange(
-      changeItems((now) => {
-        const at = now.findIndex((one) => one.id === behind?.id);
-        return now.toSpliced(at < 0 ? now.length : at + 1, 0, { ...values, id });
-      }),
-    );
+    change((now) => {
+      const at = now.findIndex((one) => one.id === behind?.id);
+      return now.toSpliced(at < 0 ? now.length : at + 1, 0, { ...values, id });
+    });
     toggle(id, true);
     setBelow(undefined);
     added.current = id;
@@ -115,21 +118,17 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
 
   function remove(item: Item) {
     const at = items.indexOf(item);
-    onChange(changeItems((now) => now.filter(({ id }) => id !== item.id)));
+    change((now) => now.filter(({ id }) => id !== item.id));
     toast.success(text.removed(nameOf(item)), {
       action: {
         label: text.undo,
-        onAction: () => onChange(changeItems((now) => now.toSpliced(at, 0, item))),
+        onAction: () => change((now) => now.toSpliced(at, 0, item)),
       },
     });
   }
 
   const move = (ids: readonly string[]) =>
-    onChange(
-      changeItems((now) =>
-        now.toSorted((one, other) => ids.indexOf(one.id) - ids.indexOf(other.id)),
-      ),
-    );
+    change((now) => now.toSorted((one, other) => ids.indexOf(one.id) - ids.indexOf(other.id)));
 
   const isFull = field.kind === "list" && field.max !== undefined && items.length >= field.max;
   return (
@@ -177,12 +176,13 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                           ? []
                           : [
                               { label: text.duplicate, onAction: () => add(copyOf(item), item) },
-                              field.kind === "blocks"
-                                ? { label: text.addBelow, onAction: () => setBelow(item.id) }
-                                : {
-                                    label: text.addBelow,
-                                    onAction: () => add(startingValues(field.fields), item),
-                                  },
+                              {
+                                label: text.addBelow,
+                                onAction: () =>
+                                  field.kind === "blocks"
+                                    ? setBelow(item.id)
+                                    : add(startingValues(field.fields), item),
+                              },
                             ],
                         [{ label: text.remove, onAction: () => remove(item) }],
                       ]}
@@ -198,13 +198,11 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                       values={item}
                       prefix={`${place}.`}
                       onChange={(name, next) =>
-                        onChange(
-                          changeItems((now) =>
-                            now.map((one) =>
-                              one.id === item.id
-                                ? { ...one, [name]: applyChange(next, one[name]) }
-                                : one,
-                            ),
+                        change((now) =>
+                          now.map((one) =>
+                            one.id === item.id
+                              ? { ...one, [name]: applyChange(next, one[name]) }
+                              : one,
                           ),
                         )
                       }

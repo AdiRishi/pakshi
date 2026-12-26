@@ -1,6 +1,6 @@
 import { isTranslated, type Fields } from "@repo/definition";
 import { keyOf, type Stored, textOf, toSlug } from "@repo/fields";
-import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -96,12 +96,12 @@ const chooseNext = Effect.fnUntraced(function* (
       slugs.flatMap(({ under }) => (under === undefined ? [] : textOf(stored[under]))),
     ),
   );
-  const ids = JSON.stringify([...new Set([...entries.map(({ id }) => id), ...above])]);
+  const ids = [...new Set([...entries.map(({ id }) => id), ...above])];
   const saved = Map.groupBy(
     [
       ...before,
       ...(yield* readSaved(sql`SELECT entry, key, language, slug FROM pakshi_addresses
-        WHERE collection = ${name} AND entry IN (SELECT value FROM json_each(${ids}))
+        WHERE collection = ${name} AND ${isOneOf(sql, "entry", ids)}
         ORDER BY since DESC`)),
     ],
     ({ entry }) => entry,

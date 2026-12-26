@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { runtimeForBuild } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { hasDomain } from "../claims.ts";
-import { Refused } from "../outcome.ts";
+import { ProjectRefused } from "../outcome.ts";
 import type { Project } from "../platform.ts";
 import { lastChange, listSecrets } from "../secrets.ts";
 import { checkBuild } from "./check-build.ts";
@@ -24,7 +24,7 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
   yield* refuseUsedName(project, found.tags);
   // Links in emails lead there, with which people sign in.
   if (want.domain !== null && !(yield* hasDomain(project, want.domain)))
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: `${want.domain} isn't connected to this project. Connect it first, or choose another main domain.`,
     });
   const [manifest, secrets, secretsChange] = yield* Effect.all(

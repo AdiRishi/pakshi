@@ -338,7 +338,7 @@ export const approveWhatWasThere = Effect.fnUntraced(function* (
   before: SiteDefinition | undefined,
 ) {
   const now = yield* Clock.currentTimeMillis;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   for (const collection of [...collections.values()].filter(isModerated)) {
     const then = before?.collections[collection.name];
     const next = site.collections[collection.name];
@@ -358,7 +358,7 @@ const twoDays = 2 * 86_400_000;
  */
 export const findLateComers = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   for (const collection of [...collections.values()].filter(isModerated)) {
     const rules = yield* rulesFor(collection, now);
     yield* transaction(

@@ -1,6 +1,6 @@
 import type { Place } from "@repo/addresses";
 import type { Said } from "@repo/definition/texts";
-import { Database, hash, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { Database, isOneOf, hash, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -97,6 +97,6 @@ export const waitingLabels = Effect.fnUntraced(function* (orders: readonly strin
   const rows = yield* sql<{ order_id: string; state: "asked" | "booked" }>`
     SELECT order_id, iif(state = 'booked', 'booked', 'asked') AS state FROM shop_bookings
     WHERE parcel IS NULL AND state IN ('asked', 'booked', 'cancelling')
-    AND order_id IN (SELECT value FROM json_each(${JSON.stringify(orders)}))`;
+    AND ${isOneOf(sql, "order_id", orders)}`;
   return new Map(rows.map(({ order_id, state }) => [order_id, state]));
 });

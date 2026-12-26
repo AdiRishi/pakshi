@@ -148,7 +148,7 @@ export const listDrafts = Effect.fn("drafts.list")(function* (input: DraftsInput
   const found = yield* findContent(input.collection);
   const language = yield* chooseLanguage(input.language);
   const collection = draftsOf(found, language);
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const { rows, nextCursor, total } = yield* readPageOf({
     ...(yield* checkPage(input)),
     collection,

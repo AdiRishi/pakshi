@@ -1,6 +1,6 @@
 import { wireDate, wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Refusal } from "@repo/module/runtime";
+import { afterPosition, Call, isOneOf, Refusal, takePage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -62,7 +62,6 @@ export const listArrived = Effect.fnUntraced(function* ({
     own === null
       ? sql`account_id IS NULL AND guest = ${visitor?.guest ?? null}`
       : sql`account_id = ${own}`;
-  const [time = "", last = ""] = cursor?.split(" ") ?? [];
   const found = yield* payments.find(
     sql`${sql.and([
       sql`state = 'paid' AND extension IS ${extension}`,
@@ -70,17 +69,17 @@ export const listArrived = Effect.fnUntraced(function* ({
       ...(until ? [sql`paid_at < ${Date.parse(until.$date)}`] : []),
       ...(accountId === null ? [] : [sql`account_id = ${accountId}`]),
       ...(visitor ? [theirs] : []),
-      ...(cursor === null ? [] : [sql`(paid_at, id) > (${Number(time)}, ${last})`]),
+      afterPosition(sql, cursor, sql`(paid_at, id)`, "asc"),
     ])}`,
     sql`paid_at, id LIMIT ${pageSize + 1}`,
   );
-  const page = found.slice(0, pageSize);
-  const end = found.length > pageSize ? page.at(-1) : undefined;
+  const { items: page, nextCursor } = takePage(found, ({ paidAt, id }) => [paidAt, id], pageSize);
+  const ids = page.map(({ id }) => id);
   const back = Map.groupBy(
     // Money for a second payment of the same thing went back too, and was never part of this one.
     yield* refunds.find(sql`counts_at IS NOT NULL AND cause ->> 'decided' IS NOT 'won'
       AND attempt_id IN (SELECT paid_by FROM payments
-      WHERE id IN (SELECT value FROM json_each(${JSON.stringify(page.map(({ id }) => id))})))`),
+      WHERE ${isOneOf(sql, "id", ids)})`),
     ({ source }) => source,
   );
   const shown = yield* presentPayments(page);
@@ -92,7 +91,7 @@ export const listArrived = Effect.fnUntraced(function* ({
         at: wireDate(new Date(countsAt ?? createdAt)),
       })),
     })),
-    nextCursor: end ? `${end.paidAt} ${end.id}` : null,
+    nextCursor,
   };
 });
 

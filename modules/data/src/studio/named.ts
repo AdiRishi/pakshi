@@ -18,7 +18,7 @@ export const namedIn = Effect.fnUntraced(function* (
   { where, orderBy }: Pick<Asked, "where" | "orderBy">,
 ) {
   const { release } = yield* Call;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const { fields } = collection.definition;
   const names: Permission[] = [];
   for (const [name, wanted] of Object.entries(where))

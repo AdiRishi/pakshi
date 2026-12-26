@@ -1,5 +1,6 @@
 import { Accounts } from "@repo/accounts";
 import { write } from "@repo/definition/texts";
+import { day } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, isOneOf, rowsOf, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -15,8 +16,6 @@ import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { graceDays, isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
-
-const day = 86_400_000;
 
 /** For payments in SQL. Money that is on its way counts too. */
 export const isTestPayment = Effect.map(

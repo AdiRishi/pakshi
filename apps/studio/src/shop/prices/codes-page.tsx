@@ -2,12 +2,12 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/button.tsx";
 import { Mark, type Tone } from "../../components/mark.tsx";
 import { Empty } from "../../components/states.tsx";
 import { nameDay } from "../../format/dates.ts";
+import { useWords } from "../../i18n/words.ts";
 import { ListPage } from "../../listing/list-page.tsx";
 import type { ListView } from "../../listing/view.ts";
 import { useMoney } from "../../money/names.ts";
@@ -17,6 +17,7 @@ import { useClock, useSite, type Site } from "../../shell/site.ts";
 import { codesQuery, type Code } from "../data.ts";
 import { CodeForm } from "./code-form.tsx";
 import { PriceRow } from "./price-row.tsx";
+import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/shop/codes");
 
@@ -26,7 +27,7 @@ export function CodesPage() {
 }
 
 function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const names = usePageNames();
   const navigate = useNavigate();
   const view = route.useSearch();
@@ -44,14 +45,14 @@ function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
         title={names.codes}
         actions={
           <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setOpen("new")}>
-            {t("codes.add")}
+            {labels.add}
           </Button>
         }
         view={view}
         onView={onView}
         query={query}
         isEmpty={codes.length === 0}
-        empty={<Empty title={t("codes.none")} help={t("codes.noneHelp")} />}
+        empty={<Empty title={labels.none} help={labels.noneHelp} />}
       >
         <ul className="divide-line border-line max-w-[52rem] divide-y border-y">
           {codes.map((code) => (
@@ -78,27 +79,23 @@ const tones: Record<Code["standing"], Tone> = {
 };
 
 function Row({ code, onOpen }: { code: Code; onOpen: () => void }) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const money = useMoney();
   const clock = useClock();
   const { standing, takes, least, from, until, most, used } = code;
   const terms = [
-    "percent" in takes
-      ? t("codes.percentOff", { percent: takes.percent })
-      : t("codes.amountOff", { amount: money(takes.amount) }),
-    least && t("codes.leastShort", { amount: money(least) }),
-    from !== null && standing === "not_yet" && t("codes.fromShort", { day: nameDay(from, clock) }),
+    "percent" in takes ? labels.percentOff(takes.percent) : labels.amountOff(money(takes.amount)),
+    least && labels.leastShort(money(least)),
+    from !== null && standing === "not_yet" && labels.fromShort(nameDay(from, clock)),
     // It ends at midnight, so the last day is the one before.
-    until !== null && t("codes.untilShort", { day: nameDay(until - 1, clock) }),
+    until !== null && labels.untilShort(nameDay(until - 1, clock)),
   ].filter(Boolean);
   return (
     <PriceRow
       title={code.code}
       help={terms.join(", ")}
-      end={<Mark tone={tones[standing]}>{t(`codes.standing.${standing}`)}</Mark>}
-      below={
-        most === null ? t("codes.used", { count: used }) : t("codes.usedOf", { count: used, most })
-      }
+      end={<Mark tone={tones[standing]}>{labels.standing[standing]}</Mark>}
+      below={most === null ? labels.used(used) : labels.usedOf(used, most)}
       onOpen={onOpen}
     />
   );

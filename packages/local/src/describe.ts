@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
 import { addedModulesFile, fromPakshi, workerCompatibility } from "@repo/definition/hosting";
+import { parseSiteDefinition } from "@repo/definition/schema";
 import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 import type { Alias } from "vite";
@@ -105,7 +106,7 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     const response = await asker.fetch("https://site/pakshi/definition");
     const answer = await response.text();
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
-    const definition: SiteDefinition = JSON.parse(answer);
+    const definition = parseSiteDefinition(answer);
     await checkSite({ root, definition, hasRoutes: true, warn });
     await writeFile(join(output, "definition.json"), `${answer}\n`);
     const added = await buildAddedModules(root, definition);

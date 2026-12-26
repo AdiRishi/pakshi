@@ -15,7 +15,7 @@ import {
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
 import { report } from "./progress.ts";
-import { type OpenRuntime, openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
+import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import { SecretsMissing } from "./site/errors.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
 import {
@@ -94,7 +94,7 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   { runtime: code, found, place }: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { searchIndex }: Storage,
-  open: OpenRuntime,
+  next: RuntimeClient,
   /** What the live Runtime says, or `null` if it doesn't. */
   status: Effect.Success<ReturnType<typeof finishLast>>,
 ) {
@@ -150,15 +150,13 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     ),
   );
   if (!isFirst) yield* replaceLive(runtime, version);
-  yield* open(code.version)
-    .runs(version)
-    .pipe(
-      // The Worker in front of the object and the shell in it are new for everybody at once, and
-      // nothing tested them. If the object doesn't answer with them, the Worker from before comes back.
-      Effect.tapError(() =>
-        isFirst ? Effect.void : Effect.ignore(deployVersion(runtime.name, runtime.live.id)),
-      ),
-    );
+  yield* next.runs(version).pipe(
+    // The Worker in front of the object and the shell in it are new for everybody at once, and
+    // nothing tested them. If the object doesn't answer with them, the Worker from before comes back.
+    Effect.tapError(() =>
+      isFirst ? Effect.void : Effect.ignore(deployVersion(runtime.name, runtime.live.id)),
+    ),
+  );
   return version;
 });
 
@@ -167,15 +165,18 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
  * doesn't matter that the next one isn't finished. Answers what the live Runtime says, or `null` if it
  * doesn't. A site whose release can't become live has to be replaced all the same.
  */
-const finishLast = Effect.fn("finishLast")(function* ({ label }: ClaimedWorker, open: OpenRuntime) {
-  const ask = open().status.pipe(
+const finishLast = Effect.fn("finishLast")(function* (
+  { label }: ClaimedWorker,
+  client: RuntimeClient,
+) {
+  const ask = client.status.pipe(
     Effect.timeout(patienceWithLive),
     Effect.orElseSucceed(() => null),
   );
   const status = yield* ask;
   const theirs = status?.releases.find(({ release }) => release === label?.release);
   if (!theirs || theirs.release === status?.live) return status;
-  yield* open().activate(theirs.release).pipe(Effect.timeout(patienceWithLive), Effect.ignore);
+  yield* client.activate(theirs.release).pipe(Effect.timeout(patienceWithLive), Effect.ignore);
   return yield* ask;
 });
 
@@ -192,20 +193,22 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   fill: Fill<E, R>,
 ) {
   const { build, runtime: code, found } = plan;
-  const open = yield* openRuntime(workers.runtime, found.names.bucket);
-  const status = hasSiteObject(workers.runtime.live) ? yield* finishLast(workers.site, open) : null;
+  const client = yield* openRuntime(workers.runtime, found.names.bucket);
+  const next = client.atVersion(code.version);
+  const status = hasSiteObject(workers.runtime.live)
+    ? yield* finishLast(workers.site, client)
+    : null;
   let { live: runtime } = workers.runtime;
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");
-    runtime = yield* uploadRuntime(plan, workers, storage, open, status);
+    runtime = yield* uploadRuntime(plan, workers, storage, next, status);
   }
   if (!found.backups) yield* createWorkflow(found.names.backups, found.names.runtime, backupClass);
   yield* report("Preparing the database");
-  const next = open(code.version);
   yield* fill(next);
   const release = yield* next.prepare(build.definition);
   // Whoever makes the release live asks no version, because the object knows which one it has.
-  return { client: open(), release, runtime };
+  return { client, release, runtime };
 });
 
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
@@ -233,7 +236,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     if (!found.backups) yield* createWorkflow(names.backups, names.runtime, backupClass);
     yield* connectWorkflows(plan);
     if (unchanged.activate)
-      yield* (yield* openRuntime(runtime, names.bucket))().activate(unchanged.release);
+      yield* (yield* openRuntime(runtime, names.bucket)).activate(unchanged.release);
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 

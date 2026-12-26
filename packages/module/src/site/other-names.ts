@@ -11,14 +11,12 @@ export type OtherNames<Names extends Sentences> = {
   readonly [K in keyof Names]: Wrong<Names[K]>;
 };
 
-export const otherNames = <const Names extends Sentences>(names: Names): OtherNames<Names> =>
-  // SAFETY: There is one function for each key of `names`, and `Wrong` describes a function that
-  // takes anything.
-  Object.fromEntries(
-    Object.entries(names).map(([name, sentence]) => [
-      name,
-      () => {
-        throw new Error(sentence);
-      },
-    ]),
-  ) as never;
+export function otherNames<const Names extends Sentences>(names: Names): OtherNames<Names>;
+export function otherNames(names: Sentences) {
+  const refuse = (message: string) => () => {
+    throw new Error(message);
+  };
+  return Object.fromEntries(
+    Object.entries(names).map(([name, text]) => [name, refuse(text)] as const),
+  );
+}

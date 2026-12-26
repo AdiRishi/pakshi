@@ -30,7 +30,6 @@ export {
   RequestsForOthers,
 } from "./cloudflare/client.ts";
 export {
-  backupCalls,
   databaseCalls,
   type DatabaseStatement,
   type Moment,
@@ -63,13 +62,7 @@ export {
   siteBindings,
   siteObjectClass,
 } from "./site/versions/bindings.ts";
-export {
-  DefinitionRefused,
-  NoAnswer,
-  RuntimeFailed,
-  setCommands,
-  SiteCrashed,
-} from "./site/errors.ts";
+export { DefinitionRefused, NoAnswer, RuntimeFailed, setCommands } from "./site/errors.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { findMissingSecrets } from "./site/finding/missing-secrets.ts";

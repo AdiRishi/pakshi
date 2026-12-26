@@ -5,6 +5,7 @@ import {
   checkRows,
   Database,
   isOneOf,
+  pageSize,
   readPage,
   rowsOf,
 } from "@repo/module/runtime";
@@ -13,7 +14,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { stock } from "../contract/stock.ts";
-import { pageSize } from "../finding/pages.ts";
 import { available } from "./free.ts";
 import { stockReasons } from "./reasons.ts";
 import { findStanding, presentStanding } from "./standing.ts";

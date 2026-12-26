@@ -19,7 +19,7 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
   const { sql } = yield* Database;
   const run = yield* toPart;
   const isUnchanged = yield* unchanged;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const { name, definition } = yield* findContent(input.collection);
   if (definition.made === "single")
     return yield* new Refusal({

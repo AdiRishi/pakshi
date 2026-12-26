@@ -1,11 +1,10 @@
 import { directionOf } from "@repo/definition/texts";
-import type { Json } from "@repo/definition/wire";
+import { type Json, type NewCookie, writeCookie } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Predicate from "effect/Predicate";
 
-import { writeCookie, type NewCookie } from "../cookies.ts";
 import { attributes, Html, html } from "../html.ts";
 import { forVisitors } from "../texts/index.ts";
 import { stylesFor } from "./styles.ts";

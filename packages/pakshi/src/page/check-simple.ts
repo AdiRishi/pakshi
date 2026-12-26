@@ -8,6 +8,7 @@ import {
   usualMostMb,
   wrongInNumber,
   wrongInText,
+  isOptional,
 } from "@repo/definition";
 import { type Currency, fromMinor, type Value, type ValueObject } from "@repo/module/site";
 
@@ -16,7 +17,7 @@ import { isObject } from "./loosen.ts";
 /** What a field holds that was left out, or `undefined` if somebody has to fill it in. */
 function leftOut(field: FieldDefinition): Value {
   if (field.kind === "boolean") return field.default ?? false;
-  if ("optional" in field && field.optional) return field.kind === "list" ? [] : null;
+  if (isOptional(field)) return field.kind === "list" ? [] : null;
   switch (field.kind) {
     case "number":
     case "date":
@@ -35,7 +36,7 @@ function leftOut(field: FieldDefinition): Value {
  * Runtime can say.
  */
 function checkOne(field: FieldDefinition, value: Value): Value {
-  if (value === null) return "optional" in field && field.optional ? null : undefined;
+  if (value === null) return isOptional(field) ? null : undefined;
   switch (field.kind) {
     case "text": {
       const text = typeof value === "string" ? readPlain(field, value) : undefined;

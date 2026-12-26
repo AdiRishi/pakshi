@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { findTags } from "../account/scripts.ts";
 import { findDeleted } from "../claims.ts";
-import { Refused } from "../outcome.ts";
+import { ProjectRefused } from "../outcome.ts";
 import { Platform, type Project } from "../platform.ts";
 import {
   readOwner,
@@ -48,7 +48,7 @@ const findAllTags = Effect.fnUntraced(function* (project: Pick<Project, "name">)
 export const findOwnTags = Effect.fn("findOwnTags")(function* (project: Project) {
   const tags = yield* findAllTags(project);
   if (Object.values(tags).some((all) => all && readOwner(all)?.project !== project.id))
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: `The name "${project.name}" belongs to another project. Choose another one.`,
     });
   return tags;
@@ -96,7 +96,7 @@ export type Seen = ReturnType<typeof seenIn>;
 export const refuseUsedName = Effect.fnUntraced(function* ({ name }: Project, tags: Found["tags"]) {
   if (Object.values(tags).some((all) => all !== null)) return;
   if (yield* findDeleted(name))
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: `The project "${name}" was deleted, and nobody can use its name again. Choose another one.`,
     });
 });

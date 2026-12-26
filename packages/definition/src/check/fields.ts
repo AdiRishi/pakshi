@@ -1,4 +1,4 @@
-import { storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
+import { isOptional, storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
 import { isTranslated } from "../fields/own-words.ts";
 import { defaultsOf } from "../fields/translated.ts";
 import { productsCollection } from "../site/shop.ts";
@@ -252,7 +252,7 @@ function checkWhoMay(
 /** Whether it stays empty until somebody fills it in, although it may not be. A box begins unticked. */
 const hasNoStart = (field: FieldDefinition) =>
   field.kind !== "boolean" &&
-  !("optional" in field && field.optional) &&
+  !isOptional(field) &&
   !("default" in field && field.default !== undefined);
 
 function checkRenamed(

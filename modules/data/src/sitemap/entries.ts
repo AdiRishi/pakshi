@@ -31,7 +31,7 @@ const readRows = rowsOf(
 const countPages = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const all = yield* (yield* Collections).all;
+  const all = yield* Collections.all;
   const collections = [...all.values()].filter(({ definition }) => definition.path !== undefined);
   return yield* Effect.forEach(collections, (collection) =>
     Effect.map(

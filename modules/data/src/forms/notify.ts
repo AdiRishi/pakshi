@@ -98,7 +98,7 @@ const describe = Effect.fnUntraced(function* (
   const clock = clockOf(reader.locale, site);
   const say = forStaff.in(reader);
   const stored = storedIn(collection, row);
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const titles = yield* titlesOf(
     collections,
     referencesIn(definition.fields, stored),
@@ -170,7 +170,7 @@ export const notify = Effect.fn("data.notify")(function* ({
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
   yield* findForm(name);
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const form = collections.get(name);
   // Staff see nothing of it in Studio either.
   if (!form) return;

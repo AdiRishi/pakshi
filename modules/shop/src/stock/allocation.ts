@@ -1,4 +1,4 @@
-import { Database } from "@repo/module/runtime";
+import { isOneOf, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -71,7 +71,7 @@ export const allocation = Effect.fnUntraced(function* (variants: Statement<objec
 export const missingOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const variants = sql`SELECT variant FROM shop_order_lines
-    WHERE order_id IN (SELECT value FROM json_each(${JSON.stringify(orders)})) AND to_send > 0`;
+    WHERE ${isOneOf(sql, "order_id", orders)} AND to_send > 0`;
   return (yield* allocation(variants)).of;
 });
 

@@ -1,13 +1,12 @@
 import type { Json } from "@repo/definition/wire";
 import type { Stored, StoredValue } from "@repo/fields";
-import { Database, rowsOf } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { Collections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
@@ -23,24 +22,21 @@ export const withoutDeleted = Effect.fnUntraced(function* (
   values: ReadonlyMap<string, Stored>,
 ) {
   const { sql } = yield* Database;
-  const all = yield* (yield* Collections).all;
+  const all = yield* Collections.all;
   const cleared = [...collection.fields.values()].flatMap(({ key, field }) => {
     const target =
       field.kind === "reference" && field.whenDeleted === "clear" ? all.get(field.to) : undefined;
     const ids = [...values.values()].flatMap((stored) => idsIn(stored[key] ?? null));
-    return target && ids.length ? [{ key, target, ids: JSON.stringify(ids) }] : [];
+    return target && ids.length ? [{ key, target, ids }] : [];
   });
   if (!cleared.length) return values;
   const found = yield* Effect.forEach(cleared, ({ target, ids }) =>
     readIds(
       isContent(target.definition)
         ? sql`SELECT id FROM pakshi_entries WHERE collection = ${target.name}
-            AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(${ids}))`
-        : sql.unsafe(
-            `SELECT id FROM ${identifier(target.table)}
-              WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
-            [ids],
-          ),
+            AND deleted_at IS NULL AND ${isOneOf(sql, "id", ids)}`
+        : sql`SELECT id FROM ${sql(target.table)}
+            WHERE deleted_at IS NULL AND ${isOneOf(sql, "id", ids)}`,
     ),
   );
   const there = new Map(

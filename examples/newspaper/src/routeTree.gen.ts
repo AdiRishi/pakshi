@@ -17,7 +17,6 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as LanguageIndexRouteImport } from './routes/$language.index'
 import { Route as LanguageSectionRouteImport } from './routes/$language.$section'
 import { Route as LanguageInformerRouteImport } from './routes/$language.informer'
-import { Route as LanguageLettreRouteImport } from './routes/$language.lettre'
 import { Route as LanguageRechercheRouteImport } from './routes/$language.recherche'
 import { Route as LanguageRssDotxmlRouteImport } from './routes/$language.rss[.]xml'
 import { Route as LanguageSectionRssDotxmlRouteImport } from './routes/$language.$section_.rss[.]xml'
@@ -26,7 +25,6 @@ import { Route as LanguageAuteursIndexRouteImport } from './routes/$language.aut
 import { Route as LanguageAuteursSlugRouteImport } from './routes/$language.auteurs.$slug'
 import { Route as LanguageSujetsIndexRouteImport } from './routes/$language.sujets.index'
 import { Route as LanguageSujetsSlugRouteImport } from './routes/$language.sujets.$slug'
-import { Route as LettreActionTokenRouteImport } from './routes/lettre.$action.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -66,11 +64,6 @@ const LanguageSectionRoute = LanguageSectionRouteImport.update({
 const LanguageInformerRoute = LanguageInformerRouteImport.update({
   id: '/informer',
   path: '/informer',
-  getParentRoute: () => LanguageRoute,
-} as any)
-const LanguageLettreRoute = LanguageLettreRouteImport.update({
-  id: '/lettre',
-  path: '/lettre',
   getParentRoute: () => LanguageRoute,
 } as any)
 const LanguageRechercheRoute = LanguageRechercheRouteImport.update({
@@ -114,11 +107,6 @@ const LanguageSujetsSlugRoute = LanguageSujetsSlugRouteImport.update({
   path: '/sujets/$slug',
   getParentRoute: () => LanguageRoute,
 } as any)
-const LettreActionTokenRoute = LettreActionTokenRouteImport.update({
-  id: '/lettre/$action/$token',
-  path: '/lettre/$action/$token',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -128,7 +116,6 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/$language/$section': typeof LanguageSectionRoute
   '/$language/informer': typeof LanguageInformerRoute
-  '/$language/lettre': typeof LanguageLettreRoute
   '/$language/recherche': typeof LanguageRechercheRoute
   '/$language/rss.xml': typeof LanguageRssDotxmlRoute
   '/$language/': typeof LanguageIndexRoute
@@ -136,7 +123,6 @@ export interface FileRoutesByFullPath {
   '/$language/articles/$slug': typeof LanguageArticlesSlugRoute
   '/$language/auteurs/$slug': typeof LanguageAuteursSlugRoute
   '/$language/sujets/$slug': typeof LanguageSujetsSlugRoute
-  '/lettre/$action/$token': typeof LettreActionTokenRoute
   '/$language/auteurs/': typeof LanguageAuteursIndexRoute
   '/$language/sujets/': typeof LanguageSujetsIndexRoute
 }
@@ -147,7 +133,6 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/$language/$section': typeof LanguageSectionRoute
   '/$language/informer': typeof LanguageInformerRoute
-  '/$language/lettre': typeof LanguageLettreRoute
   '/$language/recherche': typeof LanguageRechercheRoute
   '/$language/rss.xml': typeof LanguageRssDotxmlRoute
   '/$language': typeof LanguageIndexRoute
@@ -155,7 +140,6 @@ export interface FileRoutesByTo {
   '/$language/articles/$slug': typeof LanguageArticlesSlugRoute
   '/$language/auteurs/$slug': typeof LanguageAuteursSlugRoute
   '/$language/sujets/$slug': typeof LanguageSujetsSlugRoute
-  '/lettre/$action/$token': typeof LettreActionTokenRoute
   '/$language/auteurs': typeof LanguageAuteursIndexRoute
   '/$language/sujets': typeof LanguageSujetsIndexRoute
 }
@@ -168,7 +152,6 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/$language/$section': typeof LanguageSectionRoute
   '/$language/informer': typeof LanguageInformerRoute
-  '/$language/lettre': typeof LanguageLettreRoute
   '/$language/recherche': typeof LanguageRechercheRoute
   '/$language/rss.xml': typeof LanguageRssDotxmlRoute
   '/$language/': typeof LanguageIndexRoute
@@ -176,7 +159,6 @@ export interface FileRoutesById {
   '/$language/articles/$slug': typeof LanguageArticlesSlugRoute
   '/$language/auteurs/$slug': typeof LanguageAuteursSlugRoute
   '/$language/sujets/$slug': typeof LanguageSujetsSlugRoute
-  '/lettre/$action/$token': typeof LettreActionTokenRoute
   '/$language/auteurs/': typeof LanguageAuteursIndexRoute
   '/$language/sujets/': typeof LanguageSujetsIndexRoute
 }
@@ -190,7 +172,6 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/$language/$section'
     | '/$language/informer'
-    | '/$language/lettre'
     | '/$language/recherche'
     | '/$language/rss.xml'
     | '/$language/'
@@ -198,7 +179,6 @@ export interface FileRouteTypes {
     | '/$language/articles/$slug'
     | '/$language/auteurs/$slug'
     | '/$language/sujets/$slug'
-    | '/lettre/$action/$token'
     | '/$language/auteurs/'
     | '/$language/sujets/'
   fileRoutesByTo: FileRoutesByTo
@@ -209,7 +189,6 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/$language/$section'
     | '/$language/informer'
-    | '/$language/lettre'
     | '/$language/recherche'
     | '/$language/rss.xml'
     | '/$language'
@@ -217,7 +196,6 @@ export interface FileRouteTypes {
     | '/$language/articles/$slug'
     | '/$language/auteurs/$slug'
     | '/$language/sujets/$slug'
-    | '/lettre/$action/$token'
     | '/$language/auteurs'
     | '/$language/sujets'
   id:
@@ -229,7 +207,6 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/$language/$section'
     | '/$language/informer'
-    | '/$language/lettre'
     | '/$language/recherche'
     | '/$language/rss.xml'
     | '/$language/'
@@ -237,7 +214,6 @@ export interface FileRouteTypes {
     | '/$language/articles/$slug'
     | '/$language/auteurs/$slug'
     | '/$language/sujets/$slug'
-    | '/lettre/$action/$token'
     | '/$language/auteurs/'
     | '/$language/sujets/'
   fileRoutesById: FileRoutesById
@@ -248,7 +224,6 @@ export interface RootRouteChildren {
   NewsSitemapDotxmlRoute: typeof NewsSitemapDotxmlRoute
   PhotosRoute: typeof PhotosRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
-  LettreActionTokenRoute: typeof LettreActionTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -309,13 +284,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LanguageInformerRouteImport
       parentRoute: typeof LanguageRoute
     }
-    '/$language/lettre': {
-      id: '/$language/lettre'
-      path: '/lettre'
-      fullPath: '/$language/lettre'
-      preLoaderRoute: typeof LanguageLettreRouteImport
-      parentRoute: typeof LanguageRoute
-    }
     '/$language/recherche': {
       id: '/$language/recherche'
       path: '/recherche'
@@ -372,20 +340,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LanguageSujetsSlugRouteImport
       parentRoute: typeof LanguageRoute
     }
-    '/lettre/$action/$token': {
-      id: '/lettre/$action/$token'
-      path: '/lettre/$action/$token'
-      fullPath: '/lettre/$action/$token'
-      preLoaderRoute: typeof LettreActionTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
 interface LanguageRouteChildren {
   LanguageSectionRoute: typeof LanguageSectionRoute
   LanguageInformerRoute: typeof LanguageInformerRoute
-  LanguageLettreRoute: typeof LanguageLettreRoute
   LanguageRechercheRoute: typeof LanguageRechercheRoute
   LanguageRssDotxmlRoute: typeof LanguageRssDotxmlRoute
   LanguageIndexRoute: typeof LanguageIndexRoute
@@ -400,7 +360,6 @@ interface LanguageRouteChildren {
 const LanguageRouteChildren: LanguageRouteChildren = {
   LanguageSectionRoute: LanguageSectionRoute,
   LanguageInformerRoute: LanguageInformerRoute,
-  LanguageLettreRoute: LanguageLettreRoute,
   LanguageRechercheRoute: LanguageRechercheRoute,
   LanguageRssDotxmlRoute: LanguageRssDotxmlRoute,
   LanguageIndexRoute: LanguageIndexRoute,
@@ -422,7 +381,6 @@ const rootRouteChildren: RootRouteChildren = {
   NewsSitemapDotxmlRoute: NewsSitemapDotxmlRoute,
   PhotosRoute: PhotosRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
-  LettreActionTokenRoute: LettreActionTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

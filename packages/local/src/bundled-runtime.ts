@@ -5,7 +5,7 @@ import type { TextFile } from "@repo/definition/texts";
 
 /** The Runtime Worker of this version of Pakshi. The build puts it beside this file. */
 export const runtimeWorker = () =>
-  readFile(fileURLToPath(new URL("./runtime-worker.js", import.meta.url)), "utf8");
+  readFile(fileURLToPath(new URL("./local-worker.js", import.meta.url)), "utf8");
 
 /** Every text that visitors read, in English. */
 export const textsOfRuntime = async (): Promise<TextFile> =>

@@ -1,4 +1,5 @@
 import type { CapacityRule } from "@repo/definition";
+import type { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
 import { conditionOf, valueOf } from "../conditions/sql.ts";
@@ -16,6 +17,10 @@ import { allOf, identifier } from "../schema/text.ts";
  * Every write counts again, in the same batch, as its last step. The database runs one batch
  * at a time, so nobody else can take the place in between.
  */
+
+/** The exact rule that stopped a write. It stays out of the JSON of the refusal. */
+export const fullPlace = Symbol("fullPlace");
+export type WriteRefusal = Refusal & { readonly [fullPlace]?: Capacity };
 
 /** One rule as SQL. Each function takes the alias of a row of the collection. */
 export interface Capacity {

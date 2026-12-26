@@ -54,12 +54,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       "payments",
       Payment,
       Payment.mapFields(Struct.map(Schema.optionalKey)),
-      {
-        counts: true,
-        when: sql`coalesce(paid_at, created_at)`,
-        timeOf: ({ paidAt, createdAt }) => paidAt ?? createdAt,
-        instead: spans,
-      },
+      { counts: true, instead: spans },
     );
     const subscriptions = tableOf(
       sql,
@@ -99,6 +94,8 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       sql,
       payments: {
         ...payments,
+        latest: (where: Statement<object>, limit: number) =>
+          payments.find(where, sql`coalesce(paid_at, created_at) DESC, id DESC LIMIT ${limit}`),
         renewLinks: renewLinks("payments"),
         /** Nobody can pay it any more. What still arrives for it goes back. */
         close: (id: string, because: NonNullable<Payment["closedBecause"]>) =>

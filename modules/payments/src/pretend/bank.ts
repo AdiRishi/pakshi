@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/values";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -81,8 +82,6 @@ const checkouts = text(Checkout);
 const charges = text(Charge);
 const refunds = text(Refund);
 const moods = text(Mood);
-
-const day = 86_400_000;
 
 /** A bank that exists only here. It keeps its own books, so a test can compare them with Pakshi's. */
 export function pretendBank(store: Store) {

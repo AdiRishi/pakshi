@@ -32,11 +32,7 @@ export interface SheetColumn {
 export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
   const { timeZone, languages } = (yield* Call).release.definition;
   const references = all.flatMap((stored) => namedBy(fields, stored));
-  const titles = yield* titlesAndNames(
-    yield* (yield* Collections).forStaff,
-    references,
-    languages[0],
-  );
+  const titles = yield* titlesAndNames(yield* Collections.forStaff, references, languages[0]);
   const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
   const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
   const names = new Map([

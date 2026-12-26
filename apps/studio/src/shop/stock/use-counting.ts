@@ -1,12 +1,13 @@
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { api, ask } from "../../api.ts";
 import { toasts } from "../../components/toasts.tsx";
+import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import type { Stock } from "../data.ts";
+import { words } from "./count-words.ts";
 import {
   batchesOf,
   changesIn,
@@ -21,7 +22,7 @@ import {
 
 /** Numbers that somebody types one after the other and then saves together. */
 export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const client = useQueryClient();
   const [counts, setCounts] = useState<Counts>(new Map());
   /** These need a fresh count. */
@@ -59,7 +60,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
     },
     onSuccess: (count) => {
       setAgain(new Set());
-      toasts.add({ title: t("stock.saved", { count }) });
+      toasts.add({ title: labels.saved(count) });
     },
     onSettled: async () => {
       await refreshShopAndMoney(client);

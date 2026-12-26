@@ -38,10 +38,8 @@ export function orders(api: MipsApi) {
     /** `null` if mIPS has no such order. */
     find: Effect.fnUntraced(function* (reference: string, amount: Amount) {
       const { orders: found = [] } = yield* manage("get_order_all_data", reference, amount).pipe(
-        Effect.catchTag("MipsDeclined", ({ message }) =>
-          /not found|no order|not exist|unknown order/iu.test(message)
-            ? Effect.succeed({ orders: [] })
-            : Effect.fail(unclear(message)),
+        Effect.catchTag("MipsDeclined", ({ message, missingOrder }) =>
+          missingOrder ? Effect.succeed({ orders: [] }) : Effect.fail(unclear(message)),
         ),
       );
       return found.find((one) => one.id_order === reference) ?? null;

@@ -21,6 +21,30 @@ export const isPlainLocalhost = ({ protocol, hostname }: URL) =>
 export const visitorCookieName = (cookie: VisitorCookie, address: URL) =>
   `${isPlainLocalhost(address) ? "" : "__Host-"}pakshi-${cookie}`;
 
+export interface NewCookie {
+  readonly kept: VisitorCookie;
+  /** Letters, digits and hyphens. Nothing removes the cookie. */
+  readonly value: string | null;
+  /** `null` until the browser is closed. */
+  readonly seconds: number | null;
+  /**
+   * For a page that another site shows in a frame. The browser keeps it for that site alone, so
+   * visits to this one don't have it.
+   */
+  readonly inFrame?: boolean;
+}
+
+/** Writes a `Set-Cookie` header that no script can read. */
+export const writeCookie = ({ kept, value, seconds, inFrame = false }: NewCookie, address: URL) =>
+  [
+    `${visitorCookieName(kept, address)}=${value ?? ""}`,
+    ...(value === null ? ["Max-Age=0"] : seconds === null ? [] : [`Max-Age=${seconds}`]),
+    "Path=/",
+    "HttpOnly",
+    ...(inFrame ? ["SameSite=None", "Partitioned"] : ["SameSite=Lax"]),
+    ...(isPlainLocalhost(address) && !inFrame ? [] : ["Secure"]),
+  ].join("; ");
+
 /**
  * Reads one of them. The site and the Runtime both use it, because a name that one of them accepts
  * and the other doesn't would let another address set who a visitor is.

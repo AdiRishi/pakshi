@@ -21,7 +21,7 @@ export const openLiveRuntime = Effect.fn("openLiveRuntime")(function* (name: str
 export const checkLiveFormat = Effect.fn("checkLiveFormat")(
   function* (name: string, accepts: FormatRange) {
     const { runtime, bucket } = yield* findRuntime(name);
-    const [[live] = []] = yield* (yield* openRuntime(runtime, bucket))().askDatabase([
+    const [[live] = []] = yield* (yield* openRuntime(runtime, bucket)).askDatabase([
       {
         sql: `SELECT json_extract(definition, '$.format') FROM pakshi_releases
         WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`,

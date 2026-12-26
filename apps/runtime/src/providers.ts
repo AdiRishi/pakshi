@@ -2,7 +2,6 @@ import { isPaymentCompany, paymentCompanies } from "@repo/definition";
 import * as mips from "@repo/mips";
 import { type Call, Settings, type Site } from "@repo/module/runtime";
 import { Providers } from "@repo/payments";
-import { inDatabase, pretendBank, pretendProvider } from "@repo/payments/pretend";
 import { type PaymentProvider, ProviderUnclear } from "@repo/payments/provider";
 import type { ProviderSettings, SettingValues } from "@repo/payments/provider-tools";
 import {
@@ -25,10 +24,10 @@ export const findProvider: FindProvider = (site, name) =>
     ? { title: paymentCompanies[name].title, ...own[name] }
     : findSiteProvider(site, name);
 
-const about = aboutWith(findProvider);
+export const about = aboutWith(findProvider);
 
 /** The real companies, with the keys that the owner gave to Pakshi. */
-const realProviders = Layer.effect(
+export const providers = Layer.effect(
   Providers,
   Effect.gen(function* () {
     const { get: setting } = yield* Settings;
@@ -76,25 +75,3 @@ const realProviders = Layer.effect(
     });
   }),
 );
-
-/** Pretends to be every company, on a developer's computer and in tests. */
-const pretendProviders = Layer.effect(
-  Providers,
-  Effect.map(inDatabase, (store) => {
-    const bank = pretendBank(store);
-    return Providers.of({
-      about,
-      missing: () => Effect.succeed([]),
-      get: Effect.fnUntraced(function* (name) {
-        const { title = name, renewals = "by_link", refunds = false } = (yield* about(name)) ?? {};
-        return {
-          ...pretendProvider({ bank, byLink: renewals === "by_link" }),
-          name: title,
-          refunds,
-        };
-      }),
-    });
-  }),
-);
-
-export const providers = (isSimulated: boolean) => (isSimulated ? pretendProviders : realProviders);

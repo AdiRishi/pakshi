@@ -69,7 +69,6 @@ export {
   holdsMany,
   isNothing,
   isNothingInSql,
-  isOptional,
   needsValue,
   phoneNumber,
   textOf,

@@ -110,7 +110,7 @@ const findOut = (target: Target, entries: readonly NamedEntry[], files: Found) =
 };
 
 /** Uploads a file when the first entry needs it, and only once. */
-const uploader = (staff: StaffClient, files: Found) => {
+const uploader = (staff: StaffClient, target: Target, files: Found) => {
   const upload = Effect.fnUntraced(function* (name: string, field: FileField) {
     const found = files.get(name);
     if (!found) return yield* Effect.die(new Error(`Nobody checked ${name}.`));
@@ -123,11 +123,20 @@ const uploader = (staff: StaffClient, files: Found) => {
     return id;
   });
   const started = new Map<string, ReturnType<typeof upload>>();
-  return Effect.fnUntraced(function* (name: string, field: FileField) {
+  const once = Effect.fnUntraced(function* ({ file: name, field }: Converted["files"][number]) {
     const key = `${field.kind} ${name}`;
     const work = started.get(key) ?? (yield* Effect.cached(upload(name, field)));
     started.set(key, work);
     return [key, yield* work] as const;
+  });
+  return Effect.fnUntraced(function* (group: readonly ToImport[]) {
+    const needed = group.flatMap(({ converted }) => converted.files);
+    const uploaded = new Map(yield* Effect.forEach(needed, once, { concurrency: 6 }));
+    const idOf = (file: string, { kind }: FileField) => uploaded.get(`${kind} ${file}`) ?? null;
+    return group.map(({ named, source }) => ({
+      entry: convertEntry(target, named, idOf).entry,
+      source,
+    }));
   });
 };
 
@@ -144,9 +153,10 @@ const readEntries = Effect.fnUntraced(function* (folder: string, target: Target)
   return { entries, mistakes: [...mistakes, { file: second.file, text }] };
 });
 
-/** Gives a function that says how many pages of the folder an entry is below. */
-function depthsIn({ fields }: Target, all: readonly ToImport[]) {
-  const unders = Object.values(fields).flatMap((field) =>
+/** Each page follows its parent. Named addresses go first, before Pakshi can make the same ones. */
+function inPublicationOrder(target: Target, all: readonly ToImport[], left: ReadonlySet<string>) {
+  const slugs = slugsOf(target);
+  const unders = Object.values(target.fields).flatMap((field) =>
     field.kind === "slug" && field.under !== undefined ? [field.under] : [],
   );
   const aboveOf = new Map(
@@ -161,7 +171,12 @@ function depthsIn({ fields }: Target, all: readonly ToImport[]) {
       .filter((one) => aboveOf.has(one) && !passed.includes(one));
     return Math.max(0, ...above.map((one) => depthOf(one, [...passed, one]) + 1));
   };
-  return ({ converted: { entry } }: ToImport) => depthOf(entry.id, [entry.id]);
+  const depth = ({ converted: { entry } }: ToImport) => depthOf(entry.id, [entry.id]);
+  const namesAddress = ({ converted }: ToImport) =>
+    converted.entry.languages.every(({ values }) => slugs.every((slug) => values[slug]));
+  return all
+    .filter(({ converted }) => !left.has(converted.name))
+    .toSorted((a, b) => depth(a) - depth(b) || Number(namesAddress(b)) - Number(namesAddress(a)));
 }
 
 const openTarget = Effect.fnUntraced(function* (staff: StaffClient, collection: string) {
@@ -216,24 +231,17 @@ const inGroupsOfEntries = (left: Set<string>, report: (step: string) => Effect.E
 
 /** Imports a folder into a collection. Nothing changes before all of it is right. */
 export const importFolder = Effect.fn("importFolder")(function* (
-  { collection, folder, publish, dryRun }: ImportOptions,
+  options: ImportOptions,
   send: (path: string, init: RequestInit) => Promise<Response>,
   report: (step: string) => Effect.Effect<void>,
 ) {
+  const { collection, folder, publish, dryRun } = options;
   const staff = createStaffClient({ send });
   const target = yield* openTarget(staff, collection);
   const { currency } = target;
   const spreadsheet = collection === productsCollection && (yield* readProducts(folder));
   if (spreadsheet && currency)
-    return yield* importProducts(spreadsheet, {
-      staff,
-      target,
-      currency,
-      folder,
-      publish,
-      dryRun,
-      report,
-    });
+    return yield* importProducts(spreadsheet, { ...options, staff, target, currency, report });
   const { entries: written, mistakes } = yield* readEntries(folder, target);
   const { entries, leftOut } = withoutTwins(written);
   yield* report(`Checking ${count(entries.length)}`);
@@ -260,58 +268,31 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const left = new Set(all.flatMap((one) => (one.plan === "left" ? [one.converted.name] : [])));
 
   if (!dryRun) {
-    const upload = uploader(staff, files);
-    const slugs = slugsOf(target);
+    const upload = uploader(staff, target, files);
     const run = randomUUID();
     // The site's database does one thing at a time, and visitors wait for it as well. So it gets
     // one group after the other, while the files of the next ones are on their way.
     const oneAtATime = yield* Semaphore.make(1);
-    const write = (call: () => Promise<Outcomes>) => oneAtATime.withPermits(1)(ask(call));
+    const write = (call: () => Promise<Outcomes>) => oneAtATime.withPermit(ask(call));
 
     const inTurn = inGroupsOfEntries(left, report);
     yield* inTurn(
       "Imported",
       toSave,
       Effect.fnUntraced(function* (group) {
-        const uploaded = new Map(
-          yield* Effect.forEach(
-            group.flatMap(({ converted }) => converted.files),
-            ({ file, field }) => upload(file, field),
-            { concurrency: 6 },
-          ),
-        );
-        const entries = group.map(({ named, source }) => {
-          const idOf = (file: string, { kind }: FileField) =>
-            uploaded.get(`${kind} ${file}`) ?? null;
-          return { entry: convertEntry(target, named, idOf).entry, source };
-        });
+        const entries = yield* upload(group);
         return yield* write(() => staff.call("import.save", { run, collection, entries }));
       }),
     );
-    // Once all are there, because one can point at another. A page comes after the one above it, whose
-    // address it begins with. Those whose files name their addresses are before the others, or Pakshi
-    // could make the same ones.
-    const depthOf = depthsIn(target, toPublish);
-    const namesAddress = ({ converted }: ToImport) =>
-      converted.entry.languages.every(({ values }) => slugs.every((slug) => values[slug]));
-    yield* inTurn(
-      "Published",
-      toPublish
-        .filter(({ converted }) => !left.has(converted.name))
-        .toSorted(
-          (one, other) =>
-            depthOf(one) - depthOf(other) ||
-            Number(namesAddress(other)) - Number(namesAddress(one)),
-        ),
-      (group) => {
-        const entries = group.map(({ converted: { entry, publishedAt } }) => ({
-          id: entry.id,
-          languages: entry.languages.map(({ language }) => language),
-          publishedAt,
-        }));
-        return write(() => staff.call("import.publish", { run, collection, entries }));
-      },
-    );
+    // Once all are there, because one entry can point at another.
+    yield* inTurn("Published", inPublicationOrder(target, toPublish, left), (group) => {
+      const entries = group.map(({ converted: { entry, publishedAt } }) => ({
+        id: entry.id,
+        languages: entry.languages.map(({ language }) => language),
+        publishedAt,
+      }));
+      return write(() => staff.call("import.publish", { run, collection, entries }));
+    });
   }
 
   const namesOf = (some: readonly ToImport[]) =>

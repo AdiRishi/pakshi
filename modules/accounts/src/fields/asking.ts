@@ -1,11 +1,10 @@
-import { labelOf } from "@repo/definition";
+import { labelOf, isOptional } from "@repo/definition";
 import { type Reader, write } from "@repo/definition/texts";
 import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import {
   clockTimeOf,
   fromText,
-  isOptional,
   keyOf,
   storedOr,
   sayTo,

@@ -1,3 +1,4 @@
+import { day } from "@repo/definition/values";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -7,7 +8,6 @@ import { Charge, Checkout, Refund, type PretendBank } from "./bank.ts";
 
 export const address = "https://bank.invalid/";
 export const secret = "pretend";
-const day = 86_400_000;
 
 const { id, minorUnits, currency, title, returnUrl, email, expiresAt, saves } = Checkout.fields;
 const NewCheckout = Schema.fromJsonString(

@@ -1,4 +1,4 @@
-import { cloudflarePrinter, pretendPrinter, Printer, PrintFailed } from "@repo/invoices/runtime";
+import { cloudflarePrinter, Printer, PrintFailed } from "@repo/invoices/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -11,8 +11,6 @@ const notConnected = Layer.succeed(Printer, {
     ),
 });
 
-/** What makes PDFs. A computer has no browser of Cloudflare, and nothing leaves it. */
-export const printer = ({ BROWSER, SIMULATED }: Bound) => {
-  if (SIMULATED) return pretendPrinter;
-  return BROWSER ? cloudflarePrinter(BROWSER) : notConnected;
-};
+/** What makes PDFs on a deployed site. */
+export const printer = ({ BROWSER }: Bound) =>
+  BROWSER ? cloudflarePrinter(BROWSER) : notConnected;

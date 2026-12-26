@@ -106,7 +106,7 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
         return file ? [[id, file.alt]] : [];
       }),
     ),
-    titles: yield* titlesAndNames(yield* (yield* Collections).forStaff, references, known[0]),
+    titles: yield* titlesAndNames(yield* Collections.forStaff, references, known[0]),
   };
 });
 

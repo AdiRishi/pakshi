@@ -1,4 +1,5 @@
 export const en = {
+  accountGone: "This account isn't there any more.",
   "person.inApp": "The app manages sign-in and contact details. Change them there.",
   "address.hadBySeveral":
     "Several people here had the address {email} before. Write the one that each has now.",

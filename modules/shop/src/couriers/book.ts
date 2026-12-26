@@ -1,3 +1,4 @@
+import { hour, minute } from "@repo/definition/values";
 import type { BookingAnswer, Refused } from "@repo/definition/wire";
 import { call, type InputOf } from "@repo/module/contract";
 import { Database, Jobs, log, staffRefusal, transaction } from "@repo/module/runtime";
@@ -14,9 +15,6 @@ import { followAt } from "./follow.ts";
 import { checkPostage, orderToBook } from "./offers.ts";
 import { bookingById, type BookingRow, markOf, refused, writeItems, writeOffers } from "./rows.ts";
 import { presentBooking } from "./show.ts";
-
-const minute = 60_000;
-const hour = 60 * minute;
 
 export const lookAtBookingJob = call("shop.look_at_booking", {
   input: { booking: Schema.String },

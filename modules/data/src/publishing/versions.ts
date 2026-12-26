@@ -74,7 +74,7 @@ const addVersion = Effect.fnUntraced(function* (
   const values = valuesIn(collection, draft, publishedIn[0] ?? languages[0], languages);
   // Everybody reads it later, in whatever language.
   const clock = clockOf(languages[0], release.definition);
-  const collections = yield* Effect.orDie((yield* Collections).forStaff);
+  const collections = yield* Effect.orDie(Collections.forStaff);
   const title = yield* Effect.orDie(titleOfValues(collections, name, values, languages[0], clock));
   const version = crypto.randomUUID();
   return [

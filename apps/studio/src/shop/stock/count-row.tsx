@@ -1,8 +1,9 @@
 import { ArrowRight, Infinity as Endless } from "lucide-react";
 import { useId } from "react";
-import { useTranslation } from "react-i18next";
 
+import { useWords } from "../../i18n/words.ts";
 import type { Stock } from "../data.ts";
+import { words } from "./count-words.ts";
 import { CountInput, CountMenu, useCount } from "./count.tsx";
 import type { Counting } from "./use-counting.ts";
 
@@ -15,7 +16,7 @@ interface CountRowProps {
 
 /** A variant with its number, in a list of them. */
 export function CountRow({ name, stock, counting }: CountRowProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const id = useId();
   const { text, from, isChanged, problem, notes } = useCount({ stock, counting });
   const hasNote = problem !== undefined || notes.length > 0;
@@ -34,14 +35,14 @@ export function CountRow({ name, stock, counting }: CountRowProps) {
       </div>
       {isChanged && stock.isCounted && (
         <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-sm">
-          <span className="sr-only">{t("stock.was")} </span>
-          {from ?? <Endless aria-label={t("stock.endless")} className="size-4" />}
+          <span className="sr-only">{labels.was} </span>
+          {from ?? <Endless aria-label={labels.endless} className="size-4" />}
           <ArrowRight aria-hidden className="size-3.5" />
         </span>
       )}
       {text === null ? (
         <span className="text-muted-foreground flex h-11 shrink-0 items-center text-sm lg:h-9">
-          {t("stock.endless")}
+          {labels.endless}
         </span>
       ) : (
         <CountInput

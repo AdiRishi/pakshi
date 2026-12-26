@@ -37,7 +37,7 @@ export const findOldPath = Effect.fnUntraced(function* (address: string) {
 /** The address of a page now, if possible in this language. `null` while it isn't online. */
 const addressOf = Effect.fnUntraced(function* (page: EntryName, wanted: string | null) {
   const { sql } = yield* Database;
-  const collection = (yield* (yield* Collections).all).get(page.collection);
+  const collection = (yield* Collections.all).get(page.collection);
   if (!collection) return null;
   const [row] = yield* readAddresses(
     sql.unsafe(`SELECT ${addressesOf(collection, "e")} AS addresses FROM (SELECT ? AS id) e`, [

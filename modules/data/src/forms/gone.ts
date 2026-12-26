@@ -9,6 +9,6 @@ export const goneForm = (form: string) =>
   staffRefusal("not_found", forStaff.said("job.goneForm", { form }), { collection: form });
 
 export const findForm = Effect.fnUntraced(function* (name: string) {
-  const form = (yield* (yield* Collections).all).get(name);
+  const form = (yield* Collections.all).get(name);
   return form ?? (yield* goneForm(name));
 });

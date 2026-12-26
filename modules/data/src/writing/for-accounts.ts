@@ -1,9 +1,10 @@
 import type { Subject } from "@repo/accounts/contract";
 import { type Fields, labelOf } from "@repo/definition";
-import { keyOf, copyValues } from "@repo/fields";
+import { keyOf, copyValues, textOf } from "@repo/fields";
 import {
   Call,
   Database,
+  isOneOf,
   keepThingsOf,
   rowsOf,
   readCopyRows,
@@ -38,7 +39,7 @@ import { accountRules } from "./rules.ts";
 
 /** A collection removed from the live site can still have data on a release that could go live again. */
 const includingEarlier = Effect.gen(function* () {
-  const all = new Map(yield* (yield* Collections).all);
+  const all = new Map(yield* Collections.all);
   const places = yield* readPlaces;
   for (const definition of (yield* storedDefinitions).toReversed()) {
     const earlier = openCollections(
@@ -89,7 +90,7 @@ export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
         who.addresses,
       );
       const records = rows.map((row, index) => ({
-        id: row["id"] ?? null,
+        id: textOf(row.id),
         createdAt: row["created_at"] ?? null,
         updatedAt: row["updated_at"] ?? null,
         deletedAt: row["deleted_at"] ?? null,
@@ -100,7 +101,11 @@ export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
         !approved && collection.definition.made === "form"
           ? yield* readCopyRows(sql`SELECT at, kind, collection, thing_id, text FROM pakshi_notes
             WHERE account_id IS NULL AND kind = 'entry' AND collection = ${collection.name}
-              AND thing_id IN (SELECT value FROM json_each(${JSON.stringify(records.map(({ id }) => id))}))
+              AND ${isOneOf(
+                sql,
+                "thing_id",
+                records.map(({ id }) => id),
+              )}
             ORDER BY number`)
           : [];
       return [
@@ -203,7 +208,7 @@ export const eraseRecords = Effect.fnUntraced(function* (who: Subject) {
  */
 export const renewLinks = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
   const { sql, batch } = yield* Database;
-  const collections = [...(yield* (yield* Collections).all).values()];
+  const collections = [...(yield* Collections.all).values()];
   yield* batch(
     collections
       .filter(({ definition }) => definition.owned)
@@ -231,7 +236,7 @@ export const recordsOpened = Effect.fnUntraced(function* ({
 }) {
   const { sql } = yield* Database;
   const { definition: site } = (yield* Call).release;
-  const collections = [...(yield* (yield* Collections).all).values()];
+  const collections = [...(yield* Collections.all).values()];
   const found = yield* Effect.forEach(
     collections,
     Effect.fnUntraced(function* (collection) {
@@ -281,7 +286,7 @@ export const claimRecords = Effect.fnUntraced(function* ({
 }) {
   if (!person) return;
   const { sql, batch } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const changes = [
     sql`UPDATE pakshi_imported SET account_id = ${account} WHERE account_id = ${person}`,
   ];
@@ -291,7 +296,7 @@ export const claimRecords = Effect.fnUntraced(function* ({
     const paths = yield* readPaths(sql`SELECT e.rowid AS row, f.fullkey AS path
       FROM ${sql(table)} e, json_tree(e.${sql(column)}) f
       WHERE instr(e.${sql(column)}, ${person}) AND f.atom = ${person}
-        AND f.key IN (SELECT value FROM json_each(${JSON.stringify(keys)}))
+        AND ${isOneOf(sql, "f.key", keys)}
         AND f.path NOT LIKE '%:json"%'`);
     for (const { row, path } of paths)
       changes.push(sql`UPDATE ${sql(table)} SET ${sql(column)} = json_set(${sql(column)}, ${path}, ${account})

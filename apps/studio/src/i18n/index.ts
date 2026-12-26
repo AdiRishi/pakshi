@@ -3,16 +3,6 @@ import i18next from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
 import * as z from "zod/mini";
 
-import type { shop } from "./en/shop.ts";
-
-declare module "i18next" {
-  interface CustomTypeOptions {
-    defaultNS: "shop";
-    /** The pages of the shop have their words here until they are made again. */
-    resources: { shop: typeof shop };
-  }
-}
-
 export const languages = { en: "English", fr: "Français" };
 export const Language = z.enum(["en", "fr"]);
 export type Language = z.infer<typeof Language>;
@@ -28,19 +18,6 @@ function preferred(): Language {
   }
   return "en";
 }
-
-const shopTexts = {
-  en: async () => (await import("./en/shop.ts")).shop,
-  fr: async () => (await import("./fr/shop.ts")).shop,
-};
-
-async function load(language: Language) {
-  if (i18next.hasResourceBundle(language, "shop")) return;
-  i18next.addResourceBundle(language, "shop", await shopTexts[language]());
-}
-
-/** Everything that isn't there from the start needs these before it shows. */
-export const loadPageTexts = () => load(Language.parse(i18next.language));
 
 /** Keeps the formats of a region, such as British dates, when the browser's region fits the language. */
 export function useLocale() {
@@ -65,7 +42,6 @@ export function useLanguageName(all: readonly string[]) {
 /** Shows Studio in this language, and the sign-in page of this browser from now on. */
 export async function setLanguage(language: Language) {
   localStorage.setItem(storageKey, language);
-  await load(language);
   await i18next.changeLanguage(language);
 }
 
@@ -77,9 +53,6 @@ export async function startTranslations() {
   await i18next.use(initReactI18next).init({
     lng: language,
     fallbackLng: false,
-    defaultNS: "shop",
-    ns: ["shop"],
     resources: {},
-    interpolation: { escapeValue: false },
   });
 }

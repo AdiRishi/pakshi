@@ -11,7 +11,7 @@ const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 /** Says which of these point at nothing, also in a collection that staff don't see. */
 export const findMissing = Effect.fnUntraced(function* (references: readonly Reference[]) {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const there = new Set<string>();
   for (const [to, some] of Map.groupBy(references, (one) => one.to)) {
     const collection = collections.get(to);

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import type { HiddenMoney, WireMoney as Money, WireText as Text } from "./wire.ts";
+import type { HiddenMoney, Transcript, WireMoney as Money, WireText as Text } from "./wire.ts";
 
 /** An amount in the currency's smallest unit, as it crosses between the two Workers. */
 export const WireMoney: Schema.Codec<Money> = Schema.Struct({
@@ -32,3 +32,8 @@ export const WireImage = Schema.Struct({
 export const WireText: Schema.Codec<Text> = Schema.Struct({
   $text: Schema.Struct({ document: Schema.Json, plain: Schema.String }),
 });
+
+/** Each line starts and ends this many seconds into the recording. */
+export const TranscriptLines = Schema.Array(
+  Schema.Struct({ at: Schema.Finite, end: Schema.Finite, text: Schema.String }),
+) satisfies Schema.Codec<Transcript["lines"]>;
