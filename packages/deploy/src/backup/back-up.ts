@@ -240,9 +240,9 @@ export const backUp = Effect.fn("backUp")(
       for (const table of ["_cf_KV", "_cf_METADATA", rewindingTable])
         copy.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const table of rules.without) copy.exec(`DELETE FROM ${quoted(table)}`);
-      for (const sql of [...rules.afterwards, ...rules.withoutKey])
-        copy.exec(sql.replaceAll("$moment", String(takenAt)));
+      // The rules read there which time the copy shows.
       copy.prepare("INSERT INTO pakshi_restores VALUES (?, ?, 0)").run(id, takenAt);
+      for (const sql of [...rules.afterwards, ...rules.withoutKey]) copy.exec(sql);
       const found = rules.files.flatMap((sql) => copy.prepare(sql).all());
       const stored = copy
         .prepare("SELECT definition FROM pakshi_releases WHERE number = ?")
