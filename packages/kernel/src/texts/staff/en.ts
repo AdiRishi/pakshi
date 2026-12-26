@@ -12,5 +12,5 @@ export const en = {
   "job.refused": 'Whoever pressed the button was refused: "{why}"',
   "log.byButton": '{what}, with the button "{button}"',
   "log.gone": "something that is gone",
-  "log.hidden": "something that your role doesn't show",
+  "log.hidden": "Changed something that your role doesn't show",
 } as const;

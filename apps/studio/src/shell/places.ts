@@ -17,7 +17,24 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["subscription", (id) => ({ to: "/payments/memberships/$id", params: { id } })],
   ["team", () => ({ to: "/settings/team" })],
   ["person", (id) => ({ to: "/people/$id", params: { id } })],
+  ["medium", (id) => ({ to: "/media/$id", params: { id } })],
+  ["menu", (id) => ({ to: "/menus/$name", params: { name: id } })],
+  ["old_address", () => ({ to: "/old-addresses" })],
+  ["member", () => ({ to: "/settings/team" })],
+  ["role", (id) => ({ to: "/settings/roles/$id", params: { id } })],
+  ["delivery", (id) => ({ to: "/settings/delivery/$id", params: { id } })],
+  ["email", (id) => ({ to: "/settings/emails/$id", params: { id } })],
 ]);
+
+type Thing = Omit<NonNullable<Answer<"activity.list">["items"][number]["thing"]>, "isGone">;
+
+/** Where something is that somebody changed, or nothing if it has no page or isn't theirs. */
+export function linkToThing({ kind, collection: name, id }: Thing, site: Site) {
+  if (id === null) return undefined;
+  if (name === null) return pages.get(kind)?.(id);
+  const collection = site.collections.find((one) => one.name === name);
+  return collection && linkToRecord(collection, id);
+}
 
 /** Where a place is in Studio, or nothing if this person doesn't see that part. */
 export function linkToPlace(place: Place, { collections }: Site): LinkProps | undefined {

@@ -2,6 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import * as z from "zod/mini";
 
+import { readActivityAddress } from "../activity/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { hasSettings, isPageHere } from "./pages.ts";
@@ -114,6 +115,14 @@ const website = createRoute({
   staticData: { isHere: isPageHere.website },
 });
 
+const activity = createRoute({
+  getParentRoute: () => root,
+  path: "activity",
+  validateSearch: readActivityAddress,
+  component: lazyPage(() => import("../activity/activity-page.tsx"), "ActivityPage"),
+  staticData: { isHere: isPageHere.activity },
+});
+
 export const settingsRoute = root.addChildren([
   index,
   payments,
@@ -122,4 +131,5 @@ export const settingsRoute = root.addChildren([
   team,
   roles.addChildren([allRoles, newRole, oneRole]),
   website,
+  activity,
 ]);

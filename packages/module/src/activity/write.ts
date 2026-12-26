@@ -8,6 +8,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "../calls/call.ts";
+import { permissionsOf } from "../calls/contract.ts";
 import { type Answer, answerFailure } from "../calls/dispatch.ts";
 import type { Failure } from "../calls/failure.ts";
 import { Database } from "../database/database.ts";
@@ -101,7 +102,7 @@ interface Deed {
 
 /** Whoever reads what was there before and after needs what both of them need. */
 const writeNeeds = (...things: readonly (Thing | null)[]) => {
-  const all = new Set(things.flatMap((thing) => thing?.needs ?? []));
+  const all = new Set(things.flatMap((thing) => (thing ? permissionsOf(thing.needs) : [])));
   return all.size ? JSON.stringify([...all]) : null;
 };
 
@@ -242,6 +243,7 @@ const finishing = Effect.fnUntraced(function* (
       collection = ${thing.collection ?? null}, thing_id = ${thing.id}, needs = ${writeNeeds(before, after)},
       thing_name = ${isGone && thing.isPersonal ? null : writeLabel(thing.name)},
       account_id = ${thing.accountId ?? null}, address = ${thing.address?.toLowerCase() ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
+      is_gone = ${isGone ? 1 : 0},
       changes = ${writeChanges(running ? joined(running.changes, changes) : changes)}
       WHERE id = ${id}`,
   ];
