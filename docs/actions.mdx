@@ -1,0 +1,81 @@
+---
+title: "Save changes from a page"
+description: "Let a reader save a book once and explain why a second attempt failed."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Reading Room",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@library.example" },
+  accounts: { join: "anyone" },
+  data: {
+    shelf: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { title: field.text({ maxLength: 120 }) },
+      unique: [["accountId", "title"]],
+    }),
+  },
+});
+```
+
+```ts title="src/shelf.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const books = query(() => site.data.shelf.all());
+export const save = action({
+  signedIn: true,
+  input: { title: field.text({ maxLength: 120 }) },
+  limit: { times: 30, per: "hour" },
+  refusals: {
+    duplicate: "This book is on your shelf already.",
+    too_short: "Give at least two letters.",
+  },
+  run: async ({ input, refuse }) => {
+    const title = input.title.trim();
+    if (title.length < 2) return refuse("too_short");
+    await site.data.shelf.create({ title });
+  },
+});
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { books, save } from "../shelf";
+
+export const Route = createFileRoute("/")({ loader: () => books(), component: Shelf });
+
+function Shelf() {
+  return (
+    <main>
+      <ActionForm action={save}>
+        {(form) => (
+          <>
+            <label>
+              Book <input {...form.field("title")} />
+            </label>
+            {form.errors.title}
+            {form.refused && <p role="alert">{form.refused.message}</p>}
+            <button disabled={form.pending}>Save</button>
+          </>
+        )}
+      </ActionForm>
+      {Route.useLoaderData().map((book) => (
+        <p key={book.id}>{book.title}</p>
+      ))}
+    </main>
+  );
+}
+```
+
+Keep queries and actions in server files. Import only their exported queries, actions and types into components. A query reads. An action changes something, then refreshes page data. To leave the page, import `go` from `pakshi` and `return go("/thanks")`.
+
+Anyone can call either without your page. Validate input with fields, including IDs passed in `values`. Check permission inside `run` before using `site.system`. With `signedIn: true`, `run` gets the current `account`.
+
+`<ActionForm>` keeps input through sign-in and can resume the action. With `useAction(save)`, call `run({ title })` and show `pending` or `refused.message`. After sign-in the visitor presses again. In tests check `answer.ok` before reading `value` or [the refusal code](./errors.mdx).

@@ -35,4 +35,4 @@ pnpm test
 
 `pnpm lint:fix` formats the code. `node tests/types/check.ts --write` in `packages/pakshi` or `packages/pakshi-module` writes `ERRORS.md` again, which has what the compiler says about each mistake.
 
-Read [AGENTS.md](AGENTS.md) before you work on Pakshi. The guides for whoever builds a site are written for the first release. Until then, [the `AGENTS.md` of a new site](examples/starter/AGENTS.md) shows a whole site on one page.
+Read [AGENTS.md](AGENTS.md) before you work on Pakshi. To build a site, give a coding agent [the start page](https://adirishi.github.io/pakshi/agents.md) and your brief. Find the [guides by job](docs/what-to-use.mdx) or run `pnpm docs:dev` to read them locally.

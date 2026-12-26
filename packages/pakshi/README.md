@@ -6,4 +6,4 @@ A TypeScript framework for websites on Cloudflare Workers, for coding agents and
 npm create pakshi my-site
 ```
 
-The `AGENTS.md` of a new site shows a whole site on one page. For an exact name, read the comments in the types of this package.
+The `AGENTS.md` of a new site shows a whole site on one page. Find the next job in [the guides for this version](./docs/what-to-use.md).

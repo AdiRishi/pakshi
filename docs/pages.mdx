@@ -1,0 +1,61 @@
+---
+title: "List and open articles"
+description: "Give the journal in the article publishing guide a list and a detail page."
+---
+
+```tsx title="src/routes/journal.index.tsx"
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { headlines } from "../articles";
+
+export const Route = createFileRoute("/journal/")({
+  loader: () => headlines(),
+  head: () => ({ meta: [{ title: "Journal" }] }),
+  component: Journal,
+});
+
+function Journal() {
+  return (
+    <main>
+      <h1>Journal</h1>
+      {Route.useLoaderData().map((article) => (
+        <p key={article.slug}>
+          <Link to="/journal/$slug" params={{ slug: article.slug }}>
+            {article.title}
+          </Link>
+        </p>
+      ))}
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/journal.$slug.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { RichText } from "pakshi/react";
+import { readArticle } from "../articles";
+
+export const Route = createFileRoute("/journal/$slug")({
+  loader: ({ params }) => readArticle(params),
+  component: Article,
+});
+
+function Article() {
+  const article = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{article.title}</h1>
+      <RichText value={article.story} />
+    </main>
+  );
+}
+```
+
+These routes use `src/site.ts` and `src/articles.ts` from [Publish articles and events](./content.mdx).
+
+Leave the title out of `head` on a page with a content `path`. A route title overrides the title staff set in Studio. The list route above has its own title because it shows several entries.
+
+A list beside its pages is called `journal.index.tsx`. A file called `journal.tsx` wraps both pages. If you add it for a shared layout, render `<Outlet />` there or the list will hide every article.
+
+Keep the starter's `__root.tsx`, including `HeadContent` and `Scripts`. Link a stylesheet there with `import css from "../styles.css?url"` and `head: () => ({ links: [{ rel: "stylesheet", href: css }] })`. Put static files in `public/`.
+
+Run `npm run dev` or `npm run check` to generate the route tree. Publish one article. Follow the link, reload the detail page, and try a missing slug. The last request should show the site's missing page.

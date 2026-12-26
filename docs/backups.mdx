@@ -1,0 +1,35 @@
+---
+title: "Download a backup or rewind the site"
+description: "Keep a private copy of a deployed site's records and files before you change its data."
+---
+
+```sh
+npx pakshi status
+npx pakshi backup ../harbour-today
+```
+
+Run these commands in the source project. Check the site name and account before you download anything. On Pakshi Cloud use a team lead's login. Choose a private folder outside the repository. The copy contains personal data and staff password hashes in unencrypted files. Keep access limited and store the copy encrypted.
+
+The site stays online. Read the time and file count in the result. If the download stops, repeat the command with the same folder. Use a different folder for a copy you want to keep alongside the first.
+
+## Take down a night
+
+```sh
+npx pakshi backup ../harbour-night --night 2026-12-26
+```
+
+Choose a UTC date in the past week. Pakshi schedules a backup at 03:20 in the site's time zone. The UTC date can be the previous day. Studio's Home page warns staff after two days without a complete backup.
+
+The site's private bucket holds seven nights of records and lists of files. A download includes the available files themselves. Losing the bucket loses those nights. Check the receipt for files already missing and for files removed after an erasure. Keep the source, secret values and details of waiting workflows separately. The command lists secret names and waiting workflows. [Restore into a new site](./move.mdx) to use a downloaded copy.
+
+## Rewind the live records
+
+For broken code, [roll back the release](./faults.mdx). A rewind keeps the live code and discards later records, including bookings and payments. It can't undo a bank charge, unsend an email or recover deleted files. Pause new transactions and take a fresh backup. Get the owner's agreement on the loss and the exact time before proceeding.
+
+```sh
+npx pakshi rewind 2026-12-26T09:15:00Z
+```
+
+Choose a time within the last 30 days. Without a time zone the command uses your computer's time. The recovered state can be a few minutes earlier. Check the site and time in the confirmation. Save the undo command it prints, including the bookmark if present.
+
+Everyone signs in again. Check erased accounts before reopening. A recent erasure can still be waiting for its separate copy in the bucket. Reconcile payments, orders and courier purchases against the outside services. If you must undo the rewind, keep writes paused and use the printed command.

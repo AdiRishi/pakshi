@@ -1,0 +1,72 @@
+---
+title: "Limit places on a trip"
+description: "Let members reserve one place each and keep the last place for the first successful booking."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "crew@club.example" },
+  accounts: { join: "anyone" },
+  data: {
+    trips: content({
+      fields: { title: field.text(), starts: field.datetime(), places: field.number({ min: 1 }) },
+    }),
+    bookings: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { tripId: field.reference({ to: "trips" }) },
+      unique: [["accountId", "tripId"]],
+      capacity: { max: { tripId: "places" } },
+    }),
+  },
+});
+```
+
+```ts title="src/bookings.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const reserve = action({
+  signedIn: true,
+  input: { tripId: field.text() },
+  refusals: { full: "No places left.", duplicate: "You already have a place." },
+  run: async ({ input, refuse }) => {
+    const trip = await site.data.trips.get({ id: input.tripId });
+    if (!trip || trip.starts <= site.now()) return refuse("not_found");
+    await site.data.bookings.create(input);
+  },
+});
+
+export const mine = query(() => site.data.bookings.all({ include: { trip: true } }));
+
+export const cancel = action({
+  signedIn: true,
+  input: { id: field.text() },
+  run: async ({ input }) => {
+    await site.data.bookings.delete(input.id);
+  },
+});
+```
+
+Use `site.data` for the visitor's own bookings. Pakshi supplies `accountId`. Staff and code in `site.system.data` see everyone's. Without `owned`, use `site.system` and check permission before returning anything. For a second reader, add `cookId: field.account()` and `readers: ["cookId"]`. The reader can see private fields too.
+
+`whenAccountDeleted` can delete the bookings, `"keep"` them with a null owner, or `"refuse"` account deletion until staff resolve them. The default for a reference is to refuse deletion of the entry it points to. Choose `whenDeleted: "delete"` to delete dependants or `"clear"` on an optional reference.
+
+## Count and save
+
+Show `await site.data.bookings.left({ tripId })`. A number on screen can go stale. The capacity and unique rules hold even if two people press together. For paid places, use [payments](./payments.mdx) to hold a place and to refund a cancellation. Deleting a record alone refunds nothing.
+
+For a weekly class add `day: field.date()` and `per: ["day"]` inside capacity. Include `day` in the unique key and check against the timetable. For rooms, `capacity: { max: 1, per: ["roomId"], during: ["start", "end"] }` allows the next stay to start when the last ends. With a select field, specify `where: "all"` or the states that count.
+
+Keep a waiting list in separate records. On cancellation, tell the next person how to book. Check again in a [job](./events-and-jobs.mdx) for cancellations by staff. Agree whether the offer reserves a place before promising it.
+
+## Read and change records
+
+- Use `list({ where: { tripId }, limit: 20, total: true })`. Follow `nextCursor` with `cursor` until null. Use `count({ where })` for a count. `await all()` reads up to 1,000. For larger sets use `for await`.
+- Index fields you filter or order by. `where` accepts exact values and comparisons such as `{ starts: { gte: site.now() } }`. Use `include` to follow a reference. Check for a missing entry.
+- `update(id, changes, { if: { status: "Open" } })` refuses with `condition` if the record changed state. `upsert(key, values)` takes a unique key. Queue related writes inside `await site.batch(data => { ... })` with a synchronous callback. Read before the batch and guard writes with `if`.

@@ -1,0 +1,79 @@
+---
+title: "Edit the homepage"
+description: "Give staff one place to edit the introduction and opening hours, even before the first publication."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({
+      label: "Home page",
+      path: "/",
+      fields: {
+        headline: field.text({ default: "Harbour Clinic" }),
+        story: field.richText({ optional: true }),
+        hours: field.list({
+          fields: { day: field.text(), opens: field.time(), closes: field.time() },
+        }),
+      },
+    }),
+  },
+  menus: { main: { label: "Navigation", default: [{ page: "home" }] } },
+});
+```
+
+```ts title="src/home.ts"
+import { query } from "pakshi";
+import { site } from "./site";
+
+export const openHome = query(async () => ({
+  home: await site.data.home.get(),
+  links: await site.menus.get("main"),
+}));
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { RichText } from "pakshi/react";
+import { openHome } from "../home";
+
+export const Route = createFileRoute("/")({ loader: () => openHome(), component: Home });
+
+function Home() {
+  const { home, links } = Route.useLoaderData();
+  return (
+    <main>
+      <nav>
+        {links.map(
+          (item) =>
+            item.url && (
+              <a key={item.url} href={item.url}>
+                {item.label}
+              </a>
+            ),
+        )}
+      </nav>
+      <h1>{home.headline}</h1>
+      {home.story && <RichText value={home.story} />}
+      {home.hours?.map((row) => (
+        <p key={row.id}>
+          {row.day}: {row.opens} to {row.closes}
+        </p>
+      ))}
+    </main>
+  );
+}
+```
+
+`single()` always has one entry. Call `get()` without an ID. Before publication, a field has its default or `null`. Even a required list can be absent. Publish the hours in Studio, then check the order on the page.
+
+Put a short required text field first for the page title. With only an introduction, the browser tab can show the whole paragraph. Let staff change the title in Studio. A route title in `head` overrides theirs.
+
+Use `path` for a page staff can preview. Leave it out for shared settings such as a footer. A menu omits an unpublished page. Staff can reorder links and add a second level in `item.items`. A heading without a link has a null URL.
+
+For several pages with the same fields, use [content](./content.mdx).

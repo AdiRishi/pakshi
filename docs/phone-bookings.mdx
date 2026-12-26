@@ -1,0 +1,64 @@
+---
+title: "Take bookings by phone"
+description: "Let staff reserve a seat for a caller who has no email address."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Community Hall",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@hall.example" },
+  accounts: { join: "anyone" },
+  data: {
+    classes: records({ fields: { title: field.text(), places: field.number({ min: 1 }) } }),
+    bookings: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { classId: field.reference({ to: "classes" }) },
+      capacity: { max: { classId: "places" } },
+      unique: [["accountId", "classId"]],
+    }),
+  },
+});
+```
+
+```ts title="src/handlers/phone.ts"
+import { field } from "pakshi";
+import { site } from "../site";
+
+site.action("classes", "book", {
+  label: "Book for a caller",
+  needs: ["people.read", "bookings.edit"],
+  input: { callerId: field.account({ label: "Caller" }) },
+  async run({ input, record }) {
+    await site.system.data.bookings.create({ accountId: input.callerId, classId: record.id });
+    return "Their place is booked.";
+  },
+});
+```
+
+Find the person under **People** in Studio. If they are new, add their name and phone number. Leave the email blank. Open the class, press **Book for a caller** and choose the person. A person without email can own a record but can't sign in. Tell them how to cancel by phone.
+
+Staff need permission to see the class and use the button. Adding people also requires `people.edit`. The same capacity and duplicate rules apply to staff and visitor bookings. Use `include: { account: true }` when reading bookings as the business. Check for a missing email before sending reminders.
+
+```ts title="tests/phone.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("reserves the last seat for a caller", async () => {
+  const caller = await local.addPerson({ name: "Jo", phone: "+44 7700 900123" });
+  const visitor = await local.visitor();
+  const { id } = await visitor.run(() =>
+    site.system.data.classes.create({ title: "Pottery", places: 1 }),
+  );
+  await local.press("classes", "book", id, { callerId: caller.id });
+  expect(await visitor.run(() => site.system.data.bookings.left({ classId: id }))).toBe(0);
+});
+```

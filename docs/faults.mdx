@@ -1,0 +1,17 @@
+---
+title: "Find a failed request"
+description: "Look up a visitor's error number and match it to the release that is live."
+---
+
+```sh
+npx pakshi status
+npx pakshi failures --limit 20
+```
+
+Run these in the project folder. Check the address first. The list starts with the newest fault. Times are UTC. Run `npx pakshi failures REQUEST_ID` with the number the visitor saw to follow one request. Allow up to a minute for a new line to arrive. The log keeps seven days. A token used to read Cloudflare logs needs Workers Observability read permission.
+
+Read the operation and the first failure that explains the rest. For a normal refusal such as `full` or `duplicate`, check [the error list](./errors.mdx). For a job that failed after the page succeeded, check Studio's Home page. Confirm what already happened before repeating a charge, email or outside request.
+
+Reproduce the problem with `npm run dev`. Use a local visitor and the same language, input and time zone. Inspect the terminal for the message. Turn the smallest reproduction into [a test](./testing.mdx) and run `npm run check`.
+
+If the owner approves reverting the release, `npx pakshi rollback` selects the previous one. Add a release number to choose another. A rollback leaves data as it is. For lost records, [check backups and rewind](./backups.mdx). Check that the earlier code can still read it. Verify the affected page and Studio, then tell the owner what happened and which actions still need attention.

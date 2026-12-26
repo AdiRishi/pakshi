@@ -1,0 +1,46 @@
+---
+title: "Open private documents"
+description: "Show a public title and give the download link only to a reader with access."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Parents Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "office@club.example" },
+  accounts: { join: "invited" },
+  data: {
+    minutes: content({
+      fields: {
+        title: field.text(),
+        copy: field.file({ private: true, types: ["application/pdf"] }),
+      },
+    }),
+  },
+});
+```
+
+```ts title="src/minutes.ts"
+import { field, query } from "pakshi";
+import { site } from "./site";
+
+export const document = query({
+  input: { id: field.text() },
+  run: async ({ input }) => {
+    const entry = await site.data.minutes.get(input, { withPrivate: true });
+    if (!entry) return null;
+    return { title: entry.title, url: entry.opened ? entry.copy.url : null };
+  },
+});
+
+export const member = query(() => site.access.has("minutes", "all"));
+```
+
+In Studio, give one account access to an entry or the whole collection. Signing in alone gives neither. To hide the title too, check `await site.access.has("minutes", input.id)` before returning anything. An anonymous visitor gets `false`. Asking about `"all"` checks a grant for the whole collection, including future entries.
+
+From a trusted handler use `await site.system.access.give({ accountId, opens: { minutes: "all" } })`. Add `until` with a Date for an expiry. Use `site.system.access.end` with the same account and entries to withdraw a gift. Separate grants can still apply. Refund a payment to end the access it bought. [A family](./families.mdx) can also hold a grant.
+
+Without `withPrivate: true` a read omits private fields. `site.system` can read them for anyone. Never return a business read unfiltered. Test the same [file URL](./files.mdx) with a member and a stranger.

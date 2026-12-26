@@ -1,0 +1,46 @@
+---
+title: "Put a website online"
+description: "Build the site, check where it will go, and give the owner access to Studio."
+---
+
+```sh
+npm run check
+npx cf auth login
+npx pakshi deploy --dry-run
+```
+
+Use these commands for a starter site in the owner's Cloudflare account. For an app with its own Worker, [upload the Runtime separately](./existing-app.mdx). Confirm the account ID with the owner. Check that R2 is enabled. For a site using Cloudflare Email Service, verify the domain in `email.from` and check that the account can send mail. Otherwise even sign-in codes won't arrive. In a deployment job set `CLOUDFLARE_API_TOKEN` through the job's secret store.
+
+The first deployment asks for the account, site name and location of most visitors. Choose carefully. The location can't change in place. Commit `pakshi.json` so the next deployment targets the same site. For a noninteractive setup, write that file first, with the real account ID.
+
+```json title="pakshi.json"
+{
+  "account": "00000000000000000000000000000000",
+  "name": "harbour-clinic",
+  "visitors": "western-europe"
+}
+```
+
+If the organization already gave you a [Pakshi Cloud project](./teams.mdx), use `PAKSHI_CLOUD=https://pakshi.example.org npx pakshi login` with the organization's actual address. Select the project at the first deployment. Its file contains `{ "cloud": "harbour-clinic" }`. Keep an existing project's configuration.
+
+## Check the plan
+
+Read the warnings and the list of missing keys. `npx pakshi secret set NAME` asks privately for a value. `npx pakshi secret list` shows names. Keep values out of source, logs and chat. Set every name in `secrets` and both Google keys if needed. Missing payment keys prevent online payments. A [shop with cash on delivery](./checkout.mdx) can still take cash orders.
+
+If a plan leaves saved values behind, check with the owner before proceeding. Keep the original field until you have moved its data. A change of field name can look like a removal and an addition.
+
+## Launch with the owner's permission
+
+```sh
+npx pakshi deploy
+npx pakshi status
+npx pakshi owner owner@clinic.example
+```
+
+Replace the email with the verified owner's address. The last command prints a single-use link. Give it only to the owner, privately. Anyone with it can enter Studio.
+
+The live site starts empty. [Import the approved content](./import.mdx) without `--local`. Visit the public site in a fresh browser. Try the contact form, check receipt in Studio and confirm that sign-in emails arrive. Verify [payments](./payments.mdx) separately.
+
+For a domain in the same account, run `npx pakshi domain add www.clinic.example` with the real hostname. Check `npx pakshi domain list`. On Pakshi Cloud, enter the DNS records the command prints where you manage the domain. Repeat the add command to check them. The first domain becomes the main address for emails and payment returns. To choose another, add it with `--main`. Passkeys belong to the address where people made them.
+
+Run the checks and review a fresh plan before each release. For a broken release, [find the fault](./faults.mdx) before rolling back.

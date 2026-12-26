@@ -1,0 +1,79 @@
+---
+title: "Keep uploads private"
+description: "Let signed-in visitors upload a PDF and open their own documents later."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@club.example" },
+  accounts: { join: "invited" },
+  data: {
+    papers: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { copy: field.file({ types: ["application/pdf"], maxMb: 5 }) },
+    }),
+  },
+});
+```
+
+```ts title="src/papers.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const upload = action({
+  signedIn: true,
+  input: { copy: field.file({ types: ["application/pdf"], maxMb: 5 }) },
+  run: async ({ input }) => {
+    await site.data.papers.create(input);
+  },
+});
+
+export const mine = query({
+  signedIn: true,
+  run: () => site.data.papers.all(),
+});
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { mine, upload } from "../papers";
+
+export const Route = createFileRoute("/")({ loader: () => mine(), component: Papers });
+
+function Papers() {
+  return (
+    <main>
+      <ActionForm action={upload}>
+        {(form) => (
+          <>
+            <label>
+              PDF <input {...form.field("copy")} />
+            </label>
+            {form.errors.copy}
+            {form.refused && <p role="alert">{form.refused.message}</p>}
+            <button disabled={form.pending}>Upload</button>
+          </>
+        )}
+      </ActionForm>
+      {Route.useLoaderData().map(({ id, copy }) => (
+        <a key={id} href={copy.url}>
+          {copy.name}
+        </a>
+      ))}
+    </main>
+  );
+}
+```
+
+Pass the `File` to `create` or `update`. Omit the field on update to keep the file. Files on records and forms are private. Use a fresh URL from the reader's own request. A private URL expires and another visitor can't reuse it. Test with `visitor.fetch(copy.url)`.
+
+A published file is public by default. For a members' PDF on a public entry use `private: true` and [check access](./access.mdx). Never publish a private copy as an image or static asset.
+
+For pictures use `field.image()` and `<Image image={photo} sizes="50vw" />` from `pakshi/react`. Supply alt text in Studio. Reserve `priority` for the main picture visible immediately. For audio or video give `field.file` the allowed MIME types. A `field.transcript({ from: "video", optional: true })` can hold captions. Read the entry with `get` to receive them.

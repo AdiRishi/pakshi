@@ -1,0 +1,52 @@
+---
+title: "Send an email"
+description: "Tell the people who can answer an enquiry and give them a reply address."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, form } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "Harbour Clinic <desk@harbour.example>" },
+  data: {
+    enquiries: form({
+      fields: {
+        email: field.text({ format: "email" }),
+        message: field.text({ multiline: true }),
+      },
+    }),
+  },
+});
+```
+
+```ts title="src/handlers/enquiries.ts"
+import { site } from "../site";
+
+site.on("form.submitted", {
+  name: "Tell reception about an enquiry",
+  async run({ collection, record, eventId }) {
+    if (collection !== "enquiries") return;
+    await site.system.email.send({
+      to: { staff: "enquiries.read" },
+      replyTo: record.email,
+      subject: "New enquiry",
+      parts: [
+        { heading: "A visitor needs a reply" },
+        { text: "Open Enquiries in Studio to read the message." },
+      ],
+      once: eventId,
+    });
+  },
+});
+```
+
+Staff need the named permission and email notifications enabled. For a standard notice use `notify: "staff"` on the [form](./forms.mdx) instead of this handler. Pakshi already sends sign-in codes, receipts and refund notices.
+
+For a customer, pass their address as `to`. Check it exists first. Send either `text` with blank lines between paragraphs or `parts`. A button looks like `{ button: { label: "My booking", url: site.url("/bookings") } }`. A picture takes `{ picture: { url, alt } }`. Use complete HTTPS addresses. Pakshi makes both HTML and plain text.
+
+Sending queues the message. Use `once` for the same notice across retries. Set `secret: true` for a private code. Staff can't read or resend it on failure. Check `local.emails()` in tests and the terminal in development.
+
+Verify the sender domain before [launch](./deploy.mdx). Keep the default service for transactional messages. For newsletters see [limits](./limits.mdx).

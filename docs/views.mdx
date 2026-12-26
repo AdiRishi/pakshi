@@ -1,0 +1,38 @@
+---
+title: "Show a board or calendar"
+description: "Let staff move repairs between stages and find the ones due on a particular day."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Repairs",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    repairs: records({
+      label: "Repairs",
+      fields: {
+        item: field.text({ label: "What needs repair?" }),
+        due: field.date({ label: "Due date" }),
+        status: field.select({
+          options: ["Waiting", "In progress", "Ready"],
+          default: "Waiting",
+        }),
+      },
+      todo: { status: "Waiting" },
+      views: [{ board: "status" }, { calendar: "due" }],
+      indexes: ["due", "status"],
+    }),
+  },
+});
+```
+
+Open **Repairs** in Studio and add a repair. It starts in **Waiting**. Moving it to **In progress** changes the stored status. Check that it leaves the waiting count and still appears on its due date in the calendar.
+
+The first view opens by default. A table remains available. Start with `"table"` in `views` to show it first. Each board column comes from a `field.select` option. Use a date or datetime for a calendar. For work that spans a period, define the two fields and use `{ calendar: ["starts", "ends"] }`.
+
+`todo` controls the count on Home and in the menu. Choose a state that staff can change. Omit it when no action is needed. A board move doesn't send an event. For a change that must also send a message, put the work in a [button](./studio.mdx) and restrict direct edits.
+
+A view never limits who may see the other rows. Check [roles](./roles.mdx) separately.

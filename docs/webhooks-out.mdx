@@ -1,0 +1,37 @@
+---
+title: "Send a webhook"
+description: "Send the booking desk a reference when a request arrives, without forwarding the customer's message."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, form } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  secrets: ["DESK_KEY"],
+  webhooks: { desk: { secret: "DESK_KEY" } },
+  data: { requests: form({ fields: { message: field.text() } }) },
+});
+```
+
+```ts title="src/handlers/desk.ts"
+import { site } from "../site";
+
+site.on("form.submitted", {
+  name: "Tell the booking desk",
+  async run({ collection, record, eventId }) {
+    if (collection !== "requests") return;
+    await site.system.webhooks.desk.send({ requestId: record.id }, { once: eventId });
+  },
+});
+```
+
+Set `DESK_KEY` with `npx pakshi secret set DESK_KEY`. Use a Standard Webhooks secret with `whsec_` followed by 24 to 64 random bytes encoded in Base64. Give the same secret to the receiver through a secure channel. The owner sets the destination in Studio.
+
+`send` queues a JSON POST. The receiver should verify the raw body with the Standard Webhooks library, remember the message ID, and return success promptly. Pakshi waits up to 20 seconds and doesn't follow redirects. Failed delivery can retry for three days. Reuse `once` for one logical message.
+
+To forward a whole event, add `events: ["content.published"]` to the destination and define a content collection. That sends `type`, `timestamp` and `data`. Review the data before forwarding it. For a smaller payload, use the handler above.
+
+In a [test](./testing.mdx), submit a request and read `local.sentTo("desk")`. Development and tests keep messages local. To rotate a secret, list both names while the receiver switches.

@@ -1,0 +1,78 @@
+---
+title: "Build an Italian staff page"
+description: "Let invited cooks mark a dish as sold out in Italian without granting every customer the same power."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Trattoria",
+  timeZone: "Europe/London",
+  languages: ["en", "it"],
+  email: { from: "desk@trattoria.example" },
+  accounts: {
+    join: "invited",
+    fields: {
+      cook: field.boolean({ default: false, visitor: "read", changeNeeds: "staff.edit" }),
+    },
+  },
+  data: {
+    dishes: records({
+      label: "Piatti",
+      fields: { name: field.text({ label: "Nome" }), available: field.boolean({ default: true }) },
+    }),
+  },
+});
+```
+
+```ts title="src/kitchen.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const kitchen = query({
+  signedIn: true,
+  run: ({ account }) => (account.cook ? site.system.data.dishes.all() : Promise.resolve([])),
+});
+
+export const soldOut = action({
+  signedIn: true,
+  input: { id: field.text() },
+  refusals: { denied: "Solo per la cucina." },
+  run: async ({ account, input, refuse }) => {
+    if (!account.cook) return refuse("denied");
+    await site.system.data.dishes.update(input.id, { available: false });
+  },
+});
+```
+
+```tsx title="src/routes/it.cucina.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { kitchen, soldOut } from "../kitchen";
+
+export const Route = createFileRoute("/it/cucina")({ loader: () => kitchen(), component: Kitchen });
+
+function Kitchen() {
+  return (
+    <main lang="it">
+      <h1>Cucina</h1>
+      {Route.useLoaderData().map((dish) => (
+        <ActionForm key={dish.id} action={soldOut} values={{ id: dish.id }}>
+          {(form) => (
+            <>
+              {dish.name}
+              <button disabled={form.pending || !dish.available}>Esaurito</button>
+              {form.refused && <p role="alert">{form.refused.message}</p>}
+            </>
+          )}
+        </ActionForm>
+      ))}
+    </main>
+  );
+}
+```
+
+Studio menus are in English and French. Translate `label` and `help` when that is enough. Otherwise invite each cook as a visitor and have the owner set `cook` on the account. Test with an invited non-cook too. Hiding a link alone protects nothing.
+
+Use [Italian texts](./texts.mdx) for sign-in and form messages. A public menu should select only available dishes and public fields. Record edits apply immediately. For editorial review, use [drafts](./content.mdx).

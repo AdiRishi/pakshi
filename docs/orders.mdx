@@ -1,0 +1,72 @@
+---
+title: "Send orders and follow parcels"
+description: "Book postage in Studio and tell the packing team when an order needs cash collected at the door."
+---
+
+```ts title="src/site.ts"
+import { defineSite } from "pakshi";
+import { shippo } from "pakshi/couriers";
+
+export const site = defineSite({
+  name: "Moor & Loom",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "orders@moor.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"], couriers: [shippo()] },
+  data: {},
+});
+```
+
+```ts title="src/handlers/packing.ts"
+import { site } from "../site";
+
+site.on("order.placed", {
+  name: "Tell the packer about cash",
+  async run({ order, eventId }) {
+    if (order.payBy !== "cash" || !order.due) return;
+    await site.system.email.send({
+      to: "packing@moor.example",
+      once: eventId,
+      subject: `Collect cash for order ${order.number}`,
+      text: `The buyer owes ${order.due.text}. Check the packing slip for each parcel.`,
+    });
+  },
+});
+```
+
+```ts title="src/dispatch.ts"
+import { site } from "./site";
+
+export async function dispatched(
+  id: string,
+  shipment: string,
+  tracking: string,
+  line: string,
+  quantity: number,
+) {
+  await site.system.shop.orders.send(
+    { id },
+    { once: shipment, tracking, items: [{ line, quantity }] },
+  );
+}
+```
+
+In [an existing shop](./shop.mdx), add only `couriers` to `shop`. The adapter books prepaid parcels. For cash orders, arrange collection with the courier separately. Staff can enter a tracking number or link in **Orders** without an adapter.
+
+## Buy a label
+
+1. For live postage, set `SHIPPO_TOKEN` with [the secret command](./deploy.mdx). A test key can't buy postage. Local development simulates the courier.
+2. In **Settings**, open **Delivery**, then **Parcels with a courier**. Save the sender and boxes. Give Shippo the address Studio shows for tracking notices.
+3. Open a paid order, select the pieces, weigh the box and compare offers. Buying a label spends money. Check the address and service first. Use manual shipping for parcels that need customs paperwork.
+4. Print the label and verify the parcel status. Closing the print dialog can mark it sent even if printing failed. Use **Print label again** or **Take back**. If a purchase stays pending, check the courier before buying postage elsewhere.
+
+## Connect a warehouse
+
+Call `dispatched` only from trusted code, such as [a verified webhook](./webhooks-in.mdx), when the warehouse has sent the parcel. Use the order ID, the warehouse's stable shipment ID and the order line ID. A variant ID won't identify the line. Repeating the shipment with different pieces fails. For an order the buyer collects, call `orders.ready({ id })` and then `orders.collected({ id })` on `site.system.shop`.
+
+`order.placed` includes cash orders before payment. `order.paid` fires when payments first cover the order. A split cash order can have several `payment.paid` events. The first parcel carries delivery and the cash fee. Reporting a parcel delivered records its cash. Correct errors on the parcel itself.
+
+Use `order.sent` and `order.reported` for parcel updates. Read `site.system.shop.orders.get({ id: orderId })` in the handler. To record a courier report use `orders.report({ id }, { parcel, state: "delivered", at })` with the parcel number and time the courier reported. Keep buyer details out of public queries. Pakshi sends the [buyer's order link](./checkout.mdx).
+
+For a till sale, call `site.system.shop.stock.takeOut({ once, reason: "sold", things: [{ variant, units }] })`. Use a unique receipt key across the shop. Listen for `stock.changed` for movements and `product.published` or `product.unpublished` for catalogue changes.
