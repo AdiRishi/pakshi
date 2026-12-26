@@ -93,7 +93,9 @@ export const mfe = translation<typeof en>()({
   "mail.paid": 'Nou finn gagn {amount} pou "{title}" le {day}.',
   "mail.nothing": '"{title}" pou ou. Pa ti ena nanye pou peye zordi.',
   "mail.credit": "Letan ki ou pa ti servi finn tir {amount} lor pri-la.",
-  "mail.tax": "Dan sa montan-la ena {percent}% {tax}. Nou nimero taks li {number}.",
+  "mail.tax": "Dan sa montan-la ena {percent}% {tax}.",
+  "mail.invoice": "Ouver faktir {number}",
+  "mail.creditNote": "Ouver not kredi {number}",
   "mail.renews": "Li finn peye ziska {day}. Apre sa nou pran {amount} {every}.",
   "mail.renewsByLink":
     "Li finn peye ziska {day}. Avan sa, nou pou avoy ou enn lien par imel pou pey prosin {amount}.",

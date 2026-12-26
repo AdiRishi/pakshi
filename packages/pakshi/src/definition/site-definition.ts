@@ -64,8 +64,8 @@ export interface SiteDefinition {
   payments?: {
     /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. Another company needs a provider from `definePaymentProvider` in `@pakshi/module` or a package that uses it. */
     currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" | PaymentProvider };
-    /** Prices include it. Receipts show it. */
-    tax?: { name: string; percent: number; number: string };
+    /** Prices include it, and every payment gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. */
+    tax?: { name: string; percent: number };
   };
   /** A catalogue with stock, a cart, discounts, delivery and orders. Adds `site.shop`. Needs `payments`. */
   shop?: {

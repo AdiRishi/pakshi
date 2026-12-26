@@ -115,7 +115,7 @@ export interface SiteDefinition {
     readonly currencies: { readonly [currency: string]: string };
     /** Those by other authors. Each runs in the site, as `provider:payments.<name>`. */
     readonly providers?: { readonly [name: string]: SitePaymentProvider };
-    readonly tax?: { readonly name: string; readonly percent: number; readonly number: string };
+    readonly tax?: { readonly name: string; readonly percent: number };
   };
   readonly shop?: {
     readonly deliverTo: readonly string[];

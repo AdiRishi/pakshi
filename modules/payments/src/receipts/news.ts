@@ -15,6 +15,7 @@ import { endOfPlan } from "../renewing/next-payment.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
+import { documentFor } from "./documents.ts";
 import {
   backEmail,
   disputedEmail,
@@ -48,9 +49,13 @@ const News = Schema.Struct({
 type News = typeof News.Type;
 const readNews = Schema.decodeUnknownEffect(Schema.Array(News));
 
+type Issued = Effect.Success<ReturnType<typeof documentFor>>;
+
 /** What an email or an event is about, as it is now. */
 interface Subject {
   readonly news: News;
+  /** The invoice or the credit note that comes with it. */
+  readonly document: Issued;
   readonly payment: Payment | null;
   readonly one: Subscription | null;
 }
@@ -64,7 +69,7 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
   if (!news || news.told_at !== null) return;
   const payment = yield* payments.one(news.payment_id);
   const one = yield* subscriptions.one(news.subscription_id);
-  const subject = { news, payment, one };
+  const subject = { news, payment, one, document: yield* findDocument(news, payment) };
   // The email service sends each of these once, so a crash after it repeats nothing.
   yield* sendEmail(subject);
   const event = yield* eventAbout(subject);
@@ -77,6 +82,18 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
       events,
     ),
   ).pipe(Effect.catchTag("RuleBroken", () => Effect.void));
+});
+
+/** A dispute takes the money, and the buyer owes it all the same. So the invoice stays as it is. */
+const findDocument = Effect.fnUntraced(function* (
+  { id, what, details }: News,
+  payment: Payment | null,
+) {
+  const { amount: back = 0, disputed = false } = details;
+  if (payment && what === "paid") return yield* documentFor(payment, { news: id, back: null });
+  if (payment && what === "refunded" && back > 0 && !disputed)
+    return yield* documentFor(payment, { news: id, back });
+  return null;
 });
 
 const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[]) {
@@ -114,14 +131,21 @@ const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject)
 
 /** Tells the buyer, in the language in which they bought it. */
 const sendEmail = Effect.fnUntraced(
-  function* ({ news, payment, one }: Subject) {
+  function* ({ news, payment, one, document }: Subject) {
     const { definition } = (yield* Call).release;
     const subject = payment ?? one;
     const to = subject?.buyerEmail;
     if (!subject || !to) return;
     const { tell } = yield* Email;
     const reader = yield* readerFor(subject.language);
-    const sending = { to, reader, once: `payments:${news.id}`, secret: false } as const;
+    const attachments = document?.file ? [document.file] : [];
+    const sending = {
+      to,
+      reader,
+      once: `payments:${news.id}`,
+      secret: false,
+      attachments,
+    } as const;
     const { title, currency } = subject;
     const money = (minorUnits: number) => ({ minorUnits, currency });
     const on = (day: number) => ({ day, timeZone: definition.timeZone });
@@ -150,6 +174,7 @@ const sendEmail = Effect.fnUntraced(
           lines,
           credit: credit > 0 ? money(credit) : null,
           tax: definition.payments?.tax ?? null,
+          document,
           renewal,
           manage,
           about: sold ? yield* (yield* Goods).receipt(sold, reader) : [],
@@ -169,11 +194,11 @@ const sendEmail = Effect.fnUntraced(
         if (back === 0) return;
         return yield* tell(
           disputed ? disputedEmail : backEmail,
-          { title, amount: money(back) },
+          { title, amount: money(back), document },
           sending,
         );
       case "came_too_late":
-        return yield* tell(lateEmail, { title, amount: money(back) }, sending);
+        return yield* tell(lateEmail, { title, amount: money(back), document }, sending);
       case "payment_failed": {
         if (!payment) return;
         const failed = {

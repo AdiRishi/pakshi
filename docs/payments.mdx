@@ -16,7 +16,7 @@ export const site = defineSite({
   languages: ["en-GB"],
   email: { from: "hello@millstreet.example" },
   accounts: { join: "anyone" },
-  payments: { currencies: { GBP: "stripe" }, tax: { name: "VAT", percent: 20, number: "GB123456789" } },
+  payments: { currencies: { GBP: "stripe" }, tax: { name: "VAT", percent: 20 } },
   data: {
     classes: content({
       path: "/classes/$slug",
@@ -249,6 +249,19 @@ const sorry = (id: string) =>
 `payment.refunded` is sent each time. `removed` has the records, and `payment.refunded` the amount, which is `null` if there was nothing to give back. Pakshi itself emails the buyer when money goes back, so leave that out of your own email.
 
 Money can also go back without your code: a buyer asks their bank for it, or somebody gives it back in the provider's dashboard. Pakshi writes that down and sends `payment.refunded` with nothing in `removed`. It cancels nothing and gives nothing else back. Staff read about it in Studio, and decide there whether to cancel what was bought, give back the rest, or leave it as it is. Until they do, a subscription that it paid for goes on, and nobody is charged for it.
+
+## Invoices
+
+With `tax` in `payments`, every payment gets an invoice, and money that goes back gets a credit note. The buyer finds a link to it in the receipt, with the PDF attached. You write no code for that.
+
+- **`amount` includes the tax.** A class for £45 with 20% VAT is £37.50 and £7.50.
+- **Staff write down who issues the invoices** in Studio, under Settings, Invoices: the legal name, the address, the tax number and how the numbers begin. Until somebody has, payments work as usual and their invoices wait. Studio tells staff so.
+- **All of them are in Studio** under Payments, Invoices. Staff download those of a month or a tax year as one ZIP file.
+- **The numbers have no gaps,** and an invoice never changes. If something was wrong, give the money back, which makes a credit note, and sell it again.
+- **A test payment gets no invoice,** because no money moved.
+- **On your computer, the PDF is a page with one sentence.** Open the link in the email to see how the invoice looks.
+
+Cloudflare's browser makes the PDFs. A Workers Paid plan includes 10 hours of it each month, and an invoice takes less than a second. The free plan makes one every ten seconds. If it makes none for a while, the link in the email still opens the invoice, and buyers can print that page.
 
 ## What came in
 

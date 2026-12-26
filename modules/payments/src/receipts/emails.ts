@@ -1,3 +1,4 @@
+import type { Reader } from "@repo/definition/texts";
 import { moneyText } from "@repo/definition/values";
 import type { EmailPart } from "@repo/definition/wire";
 import { Call, defineEmail, Site } from "@repo/module/runtime";
@@ -13,6 +14,12 @@ import { forStaff } from "../texts/staff/index.ts";
 interface Sale {
   readonly title: string;
   readonly amount: Amount;
+}
+/** An invoice or a credit note, with its page. */
+interface Issued {
+  readonly kind: "invoice" | "credit_note";
+  readonly number: string;
+  readonly url: string;
 }
 /** A day in the time zone of the business. */
 interface Day {
@@ -30,6 +37,14 @@ const reading = ({ locale }: { readonly locale: string }) => ({
 const links = (label: string, url: string | null): readonly EmailPart[] =>
   url === null ? [] : [{ link: { label, url } }];
 
+/** It hangs on the email too, if somebody could make the PDF. */
+const documentLink = (document: Issued | null, reader: Reader) => {
+  if (!document) return [];
+  const { kind, number, url } = document;
+  const label = kind === "invoice" ? "mail.invoice" : "mail.creditNote";
+  return links(forVisitors.in(reader)(label, { number }), url);
+};
+
 const monthly = 30 * 86_400_000;
 
 /** A sale as this site could have one, for the examples. */
@@ -38,12 +53,17 @@ const example = Effect.gen(function* () {
   const [currency = "EUR"] = Object.keys(payments?.currencies ?? {});
   const now = yield* Clock.currentTimeMillis;
   const link = (yield* Site).address;
+  const tax = payments?.tax ?? null;
+  const issued = (kind: Issued["kind"], number: string) => tax && { kind, number, url: link };
   return {
     title: "Singing for beginners",
     amount: { minorUnits: 180_000, currency },
     today: { day: now, timeZone },
     nextMonth: { day: now + monthly, timeZone },
     link,
+    tax,
+    invoice: issued("invoice", "INV-0001"),
+    creditNote: issued("credit_note", "CN-0001"),
   };
 });
 
@@ -72,8 +92,8 @@ export const paidEmail = defineEmail({
       readonly tax: {
         readonly name: string;
         readonly percent: number;
-        readonly number: string;
       } | null;
+      readonly document: Issued | null;
       readonly renewal: Renewal | null;
       readonly manage: string | null;
       /** What the shop says of an order, such as where it goes. */
@@ -81,7 +101,7 @@ export const paidEmail = defineEmail({
     },
     reader,
   ) => {
-    const { title, amount, on, lines, credit, tax, renewal, manage, about } = sale;
+    const { title, amount, on, lines, credit, tax, document, renewal, manage, about } = sale;
     const say = forVisitors.in(reader);
     const { money } = reading(reader);
     const { currency } = amount;
@@ -99,23 +119,25 @@ export const paidEmail = defineEmail({
         ...(tax
           ? [
               {
-                small: say("mail.tax", { percent: tax.percent, tax: tax.name, number: tax.number }),
+                small: say("mail.tax", { percent: tax.percent, tax: tax.name }),
               },
             ]
           : []),
+        ...documentLink(document, reader),
         ...about,
         ...(renewal ? [{ text: renews(renewal, say) }] : []),
         ...links(say("mail.manage"), manage),
       ],
     };
   },
-  example: Effect.map(example, ({ title, amount, today, nextMonth, link }) => ({
+  example: Effect.map(example, ({ title, amount, today, nextMonth, link, tax, invoice }) => ({
     title,
     amount,
     on: today,
     lines: [],
     credit: null,
-    tax: null,
+    tax,
+    document: invoice,
     renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true },
     manage: link,
     about: [],
@@ -186,20 +208,28 @@ export const startsLaterEmail = defineEmail({
   })),
 });
 
+interface GoneBack extends Sale {
+  readonly document: Issued | null;
+}
 /** The three emails about money that isn't ours any more. The amount stands below in any case. */
 const moneyBack = (label: "mail.goesBack" | "mail.takenBack") =>
   ({
     labels: { ...labels, ...amountLabel },
-    write: ({ title, amount }: Sale, reader: Parameters<typeof forVisitors.in>[0]) => ({
+    write: ({ title, amount, document }: GoneBack, reader: Reader) => ({
       values: { title, amount },
       parts: [
         {
           table: [],
           total: [forVisitors.in(reader)(label), reading(reader).money(amount)] as const,
         },
+        ...documentLink(document, reader),
       ],
     }),
-    example: Effect.map(example, ({ title, amount }) => ({ title, amount })),
+    example: Effect.map(example, ({ title, amount }): GoneBack => ({
+      title,
+      amount,
+      document: null,
+    })),
   }) as const;
 
 export const backEmail = defineEmail({
@@ -209,6 +239,11 @@ export const backEmail = defineEmail({
   says: forVisitors,
   texts: { subject: "mail.back", heading: "mail.backHeading", opening: "mail.backWhy" },
   ...moneyBack("mail.goesBack"),
+  example: Effect.map(example, ({ title, amount, creditNote }) => ({
+    title,
+    amount,
+    document: creditNote,
+  })),
 });
 
 export const disputedEmail = defineEmail({

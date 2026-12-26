@@ -92,7 +92,9 @@ export const hi = translation<typeof en>()({
   "mail.paid": 'हमें {day} को "{title}" के लिए {amount} मिले।',
   "mail.nothing": '"{title}" आपका है। आज कुछ नहीं देना था।',
   "mail.credit": "जो समय आपने इस्तेमाल नहीं किया, उससे कुल रक़म {amount} कम हो गई।",
-  "mail.tax": "इस रक़म में {percent}% {tax} शामिल है। हमारा टैक्स नंबर {number} है।",
+  "mail.tax": "इस रक़म में {percent}% {tax} शामिल है।",
+  "mail.invoice": "इनवॉइस {number} खोलें",
+  "mail.creditNote": "क्रेडिट नोट {number} खोलें",
   "mail.renews": "इसका भुगतान {day} तक हो चुका है। उसके बाद {amount} {every} कटेंगे।",
   "mail.renewsByLink":
     "इसका भुगतान {day} तक हो चुका है। उससे पहले हम आपको अगले पेमेंट ({amount}) के लिए ईमेल से लिंक भेजेंगे।",

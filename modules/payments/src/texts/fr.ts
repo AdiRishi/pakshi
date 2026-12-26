@@ -94,7 +94,9 @@ export const fr = translation<typeof en>()({
   "mail.paid": "Nous avons reçu {amount} pour « {title} » le {day}.",
   "mail.nothing": "« {title} » est à vous. Il n'y avait rien à payer aujourd'hui.",
   "mail.credit": "Le temps que vous n'aviez pas utilisé a réduit le prix de {amount}.",
-  "mail.tax": "Le montant comprend {percent} % de {tax}. Notre numéro est {number}.",
+  "mail.tax": "Le montant comprend {percent} % de {tax}.",
+  "mail.invoice": "Ouvrir la facture {number}",
+  "mail.creditNote": "Ouvrir l'avoir {number}",
   "mail.renews": "C'est payé jusqu'au {day}. Ensuite, nous débitons {amount} {every}.",
   "mail.renewsByLink":
     "C'est payé jusqu'au {day}. Avant cela, nous vous enverrons un lien pour payer les {amount} suivants.",

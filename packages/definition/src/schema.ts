@@ -276,7 +276,7 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
     Schema.Struct({
       currencies: Schema.Record(Name, Name),
       providers: optional(Schema.Record(Name, PaymentProvider)),
-      tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite, number: Schema.String })),
+      tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite })),
     }),
   ),
   shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),

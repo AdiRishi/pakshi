@@ -12,6 +12,7 @@ import {
   type Jobs,
   type Limits,
   type Module,
+  type Modules,
   Refusal,
   type Site,
 } from "@repo/module/runtime";
@@ -158,6 +159,7 @@ export type PaymentsServices =
   | Events
   | Jobs
   | Limits
+  | Modules
   | Providers
   | Site;
 

@@ -90,7 +90,9 @@ export const ar = translation<typeof en>()({
   "mail.paid": "استلمنا {amount} مقابل «{title}» في {day}.",
   "mail.nothing": "«{title}» لك الآن. لم يكن هناك ما يُدفع اليوم.",
   "mail.credit": "خُصم {amount} من السعر مقابل المدة التي لم تستخدمها.",
-  "mail.tax": "يشمل المبلغ {percent}% {tax}. رقمنا الضريبي هو {number}.",
+  "mail.tax": "يشمل المبلغ {percent}% {tax}.",
+  "mail.invoice": "افتح الفاتورة {number}",
+  "mail.creditNote": "افتح الإشعار الدائن {number}",
   "mail.renews": "الاشتراك مدفوع حتى {day}. بعد ذلك نخصم {amount} {every}.",
   "mail.renewsByLink":
     "الاشتراك مدفوع حتى {day}. قبل ذلك سنرسل إليك رابطًا بالبريد الإلكتروني لدفع المبلغ التالي، وهو {amount}.",

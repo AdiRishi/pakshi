@@ -88,7 +88,9 @@ export const en = {
   "mail.paid": 'We received {amount} for "{title}" on {day}.',
   "mail.nothing": '"{title}" is yours. There was nothing to pay today.',
   "mail.credit": "The time you hadn't used took {amount} off the price.",
-  "mail.tax": "The amount includes {percent}% {tax}. Our number is {number}.",
+  "mail.tax": "The amount includes {percent}% {tax}.",
+  "mail.invoice": "Open invoice {number}",
+  "mail.creditNote": "Open credit note {number}",
   "mail.renews": "It is paid until {day}. Then we charge {amount} {every}.",
   "mail.renewsByLink":
     "It is paid until {day}. Before that, we'll email you a link to pay the next {amount}.",
