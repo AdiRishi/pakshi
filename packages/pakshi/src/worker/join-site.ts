@@ -1,0 +1,207 @@
+import type { SiteLook } from "@repo/definition";
+import {
+  isTruePath,
+  localProofHeader,
+  requestHeaderName,
+  type SiteCaller,
+} from "@repo/definition/hosting";
+import { cameFromHeader, type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
+import type { ValueObject } from "@repo/module/site";
+
+import { callerOf } from "../calling/calls.ts";
+import type {
+  CloudflareStep,
+  RunEvent,
+  WorkflowsBinding,
+} from "../calling/cloudflare-workflows.ts";
+import { type Context, contextOf, runIn } from "../calling/context.ts";
+import { readCookie, visitorOf } from "../calling/cookies.ts";
+import { decode } from "../data/decode.ts";
+import { type AnySite, type FilesOfTexts, partsOfSite } from "../define-site.ts";
+import { signInPath } from "../features/accounts.ts";
+import { UnknownHandler } from "../handlers/registry.ts";
+import { wayBack } from "../react/way-back.ts";
+import { introduce, runtimeIn } from "./introduce.ts";
+import { beginWork, tellFailure, type Work } from "./log.ts";
+import { isPage, languagesReadBy, pageOf } from "./page.ts";
+import { isPostedForm, pageOfForm } from "./posted-form.ts";
+import type { Draft } from "./preview.ts";
+import { questionsFor, thanksOn } from "./questions.ts";
+import { runWorkflow } from "./run-workflow.ts";
+
+/** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
+export interface SiteBindings {
+  /** The Runtime Worker. */
+  readonly PAKSHI: { readonly fetch: (request: Request) => Promise<Response> };
+  /** Runs the site's workflows. Only a site that has some gets it. */
+  readonly WORKFLOWS?: WorkflowsBinding;
+  /** Which version of this Worker runs. Local development has none. */
+  readonly VERSION?: { readonly id: string };
+  /** Only a build has it that somebody looks at and visitors don't get. The text means nothing. */
+  readonly PREVIEW?: string;
+}
+
+export interface SiteParts {
+  readonly site: AnySite;
+  /** What `src/texts` holds. */
+  readonly texts?: FilesOfTexts;
+  /** What its stylesheet says, for emails. */
+  readonly look?: SiteLook;
+}
+
+/** What somebody sees who opens a page. */
+interface Opened {
+  readonly visit: Context;
+  readonly draft: Draft | null;
+}
+
+/** What the site's Worker does for Pakshi, whoever answers for the pages. */
+export function joinSite({ site, texts, look }: SiteParts) {
+  const { definition, registry } = partsOfSite(site, texts, look);
+  const release = introduce(definition);
+  const own = { extension: null, signInPath: signInPath(definition) };
+  const ask = callerOf({ ...own, actor: "visitor" });
+  const askAsBusiness = callerOf({ ...own, actor: "business" });
+
+  /** For work that no visitor began. */
+  const contextIn = (env: SiteBindings, origin: string | null, work: Work) =>
+    contextOf({
+      work,
+      site: { ask, definition },
+      askRuntime: (call) => {
+        call.headers.set(requestHeaderName, work.request);
+        return release.ask(env, call, work, { isOwn: true });
+      },
+      findSecret: (name) => findText(env, name),
+      workflows: env.WORKFLOWS,
+      onlyLooks: env.PREVIEW !== undefined,
+      origin,
+    });
+
+  /** For a request, before anybody knows who sent it. */
+  function contextFor(request: Request, env: SiteBindings, work: Work): Context {
+    const page = pageOf(request);
+    return {
+      ...contextIn(env, new URL(request.url).origin, work),
+      page,
+      reads: languagesReadBy(request, page, definition),
+      cameFrom: wayBack(
+        request.headers.get(cameFromHeader) ?? request.headers.get("Referer"),
+        request.url,
+      ),
+    };
+  }
+
+  async function handle(request: Request, context: Context): Promise<HandleAnswer> {
+    // SAFETY: Only the Runtime gets here, and it sends only this.
+    const { handler: name, input, run, pressedBy } = (await request.json()) as HandleMessage;
+    try {
+      return {
+        // SAFETY: Every handler gets an object.
+        ok: await runIn({ ...context, run, pressedBy }, () =>
+          registry.run(name, decode(input) as ValueObject),
+        ),
+      };
+    } catch (error) {
+      if (error instanceof UnknownHandler) return { failed: error.message, isUnknown: true };
+      tellFailure("A handler failed", context.work, { handler: name }, error);
+      return { failed: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** The page before anybody was asked: no draft, and no questions of staff in its forms. */
+  function openWithoutAsking(request: Request, context: Context): Opened {
+    const done = isPage(request) ? readCookie(request, "done") : null;
+    const visit: Context = {
+      ...context,
+      isOpened: request.method === "GET" || request.method === "HEAD",
+      visitor: { ...visitorOf(request), preview: null },
+      done,
+      lastAccount: readCookie(request, "last"),
+      signingIn: readCookie(request, "signing-in"),
+      waiting: readCookie(request, "waiting"),
+      heads: [],
+      // The page says it once.
+      newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
+    };
+    return { visit, draft: null };
+  }
+
+  return {
+    definition,
+    ask,
+    openWithoutAsking,
+    contextIn,
+    contextFor,
+
+    /** Sends a visitor's request on to the Runtime, which has the page or the file. */
+    // A visitor's request can't be changed.
+    passOn: (request: Request, env: SiteBindings, work: Work) =>
+      release.ask(env, new Request(request), work),
+
+    /** Answers everything below `/pakshi/`. `caller` is what the binding says through which it came. */
+    async answerPakshi(request: Request, env: SiteBindings, work: Work, caller: SiteCaller) {
+      const { pathname } = new URL(request.url);
+      if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
+        return release.ask(env, new Request(request), work);
+      if (!(await isFromRuntime(request, env, work, caller)))
+        return new Response("Not found", { status: 404 });
+      return pathname === "/pakshi/definition"
+        ? new Response(release.text, { headers: { "Content-Type": "application/json" } })
+        : Response.json(await handle(request, contextFor(request, env, work)));
+    },
+
+    /** Finds out what a page has to know about its visitor before it is made. */
+    async open(request: Request, context: Context): Promise<Opened> {
+      const visiting = visitorOf(request);
+      // Without one, the cookie of an old preview means nothing.
+      const draft =
+        visiting.preview === null
+          ? null
+          : await runIn({ ...context, visitor: visiting }, () => ask("data.preview", {}));
+      const visitor = { ...visiting, preview: draft && visiting.preview };
+      const asked = isPostedForm(request) ? pageOfForm(request) : request;
+      const [questions, thanks] = await runIn({ ...context, visitor }, () =>
+        Promise.all([questionsFor(asked, definition, ask), thanksOn(asked, definition, ask)]),
+      );
+      const { visit } = openWithoutAsking(request, context);
+      const onlyLooks = context.onlyLooks || draft !== null;
+      return { draft, visit: { ...visit, visitor, questions, thanks, onlyLooks } };
+    },
+
+    /** Cloudflare Workflows calls it, through a class that the site's Worker exports. */
+    runWorkflow(event: RunEvent, step: CloudflareStep, env: SiteBindings, isOnline: boolean) {
+      const { origin, pressedBy } = event.payload;
+      // Cloudflare can wake it up many times, and all of them have this ID.
+      const work = beginWork(event.instanceId.slice(0, 16), isOnline);
+      const context = { ...contextIn(env, origin, work), run: event.instanceId, pressedBy };
+      return runWorkflow(registry, event, step, context, askAsBusiness);
+    },
+  };
+}
+
+/**
+ * Cloudflare says it with the `props` of the binding. A server on a developer's computer loses them, so
+ * there the site asks its Runtime whether this is a request of its own. One online never says yes.
+ */
+async function isFromRuntime(
+  { headers }: Request,
+  env: SiteBindings,
+  { isOnline }: Work,
+  { from }: SiteCaller,
+) {
+  if (from === "pakshi") return true;
+  const proof = headers.get(localProofHeader);
+  if (isOnline || proof === null) return false;
+  const answer = await runtimeIn(env).fetch(
+    new Request(new URL(isTruePath, "https://runtime"), { headers: { [localProofHeader]: proof } }),
+  );
+  await answer.body?.cancel();
+  return answer.headers.get(localProofHeader) === "true";
+}
+
+function findText(env: SiteBindings, name: string) {
+  // SAFETY: Cloudflare gives a secret as text, and only the names in the definition's `secrets` are asked for.
+  const texts = env as SiteBindings & { readonly [name: string]: string | undefined };
+  return texts[name];
+}

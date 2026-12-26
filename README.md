@@ -24,6 +24,8 @@ visitor ─> site's Worker ─> Runtime Worker ─> site's object ─> R2, Vecto
 staff ─> Studio ─> Runtime Worker ─> site's object
 ```
 
+An app that was there before Pakshi keeps its own Worker. It puts its handlers into `withPakshi`, which `src/pakshi.gen.ts` exports, and Pakshi answers only what is below `/pakshi/`. `joinSite` in `packages/pakshi/src/worker` is what both kinds of site share. `createSiteWorker` adds what only a site of Pakshi's own has, and `joinApp` what an app needs. If the Runtime is down, only the parts of an app that use `site` fail. `tooling/e2e/app` is such an app.
+
 The **site's object** is one Durable Object, `SiteObject`. The site's database is the SQLite inside it, and Pakshi's logic runs beside that database. The Runtime Worker only passes requests on. Nothing else can open the database, not even Cloudflare's API with the owner's token. A command that needs records asks the Runtime for them, with a key for that.
 
 An object is one program in one place, and it does one thing at a time. So long work is cut into pieces, a transaction can't wait for anything, and the object is made near most of the site's visitors. `apps/runtime/src/shell.ts` holds one or two versions of the Runtime, and a row in the database says which one visitors get.

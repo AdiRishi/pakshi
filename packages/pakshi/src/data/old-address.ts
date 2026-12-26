@@ -1,7 +1,7 @@
 import type { ValueObject } from "@repo/module/site";
 import { redirect } from "@tanstack/react-router";
 
-import { currentContext } from "../calling/context.ts";
+import { currentContext, originOf } from "../calling/context.ts";
 import { collectionOf, languageHere, type Scope } from "../scope.ts";
 import type { ReadOptions } from "./client.ts";
 
@@ -48,13 +48,15 @@ export function leaveOldAddress(
   options: ReadOptions,
 ) {
   const { path } = collectionOf(scope, name);
-  const { origin, page, visitor } = currentContext();
+  const context = currentContext();
+  const { page, visitor } = context;
   // Staff who look at a draft stay at the address that they opened.
   if (!entry || path === undefined || !visitor || visitor.preview !== null) return;
   const { language = languageHere(scope.definition) } = options;
   const words: ValueObject = { ...entry, ...key, language };
   // SAFETY: Only slugs and the language can be in a path, and both are text.
   const asked = path.replaceAll(/\$(\w+)/gu, (_, word: string) => words[word] as string);
+  const origin = originOf(context);
   const here = new URL(page, origin);
   // SAFETY: Every entry of a collection with a path has its address.
   const now = new URL(entry.url as string);

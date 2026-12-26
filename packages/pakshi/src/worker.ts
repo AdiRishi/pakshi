@@ -1,106 +1,43 @@
-import type { SiteLook } from "@repo/definition";
 import {
-  requestHeaderName,
   type SiteCaller,
   versionHeaderName,
   whichVersionHeaderName,
 } from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
-import { cameFromHeader, type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
 import { requestIdOf } from "@repo/module/log";
-import type { ValueObject } from "@repo/module/site";
 
-import { callerOf } from "./calling/calls.ts";
-import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
-import { contextOf, runIn, type Context } from "./calling/context.ts";
-import { leaveCookies, readCookie, visitorOf } from "./calling/cookies.ts";
-import { decode } from "./data/decode.ts";
-import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
-import { signInPath } from "./features/accounts.ts";
-import { UnknownHandler } from "./handlers/registry.ts";
-import { wayBack } from "./react/way-back.ts";
-import { introduce } from "./worker/introduce.ts";
-import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
+import type { CloudflareStep, RunEvent } from "./calling/cloudflare-workflows.ts";
+import { runIn } from "./calling/context.ts";
+import { leaveCookies } from "./calling/cookies.ts";
+import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
+import { beginWork, catchPageErrors, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
-import { isPage, languagesReadBy, pageOf } from "./worker/page.ts";
-import { answerPostedForm, isPostedForm, pageOfForm } from "./worker/posted-form.ts";
+import { answerPostedForm, isPostedForm } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
-import { questionsFor, thanksOn } from "./worker/questions.ts";
-import { leadToOwnPages } from "./worker/redirects.ts";
-import { runWorkflow } from "./worker/run-workflow.ts";
+import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
 
+export type { SiteBindings } from "./worker/join-site.ts";
 export { endHandlers, startHandlers } from "./handlers/loading.ts";
 export { connect, serve } from "./page/connect.ts";
 export {
   findFunction,
   prepareRouter,
+  prepareRouterOfApp,
   watchFunction,
   watchRequest,
   watchRouter,
 } from "./worker/tanstack.ts";
 
-/** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
-export interface SiteBindings {
-  /** The Runtime Worker. */
-  readonly PAKSHI: { readonly fetch: (request: Request) => Promise<Response> };
-  /** Runs the site's workflows. Only a site that has some gets it. */
-  readonly WORKFLOWS?: WorkflowsBinding;
-  /** Which version of this Worker runs. Local development has none. */
-  readonly VERSION?: { readonly id: string };
-  /** Only a build has it that somebody looks at and visitors don't get. The text means nothing. */
-  readonly PREVIEW?: string;
-}
-
-interface SiteWorker {
-  readonly site: AnySite;
+interface SiteWorker extends SiteParts {
   /** The site's own `src/server.ts`, or else TanStack Start. */
   readonly handler: { readonly fetch: (request: Request) => Promise<Response> | Response };
-  /** What `src/texts` holds. */
-  readonly texts?: FilesOfTexts;
-  /** What its stylesheet says, for emails. */
-  readonly look?: SiteLook;
 }
 
 /** Joins a site with its pages and with the Runtime. */
-export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
+export function createSiteWorker({ handler, ...parts }: SiteWorker) {
   catchPageErrors();
-  const { definition, registry } = partsOfSite(site, texts, look);
-  const release = introduce(definition);
-  const contextIn = (site: Context["site"], env: SiteBindings, origin: string, work: Work) =>
-    contextOf({
-      work,
-      site,
-      askRuntime: (call) => {
-        call.headers.set(requestHeaderName, work.request);
-        return release.ask(env, call, work, { isOwn: true });
-      },
-      findSecret: (name) => findText(env, name),
-      workflows: env.WORKFLOWS,
-      onlyLooks: env.PREVIEW !== undefined,
-      origin,
-    });
-  const own = { extension: null, signInPath: signInPath(definition) };
-  const ask = callerOf({ ...own, actor: "visitor" });
-  const askAsBusiness = callerOf({ ...own, actor: "business" });
-
-  const known = { ask, definition };
-
-  async function handle(request: Request, context: Context): Promise<HandleAnswer> {
-    // SAFETY: Only the Runtime gets here, and it sends only this.
-    const { handler: name, input, run, pressedBy } = (await request.json()) as HandleMessage;
-    try {
-      return {
-        // SAFETY: Every handler gets an object.
-        ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(name, decode(input) as ValueObject),
-        ),
-      };
-    } catch (error) {
-      if (error instanceof UnknownHandler) return { failed: error.message, isUnknown: true };
-      tellFailure("A handler failed", context.work, { handler: name }, error);
-      return { failed: error instanceof Error ? error.message : String(error) };
-    }
-  }
+  const joined = joinSite(parts);
+  const { ask } = joined;
 
   async function answer(
     request: Request,
@@ -109,62 +46,17 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     caller: SiteCaller,
   ): Promise<Response> {
     const { pathname, origin } = new URL(request.url);
-    const page = pageOf(request);
-    const context = {
-      ...contextIn(known, env, origin, work),
-      page,
-      reads: languagesReadBy(request, page, definition),
-      cameFrom: wayBack(
-        request.headers.get(cameFromHeader) ?? request.headers.get("Referer"),
-        request.url,
-      ),
-    };
+    if (pathname.startsWith("/pakshi/")) return joined.answerPakshi(request, env, work, caller);
 
-    if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
-      if (caller.from !== "pakshi") return new Response("Not found", { status: 404 });
-      return pathname === "/pakshi/definition"
-        ? new Response(release.text, { headers: { "Content-Type": "application/json" } })
-        : Response.json(await handle(request, context));
-    }
-    // A visitor's request can't be changed.
-    if (pathname.startsWith("/pakshi/")) return release.ask(env, new Request(request), work);
-
-    const visiting = visitorOf(request);
-    // Without one, the cookie of an old preview means nothing.
-    const draft =
-      visiting.preview === null
-        ? null
-        : await runIn({ ...context, visitor: visiting }, () => ask("data.preview", {}));
-    const visitor = { ...visiting, preview: draft && visiting.preview };
-    const onlyLooks = context.onlyLooks || draft !== null;
-    const isPosted = isPostedForm(request);
-    const asked = isPosted ? pageOfForm(request) : request;
-    const [questions, thanks] = await runIn({ ...context, visitor }, () =>
-      Promise.all([questionsFor(asked, definition, ask), thanksOn(asked, definition, ask)]),
-    );
-    const done = isPage(request) ? readCookie(request, "done") : null;
-    const visit: Context = {
-      ...context,
-      isOpened: request.method === "GET" || request.method === "HEAD",
-      visitor,
-      questions,
-      thanks,
-      onlyLooks,
-      done,
-      lastAccount: readCookie(request, "last"),
-      signingIn: readCookie(request, "signing-in"),
-      waiting: readCookie(request, "waiting"),
-      heads: [],
-      // The page says it once.
-      newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
-    };
+    const { visit, draft } = await joined.open(request, joined.contextFor(request, env, work));
     const toSite = (one: Request) => runIn(visit, () => handler.fetch(one));
-    const answered = await (isPosted ? answerPostedForm(request, visit, toSite) : toSite(request));
+    const answered = await (isPostedForm(request)
+      ? answerPostedForm(request, visit, toSite)
+      : toSite(request));
     const response = await leadToOwnPages(request, answered);
     const isThere = async (page: URL) => (await toSite(new Request(page, request))).status !== 404;
     const isRead = request.method === "GET" || request.method === "HEAD";
-    if (madeByPakshi.has(pathname) && !hasOwn(response))
-      return release.ask(env, new Request(request), work);
+    if (madeByPakshi.has(pathname) && !hasOwn(response)) return joined.passOn(request, env, work);
     const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
     if (isRead && (response.status === 404 || sameWithoutSlash)) {
       const { search } = new URL(request.url);
@@ -176,7 +68,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     }
     if (sameWithoutSlash) return movedTo(sameWithoutSlash);
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
-    const shown = onlyLooks ? asPreview(finished, draft) : finished;
+    const shown = visit.onlyLooks ? asPreview(finished, draft) : finished;
     return nameVersion(request, env, leaveCookies(visit, shown));
   }
 
@@ -188,21 +80,8 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     },
 
     /** Cloudflare Workflows calls it, through the class that the build adds to the site's Worker. */
-    runWorkflow(event: RunEvent, step: CloudflareStep, env: SiteBindings) {
-      const { origin, pressedBy } = event.payload;
-      // Cloudflare can wake it up many times, and all of them have this ID.
-      const context = {
-        ...contextIn(
-          known,
-          env,
-          origin,
-          beginWork(event.instanceId.slice(0, 16), env.VERSION !== undefined),
-        ),
-        run: event.instanceId,
-        pressedBy,
-      };
-      return runWorkflow(registry, event, step, context, askAsBusiness);
-    },
+    runWorkflow: (event: RunEvent, step: CloudflareStep, env: SiteBindings) =>
+      joined.runWorkflow(event, step, env, env.VERSION !== undefined),
   };
 }
 
@@ -219,10 +98,6 @@ function slashRedirect({ url }: Request, { status, headers }: Response) {
   return bare(from) === bare(to) ? to : null;
 }
 
-/** Staff can give the old address up, so a browser has to ask again. */
-const movedTo = ({ href }: URL) =>
-  new Response(null, { status: 301, headers: { Location: href, "Cache-Control": "no-cache" } });
-
 const madeByPakshi = new Set(["/sitemap.xml", "/robots.txt"]);
 /** A page means that a route for any address answered, or that there is none. */
 const hasOwn = ({ ok, headers }: Response) =>
@@ -234,10 +109,4 @@ function nameVersion(request: Request, { VERSION }: SiteBindings, response: Resp
   const named = new Response(response.body, response);
   named.headers.set(versionHeaderName, VERSION.id);
   return named;
-}
-
-function findText(env: SiteBindings, name: string) {
-  // SAFETY: Cloudflare gives a secret as text, and only the names in the definition's `secrets` are asked for.
-  const texts = env as SiteBindings & { readonly [name: string]: string | undefined };
-  return texts[name];
 }

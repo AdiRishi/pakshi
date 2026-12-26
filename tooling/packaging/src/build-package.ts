@@ -51,7 +51,11 @@ await build({
   deps: {
     // Whatever npm doesn't install beside the package has to be in it.
     alwaysBundle: [/./u],
-    neverBundle: [/^node:/u, /^#/u, ...installed.map((name) => new RegExp(`^${name}(?:/|$)`, "u"))],
+    neverBundle: [
+      /^(?:node|cloudflare):/u,
+      /^#/u,
+      ...installed.map((name) => new RegExp(`^${name}(?:/|$)`, "u")),
+    ],
     onlyBundle: false,
   },
   outputOptions: {

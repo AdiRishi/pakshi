@@ -1,16 +1,41 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { glob, readFile, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
 import { addedModulesFile, fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
+import type { Alias } from "vite";
 
-import { buildAddedModules } from "./added-modules.ts";
+import { buildAddedModules, definitionOf } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
 import { nameWorker } from "./name-worker.ts";
+
+/** Stops for a sentence of the site that can't be used, and warns of what a language doesn't have. */
+async function checkWords(definition: SiteDefinition, warn: (line: string) => void) {
+  const texts = await textsOfRuntime();
+  const mistakes = checkTexts(definition, texts);
+  if (mistakes.length) throw new Error(mistakes.join("\n"));
+  [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
+}
+
+async function readTexts(root: string) {
+  const files = await Array.fromAsync(glob("src/texts/*.json", { cwd: root }));
+  const read = async (file: string) =>
+    [basename(file, ".json"), JSON.parse(await readFile(join(root, file), "utf8"))] as const;
+  return Object.fromEntries(await Promise.all(files.map(read)));
+}
+
+/** Checks the site in an app before the app is built. A mistake stops the build. */
+export async function checkApp(
+  root: string,
+  alias: readonly Alias[],
+  warn: (line: string) => void,
+) {
+  await checkWords({ ...(await definitionOf(root, alias)), texts: await readTexts(root) }, warn);
+}
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build, with
@@ -62,10 +87,7 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     const answer = await response.text();
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
     const definition: SiteDefinition = JSON.parse(answer);
-    const texts = await textsOfRuntime();
-    const mistakes = checkTexts(definition, texts);
-    if (mistakes.length) throw new Error(mistakes.join("\n"));
-    [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
+    await checkWords(definition, warn);
     await writeFile(join(output, "definition.json"), `${answer}\n`);
     const added = await buildAddedModules(root, definition.modules);
     await writeFile(join(output, addedModulesFile), added.code);

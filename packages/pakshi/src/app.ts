@@ -1,0 +1,172 @@
+import type { SiteCaller } from "@repo/definition/hosting";
+import { requestIdOf } from "@repo/module/log";
+import { isRedirect } from "@tanstack/react-router";
+// For `src/pakshi.gen.ts`, which Pakshi writes in an app that has a Worker of its own.
+import { WorkflowEntrypoint } from "cloudflare:workers";
+
+import type { CloudflareStep, RunEvent } from "./calling/cloudflare-workflows.ts";
+import { type Context, runIn } from "./calling/context.ts";
+import { leaveCookies } from "./calling/cookies.ts";
+import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
+import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
+import { withoutScripts } from "./worker/no-scripts.ts";
+import { answerPostedForm, isPostedForm } from "./worker/posted-form.ts";
+import { asPreview } from "./worker/preview.ts";
+import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
+
+interface AppParts extends SiteParts {
+  /** What `pakshi.json` says, for handlers that no request started. */
+  readonly address?: string;
+}
+
+/** What Cloudflare gives to a handler. `props` are those of the binding through which it was asked. */
+interface HandlerContext {
+  readonly props?: SiteCaller;
+}
+/** A handler without a visitor. Every app has its own types for the three. */
+type Handler = (event: never, env: never, context: never) => void;
+interface Handlers {
+  readonly fetch: (request: never, env: never, context: never) => Promise<Response> | Response;
+  readonly scheduled?: Handler;
+  readonly queue?: Handler;
+  readonly email?: Handler;
+  readonly tail?: Handler;
+  readonly trace?: Handler;
+}
+
+/** The handlers that run without a visitor. */
+const withoutRequest = ["scheduled", "queue", "email", "tail", "trace"] as const;
+
+/** Vite and Wrangler write it into the code. A build can have any other name for where it is made. */
+const isOnline = process.env.NODE_ENV !== "development";
+
+const isPlainPage = (response: Response) =>
+  response.headers.get("Content-Type")?.includes("text/html") === true;
+
+/** Where the pages of entries are. What an app has elsewhere is no concern of Pakshi. */
+function placesOf({ collections, shop }: ReturnType<typeof joinSite>["definition"]) {
+  const paths = [...Object.values(collections).map(({ path }) => path), shop?.path];
+  const patterns = paths.flatMap((path) => {
+    if (path === undefined) return [];
+    const [begin = "", ...rest] = path.split(/\$(?!language\b)\w+/u);
+    const pattern = begin
+      .replaceAll(/[.*+?^{}()|[\]\\]/gu, String.raw`\$&`)
+      .replaceAll("$language", "[^/]+");
+    return [new RegExp(rest.length ? `^${pattern}.` : `^${pattern}$`, "iu")];
+  });
+  return (pathname: string) => patterns.some((pattern) => pattern.test(pathname));
+}
+
+interface AppWorker {
+  /**
+   * Stands around the handlers of your Worker, as in `export default withPakshi({ fetch, scheduled })`.
+   * `site` works in all of them. Pakshi answers what is below `/pakshi/`, and your `fetch` everything
+   * else, as before.
+   */
+  readonly withPakshi: <Given extends Handlers>(handlers: Given) => Given;
+  /** Cloudflare runs the workflows of `src/handlers` through it. Export it from your Worker's file. */
+  readonly Workflows: new (
+    context: never,
+    env: never,
+  ) => { run(event: RunEvent, step: CloudflareStep): Promise<void> };
+}
+
+/** Makes what `src/pakshi.gen.ts` exports. */
+export function joinApp({ address, ...parts }: AppParts): AppWorker {
+  const joined = joinSite(parts);
+  const { ask } = joined;
+  const isPlace = placesOf(joined.definition);
+
+  /** The app goes on without what Pakshi would have added to its page. */
+  async function orElse<Result>(work: Work, question: () => Promise<Result>, other: Result) {
+    try {
+      return await question();
+    } catch (error) {
+      tellFailure("A page goes on without Pakshi", work, {}, error, "warn");
+      return other;
+    }
+  }
+
+  async function answerApp(
+    request: Request,
+    env: SiteBindings,
+    work: Work,
+    app: (request: Request) => Promise<Response> | Response,
+  ) {
+    const context = joined.contextFor(request, env, work);
+    const { visit, draft } = await orElse(
+      work,
+      () => joined.open(request, context),
+      joined.openWithoutAsking(request, context),
+    );
+    const toApp = async (one: Request) => {
+      try {
+        return await runIn(visit, () => app(one));
+      } catch (thrown) {
+        // `site` leads visitors on with a redirect of TanStack Router, which is a whole answer. No other
+        // framework knows it.
+        if (isRedirect(thrown)) return thrown;
+        throw thrown;
+      }
+    };
+    const answered = await (isPostedForm(request)
+      ? answerPostedForm(request, visit, toApp)
+      : toApp(request));
+    // A socket can't be copied.
+    if (answered.status === 101) return answered;
+    const response = await leadToOwnPages(request, answered);
+    const moved = response.status === 404 ? await findMoved(request, visit) : null;
+    if (moved) return movedTo(moved);
+    const finished = visit.hasNoScripts ? withoutScripts(response) : response;
+    const shown = visit.onlyLooks && isPlainPage(finished) ? asPreview(finished, draft) : finished;
+    return leaveCookies(visit, shown);
+  }
+
+  async function findMoved({ method, url }: Request, visit: Context) {
+    const { origin, pathname, search } = new URL(url);
+    if ((method !== "GET" && method !== "HEAD") || !isPlace(pathname)) return null;
+    const moved = await orElse(
+      visit.work,
+      () => runIn(visit, () => ask("data.find_moved", { path: pathname + search })),
+      null,
+    );
+    return moved === null ? null : new URL(moved, origin);
+  }
+
+  function withPakshi<Given extends Handlers>(handlers: Given): Given {
+    if (!(handlers instanceof Object) || !("fetch" in handlers))
+      throw new Error(
+        "withPakshi needs an object with your fetch, as in withPakshi({ fetch: app.fetch }). A class that extends WorkerEntrypoint can't stand there.",
+      );
+    const fetch = (request: Request, env: SiteBindings, context: HandlerContext) => {
+      const work = beginWork(requestIdOf(request), isOnline);
+      if (new URL(request.url).pathname.startsWith("/pakshi/"))
+        return tellRequest(request, work, () =>
+          joined.answerPakshi(request, env, work, context.props ?? {}),
+        );
+      return answerApp(request, env, work, (one) =>
+        // SAFETY: Cloudflare gave them for this handler, and `one` is the same request or one like it.
+        handlers.fetch(one as never, env as never, context as never),
+      );
+    };
+    const others = withoutRequest.flatMap((name) => {
+      const own = handlers[name];
+      if (!own) return [];
+      const run: Handler = (event, env, context) =>
+        runIn(
+          joined.contextIn(env, address ?? null, beginWork(crypto.randomUUID(), isOnline)),
+          () => own.call(handlers, event, env, context),
+        );
+      return [[name, run] as const];
+    });
+    return { ...handlers, fetch, ...Object.fromEntries(others) };
+  }
+
+  class Workflows extends WorkflowEntrypoint<SiteBindings> {
+    run(event: RunEvent, step: CloudflareStep) {
+      return joined.runWorkflow(event, step, this.env, isOnline);
+    }
+  }
+
+  return { withPakshi, Workflows };
+}

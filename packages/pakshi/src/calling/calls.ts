@@ -33,6 +33,10 @@ interface Caller {
 class RuntimeFailed extends Error {
   override readonly name = "RuntimeFailed";
 }
+/** Nobody knows whether Pakshi did it. */
+class RuntimeUnreachable extends Error {
+  override readonly name = "RuntimeUnreachable";
+}
 
 export function callerOf({ extension, actor, signInPath }: Caller): Ask {
   return async (call, input, files = []) => {
@@ -86,9 +90,12 @@ async function send(context: Context, message: CallMessage, files: readonly File
     method: "POST",
     ...bodyOf(message, files),
   });
-  const response = await context.askRuntime(request);
+  const response = await context.askRuntime(request).catch((cause: unknown) => {
+    const why = cause instanceof Error ? cause.message : String(cause);
+    throw new RuntimeUnreachable(`Pakshi gave no answer to ${message.call}. ${why}`, { cause });
+  });
   if (!response.ok)
-    throw new Error(
+    throw new RuntimeUnreachable(
       `Pakshi's Runtime answered ${message.call} with the status ${response.status}.`,
     );
   if (response.headers.get(rememberGuestHeader) === "1") context.guestIsUsed = true;

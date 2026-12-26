@@ -29,7 +29,12 @@ export {
   restoringTable,
   rewindingTable,
 } from "./hosting/restoring.ts";
-export { fromPakshi, type SiteCaller } from "./hosting/site-caller.ts";
+export {
+  fromPakshi,
+  isTruePath,
+  localProofHeader,
+  type SiteCaller,
+} from "./hosting/site-caller.ts";
 export {
   answerUnknownRelease,
   isUnknownRelease,

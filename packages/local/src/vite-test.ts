@@ -9,6 +9,7 @@ import { modulesOfSite } from "./added-modules.ts";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { pageFunctions } from "./page-functions.ts";
+import { registerForTest } from "./register.ts";
 import { nothingLeaves, simulatedTexts } from "./runtime.ts";
 
 const setup = "virtual:pakshi/test-setup";
@@ -47,6 +48,7 @@ export function testPlugins(): Plugin[] {
           fsModuleCache: false,
         },
       }),
+      configResolved: (config) => registerForTest(config.root),
       configureVitest({ project }) {
         testWorker = getRunnerName(project);
         root = project.config.root;

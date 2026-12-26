@@ -1,6 +1,6 @@
 import { isPlainLocalhost, readVisitorCookie, visitorCookieName } from "@repo/definition/wire";
 
-import type { Context, Visitor } from "./context.ts";
+import { type Context, originOf, type Visitor } from "./context.ts";
 
 /** For the browser of the visitor. */
 export interface NewCookie {
@@ -32,17 +32,15 @@ const oneYear = 365 * 24 * 60 * 60;
  * Gives the browser the new cookies. It gets its ID once the Runtime has kept something under that, such
  * as a cart. A visitor who only reads gets none.
  */
-export function leaveCookies(
-  { visitor, origin, guestIsUsed, newCookies }: Context,
-  response: Response,
-) {
+export function leaveCookies(context: Context, response: Response) {
+  const { visitor, guestIsUsed, newCookies } = context;
   const guest: readonly NewCookie[] =
     visitor?.guest && guestIsUsed
       ? [{ kept: "guest", value: visitor.guest, seconds: oneYear }]
       : [];
   const all = [...guest, ...newCookies];
   if (!all.length) return response;
-  const address = new URL(origin);
+  const address = new URL(originOf(context));
   const secure = isPlainLocalhost(address) ? "" : "; Secure";
   // The answer to a redirect can't be changed, but its copy can.
   const answer = new Response(response.body, response);

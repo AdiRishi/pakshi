@@ -27,8 +27,11 @@ export interface Context {
   readonly workflows: WorkflowsBinding | undefined;
   /** Somebody looks at a draft, or at a build that visitors don't get, so nothing may change. */
   readonly onlyLooks: boolean;
-  /** The site's own address, such as `https://saanjh.example`. */
-  readonly origin: string;
+  /**
+   * The site's own address, such as `https://saanjh.example`. `null` in an app whose own handler runs
+   * without a request, if `pakshi.json` has no address.
+   */
+  readonly origin: string | null;
   /** Whether a browser only opens an address, which any link can lead to. */
   readonly isOpened: boolean;
   /** The page that the visitor is on, to come back to it. */
@@ -124,6 +127,15 @@ export function noteHeadOf(entry: Value) {
 /** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
 export const isPressed = () =>
   pageFunctions.getStore()?.kind === "action" || (!isInQuery() && !currentContext().isOpened);
+
+/** The address of the site, for whatever needs a whole one. */
+export function originOf({ origin }: Pick<Context, "origin">) {
+  if (origin === null)
+    throw new Error(
+      `This needs the address of the site, and no request says it here. Write it into pakshi.json, as in "address": "https://www.saanjh.example".`,
+    );
+  return origin;
+}
 
 /** The same work for this request, also if somebody only starts it once the request has moved on. */
 export const forThisRequest = <Args extends readonly unknown[], Result>(

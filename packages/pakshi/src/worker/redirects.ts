@@ -27,3 +27,7 @@ export async function leadToOwnPages(request: Request, response: Response) {
     response,
   );
 }
+
+/** Leads an old address to the new one. Staff can give it up, so a browser has to ask again. */
+export const movedTo = ({ href }: URL) =>
+  new Response(null, { status: 301, headers: { Location: href, "Cache-Control": "no-cache" } });

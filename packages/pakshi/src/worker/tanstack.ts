@@ -64,20 +64,20 @@ const sayUnused: Compare = (path, own, entry) => {
 const find = (path: string | undefined) =>
   currentContext().heads.findLast(({ url }) => pathOf(url) === path);
 
-/**
- * Puts what staff wrote about an entry into the head of its page, and tells the browser what its router
- * needs. The other half is in `page/router-in-browser.ts`.
- */
-export const prepareRouter =
+/** `isApp` if the router was there before Pakshi. Its routes for languages stay as they are. */
+const prepare =
+  (isApp: boolean) =>
   <One extends AnyRouter>(getRouter: () => One | Promise<One>) =>
   async () => {
     const router = await getRouter();
+    // An app can also ask for its router when nobody opens a page.
+    if (isApp && !currentWork()) return router;
     const headOf = (path: string) => {
       const seo = find(path);
       return seo && seoHead(seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
-    const { languages } = currentContext().site.definition;
+    const languages = isApp ? [] : currentContext().site.definition.languages;
     if (languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
     router.options.dehydrate = async () => {
@@ -89,6 +89,13 @@ export const prepareRouter =
     };
     return router;
   };
+
+/**
+ * Puts what staff wrote about an entry into the head of its page, and tells the browser what its router
+ * needs. The other half is in `page/router-in-browser.ts`.
+ */
+export const prepareRouter = /* @__PURE__ */ prepare(false);
+export const prepareRouterOfApp = /* @__PURE__ */ prepare(true);
 
 interface Visit<Answer> {
   readonly next: () => Promise<Answer>;
