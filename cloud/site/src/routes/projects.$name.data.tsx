@@ -21,13 +21,13 @@ const commandsFor = (name: string) => [
   {
     what: "Copy all records and files",
     detail:
-      "The copy also works for a site in a Cloudflare account of its own. Only an admin can do it.",
+      "The copy also works for a site in a Cloudflare account of its own. Only a lead of the team can do it.",
     command: `npx pakshi backup ../${name}-backup`,
   },
   {
     what: "Take the records back to an earlier time",
     detail:
-      "Up to 30 days. Everything saved since then goes away, and you can undo it. Only an admin can do it.",
+      "Up to 30 days. Everything saved since then goes away, and you can undo it. Only a lead of the team can do it.",
     command: "npx pakshi rewind <time>",
   },
 ];
@@ -106,6 +106,6 @@ const Restore = ({ name }: { readonly name: string }) => (
         <Command>npx pakshi restore ../site-backup</Command>
       </li>
     </ol>
-    <p className="text-muted mt-3">Only an admin can do it.</p>
+    <p className="text-muted mt-3">Only a lead of the team can do it.</p>
   </section>
 );

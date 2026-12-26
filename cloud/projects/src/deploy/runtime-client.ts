@@ -16,7 +16,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-import { deleteObject, listObjects, writeObject } from "../account/bucket.ts";
+import { deleteObject, listObjects, readObject, writeObject } from "../account/bucket.ts";
 import { folderOf } from "../builds/store.ts";
 import { type Project, studioAddress } from "../platform.ts";
 
@@ -24,11 +24,16 @@ import { type Project, studioAddress } from "../platform.ts";
  * A key with which a project's Runtime takes orders for 15 minutes. Its file is in the project's
  * folder of the bucket with all builds, where only the platform writes.
  */
-export const keyFor = Effect.fnUntraced(function* (project: Project, purpose: DeployerPurpose) {
+export const keyFor = Effect.fnUntraced(function* (
+  project: Project,
+  purpose: DeployerPurpose,
+  /** The account of whoever gets the key. `closeDoors` finds it there. */
+  holder = "",
+) {
   const now = yield* Clock.currentTimeMillis;
   const { key, file } = yield* Effect.promise(() => newDeployerKey(now, purpose));
   const folder = folderOf(project);
-  yield* writeObject(folder + file, new Uint8Array());
+  yield* writeObject(folder + file, new TextEncoder().encode(holder));
   const old = (yield* listObjects(folder + deployersFolder)).filter((one) =>
     isOldDeployerFile(deployersFolder + one.key, now),
   );
@@ -37,6 +42,24 @@ export const keyFor = Effect.fnUntraced(function* (project: Project, purpose: De
     discard: true,
   });
   return Redacted.make(key);
+});
+
+/** Ends the keys that these accounts have got for a project, before their 15 minutes are over. */
+export const closeDoors = Effect.fnUntraced(function* (
+  project: Project,
+  accounts: readonly string[],
+) {
+  const folder = folderOf(project) + deployersFolder;
+  yield* Effect.forEach(
+    yield* listObjects(folder),
+    Effect.fnUntraced(function* ({ key, size }) {
+      if (!size) return;
+      const file = yield* readObject(folder + key);
+      if (file && accounts.includes(new TextDecoder().decode(file.bytes)))
+        yield* deleteObject(folder + key);
+    }),
+    { concurrency: 6, discard: true },
+  );
 });
 
 /**

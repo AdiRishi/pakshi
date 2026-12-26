@@ -25,6 +25,8 @@ import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { phoneKeys } from "./called.ts";
 import { changedAt, comparable, createdAt, filterAccounts } from "./filter.ts";
+import { findSameMailbox } from "./mailbox.ts";
+import { isAccount } from "./may-sign-in.ts";
 import {
   AccountRow,
   describeRows,
@@ -100,7 +102,7 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
   ...page
 }: Input<"page">) {
   const { sql } = yield* Database;
-  const wanted = sql`may_sign_in = 1 AND (${yield* filterAccounts(where, "site")})`;
+  const wanted = sql`${yield* isAccount} AND (${yield* filterAccounts(where, "site")})`;
   const howMuch = yield* checkPage(page);
   const { rows, nextCursor, total } = yield* readPeople(wanted, [where], howMuch);
   const items = yield* describeRows(yield* Effect.orDie(readAccounts(rows)));
@@ -173,7 +175,7 @@ export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"
 
 const showListed = (
   all: AccountFields,
-  { id, email, name, phone, language, fields, may_sign_in, created_at }: PersonRow,
+  { id, email, name, phone, language, fields, may_sign_in, blocked_at, created_at }: PersonRow,
 ) => ({
   id,
   email,
@@ -181,6 +183,7 @@ const showListed = (
   phone,
   language,
   hasAccount: may_sign_in,
+  blockedAt: blocked_at,
   createdAt: Date.parse(created_at),
   // None of these holds a file.
   values: decode(comparable(all), fields, {
@@ -232,6 +235,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
     hasSignedIn: hasSignedIn(row),
     version: String(row.version),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
+    sameMailbox: yield* findSameMailbox(row),
   };
 });
 

@@ -191,6 +191,24 @@ it("lets nobody in with a passkey who may not sign in any more", async () => {
   expect(visitorOf(browser).session).toBeNull();
 });
 
+it("lets nobody in with a passkey who was blocked, or who comes with a new account in their mailbox", async () => {
+  const { site, computer, phone } = await openWithPasskey();
+  const id = await site.currentId(visitorOf(computer));
+  await site.ask("accounts.block", { id: id ?? "" });
+  const refused = { status: 422, failed: expect.stringContaining("use a code by email") };
+  expect(await phone.signIn(site.browser())).toEqual(refused);
+  const second = site.browser();
+  await signIn(site, second, "asha+2@home.example");
+  expect(await new Phone().add(second)).toMatchObject({ to: "/welcome?returnTo=%2Fyou" });
+
+  // Their phone can be somebody else's by the time that they are let in again.
+  await site.ask("accounts.unblock", { id: id ?? "" });
+  expect(await phone.signIn(site.browser())).toEqual(refused);
+  const again = site.browser();
+  await signIn(site, again, asha);
+  expect(await site.currentId(visitorOf(again))).toBe(id);
+});
+
 it("forgets the passkeys when the address changes, because a stranger who read the old mailbox may have one", async () => {
   const { site, computer, phone } = await openWithPasskey();
   const path = "/pakshi/account/email";

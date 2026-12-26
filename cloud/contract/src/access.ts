@@ -4,13 +4,14 @@ import * as HttpApiSecurity from "effect/http-api/HttpApiSecurity";
 import * as Schema from "effect/Schema";
 
 import {
-  AdminNeeded,
   CommandTooOld,
   DeployKeyRefused,
+  LeadNeeded,
   LoginNeeded,
   NoProject,
   Refused,
 } from "./errors.ts";
+import type { TeamRole } from "./roles.ts";
 
 /** Every call. One from a command that is too old is refused, and one that has a mistake in it. */
 export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
@@ -28,7 +29,7 @@ export interface DeployKey {
   readonly keyId: string;
   readonly name: string;
   readonly projectId: string;
-  /** The account of the admin who made it. */
+  /** The account of the lead who made it. */
   readonly madeBy: string;
   readonly usedAt: Date | null;
 }
@@ -57,16 +58,36 @@ export class OnlyPeople extends HttpApiMiddleware.Service<
   { requires: CurrentCaller; provides: CurrentPerson }
 >()("@repo/cloud-contract/OnlyPeople", { error: DeployKeyRefused }) {}
 
+/** Who does something, as the list of what was done keeps it. */
+export interface Actor {
+  /** For a deploy key, that of whoever made it. */
+  readonly accountId: string;
+  readonly email: string;
+  /** The name of the deploy key that did it. */
+  readonly deployKey: string | null;
+}
+
+/** The record that gives somebody their role, so that a change can be saved only while it is there. */
+export type Right =
+  | { readonly from: "memberships"; readonly id: string; readonly role: TeamRole }
+  | { readonly from: "administrators"; readonly id: string; readonly since: Date };
+
 /** The project in the address of a call, once this caller may do with it what the call does. */
 export class CurrentProject extends Context.Service<
   CurrentProject,
-  { readonly id: string; readonly name: string; readonly organizationId: string }
+  {
+    readonly id: string;
+    readonly name: string;
+    readonly teamId: string;
+    readonly actor: Actor;
+    readonly right: Right;
+  }
 >()("@repo/cloud-contract/CurrentProject") {}
 
 export class OnProject extends HttpApiMiddleware.Service<
   OnProject,
   { requires: CurrentCaller; provides: CurrentProject }
->()("@repo/cloud-contract/OnProject", { error: [NoProject, AdminNeeded, DeployKeyRefused] }) {}
+>()("@repo/cloud-contract/OnProject", { error: [NoProject, LeadNeeded, DeployKeyRefused] }) {}
 
 /** The start of the address of every call. */
 export const apiPath = "/api";

@@ -50,7 +50,7 @@ export function openProject({ installation, passOn }: Place, name: string) {
 
   /** What a command asks the project's Runtime, with a key for one purpose. */
   const openRuntime = async (purpose: "backup" | "restore") => {
-    const outcome = await cloud.openDoor(project, purpose);
+    const outcome = await cloud.openDoor(project, purpose, "proof");
     if (outcome.status !== "done") throw new Error(outcome.reason);
     const { url, headers } = outcome;
     const door = { who: "The Runtime", url, headers: Effect.succeed(headers) };

@@ -42,6 +42,8 @@ export interface FakeDatabase {
   key: string;
   /** The version of the Runtime that connected the site's payment providers last. */
   activatedBy?: string;
+  /** The addresses of its owners. A test sets them. */
+  staff?: readonly string[];
   /** What `disconnect` answers. */
   webhooks?: readonly { provider: string; account: string; url: string }[];
   /** Whether the site's work for later waits, as it does for a project that is offline. */
@@ -294,6 +296,18 @@ export async function fakeRuntime(
     case "/deploy/owner": {
       const url = new URL("/studio/new-password#only-once", request.url).href;
       return Response.json({ url, expiresAt: Date.now() + 86_400_000 });
+    }
+    case "/deploy/staff/remove": {
+      const { emails } = await Schema.decodeUnknownPromise(
+        Schema.Struct({ emails: Schema.Array(Schema.String) }),
+      )(await request.json());
+      const staff = database.staff ?? [];
+      database.staff = staff.filter((email) => !emails.includes(email));
+      return Response.json({
+        removed: staff.filter((email) => emails.includes(email)),
+        hasOwner: !staff.length || database.staff.length > 0,
+        staying: [],
+      });
     }
     case "/deploy/sign-in": {
       const url = new URL("/pakshi/sign-in#only-once", request.url).href;

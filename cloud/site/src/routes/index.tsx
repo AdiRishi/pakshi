@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { organization } from "../organization";
+
 export const Route = createFileRoute("/")({ component: Home });
 
 /** What the command prints, so that people see what they get. */
@@ -35,7 +37,7 @@ function Home() {
             <p>Release 1 is live after 41 seconds.</p>
           </div>
           <p className="mt-10 max-w-lg">
-            For now, only people who were invited can use it. If that is you,{" "}
+            It is for the people of {organization.name}. If that is you,{" "}
             <a
               href="/sign-in?returnTo=/projects"
               className="font-semibold underline underline-offset-4"

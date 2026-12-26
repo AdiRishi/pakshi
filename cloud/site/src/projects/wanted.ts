@@ -1,14 +1,18 @@
-import { NotNow, Refused } from "@repo/cloud-contract";
+import { type Actor, NotNow, NoProject, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { findBookmark } from "../data/rewinds";
+import type { DeedKind } from "../deeds/kinds";
+import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
 import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
 import { lookAndWriteDown } from "../operator/write-down";
+import { type Asked, onlyWith } from "../people/people";
+import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { previewIsOver, previewWith } from "./previews";
-import { findBuild, isFull, openToChange, type Project } from "./projects";
+import { findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
 import { noOffer } from "./transfer";
 
@@ -26,6 +30,8 @@ export async function start(
     readonly if?:
       | { readonly dataGoesAt: { readonly gt: Date } }
       | { readonly rewindId: null }
+      | { readonly refusedBuildId: string }
+      | { readonly run: string | null; readonly wantedBy: string }
       | typeof atRest;
     /** Saved in one step with the project. */
     readonly alsoSave?: (data: BatchOf<typeof site.system>) => void;
@@ -48,6 +54,30 @@ export async function start(
   }
 }
 
+/**
+ * What somebody does, saved in one step with the change: the line about it, and that they still have
+ * the role for it. Somebody can have removed them in the moment since they asked.
+ */
+export const by =
+  (project: Asked, what: DeedKind, deed: { about?: string; state?: "began"; id?: string } = {}) =>
+  (data: BatchOf<typeof site.system>) => {
+    onlyWith(data, project.right);
+    noteIn(data, project.actor, { what, project, ...deed });
+  };
+type Saving = NonNullable<Parameters<typeof start>[2]>;
+
+/** Who wants a build from now on, and the line that says so until visitors get it. */
+function wantedFrom(project: Asked, what: DeedKind, about?: string) {
+  const id = crypto.randomUUID();
+  const deed = { state: "began", id, ...(about !== undefined && { about }) } as const;
+  return {
+    wantedBy: project.actor.accountId,
+    wantedDeed: id,
+    alsoSave: by(project, what, deed),
+  };
+}
+type WantedFrom = Pick<ChangesOf<typeof site.system.data.projects>, "wantedBy" | "wantedDeed">;
+
 /** Writes down what is wanted for a project from now on. */
 const want = (
   projectId: string,
@@ -59,11 +89,14 @@ const want = (
         readonly wantedRuntime: string;
         /** The ID of the backup whose data comes first. Without one, a restore isn't wanted any more. */
         readonly restoring: string | null;
+        readonly staffCheckedAt?: Date;
         /** Another build can take a version that the one before couldn't. */
         readonly skippedRuntime: null;
         readonly skippedRuntimeWhy: null;
-      } & Partial<ReturnType<typeof previewIsOver>>),
-) => start(projectId, { ...wish, trouble: null, refusedBuildId: null });
+      } & WantedFrom &
+        Partial<ReturnType<typeof previewIsOver>>),
+  saving?: Saving,
+) => start(projectId, { ...wish, trouble: null, refusedBuildId: null }, saving);
 
 const wantRelease = (
   projectId: string,
@@ -71,9 +104,16 @@ const wantRelease = (
     readonly wantedBuildId: string;
     readonly wantedRuntime: string;
     readonly restoring?: string;
-  } & Partial<ReturnType<typeof previewIsOver>>,
+    readonly staffCheckedAt?: Date;
+  } & WantedFrom &
+    Partial<ReturnType<typeof previewIsOver>>,
+  saving?: Saving,
 ) =>
-  want(projectId, { restoring: null, ...release, skippedRuntime: null, skippedRuntimeWhy: null });
+  want(
+    projectId,
+    { restoring: null, ...release, skippedRuntime: null, skippedRuntimeWhy: null },
+    saving,
+  );
 
 export async function suspend(project: Project) {
   // Somebody has to be able to do this at any time, also with a record from a backup.
@@ -105,37 +145,36 @@ export async function followRecord({ id, name }: Pick<Project, "id" | "name">) {
 const week = 7 * 24 * 60 * 60 * 1000;
 
 /** Takes the project offline now, and says when its data goes. */
-export async function deleteProject({ id }: Project, accountId: string) {
+export async function deleteProject(asked: Asked) {
+  const { id, actor } = asked;
   const project = await site.system.data.projects.get({ id });
   if (project?.dataGoesAt) return project.dataGoesAt;
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
-  await start(id, {
-    dataGoesAt,
-    deletedBy: accountId,
-    trouble: null,
-    ...noOffer,
-    ...previewIsOver(),
-  });
+  const gone = { dataGoesAt, deletedBy: actor.accountId, trouble: null };
+  await asLongAsAllowed(asked, () =>
+    start(id, { ...gone, ...noOffer, ...previewIsOver() }, { alsoSave: by(asked, "site.deleted") }),
+  );
   return dataGoesAt;
 }
 
-export async function cancelDeletion({ id, name }: Project) {
+export async function cancelDeletion(asked: Asked) {
+  const { id, name } = asked;
   await limitTo(10, "deletion", id);
   try {
     await start(
       id,
       { dataGoesAt: null, deletedBy: null, trouble: null },
-      { if: { dataGoesAt: { gt: site.now() } } },
+      { if: { dataGoesAt: { gt: site.now() } }, alsoSave: by(asked, "site.kept") },
     );
   } catch (error) {
-    if (refused(error, "condition")) {
-      // Somebody else has just brought it back.
-      if ((await site.system.data.projects.get({ id }))?.dataGoesAt === null) return;
-      throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
-    }
-    if (refused(error, "full")) throw isFull();
-    throw error;
+    if (!refused(error, "condition")) throw error;
+    const { dataGoesAt } = (await site.system.data.projects.get({ id })) ?? {};
+    // Somebody else has just brought it back.
+    if (dataGoesAt === null) return;
+    // Then it was the role of whoever asks that has ended.
+    if (dataGoesAt && dataGoesAt > site.now()) throw new NoProject({ project: name });
+    throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
   }
 }
 
@@ -151,28 +190,36 @@ async function limitDeployments({ id }: Project) {
   await limitTo(30, "deploy", id);
 }
 
-/** Who deploys: a person, or a key that this person has made. */
-interface Deployer {
-  readonly accountId: string;
-  readonly deployKey: string | null;
-}
-
 type OpenProject = Awaited<ReturnType<typeof openToChange>>;
 
-/** As in an owner's account, a deployment brings the newest Runtime along. */
-export const wantBuild = async (
+/**
+ * As in an owner's account, a deployment brings the newest Runtime along. One that goes on after it was
+ * refused stays that of whoever began it.
+ */
+export async function wantBuild(
   project: OpenProject,
   buildId: string,
-  restore: { readonly restoring?: string } = {},
-) => {
+  {
+    alsoSave,
+    ...from
+  }: WantedFrom & { readonly restoring?: string } & Pick<Saving, "alsoSave"> = {},
+  onlyIf?: Saving["if"],
+) {
   const wantedRuntime = await runtimeFor(project);
-  return wantRelease(project.id, {
-    wantedBuildId: buildId,
-    wantedRuntime,
-    ...(await previewWith(project, wantedRuntime)),
-    ...restore,
-  });
-};
+  await wantRelease(
+    project.id,
+    {
+      wantedBuildId: buildId,
+      wantedRuntime,
+      ...(await previewWith(project, wantedRuntime)),
+      // Some of a backup can be there, and with it somebody who was removed since.
+      ...(project.restoring !== null && { staffCheckedAt: neverChecked }),
+      ...from,
+    },
+    { ...(alsoSave && { alsoSave }), ...(onlyIf && { if: onlyIf }) },
+  );
+  if (from.wantedDeed) await endDeed(project.wantedDeed, "failed");
+}
 
 export interface BuildTaken {
   readonly build: string;
@@ -181,10 +228,10 @@ export interface BuildTaken {
 }
 
 /** The record of a build that `offerBuild` has taken, now with who deploys it. */
-export async function takeBuild(
+async function takeBuild(
   project: OpenProject,
   { build: hash, commit }: BuildTaken,
-  { accountId, deployKey }: Deployer,
+  { accountId, deployKey }: Actor,
 ) {
   const build = await findBuild(project, hash);
   await site.system.data.builds.update(build.id, {
@@ -205,15 +252,61 @@ export async function takeBuild(
  * Puts a build online that `offerBuild` has taken. The project's own database refuses that while some
  * of a backup is missing.
  */
-export async function deploy(asked: Project, taken: BuildTaken, deployer: Deployer) {
+export async function deploy(asked: Asked, taken: BuildTaken) {
   const project = await openToChange(asked);
   await limitDeployments(asked);
-  await wantBuild(project, await takeBuild(project, taken, deployer));
+  const buildId = await takeBuild(project, taken, asked.actor);
+  await asLongAsAllowed(asked, () =>
+    wantBuild(project, buildId, wantedFrom(asked, "site.deployed")),
+  );
+}
+
+/**
+ * Wants what visitors get again, wherever something that these people began isn't online: it still runs,
+ * it was refused and waits for a secret, or the project is offline. Otherwise a colleague could put it
+ * online later without knowing. A run stops at its next step, because the record names another one.
+ * `false` if something changed meanwhile, and somebody has to look again.
+ */
+export async function stopDeploymentsOf(accounts: readonly string[]) {
+  let isDone = true;
+  const theirs = site.system.data.projects.all({ where: { wantedBy: { in: accounts } } });
+  for await (const project of theirs) {
+    const { id, run, wantedBy, wantedBuildId, wantedDeed, refusedBuildId } = project;
+    const { liveBuildId, liveRuntime, restoring } = project;
+    const isOnline = wantedBuildId === liveBuildId;
+    // A restore only goes on with the command of whoever began it.
+    if (wantedBy === null || restoring !== null || (isOnline && refusedBuildId === null)) continue;
+    const nothing = { refusedBuildId: null, wantedBy: null, wantedDeed: null };
+    const asBefore = { if: { run, wantedBy } };
+    try {
+      if (isOnline) await site.system.data.projects.update(id, nothing, asBefore);
+      else
+        await start(
+          id,
+          { wantedBuildId: liveBuildId, wantedRuntime: liveRuntime, ...nothing },
+          asBefore,
+        );
+      await endDeed(wantedDeed, "failed");
+    } catch (error) {
+      if (!refused(error, "condition")) throw error;
+      isDone = false;
+    }
+  }
+  return isDone;
+}
+
+/** Makes the project ready for a backup, whose site this build is. */
+export async function restore(asked: Asked, taken: BuildTaken, backup: string) {
+  const project = await openToChange(asked);
+  const buildId = await takeBuild(project, taken, asked.actor);
+  await asLongAsAllowed(asked, () =>
+    wantBuild(project, buildId, { restoring: backup, ...wantedFrom(asked, "data.restored") }),
+  );
 }
 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
-export async function rollBack(project: Project, release: number | null) {
-  const { liveBuild: live, liveRuntime } = await openToChange(project);
+export async function rollBack(project: Asked, release: number | null) {
+  const { liveBuild: live, liveRuntime, wantedDeed: earlier } = await openToChange(project);
   if (!live?.release || liveRuntime === null)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
@@ -238,7 +331,10 @@ export async function rollBack(project: Project, release: number | null) {
       }`,
     });
   }
-  await wantRelease(project.id, { wantedBuildId: target.id, wantedRuntime: liveRuntime });
+  const { alsoSave, ...from } = wantedFrom(project, "site.went_back", String(target.release));
+  const wanted = { wantedBuildId: target.id, wantedRuntime: liveRuntime, ...from };
+  await asLongAsAllowed(project, () => wantRelease(project.id, wanted, { alsoSave }));
+  await endDeed(earlier, "failed");
   return {
     build: target.hash,
     release: target.release,
@@ -251,11 +347,7 @@ export async function rollBack(project: Project, release: number | null) {
  * Takes the records of a project back to an earlier time, or to those from before a rewind. The
  * command gives the ID, so that the same call can come twice.
  */
-export async function rewind(
-  asked: Project,
-  { id, to }: { readonly id: string; readonly to: Date },
-  accountId: string,
-) {
+export async function rewind(asked: Asked, { id, to }: { readonly id: string; readonly to: Date }) {
   const project = await openToChange(asked);
   if ((await site.system.data.rewinds.get({ id }))?.projectId === asked.id) return;
   if (project.liveBuildId === null)
@@ -268,14 +360,21 @@ export async function rewind(
     projectId: asked.id,
     to,
     bookmark: await findBookmark(asked, to),
-    askedBy: accountId,
+    askedBy: asked.actor.accountId,
     askedAt: site.now(),
   };
   try {
     await start(
       asked.id,
       { rewindId: id, trouble: null },
-      { if: { rewindId: null }, alsoSave: (data) => data.rewinds.create(values, { id }) },
+      {
+        if: { rewindId: null },
+        alsoSave(data) {
+          // `takeBack` finds the line by the ID of the rewind.
+          by(asked, "data.rewound", { about: to.toISOString(), state: "began", id })(data);
+          data.rewinds.create(values, { id });
+        },
+      },
     );
   } catch (error) {
     // The same call has come a second time in this moment.

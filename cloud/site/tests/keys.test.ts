@@ -2,14 +2,21 @@ import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { endKey, listKeys, addKey } from "../src/command/keys";
-import { changeRole, inviteToOrganization, listMembers } from "../src/people/members";
-import { commandOf, invite, local, upload } from "./cloud";
+import { changeRole, listMembers } from "../src/people/members";
+import { openTeamFor } from "../src/people/people";
+import { site } from "../src/site";
+import { commandOf, invite, type Invited, local, upload } from "./cloud";
+
+const makeLead = async ({ accountId }: Invited, teamId: string) => {
+  await site.system.data.memberships.create({ accountId, teamId, role: "lead" });
+  return openTeamFor(accountId, teamId, "lead");
+};
 
 it("lets a deploy key deploy its own project and read the status, and nothing else", async () => {
   const [kim, lou] = [await invite("kim"), await invite("lou")];
-  const { params, projectId, organizationId, accountId, visitor } = kim;
-  const project = { id: projectId, name: "kim-site", organizationId };
-  const key = await visitor.run(() => addKey(project, "GitHub Actions", accountId));
+  const { params, projectId, visitor } = kim;
+  const project = await kim.opened();
+  const key = await visitor.run(() => addKey(project, "GitHub Actions"));
   const ci = commandOf(await local.visitor(), key);
 
   const build = await upload(ci, params, "one");
@@ -38,34 +45,34 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
   const [kept] = await visitor.run(() => listKeys(projectId));
   expect(kept).toMatchObject({ name: "GitHub Actions", usedAt: expect.any(Date) });
   expect(JSON.stringify(kept)).not.toContain(key);
-  await visitor.run(() => endKey(projectId, kept?.id ?? ""));
+  await visitor.run(() => endKey(project, kept?.id ?? ""));
   await expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
 });
 
-it("ends a deploy key when whoever made it isn't an admin any more", async () => {
-  const pia = await invite("pia");
-  const { params, projectId, organizationId, accountId, visitor } = pia;
-  const project = { id: projectId, name: "pia-site", organizationId };
-  const key = await visitor.run(() => addKey(project, "CI", accountId));
+it("ends a deploy key when whoever made it isn't a lead any more", async () => {
+  const [pia, boss] = [await invite("pia"), await invite("boss")];
+  const { params, teamId, accountId, visitor } = pia;
+  const project = await pia.opened();
+  const key = await visitor.run(() => addKey(project, "CI"));
   const ci = commandOf(await local.visitor(), key);
   expect(await ci((cloud) => cloud.project.status({ params }))).toMatchObject({ name: "pia-site" });
 
-  await visitor.run(async () => {
-    const organization = { id: organizationId, name: "Pia" };
-    await inviteToOrganization(organization, "pia@example.com", {
-      email: "successor@example.com",
-      role: "admin",
+  const setRole = (role: "developer" | "lead") =>
+    visitor.run(async () => {
+      const team = await openTeamFor(accountId, teamId, "developer");
+      const [own] = await listMembers(teamId);
+      await changeRole(
+        role === "lead" ? await makeLead(boss, teamId) : team,
+        team,
+        own?.id ?? "",
+        role,
+      );
     });
-    const own = (await listMembers(organizationId)).find((one) => one.accountId === accountId);
-    await changeRole(organizationId, own?.id ?? "", "developer");
-  });
+  await setRole("developer");
   const isRefused = () =>
     expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
   await isRefused();
   // Whoever comes back gets none of their old keys back.
-  await visitor.run(async () => {
-    const own = (await listMembers(organizationId)).find((one) => one.accountId === accountId);
-    await changeRole(organizationId, own?.id ?? "", "admin");
-  });
+  await setRole("lead");
   await isRefused();
 });

@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 
 import { addKey, endKey, listKeys } from "../src/command/keys";
-import { inviteToOrganization, listMembers, removeMember } from "../src/people/members";
+import { addToTeam, leaveTeam, listMembers } from "../src/people/members";
+import { openTeamFor } from "../src/people/people";
 import { dropPreview } from "../src/projects/previews";
 import { site } from "../src/site";
 import { before, type Invited, invite, local, openRuntime, outside, publish } from "./cloud";
@@ -82,26 +83,26 @@ it("says what is wrong with a preview, which is there all the same", async () =>
   expect((await zak.status()).preview).toMatchObject({ address });
 });
 
-it("ends the preview when somebody loses the project, or when a key ends", async () => {
+it("ends the preview when somebody leaves the team, or when a key ends", async () => {
   const eli = await invite("eli");
-  const { organizationId, projectId, visitor } = eli;
+  const { teamId, projectId, accountId, visitor } = eli;
   await eli.deploy("one");
   const { address } = await show(eli, "two");
+  await local.visitor({ email: "ola@example.com" });
   await visitor.run(async () => {
-    const organization = { id: organizationId, name: "Eli" };
-    const invited = { email: "ola@example.com", role: "developer" } as const;
-    await inviteToOrganization(organization, "eli@example.com", invited);
-    const ola = (await listMembers(organizationId)).find(({ email }) => email === invited.email);
-    await removeMember(organizationId, ola?.id ?? "");
+    const team = await openTeamFor(accountId, teamId, "lead");
+    await addToTeam(team, team, "ola@example.com", "developer");
+    const ola = (await listMembers(teamId)).find(({ email }) => email === "ola@example.com");
+    await leaveTeam(team, team, ola?.id ?? "");
   });
   expect([await read(address), (await eli.status()).preview]).toEqual([null, null]);
 
   const next = await show(eli, "two");
+  const project = await eli.opened();
   await visitor.run(async () => {
-    const project = { id: projectId, name: "eli-site", organizationId };
-    await addKey(project, "CI", eli.accountId);
+    await addKey(project, "CI");
     const [key] = await listKeys(projectId);
-    await endKey(projectId, key?.id ?? "");
+    await endKey(project, key?.id ?? "");
   });
   expect(await read(next.address)).toBeNull();
 });

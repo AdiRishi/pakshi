@@ -21,7 +21,7 @@ const states = {
 
 function Domains() {
   const { address, main, domains } = Route.useLoaderData();
-  const { isAdmin } = project.useLoaderData();
+  const { isLead } = project.useLoaderData();
   return (
     <section className="mt-8">
       <h2>Domains</h2>
@@ -37,13 +37,13 @@ function Domains() {
           {main === address && <Main />}
         </li>
         {domains.map((domain) => (
-          <Domain key={domain.hostname} domain={domain} isAdmin={isAdmin} />
+          <Domain key={domain.hostname} domain={domain} isLead={isLead} />
         ))}
       </ul>
-      {isAdmin ? (
+      {isLead ? (
         <NewDomain />
       ) : (
-        <p className="text-muted mt-4">Only an admin can add and remove domains.</p>
+        <p className="text-muted mt-4">Only a lead of the team can add and remove domains.</p>
       )}
     </section>
   );
@@ -53,10 +53,10 @@ const Main = () => <span className="text-muted ml-3">Main address</span>;
 
 function Domain({
   domain: { hostname, main, state, problem: found, records },
-  isAdmin,
+  isLead,
 }: {
   readonly domain: ProjectDomain;
-  readonly isAdmin: boolean;
+  readonly isLead: boolean;
 }) {
   const { name } = Route.useParams();
   const adding = useAction(connect);
@@ -96,7 +96,7 @@ function Domain({
           {found !== null && <p className="text-muted mt-3">Cloudflare says: {found}</p>}
         </>
       )}
-      {isAdmin && (
+      {isLead && (
         <div className="mt-1 flex flex-wrap items-start gap-x-6">
           <Quiet disabled={isBusy} onClick={() => look(false)}>
             {adding.pending
