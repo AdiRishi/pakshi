@@ -170,10 +170,10 @@ export const fr = translation<typeof en>()({
   "mail.toPayWhy":
     "Le prochain paiement de {amount} pour « {title} » est dû le {day}. Rien n'est débité sans votre accord.",
   "mail.toPayEnds": "Sans paiement, cela se termine le {day}.",
-  "mail.break": "Une pause : {title}",
-  "mail.breakHeading": "Une pause commence",
+  "mail.break": "En pause : {title}",
+  "mail.breakHeading": "C'est en pause",
   "mail.breakWhy":
-    "« {title} » est en pause à partir d'aujourd'hui et reprend le {day}. Le temps que vous avez payé ne court pas pendant la pause.",
+    "« {title} » est en pause jusqu'au {day}. Le temps que vous avez payé ne court pas pendant la pause.",
   "mail.breakNext": "Le prochain paiement de {amount} est le {day}.",
   "mail.stopped": "Vous avez arrêté « {title} »",
   "mail.stoppedWhy": "Cela dure jusqu'au {day}, et rien d'autre ne sera débité.",

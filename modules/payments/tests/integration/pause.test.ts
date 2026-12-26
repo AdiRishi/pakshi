@@ -27,7 +27,7 @@ it("keeps the paid time of a membership that takes a break, and charges nothing 
   await site.staff("money.pause", { membership: before?.id ?? "", until: ahead(site, 60) });
   expect(await site.has("asha", "videos")).toBe(false);
   await site.settleDown();
-  expect(site.emails.at(-1)?.subject).toBe("A break: The club");
+  expect(site.emails.at(-1)?.subject).toBe("Paused: The club");
 
   await site.advance(58 * day);
   expect(await site.has("asha", "videos")).toBe(false);

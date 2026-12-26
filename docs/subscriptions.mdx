@@ -1,9 +1,9 @@
 ---
 title: "Memberships and other renewals"
-description: "Sell something every month or year, change plans, cancel, and react when a payment fails."
+description: "Sell something every week, month, quarter or year, change plans, cancel, and react when a payment fails."
 ---
 
-`every: "month"` or `every: "year"` makes a [payment](./payments.mdx) renew. Pakshi charges the next one, emails receipts, asks for a new card when one fails, and ends the access when the membership ends.
+`every: "week"`, `"month"`, `"quarter"` or `"year"` makes a [payment](./payments.mdx) renew. Pakshi charges the next one, emails receipts, asks for a new card when one fails, and ends the access when the membership ends.
 
 This club sells two levels, by the month or by the year.
 
@@ -230,9 +230,29 @@ site.on("subscription.ended", async ({ removed }) => {
 
 With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 
+## Pay a price in parts
+
+`times` says how many payments make up the whole price. This sells a course for three times £50:
+
+```ts
+const payInParts = () =>
+  site.payments.start({
+    title: "Singing for beginners",
+    amount: money(50, "GBP"),
+    every: "month",
+    times: 3,
+    opens: { articles: "all" },
+    returnTo: "/member",
+  });
+```
+
+- **The payment page says how many payments there are,** and each receipt says which one it was.
+- **After the last one it is theirs for good.** `renewal` is `"paid"`, nothing more is charged, and `subscription.ended` isn't sent. `parts` has how many are paid, as in `{ paid: 2, of: 3 }`.
+- **Until then it is like any other subscription.** The buyer can stop it, and loses what it opened at the end of what is paid. If a card fails, it ends after seven days.
+
 ## Before a card is charged
 
-Pakshi writes to the buyer a week before a charge that they may have forgotten: for each new year, after a first price that was free or lower, and for a plan that starts when an older one ends. The email has the day, the amount, the card and the link to stop it. You write no code for that. For other periods, the receipt has just said it, so there is no email.
+Pakshi writes to the buyer a week before a charge that they may have forgotten: for each further year, after a first price that was free or lower, and for a plan that starts when an older one ends. The email has the day, the amount, the card and the link to stop it. You write no code for that. For other periods, the receipt has just said it, so there is no email.
 
 ## A pause
 
