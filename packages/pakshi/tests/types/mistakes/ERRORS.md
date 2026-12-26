@@ -2,10 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 221 mistakes.
-- 128 answer with a sentence of Pakshi's in the first line.
-- 226 mistakes.
-- 132 answer with a sentence of Pakshi's in the first line.
+- 227 mistakes.
+- 133 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 86 are TypeScript's own message.
 
@@ -2281,6 +2279,8 @@ body: field.richText({ blocks: { quote: { words: field.text({ translated: true }
 
 ```text
 Type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>' is not assignable to type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never> & Problem<"A text goes to a language as a whole, with its blocks. Set translated: true on the field.richText.">'.
+```
+
 ## 240. A menu that begins with a page that the site doesn't have
 
 ```ts

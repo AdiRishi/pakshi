@@ -1277,6 +1277,8 @@ content({
   fields: {
     // @ts-expect-error
     body: field.richText({ blocks: { quote: { words: field.text({ translated: true }) } } }),
+  },
+});
 
 // 240. A menu that begins with a page that the site doesn't have
 const guide = { about: single({ path: "/about", fields: { story: field.text() } }) };

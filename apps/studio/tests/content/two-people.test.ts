@@ -100,12 +100,19 @@ function openPage(start: readonly Item[]) {
       return state();
     },
   };
-  const visit = () =>
+  /** `isCut` says whether a call loses its answer, or doesn't even arrive. */
+  const visit = (isCut: () => "before" | "after" | false) =>
     new Draft(
       {
         // SAFETY: A draft only makes these two calls.
         client: {
-          call: async (name: keyof typeof answers, input: never) => answers[name](input),
+          call: async (name: keyof typeof answers, input: never) => {
+            const cut = isCut();
+            if (cut === "before") throw new Error("Nothing arrived.");
+            const answer = answers[name](input);
+            if (cut === "after") throw new Error("The answer got lost.");
+            return answer;
+          },
         } as never,
         collection: "pages",
         id: "one",
@@ -178,12 +185,18 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     ...(questions && { questions }),
   });
   const page = openPage([make([make(), make()]), make([]), make([make()])]);
+  let isOnline = true;
+  const isCut = () => !isOnline && pick(["before", "after", false] as const);
   const people = ["Olga", "Ravi"].map((name) => ({
     name,
-    draft: page.visit(),
+    draft: page.visit(isCut),
     wrote: new Map<string, Json>(),
     /** Written, and then taken out with its item. It is there again if the item stays after all. */
     withdrawn: new Map<string, Json>(),
+    /** Words that went back to what they were before. */
+    undone: new Map<string, Json>(),
+    /** Sent without an answer, so the Runtime can have it. */
+    sent: new Map<string, readonly Json[]>(),
     /** The page when this person last read it. */
     seen: cellsOf(page.read),
   }));
@@ -195,7 +208,7 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
       differences.push({ cell, got, wanted, after: trail.slice(-12).join(", ") });
   };
 
-  const edit = ({ draft, wrote, withdrawn }: Person, language: Language) => {
+  const edit = ({ draft, wrote, withdrawn, undone, seen }: Person, language: Language) => {
     const { saved, edits } = draft.read();
     const items = readItems(readIn(fields, { ...saved, ...edits }, "sections", language));
     const { id: place, list } = pick([
@@ -204,7 +217,18 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     ]);
     const item = list.length ? pick(list) : undefined;
     const at = item ? list.indexOf(item) : 0;
-    const what = pick(["word", "word", "word", "seats", "add", "remove", "move"] as const);
+    const kinds = [
+      "word",
+      "word",
+      "word",
+      "undo",
+      "undo",
+      "seats",
+      "add",
+      "remove",
+      "move",
+    ] as const;
+    const what = pick(kinds);
     if (what !== "add" && !item) return undefined;
     if (what === "add") {
       const added = make(place === "page" ? [make()] : undefined);
@@ -218,8 +242,15 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
       const name = next("w");
       list[at] = { ...item, name };
       wrote.set(`${language}/${item.id}`, name);
+      undone.delete(`${language}/${item.id}`);
+    } else if (item && what === "undo") {
+      const cell = `${language}/${item.id}`;
+      const name = seen.get(cell);
+      if (!wrote.delete(cell) || name === undefined) return undefined;
+      list[at] = { ...item, name };
+      undone.set(cell, name);
     } else if (item && what === "seats") {
-      const number = 10 + below(90);
+      const number = 100 + (count += 1);
       list[at] = { ...item, seats: number };
       wrote.set(`seats/${item.id}`, number);
     } else if (item) {
@@ -236,6 +267,7 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
             const cell = `${kind}/${id}`;
             if (wrote.has(cell)) withdrawn.set(cell, wrote.get(cell) ?? null);
             wrote.delete(cell);
+            undone.delete(cell);
           }
           wrote.set(`there/${id}`, null);
         }
@@ -250,10 +282,23 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
   };
 
   const save = async (person: Person) => {
-    const { draft, wrote, withdrawn, seen } = person;
+    const { draft, wrote, withdrawn, undone, sent, seen } = person;
     const before = cellsOf(page.read);
     const mine = new Set<string>();
     let isAsked = false;
+    isOnline = below(5) > 0;
+    if (!isOnline && !draft.read().clash) {
+      for (const [cell, value] of [...wrote, ...undone])
+        sent.set(cell, [...(sent.get(cell) ?? []), value]);
+      const isSaved = await draft.save();
+      draft.stop();
+      isOnline = true;
+      if (!isSaved) {
+        trail.push("(cut off)");
+        return;
+      }
+    }
+    isOnline = true;
     for (let tries = 0; tries < 9; tries += 1) {
       for (const key of draft.read().clash?.keys ?? []) {
         isAsked = true;
@@ -268,14 +313,19 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     const after = cellsOf(page.read);
     const isThere = (id: string) => after.get(`there/${id}`) === true;
     if (!isAsked) {
-      for (const [cell, value] of wrote)
-        if (!cell.startsWith("order/")) compare(cell, after.get(cell), value);
+      for (const [cell, value] of wrote) {
+        if (cell.startsWith("order/")) continue;
+        // If it had arrived before, a colleague may have seen and changed it since.
+        const isSeen = sent.get(cell)?.some((one) => isSameJson(one, value));
+        if (!isSeen || !isSameJson(after.get(cell), before.get(cell)))
+          compare(cell, after.get(cell), value);
+      }
       // Nobody may lose the words that a colleague has written in something that they took out.
       for (const [cell, value] of wrote)
         if (cell.startsWith("there/") && value === null)
           for (const language of languages) {
             const word = `${language}/${cell.slice(cell.indexOf("/") + 1)}`;
-            if (before.has(word) && seen.has(word))
+            if (before.has(word) && seen.has(word) && !sent.size)
               compare(`${word}, taken out`, before.get(word), seen.get(word));
           }
     }
@@ -296,10 +346,16 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
         );
       } else if (kind === "there") {
         if (!isAsked) compare(cell, after.get(cell), value);
-      } else if (isThere(id)) compare(cell, after.get(cell), value);
+      } else if (isThere(id)) {
+        // Somebody takes back what the Runtime already has of them, and not what a colleague wrote.
+        const isBack = undone.has(cell) && sent.get(cell)?.some((one) => isSameJson(one, value));
+        compare(cell, after.get(cell), isBack ? undone.get(cell) : value);
+      }
     }
     wrote.clear();
     withdrawn.clear();
+    undone.clear();
+    sent.clear();
     read(person);
   };
   const read = (person: Person) => {

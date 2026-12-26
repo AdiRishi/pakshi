@@ -70,6 +70,7 @@ function openPage() {
     described: {},
     titles: [],
   });
+  let isCut = false;
   const answers = {
     "content.open": read,
     "content.save_draft": (input: {
@@ -80,6 +81,10 @@ function openPage() {
       if (input.revision !== String(number))
         throw new StaffRefusal({ _tag: "Refusal", code: "condition", message: "It has changed." });
       save(input.language, input.values.sections);
+      if (isCut) {
+        isCut = false;
+        throw new Error("The answer got lost.");
+      }
       return state();
     },
   };
@@ -98,7 +103,10 @@ function openPage() {
     },
     read(),
   );
-  return { draft, inLanguage, colleagueSaves: save };
+  const loseNextAnswer = () => {
+    isCut = true;
+  };
+  return { draft, inLanguage, colleagueSaves: save, loseNextAnswer };
 }
 
 it("saves the words of one language, and a new section for all of them", async () => {
@@ -171,4 +179,32 @@ it("puts a section back with the words of every language", async () => {
     { ...hall, heading: "Our hall" },
   ]);
   expect(inLanguage("fr")[1]).toEqual({ ...hall, heading: "Notre salle" });
+});
+
+it("takes back what the Runtime saved without an answer", async () => {
+  const { draft, inLanguage, colleagueSaves, loseNextAnswer } = openPage();
+  const said = (first: string) => [
+    { ...old, heading: first },
+    { ...hall, heading: "Notre salle" },
+  ];
+  const headings = () => inLanguage("fr").map(({ heading }) => heading);
+  draft.write("sections", "fr", said("Jadis"));
+  loseNextAnswer();
+  expect(await draft.save()).toBe(false);
+  expect(headings()).toEqual(["Jadis", "Notre salle"]);
+  // Nothing looks changed any more, and the page still has to ask what the Runtime has.
+  draft.write("sections", "fr", said("Avant"));
+  expect(await draft.save()).toBe(true);
+  expect(headings()).toEqual(["Avant", "Notre salle"]);
+
+  draft.write("sections", "fr", said("Jadis"));
+  loseNextAnswer();
+  await draft.save();
+  colleagueSaves("fr", [
+    { ...old, heading: "Jadis" },
+    { ...hall, heading: "La salle d'Olga" },
+  ]);
+  draft.write("sections", "fr", said("Avant"));
+  expect(await draft.save()).toBe(true);
+  expect(headings()).toEqual(["Avant", "La salle d'Olga"]);
 });

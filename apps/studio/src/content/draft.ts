@@ -133,6 +133,8 @@ export class Draft {
   #saving: Promise<boolean> | undefined;
   /** Sent without an answer. The Runtime may have saved it, so it can come back from there. */
   #inDoubt: Values[] = [];
+  /** A save got no answer, so the page is read before anything else is sent. */
+  #isUnsure = false;
   /** This person kept theirs, and what comes back with that is only known to the Runtime. */
   #hasKeptMine = false;
 
@@ -229,7 +231,8 @@ export class Draft {
       if (!this.#saving) {
         if (this.#now.clash) return false;
         // A page that nobody has saved yet can be published as it is.
-        if (!this.isUnsaved && (this.#now.state !== null || !isForced)) return true;
+        const isKnown = !this.#isUnsure && (this.#now.state !== null || !isForced);
+        if (!this.isUnsaved && isKnown) return true;
         this.#saving = this.#send().finally(() => {
           this.#saving = undefined;
         });
@@ -242,6 +245,7 @@ export class Draft {
     const edits = unsaved(this.#now.edits, this.#now.saved);
     const { collection, id, client } = this.#options;
     this.#set({ isSaving: true, error: null });
+    if (this.#isUnsure) return this.#meet();
     try {
       for (const input of this.#plan(edits)) {
         const revision = this.#now.state?.revision ?? null;
@@ -260,6 +264,7 @@ export class Draft {
       // The Runtime has a new entry already if the answer to its first save got lost.
       if (code === "condition" || (code === "duplicate" && this.#now.state === null))
         return this.#meet();
+      this.#isUnsure = !(error instanceof StaffRefusal) && this.#now.state !== null;
       this.#set({
         isSaving: false,
         error: error instanceof Error ? error : new Error(String(error)),
@@ -319,6 +324,8 @@ export class Draft {
     const { client, collection, id } = this.#options;
     try {
       this.#take(await client.call("content.open", { collection, id }));
+      this.#isUnsure = false;
+      this.#inDoubt = [];
     } catch (error) {
       this.#set({ error: error instanceof Error ? error : new Error(String(error)) });
     }
@@ -352,11 +359,16 @@ export class Draft {
     const contradicted = clashesOf(saved, unsaved(edits, saved), theirs).filter(
       (key) => !isOwn(key),
     );
-    const joined = this.#join(contradicted, theirs);
+    // Sent, and then taken back. In a list, a colleague can have changed something else since.
+    const undone = Object.keys(edits).filter(
+      (key) => this.#sentAs(key) !== undefined && !isOwn(key) && isSame(edits[key], saved[key]),
+    );
+    const joined = this.#join([...contradicted, ...undone], theirs);
     const lost = this.#lostWords(theirs);
     const found = [...contradicted.filter((key) => !(key in joined)), ...Object.keys(lost)];
-    // What somebody wrote and took back again is no change of theirs.
-    const mine = { ...unsaved(edits, saved), ...joined, ...lost };
+    // What somebody wrote and took back again is no change of theirs, unless the Runtime has it.
+    const back = Object.entries(edits).filter(([key]) => isOwn(key));
+    const mine = { ...unsaved(edits, saved), ...Object.fromEntries(back), ...joined, ...lost };
     const keys = [...new Set([...open, ...found])];
     const before = Object.entries({ ...saved, ...news?.before }).filter(
       ([key, value]) => !isOwn(key) && !keys.includes(key) && !isSame(value, theirs[key]),
@@ -374,6 +386,9 @@ export class Draft {
     });
   }
 
+  /** What was sent last under a key without an answer. */
+  readonly #sentAs = (key: string) => this.#inDoubt.findLast((sent) => key in sent)?.[key];
+
   /** Lists that both changed, and that can be kept from both. */
   #join(keys: readonly string[], theirs: Values): Values {
     const { saved, edits } = this.#now;
@@ -389,6 +404,7 @@ export class Draft {
           before: saved[key] ?? null,
           mine: edits[key] ?? null,
           theirs: theirs[key] ?? null,
+          sent: this.#sentAs(key),
         });
         return joined ? [[key, joined]] : [];
       }),
@@ -417,6 +433,7 @@ export class Draft {
       before: onlyWords(saved[key], isThere),
       mine: onlyWords(edits[key], isThere),
       theirs: onlyWords(theirs[key], isThere),
+      sent: onlyWords(this.#sentAs(key), isThere),
     });
     if (!joined) return [];
     const inBoth = onlyItems(field, own, isThere, byName);
