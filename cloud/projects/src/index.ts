@@ -50,7 +50,7 @@ import { askGit, openSource } from "./source.ts";
 
 export { describeLeftWebhooks, refuseUpgrade };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
-export type { Wanted, Wish } from "./deploy/step.ts";
+export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
 export type { Reconciled, Seen };
 export type { Outcome } from "./outcome.ts";

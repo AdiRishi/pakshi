@@ -1,5 +1,5 @@
 import { nameInScript } from "@repo/cloud-edge/names";
-import { Account, Cloudflare, listVectors } from "@repo/deploy/shared";
+import { Account, at, Cloudflare, listVectors } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -34,7 +34,7 @@ const listBuckets = Effect.fnUntraced(function* (prefix: string) {
     doing: "list the buckets",
     permission: "Workers R2 Storage: Edit",
     method: "GET",
-    path: `/accounts/${id}/r2/buckets`,
+    path: at`/accounts/${id}/r2/buckets`,
     query: { name_contains: prefix, per_page: "1000" },
     answer: Buckets,
   });

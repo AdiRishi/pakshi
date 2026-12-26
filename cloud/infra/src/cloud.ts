@@ -17,12 +17,26 @@ const settings = Config.all({
    * Starts the name of everything, also of each project's data. The longest is that of a search
    * index, which can have 64 characters with the project's ID in it.
    */
-  prefix: Config.schema(Schema.String.check(Schema.isMaxLength(17)), "CLOUD_NAME"),
+  prefix: Config.schema(
+    Schema.String.check(
+      Schema.isMaxLength(17),
+      Schema.isPattern(/^[a-z0-9]+$/u, {
+        message:
+          "CLOUD_NAME can only have small letters and digits. With a hyphen, the data of `acme-test` would look like that of `acme` in the same account",
+      }),
+    ),
+    "CLOUD_NAME",
+  ),
   /** Projects are at `<name>.<domain>`. */
   sitesDomain: Config.String("SITES_DOMAIN"),
   /** Another registrable domain. A site must never be "the same site" as Studio for a browser. */
   studioDomain: Config.String("STUDIO_DOMAIN"),
-  /** Lets the engine change what the projects have. The README says which permissions it needs. */
+  /**
+   * Lets the engine change what the projects have, and can delete all of them. In Cloudflare's
+   * dashboard, it needs these permissions for the account, each to edit: Workers Scripts, Workers R2
+   * Storage, Vectorize and Artifacts. For the domains of customers, it also needs SSL and Certificates
+   * for the zone of `SITES_DOMAIN`. Give it nothing else, and keep it nowhere else.
+   */
   token: Config.Redacted("ENGINE_TOKEN"),
   /** The address that all projects send from. Cloudflare Email Service has to know its domain. */
   emailAddress: Config.String("EMAIL_ADDRESS"),

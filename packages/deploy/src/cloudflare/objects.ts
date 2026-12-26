@@ -2,7 +2,7 @@ import { siteObjectName } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import { Account } from "./account.ts";
-import { Cloudflare } from "./client.ts";
+import { at, Cloudflare } from "./client.ts";
 
 /** Cloudflare says so for a moment that its own copy doesn't have yet. */
 const notYet = 409;
@@ -27,7 +27,7 @@ export const exportObject = Effect.fn("exportObject")(function* (
     doing: "copy the site's database",
     permission: "Workers Scripts: Edit",
     method: "GET",
-    path: `/accounts/${id}/workers/durable_objects/namespaces/${namespace}/export`,
+    path: at`/accounts/${id}/workers/durable_objects/namespaces/${namespace}/export`,
     query: { durable_object_name: siteObjectName, jurisdiction: "none", bookmark },
     once: true,
   }).pipe(

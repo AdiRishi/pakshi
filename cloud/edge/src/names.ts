@@ -21,8 +21,8 @@ export const entrypoints = {
 /**
  * What a project's scripts are called. Cloudflare names a database after the script that has it, and
  * keeps logs and counts by a script's name, for a whole account. So each name starts with that of the
- * installation, and two of them in one account can have a project with the same name. No project has
- * two hyphens in its name, so none can be called like the Runtime of another one.
+ * installation, and two of them in one account can have a project with the same name. An installation
+ * has no hyphen in its name, and a project never two in a row, so no two scripts get the same one.
  */
 export const scriptNames = {
   /** The site and its candidate, each in a namespace of its own, and a preview. */

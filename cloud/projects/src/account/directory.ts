@@ -1,6 +1,6 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
 import { directory } from "@repo/cloud-edge/names";
-import { Account, Cloudflare, type CloudflareFailure } from "@repo/deploy/shared";
+import { Account, at, Cloudflare, type CloudflareFailure } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -31,7 +31,7 @@ export const directoryOverApiLayer = Layer.effect(
     const { id } = yield* Account;
     const { directory: namespace } = yield* Platform;
     const api = yield* Cloudflare;
-    const path = `/accounts/${id}/storage/kv/namespaces/${namespace}`;
+    const path = at`/accounts/${id}/storage/kv/namespaces/${namespace}`;
     return {
       write: (key, value) =>
         Effect.asVoid(
@@ -39,7 +39,7 @@ export const directoryOverApiLayer = Layer.effect(
             doing: `write down ${key}`,
             permission,
             method: "PUT",
-            path: `${path}/bulk`,
+            path: at`${path}/bulk`,
             body: [{ key, value }],
             answer: Schema.Unknown,
           }),
@@ -50,7 +50,7 @@ export const directoryOverApiLayer = Layer.effect(
             doing: `forget ${key}`,
             permission,
             method: "DELETE",
-            path: `${path}/values/${encodeURIComponent(key)}`,
+            path: at`${path}/values/${key}`,
             answer: Schema.Unknown,
           }),
         ),
@@ -60,7 +60,7 @@ export const directoryOverApiLayer = Layer.effect(
             doing: `list what starts with ${prefix}`,
             permission,
             method: "GET",
-            path: `${path}/keys`,
+            path: at`${path}/keys`,
             query: { prefix },
             answer: Schema.Array(Schema.Struct({ name: Schema.String })),
           }),

@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { call } from "./client.ts";
+import { at, call } from "./client.ts";
 
 /** One of these names has this value. A comma stands between several values. */
 export interface LogFilter {
@@ -48,7 +48,7 @@ export const readLogs = Effect.fn("readLogs")(function* ({
     doing: "read the logs of the site",
     permission: "Workers Observability: Read",
     method: "POST",
-    path: `/accounts/${id}/workers/observability/telemetry/query`,
+    path: at`/accounts/${id}/workers/observability/telemetry/query`,
     body: {
       // It wants a name, also for a question that nobody saved.
       queryId: "pakshi",
