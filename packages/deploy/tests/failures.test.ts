@@ -38,7 +38,14 @@ it("shows what broke on both Workers, and everything about one of them", async (
     { at: now - minute, worker: "another", source: call },
   );
 
-  expect(await shop.failures()).toEqual([
+  const { failures, ...counted } = await shop.failures();
+  expect(counted).toEqual({ total: 2, hours: 168 });
+  expect(await shop.failures(1)).toMatchObject({
+    failures: [{ request: "8f2c41" }],
+    total: 1,
+    hours: 1,
+  });
+  expect(failures).toEqual([
     {
       at: now - 5 * minute,
       by: "pakshi",

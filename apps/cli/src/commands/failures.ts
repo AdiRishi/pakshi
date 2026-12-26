@@ -4,8 +4,6 @@ import * as Schema from "effect/Schema";
 
 import { withOwnSite } from "../with-site.ts";
 
-const most = 20;
-
 class NoSuchRequest extends Schema.TaggedError<NoSuchRequest, { readonly brand: unique symbol }>(
   "@pakshi/cli/NoSuchRequest",
 )("NoSuchRequest", { id: Schema.String }) {
@@ -34,7 +32,18 @@ const describeAll = (lines: readonly LogLine[]) => lines.map(describe).join("\n\
 const dataOf = (lines: readonly LogLine[]) =>
   lines.map(({ at, ...line }) => ({ ...line, at: new Date(at).toISOString() }));
 
-export const failures = ({ id }: { readonly id: string | null }) =>
+const describeTime = (hours: number) =>
+  ({ 1: "the last hour", 24: "the last day" })[hours] ?? "the last seven days";
+/** A page that fails for everybody hides what broke before it. */
+const describeRest = ({ total, hours }: { readonly total: number; readonly hours: number }) =>
+  `${total} things failed in ${describeTime(hours)}, and these are the newest. \`--limit ${total}\` shows all of them.`;
+
+interface Asked {
+  readonly id: string | null;
+  readonly limit: number;
+}
+
+export const failures = ({ id, limit }: Asked) =>
   withOwnSite(
     Effect.fnUntraced(function* ({ name }) {
       if (id !== null) {
@@ -42,12 +51,13 @@ export const failures = ({ id }: { readonly id: string | null }) =>
         if (!lines.length) return yield* new NoSuchRequest({ id });
         return { text: describeAll(lines), data: { lines: dataOf(lines) } };
       }
-      const lines = yield* readFailures(name, most);
+      const { failures: lines, ...counted } = yield* readFailures(name, limit);
+      const rest = counted.total > lines.length ? `${describeRest(counted)}\n` : "";
       return {
         text: lines.length
-          ? `${describeAll(lines)}\n\nThe times are in UTC. \`npx pakshi failures <id>\` shows everything about one of them.`
+          ? `${describeAll(lines)}\n\n${rest}The times are in UTC. \`npx pakshi failures <id>\` shows everything about one of them.`
           : `Nothing failed on ${name} in the last seven days.`,
-        data: { failures: dataOf(lines) },
+        data: { failures: dataOf(lines), ...counted },
       };
     }),
     "This command can't read the log of a project on Pakshi Cloud yet. It reads that of a site in its owner's Cloudflare account.",

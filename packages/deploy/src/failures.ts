@@ -117,15 +117,23 @@ const openLog = Effect.fnUntraced(function* (name: string) {
     );
 });
 
+interface Failures {
+  readonly failures: readonly LogLine[];
+  /** How many there are in the last so many hours. */
+  readonly total: number;
+  readonly hours: number;
+}
+
 /** The last failures of a site, the newest first. */
 export const readFailures = Effect.fn("readFailures")(function* (name: string, most: number) {
   const read = yield* openLog(name);
-  let found: readonly LogLine[] = [];
+  let last: Failures = { failures: [], total: 0, hours: 0 };
   for (const reach of reaches) {
-    found = yield* read({ key: "$metadata.level", value: "error" }, reach);
+    const found = yield* read({ key: "$metadata.level", value: "error" }, reach);
+    last = { failures: found.slice(0, most), total: found.length, hours: reach / hour };
     if (found.length >= most) break;
   }
-  return found.slice(0, most);
+  return last;
 });
 
 /** All lines of one request or one job, the first one first. */

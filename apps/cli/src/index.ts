@@ -102,6 +102,10 @@ const failures = Command.make(
         "The ID that Studio shows with an error, for all that the log has about it",
       ),
     ),
+    limit: Flag.Int("limit").pipe(
+      Flag.withDefault(20),
+      Flag.withDescription("How many to show, from the newest. Without it, 20"),
+    ),
   },
   answerWith(() => import("./commands/failures.ts").then(({ failures }) => failures)),
 ).pipe(Command.withDescription("Show what broke on the live site in the last seven days, and why"));
