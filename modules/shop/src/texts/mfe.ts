@@ -62,6 +62,10 @@ export const mfe = translation<typeof en>()({
   "mail.sentText": "Bonzour {name}, nou finn avoy ou komann {number}.",
   "mail.ready": "Ou komann {number} finn pare",
   "mail.readyText": "Bonzour {name}, ou komann {number} finn pare. Ou kapav vinn pran li.",
+  "mail.link": "Nouvo lien pou ou komann {number}",
+  "mail.linkHeading": "Nouvo lien pou ou komann",
+  "mail.linkText":
+    "Bonzour {name}, ala nouvo lien pou ou komann {number}. Lien dan nou bann imel avan nepli marse.",
   "mail.unpaid": "Ou komann {number} finn anile",
   "mail.unpaidHeading": "Ou komann finn anile",
   "mail.unpaidText":

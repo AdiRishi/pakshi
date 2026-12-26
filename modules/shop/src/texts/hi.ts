@@ -62,6 +62,10 @@ export const hi = translation<typeof en>()({
   "mail.sentText": "नमस्ते {name}, हमने आपका ऑर्डर {number} भेज दिया है।",
   "mail.ready": "आपका ऑर्डर {number} तैयार है",
   "mail.readyText": "नमस्ते {name}, आपका ऑर्डर {number} तैयार है। आप इसे लेने आ सकते हैं।",
+  "mail.link": "आपके ऑर्डर {number} का नया लिंक",
+  "mail.linkHeading": "आपके ऑर्डर का नया लिंक",
+  "mail.linkText":
+    "नमस्ते {name}, यह आपके ऑर्डर {number} का नया लिंक है। हमारे पिछले ईमेल का लिंक अब काम नहीं करता।",
   "mail.unpaid": "आपका ऑर्डर {number} रद्द हो गया है",
   "mail.unpaidHeading": "आपका ऑर्डर रद्द हो गया है",
   "mail.unpaidText":

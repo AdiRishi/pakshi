@@ -70,6 +70,10 @@ export const ar = translation<typeof en>()({
   "mail.sentText": "مرحبًا {name}، لقد أرسلنا طلبك {number}.",
   "mail.ready": "طلبك {number} جاهز",
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
+  "mail.link": "الرابط الجديد لطلبك {number}",
+  "mail.linkHeading": "الرابط الجديد لطلبك",
+  "mail.linkText":
+    "مرحبًا {name}، هذا هو الرابط الجديد لطلبك {number}. لم يعد الرابط في رسائلنا السابقة يعمل.",
   "mail.unpaid": "أُلغي طلبك {number}",
   "mail.unpaidHeading": "أُلغي طلبك",
   "mail.unpaidText":

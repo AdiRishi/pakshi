@@ -337,6 +337,13 @@ export const orders = contract("orders", {
       who: editing,
       ...ofOrder,
     }),
+    new_link: operation({
+      says: "Ends the link with which a buyer opens their order, for one that somebody else has, and emails the buyer a new one.",
+      input: { id: Schema.String },
+      output: Schema.Void,
+      who: editing,
+      ...ofOrder,
+    }),
     price_of: operation({
       says: "What the buyer paid for some things of an order, to suggest it before a refund.",
       input: { id: Schema.String, things: Things },

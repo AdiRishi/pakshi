@@ -252,3 +252,25 @@ export const orderUnpaid = defineEmail({
   example: Effect.succeed(asha),
   real: lastOrder((sql) => sql`paid_at IS NULL`, orderNews),
 });
+
+/** Somebody else can have the link in the emails so far. */
+export const orderLink = defineEmail({
+  id: "shop.link",
+  title: forStaff.said("email.link"),
+  when: forStaff.said("email.linkWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.link",
+    heading: "mail.linkHeading",
+    opening: "mail.linkText",
+    button: "page.see",
+  },
+  labels,
+  write: (order: OrderNews) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: [thingsOf(order)],
+  }),
+  example: Effect.succeed(asha),
+  real: lastOrder((sql) => sql`paid_at IS NOT NULL`, orderNews),
+});
