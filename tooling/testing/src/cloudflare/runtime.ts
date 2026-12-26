@@ -306,7 +306,7 @@ export async function fakeRuntime(
       return Response.json({
         removed: staff.filter((email) => emails.includes(email)),
         hasOwner: !staff.length || database.staff.length > 0,
-        invited: [],
+        staying: [],
       });
     }
     case "/deploy/sign-in": {

@@ -233,10 +233,20 @@ it("leaves no way in to people who are removed from outside, also when the last 
   const second = openBrowser();
   await second.accept(own.url, "J");
 
-  expect(await removeOutside([" Jon+site@Birds.example", "nobody@birds.example"])).toEqual({
+  // And a colleague reads the same mailbox.
+  const shared = await owner.get<{ url: string }>("staff.invite", {
+    email: "jon+desk@birds.example",
+    role: "editor",
+  });
+  await openBrowser().accept(shared.url, "Desk");
+
+  expect(await removeOutside([" Jon@Birds.example", "nobody@birds.example"])).toEqual({
     removed: [jon.email],
     hasOwner: true,
-    invited: [{ email: "j@home.example", by: jon.email }],
+    staying: [
+      { email: "j@home.example", of: jon.email, why: "invited" },
+      { email: "jon+desk@birds.example", of: jon.email, why: "mailbox" },
+    ],
   });
   expect(await jon.browser.call("staff.me")).toEqual(refused("signed_out"));
   for (const link of links) {

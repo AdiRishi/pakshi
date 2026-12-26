@@ -99,8 +99,14 @@ const deployment = HttpApiGroup.make("deployment")
       success: Schema.Struct({
         removed: Schema.Array(Schema.String),
         hasOwner: Schema.Boolean,
-        /** Whom one of them has invited in Studio, and who is still there. */
-        invited: Schema.Array(Schema.Struct({ email: Schema.String, by: Schema.String })),
+        /** Who is still there and may be the same person as `of`: invited by them, or in their mailbox. */
+        staying: Schema.Array(
+          Schema.Struct({
+            email: Schema.String,
+            of: Schema.String,
+            why: Schema.Literals(["invited", "mailbox"]),
+          }),
+        ),
       }),
     }),
     /** A link with which somebody signs in on the site, before its emails can bring a code. */

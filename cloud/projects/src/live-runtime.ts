@@ -63,8 +63,8 @@ export const openDoor = Effect.fn("openDoor")(function* (
 
 /**
  * Leaves people who were removed no way into a project: the keys that they have got end, and they go
- * from its staff. Says whether the site still has an owner, and whom they have invited there. It is
- * safe to repeat.
+ * from its staff. Says whether the site still has an owner, and who there may be them with another
+ * address. It is safe to repeat.
  */
 export const removePeople = Effect.fn("removePeople")(function* (
   project: Project,
@@ -75,7 +75,7 @@ export const removePeople = Effect.fn("removePeople")(function* (
 ) {
   yield* closeDoors(project, accounts);
   const open = yield* openRuntime(project);
-  const nobody = { removed: [], hasOwner: true, invited: [] };
+  const nobody = { removed: [], hasOwner: true, staying: [] };
   // Only a project that doesn't answer costs a look at Cloudflare. It may never have had a Runtime.
   return yield* open()
     .removeStaff(emails)
