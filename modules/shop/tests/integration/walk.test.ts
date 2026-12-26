@@ -1,8 +1,10 @@
 import { Refusal } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
+import { pretendCouriers } from "../../src/runtime.ts";
 import { tidy } from "../../src/tidy.ts";
 import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { quote, sending } from "../courier.ts";
 import { brokenRules, changedIn, keptTooMuch, shopTables, unheard } from "../order-rules.ts";
 import { day, openShop, pounds, type Shop } from "../site.ts";
 
@@ -45,7 +47,8 @@ const changePost = (shop: Shop, price: number, country: string) =>
   });
 
 async function walk(seed: number) {
-  const shop = await openShop();
+  const shop = await openShop({ courier: pretendCouriers });
+  await shop.staff("couriers.save", sending);
   await addDeliveries(shop);
   await changePost(shop, 400, "GB");
   await addCode(shop, { code: "THIRD", takes: { percent: 33 }, most: 3 });
@@ -209,6 +212,20 @@ async function walk(seed: number) {
     },
     send: () =>
       withOrder("collects = 0", (id) => shop.staff("orders.send", { id, tracking: null })),
+    sendWithCourier: () =>
+      withOrder(
+        "collects = 0 AND paid_at IS NOT NULL AND fulfilment_state IN ('unsent', 'packed', 'part_sent')",
+        async (id) => {
+          const { lines } = await shop.staff("orders.get", { order: id });
+          const items = lines.flatMap(({ id: line, toSend }) =>
+            toSend > 0 ? [{ line, quantity: toSend }] : [],
+          );
+          if (!items.length) return;
+          const offer = await quote(shop, id);
+          const { tracking } = await shop.staff("couriers.book", { ...offer, items });
+          await shop.staff("orders.send", { id, items, once: offer.id, tracking });
+        },
+      ),
     sendPart: () =>
       withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
         const { lines } = await shop.staff("orders.get", { order: id });
