@@ -10,10 +10,13 @@ export interface SitePage {
  */
 export const linkToPage = ({ collection, id }: SitePage, ending = "") =>
   `pakshi-page:${collection}/${id}${ending}`;
-/** The page that a kept link leads to, or `undefined` for any other link. */
+/**
+ * The page that a kept link leads to, or `undefined` for any other link. The name of a collection can
+ * have a slash, as in "shop/products", and an ID has none.
+ */
 export function linkedPage(link: string): (SitePage & { readonly ending: string }) | undefined {
   const [, collection, id, ending = ""] =
-    /^pakshi-page:([^/?#]+)\/([^?#]+)(.*)$/su.exec(link) ?? [];
+    /^pakshi-page:([^?#]+)\/([^/?#]+)(.*)$/su.exec(link) ?? [];
   return collection === undefined || id === undefined ? undefined : { collection, id, ending };
 }
 

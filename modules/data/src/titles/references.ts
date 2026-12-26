@@ -5,6 +5,8 @@ import { fieldsWithin, itemsIn, keyOf, linksWithin, type Stored, textOf } from "
 export interface Reference {
   readonly to: string;
   readonly id: string;
+  /** Anybody who writes a link can name anything in it, so nothing has checked what this points at. */
+  readonly isLink?: true;
 }
 
 /** Where a field that names a person points. No collection of a site can have this name. */
@@ -29,7 +31,7 @@ export const namedBy = (fields: Fields, stored: Stored): readonly Reference[] =>
   ...referencesIn(fields, stored),
   ...linksWithin(stored).flatMap((link) => {
     const page = linkedPage(link);
-    return page ? [{ to: page.collection, id: page.id }] : [];
+    return page ? [{ to: page.collection, id: page.id, isLink: true as const }] : [];
   }),
 ];
 

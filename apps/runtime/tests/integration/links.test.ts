@@ -1,7 +1,15 @@
+import { shopCollections } from "@repo/definition";
 import { linkToPage } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
-import { askAsSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import {
+  askAsSite,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  siteOf,
+  type Studio,
+} from "../support/studio.ts";
 
 const translated = true;
 const lePhare = siteOf({
@@ -121,6 +129,74 @@ it("leads to a page wherever it is now, and nowhere while it isn't online", asyn
 
   await olga.call("content.unpublish", { ...storm, languages });
   expect(await linksIn("en")).toEqual({ button: null, rows: [null], inText: [] });
+});
+
+const shop = { deliverTo: ["GB"], path: "/shop/$slug", fields: {} };
+const market = siteOf({
+  payments: { currencies: { GBP: "stripe" } },
+  shop,
+  roles: { notes: { label: "Notes", can: ["notes.edit"] } },
+  collections: {
+    ...shopCollections(shop, "GBP"),
+    visits: { made: "records", fields: { family: { kind: "text" } } },
+    notes: {
+      made: "content",
+      fields: { name: { kind: "text" }, more: { kind: "link", optional: true } },
+    },
+  },
+});
+const saveNew = async (
+  studio: Studio,
+  entry: { collection: string; id: string },
+  values: Parameters<Studio["call"]>[1] & object,
+) => {
+  const { revision } = await studio.call("content.save_draft", {
+    ...entry,
+    language: "en",
+    values: { ...values },
+    seo: null,
+    revision: null,
+  });
+  return revision;
+};
+
+it("leads to a product, whose collection has a slash in its name", async () => {
+  await openSite(market);
+  const olga = await openAsOwner("Olga");
+  const hat = { collection: "shop/products", id: "hat" };
+  const variants = [{ id: "s", price: { $money: [2000, "GBP"] } }];
+  const revision = await saveNew(olga, hat, { title: "Moor hat", variants });
+  await olga.call("content.publish", { ...hat, languages: ["en"], revision });
+  for (const more of [linkToPage(hat), "/shop/moor-hat"]) {
+    const note = { collection: "notes", id: crypto.randomUUID() };
+    const written = await saveNew(olga, note, { name: "Hats", more });
+    await olga.call("content.publish", { ...note, languages: ["en"], revision: written });
+    const asked = { collection: "notes", by: { id: note.id }, language: "en", include: [] };
+    const answer = await askAsSite("data.get", { ...asked, withPrivate: false }, null);
+    expect(await answer.json()).toMatchObject({ ok: { more: { $path: "/shop/moor-hat" } } });
+    const { titles } = await olga.call("content.open", note);
+    expect(titles).toEqual([{ ...hat, title: "Moor hat" }]);
+  }
+});
+
+it("names nothing in a link that its writer couldn't choose", async () => {
+  await openSite(market);
+  const olga = await openAsOwner("Olga");
+  await olga.call("records.create", {
+    collection: "visits",
+    id: "v1",
+    values: { family: "Okafor" },
+  });
+  await saveNew(olga, { collection: "shop/products", id: "hat" }, { title: "Not for sale yet" });
+  const nina = await openAsColleague(olga, "Nina", "notes");
+  for (const page of [
+    { collection: "visits", id: "v1" },
+    { collection: "shop/products", id: "hat" },
+  ]) {
+    const note = { collection: "notes", id: crypto.randomUUID() };
+    await saveNew(nina, note, { name: "Probe", more: linkToPage(page) });
+    expect((await nina.call("content.open", note)).titles).toEqual([]);
+  }
 });
 
 it("refuses a link that could run code, once somebody publishes it", async () => {
