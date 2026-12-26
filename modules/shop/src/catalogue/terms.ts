@@ -16,6 +16,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { refuseWithoutPrice } from "../prices/set.ts";
 import { again, changed } from "../refusals.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
@@ -91,6 +92,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
     ids: products,
     fields: Object.keys(variantFacts),
   });
+  yield* refuseWithoutPrice(shown);
   const listed = JSON.stringify(shown);
   const taking = yield* takeVariants(
     sql`SELECT value ->> 'entry' AS product, value ->> 'item' AS variant

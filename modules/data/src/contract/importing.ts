@@ -1,7 +1,9 @@
 import { FieldsSchema } from "@repo/definition/schema";
 import { contract, operation, type OperationsOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
+import { ImportedPrice } from "./goods.ts";
 import { Time, Values } from "./staff/shared.ts";
 
 /** An entry as it was on another website, or a record, which has only the first language. */
@@ -13,6 +15,10 @@ const Entry = Schema.Struct({
    * nobody's. Without it, the file doesn't say whose it is, and a record that is there stays theirs.
    */
   account: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** Of a product of the shop: what its variants cost, which isn't a part of it. */
+  prices: Schema.optionalKey(
+    Schema.Array(Schema.Struct(Struct.omit(ImportedPrice.fields, ["product"]))),
+  ),
   languages: Schema.Array(
     Schema.Struct({
       language: Schema.String,

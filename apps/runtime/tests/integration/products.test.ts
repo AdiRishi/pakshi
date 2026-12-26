@@ -1,13 +1,20 @@
 import { shopCollections } from "@repo/definition";
 import { expect, it } from "vitest";
 
-import { listing, openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import {
+  listing,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  setPrices,
+  siteOf,
+} from "../support/studio.ts";
 
 const shop = { deliverTo: ["GB"], fields: {} };
 const site = siteOf({
   payments: { currencies: { GBP: "stripe" } },
   shop,
-  collections: shopCollections(shop, "GBP"),
+  collections: shopCollections(shop),
   roles: { reader: { label: "Reader", can: ["products.read"] } },
 });
 
@@ -16,10 +23,9 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   const olga = await openAsOwner("Olga");
   const collection = "shop/products";
   const add = async (id: string, prices: Readonly<Record<string, number>>, left?: number[]) => {
-    const variants = Object.entries(prices).map(([size, amount]) => ({
+    const variants = Object.keys(prices).map((size) => ({
       id: `${id}-${size}`,
       options: [{ name: "Size", value: size }],
-      price: { $money: [amount, "GBP"] },
     }));
     const { revision } = await olga.call("content.save_draft", {
       collection,
@@ -29,6 +35,11 @@ it("finds products by what is left of one of their sizes, for whoever counts the
       values: { title: id, variants },
       seo: null,
     });
+    await setPrices(
+      olga,
+      id,
+      Object.fromEntries(Object.entries(prices).map(([size, amount]) => [`${id}-${size}`, amount])),
+    );
     if (!left) return;
     await olga.call("content.publish", { collection, id, languages: ["en"], revision });
     const changes = left.map((to, at) => ({

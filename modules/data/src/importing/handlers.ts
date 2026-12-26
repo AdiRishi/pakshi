@@ -9,7 +9,7 @@ import { people } from "../titles/references.ts";
 import { isModerated } from "../writing/moderation.ts";
 import { checkImport } from "./check.ts";
 import { openPeople, ownerIn } from "./people.ts";
-import { productsBySlug } from "./products.ts";
+import { fieldsInFiles, productsBySlug } from "./products.ts";
 import { publishImported, saveImported } from "./save.ts";
 import { importKey, listImported } from "./standing.ts";
 
@@ -28,7 +28,7 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
     unique: definition.unique ?? [],
     owner: ownerIn(collection),
     moderated: isModerated(collection),
-    fields: definition.fields,
+    fields: yield* fieldsInFiles(collection),
     ...(products && { products }),
     hasPages: definition.path !== undefined,
     languages,

@@ -309,11 +309,19 @@ export async function startTestSite<S extends AnySite>(
   await staff.call("staff.me", {});
   const [firstLanguage] = definition.languages;
 
-  /** Saves these values in wire form as staff do, and publishes the entry. */
-  const putOnline: PutOnline = async (entry, language, values, before, files = []) => {
-    const draft = { ...entry, language, values, seo: null, revision: before };
-    const { revision } = await staff.call("content.save_draft", draft, { files });
-    await staff.call("content.publish", { ...entry, languages: [language], revision });
+  /** Saves and publishes as staff do. The revision is the one that is there now. */
+  const putOnline: PutOnline = async (entry, values, language, revision) => {
+    const { fields } = collectionOf(scope, entry.collection);
+    const files: File[] = [];
+    const place = { name: entry.collection, files };
+    const encoded = encodeFields(fields, formatTexts(fields, values), place);
+    const draft = { ...entry, language, values: encoded, seo: null, revision };
+    const saved = await staff.call("content.save_draft", draft, { files });
+    await staff.call("content.publish", {
+      ...entry,
+      languages: [language],
+      revision: saved.revision,
+    });
     await settle();
   };
 
@@ -322,21 +330,18 @@ export async function startTestSite<S extends AnySite>(
     values: ValueObject,
     { language = firstLanguage, id: given }: { language?: string; id?: string } = {},
   ) {
-    const { made, fields } = collectionOf(scope, collection);
-    const files: File[] = [];
+    const { made } = collectionOf(scope, collection);
     const existing = made === "single" ? collection : given;
     const id = existing ?? crypto.randomUUID();
     const entry = { collection, id };
     const known = existing === undefined ? null : await staff.call("content.open", entry);
-    const place = { name: collection, files };
-    const encoded = encodeFields(fields, formatTexts(fields, values), place);
-    await putOnline(entry, language, encoded, known?.state?.revision ?? null, files);
+    await putOnline(entry, values, language, known?.state?.revision ?? null);
     return { id };
   }
 
   return {
     // SAFETY: The type offers it only if the definition has a shop.
-    shop: shopAsStaff({ definition, publish, putOnline, staff, settle }) as never,
+    shop: shopAsStaff({ definition, putOnline, staff, settle }) as never,
     // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
     publish: publish as TestSite<S>["publish"],
     async approve(collection, id) {

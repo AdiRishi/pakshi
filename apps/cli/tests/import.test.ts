@@ -88,7 +88,7 @@ const definition: SiteDefinition = {
         productId: { kind: "reference", to: "shop/products" },
       },
     },
-    ...shopCollections(shop, "EUR"),
+    ...shopCollections(shop),
     swaps: {
       made: "records",
       owned: true,
@@ -645,6 +645,65 @@ it("finds a product by its slug, or by the file that it came from", async () => 
   });
   const products = new Set(items.map(({ values }) => JSON.stringify(values["productId"])));
   expect([items.length, products.size]).toEqual([2, 1]);
+});
+
+it("gives a product its prices, and leaves alone what staff have changed since", async () => {
+  const write = (small: number) =>
+    folder.write(
+      "caps/cap.json",
+      JSON.stringify({
+        fields: {
+          title: "Wool cap",
+          variants: [
+            { options: [{ name: "Size", value: "S" }], price: small, recommended: 30 },
+            { options: [{ name: "Size", value: "L" }], price: 22 },
+          ],
+        },
+      }),
+    );
+  await write(20);
+  await run("shop/products", "caps", "--publish");
+  const { items } = await staff.call("content.list", {
+    collection: "shop/products",
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
+  const pricesNow = async () =>
+    (await staff.call("shop.prices", { products: [product] })).toSorted(
+      (one, other) => (one.price?.$money?.[0] ?? 0) - (other.price?.$money?.[0] ?? 0),
+    );
+  const euros = (amount: number) => ({ $money: [amount * 100, "EUR"] });
+  const [small, large] = await pricesNow();
+  expect([small, large]).toMatchObject([
+    { price: euros(20), recommended: euros(30), isOnSale: true },
+    { price: euros(22), recommended: null, isOnSale: true },
+  ]);
+
+  await staff.call("shop.set_prices", {
+    changes: [
+      {
+        product,
+        variant: large?.variant ?? "",
+        price: { from: { $money: [2200, "EUR"] }, to: { $money: [2500, "EUR"] } },
+      },
+    ],
+  });
+  await write(18);
+  await run("shop/products", "caps", "--publish");
+  // The sizes are the same ones, so they keep their stock and stay in the carts.
+  expect(await pricesNow()).toMatchObject([
+    { variant: small?.variant, price: euros(18) },
+    { variant: large?.variant, price: euros(25) },
+  ]);
+
+  await folder.write(
+    "bare/bare.json",
+    JSON.stringify({ fields: { title: "Bare", variants: [{}] } }),
+  );
+  const { stderr } = await folder.pakshi("import", "shop/products", "bare", "--publish", "--local");
+  expect(stderr).toContain("variants.1.price is required.");
 });
 
 it("says once what is wrong in the same way in many rows", async () => {

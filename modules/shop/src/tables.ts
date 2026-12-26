@@ -168,4 +168,13 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_waiting ON shop_orders (coalesce(placed_at, updated_at), id)
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
   ],
+  [
+    /* What a variant costs in a currency that the shop had, and what its maker suggests. "price" is
+       empty as long as nobody has written one. An import leaves a row alone that staff have written. */
+    `CREATE TABLE shop_prices (
+      variant TEXT NOT NULL, currency TEXT NOT NULL,
+      price INTEGER CHECK (price >= 0), recommended INTEGER CHECK (recommended >= 0),
+      is_staffs INTEGER NOT NULL,
+      PRIMARY KEY (variant, currency)) STRICT, WITHOUT ROWID`,
+  ],
 ];

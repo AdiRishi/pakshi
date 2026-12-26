@@ -13,6 +13,7 @@ import {
   openSite,
   siteOf,
   type Studio,
+  setPrices,
 } from "../support/studio.ts";
 
 const translated = true;
@@ -451,12 +452,12 @@ it("takes a product out of the search and the shop when its time is over", async
       accounts: { join: "anyone", signInWith: ["email"], fields: {} },
       payments: { currencies: { GBP: "stripe" } },
       shop,
-      collections: shopCollections(shop, "GBP"),
+      collections: shopCollections(shop),
     }),
   );
   const olga = await openAsOwner("Olga");
   const jumper = { collection: "shop/products", id: "jumper" };
-  const variant = { id: "small", options: [], price: { $money: [1800, "GBP"] } };
+  const variant = { id: "small", options: [] };
   const { revision } = await olga.call("content.save_draft", {
     ...jumper,
     language: "en",
@@ -464,6 +465,7 @@ it("takes a product out of the search and the shop when its time is over", async
     seo: null,
     revision: null,
   });
+  await setPrices(olga, jumper.id, { small: 1800 });
   await olga.call("content.publish", { ...jumper, languages: ["en"], revision });
   await olga.call("shop.change_stock", {
     once: "first",

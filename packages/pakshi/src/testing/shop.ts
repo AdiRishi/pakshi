@@ -3,7 +3,7 @@ import {
   productsCollection,
   type SiteDefinition as Definition,
 } from "@repo/definition";
-import { wireMoney, type Json } from "@repo/definition/wire";
+import { wireMoney } from "@repo/definition/wire";
 import type { New, Money, ValueObject } from "@repo/module/site";
 import type { createStaffClient } from "@repo/staff-client";
 
@@ -16,8 +16,8 @@ interface NewProduct {
     /** Such as { Size: "S" }. Leave it out for a product that comes in one kind. */
     readonly options?: { readonly [name: string]: string };
     readonly price: Money;
-    /** The price before a sale. */
-    readonly was?: Money;
+    /** What its maker prints on it or suggests. */
+    readonly recommended?: Money;
     /** How many there are. Without it, this never runs out. */
     readonly stock?: number;
     /** The picture of just this one. */
@@ -78,20 +78,16 @@ export interface TestShop<S extends SiteDefinition> {
 
 const wire = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
 
-/** Saves values in wire form, and publishes the entry. */
+/** Publishes an entry, whose revision is `null` if it is new. */
 export type PutOnline = (
   entry: { readonly collection: string; readonly id: string },
+  values: ValueObject,
   language: string,
-  values: { readonly [name: string]: Json },
-  /** The one that is there now. */
   revision: string | null,
-  files?: readonly File[],
 ) => Promise<void>;
 
 interface Studio {
   readonly definition: Definition;
-  /** Publishes an entry in the first language of the site. */
-  readonly publish: (collection: string, values: ValueObject) => Promise<{ readonly id: string }>;
   readonly putOnline: PutOnline;
   readonly staff: ReturnType<typeof createStaffClient>;
   /** Waits until everything that follows from a change is done. */
@@ -99,8 +95,16 @@ interface Studio {
 }
 
 /** Does in Studio what staff do with a shop. */
-export function shopAsStaff({ definition, publish, putOnline, staff, settle }: Studio) {
+export function shopAsStaff({ definition, putOnline, staff, settle }: Studio) {
   const [language] = definition.languages;
+  const publish = async (
+    collection: string,
+    values: ValueObject,
+    id: string = crypto.randomUUID(),
+  ) => {
+    await putOnline({ collection, id }, values, language, null);
+    return id;
+  };
   /** The product of each variant that a test made. */
   const products = new Map<string, string>();
   const categories = new Map<string, string>();
@@ -108,7 +112,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
   const categoryOf = async (title: string) => {
     const known = categories.get(title);
     if (known !== undefined) return known;
-    const { id } = await publish(categoriesCollection, { title });
+    const id = await publish(categoriesCollection, { title });
     categories.set(title, id);
     return id;
   };
@@ -154,37 +158,51 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     }: NewProduct & ValueObject) {
       const categoryIds: string[] = [];
       for (const title of titles) categoryIds.push(await categoryOf(title));
-      const made = variants.map(({ options = {}, price, was, stock = null, image, ...facts }) => ({
-        stock,
-        item: {
-          id: crypto.randomUUID(),
-          options: Object.entries(options).map(([name, value]) => ({ name, value })),
+      const made = variants.map(
+        ({ options = {}, price, recommended, stock = null, image, ...facts }) => ({
+          stock,
           price,
-          was: was ?? null,
-          image: image ?? null,
-          ...facts,
-        },
-      }));
-      const { id } = await publish(productsCollection, {
-        ...values,
-        images: images.map((image) => ({ image })),
-        categoryIds,
-        variants: made.map(({ item }) => item),
+          recommended,
+          item: {
+            id: crypto.randomUUID(),
+            options: Object.entries(options).map(([name, value]) => ({ name, value })),
+            image: image ?? null,
+            ...facts,
+          },
+        }),
+      );
+      const id = crypto.randomUUID();
+      await staff.call("shop.set_prices", {
+        changes: made.map(({ item, price, recommended }) => ({
+          product: id,
+          variant: item.id,
+          price: { from: null, to: wire(price) },
+          ...(recommended && { recommended: { from: null, to: wire(recommended) } }),
+        })),
       });
+      await publish(
+        productsCollection,
+        {
+          ...values,
+          images: images.map((image) => ({ image })),
+          categoryIds,
+          variants: made.map(({ item }) => item),
+        },
+        id,
+      );
       for (const { item } of made) products.set(item.id, id);
       await count(made.map(({ item, stock }) => [item.id, stock]));
       return { id, variantIds: made.map(({ item }) => item.id) };
     },
     async setPrice(variantId: string, price: Money) {
-      const entry = { collection: productsCollection, id: productOf(variantId) };
-      const { state, languages } = await staff.call("content.open", entry);
-      const values = languages.find((one) => one.language === language)?.values ?? {};
-      // SAFETY: Every product has this list, and Pakshi keeps the form of its items.
-      const variants = values["variants"] as readonly { readonly id: string }[];
-      const priced = variants.map((variant) =>
-        variant.id === variantId ? { ...variant, price: wire(price) } : variant,
-      );
-      await putOnline(entry, language, { variants: priced }, state?.revision ?? null);
+      const product = productOf(variantId);
+      const known = await staff.call("shop.prices", { products: [product] });
+      const now = known.find(({ variant }) => variant === variantId)?.price?.$money;
+      const from = now ? wireMoney(...now) : null;
+      await staff.call("shop.set_prices", {
+        changes: [{ product, variant: variantId, price: { from, to: wire(price) } }],
+      });
+      await settle();
     },
     setStock: async (variantId: string, stock: number) => count([[variantId, stock]]),
     async addDelivery({
