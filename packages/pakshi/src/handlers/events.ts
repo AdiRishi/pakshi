@@ -47,6 +47,8 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
     ? {
         /** Somebody can sign in from now on, because they joined or somebody added them. */
         "account.created": { readonly account: AccountOf<S> };
+        /** They signed in for the first time. It comes once for each person. */
+        "account.joined": { readonly account: AccountOf<S> };
         /** A person is gone, also one without an account. Pakshi has already stopped their subscriptions and deleted the records that they owned. */
         "account.deleted": { readonly accountId: string };
         /** They could not open this before, and now they can. */
@@ -107,6 +109,7 @@ export type NoSuchEvent<E extends string> = E extends `payment.${string}`
 /** The events that a feature brings, for the message when it is off. */
 export interface NeedsFeature {
   "account.created": "accounts";
+  "account.joined": "accounts";
   "account.deleted": "accounts";
   "access.started": "accounts";
   "access.ended": "accounts";

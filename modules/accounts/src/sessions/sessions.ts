@@ -76,33 +76,22 @@ export const sessionCondition = Effect.gen(function* () {
     AND accounts_sessions.expires_at > ${yield* Clock.currentTimeMillis}`;
 });
 
-/** A session with a new secret, which nobody else can know. */
-const newSession = Effect.fnUntraced(function* (accountId: string) {
+/** Signs in with a secret that nobody else can know, and ends the session that this browser had. */
+export const startSession = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const secret = newSecret();
-  const statement = sql`INSERT INTO accounts_sessions (id, account_id, signed_in_at, expires_at)
-    VALUES (${yield* sessionIdOf(secret)}, ${accountId}, ${now}, ${now + lifetime})`;
-  return { secret, statement };
-});
-
-/** Signs in, and ends the session that this browser had before. */
-export const startSession = Effect.fnUntraced(function* (accountId: string) {
-  const { sql } = yield* Database;
-  const { secret, statement } = yield* newSession(accountId);
   const statements: readonly Statement<object>[] = [
     sql`DELETE FROM accounts_sessions WHERE id = ${yield* currentId}`,
-    statement,
+    sql`INSERT INTO accounts_sessions (id, account_id, signed_in_at, expires_at)
+      VALUES (${yield* sessionIdOf(secret)}, ${accountId}, ${now}, ${now + lifetime})`,
   ];
-  const cookie: NewCookie = { kept: "session", value: secret, seconds: cookieSeconds };
+  const cookie = {
+    kept: "session",
+    value: secret,
+    seconds: cookieSeconds,
+  } as const satisfies NewCookie;
   return { statements, cookie };
-});
-
-/** For tests: signs in without a code, and gives the value of the browser's cookie. */
-export const simulatedSession = Effect.fnUntraced(function* (accountId: string) {
-  const { secret, statement } = yield* newSession(accountId);
-  yield* statement;
-  return secret;
 });
 
 export const noSession: NewCookie = { kept: "session", value: null, seconds: 0 };

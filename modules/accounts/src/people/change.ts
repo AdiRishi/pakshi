@@ -38,7 +38,7 @@ import {
   versionOf,
 } from "./rows.ts";
 
-type Change = Partial<Omit<PersonRow, "id" | "created_at" | "email_proven">>;
+type Change = Partial<Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at">>;
 
 /** An account has a value for each required field, and a person without one can lack some. */
 const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow) {

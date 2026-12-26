@@ -58,7 +58,9 @@ site.on("content.published", async ({ collection, entry, first }) => {
 | --- | --- |
 | `content.published` | Staff published an entry, or its time came: `collection`, `entry`, `language`, and `first` for the first time |
 | `form.submitted` | `collection` and `record` |
-| `account.created`, `account.deleted` | `account`, or `accountId`. The second also runs for somebody [without an account](./accounts.mdx#people-without-an-account) |
+| `account.created` | Somebody can sign in from now on, because they did, or because staff or your code added them: `account` |
+| `account.joined` | They signed in for the first time: `account`. It comes once for each person, right after `account.created` if they came by themselves |
+| `account.deleted` | `accountId`, also of somebody [without an account](./accounts.mdx#people-without-an-account) |
 | `access.started`, `access.ended` | `account`, `collection`, `entryId`, which can be `"all"`, and the `reason` that it ended |
 | `payment.paid` | `payment`, and `created` with the new records. Renewals send it too. |
 | `payment.refunded` | `payment`, and `removed` with the records as they were |

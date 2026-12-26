@@ -22,11 +22,13 @@ export const PersonRow = Schema.Struct({
   email_proven: Schema.BooleanFromBit,
   may_sign_in: Schema.BooleanFromBit,
   created_at: Schema.Int,
+  /** When they first signed in, or `null` for somebody who never did. */
+  joined_at: Schema.NullOr(Schema.Int),
 });
 export type PersonRow = typeof PersonRow.Type;
 /** The columns of `PersonRow`. */
 export const personColumns =
-  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at";
+  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, joined_at";
 
 /** Somebody with an account, who always has an address to sign in with. */
 export const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });

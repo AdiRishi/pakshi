@@ -54,12 +54,14 @@ export const newPerson = Effect.fnUntraced(function* (
     id: crypto.randomUUID(),
     created_at: yield* Clock.currentTimeMillis,
   };
-  const { id, email, name, phone, language, fields, email_proven, may_sign_in, created_at } = row;
+  const { id, email, name, phone, language, fields } = row;
+  const { email_proven, may_sign_in, created_at, joined_at } = row;
   const statements: readonly Statement<object>[] = [
     sql`INSERT INTO accounts
-        (id, email, name, phone, language, fields, email_proven, may_sign_in, created_at)
+        (id, email, name, phone, language, fields, email_proven, may_sign_in, created_at,
+          joined_at)
       VALUES (${id}, ${email}, ${name}, ${phone}, ${language}, ${yield* encodeFields(fields)},
-        ${Number(email_proven)}, ${Number(may_sign_in)}, ${created_at})`,
+        ${Number(email_proven)}, ${Number(may_sign_in)}, ${created_at}, ${joined_at})`,
     ...(yield* useFiles(id, fields)),
     ...(may_sign_in ? yield* tellCreated(yield* asAccount(row)) : []),
   ];
@@ -142,6 +144,7 @@ export const addPerson = Effect.fnUntraced(function* (
         fields,
         email_proven: false,
         may_sign_in: email !== null,
+        joined_at: null,
       });
       yield* batch(statements);
       return { row, isNew: true };

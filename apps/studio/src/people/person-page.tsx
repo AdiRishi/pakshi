@@ -58,6 +58,12 @@ function OnePerson({ person, accounts, back }: PersonProps) {
   const clock = useClock();
   const { collections } = useSite();
   const languageName = useSiteLanguageName();
+  const { hasAccount, joinedAt } = person;
+  const withoutAccount = t(person.email ? "people.canInvite" : "people.cantSignIn");
+  const joined =
+    joinedAt === null
+      ? t("people.neverSignedIn")
+      : t("people.joined", { when: formatMoment(joinedAt, clock) });
   const { fields } = accounts;
   const can = useCan();
   const [isEditing, setIsEditing] = useState(false);
@@ -80,7 +86,7 @@ function OnePerson({ person, accounts, back }: PersonProps) {
       width="text"
       note={[
         t("people.sinceWhen", { when: formatMoment(person.createdAt, clock) }),
-        ...(person.hasAccount ? [] : [t(person.email ? "people.canInvite" : "people.cantSignIn")]),
+        hasAccount ? joined : withoutAccount,
       ].join(" ")}
       actions={
         !isEditing &&

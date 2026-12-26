@@ -33,6 +33,8 @@ const ListedPerson = Schema.Struct({
 });
 const OpenedPerson = Schema.Struct({
   ...ListedPerson.fields,
+  /** When they first signed in, in milliseconds since 1970. `null` if they never did. */
+  joinedAt: Schema.NullOr(Schema.Int),
   /** They have signed in with their address, so staff can't change it any more. */
   isEmailProven: Schema.Boolean,
   /** Goes back with a change. If the account has changed since, that is refused with `condition`. */

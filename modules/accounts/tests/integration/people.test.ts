@@ -51,6 +51,7 @@ it("keeps somebody without an account away from the site's code until they sign 
   await signIn(site, site.browser(), ines);
   expect(await site.events()).toMatchObject([
     { name: "account.created", event: { account: { id, email: ines, school: "Hill Road" } } },
+    { name: "account.joined", event: { account: { id } } },
   ]);
 });
 
@@ -72,8 +73,13 @@ it("lets nobody in on an invited site whom staff only wrote down, until they inv
     subject: "Vous avez un compte chez Tom & <Asha>",
   });
   const browser = site.browser();
+  expect((await site.events()).map(({ name }) => name)).toEqual(["account.created"]);
   await signIn(site, browser, ines);
   expect(await site.currentId(visitorOf(browser))).toBe(id);
+  expect((await site.events()).map(({ name }) => name)).toEqual([
+    "account.created",
+    "account.joined",
+  ]);
 });
 
 it("gives an account to somebody whom the site's code adds, with what they told before", async () => {

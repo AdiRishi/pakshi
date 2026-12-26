@@ -139,6 +139,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
   const fileOf = yield* findFiles(filesIn(fields, row.fields, true));
   return {
     ...showListed(row),
+    joinedAt: row.joined_at,
     isEmailProven: row.email_proven,
     version: yield* versionOf(row),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),

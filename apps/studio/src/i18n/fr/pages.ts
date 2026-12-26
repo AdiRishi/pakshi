@@ -146,6 +146,8 @@ export const pages: typeof english = {
     noAccount: "Pas de compte",
     canInvite:
       "Cette personne n'a pas de compte. Envoyez une invitation pour qu'elle puisse se connecter.",
+    joined: "Première connexion : {{when}}.",
+    neverSignedIn: "Cette personne ne s'est pas encore connectée.",
     cantSignIn:
       "Cette personne n'a pas de compte, et ne peut pas se connecter sans adresse e-mail.",
     since: "Ajout",

@@ -61,7 +61,7 @@ const definitionWith = (
   accounts: { join: "anyone", signInWith: ["email"], fields: {}, ...accounts },
   secrets: [],
   handlers: {
-    events: ["account.created", "account.deleted"],
+    events: ["account.created", "account.joined", "account.deleted"],
     jobs: [],
     actions: [],
     reports: [],

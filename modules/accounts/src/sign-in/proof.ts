@@ -7,10 +7,10 @@ import type { SqlError } from "effect/sql/SqlError";
 
 import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
 import { GuestMoves } from "../hooks.ts";
-import { newPerson, tellCreated } from "../people/create.ts";
 import { accountSettings, findPersonByEmail, type PersonRow } from "../people/rows.ts";
 import { startSession } from "../sessions/sessions.ts";
 import { noAttempt, proveAttempt, useAttempt, usedTwice } from "./attempt.ts";
+import { joinedTwice, letIn, type SomebodyThere } from "./let-in.ts";
 
 /** What follows once somebody has shown that an address is theirs. */
 type Next =
@@ -31,35 +31,9 @@ export const missingFields = (fields: AccountFields, stored: Stored): AccountFie
   );
 
 /** Somebody in this browser who has shown that an address is theirs. */
-export interface Proven {
+interface Proven extends SomebodyThere {
   readonly attemptId: string;
-  readonly email: string;
-  /** The one that they read the page in. Their emails follow it from then on. */
-  readonly language: string;
 }
-
-/** What gives them an account, or what they show with this sign-in about the one that they have. */
-const letIn = Effect.fnUntraced(function* (
-  { email, language }: Proven,
-  person: PersonRow | null,
-  given: Stored,
-) {
-  const proven = { email_proven: true, may_sign_in: true };
-  if (!person)
-    return yield* newPerson({ email, name: null, phone: null, language, fields: given, ...proven });
-  const row = { ...person, ...proven, language: person.language ?? language };
-  const { sql, guard } = yield* Database;
-  const change = sql`UPDATE accounts
-    SET email_proven = 1, may_sign_in = 1, language = ${row.language} WHERE id = ${row.id}`;
-  if (person.may_sign_in) return { row, statements: [change] };
-  const isFaster = guard(
-    joinedTwice,
-    sql`SELECT 1 FROM accounts WHERE id = ${row.id} AND may_sign_in = 1`,
-  );
-  const tell = yield* tellCreated({ ...row, email });
-  return { row, statements: [isFaster, change, ...tell] };
-});
-const joinedTwice = "accounts joined";
 
 /** Signs in with everything that belongs to it: a new account, and what the guest had before. */
 const enter = Effect.fnUntraced(function* (
@@ -69,15 +43,13 @@ const enter = Effect.fnUntraced(function* (
 ) {
   const { batch } = yield* Database;
   const guest = (yield* Call).visitor?.guest ?? null;
-  const { row, statements } = yield* letIn(proven, person, given);
-  const session = yield* startSession(row.id);
+  const { id, statements } = yield* letIn(proven, person, given);
+  const session = yield* startSession(id);
   yield* batch([
     ...(yield* useAttempt(proven.attemptId)),
     ...statements,
     ...session.statements,
-    ...(guest === null
-      ? []
-      : yield* (yield* GuestMoves).move(guest, { id: row.id, email: proven.email })),
+    ...(guest === null ? [] : yield* (yield* GuestMoves).move(guest, { id, email: proven.email })),
   ]);
   const next: Next = { is: "signed_in", cookies: [session.cookie, noAttempt] };
   return next;
