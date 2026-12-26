@@ -1,6 +1,6 @@
 /**
- * What `<Form>` adds to the inputs of the site, to tell people from programs. No field can have such
- * a name.
+ * What `<Form>` and `<ActionForm>` add to the inputs of the site, to tell people from programs. No
+ * field can have such a name.
  */
 export const formInputs = {
   /** Nobody sees it, so only a program writes something in it. */
@@ -10,6 +10,9 @@ export const formInputs = {
   /** Milliseconds that the page was open, which only a browser with JavaScript can say. */
   waited: "pakshi.waited",
 };
+
+/** Milliseconds. Nobody reads and fills in a form in less. */
+export const leastTimeOpen = 2000;
 
 /** The `id` of a form in its page, and of the thanks in its place, so that a browser can go there. */
 export const formAnchor = (form: string) => `form-${form}`;

@@ -209,6 +209,22 @@ const signIn = Command.make(
   ),
 );
 
+const runJob = Command.make(
+  "run-job",
+  {
+    name: Argument.String("name").pipe(
+      Argument.withDescription(
+        'What the site calls it, such as reminders in site.job("reminders")',
+      ),
+    ),
+  },
+  answerWith(() => import("./commands/run-job.ts").then(({ runJob }) => runJob)),
+).pipe(
+  Command.withDescription(
+    "Run a job now, on the site that `npm run dev` runs, without waiting for its time",
+  ),
+);
+
 const secretName = {
   name: Argument.String("name").pipe(Argument.withDescription("Such as STRIPE_SECRET_KEY")),
 };
@@ -396,6 +412,7 @@ Command.make("pakshi").pipe(
     failures,
     owner,
     signIn,
+    runJob,
     secret,
     domain,
     importEntries,

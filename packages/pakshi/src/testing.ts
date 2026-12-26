@@ -1,23 +1,24 @@
 import type { SiteCaller } from "@repo/definition/hosting";
 import { visitorCookieName } from "@repo/definition/wire";
 import { connectToRuntime } from "@repo/local/runtime-client";
-import type { Say, TurnedOff, New, Fields, Money, ValueObject } from "@repo/module/site";
+import type { Fields, KeptAs, Money, New, Say, TurnedOff, ValueObject } from "@repo/module/site";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
 import { contextOf, runIn, type Visitor } from "./calling/context.ts";
-import { visitorOf } from "./calling/cookies.ts";
+import { leaveCookies, signInOf, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
-import { accountsSystem, signInPath, type Account } from "./features/accounts.ts";
+import { accountsSystem, encodeAccount, signInPath, type Account } from "./features/accounts.ts";
 import type { Duration } from "./handlers/workflows.ts";
 import type { FormAnswer } from "./react/form.tsx";
 import { problemWith, RefusalError } from "./refusal.ts";
 import { collectionOf } from "./scope.ts";
 import type { Site } from "./site.ts";
+import { cookiesOf } from "./testing/cookies.ts";
 import type { Differs } from "./testing/differs.ts";
 import { millisecondsOf } from "./testing/duration.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
@@ -36,6 +37,8 @@ type WrittenByStaff<S> = {
   [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "content" | "single" } ? N : never;
 }[keyof DataOf<S>] &
   string;
+/** The fields of a form that a visitor fills in. */
+type Sent<F extends Fields> = Omit<F, KeptAs<"hidden", F>>;
 /** What visitors send. */
 type FormsOf<S> = {
   [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "form" } ? N : never;
@@ -58,13 +61,21 @@ type PersonOf<S> = S extends {
 
 export interface TestSite<S extends AnySite> {
   /**
-   * Someone on the website. With an email, they are signed in. `headers` come with everything that
-   * they ask for, as in `{ headers: { "cf-ipcountry": "IN" } }` for somebody in India.
+   * Someone on the website, whose browser keeps its cookies. With an email, they are signed in.
+   * `headers` come with everything that they ask for, as in `{ headers: { "cf-ipcountry": "IN" } }`
+   * for somebody in India.
    */
   visitor(
     person?: PersonOf<S>,
     options?: { headers?: { readonly [name: string]: string } },
   ): Promise<TestVisitor>;
+  /**
+   * Adds a person in Studio, as staff do. Without an email address they have no account and can't sign
+   * in, but a record can belong to them, with their `id` as its `accountId`.
+   */
+  addPerson(
+    person: Omit<PersonOf<S>, "email"> & { readonly email?: string },
+  ): Promise<{ id: string }>;
   /** Changes an entry with this ID and publishes it, for example in another language. */
   publish<N extends WrittenByStaff<S>>(
     collection: N,
@@ -85,7 +96,7 @@ export interface TestSite<S extends AnySite> {
    * Sends a form as a visitor would. If something is wrong with it, it throws a `Refusal` whose
    * `fields` say what the visitor sees.
    */
-  submit<N extends FormsOf<S>>(form: N, values: New<FieldsIn<DataOf<S>[N]>>): Promise<void>;
+  submit<N extends FormsOf<S>>(form: N, values: New<Sent<FieldsIn<DataOf<S>[N]>>>): Promise<void>;
   /** Presses a button in Studio, and returns what it says. */
   press(
     collection: keyof DataOf<S> & string,
@@ -122,8 +133,9 @@ export interface TestVisitor {
   /** `null` for someone who isn't signed in. */
   readonly accountId: string | null;
   /** Runs your server code as this visitor. */
-  run<T>(code: () => PromiseLike<T>): Promise<T>;
-  fetch(path: `/${string}`, init?: RequestInit): Promise<Response>;
+  run<T>(code: () => T | PromiseLike<T>): Promise<T>;
+  /** Opens a path of the site, or a whole address of it, such as that of a private file. */
+  fetch(address: string, init?: RequestInit): Promise<Response>;
 }
 
 /** A year with a job every minute would take an hour. A daily job still runs on each day of it. */
@@ -140,6 +152,8 @@ interface Stage {
   readonly texts: FilesOfTexts;
   /** From TanStack Start. Only inside of it, `getRequestHeader` and the like find the request. */
   readonly createServerEntry: (entry: Fetcher) => Fetcher;
+  /** What code inside of it wants to send along, such as a cookie. */
+  readonly getResponseHeaders: () => Headers;
   readonly bindings: SiteBindings & {
     readonly WORKFLOWS: WorkflowsBinding;
     /** The Runtime at its own address. */
@@ -241,9 +255,13 @@ export async function startTestSite<S extends AnySite>(
     onlyLooks: false,
     origin: address,
   });
-  const run = async <T>(code: () => PromiseLike<T>, request: Request, visitor: Visitor | null) => {
+  const run = async <T>(
+    code: () => T | PromiseLike<T>,
+    request: Request,
+    visitor: Visitor | null,
+  ) => {
     const reads = request.headers.get("Accept-Language") ?? "";
-    const context = { ...surroundings, visitor, reads };
+    const context = { ...surroundings, ...signInOf(request), visitor, reads, newCookies: [] };
     const work = async () =>
       runWithStartContext(
         {
@@ -262,13 +280,13 @@ export async function startTestSite<S extends AnySite>(
       async fetch() {
         resolve(work());
         await Promise.allSettled([promise]);
-        return new Response();
+        return new Response(null, { headers: stage.getResponseHeaders() });
       },
     });
-    await entry.fetch(request);
+    const answer = leaveCookies(context, await entry.fetch(request));
     const result = await promise;
     await settle();
-    return result;
+    return { result, answer };
   };
   const actor = "business";
   const scope = {
@@ -359,30 +377,52 @@ export async function startTestSite<S extends AnySite>(
       // SAFETY: It is a number or an amount, and an owner sees both.
       return decode(value) as number | Money;
     },
+    async addPerson(person) {
+      const { values, files } = encodeAccount(definition, person);
+      const { id } = await staff.call(
+        "accounts.create",
+        { person: values, invite: false },
+        { files },
+      );
+      return { id };
+    },
     async visitor(person, { headers = {} } = {}) {
-      const account = person && (await run(() => accounts.add(person), new Request(address), null));
+      const account =
+        person && (await run(() => accounts.add(person), new Request(address), null)).result;
       const origin = new URL(address);
-      const cookies = [
-        `${visitorCookieName("guest", origin)}=${crypto.randomUUID()}`,
-        ...(account
-          ? [`${visitorCookieName("session", origin)}=${await runtime.signIn(account.id)}`]
-          : []),
-      ].join("; ");
+      const { cookie = "", ...others } = Object.fromEntries(new Headers(headers));
+      const cookies = cookiesOf(
+        [
+          cookie,
+          `${visitorCookieName("guest", origin)}=${crypto.randomUUID()}`,
+          ...(account
+            ? [`${visitorCookieName("session", origin)}=${await runtime.signIn(account.id)}`]
+            : []),
+        ].join("; "),
+      );
       const request = (path: string, init?: RequestInit) => {
         // As Cloudflare hands over a visitor's request. A browser follows a redirect itself.
         const made = new Request(new URL(path, address), { redirect: "manual", ...init });
-        for (const [name, value] of Object.entries(headers))
+        for (const [name, value] of Object.entries(others))
           if (!made.headers.has(name)) made.headers.set(name, value);
-        made.headers.set("Cookie", cookies);
+        // What a test gives this one request comes first, and so it wins.
+        const more = made.headers.get("Cookie");
+        made.headers.set("Cookie", [...(more === null ? [] : [more]), cookies.all()].join("; "));
         return made;
       };
       return {
         accountId: account?.id ?? null,
-        run: (code) => {
+        async run(code) {
           const page = request("/");
-          return run(code, page, visitorOf(page));
+          const { result, answer } = await run(code, page, visitorOf(page));
+          cookies.take(answer);
+          return result;
         },
-        fetch: (path, init) => worker.fetch(request(path, init), bindings),
+        async fetch(path, init) {
+          const answer = await worker.fetch(request(path, init), bindings);
+          cookies.take(answer);
+          return answer;
+        },
       };
     },
     emails: runtime.emails,
