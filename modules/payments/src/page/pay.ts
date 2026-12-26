@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import { isAddress } from "@repo/email";
 import { Call } from "@repo/module/runtime";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
@@ -72,7 +73,7 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     const { say } = yield* writingFor(visit);
     const { pages } = (yield* Call).release.definition;
     const own = visit.framed ? undefined : pages.signIn;
-    const signIn = new URL(own ?? "/pakshi/sign-in", visit.url);
+    const signIn = new URL(own ?? signInPage, visit.url);
     signIn.searchParams.set("returnTo", yield* payUrl(payment));
     if (!person) return { page: yield* goOn(visit, signIn.href) };
     const more = html`<p><a class="button" href="${signIn.href}">${say("signIn")}</a></p>`;
