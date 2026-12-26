@@ -30,11 +30,15 @@ export const refuseIf = Effect.map(
       ),
 );
 
-/** Stops a batch that saves something for an account that is gone, whose data nobody would delete. */
+/**
+ * Stops a batch that saves something for an account that is gone, whose data nobody would delete.
+ * `kept` finds a record that named this account before, which may go on naming it: somebody who
+ * changes another field sends the whole record back.
+ */
 export const refuseWithoutAccount = Effect.map(
   Effect.all([Database, Accounts]),
   ([{ sql, guard }, { exists }]) =>
-    (accountId: string) =>
+    (accountId: string, kept: Statement<object> = sql`SELECT 1 WHERE 0`) =>
       guard(
         write(
           new Refusal({
@@ -43,7 +47,7 @@ export const refuseWithoutAccount = Effect.map(
             says: forStaff.said("accountGone"),
           }),
         ),
-        sql`SELECT 1 WHERE NOT EXISTS (${exists(accountId)})`,
+        sql`SELECT 1 WHERE NOT EXISTS (${exists(accountId)}) AND NOT EXISTS (${kept})`,
       ),
 );
 

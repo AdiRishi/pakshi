@@ -1,3 +1,4 @@
+import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Database, forgetInActivity } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -5,6 +6,7 @@ import * as Predicate from "effect/Predicate";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
+import { valueOf } from "../conditions/sql.ts";
 import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { refuseWithoutAccount } from "../refusals.ts";
@@ -37,6 +39,7 @@ export const statementsFor = Effect.fnUntraced(function* (
   goes: "record" | "account" = "record",
 ) {
   const run = yield* toStatement;
+  const { sql } = yield* Database;
   const withoutAccount = yield* refuseWithoutAccount;
 
   const deletions = changes.filter(({ change }) => change === "delete");
@@ -87,7 +90,9 @@ export const statementsFor = Effect.fnUntraced(function* (
     ];
   });
   return [
-    ...accountsIn(changes).map(withoutAccount),
+    ...accountsIn(changes).map(({ id, kept }) =>
+      withoutAccount(id, kept && sql.unsafe<object>(kept.text, [...kept.values])),
+    ),
     ...before.map(run),
     ...(deletions.length ? yield* yield* AfterDeleting : []),
     ...after.map(run),
@@ -114,24 +119,43 @@ const addedTo = (collection: Collection, changes: readonly Change[]) =>
     ),
   );
 
-/** The owners of new records, and the people that a field names. */
-const accountsIn = (changes: readonly Change[]) => [
-  ...new Set(
-    changes.flatMap((change) => {
-      const naming = [...change.collection.fields.values()].filter(
-        ({ field }) => field.kind === "account",
-      );
-      const saved = [
-        "record" in change ? change.record.values : {},
-        "edit" in change ? change.edit.values : {},
-      ];
-      const owner = "record" in change ? change.record.accountId : null;
-      return [owner, ...saved.flatMap((values) => naming.map(({ key }) => values[key]))].filter(
-        Predicate.isString,
-      );
-    }),
-  ),
-];
+interface Named {
+  readonly id: string;
+  /** Finds the record that is changed, if it names this account in the same field already. */
+  readonly kept?: { readonly text: string; readonly values: readonly (string | number | null)[] };
+}
+
+/**
+ * The owners of new records, and the people that a field names. A record that exists may go on
+ * naming somebody whose account is gone, as long as nobody changes that field.
+ */
+const accountsIn = (changes: readonly Change[]): readonly Named[] =>
+  changes.flatMap((change): Named[] => {
+    const { collection } = change;
+    const naming = [...collection.fields.values()].filter(({ field }) => field.kind === "account");
+    const idsIn = (values: Stored) =>
+      naming.flatMap(({ name, key }) => {
+        const id = values[key];
+        return Predicate.isString(id) ? [{ name, id }] : [];
+      });
+    const owner = "record" in change ? change.record.accountId : null;
+    return [
+      ...(owner === null ? [] : [{ id: owner }]),
+      ...("record" in change && !("edit" in change)
+        ? idsIn(change.record.values).map(({ id }) => ({ id }))
+        : []),
+      ...("edit" in change
+        ? idsIn(change.edit.values).map(({ name, id }) => ({
+            id,
+            kept: {
+              text: `SELECT 1 FROM ${collection.source} e
+                WHERE ${change.target.where.text} AND ${valueOf(collection, name, "e")} = ?`,
+              values: [...change.target.where.values, id],
+            },
+          }))
+        : []),
+    ];
+  });
 
 function stepsOf(change: Change, now: number): readonly Step[] {
   switch (change.change) {

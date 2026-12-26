@@ -493,4 +493,11 @@ it("refuses a record that names an account which isn't there, and brings only th
   expect(meal?.cook).toEqual({ id: "tom", name: "Name of tom" });
   await expect(site.update("meals", id, { cookId: "nobody" })).rejects.toMatchObject(gone);
   expect((await site.list("meals", { where: { cookId: "tom" } })).items).toHaveLength(1);
+
+  // Somebody who changes the dish sends the cook back as it was, also after the cook has left.
+  await site.rows("UPDATE records_meals SET \"cook_id:account\" = 'nobody'");
+  expect(await site.update("meals", id, { dish: "Sambar", cookId: "nobody" })).toMatchObject({
+    dish: "Sambar",
+    cookId: "nobody",
+  });
 });
