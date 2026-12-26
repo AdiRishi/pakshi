@@ -44,9 +44,15 @@ export const findForRecords = find(isForRecords);
 /** Both. */
 export const findForStaff = find(isForStaff);
 
-/** Whether staff keep something beside the answers of a form, such as who has dealt with it. */
-const hasOwnFields = ({ made, fields }: CollectionDefinition) =>
-  made === "form" && Object.keys(sentByVisitors(fields)).length < Object.keys(fields).length;
+/** Whether staff change something beside the answers of a form, such as who has dealt with it. */
+function hasOwnFields({ made, fields }: CollectionDefinition) {
+  if (made !== "form") return false;
+  const sent = sentByVisitors(fields);
+  return Object.entries(fields).some(
+    ([name, field]) =>
+      !Object.hasOwn(sent, name) && (("staff" in field && field.staff) || "edit") === "edit",
+  );
+}
 
 /** What staff may do with it, whoever they are. */
 export function allowed({ definition }: Collection) {

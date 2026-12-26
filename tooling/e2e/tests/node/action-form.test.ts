@@ -474,3 +474,23 @@ it("takes what a guest writes at once, and nothing from a program that skips the
   await page.getByRole("button", { name: "Make it" }).click();
   await expect(page.getByRole("button")).toHaveText("Forget A blue bowl");
 }, 60_000);
+
+it("keeps the page when the rules of a new form can't come, and asks for them again", async () => {
+  const { page, address } = await openPots();
+  await page.goto(`${address}/wish`, { waitUntil: "networkidle" });
+  let asked = 0;
+  await page.route("**/_serverFn/**", async (route) => {
+    const isAsking = route.request().postData()?.includes("pakshi.describe") === true;
+    if (!isAsking) return route.continue();
+    asked += 1;
+    return route.abort();
+  });
+  await page.getByLabel("Wish").fill("A blue bowl");
+  await page.getByRole("button", { name: "Make it" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "This form couldn't load. Please check your connection and reload the page.",
+    { timeout: 15_000 },
+  );
+  await expect(page.getByRole("heading")).toHaveText("Your wishes");
+  expect(asked).toBeLessThan(10);
+}, 60_000);

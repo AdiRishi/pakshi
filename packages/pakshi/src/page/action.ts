@@ -1,4 +1,4 @@
-import { type Fields, inputsOf } from "@repo/definition";
+import type { Fields } from "@repo/definition";
 import { isOnlyKept, isSentAfterwards, markOf } from "@repo/definition/wire";
 import type { Value, ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
@@ -8,7 +8,14 @@ import { isPakshisRedirect, previewRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
-import { about, fieldsOfInput, type ServedWithFields, type Returned, type Run } from "./call.ts";
+import {
+  about,
+  fieldsOfInput,
+  inputsOfAction,
+  type ServedWithInputs,
+  type Returned,
+  type Run,
+} from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { checkSender } from "./check-sender.ts";
 import { addressIn } from "./go.ts";
@@ -141,6 +148,7 @@ export function action(written: Written | Run) {
   const options = written instanceof Function ? { run: written } : written;
   const { input, signedIn = false, refusals = {}, limit, refresh = true, run }: Written = options;
   const fields = fieldsOfInput(input);
+  const inputs = inputsOfAction(fields, signedIn);
 
   async function perform(
     context: Context,
@@ -155,9 +163,7 @@ export function action(written: Written | Run) {
       ...(keepsPage && { keepsPage }),
     });
     try {
-      // A guest gets no further than the sign-in page there, and a program neither.
-      if (form && !signedIn)
-        await checkSender(context, { action: `${known.file} ${known.name}`, form, fields });
+      if (form) await checkSender(context, { action: `${known.file} ${known.name}`, form, inputs });
       const values = await readInput(context, fields, given);
       const account = signedIn ? await whoIsHere(context) : undefined;
       if (account === null) {
@@ -219,11 +225,11 @@ export function action(written: Written | Run) {
     return { goesOn: false, message };
   }
 
-  const known: ServedWithFields = {
+  const known: ServedWithInputs = {
     kind: "action",
-    fields,
+    inputs,
     async serve(data) {
-      if (data instanceof FormData && data.has(parts.describe)) return inputsOf(fields);
+      if (data instanceof FormData && data.has(parts.describe)) return inputs;
       const context = currentContext();
       const forWhom = data instanceof FormData ? data.get(parts.comeBack) : null;
       if (typeof forWhom === "string") return comeBack(context, forWhom);

@@ -38,6 +38,7 @@ import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts"
 import { answersIn } from "./answers.ts";
 import { findForm } from "./gone.ts";
 import { formEmail, type Notice } from "./notice.ts";
+import { addressField } from "./reply-values.ts";
 import { settingsOf, toldAbout } from "./settings.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
@@ -157,10 +158,8 @@ function shorten(lines: readonly { readonly question: string; readonly answer: s
 }
 
 /** The visitor's address, so that an answer goes to them. */
-function replyAddress({ fields }: Collection, stored: Stored) {
-  const email = [...fields.values()].find(
-    ({ field }) => field.kind === "text" && field.format === "email",
-  );
+function replyAddress(form: Collection, stored: Stored) {
+  const email = addressField(form);
   const address = email ? textOf(stored[keyOf(email.name, email.field)]) : "";
   return isEmailAddress(address) ? address : undefined;
 }

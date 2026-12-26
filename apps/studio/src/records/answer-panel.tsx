@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { labelOf, sentByVisitors } from "@repo/definition";
 import {
   ActionMenu,
   Button,
@@ -93,15 +93,15 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
   const { momentInside } = useFormat();
   const { name: site } = useSite();
   const describe = useDescribe();
-  const own = editable(collection.fields);
   const { answers: _, ...fields } = collection.fields;
+  const theirs = sentByVisitors(fields);
   const [isChanging, setIsChanging] = useState(false);
   const actions = useSiteActions({ collection, record, titles });
   const deleting = useDeleting(collection, record, async () => onGone());
   const { values, deletedAt } = record;
 
   const given = Object.entries(fields).filter(([name]) => !isBlank(values[name]));
-  const sent = given.filter(([name]) => !(name in own));
+  const sent = given.filter(([name]) => name in theirs);
   /** Where the answer goes: the first email address that the visitor wrote. */
   const [to] = sent.flatMap(([name, field]) =>
     field.kind === "text" && field.format === "email" ? [readText(values[name]) ?? ""] : [],

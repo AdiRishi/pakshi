@@ -10,7 +10,7 @@ it("keeps a field of a form for staff, whatever a visitor sends", async () => {
           made: "form",
           fields: {
             message: { kind: "text" },
-            answered: { kind: "boolean", visitor: "hidden", default: false },
+            answered: { kind: "boolean", visitor: "hidden" },
           },
           todo: { answered: false },
         },
