@@ -254,9 +254,9 @@ async function payTheRest(token: string) {
 Staff do these in Studio under Payments, and you write no code for them:
 
 - **They say that something is paid** if they have the money already, in cash or by bank transfer. It works for each open payment: a booking that somebody has started, a bill, or the next month of a membership. Your site gets the same `payment.paid`, and the buyer the same receipt.
-- **They ask somebody for a payment** for anything that the site doesn't sell. Pakshi emails the link, or staff send it themselves. Such a bill stays open until it is paid or staff take it back.
+- **They ask somebody for a payment** for anything that the site doesn't sell. Pakshi emails the link, or staff send it themselves. Staff choose the last day to pay it, which is two weeks ahead if they don't. If it is still open in the morning of that day, the buyer gets one more email. After that it stays open until it is paid or staff take it back. If it is for a booking, they choose whether that goes too.
 - **They say that it was a mistake** if the money never came, for example because somebody else paid. The payment stays in the books with the same amount taken off, and staff choose what is true now:
-  - **They still have to pay.** A new bill for the same thing takes the place of the old one, and the old link leads to it. A booking and an order wait up to 30 days for their payment, and then go. A booking for which other money came stays. What `opens` had opened is closed until they pay. A membership whose month is owed ends after seven days without payment.
+  - **They still have to pay.** A new bill for the same thing takes the place of the old one, and the old link leads to it. A booking keeps its place and an order its things until the last day to pay, which staff choose. After that they go. A booking for which other money came stays. What `opens` had opened is closed until they pay. A membership whose month is owed ends after seven days without payment.
   - **Cancel what they bought too.** It goes as with a refund of all of the money.
 
   Your site gets `payment.refunded` in both cases, and `removed` has the records only if they were cancelled. The buyer gets an email that says it was a mistake.

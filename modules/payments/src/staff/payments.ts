@@ -6,6 +6,7 @@ import { Call, isOneOf, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { moneyOf } from "../books/money-of.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
 import type { money, PaymentsAsked } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
@@ -83,13 +84,18 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     sql`(source = ${id} OR payment_id = ${id})
       AND (state <> 'done' OR counts_at IS NOT NULL)`,
   );
+  const record = recordFor(payment);
+  const paid = record
+    ? yield* payments.find(sql`state IN ('processing', 'paid') AND refunded < amount
+        AND id <> ${id} AND ${moneyOf(sql, record)}`)
+    : [];
   return {
     ...line,
     accountId: yield* accountOfBuyer(payment),
     left: wireMoney(totalOf(left), currency),
     credit: wireMoney(credit, currency),
     creates,
-    for: recordFor(payment),
+    for: record,
     order: payment.goods,
     opens,
     metadata,
@@ -98,6 +104,11 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     byHand,
     isOwnBill: payment.bill !== null,
     instead: payment.instead,
+    besides: paid.map((one) => ({
+      id: one.id,
+      buyer: { name: one.buyerName, email: one.buyerEmail },
+      amount: wireMoney(one.amount - one.refunded, one.currency),
+    })),
     refunds: refunds.map((one) => ({
       id: one.id,
       amount: wireMoney(one.amount, one.currency),

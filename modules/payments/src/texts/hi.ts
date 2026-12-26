@@ -199,6 +199,11 @@ export const hi = translation<typeof en>()({
   nameMissing: "अपना नाम लिखें।",
   withhold: "मेरा पता न लिखें",
   withholdWhy: "तब आपके बिल पर सिर्फ़ आपका नाम और देश होगा।",
+  "mail.billBy": "कृपया {day} तक भुगतान कर दें।",
+  "mail.billDue": "भुगतान अभी बाक़ी है: {title}",
+  "mail.billDueHeading": "अभी भुगतान नहीं हुआ है",
+  "mail.billDueWhy":
+    '"{title}" के {amount} देने का आज आख़िरी दिन है। अगर आप भुगतान कर चुके हैं, तो इस ईमेल पर ध्यान न दें।',
   "mail.bill": "भुगतान करना है: {title}",
   "mail.billHeading": "एक भुगतान बाक़ी है",
   "mail.billWhy": 'कृपया "{title}" के लिए {amount} का भुगतान करें।',

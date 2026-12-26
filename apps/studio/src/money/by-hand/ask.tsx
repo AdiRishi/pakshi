@@ -21,6 +21,7 @@ import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import { useSite, useSiteLanguageName } from "../../shell/site.ts";
 import { providersQuery, refreshShopAndMoney } from "../data.ts";
+import { DueField, useUsualDue } from "./due.tsx";
 import { words } from "./words.ts";
 
 /** Lets whoever may write payments down write a bill for anything. */
@@ -53,6 +54,7 @@ interface Values {
   name: string;
   email: string;
   language: string | null;
+  due: string | null;
   sends: boolean;
 }
 
@@ -72,14 +74,15 @@ function Bill({ currencies, onClose }: BillProps) {
       name: "",
       email: "",
       language: languages[0] ?? null,
+      due: useUsualDue(),
       sends: true,
     },
-    required: ["title", "amount", "currency"],
+    required: ["title", "amount", "currency", "due"],
     check: ({ amount, email, sends }) => ({
       amount: amount !== null && amount <= 0 ? text.noAmount : undefined,
       email: sends && !email.trim() ? text.emailNeeded : undefined,
     }),
-    save: ({ title, amount, currency, name, email, language, sends }) =>
+    save: ({ title, amount, currency, name, email, language, due, sends }) =>
       atFields(async () => {
         if (amount === null || currency === null) return;
         const { id } = await api.call("money.ask", {
@@ -87,6 +90,7 @@ function Bill({ currencies, onClose }: BillProps) {
           amount: wireMoney(amount, currency),
           buyer: { name: name.trim() || null, email: email.trim() || null },
           language,
+          due,
           sends,
           once,
         });
@@ -134,6 +138,7 @@ function Bill({ currencies, onClose }: BillProps) {
           {...form.field("language")}
         />
       )}
+      <DueField hint={sends ? text.dueRemind : text.dueNoEmail} {...form.field("due")} />
       <CheckField label={text.sends} {...form.field("sends")} />
     </FormDialog>
   );

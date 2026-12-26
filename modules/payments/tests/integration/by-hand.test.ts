@@ -12,6 +12,7 @@ const askAsha = (site: TestSite, once = "dialog") =>
     amount: money(3000),
     buyer: asha,
     language: null,
+    due: null,
     sends: true,
     once,
   });
@@ -25,6 +26,7 @@ const mistake = async (site: TestSite, payment: string, outcome: "owed" | "cance
     left,
     reason: "That was Ravi's money",
     outcome,
+    due: null,
   });
 };
 const courses = { title: "The course", opens: { videos: "all" }, amount: 4500 } as const;
@@ -53,6 +55,27 @@ it("sends a bill that stays open until somebody pays it online", async () => {
   ).rejects.toMatchObject({
     code: "condition",
   });
+});
+
+it("says by when a bill is to be paid, and writes once more on that day if it isn't", async () => {
+  const site = await openSite();
+  const { id } = await askAsha(site);
+  const other = await askAsha(site, "paid in time");
+  await site.settleDown();
+  const day14 = dayOf(site.now() + 14 * day);
+  expect(await lookAt(site, id)).toMatchObject({ dueOn: day14 });
+  expect(site.emails[0]?.text).toContain("Please pay it by");
+  await pay(site, other.id);
+  await site.settleDown();
+  const before = site.emails.length;
+  await site.advance(13 * day);
+  expect(site.emails).toHaveLength(before);
+  await site.advance(3 * day);
+  expect(subjects(site).slice(before)).toEqual(["Still to pay: Piano lesson"]);
+  expect(site.emails.at(-1)?.text).toContain("Today is the last day");
+  expect(await lookAt(site, id)).toMatchObject({ standing: "open" });
+  await site.advance(30 * day);
+  expect(site.emails).toHaveLength(before + 1);
 });
 
 it("closes a bill that staff take back, and leaves those of the website alone", async () => {
@@ -244,7 +267,7 @@ it("tells the second of two colleagues if the first one chose something else", a
   expect(old.text).toContain("This payment was cancelled");
 });
 
-it("cancels a booking with its bill, or once nobody has paid it for a month", async () => {
+it("cancels a booking with its bill, or once its last day to pay is over", async () => {
   const site = await openSite();
   const buyer = browserOf(site, "asha");
   const book = async (on: string) => {
@@ -260,16 +283,46 @@ it("cancels a booking with its bill, or once nobody has paid it for a month", as
   const second = await book("2027-06-02");
   await site.staff("money.take_bill_back", { payment: second, cancels: false });
   await book("2027-06-03");
-  await book("2027-06-04");
+  const fourth = await book("2027-06-04");
   const partly = (await listOf(site, "bookings")).find((one) => one["day"] === "2027-06-04");
   const rest = { title: "Rest", amount: 100, for: { bookings: String(partly?.["id"]) } };
-  await buyer.buy({ ...rest, once: "rest" });
-  await site.advance(29 * day);
+  const paid = await buyer.buy({ ...rest, once: "rest" });
+  expect(await lookAt(site, fourth)).toMatchObject({
+    besides: [{ id: paid, buyer: { email: asha.email }, amount: money(100) }],
+  });
+  await site.advance(13 * day);
   expect(await listOf(site, "bookings")).toHaveLength(3);
   await site.advance(2 * day);
   const left = new Set((await listOf(site, "bookings")).map((one) => one["day"]));
   expect(left).toEqual(new Set(["2027-06-02", "2027-06-04"]));
   expect(site.failures).toEqual([]);
+});
+
+it("sends no link to a bill whose booking is gone when the bank says no after the last day", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const { id } = await buyer.start({
+    title: "A class",
+    amount: 2500,
+    creates: { bookings: [{ day: "2027-06-01" }] },
+  });
+  await pay(site, id);
+  const { left } = await lookAt(site, id);
+  const { instead } = await site.staff("money.was_a_mistake", {
+    payment: id,
+    left,
+    reason: "That was Ravi's money",
+    outcome: "owed",
+    due: dayOf(site.now() + 2 * day),
+  });
+  const { link } = await lookAt(site, instead ?? "");
+  // The bank keeps them waiting for longer than two weeks, and the booking stays that long.
+  await buyer.payAt(link ?? "", { days: 20, bounces: true });
+  await site.advance(21 * day);
+  const last = site.emails.findLast(({ subject }) => subject.includes("didn't work"));
+  expect(last?.text).toContain("free again");
+  expect(last?.text).not.toContain("/pakshi/pay/");
+  expect(await listOf(site, "bookings")).toEqual([]);
 });
 
 it("owes a month of a membership again, and ends it a week later", async () => {
@@ -322,7 +375,13 @@ it("lets staff say that it was the wrong person after they gave half back", asyn
   await site.settleDown();
   expect(await site.staff("money.alerts", {})).toMatchObject([{ canTryAgain: false }]);
   // On a page from before the refund, there would be more to take away.
-  const old = { payment: id, left, reason: "That was Ravi's money", outcome: "owed" } as const;
+  const old = {
+    payment: id,
+    left,
+    reason: "That was Ravi's money",
+    outcome: "owed",
+    due: null,
+  } as const;
   await expect(site.staff("money.was_a_mistake", old)).rejects.toMatchObject({
     code: "condition",
     message: expect.stringContaining("went back already"),
@@ -355,6 +414,7 @@ it("asks staff in India for the state of whoever paid by transfer", async () => 
     amount: money(50_000, "INR"),
     buyer: asha,
     language: null,
+    due: null,
     sends: false,
     once: "bill",
   });
@@ -392,6 +452,7 @@ it("changes a bill while its buyer is on the page of the bank", async () => {
     amount: money(2500),
     buyer: asha,
     language: null,
+    due: null,
     sends: false,
     once: "dialog",
   });

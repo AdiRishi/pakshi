@@ -191,6 +191,11 @@ export const ar = translation<typeof en>()({
   nameMissing: "اكتب اسمك.",
   withhold: "أفضّل ألا أذكر عنواني",
   withholdWhy: "عندئذ لا يظهر على فاتورتك إلا اسمك وبلدك.",
+  "mail.billBy": "يرجى الدفع في موعد أقصاه {day}.",
+  "mail.billDue": "ما زال مستحقًا: {title}",
+  "mail.billDueHeading": "لم يُدفع بعد",
+  "mail.billDueWhy":
+    "اليوم آخر يوم لدفع {amount} مقابل «{title}». إذا كنت قد دفعت بالفعل، فتجاهل هذه الرسالة.",
   "mail.bill": "مطلوب الدفع: {title}",
   "mail.billHeading": "لديك مبلغ للدفع",
   "mail.billWhy": "يُرجى دفع {amount} مقابل «{title}».",

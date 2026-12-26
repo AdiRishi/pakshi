@@ -242,7 +242,7 @@ it("doesn't ask staff to give back money for a sale that it finds again", async 
     site.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
   const mistake = async (payment: string) => {
     const { left } = await site.staff("money.payment", { id: payment });
-    const wrong = { payment, left, reason: "Another Asha", outcome: "owed" } as const;
+    const wrong = { payment, left, reason: "Another Asha", outcome: "owed", due: null } as const;
     return site.staff("money.was_a_mistake", wrong);
   };
   const asha = browserOf(site, "asha");
@@ -276,6 +276,7 @@ it("finds the money of a bill that somebody had tried to pay many times before",
     buyer: { name: null, email: "asha@home.example" },
     sends: false,
     language: null,
+    due: null,
     once: "bill",
   });
   const asha = browserOf(site, null, "guest-1");
@@ -302,6 +303,7 @@ it("lets nobody try more often than a restored database could find again", async
     buyer: { name: null, email: "asha@home.example" },
     sends: false,
     language: null,
+    due: null,
     once: "bill",
   });
   for (let time = 0; time < 12; time += 1) {

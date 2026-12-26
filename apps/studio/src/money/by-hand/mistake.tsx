@@ -5,6 +5,7 @@ import { api, type Question } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import type { Payment } from "../data.ts";
 import { useBuyerName } from "../names.ts";
+import { DueField, useUsualDue } from "./due.tsx";
 import { words } from "./words.ts";
 
 interface MistakeProps {
@@ -19,13 +20,14 @@ export function Mistake({ payment, onClose }: MistakeProps) {
   const name = useBuyerName()(payment.buyer);
   const form = useForm<{
     outcome: Question<"money.was_a_mistake">["outcome"] | null;
+    due: string | null;
     reason: string;
   }>({
-    saved: { outcome: "owed", reason: "" },
-    required: ["outcome", "reason"],
-    save: async ({ outcome, reason }) => {
+    saved: { outcome: "owed", due: useUsualDue(), reason: "" },
+    required: ["outcome", "due", "reason"],
+    save: async ({ outcome, due, reason }) => {
       if (!outcome) return;
-      const asked = { payment: payment.id, left: payment.left, reason, outcome };
+      const asked = { payment: payment.id, left: payment.left, reason, outcome, due };
       const { instead } = await api.call("money.was_a_mistake", asked);
       toast.success(outcome === "owed" ? text.owedDone : text.cancelDone);
       onClose();
@@ -58,6 +60,9 @@ export function Mistake({ payment, onClose }: MistakeProps) {
         ]}
         {...form.field("outcome")}
       />
+      {form.values.outcome === "owed" && payment.subscription === null && (
+        <DueField hint={text.dueKeeps} {...form.field("due")} />
+      )}
       <LongTextField
         label={text.reason}
         hint={text.reasonHint}

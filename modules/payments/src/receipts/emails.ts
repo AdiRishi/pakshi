@@ -350,7 +350,7 @@ export const failedEmail = defineEmail({
       parts: [
         ...(pay === null
           ? [{ text: say("mail.failedSale") }]
-          : [{ table: [], total: [say("mail.due"), reading(reader).money(amount)] as const }]),
+          : toPay({ amount, due: null }, reader)),
         ...(ends ? [{ text: say("mail.failedPlan", { day: ends }) }] : []),
         ...links(say("mail.manage"), manage),
       ],
@@ -384,7 +384,9 @@ export const mistakenEmail = defineEmail({
       amount,
       document,
       pay,
+      due,
     }: GoneBack & {
+      readonly due: Day | null;
       /** Where they pay it now. `null` if it is cancelled too. */
       readonly pay: string | null;
     },
@@ -395,18 +397,17 @@ export const mistakenEmail = defineEmail({
       values: { title, amount },
       url: pay ?? undefined,
       parts: [
-        ...(pay === null
-          ? [{ text: say("mail.mistakenOver") }]
-          : [{ table: [], total: [say("mail.due"), reading(reader).money(amount)] as const }]),
+        ...(pay === null ? [{ text: say("mail.mistakenOver") }] : toPay({ amount, due }, reader)),
         ...documentLink(document, reader),
       ],
     };
   },
-  example: Effect.map(example, ({ title, amount, creditNote, link }) => ({
+  example: Effect.map(example, ({ title, amount, creditNote, link, nextMonth }) => ({
     title,
     amount,
     document: creditNote,
     pay: link,
+    due: nextMonth,
   })),
 });
 
@@ -418,6 +419,37 @@ export const backByHandEmail = defineEmail({
   says: forVisitors,
   texts: { subject: "mail.back", heading: "mail.backHeading", opening: "mail.backByHandWhy" },
   ...moneyBack("mail.goesBack"),
+});
+
+interface OpenBill extends Sale {
+  readonly pay: string;
+  /** The last day to pay it. */
+  readonly due: Day | null;
+}
+
+/** What stands below the button of a bill. */
+const toPay = ({ amount, due }: Pick<OpenBill, "amount" | "due">, reader: Reader) => {
+  const say = forVisitors.in(reader);
+  return [
+    { table: [], total: [say("mail.due"), reading(reader).money(amount)] as const },
+    ...(due ? [{ text: say("mail.billBy", { day: due }) }] : []),
+  ];
+};
+const writeBill = ({ title, pay, ...bill }: OpenBill, reader: Reader) => ({
+  values: { title, amount: bill.amount },
+  url: pay,
+  parts: toPay(bill, reader),
+});
+const exampleBill = ({
+  title,
+  amount,
+  link,
+  nextMonth,
+}: Effect.Success<typeof example>): OpenBill => ({
+  title,
+  amount,
+  pay: link,
+  due: nextMonth,
 });
 
 export const billEmail = defineEmail({
@@ -432,17 +464,24 @@ export const billEmail = defineEmail({
     button: "mail.payHere",
   },
   labels: { ...labels, ...amountLabel },
-  write: ({ title, amount, pay }: Sale & { readonly pay: string }, reader) => ({
-    values: { title, amount },
-    url: pay,
-    parts: [
-      {
-        table: [],
-        total: [forVisitors.in(reader)("mail.due"), reading(reader).money(amount)],
-      },
-    ],
-  }),
-  example: Effect.map(example, ({ title, amount, link }) => ({ title, amount, pay: link })),
+  write: writeBill,
+  example: Effect.map(example, exampleBill),
+});
+
+export const billDueEmail = defineEmail({
+  id: "payments.bill_due",
+  title: forStaff.said("email.billDue"),
+  when: forStaff.said("email.billDueWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.billDue",
+    heading: "mail.billDueHeading",
+    opening: "mail.billDueWhy",
+    button: "mail.payHere",
+  },
+  labels: { ...labels, ...amountLabel },
+  write: writeBill,
+  example: Effect.map(example, exampleBill),
 });
 
 export const chargeSoonEmail = defineEmail({
@@ -580,6 +619,7 @@ export const paymentEmails = [
   mistakenEmail,
   failedEmail,
   billEmail,
+  billDueEmail,
   chargeSoonEmail,
   toPayEmail,
   breakEmail,
