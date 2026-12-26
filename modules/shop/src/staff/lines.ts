@@ -56,6 +56,7 @@ export const orderLine = (
     town: order.address?.city ?? null,
     delivery: delivery.title,
     total: wireMoney(total, order.currency),
+    isDueAtDoor: order.pay_by === "cash" && order.paid_at === null && order.status === "placed",
     refunded: refunded > 0 ? wireMoney(refunded, order.currency) : null,
     at: order.placed_at ?? order.updated_at,
   };

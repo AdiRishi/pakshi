@@ -55,6 +55,7 @@ import * as Predicate from "effect/Predicate";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
+import type { waysToPay } from "../src/contract/staff/ways.ts";
 import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
 
 export const minute = 60_000;
@@ -89,7 +90,13 @@ const definition: SiteDefinition = {
   pages: {},
   secrets: [],
   handlers: {
-    events: ["order.paid", "order.cancelled", "payment.paid", "payment.refunded"].map((event) => ({
+    events: [
+      "order.placed",
+      "order.paid",
+      "order.cancelled",
+      "payment.paid",
+      "payment.refunded",
+    ].map((event) => ({
       event,
       name: "Hear it",
     })),
@@ -248,7 +255,12 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
       await work();
       return rowsRead - before;
     },
-    events: site.events,
+    /** What the site has heard of money and of what ended. */
+    get events() {
+      return site.events.filter(({ name }) => name !== "order.placed");
+    },
+    /** All that it has heard, also of orders before their money. */
+    heard: site.events,
     emails,
     during,
     settle,
@@ -272,7 +284,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff: site.asking<
-      CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders>
+      CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders | typeof waysToPay>
     >(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     data: site.asking<OperationsOf<typeof data>>(),

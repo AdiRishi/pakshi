@@ -50,7 +50,11 @@ const { operations, chooses } = defineModule(contract, {
 });
 
 /** What staff and the site's code do with orders. */
-export const orders: Pick<
-  Module<PaymentsServices | Collections | Files | Email>,
-  "operations" | "chooses" | "things"
-> = { operations, ...(chooses && { chooses }), things: { order: orderThing } };
+export const orders: Required<
+  Pick<Module<PaymentsServices | Collections | Files | Email>, "operations" | "things">
+> &
+  Pick<Module<PaymentsServices | Collections | Files | Email>, "chooses"> = {
+  operations,
+  ...(chooses && { chooses }),
+  things: { order: orderThing },
+};

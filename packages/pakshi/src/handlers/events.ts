@@ -107,7 +107,13 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
         }
       : {}) &
     (S["shop"] extends object
-      ? { "order.paid": { readonly order: Order }; "order.cancelled": { readonly order: Order } }
+      ? {
+          /** Somebody ordered. Its money is there or on its way, or they pay at the door: see `order.payBy`. */
+          "order.placed": { readonly order: Order };
+          /** All of its money is there. With cash on delivery that is once the courier has brought it. */
+          "order.paid": { readonly order: Order };
+          "order.cancelled": { readonly order: Order };
+        }
       : {}) &
     OwnEvents<S["events"]> &
     ExtensionEvents<S["extensions"]>
@@ -118,7 +124,7 @@ type OwnEvents<E> = E extends object
   : {};
 export type NoSuchEvent<E extends string> = E extends `payment.${string}`
   ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.`>
-  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.payment_failed, subscription.cancelled, subscription.ended, order.paid and order.cancelled. Name one of your own in events of defineSite.`>;
+  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.payment_failed, subscription.cancelled, subscription.ended, order.placed, order.paid and order.cancelled. Name one of your own in events of defineSite.`>;
 export type HandlerWithoutName =
   Problem<'Give the handler a name, and put the function in run: site.on("payment.paid", { name: "Send the ticket", run: async (event) => { ... } }).'>;
 /** The events that a feature brings, for the message when it is off. */
@@ -133,6 +139,7 @@ export interface NeedsFeature {
   "subscription.payment_failed": "payments";
   "subscription.cancelled": "payments";
   "subscription.ended": "payments";
+  "order.placed": "shop";
   "order.paid": "shop";
   "order.cancelled": "shop";
 }

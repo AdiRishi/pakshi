@@ -62,6 +62,8 @@ const Listed = Schema.Struct({
   /** What the way of delivery was called. */
   delivery: Schema.String,
   total: StaffMoney,
+  /** The buyer pays at the door, and the couriers haven't brought all of it. */
+  isDueAtDoor: Schema.Boolean,
   /** What Pakshi or the bank gave back, or is about to. */
   refunded: Schema.NullOr(StaffMoney),
   /** When it was placed, or else when the buyer went on to pay. */
@@ -183,6 +185,8 @@ export const orders = contract("orders", {
         /** What `total` includes, or `null` if the site has no tax. */
         tax: Schema.NullOr(StaffMoney),
         paidAt: Schema.NullOr(Time),
+        /** Staff may pack it, because it is paid or because the buyer pays at the door. */
+        isReleased: Schema.Boolean,
         /** An unpaid one ends then. `null` while the bank has the money. */
         payUntil: Schema.NullOr(Time),
         /**
@@ -204,6 +208,8 @@ export const orders = contract("orders", {
                 unfit: Schema.Int,
               }),
             ),
+            /** What the courier asks for at the door, or `null` if the buyer has paid before. */
+            collect: Schema.NullOr(StaffMoney),
             reportedAt: Schema.NullOr(Time),
             /** Whether somebody still has to say what of one that is back can be sold. */
             isUnseen: Schema.Boolean,
@@ -221,7 +227,13 @@ export const orders = contract("orders", {
           }),
         ),
         cancelledAt: Schema.NullOr(Time),
-        /** The payment in `money.payment`, with its refunds. */
+        /** `cash`: the buyer pays at the door. */
+        payBy: Schema.Literals(["online", "cash"]),
+        /** For the way to pay, as a line of the order. */
+        fee: Schema.NullOr(Schema.Struct({ title: Schema.String, amount: StaffMoney })),
+        /** What they still have to pay there. `null` if they pay online, or if the order is cancelled. */
+        due: Schema.NullOr(StaffMoney),
+        /** The payment in `money.payment`, with its refunds. The last one if couriers brought several. */
         payment: Text,
         /** Whether all of `refunded` has arrived. */
         isBack: Schema.Boolean,
@@ -270,7 +282,10 @@ export const orders = contract("orders", {
           delivery: Schema.String,
           /** The language that the buyer reads, such as "en-GB". */
           language: Schema.String,
+          /** When it was paid, or placed if the buyer pays at the door. */
           paidAt: Time,
+          /** What the courier has to ask for at the door, such as "₹1,876", or `null`. */
+          collect: Text,
           /** What goes in now, or everything that the buyer has if nothing waits. */
           things: Schema.Array(Slipped),
           /** What comes in another parcel, because it isn't there or stays here for now. */

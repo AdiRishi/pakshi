@@ -1,0 +1,136 @@
+import { expect, it } from "vitest";
+
+import { addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
+import { brokenRules } from "../order-rules.ts";
+import { openShop, pounds } from "../site.ts";
+
+/** Asha has ordered three jumpers for £10.33 each, with £2.00 for paying at the door. */
+async function orderThree() {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop, { fee: 200 });
+  const jumper = await addProduct(shop, { sizes: { S: [1033, 9] } });
+  const variant = jumper.ids["S"] ?? "";
+  const asha = browserOf(shop, "asha");
+  await asha.add(variant, 3);
+  const id = await asha.orderWithCash();
+  const order = () => shop.staff("orders.get", { order: id });
+  const [line] = (await order()).lines;
+  const send = async (quantity: number) => {
+    const items = [{ line: line?.id ?? "", quantity }];
+    await shop.staff("orders.send", { id, items, tracking: null });
+  };
+  const report = (parcel: number, state: "delivered" | "refused" | "lost" | "back") =>
+    shop.staff("orders.report", {
+      id,
+      parcel,
+      state,
+      ...(state === "back" && { unfit: [] }),
+    });
+  const stock = async () => (await stockOf(shop, jumper.id))(variant);
+  return { shop, asha, id, order, send, report, stock, line: line?.id ?? "" };
+}
+
+it("places an order that is paid at the door, in whole pounds, and tells the buyer what to pay", async () => {
+  const { shop, asha, id, order } = await orderThree();
+  // £30.99, £3.95 for the delivery and the fee are £36.94.
+  expect(await order()).toMatchObject({
+    number: "1001",
+    status: "to_send",
+    total: pounds(3600),
+    due: pounds(3600),
+    fee: { title: "Cash on delivery", amount: pounds(200) },
+    paidAt: null,
+  });
+  expect(await asha.order(id)).toMatchObject({
+    status: "placed",
+    payBy: "cash",
+    due: pounds(3600),
+  });
+  expect(shop.emails).toHaveLength(1);
+  expect(shop.emails[0]?.text).toContain("£36.00");
+  expect(shop.heard.map(({ name }) => name)).toEqual(["order.placed"]);
+  expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([{ collect: "£36.00" }]);
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("collects with two parcels exactly what the order costs, and is paid after the second", async () => {
+  const { shop, asha, id, order, send, report } = await orderThree();
+  await send(1);
+  await send(2);
+  expect((await order()).parcels).toMatchObject([
+    { collect: pounds(1500) },
+    { collect: pounds(2100) },
+  ]);
+  await report(1, "delivered");
+  await shop.settle();
+  expect(await order()).toMatchObject({ paidAt: null, due: pounds(2100) });
+  // The receipt is for £15.00, and says what the whole order costs.
+  expect(shop.emails.at(-1)?.text).toMatch(
+    /£15\.00[^]*Total: £36\.00[^]*To pay at the door: £21\.00/u,
+  );
+  await report(2, "delivered");
+  await shop.settle();
+  expect(await asha.order(id)).toMatchObject({ status: "delivered", due: pounds(0) });
+  expect(shop.heard.map(({ name }) => name)).toEqual(["order.placed", "order.paid"]);
+  // The courier mixed up two orders: only the money of this parcel goes.
+  await report(1, "refused");
+  await shop.settle();
+  expect(await order()).toMatchObject({ paidAt: null, due: pounds(1500) });
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("asks for less once something was left out, on the slip as at the door", async () => {
+  const { shop, id, order, send, report, line } = await orderThree();
+  const things = [{ line, quantity: 2, restock: true }];
+  await shop.staff("orders.take_back", { id, once: "less", from: "shelf", things });
+  const [slip] = await shop.staff("orders.slips", { orders: [id] });
+  await send(1);
+  expect((await order()).parcels[0]).toMatchObject({ collect: pounds(1500) });
+  expect(slip?.collect).toBe("£15.00");
+  await report(1, "delivered");
+  expect((await order()).paidAt).not.toBeNull();
+});
+
+it("can't be cancelled while the courier may take the money, and costs nothing once it is back", async () => {
+  const { shop, asha, id, send, report, stock } = await orderThree();
+  await send(3);
+  await expect(shop.staff("orders.cancel", { id })).rejects.toThrow(
+    "asks for the money at the door",
+  );
+  await report(1, "refused");
+  await report(1, "back");
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  expect(await asha.order(id)).toMatchObject({ status: "cancelled", due: null });
+  expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
+  expect(await shop.refunds()).toEqual([]);
+  expect(shop.events.at(-1)?.name).toBe("order.cancelled");
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("offers cash only up to the largest order, and never to somebody who collects", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop, { most: 5000 });
+  const jumper = await addProduct(shop, { sizes: { S: [3000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  await expect(asha.orderWithCash({ delivery: "collect" })).rejects.toThrow("Nobody can order");
+  await asha.add(jumper.ids["S"] ?? "");
+  expect((await asha.get(await asha.checkout())).text).not.toContain("Cash on delivery");
+});
+
+it("sells for cash before the owner has any payment keys, and offers nothing else then", async () => {
+  const shop = await openShop({ missingKeys: ["STRIPE_SECRET_KEY"] });
+  await addDeliveries(shop);
+  await allowCash(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [3000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const { text } = await asha.get(await asha.checkout());
+  expect(text).toContain("Cash on delivery");
+  expect(text).not.toContain("Pay now");
+  const id = await asha.orderWithCash();
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({ status: "to_send" });
+});

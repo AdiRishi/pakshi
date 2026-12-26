@@ -7,6 +7,7 @@ import { currentBuyer } from "../cart/owner.ts";
 import type { Order } from "../contract/index.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { shopOfSite } from "../site.ts";
+import { dueAtDoor } from "./cash.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
   findOrders,
@@ -28,7 +29,8 @@ export const presentOrder = Effect.fnUntraced(function* (
   lines: readonly LineRow[],
   parcels: readonly ParcelRow[],
 ) {
-  const { discount, delivery, total } = costOf(lines);
+  const { discount, delivery, fee, total } = costOf(lines);
+  const due = dueAtDoor(order, lines, parcels);
   return {
     id: order.id,
     number: String(order.number),
@@ -54,6 +56,9 @@ export const presentOrder = Effect.fnUntraced(function* (
     delivery: wireMoney(delivery.price, order.currency),
     total: wireMoney(total, order.currency),
     address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
+    fee: fee && wireMoney(fee.price, order.currency),
+    payBy: order.pay_by,
+    due: due === null ? null : wireMoney(due, order.currency),
     buyer: { name: order.name ?? "", email: order.email ?? "" },
     accountId: order.account_id,
     parcels: parcels.filter(hasLeft).map((parcel) => ({

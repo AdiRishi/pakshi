@@ -119,6 +119,8 @@ export interface Order {
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
   readonly status:
     | "unpaid"
+    /** It can be sent, and the buyer pays at the door. */
+    | "placed"
     | "paid"
     | "part_sent"
     | "sent"
@@ -145,11 +147,17 @@ export interface Order {
   }[];
   readonly discount: { readonly code: string; readonly amount: Money } | null;
   readonly delivery: Money;
+  /** For the way to pay, such as cash at the door. */
+  readonly fee: Money | null;
   readonly total: Money;
   /** Where it goes, or `null` if the buyer collects it. */
   readonly address: Omit<Address, "name" | "phone"> | null;
   readonly buyer: { readonly name: string; readonly email: string };
   readonly accountId: string | null;
+  /** `cash`: the buyer pays at the door, if staff have switched that on in Studio. */
+  readonly payBy: "online" | "cash";
+  /** What they still have to pay there, or `null` if they pay online or the order is cancelled. */
+  readonly due: Money | null;
   /** Those that have left, the first one first. An order can leave in several. */
   readonly parcels: readonly Parcel[];
   readonly createdAt: Date;
@@ -160,7 +168,8 @@ export interface Order {
  */
 export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcels"> {
   /**
-   * What matters now, for the heading of the page. `not_arrived`: a parcel was refused, or is back or
+   * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
+   * left yet. `not_arrived`: a parcel was refused, or is back or
    * lost, and nothing else is on its way. `again`: that was so, and what was in it is sent once more.
    * `nothing`: all of the money went back, or nothing is left of the order.
    */
@@ -168,6 +177,7 @@ export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcel
     | "to_pay"
     | "paying"
     | "thanks"
+    | "placed"
     | "ready"
     | "part_sent"
     | "sent"
@@ -244,7 +254,7 @@ interface Goods<S extends SiteDefinition> {
 }
 /**
  * Which orders. One that is packed and not sent is "paid". What still has to be sent is in those that are
- * "paid" and in those that are "part_sent".
+ * "paid", "placed" or "part_sent".
  */
 export interface WithStatus {
   status?: Order["status"];
@@ -302,7 +312,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
      * `items` is what is in it. Without it, everything goes that still has to be sent and is there.
      *
      * It is refused as "condition" if nothing is left to send, if `items` has more of a line than is still
-     * to be sent, if nobody has paid the order, and if the buyer collects it, so that its `address` is
+     * to be sent, if nobody has paid the order or chosen to pay at the door, and if the buyer collects it, so that its `address` is
      * `null`. It is refused as "invalid" if the order has no such line.
      */
     send(which: { readonly id: string }, options?: SendOptions): Promise<void>;

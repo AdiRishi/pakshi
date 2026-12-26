@@ -33,6 +33,12 @@ export const mfe = translation<typeof en>()({
   placeFirst: "Ekrir ou ladres pou trouve kouma ou komann kapav ariv kot ou.",
   showDeliveries: "Montre bann livrezon",
   pay: "Pey {amount}",
+  orderFor: "Pas komann pou {amount}",
+  howToPay: "Kouma ou anvi peye?",
+  payNow: "Pey aster",
+  payNowHelp: "Ou pey lor prosin paz.",
+  cash: "Pey kan livre",
+  cashHelp: "Ou pey dimounn ki amenn li.",
   placeOrder: "Pas komann-la",
   totalNow:
     "Avek {delivery}, ou komann fer {amount} antou. Pez bouton-la ankor enn fwa, silvouple.",
@@ -59,6 +65,11 @@ export const mfe = translation<typeof en>()({
   "code.over": "Sa kod-la nepli bon.",
   "code.usedUp": "Sa kod-la finn fini servi.",
   "code.tooLittle": "Sa kod-la pou bann komann {amount} ouswa plis.",
+  "mail.placed": "Ou komann {number}",
+  "mail.placedHeading": "Nou finn gagn ou komann",
+  "mail.placedText":
+    "Bonzour {name}, mersi pou ou komann {number}. Nou pou ekrir ou ankor kan li lor sime.",
+  "mail.toPay": "Pou peye kan livre",
   "mail.sent": "Ou komann {number} lor sime",
   "mail.sentText": "Bonzour {name}, nou finn avoy ou komann {number}.",
   "mail.ready": "Ou komann {number} finn pare",
@@ -79,6 +90,8 @@ export const mfe = translation<typeof en>()({
   "mail.later": "Sa pou vini dan enn lot parsel:",
   "mail.track": "Get kot li ete",
   "page.thanks": "Mersi, {name}",
+  "page.placedWhy":
+    "Nou finn gagn ou komann {number}. Ou pey kan li arive, ek nou pou ekrir ou kan li lor sime.",
   "page.thanksWhy":
     "Nou finn gagn ou komann {number} ek ou peyman. Nou pou ekrir ou kan li finn ale.",
   "page.thanksCollect":
