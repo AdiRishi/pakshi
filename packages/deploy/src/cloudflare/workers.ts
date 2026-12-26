@@ -11,9 +11,6 @@ const Worker = Schema.Struct({
   name: Schema.String,
   tags: Schema.Array(Schema.String),
   subdomain: Schema.Struct({ url: Schema.optionalKey(Schema.String) }),
-  references: Schema.Struct({
-    queues: Schema.Array(Schema.Struct({ queue_name: Schema.String })),
-  }),
 });
 export type Worker = typeof Worker.Type;
 
@@ -68,7 +65,6 @@ export type NewBinding =
       readonly class_name: string;
     }
   | { readonly type: "r2_bucket"; readonly name: string; readonly bucket_name: string }
-  | { readonly type: "queue"; readonly name: string; readonly queue_name: string }
   | { readonly type: "vectorize"; readonly name: string; readonly index_name: string }
   | {
       readonly type: "workflow";
@@ -275,32 +271,4 @@ export const deployVersion = Effect.fn("deployVersion")(function* (
 /** Cloudflare ignores it for a few seconds after a switch, and then some of its servers still do. */
 export const versionHeader = (worker: string, version: string) => ({
   "Cloudflare-Workers-Version-Overrides": `${worker}="${version}"`,
-});
-
-const Schedules = Schema.Struct({
-  schedules: Schema.Array(Schema.Struct({ cron: Schema.String })),
-});
-
-export const readSchedule = Effect.fn("readSchedule")(function* (worker: string) {
-  const { id } = yield* Account;
-  const { schedules } = yield* call({
-    doing: `show the schedule of ${worker}`,
-    permission,
-    method: "GET",
-    path: `/accounts/${id}/workers/scripts/${worker}/schedules`,
-    answer: Schedules,
-  });
-  return schedules.map(({ cron }) => cron);
-});
-
-export const setSchedule = Effect.fn("setSchedule")(function* (worker: string, cron: string) {
-  const { id } = yield* Account;
-  yield* call({
-    doing: `set the schedule of ${worker}`,
-    permission,
-    method: "PUT",
-    path: `/accounts/${id}/workers/scripts/${worker}/schedules`,
-    body: [{ cron }],
-    answer: Schema.Unknown,
-  });
 });

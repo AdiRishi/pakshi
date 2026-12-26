@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
-import { jobSeconds, jobsAtOnce, openWorkflows } from "./limits.ts";
+import { openWorkflows } from "./limits.ts";
 
 interface Limit {
   readonly most: number;
@@ -28,14 +28,13 @@ export class Usage extends DurableObject<Bindings> {
   get #sql() {
     const { sql } = this.ctx.storage;
     if (!this.#hasTables)
-      sql.exec(`CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY);
-        CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, until INTEGER NOT NULL)`);
+      sql.exec("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY)");
     this.#hasTables = true;
     return sql;
   }
 
   /** Counts what a project gives away, or gives `false` if that is more than it may in this time. */
-  async take(what: "emails" | "jobs" | "workflows", amount: number, { most, seconds }: Limit) {
+  async take(what: "emails" | "workflows", amount: number, { most, seconds }: Limit) {
     const { kv } = this.ctx.storage;
     const now = Date.now();
     const known = kv.get<Count>(what);
@@ -46,23 +45,10 @@ export class Usage extends DurableObject<Bindings> {
     return true;
   }
 
-  /** Whether one more job may run now. Whoever starts it says when it has ended. */
-  async startJob(id: string) {
-    const now = Date.now();
-    this.#sql.exec("DELETE FROM jobs WHERE until <= ?", now);
-    if (this.#count("jobs") >= jobsAtOnce) return false;
-    this.#sql.exec("INSERT OR REPLACE INTO jobs VALUES (?, ?)", id, now + jobSeconds * 1000);
-    await this.#tidyLater();
-    return true;
-  }
-  endJob(id: string) {
-    this.#sql.exec("DELETE FROM jobs WHERE id = ?", id);
-  }
-
   /** Counts runs of workflows as open, or gives `false` if the project has too many. */
   async openRuns(ids: readonly string[]) {
     // One that is started again while it is open is already counted.
-    const after = () => this.#count("runs") + ids.filter((id) => !this.#isOpen(id)).length;
+    const after = () => this.#countRuns() + ids.filter((id) => !this.#isOpen(id)).length;
     if (after() > openWorkflows) await this.#forgetEndedRuns();
     if (after() > openWorkflows) return false;
     for (const id of ids) this.keepRun(id);
@@ -80,8 +66,8 @@ export class Usage extends DurableObject<Bindings> {
   #isOpen(id: string) {
     return this.#sql.exec("SELECT 1 FROM runs WHERE id = ?", id).toArray().length > 0;
   }
-  #count(table: "runs" | "jobs") {
-    return this.#sql.exec<{ count: number }>(`SELECT count(*) AS count FROM ${table}`).one().count;
+  #countRuns() {
+    return this.#sql.exec<{ count: number }>("SELECT count(*) AS count FROM runs").one().count;
   }
 
   /** Cloudflare can end a run without running its code to the end. */
@@ -112,8 +98,8 @@ export class Usage extends DurableObject<Bindings> {
     const now = Date.now();
     for (const [what, { until }] of storage.kv.list<Count>())
       if (until <= now) storage.kv.delete(what);
-    if (this.#count("runs")) await this.#forgetEndedRuns();
-    if (this.#count("runs") || [...storage.kv.list()].length) await this.#tidyLater();
+    if (this.#countRuns()) await this.#forgetEndedRuns();
+    if (this.#countRuns() || [...storage.kv.list()].length) await this.#tidyLater();
     else {
       this.#hasTables = false;
       await storage.deleteAll();

@@ -38,6 +38,8 @@ export interface FakeDatabase {
   activatedBy?: string;
   /** What `disconnect` answers. */
   webhooks?: readonly { provider: string; account: string; url: string }[];
+  /** Whether the site's work for later waits, as it does for a project that is offline. */
+  isResting: boolean;
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
 }
@@ -61,7 +63,7 @@ const shopRules = {
 /** What the tests upload as one version of the Runtime. */
 export const runtimeCode = (note: string) =>
   Buffer.from(
-    `export const shell = () => ({}); export class Runtime { fetch() {} queue() {} } // ${note}`,
+    `export const shell = () => ({}); export class Runtime { fetch() {} } // ${note}`,
   );
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
@@ -113,6 +115,11 @@ const Batch = Schema.Struct({
       ),
     }),
   ),
+});
+
+const GoTo = Schema.Struct({
+  bookmark: Schema.String,
+  wayBack: Schema.NullOr(Schema.Struct({ bookmark: Schema.String, at: Schema.Int })),
 });
 
 /** The object runs a batch as one transaction. */
@@ -216,15 +223,26 @@ export async function fakeRuntime(
         : Response.json({ bookmark: bookmarkOf(found) });
     }
     case "/deploy/database/go": {
-      const { bookmark } = await Schema.decodeUnknownPromise(
-        Schema.Struct({ bookmark: Schema.String }),
+      const { bookmark, wayBack } = await Schema.decodeUnknownPromise(
+        GoTo,
       )(await request.json());
       const state = database.past[Number(bookmark)];
       if (!state) return new Response("There is no such moment.", { status: 500 });
       database.sql.deserialize(state.content);
       database.liveRuntime = state.liveRuntime;
+      // As the object does with its note, before it answers anybody again.
+      if (wayBack) {
+        database.sql.exec(`DROP TABLE IF EXISTS ${rewindingTable}`);
+        database.sql.exec(createRewinding);
+        database.sql
+          .prepare(`INSERT INTO ${rewindingTable} VALUES (?, ?)`)
+          .run(wayBack.bookmark, wayBack.at);
+      }
       return new Response(null, { status: 204 });
     }
+    case "/deploy/rest":
+      database.isResting = true;
+      return new Response(null, { status: 204 });
     case "/deploy/left-behind": {
       const next = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(await request.json());
       const live = database.live ? database.releases[database.live - 1] : undefined;
@@ -257,6 +275,7 @@ export async function fakeRuntime(
           "The records of this site are from an earlier time, and the rewind hasn't finished. Run the same `npx pakshi rewind` again, and it goes on.",
         );
       if (release > database.releases.length) return refuse(`There is no release ${release}.`);
+      database.isResting = false;
       database.sql.exec(`DROP TABLE IF EXISTS ${restoredTable}`);
       database.live = release;
       database.activatedBy = version.id;

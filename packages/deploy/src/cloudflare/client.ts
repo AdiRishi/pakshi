@@ -27,7 +27,6 @@ export type Permission =
   | "Account Settings: Read"
   | "Artifacts: Edit"
   | "Email Sending: Read"
-  | "Queues: Edit"
   | "SSL and Certificates: Edit"
   | "Workers KV Storage: Edit"
   | "Vectorize: Edit"

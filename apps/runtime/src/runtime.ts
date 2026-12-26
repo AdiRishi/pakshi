@@ -205,7 +205,8 @@ export function open(host: ObjectHost<Bound>) {
     wakeAt: host.wakeAt,
     run: (one) => run(one, hostFor()),
     // Without tables there is nothing to do. A test and a developer's computer move the time themselves.
-    isOpen: () => !isClosed && bound.SIMULATED === undefined && hasTables(),
+    isOpen: () =>
+      !isClosed && !host.resting.get() && bound.SIMULATED === undefined && hasTables(),
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
 

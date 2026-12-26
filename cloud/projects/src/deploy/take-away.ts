@@ -7,7 +7,7 @@ import {
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { stopClock, tellGone } from "../account/directory.ts";
+import { tellOffline, tellGone } from "../account/directory.ts";
 import { deleteScript } from "../account/scripts.ts";
 import { folderOf } from "../builds/store.ts";
 import { findDeleted, useUpName } from "../claims.ts";
@@ -35,7 +35,7 @@ export const takeOffline = Effect.fn("takeOffline")(function* (
   project: Project,
   { goesAt }: WantedOffline,
   step: Step,
-  { site, mark }: Found,
+  { site, runtime, mark }: Found,
 ) {
   const scripts = yield* scriptsOf(project);
   if (site || (mark?.goesAt ?? null) !== goesAt)
@@ -47,7 +47,15 @@ export const takeOffline = Effect.fn("takeOffline")(function* (
       }),
     );
   yield* takePreviewAway(project, step);
-  yield* step("Stopping the clock", stopClock(project.name));
+  yield* step("Letting its workflows wait", tellOffline(project.name));
+  if (runtime)
+    yield* step(
+      "Letting its jobs wait",
+      (yield* openRuntime(project))().rest.pipe(
+        // One that doesn't answer does no jobs either, and must not keep the site online.
+        Effect.catch((error) => Effect.logError(`${project.name} can't rest`, error)),
+      ),
+    );
 });
 
 /** Cloudflare deletes a large folder after its answer, and each look at it is a request. */
@@ -98,7 +106,7 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
       useUpName(project.name, { project: project.id, webhooks }),
     );
   yield* step("Ending its workflows", tellGone(project.name));
-  yield* step("Stopping the clock", stopClock(project.name));
+  yield* step("Letting its workflows wait", tellOffline(project.name));
   yield* step("Removing the domains", removeAllDomains(project));
   yield* takePreviewAway(project, step);
   // The database is in the object of the Runtime's script, and Cloudflare deletes it with that.

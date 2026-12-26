@@ -55,7 +55,8 @@ export const runtimeBindings = ({
   readonly address: string;
   /** Where staff open Studio. */
   readonly studioAddress: string;
-  readonly JOBS: HostBinding;
+  /** `null` where the owner pays for the work of the site. */
+  readonly JOBS_A_MINUTE: HostBinding | null;
   readonly EMAIL: HostBinding;
   readonly SITE: HostBinding;
   /** `null` where a version of the site can be opened by its ID before visitors get it. */

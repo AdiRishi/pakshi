@@ -61,6 +61,11 @@ const deployment = HttpApiGroup.make("deployment")
       success: Schema.Struct({ live: Schema.Int }),
     }),
     /**
+     * Leaves the site's jobs and schedules alone until a release goes live again. Nothing gets lost,
+     * and payment companies can still tell what happened.
+     */
+    HttpApiEndpoint.post("rest", "/rest"),
+    /**
      * Takes away what Pakshi made at other companies for this site, before the site is deleted.
      * Another activation makes it again. Answers with what stays.
      */

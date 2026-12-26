@@ -183,6 +183,8 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
         Effect.orElseSucceed(() => null),
       ),
     activate,
+    /** Leaves the site's jobs and schedules alone until a release goes live again. */
+    rest: ask("let the site rest", ({ deployment }) => deployment.rest()),
     /** Gives the site another key, which signs everybody out. */
     renewKey: ask("give the site another key", ({ deployment }) => deployment.renewKey()),
     /** Gives visitors another version of the Runtime that the site's object has. */

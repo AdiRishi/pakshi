@@ -50,7 +50,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       searchIndex: hasSearch ? searchIndex : null,
       address,
       studioAddress: studio,
-      JOBS: toEdge(entrypoints.jobQueue),
+      JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
       EMAIL: toEdge(entrypoints.email),
       SITE: toEdge(entrypoints.toSite),
       CANDIDATE: toEdge(entrypoints.toCandidate),

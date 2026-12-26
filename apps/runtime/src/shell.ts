@@ -71,6 +71,8 @@ export interface Host<Bound> {
   readonly key: string;
   /** Makes another key. The next request already gets a Runtime with it. */
   readonly renewKey: () => void;
+  /** Whether the site does nothing by itself, as on Pakshi Cloud while it is offline. */
+  readonly resting: { readonly get: () => boolean; readonly set: (isResting: boolean) => void };
   readonly env: Bound;
   /** Pakshi's version with a hash of this Runtime's files. */
   readonly version: string;
@@ -118,6 +120,7 @@ interface ShellBound {
 
 const liveKey = "pakshi/live";
 const ownKey = "pakshi/key";
+const restingKey = "pakshi/resting";
 const sessionKey = "pakshi/session";
 const noteKey = "pakshi/note";
 /** In the site's bucket. The step back takes away whatever the database would know of it. */
@@ -288,6 +291,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
             wayBack.at,
           );
         }
+        // Only a site that is online goes to another moment, whatever it was then.
+        storage.kv.delete(restingKey);
         storage.kv.put(noteKey, note.id);
       }
       storage.kv.put(sessionKey, session);
@@ -354,6 +359,10 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           renewKey: () => {
             this.#makeKey();
             this.#open.clear();
+          },
+          resting: {
+            get: () => this.ctx.storage.kv.get<boolean>(restingKey) ?? false,
+            set: (isResting) => this.ctx.storage.kv.put(restingKey, isResting),
           },
           env: this.env,
           version,

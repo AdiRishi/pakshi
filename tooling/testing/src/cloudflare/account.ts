@@ -35,7 +35,6 @@ const NewVersion = Schema.Struct({
         }),
       ),
       bucket_name: Schema.optionalKey(Schema.String),
-      queue_name: Schema.optionalKey(Schema.String),
       index_name: Schema.optionalKey(Schema.String),
       workflow_name: Schema.optionalKey(Schema.String),
       version_id: Schema.optionalKey(Schema.String),
@@ -61,11 +60,6 @@ type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 const Bodies = {
   worker: Schema.Struct({ name: Schema.String, tags: Schema.Array(Schema.String) }),
   named: Schema.Struct({ name: Schema.String }),
-  queue: Schema.Struct({ queue_name: Schema.String }),
-  consumer: Schema.Struct({
-    script_name: Schema.String,
-    dead_letter_queue: Schema.optionalKey(Schema.String),
-  }),
   deployment: Schema.Struct({
     versions: Schema.Array(Schema.Struct({ version_id: Schema.String, percentage: Schema.Int })),
   }),
@@ -77,7 +71,6 @@ const Bodies = {
   }),
   index: Schema.Struct({ name: Schema.String, description: Schema.String }),
   filter: Schema.Struct({ propertyName: Schema.String }),
-  crons: Schema.Array(Schema.Struct({ cron: Schema.String })),
   workflow: Schema.Struct({ script_name: Schema.String }),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
 };
@@ -100,7 +93,6 @@ interface FakeWorker {
   readonly deployments: Shares[];
   /** How many requests can still meet the deployment before the newest. */
   unsettled: number;
-  cron: readonly string[];
 }
 
 const token = "a-token-for-tests";
@@ -164,7 +156,6 @@ export function fakeAccount() {
   const buckets = new Set<string>();
   /** The files of all buckets, by the name of the bucket, a slash and the key. */
   const files = new Map<string, Uint8Array>();
-  const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
   const indexes = new Map<string, { mark: string; filters: Set<string> }>();
   /** The Worker that has the class of each one. */
   const workflows = new Map<string, string>();
@@ -206,11 +197,6 @@ export function fakeAccount() {
         return refuse(400, 10085, "No such bucket.");
       if (binding.type === "vectorize" && !indexes.has(binding.index_name ?? ""))
         return refuse(400, 10159, "No such index.");
-      if (
-        binding.type === "queue" &&
-        ![...queues.values()].some(({ name }) => name === binding.queue_name)
-      )
-        return refuse(400, 11000, "No such queue.");
       bindings.push(binding);
     }
     const { assets, ...rest } = body;
@@ -249,11 +235,6 @@ export function fakeAccount() {
     name,
     tags,
     subdomain: { url: `https://${name}.try.workers.dev` },
-    references: {
-      queues: [...queues.values()].flatMap((queue) =>
-        queue.consumer === name ? [{ queue_name: queue.name }] : [],
-      ),
-    },
   });
 
   /** The Worker of a version has the objects, under its own name. */
@@ -282,7 +263,7 @@ export function fakeAccount() {
     if (name === undefined) {
       const made = await body(Bodies.worker);
       if (workers.has(made.name)) return refuse(409, 10040, "It already exists.");
-      const worker = { ...made, versions: [], deployments: [], unsettled: 0, cron: [] };
+      const worker = { ...made, versions: [], deployments: [], unsettled: 0 };
       workers.set(made.name, worker);
       return answer(showWorker(worker));
     }
@@ -290,8 +271,6 @@ export function fakeAccount() {
     if (!worker) return notFound();
     if (part === undefined) {
       if (method === "GET") return answer(showWorker(worker));
-      if ([...queues.values()].some(({ consumer }) => consumer === name))
-        return refuse(403, 10064, "Cannot delete this Worker as it is a consumer for a Queue.");
       const users = [...workers.values()].filter(
         ({ name: other, versions }) =>
           other !== name &&
@@ -338,10 +317,6 @@ export function fakeAccount() {
         worker.deployments.unshift(versions);
         worker.unsettled = 5;
         return answer({});
-      }
-      case "schedules": {
-        if (method === "PUT") worker.cron = (await body(Bodies.crons)).map(({ cron }) => cron);
-        return answer({ schedules: worker.cron.map((cron) => ({ cron })) });
       }
       case "assets-upload-session": {
         const { manifest } = await body(Bodies.manifest);
@@ -437,53 +412,6 @@ export function fakeAccount() {
     return answer({});
   }
 
-  async function queuesApi(method: string, [id, part]: string[], url: URL, request: Request) {
-    if (id === undefined) {
-      const show = ([queue_id, { name, consumer }]: [
-        string,
-        { name: string; consumer?: string },
-      ]) => ({
-        queue_id,
-        queue_name: name,
-        consumers: consumer === undefined ? [] : [{ consumer_id: queue_id, script: consumer }],
-      });
-      if (method === "GET") {
-        const names = url.searchParams.getAll("name");
-        return answer([...queues].filter(([, { name }]) => names.includes(name)).map(show));
-      }
-      const made = await Schema.decodeUnknownPromise(Bodies.queue)(await request.json());
-      if ([...queues.values()].some(({ name }) => name === made.queue_name))
-        return refuse(409, 11009, "Queue name is already taken.");
-      const queue = { name: made.queue_name };
-      const queueId = newId();
-      queues.set(queueId, queue);
-      return answer(show([queueId, queue]));
-    }
-    const queue = queues.get(id);
-    if (!queue) return refuse(404, 11000, "Queue not found.");
-    if (part === "consumers") {
-      if (method === "DELETE") {
-        queues.set(id, { name: queue.name });
-        return answer(null);
-      }
-      if (queue.consumer !== undefined) return refuse(400, 11004, "It already has a consumer.");
-      const made = await Schema.decodeUnknownPromise(Bodies.consumer)(await request.json());
-      const live = liveVersion(made.script_name);
-      if (!live || !codeOf(live).includes("queue("))
-        return refuse(400, 11001, "Queue handler is missing.");
-      queue.consumer = made.script_name;
-      if (made.dead_letter_queue !== undefined) queue.deadQueue = made.dead_letter_queue;
-      return answer({});
-    }
-    const isBound = [...workers.values()].some(({ versions }) =>
-      versions.some(({ bindings }) => bindings.some((b) => b.queue_name === queue.name)),
-    );
-    if (isBound || [...queues.values()].some(({ deadQueue }) => deadQueue === queue.name))
-      return refuse(400, 11005, "Cannot delete a queue that is still referenced.");
-    queues.delete(id);
-    return answer(null);
-  }
-
   /** The ID of a zone is its name. */
   function zonesApi(id: string | undefined, url: URL) {
     if (id === undefined) {
@@ -529,8 +457,6 @@ export function fakeAccount() {
     if (product === "vectorize") return indexesApi(method, rest.slice(1), request);
     if (product === "r2") return bucketsApi(method, rest, url, request);
     if (product === "workflows") return workflowsApi(method, kind ?? "", request);
-    if (product === "queues")
-      return queuesApi(method, kind === undefined ? [] : [kind, ...rest], url, request);
     throw new Error(`The fake account doesn't know ${method} ${url.pathname}.`);
   }
 
@@ -620,7 +546,6 @@ export function fakeAccount() {
     databases,
     buckets,
     files,
-    queues,
     indexes,
     workflows,
     domains,

@@ -1,4 +1,4 @@
-import { deadQueueEnding, embedding } from "@repo/definition/hosting";
+import { embedding } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
 export const SiteName = Schema.String.check(
@@ -13,8 +13,6 @@ export const namesOf = (name: string) => ({
   site: name,
   runtime: `${name}-runtime`,
   bucket: `${name}-files`,
-  jobs: `${name}-jobs`,
-  deadJobs: `${name}-jobs${deadQueueEnding}`,
   /** Only a site with a search has it. */
   searchIndex: `${name}-${embedding.index}`,
   workflows: `${name}-workflows`,

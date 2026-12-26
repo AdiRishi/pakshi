@@ -42,7 +42,7 @@ interface Difference {
 
 /** One line for each project without a record, because each leaves about ten things. */
 function describeUnknown(unknown: Reconciled["unknown"]) {
-  // The clock knows a project only by its name, which its scripts have too.
+  // The mark that it is online only has its name, which its scripts have too.
   const owners = new Map(unknown.flatMap(({ name, owner }) => (owner ? [[name, owner]] : [])));
   const byProject = Map.groupBy(unknown, ({ name, owner }) => owner ?? owners.get(name) ?? "");
   return Array.from(byProject, ([projectId, things]): Difference => {

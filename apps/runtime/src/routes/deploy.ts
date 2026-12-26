@@ -106,6 +106,7 @@ const activate = Effect.fnUntraced(function* (release: number) {
   );
   const { sql } = yield* Database;
   yield* sql`DROP TABLE IF EXISTS ${sql(restoredTable)}`;
+  (yield* SiteObject).resting.set(false);
   return { live: release };
 }, orRefuse);
 
@@ -133,6 +134,7 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
         orRefuse,
       ),
     )
+    .handle("rest", () => Effect.map(SiteObject, ({ resting }) => resting.set(true)))
     .handle("renewKey", () => renewKey)
     .handle("linkForOwner", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForOwner(payload.email))),

@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 
-import { findQueues, type Queue } from "../../cloudflare/queues.ts";
 import { findBucket } from "../../cloudflare/storage.ts";
 import {
   findWorker,
@@ -22,8 +21,6 @@ export interface FoundWorker {
   /** What visitors get. A Worker that was only just created has none. */
   readonly live: Version | null;
   readonly label: Label | null;
-  /** The queues that it works through. */
-  readonly consumes: readonly string[];
 }
 
 /** What a site has in the account now. */
@@ -32,14 +29,12 @@ export interface FoundSite {
   readonly site: FoundWorker | null;
   readonly runtime: FoundWorker | null;
   readonly bucket: string | null;
-  readonly jobs: Queue | null;
-  readonly deadJobs: Queue | null;
   /** Only a site that has workflows gets it. */
   readonly workflows: boolean;
 }
 
 export const foundWorker = (
-  { name, tags, subdomain, references }: Worker,
+  { name, tags, subdomain }: Worker,
   live: Version | null,
   mark: string,
 ): FoundWorker => ({
@@ -48,7 +43,6 @@ export const foundWorker = (
   ours: tags.includes(mark),
   live,
   label: live && readLabel(live),
-  consumes: references.queues.map(({ queue_name }) => queue_name),
 });
 
 const lookAtWorker = Effect.fnUntraced(function* (name: string, mark: string) {
@@ -61,23 +55,16 @@ const lookAtWorker = Effect.fnUntraced(function* (name: string, mark: string) {
 /** Looks at everything of a site, and changes nothing. */
 export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
   const names = namesOf(name);
-  const { queues, ...found } = yield* Effect.all(
+  const found = yield* Effect.all(
     {
       site: lookAtWorker(names.site, names.mark),
       runtime: lookAtWorker(names.runtime, names.mark),
       bucket: findBucket(names.bucket),
-      queues: findQueues([names.jobs, names.deadJobs]),
       workflows: findWorkflow(names.workflows),
     },
     { concurrency: "unbounded" },
   );
-  const state: FoundSite = {
-    names,
-    ...found,
-    jobs: queues.get(names.jobs) ?? null,
-    deadJobs: queues.get(names.deadJobs) ?? null,
-  };
-  return state;
+  return { names, ...found } satisfies FoundSite;
 });
 
 /**
@@ -85,13 +72,11 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
  * count as Pakshi's if one of the two Workers is. The site's Worker is made first and deleted last.
  */
 export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
-  const { names, site, runtime, bucket, jobs, deadJobs, workflows } = state;
+  const { names, site, runtime, bucket, workflows } = state;
   const workers = [site, runtime].flatMap((worker) => worker ?? []);
   const taken = workers.flatMap(({ ours, name }) => (ours ? [] : [`a Worker called ${name}`]));
   if (!workers.some(({ ours }) => ours)) {
     if (bucket !== null) taken.push(`a bucket called ${names.bucket}`);
-    for (const queue of [jobs, deadJobs])
-      if (queue) taken.push(`a queue called ${queue.queue_name}`);
     if (workflows) taken.push(`a workflow called ${names.workflows}`);
   }
   if (taken.length) return yield* new NameTaken({ site: names.site, taken });

@@ -5,13 +5,10 @@ export const workerCompatibility = {
 };
 
 /**
- * How often the queue brings a job again before it goes to the queue of jobs that were given up.
- * With the Runtime's delays between them, a provider gets almost six hours to recover.
+ * How often a job is tried again before it is given up. With the Runtime's delays between them, a
+ * provider gets almost six hours to recover.
  */
 export const jobRetries = 10;
-
-/** How the name of that queue ends. The Runtime tells the two queues apart by it. */
-export const deadQueueEnding = "-dead";
 
 /**
  * What compares texts by their meaning. The vectors of two models can't be compared, so each model
