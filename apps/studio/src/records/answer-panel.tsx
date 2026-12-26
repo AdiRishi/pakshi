@@ -3,6 +3,7 @@ import {
   ActionMenu,
   Button,
   Facts,
+  FormDialog,
   Loaded,
   Notice,
   SidePanel,
@@ -11,6 +12,7 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Reply } from "lucide-react";
+import { useState } from "react";
 
 import type { Answer } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
@@ -21,7 +23,10 @@ import { useWords } from "../i18n/words.ts";
 import { useSite, type Collection } from "../shell/site.ts";
 import { recordQuery } from "./data.ts";
 import { useDeleting } from "./delete.ts";
+import { RecordFields } from "./record-fields.tsx";
 import { useSiteActions } from "./site-actions.tsx";
+import { editable } from "./use-record-form.ts";
+import { useSavedRecord } from "./use-saved-record.ts";
 import { words } from "./words.ts";
 
 interface AnswerPanelProps {
@@ -88,17 +93,20 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
   const { momentInside } = useFormat();
   const { name: site } = useSite();
   const describe = useDescribe();
+  const own = editable(collection.fields);
   const { answers: _, ...fields } = collection.fields;
+  const [isChanging, setIsChanging] = useState(false);
   const actions = useSiteActions({ collection, record, titles });
   const deleting = useDeleting(collection, record, async () => onGone());
   const { values, deletedAt } = record;
 
   const given = Object.entries(fields).filter(([name]) => !isBlank(values[name]));
+  const sent = given.filter(([name]) => !(name in own));
   /** Where the answer goes: the first email address that the visitor wrote. */
-  const [to] = given.flatMap(([name, field]) =>
+  const [to] = sent.flatMap(([name, field]) =>
     field.kind === "text" && field.format === "email" ? [readText(values[name]) ?? ""] : [],
   );
-  const quoted = given
+  const quoted = sent
     .map(([name, field]) => {
       const said = describe(field, values[name], titles).replaceAll("\n", "\n> ");
       return `> ${labelOf(name, field)}: ${said}`;
@@ -122,6 +130,9 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
           {actions.actions.map((action) => (
             <Button key={action.label} {...action} />
           ))}
+          {collection.can.change && (
+            <Button label={text.change} onAction={() => setIsChanging(true)} />
+          )}
           <ActionMenu label={text.delete} groups={[deleting]} />
         </div>
       ) : (
@@ -151,6 +162,44 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
         ]}
       />
       {actions.dialog}
+      {isChanging && (
+        <ChangeAnswer
+          collection={collection}
+          opened={{ record, titles }}
+          onClose={() => setIsChanging(false)}
+        />
+      )}
     </>
+  );
+}
+
+interface ChangeAnswerProps {
+  collection: Collection;
+  opened: Answer<"records.open">;
+  onClose: () => void;
+}
+
+/** What the team keeps beside an answer, such as whether somebody has dealt with it. */
+function ChangeAnswer({ collection, opened: { record, titles }, onClose }: ChangeAnswerProps) {
+  const text = useWords(words);
+  const form = useSavedRecord({ collection, record, onSaved: onClose });
+  return (
+    <FormDialog
+      isOpen
+      isBeside
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose();
+      }}
+      form={form}
+      title={record.title || collection.label}
+      submit={text.save}
+    >
+      <RecordFields
+        collection={collection.name}
+        fields={editable(collection.fields)}
+        form={form}
+        titles={titles}
+      />
+    </FormDialog>
   );
 }

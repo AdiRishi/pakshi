@@ -1,5 +1,5 @@
 import type { InputOfField, InputsOfForm } from "@repo/definition";
-import type { Fields } from "@repo/module/site";
+import type { Fields, KeptAs } from "@repo/module/site";
 import type { ReactNode } from "react";
 
 import type { Passed } from "../page/input.ts";
@@ -103,7 +103,7 @@ export type FormName = {
 }[keyof Data & string];
 export type FormInput<N> = N extends keyof Data
   ? Data[N] extends { readonly fields: infer F extends Fields }
-    ? Passed<F>
+    ? Passed<Omit<F, KeptAs<"hidden", F>>>
     : never
   : never;
 

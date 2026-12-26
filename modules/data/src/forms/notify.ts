@@ -1,4 +1,4 @@
-import { type Fields, labelOf, permissionOn } from "@repo/definition";
+import { type Fields, labelOf, permissionOn, sentByVisitors } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
@@ -66,9 +66,9 @@ const hasPrivate = (fields: Fields): boolean =>
       ("private" in field && field.private === true) || fieldsWithin(field).some(hasPrivate),
   );
 
-/** The form without its private fields. So none of them is in the subject or in "Reply-To" either. */
+/** What the visitor sent, without the private fields. So none of them is in the subject or in "Reply-To" either. */
 function withoutPrivate({ fields, definition, ...collection }: ShownCollection): ShownCollection {
-  const open = openFields(definition.fields);
+  const open = openFields(sentByVisitors(definition.fields));
   return {
     ...collection,
     definition: { ...definition, fields: open },
@@ -176,7 +176,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   const to = toldAbout(form, settings);
   if (!to.length) return;
   const collection = withoutPrivate(form);
-  const hasMore = hasPrivate(form.definition.fields);
+  const hasMore = hasPrivate(sentByVisitors(form.definition.fields));
   const { languages } = (yield* Call).release.definition;
   const [row] = yield* readSaved(
     sql.unsafe(
