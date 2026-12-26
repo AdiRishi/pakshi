@@ -7,12 +7,13 @@ import * as Effect from "effect/Effect";
 
 import type { OpenedOrder, ShopInput } from "../contract/index.ts";
 import { placeOf } from "../orders/emails.ts";
-import { hasLeft, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
+import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { presentOrder } from "../orders/present.ts";
 import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
+import { newsOf, toComeOf } from "./news.ts";
 
-/** How long a link shows who the buyer is, once all of the order is sent, or it is collected or cancelled. */
+/** How long a link shows who the buyer is, once the last of the order was sent or arrived, or it was cancelled. */
 const showsAllFor = 30 * 86_400_000;
 
 /** The order of this link. One that is only being made has nothing to show yet. */
@@ -32,9 +33,12 @@ const isOwner = Effect.fnUntraced(function* ({ account_id: buyer, email }: Order
 
 const isLongOver = Effect.fnUntraced(function* (order: OrderRow, parcels: readonly ParcelRow[]) {
   const { status, cancelled_at: cancelledAt, fulfilment_state: state } = order;
-  const isOut = state === "sent" || state === "delivered";
-  const lastSentAt = isOut ? (parcels.findLast(hasLeft)?.sent_at ?? null) : null;
-  const endedAt = status === "cancelled" ? cancelledAt : lastSentAt;
+  const isDone = state === "sent" || state === "delivered";
+  const moves = parcels
+    .filter(isOut)
+    .map((one) => (one.state === "delivered" ? one.reported_at : null) ?? one.sent_at ?? 0);
+  const lastMove = isDone && moves.length ? Math.max(...moves) : null;
+  const endedAt = status === "cancelled" ? cancelledAt : lastMove;
   return endedAt !== null && endedAt + showsAllFor <= (yield* Clock.currentTimeMillis);
 });
 
@@ -53,6 +57,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const all = (yield* parcelsOf([order.id])).get(order.id) ?? [];
   const presented = yield* presentOrder(order, lines, all);
   const { buyer, accountId: _, address, parcels, ...shown } = presented;
+  const undecided = all.filter(hasLeft).map((one) => isStranded(one) && one.decided === null);
   const isShort = (yield* isLongOver(order, all)) && !(yield* isOwner(order));
   const payments = yield* ask(orderMoney, "of", { order: order.id });
   // What staff wrote down by mistake never came, so nothing of it goes back.
@@ -60,13 +65,19 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const back = real.reduce((sum, { refunded }) => sum + refunded, 0);
   const goingBack = real.reduce((sum, one) => sum + one.goingBack, 0);
   const open = payments.find(({ url }) => url !== null);
-  return {
+  const seen = parcels.map((parcel, index) => ({
+    ...parcel,
+    ...(isShort && { tracking: null, trackingUrl: null }),
+    isUndecided: undecided[index] ?? false,
+  }));
+  const known = {
     ...shown,
     buyerName: isShort ? null : buyer.name,
     address: isShort ? null : address,
-    parcels: isShort
-      ? parcels.map((parcel) => ({ ...parcel, tracking: null, trackingUrl: null }))
-      : parcels,
+    parcels: [
+      ...seen.filter((parcel) => !isStranded(parcel)),
+      ...seen.filter((parcel) => isStranded(parcel)),
+    ],
     leftOut: isShort ? { signInUrl: yield* signInFor(shown.url) } : null,
     toPay: open?.url ? { amount: wireMoney(open.amount, open.currency), url: open.url } : null,
     refunded: wireMoney(back - goingBack, order.currency),
@@ -77,7 +88,9 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
           isReady: order.fulfilment_state === "packed",
         }
       : null,
-  } satisfies OpenedOrder;
+  };
+  const toCome = toComeOf(known);
+  return { ...known, toCome, news: newsOf(known, toCome) } satisfies OpenedOrder;
 });
 
 export const getOrder = Effect.fn("shop.orders.get")(function* ({

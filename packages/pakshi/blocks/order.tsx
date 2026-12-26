@@ -19,6 +19,14 @@ const words = {
   ready: "Your order is ready",
   sent: "We sent your order on",
   partSent: "A part of your order is on its way",
+  arrived: "Your order has arrived",
+  partArrived: "A part of your order has arrived",
+  arrivedOn: "It arrived on",
+  notArrived: "Your parcel didn't reach you",
+  parcelNotArrived: "This parcel didn't reach you.",
+  notArrivedWhy: "We know about it and will get in touch with you.",
+  again: "We're sending your order again",
+  againWhy: "The first parcel didn't reach you. We'll write to you when the new one is on its way.",
   parcel: (number: number) => `Parcel ${number}`,
   later: "This comes in another parcel:",
   notSent: (count: number) => `${count} left out`,
@@ -43,14 +51,17 @@ const words = {
 
 /** What matters now: the heading, and a sentence below it if there is more to say. */
 function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
-  const { status, number, toPay, collect, buyerName, parcels, total, refunded, goingBack } = order;
-  const sentAt = parcels.at(-1)?.sentAt;
-  const back = refunded.minorUnits + goingBack.minorUnits;
-  switch (status) {
-    case "cancelled":
-      return [words.cancelled];
-    case "unpaid":
-      return toPay ? [words.toPay] : [words.paying, words.payingWhy];
+  const { news, number, collect, buyerName, parcels } = order;
+  const sentAt = parcels.findLast(({ state }) => state === "sent")?.sentAt;
+  switch (news) {
+    case "to_pay":
+      return [words.toPay];
+    case "paying":
+      return [words.paying, words.payingWhy];
+    case "thanks":
+      return [words.thanks(buyerName ?? ""), collect ? words.thanksCollect : words.thanksWhy];
+    case "ready":
+      return [words.ready];
     case "part_sent":
       return [words.partSent];
     case "sent":
@@ -59,12 +70,20 @@ function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
           {words.sent} {sentAt && <Time value={sentAt} show="date" />}
         </>,
       ];
+    case "part_arrived":
+      return [words.partArrived];
+    case "arrived":
+      return [words.arrived];
+    case "not_arrived":
+      return [words.notArrived, words.notArrivedWhy];
+    case "again":
+      return [words.again, words.againWhy];
     case "collected":
       return [words.collected];
-    case "paid":
-      if (back > 0 && back >= total.minorUnits) return [words.order(number)];
-      if (collect?.isReady) return [words.ready];
-      return [words.thanks(buyerName ?? ""), collect ? words.thanksCollect : words.thanksWhy];
+    case "cancelled":
+      return [words.cancelled];
+    case "nothing":
+      return [words.order(number)];
   }
 }
 
@@ -81,11 +100,8 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
       </div>
     );
   const { number, status, lines, discount, delivery, total, refunded, goingBack } = order;
-  const { toPay, collect, address, parcels, leftOut } = order;
+  const { toPay, toCome, collect, address, parcels, leftOut } = order;
   const isInParts = status === "part_sent" || parcels.length > 1;
-  const waiting = lines
-    .map((line) => ({ ...line, quantity: line.quantity - line.cancelled - line.sent }))
-    .filter(({ quantity }) => quantity > 0);
   const [title, why] = newsIn(order);
   const place = collect?.place.split("\n") ?? address?.lines ?? [];
   return (
@@ -97,30 +113,13 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
           {words.pay(toPay.amount.text)}
         </a>
       )}
-      {parcels.map(({ number: place, things, tracking, trackingUrl }) => (
-        <section key={place} className="grid justify-items-start gap-3 empty:hidden">
-          {isInParts && (
-            <>
-              <h2 className="m-0 text-xl font-semibold">{words.parcel(place)}</h2>
-              <Things things={things} />
-            </>
-          )}
-          {trackingUrl !== null && (
-            <a href={trackingUrl} className={quiet}>
-              {words.track}
-            </a>
-          )}
-          {tracking !== null && (
-            <p className="m-0">
-              {words.tracking}: <bdi>{tracking}</bdi>
-            </p>
-          )}
-        </section>
+      {parcels.map((parcel) => (
+        <AboutParcel key={parcel.number} parcel={parcel} isInParts={isInParts} />
       ))}
       {status === "part_sent" && (
         <section className="grid gap-3">
           <p className="m-0">{words.later}</p>
-          <Things things={waiting} />
+          <Things things={toCome} />
         </section>
       )}
       <section className="grid gap-3">
@@ -176,6 +175,47 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
         {words.shop}
       </a>
     </div>
+  );
+}
+
+function AboutParcel({
+  parcel: { number, things, tracking, trackingUrl, state, reportedAt, isUndecided },
+  isInParts,
+}: {
+  readonly parcel: OpenedOrder["parcels"][number];
+  readonly isInParts: boolean;
+}) {
+  const isComing = state === "sent" || state === "refused";
+  const didntArrive = state === "refused" || state === "back" || state === "lost";
+  return (
+    <section className="grid justify-items-start gap-3 empty:hidden">
+      {isInParts && (
+        <>
+          <h2 className="m-0 text-xl font-semibold">{words.parcel(number)}</h2>
+          <Things things={things} />
+        </>
+      )}
+      {state === "delivered" && reportedAt && (
+        <p className="m-0">
+          {words.arrivedOn} <Time value={reportedAt} show="date" />
+        </p>
+      )}
+      {isInParts && didntArrive && (
+        <p className="m-0">
+          {words.parcelNotArrived} {(state === "refused" || isUndecided) && words.notArrivedWhy}
+        </p>
+      )}
+      {isComing && trackingUrl !== null && (
+        <a href={trackingUrl} className={quiet}>
+          {words.track}
+        </a>
+      )}
+      {tracking !== null && (
+        <p className="m-0">
+          {words.tracking}: <bdi>{tracking}</bdi>
+        </p>
+      )}
+    </section>
   );
 }
 
