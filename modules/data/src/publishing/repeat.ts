@@ -1,7 +1,6 @@
 import { permissionOn, type Fields } from "@repo/definition";
 import { dayOf } from "@repo/definition/values";
-import type { Json } from "@repo/definition/wire";
-import { decode, keyOf } from "@repo/fields";
+import { decode, keyOf, type StoredValue } from "@repo/fields";
 import { Call, checkRights, mayDo, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -76,7 +75,7 @@ export const describeRepeat = Effect.fnUntraced(function* (entry: EntryName) {
 });
 
 /** Some days later on the clock of the site. A class at six stays at six when the clocks change. */
-function moved(value: Json, days: number, timeZone: string): Json {
+function moved(value: StoredValue, days: number, timeZone: string): StoredValue {
   if (Predicate.isNumber(value))
     return DateTime.toEpochMillis(
       DateTime.add(DateTime.makeZonedUnsafe(value, { timeZone }), { days }),
@@ -125,7 +124,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
   const copies = missing.map((copy) => {
     const days = Math.round((Date.parse(copy.day) - Date.parse(from)) / day);
     const { shared, ...others } = copyDraft(collection, copied);
-    const dated = Object.entries(shared).map(([key, value]): [string, Json] => [
+    const dated = Object.entries(shared).map(([key, value]): [string, StoredValue] => [
       key,
       moving.has(key) ? moved(value, days, timeZone) : value,
     ]);

@@ -1,3 +1,4 @@
+import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -95,6 +96,22 @@ const noticeIcons = {
   good: <CircleCheck aria-hidden className="text-success" />,
   bad: <CircleAlert aria-hidden className="text-destructive" />,
 };
+
+interface ProgressBarProps {
+  /** What is on its way, for somebody who hears it. */
+  label: string;
+  done: number;
+  of: number;
+}
+
+/** How far something is that takes a while. */
+export const ProgressBar = ({ label, done, of }: ProgressBarProps) => (
+  <Progress value={done} max={of} aria-label={label} className="mt-2">
+    <ProgressTrack className="h-1">
+      <ProgressIndicator />
+    </ProgressTrack>
+  </Progress>
+);
 
 interface NoticeProps {
   tone?: Tone;

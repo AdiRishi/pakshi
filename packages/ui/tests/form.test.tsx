@@ -393,6 +393,29 @@ function PhoneCode() {
   );
 }
 
+test("the search of a long list has the names that begin with the text first", async () => {
+  function Where() {
+    const [address, setAddress] = useState({
+      country: "",
+      line1: "",
+      line2: "",
+      city: "",
+      region: "",
+      postcode: "",
+    });
+    return <AddressField label="Where" value={address} onChange={setAddress} />;
+  }
+  show(<Where />);
+  fireEvent.click(screen.getByRole("combobox", { name: "Country" }));
+  await settle();
+  await type("Search", "india");
+  const names = screen.getAllByRole("option").map(({ textContent }) => textContent);
+  expect(names).toEqual(["India", "British Indian Ocean Territory"]);
+  fireEvent.keyDown(screen.getByLabelText("Search"), { key: "Enter" });
+  await settle();
+  expect(screen.getByRole("combobox", { name: "Country" }).textContent).toContain("India");
+});
+
 test("a dialog leaves the focus in the page when the button that opened it is gone", async () => {
   show(<PhoneCode />);
   await press("Set it up");

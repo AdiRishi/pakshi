@@ -1,4 +1,4 @@
-import { holdsMany, textOf, type Stored } from "@repo/fields";
+import { holdsMany, Stored, textOf } from "@repo/fields";
 import * as Schema from "effect/Schema";
 
 import { withoutHidden } from "../conditions/hidden.ts";
@@ -11,7 +11,7 @@ export interface SavedRow {
   readonly [column: string]: string | number | null;
 }
 
-export const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.JsonObject));
+export const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Stored));
 const parseList = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Json)));
 
 /** The names in the address of a page besides its language: slugs, or `id`. */

@@ -10,6 +10,7 @@ import type { RecordForm } from "./use-record-form.ts";
 interface RecordFieldsProps {
   /** The collection that has these fields. The input of a button has the one that it belongs to. */
   collection: string;
+  area?: "records" | "content";
   fields: Fields;
   form: RecordForm;
   titles: Titles;
@@ -18,13 +19,20 @@ interface RecordFieldsProps {
 }
 
 /** Everything that somebody can fill in, as the site's definition has it. */
-export function RecordFields({ collection, fields, form, titles, days = [] }: RecordFieldsProps) {
+export function RecordFields({
+  collection,
+  area = "records",
+  fields,
+  form,
+  titles,
+  days = [],
+}: RecordFieldsProps) {
   const { languages } = useSite();
   return (
     <EditingProvider
       value={{
         collection,
-        area: "records",
+        area,
         language: languages[0],
         titles,
         problems: form.problems,

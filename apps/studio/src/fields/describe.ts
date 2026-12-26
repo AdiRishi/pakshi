@@ -12,10 +12,13 @@ import {
   readFile,
   readImage,
   readItems,
+  readJson,
+  readLines,
   readMoment,
   readMoney,
   readPrice,
   readNumber,
+  readObject,
   readPrivateLink,
   readRichText,
   readText,
@@ -83,6 +86,17 @@ export function useDescribe() {
         return textOfLines(readTranscript(value) ?? []);
       case "privateLink":
         return readPrivateLink(value)?.url ?? "";
+      case "address":
+        return readLines(value).join(", ");
+      case "json":
+        return JSON.stringify(readJson(value) ?? null);
+      case "group": {
+        const values = readObject(value) ?? {};
+        return Object.entries(field.fields)
+          .map(([name, inside]) => describe(inside, values[name], titles))
+          .filter(Boolean)
+          .join(", ");
+      }
       case "list":
       case "blocks": {
         const items = readItems(value);

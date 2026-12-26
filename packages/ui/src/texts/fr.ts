@@ -101,11 +101,14 @@ export const french: UiTexts = {
   table: {
     views: "Listes",
     saveView: "Garder cette liste",
-    saveViewHint: "Garde la recherche, les filtres, l'ordre et les colonnes sous un nom.",
+    saveViewHint:
+      "Garde la recherche, les filtres, l'ordre et les colonnes sous un nom. Toute votre équipe la voit.",
     saveViewConfirm: "Garder la liste",
     viewName: "Nom",
+    countView: "Afficher leur nombre à côté du nom",
     viewSaved: "Liste gardée",
     resetView: "Réinitialiser",
+    renameView: "Nom et nombre de cette liste",
     replaceView: "Enregistrer les changements de cette liste",
     viewActions: (name) => `Actions pour la liste ${name}`,
     deleteView: "Supprimer cette liste",
@@ -133,6 +136,7 @@ export const french: UiTexts = {
     selectedRows: "Lignes sélectionnées",
     selected: (count) => `${write(count)} ${count > 1 ? "sélectionnés" : "sélectionné"}`,
     selectMatching: (count) => `Sélectionner les ${write(count)}`,
+    toActions: "Aller à ce que vous pouvez en faire",
     clearSelection: "Effacer",
     actionsFor: (name) => `Actions pour ${name}`,
     count: (shown, total) =>

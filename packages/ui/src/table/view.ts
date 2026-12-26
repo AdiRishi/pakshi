@@ -71,11 +71,15 @@ export interface SavedView {
    * What some of the views are about together, such as "Missing in…". They take one place above the
    * list, and `choice` tells them apart there, such as "French".
    */
-  readonly group?: { readonly name: string; readonly choice: string };
+  readonly group?: { readonly name: string; readonly choice: string } | undefined;
   /** How many there are, if that is worth knowing before somebody opens it. */
   readonly count?: number | undefined;
   /** What it says when it has nothing, such as "Everything is sent". */
-  readonly empty?: { readonly title: string; readonly text?: string };
+  readonly empty?: { readonly title: string; readonly text?: string } | undefined;
+  /** What it says in the place of the table when it can't be asked any more, whatever else is chosen. */
+  readonly problem?: { readonly title: string; readonly text: string } | undefined;
+  /** Whether its number shows beside its name. Only for one that the reader may change. */
+  readonly isCounted?: boolean;
   /** Whether the reader may change it. The views that belong to the list itself stay as they are. */
   readonly canChange?: boolean;
 }
@@ -92,9 +96,12 @@ export const openView = ({ id, view }: SavedView): ListView => ({
 export const isViewChanged = (view: ListView, saved: SavedView | undefined) =>
   saved !== undefined && !isSame(view, openView(saved));
 
-/** Whether two views show the same rows. The columns and their order don't matter for that. */
+/**
+ * Whether two views show the same rows. The columns and their order don't matter for that. A saved
+ * view can narrow the list by more than its filters say, so another one shows others.
+ */
 export const showsSameRows = (one: ListView, other: ListView) =>
-  isSame([one.search, one.filters], [other.search, other.filters]);
+  isSame([one.id, one.search, one.filters], [other.id, other.search, other.filters]);
 
 /** What somebody chose: some rows, or everything that the view shows except a few. */
 export type Selection =

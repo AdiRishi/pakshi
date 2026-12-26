@@ -1,5 +1,5 @@
 import { blockLabelOf } from "@repo/definition";
-import { isSafeLink, type Json } from "@repo/definition/wire";
+import { isSafeLink, wordsIn, type Json } from "@repo/definition/wire";
 import {
   ActionMenu,
   Button,
@@ -136,6 +136,20 @@ const contentOf = (document: Json): JSONContent =>
     content: [{ type: "paragraph" }],
   };
 
+type TextDocument = Editor["state"]["doc"];
+
+/**
+ * The text without its empty last line. The editor adds one below a list or a picture, so that
+ * somebody can write there, and it isn't a change of theirs.
+ */
+function withoutEmptyEnd(document: TextDocument) {
+  const { lastChild, childCount, content } = document;
+  const isEmpty = lastChild?.type.name === "paragraph" && !lastChild.childCount;
+  return isEmpty && childCount > 1
+    ? document.copy(content.cut(0, content.size - lastChild.nodeSize))
+    : document;
+}
+
 export function RichTextField(props: EditProps<"richText">) {
   const own = useOwn(props);
   const { field, path } = props;
@@ -174,13 +188,13 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
         class: "rich-text min-h-32 px-3 py-2.5 outline-none",
       },
     },
-    onUpdate: ({ editor: current }) => {
+    onUpdate: ({ editor: current, transaction }) => {
+      const written = withoutEmptyEnd(current.state.doc);
+      if (written.eq(withoutEmptyEnd(transaction.before))) return;
       // SAFETY: TipTap builds this from the schema above, whose attributes are JSON.
-      const next = renameNodes(current.getJSON() as Json, sitePart, "block");
+      const next = renameNodes(written.toJSON() as Json, sitePart, "block");
       shown.current = next;
-      onChange({
-        $text: { document: next, plain: current.getText({ blockSeparator: "\n" }) },
-      });
+      onChange({ $text: { document: next, plain: wordsIn(next) } });
     },
   });
 

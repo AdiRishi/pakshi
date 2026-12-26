@@ -1,5 +1,5 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
-import { isSafeLink, wireMoney, type Json } from "@repo/definition/wire";
+import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
+import { isSafeLink, wireMoney, wordsIn, type Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { toAddress } from "../address.ts";
 import {
   inside,
   itemOf,
@@ -22,7 +23,6 @@ import {
   linkTo,
   linksIn,
   partsIn,
-  plainText,
   type Part,
 } from "../text/rich-text.ts";
 import { toSlug } from "../text/slugs.ts";
@@ -30,10 +30,11 @@ import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../tex
 import { acceptsOf, anImage, anyFile, misfit } from "./accepts.ts";
 import { keyOf } from "./keys.ts";
 import { toAmount, toScalar } from "./scalars.ts";
-import type { Stored, Values } from "./values.ts";
+import type { Stored, StoredValue, Values } from "./values.ts";
 
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
+const readKept = Schema.decodeUnknownOption(Schema.Struct({ $json: Schema.Json }));
 const readUpload = Schema.decodeUnknownOption(Schema.Struct({ $file: Schema.Int }));
 const readImage = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -124,7 +125,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     values: Values,
     place: Place,
   ): Effect.fn.Return<Stored, Refusal, Files | Call> {
-    const stored: [string, Json][] = [];
+    const stored: [string, StoredValue][] = [];
     for (const [name, value] of Object.entries(values)) {
       const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
       const here = inside(place, name, field ?? {});
@@ -159,7 +160,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     field: FieldDefinition,
     value: Json,
     place: Place,
-  ): Effect.fn.Return<Json | undefined, Refusal, Files | Call> {
+  ): Effect.fn.Return<readonly Json[] | undefined, Refusal, Files | Call> {
     const items = Option.getOrUndefined(readList(value));
     if (!items) return undefined;
     const encoded: Json[] = [];
@@ -213,12 +214,22 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     field: FieldDefinition,
     value: Json,
     place: Place,
-  ): Effect.fn.Return<Json | undefined, Refusal, Files | Call> {
+  ): Effect.fn.Return<StoredValue | undefined, Refusal, Files | Call> {
     const upload = Option.getOrUndefined(readUpload(value));
     switch (field.kind) {
       case "list":
       case "blocks":
         return yield* encodeItems(field, value, place);
+      case "group": {
+        const given = Option.getOrUndefined(readObject(value));
+        return given && [yield* encodeFields(field.fields, given, place)];
+      }
+      case "address":
+        return field.optional && isLeftEmpty(field, value) ? null : toAddress(value);
+      case "json": {
+        const kept = Option.getOrUndefined(readKept(value));
+        return kept && [kept.$json];
+      }
       case "image":
         return yield* encodeImage(value, place);
       case "file": {
@@ -255,7 +266,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
           return id === undefined ? link : linkTo(id, link);
         });
         const document = changeParts(linked, (_, index) => parts[index] ?? null);
-        return [document, plainText(document)];
+        return [document, wordsIn(document)];
       }
       case "amount": {
         const amount = toAmount(field.currencies, value);

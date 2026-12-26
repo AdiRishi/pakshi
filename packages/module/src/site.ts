@@ -52,6 +52,7 @@ export {
   type Field,
   type Fields,
   type ListField,
+  type GroupField,
   type BlocksField,
   type ReferenceField,
 } from "./site/fields.ts";
@@ -77,5 +78,7 @@ export type {
   ImageValue,
   FileValue,
   TranscriptValue,
+  WrittenText,
   PrivateLink,
+  Address,
 } from "./site/values.ts";

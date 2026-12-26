@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import type { Action } from "../actions/action.ts";
 import { ActionMenu } from "../actions/menu.tsx";
 import { useUi } from "../app/context.ts";
+import { ToBar } from "./bulk-bar.tsx";
 import type { Column, ColumnBase, TitleColumn } from "./column.ts";
 import { dataTable } from "./rows.ts";
 import {
@@ -28,6 +29,8 @@ interface GridProps<Row> {
   selection: Selection;
   /** Missing if there is nothing to do with several rows. */
   onSelect: ((selection: Selection) => void) | undefined;
+  /** Of the bar with what to do with those that are chosen. */
+  barId: string | undefined;
   actionsOf?: (row: Row) => readonly (readonly Action[])[];
   isLoading?: boolean;
 }
@@ -42,6 +45,7 @@ export function Grid<Row extends { readonly id: string }>({
   onView,
   selection,
   onSelect,
+  barId,
   actionsOf,
   isLoading = false,
 }: GridProps<Row>) {
@@ -89,6 +93,7 @@ export function Grid<Row extends { readonly id: string }>({
                     <CheckboxIndicator />
                   </Checkbox>
                   <span aria-hidden>{texts.table.selectPage}</span>
+                  {barId !== undefined && <ToBar barId={barId} />}
                 </th>
               )}
               {[title, ...columns].map(heading)}

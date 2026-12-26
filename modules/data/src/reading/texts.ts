@@ -7,6 +7,7 @@ import {
   readText,
   readTranscript,
   type Stored,
+  storedInside,
   textOf,
 } from "@repo/fields";
 
@@ -39,7 +40,7 @@ function linesIn(field: FieldDefinition, value: Json): readonly Line[] {
     case "richText":
       return paragraphs(
         plainText(readText(value)?.[0] ?? null, ({ block, values }) =>
-          linesInside(field.blocks?.[block] ?? {}, values)
+          linesInside(field.blocks?.[block] ?? {}, storedInside(values))
             .map(({ text }) => text)
             .filter(Boolean)
             .join("\n"),
@@ -48,6 +49,7 @@ function linesIn(field: FieldDefinition, value: Json): readonly Line[] {
     case "transcript":
       return readTranscript(value)?.[1] ?? [];
     case "list":
+    case "group":
     case "blocks":
       return itemsIn(field, value).flatMap(({ fields, values }) => linesInside(fields, values));
     default:

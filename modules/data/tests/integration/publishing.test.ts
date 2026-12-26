@@ -606,6 +606,11 @@ it("gives a single in every language what all of them share, as soon as one is p
   expect(await read("pl")).toMatchObject({ replyUntil: null, headline: "Zapraszamy na ślub" });
 
   const page = studio.entry("front", "front");
+  // What the languages share is missing once.
+  await page.save({ note: "Write to us" }, "en");
+  await expect(page.publish(["en", "pl"])).rejects.toMatchObject({
+    message: "front.replyUntil is required.",
+  });
   const shared = { replyUntil: "2027-05-01", photos: [{ id: "a", name: "The barn" }] };
   await page.save({ ...shared, note: "Napisz do nas" }, "pl");
   await page.publish(["pl"]);
@@ -629,10 +634,24 @@ it("fills a new text in with its default in the language of the page", async () 
   await page.save({ title: "Boats" }, "en");
   await page.save({ title: "Bateaux" }, "fr");
   await page.publish();
+  const says = (plain: string) => {
+    const content = [{ type: "paragraph", content: [{ type: "text", text: plain }] }];
+    return { $text: { document: { type: "doc", content }, plain } };
+  };
   await studio.release(
-    pages({ button: { kind: "text", translated, default: { en: "Book", fr: "Réserver" } } }),
+    pages({
+      button: { kind: "text", translated, default: { en: "Book", fr: "Réserver" } },
+      rules: {
+        kind: "richText",
+        translated,
+        default: { en: says("No dogs."), fr: says("Pas de chiens.") },
+      },
+    }),
   );
-  expect(await page.read("fr")).toMatchObject({ button: "Réserver" });
+  expect(await page.read("fr")).toMatchObject({
+    button: "Réserver",
+    rules: says("Pas de chiens."),
+  });
   const { items } = await studio.list("pages", { language: "fr", where: { button: "Réserver" } });
   expect(items).toMatchObject([{ title: "Bateaux", button: "Réserver" }]);
 });

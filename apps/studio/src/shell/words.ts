@@ -11,6 +11,9 @@ export const words = inLanguages({
     account: "Your account",
     signOut: "Sign out",
     stillSignedIn: "You're still signed in",
+    stillRunning: "Something is still running",
+    stillRunningWhy:
+      "It stops if you sign out now. You can go on with it when you sign in here again.",
     goTo: "Go to",
     begin: "Begin",
     newPerson: "New person",
@@ -32,6 +35,9 @@ export const words = inLanguages({
     account: "Votre compte",
     signOut: "Se déconnecter",
     stillSignedIn: "Votre session est encore ouverte",
+    stillRunning: "Quelque chose est encore en cours",
+    stillRunningWhy:
+      "Cela s'arrête si vous vous déconnectez maintenant. Vous pourrez continuer à votre prochaine connexion ici.",
     goTo: "Aller à",
     begin: "Commencer",
     newPerson: "Nouvelle personne",

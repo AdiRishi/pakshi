@@ -6,6 +6,8 @@ export const words = inLanguages({
     isEmpty: "Nothing filled in",
     fromRecord: "Days that it has already",
     currency: "Currency",
+    addressName: "Name of whoever is there",
+    addressPhone: "Phone number there",
     hiddenAmount: "There is an amount, and your role doesn't show it.",
     dropped: (amounts: string) =>
       `${amounts} is still kept here, and the website no longer uses it. It goes when you save.`,
@@ -37,6 +39,8 @@ export const words = inLanguages({
     isEmpty: "Rien de rempli",
     fromRecord: "Jours déjà indiqués",
     currency: "Devise",
+    addressName: "Nom de la personne sur place",
+    addressPhone: "Numéro de téléphone sur place",
     hiddenAmount: "Il y a un montant, et votre rôle ne le montre pas.",
     dropped: (amounts) =>
       `${amounts} est encore gardé ici, et le site ne l'utilise plus. Il disparaît à l'enregistrement.`,

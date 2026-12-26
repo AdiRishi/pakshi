@@ -1,4 +1,4 @@
-import { checkLocked, namedFiles, withHiddenAmounts } from "@repo/fields";
+import { checkLocked, namedFiles, privateLeftOut, withHiddenAmounts } from "@repo/fields";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -51,15 +51,38 @@ const readCondition = Effect.fnUntraced(function* (collection: Collection, asked
 
 const byId = (id: string): Condition => ({ text: "e.id = ?", values: [id] });
 
-/** What a record holds now, to compare it with what staff send. */
-const readStored = Effect.fnUntraced(function* (collection: Collection, id: string) {
+/** What a record holds now, to compare it with what somebody sends. */
+const readStored = Effect.fnUntraced(function* (collection: Collection, target: Target) {
   const { sql } = yield* Database;
+  const { text, values } = targeted(target);
   const [row] = yield* sql.unsafe<SavedRow>(
     `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
-      WHERE e.id = ?`,
-    [id],
+      WHERE ${text}`,
+    values,
   );
   return row ? storedIn(collection, row) : {};
+});
+
+/** A group changes as a whole, and nobody should lose a private value in it without knowing. */
+const refuseLostPrivate = Effect.fnUntraced(function* (
+  collection: Collection,
+  target: Target,
+  given: Row,
+) {
+  const fields = fieldsOf(collection.definition);
+  if (!privateLeftOut(fields, given).length) return;
+  const [lost] = privateLeftOut(fields, given, yield* readStored(collection, target));
+  if (lost === undefined) return;
+  const { path, canBeEmpty } = lost;
+  const [group = path] = path.split(".");
+  const orEmpty = canBeEmpty ? `, or send ${path.split(".").at(-1)}: null to empty it` : "";
+  return yield* new Refusal({
+    code: "invalid",
+    message: `${collection.name}.${path} is private and has a value, and this write leaves it out. A group changes as a whole.`,
+    fix: `Read the record with withPrivate: true and send all of ${group}${orEmpty}.`,
+    collection: collection.name,
+    fields: [group],
+  });
 });
 
 /** Checks one change of the site and makes it ready for a batch. */
@@ -89,7 +112,8 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       };
     }
     case "update": {
-      const before = (yield* Call).staff ? yield* readStored(collection, asked.id) : {};
+      const before = (yield* Call).staff ? yield* readStored(collection, target) : {};
+      yield* refuseLostPrivate(collection, target, asked.values);
       const values = yield* withHiddenAmounts(fields, asked.values, before);
       const edit = yield* readEdit(collection, values, account);
       if ((yield* Call).staff)
@@ -114,6 +138,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
           collection: name,
           fields: [repeated],
         });
+      yield* refuseLostPrivate(collection, found, asked.values);
       const { accountId, rest } = yield* ownerIn(
         collection,
         { ...asked.values, ...asked.key },

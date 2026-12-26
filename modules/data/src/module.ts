@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema";
 import { left } from "./capacity/left.ts";
 import { DataCalls } from "./contract/index.ts";
 import { DataStaffCalls } from "./contract/staff.ts";
-import { EntriesAsked } from "./contract/staff/content.ts";
+import { DeletedAsked, EntriesAsked } from "./contract/staff/content.ts";
 import { RecordsAsked } from "./contract/staff/records.ts";
 import { emit } from "./emit.ts";
 import { formEmail } from "./forms/notice.ts";
@@ -46,6 +46,7 @@ import { prepare } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
 import { sitemapRoutes } from "./sitemap/routes.ts";
 import { dataAttention, explainDataJob, findWaiting } from "./studio/attention.ts";
+import { chooseDeleted } from "./studio/entries/deleted.ts";
 import { chooseEntries } from "./studio/entries/list.ts";
 import { findCollections } from "./studio/finds.ts";
 import { staffHandlers } from "./studio/handlers.ts";
@@ -92,6 +93,7 @@ export const dataModule: Module<Services> = {
   chooses: {
     "records.list": choosing(RecordsAsked, chooseRecords),
     "content.list": choosing(EntriesAsked, chooseEntries),
+    "content.list_deleted": choosing(DeletedAsked, chooseDeleted),
   },
   waits: findWaiting,
   attention: dataAttention,

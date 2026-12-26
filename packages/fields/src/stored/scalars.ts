@@ -1,10 +1,13 @@
-import { type FieldDefinition } from "@repo/definition";
+import { type FieldDefinition, hasOneText } from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
 import { isDay, isTimeOfDay } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+
+import { partsOfAddress } from "../address.ts";
+import type { StoredValue } from "./values.ts";
 
 /** A value that fits in a column. */
 export type Scalar = string | number;
@@ -110,17 +113,28 @@ export function describeValue(field: FieldDefinition): string {
     case "list":
     case "blocks":
       return "a list";
+    case "group":
+      return `an object with ${Object.keys(field.fields).join(", ")}`;
+    case "address":
+      return `an address, as in { line1: "12 MG Road", city: "Bengaluru", postcode: "560001", country: "IN" }. Its parts are ${partsOfAddress.join(", ")}`;
     default:
       return "a text";
   }
 }
 
 /** What an entry has that was saved without this field, or before the field was there. */
-export function fallbackOf(field: FieldDefinition): Json | undefined {
+export function fallbackOf(field: FieldDefinition): StoredValue | undefined {
   switch (field.kind) {
     case "boolean":
       return Number(field.default ?? false);
+    // Whoever reads one language has asked `fieldIn` for its text.
     case "text":
+      return field.default instanceof Object ? Object.values(field.default)[0] : field.default;
+    case "richText": {
+      const { default: start } = field;
+      const text = start && (hasOneText(start) ? start : Object.values(start)[0]);
+      return text && [text.$text.document, text.$text.plain];
+    }
     case "number":
     case "date":
     case "time":
@@ -136,6 +150,9 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
     case "list":
     case "blocks":
       return [];
+    // What is missing in it is asked for by itself.
+    case "group":
+      return [{}];
     default:
       return undefined;
   }
@@ -171,6 +188,6 @@ export function isNothingInSql(field: FieldDefinition, value: string) {
 
 /** What a developer can do about a field that is required while something has no value for it. */
 export const adviceForMissing = ({ kind }: FieldDefinition) =>
-  ["text", "number", "money", "date", "time", "select"].includes(kind)
+  ["text", "richText", "number", "money", "amount", "date", "time", "select"].includes(kind)
     ? "Give it a default, or make it optional: true."
     : "Make it optional: true, at least until everything has one.";

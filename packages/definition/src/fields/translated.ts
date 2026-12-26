@@ -1,4 +1,5 @@
 import type { CollectionDefinition } from "../site/site.ts";
+import type { WireText } from "../wire/wire.ts";
 import type { FieldDefinition, Fields } from "./fields.ts";
 
 /** Whether each language has its own value. The others have one for all languages. */
@@ -16,12 +17,31 @@ export const isSameEverywhere = ({
 }: Pick<CollectionDefinition, "made" | "fields"> & { readonly path?: string | null }) =>
   (made === "single" || !path) && !Object.values(fields).some(isTranslated);
 
+/** Whether the default of a formatted text is the same in every language. */
+export const hasOneText = (
+  value: WireText | { readonly [language: string]: WireText },
+): value is WireText => "$text" in value;
+
+/** The default that a field has in each language, or nothing if there is one for all of them. */
+export function defaultsOf(field: FieldDefinition) {
+  if (field.kind === "text") return field.default instanceof Object ? field.default : undefined;
+  if (field.kind !== "richText" || !field.default) return undefined;
+  return hasOneText(field.default) ? undefined : field.default;
+}
+
 /** The field as one language has it: with the text in this language of a default that has several. */
 export function fieldIn(field: FieldDefinition, language: string): FieldDefinition {
-  if (field.kind !== "text" || !(field.default instanceof Object)) return field;
-  const { default: inEach, ...rest } = field;
-  const own = inEach[language];
-  return own === undefined ? rest : { ...rest, default: own };
+  if (field.kind === "text" && field.default instanceof Object) {
+    const { default: inEach, ...rest } = field;
+    const own = inEach[language];
+    return own === undefined ? rest : { ...rest, default: own };
+  }
+  if (field.kind === "richText" && field.default && !hasOneText(field.default)) {
+    const { default: inEach, ...rest } = field;
+    const own = inEach[language];
+    return own ? { ...rest, default: own } : rest;
+  }
+  return field;
 }
 
 export const fieldsIn = (fields: Fields, language: string): Fields =>

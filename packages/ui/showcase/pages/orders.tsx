@@ -149,7 +149,7 @@ export function OrdersPage() {
         view={view}
         onView={setView}
         views={views}
-        onSaveView={(name, kept) => {
+        onSaveView={(kept, { name }) => {
           const saved = { id: crypto.randomUUID(), name, view: kept, canChange: true };
           setOwn([...own, saved]);
           return Promise.resolve(saved);
