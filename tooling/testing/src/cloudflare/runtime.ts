@@ -138,6 +138,9 @@ export async function fakeRuntime(
   files: Map<string, Uint8Array>,
 ) {
   if (!database) return new Response("The database is gone.", { status: 500 });
+  // A shell that throws answers nobody, whichever version they name.
+  if (codeOf(version).includes("broken shell"))
+    return new Response("<html>Worker threw exception</html>", { status: 500 });
   // Only a deployment names a version, and it is the shell that looks for it.
   const own = request.headers.get(versionHeaderName) ?? liveRuntimeOf(version, database);
   if (!runtimesIn(version).includes(own))

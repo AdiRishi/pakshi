@@ -40,7 +40,8 @@ export class Database extends Context.Service<
      * Saves everything that `work` writes, or nothing of it if it fails. It runs in one go, so
      * nobody else reads or writes in between, and a rule is a read and an `if`. Work that would
      * have to wait, for a bank or a hash, dies instead: do that before. One inside another is
-     * undone alone.
+     * undone alone. Work that waited is interrupted after the transaction was undone, so what its
+     * `ensuring` or `onInterrupt` writes, or a fiber that it forked, is saved outside of it.
      */
     readonly transaction: <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     /** Saves everything or nothing. It returns the rows of each statement. */
@@ -88,6 +89,13 @@ export class Database extends Context.Service<
       }),
     ).pipe(Layer.provide(SqliteClient.layer({ db: storage.sql })));
 }
+
+/**
+ * Lets the requests go first that wait for the site's object. The database is inside the object and
+ * never makes anybody wait, so a loop over it holds every visitor until it ends. Long work, such as
+ * the nightly tidying, does this between two steps. Inside a transaction it can't.
+ */
+export const letOthersIn = Effect.promise(() => scheduler.wait(0));
 
 const undo = Symbol("undo");
 

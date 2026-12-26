@@ -3,7 +3,7 @@ export type { BackupRules } from "./backup.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { checkRights, rightsBehind } from "./calls/rights.ts";
 export { inModule } from "./calls/in-module.ts";
-export { Database, RuleBroken, type SiteStorage } from "./database/database.ts";
+export { Database, letOthersIn, RuleBroken, type SiteStorage } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";
 export { Events, type EventPayload } from "./events.ts";
 export { storedBody } from "./files/stored-body.ts";

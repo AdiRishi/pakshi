@@ -11,7 +11,9 @@ import type { Project } from "./platform.ts";
 
 /**
  * Finds what Cloudflare still knows of a project's database at a time, before anybody wants it back.
- * The site's object keeps every moment of the last 30 days.
+ * Cloudflare keeps the history of the site's object for 30 days, and notes the time of a state only
+ * every few minutes. So the state that it finds can be some minutes older than `at`, and nothing
+ * says by how much (measured on 26 Dec 2026: one known moment in 150 seconds of writes).
  */
 export const findMoment = Effect.fn("findMoment")(function* (project: Project, at: Date) {
   const { runtime } = yield* openLive(project);

@@ -272,6 +272,16 @@ it("changes nothing for a definition that the Runtime refuses", async () => {
   expect(shop.settingOfRuntime("STRIPE_SECRET_KEY")).toBe("sk_1");
 });
 
+it("brings the Runtime Worker from before back if the new one answers nobody", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"), "old");
+  await expect(shop.deploy(buildOf("two"), "broken shell")).rejects.toThrow("didn't answer");
+  expect(await shop.page()).toEqual(online("one", 1));
+  expect(await (await shop.askRuntime("/deploy/status")).json()).toMatchObject({
+    version: shop.runtimeVersion("old"),
+  });
+});
+
 it("leaves visitors with the Runtime that they have while it is too busy to answer", async () => {
   const account = fakeAccount();
   const shop = openShop(account);

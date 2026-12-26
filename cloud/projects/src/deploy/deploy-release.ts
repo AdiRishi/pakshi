@@ -51,9 +51,32 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   );
   const kept = (yield* Effect.forEach(names, findRuntime)).flatMap((stored) => stored ?? []);
   const upload = yield* readyToUpload(runtime, runtimeSettings, kept, found.runtime);
-  yield* step("Uploading Pakshi's Runtime", upload((yield* scriptsOf(project)).runtime));
+  const script = (yield* scriptsOf(project)).runtime;
+  yield* step("Uploading Pakshi's Runtime", upload(script));
   // Some of Cloudflare's servers go on with the script from before for a few seconds.
-  yield* open(runtime.version).runs({ id: uploadOf(runtimeSettings.label) });
+  yield* open(runtime.version)
+    .runs({ id: uploadOf(runtimeSettings.label) })
+    .pipe(
+      // The Worker in front of the object and the shell in it are new for everybody at once, and
+      // nothing tested them. If the object doesn't answer with them, the script from before comes back.
+      Effect.tapError(() => Effect.ignore(uploadBefore(deployment, found, script))),
+    );
+});
+
+/** Uploads the Runtime's script again as its label says that it was. */
+const uploadBefore = Effect.fnUntraced(function* (
+  { runtimeSettings }: Deployment,
+  { runtime: before }: Found,
+  script: Script,
+) {
+  if (!before) return;
+  const [newest, ...others] = (yield* Effect.forEach(
+    [before.runtime, ...keptBy(before)],
+    findRuntime,
+  )).flatMap((stored) => stored ?? []);
+  if (newest?.version !== before.runtime) return;
+  const settings = { bindings: runtimeSettings.bindings, label: before };
+  yield* (yield* readyToUpload(newest, settings, others, null))(script);
 });
 
 /**

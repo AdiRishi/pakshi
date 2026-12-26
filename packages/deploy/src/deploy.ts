@@ -10,7 +10,13 @@ import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
 import { createBucket } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
-import { type NewBinding, readVersion, setSchedule, uploadVersion } from "./cloudflare/workers.ts";
+import {
+  deployVersion,
+  type NewBinding,
+  readVersion,
+  setSchedule,
+  uploadVersion,
+} from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
@@ -160,7 +166,15 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     ),
   );
   if (!isFirst) yield* replaceLive(runtime, version);
-  yield* open(code.version).runs(version);
+  yield* open(code.version)
+    .runs(version)
+    .pipe(
+      // The Worker in front of the object and the shell in it are new for everybody at once, and
+      // nothing tested them. If the object doesn't answer with them, the Worker from before comes back.
+      Effect.tapError(() =>
+        isFirst ? Effect.void : Effect.ignore(deployVersion(runtime.name, runtime.live.id)),
+      ),
+    );
 });
 
 /**

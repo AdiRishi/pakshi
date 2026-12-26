@@ -41,7 +41,7 @@ const readTime = Effect.fnUntraced(function* ({
 const answerFor = (name: string, at: Date, undo: string): Answer => {
   const when = at.toISOString();
   return {
-    text: `The records of ${name} are as they were at ${when}. Everybody has to sign in again. Files that were deleted since then don't come back.\nTo return to the records from before this command, run:\n${undo}`,
+    text: `The records of ${name} are as they were at ${when}, or up to a few minutes before that: Cloudflare notes the time of a state only every few minutes. Everybody has to sign in again. Files that were deleted since then don't come back.\nTo return to the records from before this command, run:\n${undo}`,
     data: { at: when, undo },
   };
 };
