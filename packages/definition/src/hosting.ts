@@ -31,7 +31,9 @@ export { ownBindings } from "./hosting/own-bindings.ts";
 export {
   embedding,
   jobRetries,
+  namesBeside,
   observability,
   requestHeaderName,
+  workflowClass,
   workerCompatibility,
 } from "./hosting/workers.ts";

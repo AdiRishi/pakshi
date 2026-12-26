@@ -4,12 +4,16 @@ export { fillSite, openBackup, restoreSite, secretsToSet } from "./backup/restor
 export { BuildUnreadable, readFiles } from "./build/files.ts";
 export { BuildManifest, packBuild } from "./build/manifest.ts";
 export { readBuild, type SiteBuild } from "./build/read-build.ts";
+export { writeFinishedRuntime } from "./build/finished-runtime.ts";
 export { runtimeBuildOf, type RuntimeBuild } from "./build/runtime-build.ts";
 export { Account, AccountId, listAccounts } from "./cloudflare/account.ts";
 export { Cloudflare } from "./cloudflare/client.ts";
 export type { DatabaseStatement } from "./site/asking/runtime-client.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 export { SignInNeeded } from "./cloudflare/errors.ts";
+export { workersAddress } from "./cloudflare/workers.ts";
+export { createVectors } from "./cloudflare/vectors.ts";
+export { namesOf } from "./site/finding/names.ts";
 export { deploySite } from "./deploy.ts";
 export { destroySite, findOwned } from "./destroy.ts";
 export { addDomain, readDomains, removeDomain } from "./domains.ts";

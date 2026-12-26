@@ -32,11 +32,21 @@ export class ProjectIncomplete extends Schema.TaggedError<
   }
 }
 
+const Origin = Schema.String.check(
+  Schema.makeFilter(
+    (address) =>
+      (URL.parse(address)?.protocol === "https:" && URL.parse(address)?.origin === address) ||
+      "Write a whole address without a path, such as https://shop.example",
+  ),
+);
 const OwnSite = Schema.Struct({
   account: AccountId,
   name: SiteName,
   /** Where most of them are. Without it, the database is made near whoever deploys first. */
   visitors: Schema.optionalKey(Schema.Literals(placeNames)),
+  /** Of a site that its owner deploys with a tool of their own, if they aren't under workers.dev. */
+  address: Schema.optionalKey(Origin),
+  studio: Schema.optionalKey(Origin),
 });
 /** A site in its owner's Cloudflare account. */
 export type OwnSite = typeof OwnSite.Type;

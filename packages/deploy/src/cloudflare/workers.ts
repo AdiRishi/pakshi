@@ -273,3 +273,16 @@ export const deployVersion = Effect.fn("deployVersion")(function* (
 export const versionHeader = (worker: string, version: string) => ({
   "Cloudflare-Workers-Version-Overrides": `${worker}="${version}"`,
 });
+
+/** The address that Cloudflare gives a Worker of this account by itself. */
+export const workersAddress = Effect.fn("workersAddress")(function* (worker: string) {
+  const { id } = yield* Account;
+  const { subdomain } = yield* call({
+    doing: "read the account's address under workers.dev",
+    permission,
+    method: "GET",
+    path: `/accounts/${id}/workers/subdomain`,
+    answer: Schema.Struct({ subdomain: Schema.String }),
+  });
+  return `https://${worker}.${subdomain}.workers.dev`;
+});

@@ -16,6 +16,15 @@ export const observability = {
   traces: { enabled: false },
 };
 
+/** What belongs to the site's Worker `name` in its owner's account, as far as both Workers name it. */
+export const namesBeside = (name: string) => ({
+  runtime: `${name}-runtime`,
+  /** Only a site that has workflows gets it. */
+  workflows: `${name}-workflows`,
+});
+/** The class that Vite adds to the site's Worker for all of its workflows. */
+export const workflowClass = "Workflows";
+
 /** Carries the ID of a request from the site to the Runtime, and to the handlers of the site. */
 export const requestHeaderName = "Pakshi-Request";
 

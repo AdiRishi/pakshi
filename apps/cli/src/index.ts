@@ -30,6 +30,16 @@ const deploy = Command.make(
   answerWith(() => import("./commands/deploy.ts").then(({ deploy }) => deploy)),
 ).pipe(Command.withDescription("Build the site and put it online"));
 
+const runtime = Command.make(
+  "runtime",
+  {},
+  answerWith(() => import("./commands/runtime.ts").then(({ runtime }) => runtime)),
+).pipe(
+  Command.withDescription(
+    "Write Pakshi's Runtime into .pakshi/runtime, for a site that you deploy with cf, Wrangler or Alchemy",
+  ),
+);
+
 const preview = Command.make(
   "preview",
   {
@@ -338,6 +348,7 @@ Command.make("pakshi").pipe(
   ),
   Command.withSubcommands([
     deploy,
+    runtime,
     preview,
     rollback,
     pull,

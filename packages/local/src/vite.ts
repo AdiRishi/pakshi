@@ -228,7 +228,7 @@ export function pakshi(): PluginOption {
     buildApp: {
       order: "post",
       handler: ({ config }) =>
-        describeBuild(resolve(root, output), (line) => config.logger.warn(line)),
+        describeBuild(root, resolve(root, output), (line) => config.logger.warn(line)),
     },
   };
 

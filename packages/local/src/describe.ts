@@ -9,12 +9,13 @@ import { Miniflare, Response as WorkerResponse } from "miniflare";
 
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
+import { nameWorker } from "./name-worker.ts";
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build. So
  * a site that can't start fails here, and not when it is deployed. `warn` hears what stops nothing.
  */
-export async function describeBuild(output: string, warn: (line: string) => void) {
+export async function describeBuild(root: string, output: string, warn: (line: string) => void) {
   const miniflare = new Miniflare({
     cf: false,
     workers: [
@@ -64,6 +65,7 @@ export async function describeBuild(output: string, warn: (line: string) => void
     if (mistakes.length) throw new Error(mistakes.join("\n"));
     [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
     await writeFile(join(output, "definition.json"), `${answer}\n`);
+    await nameWorker(root, output, definition);
   } finally {
     await miniflare.dispose();
   }

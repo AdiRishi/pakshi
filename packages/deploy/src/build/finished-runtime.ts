@@ -1,0 +1,146 @@
+import {
+  fromPakshi,
+  observability,
+  type Place,
+  places,
+  workerCompatibility,
+} from "@repo/definition/hosting";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+
+import { namesOf } from "../site/finding/names.ts";
+import { type RuntimeBuild, runtimeScript } from "./runtime-build.ts";
+
+interface Settings {
+  readonly account: string;
+  /** The Worker of the site. */
+  readonly name: string;
+  readonly place: Place | null;
+  /** Where visitors open the site, and staff open Studio. */
+  readonly address: string;
+  readonly studioAddress: string;
+  readonly hasSearch: boolean;
+}
+
+const siteObject = "SiteObject";
+const output = ".cloudflare/output/v1";
+const worker = `${output}/workers/default`;
+
+/** Cloudflare gives a Worker this address by itself. Any other has to be set up. */
+const ownDomain = (address: string) => {
+  const { hostname } = new URL(address);
+  return hostname.endsWith(".workers.dev") ? null : hostname;
+};
+
+/** The Runtime Worker as Cloudflare's Build Output describes it, for `cf deploy --prebuilt`. */
+function buildOutput({ account, name, place, address, studioAddress, hasSearch }: Settings) {
+  const names = namesOf(name);
+  const domain = ownDomain(studioAddress);
+  const text = (value: string) => ({ type: "text", value });
+  const config = {
+    name: names.runtime,
+    ...workerCompatibility,
+    assets: { runWorkerFirst: true },
+    ...(domain !== null && { domains: [domain], workersDev: false }),
+    observability: {
+      enabled: observability.enabled,
+      redactQueryString: observability.redact_query_string,
+      logs: { enabled: observability.logs.enabled, invocationLogs: false },
+      traces: observability.traces,
+    },
+    env: {
+      OBJECT: { type: "durable-object", worker: names.runtime, exportName: siteObject },
+      FILES: { type: "r2", name: names.bucket },
+      IMAGES: { type: "images" },
+      AI: { type: "ai" },
+      BROWSER: { type: "browser" },
+      EMAIL: { type: "send-email" },
+      ASSETS: { type: "assets" },
+      SITE: { type: "worker", worker: names.site, props: fromPakshi },
+      VERSION: { type: "version-metadata" },
+      FOLLOWS_SITE: text("true"),
+      SITE_ADDRESS: text(address),
+      STUDIO_ADDRESS: text(studioAddress),
+      ...(place !== null && { LOCATION_HINT: text(places[place].hint) }),
+      ...(hasSearch && { VECTORS: { type: "vectorize", name: names.searchIndex } }),
+    },
+    exports: { [siteObject]: { type: "durable-object", storage: "sqlite" } },
+    manifest: { type: "partial", mainModule: "worker.js", modules: {} },
+  };
+  return new Map([
+    [
+      `${output}/config.json`,
+      { producer: { name: "pakshi" }, settings: { accountId: account }, buildContext: {} },
+    ],
+    [`${worker}/worker.config.json`, config],
+  ]);
+}
+
+/** The same for Wrangler, with the same files. */
+function wranglerConfig({ account, name, place, address, studioAddress, hasSearch }: Settings) {
+  const names = namesOf(name);
+  const domain = ownDomain(studioAddress);
+  return {
+    name: names.runtime,
+    account_id: account,
+    main: `../${worker}/bundle/worker.js`,
+    no_bundle: true,
+    find_additional_modules: true,
+    base_dir: `../${worker}/bundle`,
+    rules: [{ type: "ESModule", globs: ["**/*.js"] }],
+    compatibility_date: workerCompatibility.compatibilityDate,
+    compatibility_flags: workerCompatibility.compatibilityFlags,
+    ...(domain !== null && {
+      routes: [{ pattern: domain, custom_domain: true }],
+      workers_dev: false,
+    }),
+    assets: { directory: `../${worker}/assets`, binding: "ASSETS", run_worker_first: true },
+    observability,
+    durable_objects: { bindings: [{ name: "OBJECT", class_name: siteObject }] },
+    exports: { [siteObject]: { type: "durable-object", storage: "sqlite" } },
+    r2_buckets: [{ binding: "FILES", bucket_name: names.bucket }],
+    images: { binding: "IMAGES" },
+    ai: { binding: "AI" },
+    browser: { binding: "BROWSER" },
+    send_email: [{ name: "EMAIL" }],
+    services: [{ binding: "SITE", service: names.site, props: fromPakshi }],
+    version_metadata: { binding: "VERSION" },
+    ...(hasSearch && { vectorize: [{ binding: "VECTORS", index_name: names.searchIndex }] }),
+    vars: {
+      FOLLOWS_SITE: "true",
+      SITE_ADDRESS: address,
+      STUDIO_ADDRESS: studioAddress,
+      ...(place !== null && { LOCATION_HINT: places[place].hint }),
+    },
+  };
+}
+
+/**
+ * Writes a finished Runtime Worker into a folder, which the owner uploads with a tool of their own.
+ * Nothing in it has to be built, and nobody edits it.
+ */
+export const writeFinishedRuntime = Effect.fn("writeFinishedRuntime")(function* (
+  folder: string,
+  runtime: RuntimeBuild,
+  settings: Settings,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.remove(folder, { recursive: true, force: true });
+  const write = Effect.fnUntraced(function* (name: string, bytes: Uint8Array) {
+    const file = path.join(folder, name);
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* fs.writeFile(file, bytes);
+  });
+  const json = (value: object) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
+  for (const [name, value] of buildOutput(settings)) yield* write(name, json(value));
+  yield* write("wrangler/wrangler.jsonc", json(wranglerConfig(settings)));
+  for (const { name, content_base64: content } of runtimeScript([], runtime.module).modules)
+    yield* write(`${worker}/bundle/${name}`, Buffer.from(content, "base64"));
+  yield* Effect.forEach(
+    runtime.studio,
+    ({ path: name, bytes }) => write(`${worker}/assets${name}`, bytes),
+    { concurrency: 16, discard: true },
+  );
+});
