@@ -32,6 +32,8 @@ interface Written {
   readonly file: File | StoredFile;
   readonly transcript: File | Transcript;
   readonly richText: StoredRichText;
+  readonly group: ValueObject;
+  readonly json: Json;
   readonly list: readonly Item[];
   readonly blocks: readonly (Item & { readonly type: string })[];
 }
@@ -75,6 +77,8 @@ const encoders: Encoders = {
   richText: ({ document, plain }, { blocks = {} }, place) => ({
     $text: { document: encodeNode(document, blocks, place), plain },
   }),
+  group: (values, { fields }, place) => encodeFields(fields, values, place),
+  json: (value) => ({ $json: value }),
   list: (items, { fields }, place) =>
     items.map(({ id, ...values }) => ({
       ...idOf(id, place),
@@ -142,6 +146,10 @@ function encodeValue(field: FieldDefinition, value: Value, place: Place): Json {
 function leftOut(field: FieldDefinition): Json {
   if ("default" in field && field.default !== undefined) return field.default;
   if (field.kind === "boolean") return false;
+  if (field.kind === "group" && !field.optional)
+    return Object.fromEntries(
+      Object.entries(field.fields).map(([name, inside]) => [name, leftOut(inside)]),
+    );
   const isList = field.kind === "list" || field.kind === "blocks";
   return isList || ("many" in field && field.many === true) ? [] : null;
 }

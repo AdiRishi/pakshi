@@ -43,6 +43,7 @@ export {
   type Days,
 } from "./form/date-field.tsx";
 export type { FieldProps } from "./form/field.tsx";
+export { FieldsInside } from "./form/fields-inside.tsx";
 export { FieldRow, Fields, Form, GroupField } from "./form/form.tsx";
 export { FormDialog } from "./form/form-dialog.tsx";
 export { MoneyField, NumberField } from "./form/number-field.tsx";

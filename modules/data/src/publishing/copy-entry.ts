@@ -1,4 +1,4 @@
-import { keyOf } from "@repo/fields";
+import { keyOf, Stored, type StoredValue } from "@repo/fields";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -39,7 +39,7 @@ const copyValues = ({ definition }: Collection) => {
   return (values: Values): Values =>
     Object.fromEntries(
       Object.entries(values).flatMap(
-        ([key, value]): readonly (readonly [string, Schema.Json])[] => {
+        ([key, value]): readonly (readonly [string, StoredValue])[] => {
           const kind = kinds.get(key);
           if (kind === "slug") return [];
           return [[key, kind === "list" ? withNewIds(value) : value]];
@@ -48,6 +48,6 @@ const copyValues = ({ definition }: Collection) => {
     );
 };
 
-const readItems = Schema.decodeUnknownSync(Schema.Array(Schema.Record(Schema.String, Schema.Json)));
-const withNewIds = (items: Schema.Json) =>
+const readItems = Schema.decodeUnknownSync(Schema.Array(Stored));
+const withNewIds = (items: StoredValue) =>
   readItems(items).map((item) => ({ ...item, id: crypto.randomUUID() }));

@@ -2,7 +2,7 @@ import type { Json } from "@repo/definition/wire";
 
 import type { Money } from "./money.ts";
 import type { StoredRichText } from "./rich-text.ts";
-import type { FileValue, ImageValue, PrivateLink, TranscriptValue } from "./values.ts";
+import type { Address, FileValue, ImageValue, PrivateLink, TranscriptValue } from "./values.ts";
 
 /** Anything that a field, a filter or an answer can hold on the site's side. */
 export type Value =
@@ -19,6 +19,7 @@ export type Value =
   | PrivateLink
   | TranscriptValue
   | StoredRichText
+  | Address
   | readonly Value[]
   | ValueObject;
 

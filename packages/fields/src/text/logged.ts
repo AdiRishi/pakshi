@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { amountsOf, holdsMoney } from "../money.ts";
 import { storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
-import type { Stored } from "../stored/values.ts";
+import { Stored } from "../stored/values.ts";
 import { asText } from "./as-text.ts";
 
 type Reading = Parameters<typeof asText>[2];
@@ -19,7 +19,7 @@ interface Place {
   readonly of: string;
 }
 
-const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+const readRows = Schema.decodeUnknownOption(Schema.Array(Stored));
 const rowsOf = (value: Stored[string]) => Option.getOrElse(readRows(value), () => []);
 
 /**
@@ -44,6 +44,13 @@ export function loggedFields(
           `${key}.${amount.$money[1]}`,
           { label: `${label} (${amount.$money[1]})`, value: amount, ...(of && { of }) },
         ]);
+      if (field.kind === "group")
+        return Object.entries(
+          loggedFields(field.fields, rowsOf(value)[0] ?? {}, reading, {
+            path: `${key}.`,
+            of: label,
+          }),
+        );
       if (field.kind === "list" && holdsMoney(field))
         return rowsOf(value).flatMap((item, index) => {
           const place = {

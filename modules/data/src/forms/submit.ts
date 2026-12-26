@@ -9,7 +9,7 @@ import type { Question } from "../contract/staff/records.ts";
 import type { Collection } from "../schema/layout.ts";
 import { readNew } from "../writing/read-values.ts";
 import { write } from "../writing/write.ts";
-import { answerPrefix, readForm, unknownInputs } from "./read-form.ts";
+import { answerPrefix, inputsFor, readForm, unknownInputs } from "./read-form.ts";
 
 /** Reads the answers to the questions of staff. Each keeps its question as the visitor saw it. */
 const readAnswers = Effect.fnUntraced(function* (form: FormData, questions: readonly Question[]) {
@@ -38,10 +38,7 @@ export const submit = Effect.fn("forms.submit")(function* (
   const { timeZone } = call.release.definition;
   const { values, files } = readForm(form, definition.fields, timeZone);
   const { answers, problems, names } = yield* readAnswers(form, questions);
-  const wrong = [
-    ...unknownInputs(form, [...Object.keys(definition.fields), ...names]),
-    ...problems,
-  ];
+  const wrong = [...unknownInputs(form, [...inputsFor(definition.fields), ...names]), ...problems];
   const id = crypto.randomUUID();
   const all = definition.staffQuestions ? { ...values, answers } : values;
 

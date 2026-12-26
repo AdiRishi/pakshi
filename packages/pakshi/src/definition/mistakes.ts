@@ -7,6 +7,7 @@ import type {
   ReferenceField,
   Simplify,
   Taken,
+  WrittenText,
 } from "@repo/module/site";
 
 import type { Account } from "../features/accounts.ts";
@@ -47,10 +48,10 @@ type BadMax<D, F, Q> = Q extends readonly (infer One)[]
     : never;
 /** A default that is written by language has a text for each one. */
 type BadDefault<F, L extends string> = {
-  [K in keyof F]: F[K] extends { kind: "text"; startsAs: infer D }
+  [K in keyof F]: F[K] extends { kind: "text" | "richText"; startsAs: infer D }
     ? [D] extends [never]
       ? never
-      : D extends string
+      : D extends string | WrittenText
         ? never
         : [Exclude<L, keyof D>] extends [never]
           ? never

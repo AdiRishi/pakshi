@@ -114,6 +114,14 @@ export const withHiddenAmounts = Effect.fnUntraced(function* (
             fill({ fields: insideOf(field, row), given: row, known: before(row["id"]) }),
           ),
       });
+    if (field.kind === "group")
+      return Predicate.isObject(value) && !Array.isArray(value)
+        ? fill({
+            fields: field.fields,
+            given: value,
+            known: items.map(([group]) => group?.values ?? {}),
+          })
+        : value;
     const text = Option.getOrUndefined(readText(value))?.$text;
     if (field.kind !== "richText" || !text) return value;
     const document = changeParts(text.document, ({ type, attrs }) =>

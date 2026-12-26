@@ -1,5 +1,4 @@
 import type { Fields } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
 import {
   decode,
   encode,
@@ -10,6 +9,7 @@ import {
   refuseProblems,
   type Stored,
   storedOr,
+  type StoredValue,
 } from "@repo/fields";
 import * as Effect from "effect/Effect";
 
@@ -30,7 +30,7 @@ export const fillIn = Effect.fnUntraced(function* (name: string, fields: Fields,
 export const readFields = Effect.fnUntraced(function* (fields: Fields, given: Row) {
   const { stored, problems } = yield* encode(fields, given);
   const whole: Stored = Object.fromEntries(
-    Object.entries(fields).map(([name, field]): [string, Json] => {
+    Object.entries(fields).map(([name, field]): [string, StoredValue] => {
       const key = keyOf(name, field);
       return [key, stored[key] ?? storedOr(name, field, stored)];
     }),

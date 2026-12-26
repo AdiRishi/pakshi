@@ -2,6 +2,7 @@ import type { Json } from "@repo/definition/wire";
 
 import {
   isBlank,
+  readAddress,
   readFile,
   readImage,
   readObject,
@@ -19,6 +20,9 @@ export function chosen(value: Json | undefined): Json {
   if (image) return [image.id, image.alt];
   const file = readFile(value);
   if (file) return file.id;
+  // Without its lines, which Pakshi writes when it is saved.
+  const address = readAddress(value);
+  if (address) return address;
   const text = readRichText(value);
   if (text) return chosen(text.document);
   if (Array.isArray(value)) return value.map(chosen);

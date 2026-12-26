@@ -141,6 +141,7 @@ async function giveBack(id: string) {
 - `{ count: { add: 1 } }` changes a number in one step, so two people at once both count. `min` and `max` hold.
 - `upsert` needs a `unique` rule, and finds the record by it. Prefer it in handlers and jobs, which can run twice.
 - A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
+- A `field.group` changes as a whole too. Read the record, and pass all of the group with what is different. If a field in it is `private`, read it with `withPrivate: true`. A write that leaves out a private value which is there is refused, and `null` empties it.
 - `ChangesOf<typeof site.data.loans>` from `pakshi` is the type of what `update` takes, for a function of your own that passes changes on. `RecordOf` is the type of what a read returns, and `BatchOf<typeof site>` that of `data` in a batch.
 - `delete` frees the place of the record. Staff find it in Studio for 30 days. With `forever: true` [nothing of it is kept](#forget-personal-data).
 
@@ -177,7 +178,7 @@ const enquiries = records({
 - **Pakshi deletes each record for good once it is that old,** in the night. It counts whole days on the site's calendar from the day that the record was made, so nothing goes early. Write days, months or years, as in `"90 days"`, and no more than 100 years.
 - **Many old records go in several runs,** which Pakshi starts one after another. If you deploy a longer `retain` in between, the next run follows it.
 - **What `whenDeleted: "delete"` deletes with a record goes with it.** A record that something still needs with `whenDeleted: "refuse"` stays, and the others go all the same. Studio's first page then says how many stayed and what needs them.
-- **It never ends something that somebody pays for.** A record with a subscription that runs, or with a bill that nobody has paid, stays, and so does whatever that record belongs to. Studio's first page counts it among those that stayed. Its time begins again when the subscription is over or the bill is paid.
+- **It never ends something that somebody pays for.** A record with a subscription that runs, or with money that is on its way, stays, and so does whatever that record belongs to. Studio's first page counts it among those that stayed. Its time begins again when that is over. For a bill that nobody pays, it begins when you made the bill.
 - **Your code hears nothing about it.** No [event](./events-and-jobs.mdx#events) is sent, and no subscription ends because of it.
 - A form takes `retain` too.
 
@@ -396,11 +397,64 @@ const requests = records({
 
 A [form](./forms.mdx) has no `todo`. If staff have to decide something about what visitors send, write records from a server function, and give them a field for the state.
 
+## Keep what another service answered
+
+`field.json()` holds a value that only your code reads and writes. Say what it is:
+
+```ts
+const quizzes = records({
+  staff: "read",
+  fields: {
+    email: field.text({ format: "email" }),
+    scores: field.json<{ sleep: number; stress: number }>(),
+  },
+});
+```
+
+- **Pakshi doesn't look into it.** The type is what you say, so check what another service sent before you save it. A write replaces all of it.
+- **It keeps plain data:** texts, numbers, `true` and `false`, `null`, lists and objects. A `Date` would come back as a text, so the compiler refuses it.
+- **Staff see it as text** and can't change it. With `staff: "hidden"` they don't see it at all.
+- **Nothing filters, sorts or searches by it.** What you filter by needs a field of its own. For fields that you know, use `field.group`, which staff can fill in.
+
+## Write formatted text
+
+`markdown()` and `html()` turn a text into the value of a `field.richText`. Use them for what another service sends, such as a report that a model wrote or an article from a feed. Staff can then edit it in Studio like a text of their own, if they may change the field.
+
+```ts
+import { defineSite, field, html, markdown, records } from "pakshi";
+
+const site = defineSite({
+  name: "Harbour Weather",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    reports: records({
+      staff: "edit",
+      fields: {
+        day: field.date(),
+        body: field.richText({ default: markdown("**No report** for this day yet.") }),
+      },
+    }),
+  },
+});
+
+await site.data.reports.create({
+  day: site.today(),
+  body: markdown("## Morning\n\nWind from the *west*. See [the chart](https://charts.example/today)."),
+});
+await site.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Calm sea.</p>") });
+```
+
+- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, bold, italic, links and rules. Each row of a table becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
+- **It is safe with a text that a visitor wrote.** Scripts disappear, and a link can only lead to a website, a page of yours, an email address or a phone number.
+- **You can show it without saving it:** `<RichText value={text} />`. Call `markdown()` in the server function that reads the text, and not in the component. A component takes the whole parser to the browser.
+- **It can't make the field's own `blocks`.** Staff add those.
+
 ## Rules that cost people time
 
-- **Formatted text comes from staff.** Your code can't make a value for `field.richText`, so use `field.text({ multiline: true })` for what code or visitors write.
+- **What a visitor types is a plain text,** so keep it in `field.text({ multiline: true })`. For a `field.richText`, your code [turns Markdown or HTML into formatted text](#write-formatted-text).
 - **Records can't be translated and have no drafts.** If staff write it for visitors to read, it is [content](./content.mdx).
-- **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. It works on a collection and on a single field. Mark a field with `staff: "read"` if only your code changes it. With `staff: "hidden"`, Studio never gets the field: no list, search, title or download has it. A hidden collection also gives no names: a record that points at one shows its own first value instead. A hidden field can't be inside a list.
+- **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. It works on a collection and on a single field. Mark a field with `staff: "read"` if only your code changes it. With `staff: "hidden"`, Studio never gets the field: no list, search, title or download has it. A hidden collection also gives no names: a record that points at one shows its own first value instead. A hidden field can't be inside a list or a group.
 - **A field that staff can't fill in needs a default or `optional: true`** if staff can add records.
 - **`unique` compares texts letter by letter,** so "A12" and "a12" are two records. Only a text with `format: "email"` is kept and found in small letters, however somebody typed it.
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.

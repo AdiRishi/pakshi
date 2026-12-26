@@ -61,7 +61,8 @@ const receive = Effect.gen(function* () {
     Effect.andThen(sent(sender, collection.name)),
     Effect.catchTag("Refusal", ({ problems = [], fields = [] }) => {
       const errors = problems.length
-        ? [...Map.groupBy(problems, ({ field }) => field)].map(([field, all]) => ({
+        ? // A form has no lists, so the path of a value is the name of its input.
+          [...Map.groupBy(problems, ({ path }) => path)].map(([field, all]) => ({
             field,
             label: all[0]?.label ?? "",
             message: write(

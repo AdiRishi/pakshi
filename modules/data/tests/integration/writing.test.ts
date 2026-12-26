@@ -1,3 +1,4 @@
+import type { Fields } from "@repo/definition";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
@@ -517,4 +518,79 @@ it("refuses a record that names an account which isn't there, and brings only th
   });
   await site.write([cookOf("nobody")]);
   expect(await site.get("meals", id)).toMatchObject({ dish: "Dal" });
+});
+
+it("keeps a group, an address and a JSON value whole, and never a part of the one before", async () => {
+  const siteWith = (hours: Fields) =>
+    siteOf({
+      shops: collection("records", {
+        name: text,
+        hours: { kind: "group", fields: hours },
+        address: { kind: "address" },
+        answer: { kind: "json", optional: true },
+      }),
+    });
+  const hours: Fields = {
+    opens: { kind: "time" },
+    closes: { kind: "time", optional: true },
+    code: { kind: "text", private: true, optional: true },
+    // Left out, it is what it was, so nobody has to send it.
+    guarded: { kind: "boolean", private: true },
+  };
+  const site = await openSite(siteWith(hours));
+  // A dollar means nothing in it, and an empty value is a value.
+  const answer = { $json: { $date: "soon", score: null, by: { asha: 3 } } };
+  const leeds = { line1: "1 The Headrow", city: "Leeds", postcode: "ls61ah", country: "GB" };
+  const shop = await site.create("shops", {
+    name: "Leeds",
+    hours: { opens: "09:00", closes: "17:00", code: "1234", guarded: false },
+    address: leeds,
+    answer,
+  });
+  const whole = { name: "", line2: "", region: "", phone: "", ...leeds, postcode: "LS6 1AH" };
+  expect(shop).toMatchObject({
+    hours: { opens: "09:00", closes: "17:00" },
+    address: { ...whole, lines: ["1 The Headrow", "Leeds", "LS6 1AH", "United Kingdom"] },
+    answer,
+  });
+  expect(JSON.stringify(shop)).not.toContain("1234");
+
+  // What was read can be sent back, with the lines that Pakshi wrote.
+  const { address = null } = shop;
+  // The site's code didn't read the code of the door, so it would lose it without knowing.
+  await expect(site.update("shops", shop.id, { hours: { opens: "10:00" } })).rejects.toMatchObject({
+    fields: ["hours"],
+    message: expect.stringMatching(/^shops\.hours\.code is private and has a value/u),
+    fix: expect.stringContaining("withPrivate: true"),
+  });
+  await site.update("shops", shop.id, {
+    address,
+    hours: { opens: "10:00", code: null },
+    answer: { $json: {} },
+  });
+  await site.update("shops", shop.id, { hours: { opens: "10:00" } });
+  expect(await site.get("shops", shop.id, { withPrivate: true })).toMatchObject({
+    hours: { opens: "10:00", closes: null, code: null },
+    address: whole,
+    answer: { $json: {} },
+  });
+
+  await expect(
+    site.create("shops", {
+      name: "Pune",
+      hours: { closes: "17:00" },
+      address: { line1: "12 MG Road", city: "", postcode: "41", country: "IN" },
+    }),
+  ).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["hours", "address"],
+    problems: [
+      { path: "hours.opens" },
+      { path: "address.city", label: "Address, Town or city" },
+      { path: "address.postcode", label: "Address, PIN code" },
+    ],
+  });
+  await expect(site.prepareRelease(siteWith({ ...hours, days: { kind: "text" } }))).rejects.toThrow(
+    "shops.hours.days is required, but 1 entry of shops has no value for it",
+  );
 });
