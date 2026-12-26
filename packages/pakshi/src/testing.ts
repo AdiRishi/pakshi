@@ -20,7 +20,7 @@ import { contextOf, runIn, type Visitor } from "./calling/context.ts";
 import { leaveCookies, signInOf, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
-import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
+import { type FilesOfTexts, type StudioFiles, partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsSystem, encodeAccount, signInPath, type Account } from "./features/accounts.ts";
 import type { Unsent } from "./handlers/outgoing.ts";
 import { sign } from "./handlers/signatures.ts";
@@ -181,6 +181,7 @@ interface Stage {
   readonly handler: Fetcher;
   /** What `src/texts` holds. */
   readonly texts: FilesOfTexts;
+  readonly studio: StudioFiles;
   readonly serverFunctions: string;
   /** From TanStack Start. Only inside of it, `getRequestHeader` and the like find the request. */
   readonly createServerEntry: (entry: Fetcher) => Fetcher;
@@ -238,7 +239,7 @@ export async function startTestSite<S extends AnySite>(
 ): Promise<TestSite<S>> {
   const stage = findStage();
   const { PAKSHI, RUNTIME, FILES, SITE_ADDRESS: address } = stage.bindings;
-  const { definition, registry } = partsOfSite(site, stage.texts);
+  const { definition, registry } = partsOfSite(site, stage.texts, {}, stage.studio);
   const secrets = new Map([
     ...definition.secrets.map((name) => [name, `test-${name}`] as const),
     // SAFETY: `TestOptions` only takes texts, under the names of the site's secrets.
@@ -253,6 +254,7 @@ export async function startTestSite<S extends AnySite>(
     site,
     handler: stage.handler,
     texts: stage.texts,
+    studio: stage.studio,
     serverFunctions: stage.serverFunctions,
   });
   stage.site = {

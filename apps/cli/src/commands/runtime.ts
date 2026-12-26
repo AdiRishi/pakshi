@@ -30,7 +30,7 @@ const withAlchemy = `Add the Worker in ${folder} to alchemy.run.ts, with the bin
  */
 const siteInApp = inApp(async (root) => {
   const definition = await definitionOf(root);
-  const { code } = await buildAddedModules(root, definition.modules);
+  const { code } = await buildAddedModules(root, definition);
   return { definition, added: code };
 });
 
@@ -63,7 +63,7 @@ export const runtime = () =>
       const fs = yield* FileSystem.FileSystem;
       const upload = (yield* fs.exists("alchemy.run.ts")) ? withAlchemy : uploads;
       return {
-        text: `Pakshi's Runtime is in ${folder}. Upload it now, and again after each update of Pakshi:\n${upload}\n${isInApp ? "Then deploy the app as you always do" : "Then deploy the site, which is built, with your tool"}. After the first time, \`npx pakshi owner <email>\` makes somebody the first owner in Studio. Studio is then at ${settings.studioAddress}.`,
+        text: `Pakshi's Runtime is in ${folder}. Upload it now. Rebuild and upload it whenever you update Pakshi or change a Studio page or its dependencies.\n${upload}\n${isInApp ? "Then deploy the app as you always do" : "Then deploy the site, which is built, with your tool"}. After the first time, \`npx pakshi owner <email>\` makes somebody the first owner in Studio. Studio is then at ${settings.studioAddress}.`,
         data: { folder, upload, studio: settings.studioAddress, address: settings.address },
       } satisfies Answer;
     }),
