@@ -133,7 +133,7 @@ interface Shorter {
   readonly known: number;
 }
 
-/** The lists without IDs that have fewer items than there are, so that some would be gone. */
+/** The lists that leave out some of the items that there are, so that those would be gone. */
 export const shorterIn = (
   fields: Fields,
   given: Row,
@@ -147,11 +147,13 @@ export const shorterIn = (
     const known = itemsIn(field, was[keyOf(name, field)] ?? null);
     const group = field.kind === "group" && Option.getOrUndefined(readObject(value));
     const rows = group ? [group] : Option.getOrElse(readRows(value), () => []);
-    if (rows.some(({ id }) => id !== undefined)) return [];
-    if (!group && rows.length < known.length)
-      return [{ path, given: rows.length, known: known.length }];
+    const areNamed = rows.some(({ id }) => id !== undefined);
+    const there = areNamed
+      ? known.filter(({ id }) => rows.some((row) => row["id"] === id))
+      : known.slice(0, rows.length);
+    if (there.length < known.length) return [{ path, given: there.length, known: known.length }];
     return rows.flatMap((row, index) => {
-      const item = known[index];
+      const item = areNamed ? known.find(({ id }) => id === row["id"]) : known[index];
       return item
         ? shorterIn(item.fields, row, item.values, group ? `${path}.` : `${path}.${index + 1}.`)
         : [];

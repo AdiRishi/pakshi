@@ -133,7 +133,7 @@ export const en = {
     "“{item}” isn't on the page in {languages} yet. Publish that language too, and it is.",
   "elsewhere.gone": "“{item}” also goes from the page in {languages}.",
   "elsewhere.empty":
-    "“{field}” would have nothing to show in {languages}. Publish that language too.",
+    "“{field}” would have too little to show in {languages}. Publish that language too.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",
   rowsAtMost: "A file can have {most} rows. Narrow the list with a filter, for example by date.",
   "notify.title": "{form}: {name}",

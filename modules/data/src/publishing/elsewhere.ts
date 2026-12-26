@@ -14,7 +14,6 @@ import {
 import {
   itemsIn,
   keyOf,
-  needsValue,
   problemsIn,
   refuseProblems,
   type Stored,
@@ -68,7 +67,7 @@ interface Shown {
   readonly left: readonly LeftOut[];
   /** What the items are called there that go from the page, because somebody took them out. */
   readonly gone: readonly string[];
-  /** The lists that a page needs, and that have nothing to show there any more. */
+  /** The lists that a page needs, and that have too little to show there now. */
   readonly emptied: readonly Place[];
 }
 
@@ -85,6 +84,12 @@ interface Sides {
   /** What they get in a language that goes online. */
   readonly inOther: StoredValue;
 }
+
+/** Whether a list has fewer items than a page needs. */
+const hasTooFew = (field: FieldDefinition, value: StoredValue) =>
+  problemsIn({ list: field }, { [keyOf("list", field)]: value }).some(
+    ({ path }) => path === "list",
+  );
 
 /**
  * What a language shows that is online already, when others publish what all of them share. Its own
@@ -129,7 +134,7 @@ function showIn(field: FieldDefinition, { next, now, inOther }: Sides, place: Pl
     return [];
   });
   if (field.kind !== "group") {
-    if (!items.length && known.length && needsValue(field)) emptied.push(place);
+    if (hasTooFew(field, items) && !hasTooFew(field, now)) emptied.push(place);
     return { shown: items, left, gone, emptied };
   }
   return { shown: items.length ? items : null, left, gone, emptied };
@@ -238,7 +243,7 @@ const refuseEmpty = Effect.fnUntraced(function* (
   );
   return yield* new Refusal({
     code: "invalid",
-    message: `${collection.name}.${path} would have nothing to show in ${language}. Publish ${language} too.`,
+    message: `${collection.name}.${path} would have too little to show in ${language}. Publish ${language} too.`,
     says: forStaff.said("elsewhere.empty", {
       field: label,
       languages: { languages: [language] },

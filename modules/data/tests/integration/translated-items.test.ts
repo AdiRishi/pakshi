@@ -222,6 +222,29 @@ it("says what goes from the page in another language, and refuses to empty a lis
   });
 });
 
+it("counts the items that a list needs in each language", async () => {
+  const pair: Fields[string] = { kind: "list", min: 2, fields: { name: words } };
+  const page = await openPage(pair);
+  const [oars, sails, ropes] = [{ id: "oars" }, { id: "sails" }, { id: "ropes" }];
+  await page.save("en", {
+    title: "Us",
+    sections: [
+      { ...oars, name: "Oars" },
+      { ...sails, name: "Sails" },
+    ],
+  });
+  const inFrench = [
+    { ...oars, name: "Rames" },
+    { ...sails, name: "Voiles" },
+  ];
+  await page.save("fr", { sections: inFrench });
+  await page.publish("en", "fr");
+  await page.save("fr", { sections: [...inFrench.slice(1), { ...ropes, name: "Cordes" }] });
+  await expect(page.publish("fr")).rejects.toMatchObject({
+    problems: [{ path: "sections.2.name", language: "en" }],
+  });
+});
+
 it("publishes without a language that the site has dropped", async () => {
   const page = await openPage(blocks, ["en", "fr", "de"]);
   await page.save("en", { title: "Us", sections: [{ ...opening, heading: "Welcome" }] });
