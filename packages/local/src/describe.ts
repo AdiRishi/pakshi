@@ -1,17 +1,57 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
 import { addedModulesFile, fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
+import type { Alias } from "vite";
 
-import { buildAddedModules } from "./added-modules.ts";
+import { buildAddedModules, definitionOf } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
 import { nameWorker } from "./name-worker.ts";
+import { textsOfApp } from "./register.ts";
 import { findShortRoutes } from "./short-routes.ts";
+
+interface Checked {
+  readonly root: string;
+  readonly definition: SiteDefinition;
+  /** Whether the pages are in `src/routes`, as TanStack Start has them. */
+  readonly hasRoutes: boolean;
+  readonly warn: (line: string) => void;
+}
+
+/**
+ * Stops for a sentence of the site that can't be used and for a route that is too short, and warns of
+ * what a language doesn't have.
+ */
+async function checkSite({ root, definition, hasRoutes, warn }: Checked) {
+  const texts = await textsOfRuntime();
+  const mistakes = [
+    ...checkTexts(definition, texts),
+    ...(hasRoutes ? await findShortRoutes(root, definition) : []),
+  ];
+  if (mistakes.length) throw new Error(mistakes.join("\n"));
+  [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
+}
+
+async function readTexts(root: string) {
+  const files = await textsOfApp(root);
+  const read = async (file: string) =>
+    [basename(file, ".json"), JSON.parse(await readFile(join(root, "src", file), "utf8"))] as const;
+  return Object.fromEntries(await Promise.all(files.map(read)));
+}
+
+/** Checks the site in an app before the app is built. A mistake stops the build. */
+export async function checkApp(
+  alias: readonly Alias[],
+  { root, ...how }: Omit<Checked, "definition">,
+) {
+  const definition = { ...(await definitionOf(root, alias)), texts: await readTexts(root) };
+  await checkSite({ root, definition, ...how });
+}
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build, with
@@ -63,13 +103,7 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     const answer = await response.text();
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
     const definition: SiteDefinition = JSON.parse(answer);
-    const texts = await textsOfRuntime();
-    const mistakes = [
-      ...checkTexts(definition, texts),
-      ...(await findShortRoutes(root, definition)),
-    ];
-    if (mistakes.length) throw new Error(mistakes.join("\n"));
-    [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
+    await checkSite({ root, definition, hasRoutes: true, warn });
     await writeFile(join(output, "definition.json"), `${answer}\n`);
     const added = await buildAddedModules(root, definition.modules);
     await writeFile(join(output, addedModulesFile), added.code);

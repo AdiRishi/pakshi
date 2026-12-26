@@ -11,7 +11,7 @@ import {
   type RichTextValue,
 } from "@repo/module/site";
 
-import { currentContext } from "../calling/context.ts";
+import { currentContext, originOf } from "../calling/context.ts";
 
 /** What `decode` makes of an answer that a contract describes. */
 export type Decoded<Wire> = [Json] extends [Wire]
@@ -46,7 +46,7 @@ function isWireValue(value: JsonObject | WireValue): value is WireValue {
 }
 
 /** Pakshi's own addresses are paths, and a page or an email needs the whole address. */
-const onSite = (path: string) => (path.startsWith("/") ? currentContext().origin + path : path);
+const onSite = (path: string) => (path.startsWith("/") ? originOf(currentContext()) + path : path);
 const withAddress = <Found extends { readonly url: string }>(found: Found) => ({
   ...found,
   url: onSite(found.url),
