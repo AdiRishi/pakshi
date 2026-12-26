@@ -40,6 +40,7 @@ export interface TestShop<S extends SiteDefinition> {
     product: NewProduct & New<ProductFields<S>>,
   ): Promise<{ id: string; variantIds: string[] }>;
   setPrice(variantId: string, price: Money): Promise<void>;
+  /** How many buyers can have from now on, beside what they have ordered already. */
   setStock(variantId: string, stock: number): Promise<void>;
   /** A way of delivery to all countries of the shop, or to some. */
   addDelivery(delivery: {
@@ -121,17 +122,20 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     return product;
   };
   const count = async (stock: readonly (readonly [variant: string, to: number | null])[]) => {
-    const all = await staff.call("shop.stock", {
+    const all = await staff.call("stock.of", {
       products: [...new Set(stock.map(([variant]) => productOf(variant)))],
     });
-    await staff.call("shop.change_stock", {
+    await staff.call("stock.count", {
       once: crypto.randomUUID(),
-      changes: stock.map(([variant, to]) => ({
-        product: productOf(variant),
-        variant,
-        from: all.find((one) => one.variant === variant)?.stock ?? null,
-        to,
-      })),
+      changes: stock.map(([variant, to]) => {
+        const { onShelf = 0, promised = 0 } = all.find((one) => one.variant === variant) ?? {};
+        return {
+          product: productOf(variant),
+          variant,
+          from: onShelf,
+          to: to === null ? null : to + promised,
+        };
+      }),
     });
     await settle();
   };

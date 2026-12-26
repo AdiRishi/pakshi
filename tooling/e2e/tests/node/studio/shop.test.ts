@@ -9,6 +9,7 @@ import {
   openPage,
   openStudio,
   order,
+  settle,
   sendEnquiry,
   staff,
 } from "./school";
@@ -43,9 +44,9 @@ const chooseToSend = async (page: Page, name: RegExp, count: number) => {
 };
 const stockOf = async (product: string) =>
   Object.fromEntries(
-    (await staff.call("shop.stock", { products: [product] })).map(({ options, stock }) => [
+    (await staff.call("stock.of", { products: [product] })).map(({ options, free }) => [
       options["Size"],
-      stock,
+      free,
     ]),
   );
 
@@ -249,25 +250,31 @@ it("takes back what it can of many, and names the orders that a colleague has ch
 
 it("counts the stock with the keyboard while somebody buys", async () => {
   const { product, small } = await addJumper("Summer shirt", 2);
+  await settle();
   const page = await openStudio();
   await page.clock.install();
   await page.reload();
-  await openPage(page, "Products", "Stock");
-  await page.getByRole("textbox", { name: "Search Stock" }).fill("summer");
-  const input = (size: string) => page.getByRole("textbox", { name: size, exact: true });
+  await openPage(page, "Products", "Inventory");
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await page.getByRole("searchbox", { name: /^Search by name/u }).fill("summer");
+  await expect(page.getByRole("row", { name: /Winter jumper/u })).toHaveCount(0);
+  const input = (size: string) =>
+    page.getByRole("textbox", { name: `On the shelf: Summer shirt, ${size}` });
   await input("S").fill("10");
   await input("S").press("Enter");
   await page.keyboard.type("7");
-  // Somebody counted 10 of what were 2. One of the 10 is sold before they save.
+  await page.keyboard.press("Tab");
+  // One of the 10 on the shelf is sold before they save. It is still there.
   await order([small]);
   await page.getByRole("button", { name: "Save 2 numbers" }).click();
-  await expect(messagesOn(page).getByText("2 numbers are saved")).toBeVisible();
+  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 9, M: 7 });
 
-  // The page stays open, and whoever counts next starts from what is there then.
+  // The page stays open, and says what is free then.
   await order([small]);
   await page.clock.fastForward(30_000);
-  await expect(input("S")).toHaveValue("8");
+  await expect(page.getByRole("row", { name: /Summer shirt, S/u })).toContainText("8");
+  await expect(input("S")).toHaveValue("10");
 });
 
 it("leaves one of two items out with its money, and cancels the rest", async () => {
@@ -379,8 +386,8 @@ it("sells a new product in two sizes and two colours", async () => {
       { options: [{ value: "Long" }, { value: "Rust" }], price: { $money: [3500, "GBP"] } },
     ],
   });
-  expect(await staff.call("shop.stock", { products: [id] })).toMatchObject([
-    { options: { Size: "Short", Colour: "Moss" }, stock: 4, isCounted: true },
+  expect(await staff.call("stock.of", { products: [id] })).toMatchObject([
+    { options: { Size: "Short", Colour: "Moss" }, free: 4, isCounted: true },
     { isCounted: false },
     { isCounted: false },
     { isCounted: false },

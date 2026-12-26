@@ -59,6 +59,12 @@ const rules = {
   "the copy of what is to be sent is wrong": `SELECT l.id FROM shop_order_lines l
     JOIN shop_orders o ON o.id = l.order_id WHERE l.to_send <> iif(l.kind = 'item'
       AND o.status = 'placed', l.quantity - l.cancelled - l.sent - l.stranded, 0)`,
+  "the history of the stock doesn't lead to its number": `SELECT v.id FROM shop_variants v
+    WHERE v.stock IS NOT NULL AND v.stock <>
+      (SELECT coalesce(sum(units), 0) FROM shop_stock_moves WHERE variant = v.id)
+    UNION SELECT variant FROM (SELECT variant, units, free,
+      lag(free, 1, 0) OVER (PARTITION BY variant ORDER BY id) AS before FROM shop_stock_moves)
+      WHERE before + units <> free`,
   "a code is counted wrong": `SELECT code FROM shop_codes c WHERE used <>
     (SELECT count(*) FROM shop_orders o WHERE o.code = c.code AND o.status = 'placed')`,
   "a draft has money": `SELECT o.id FROM shop_orders o JOIN ${money} m ON m.order_id = o.id
@@ -126,6 +132,7 @@ const tables = [
   "parcels",
   "parcel_lines",
   "variants",
+  "stock_moves",
   "codes",
   "returns",
 ] as const;

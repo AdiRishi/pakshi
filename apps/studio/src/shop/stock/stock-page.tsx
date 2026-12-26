@@ -1,186 +1,332 @@
 import { productsCollection } from "@repo/definition";
 import { nameOfThing } from "@repo/definition/values";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { StaffRefusal } from "@repo/staff-client";
+import {
+  DataTable,
+  FieldRow,
+  Form,
+  Mark,
+  NumberField,
+  SelectField,
+  TextField,
+  useCursorPages,
+  useForm,
+  useFormat,
+  type Column,
+} from "@repo/ui";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { History, Infinity as Endless, ListOrdered } from "lucide-react";
+import { useRef, useState } from "react";
 
-import { Segments } from "../../components/choices.tsx";
-import { Select } from "../../components/select.tsx";
-import { Empty, Loading, LoadFailed } from "../../components/states.tsx";
-import { entriesQuery } from "../../content/data.ts";
-import { linkClass } from "../../fields/show.tsx";
-import { ListPage } from "../../listing/list-page.tsx";
-import type { ListView } from "../../listing/view.ts";
+import { api, ask } from "../../api.ts";
+import { useWords } from "../../i18n/words.ts";
+import { toAddress, toView } from "../../lists/address.ts";
+import { useWhileHere } from "../../lists/use-while-here.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
+import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
-import { useSite } from "../../shell/site.ts";
-import { lowStockQuery, type Stock } from "../data.ts";
-import { CountRow } from "./count-row.tsx";
-import { keepLimit, limits, readLimit } from "./limit.ts";
-import { SaveBar } from "./save-bar.tsx";
-import { useCounting, type Counting } from "./use-counting.ts";
-import { useStock } from "./use-stock.ts";
+import { Page } from "../../shell/page.tsx";
+import { followsSales, type Stock } from "../data.ts";
+import { useColumn } from "../orders/use-column.ts";
+import { StockHistory } from "./history.tsx";
+import { words } from "./words.ts";
+import {
+  questionsOf,
+  saidIn,
+  typeUnits,
+  works,
+  type Numbers,
+  type Typed,
+  type Work,
+} from "./writing-down.ts";
 
-const route = getRouteApi("/studio/shop/stock");
-const listClass = "divide-line border-line max-w-[44rem] divide-y border-y";
-export function StockPage() {
-  const view = route.useSearch();
+const { useSearch } = getRouteApi("/studio/inventory");
+const shows = ["low", "out", "all"] as const;
+const pageSize = 50;
+
+/** Whoever scans or looks for something wants it wherever it is. */
+const listIn = (list: string | undefined, search: string) =>
+  shows.find((show) => show === list) ?? (search ? "all" : "low");
+
+function useList() {
+  const search = useSearch();
   const navigate = useNavigate();
-  const counting = useCounting();
-  const onView = (change: Partial<ListView>) => {
-    navigate({
-      to: "/shop/stock",
-      search: { ...view, ...change },
-      replace: true,
-      // What somebody typed stays, also for a row that isn't in view.
-      ignoreBlocker: true,
-    }).catch(reportError);
+  const whileHere = useWhileHere();
+  const text = useWords(words);
+  const view = toView(search, listIn(search.list, search.q ?? ""));
+  const show = listIn(view.id, view.search);
+  const { cursor, pages } = useCursorPages(view);
+  const asked = { show, search: view.search.trim() || null, limit: pageSize } as const;
+  const first = useQuery({
+    ...ask("stock.list", { ...asked, cursor: null, total: true }),
+    placeholderData: keepPreviousData,
+  });
+  const query = useQuery({
+    ...ask("stock.list", { ...asked, cursor, ...(cursor === null && { total: true }) }),
+    ...followsSales,
+    placeholderData: keepPreviousData,
+  });
+  const rows = query.data?.items.map((item) => ({ ...item, id: item.variant }));
+  return {
+    rows,
+    table: {
+      rows,
+      total: first.data?.total ?? undefined,
+      view,
+      onView: (next: typeof view) =>
+        whileHere(async () =>
+          navigate({
+            to: "/inventory",
+            search: toAddress(next),
+            replace: true,
+            // What somebody typed stays, also for a row that isn't in view.
+            ignoreBlocker: true,
+          }),
+        ),
+      views: shows.map((id) => ({
+        id,
+        name: text.lists[id],
+        view: {},
+        empty: { title: text.none[id] },
+      })),
+      pages: pages(query.data?.nextCursor),
+      isLoading: query.isPlaceholderData,
+      error: query.error,
+      onRetry: async () => {
+        await query.refetch();
+      },
+    },
   };
-  const props = { view, onView, counting };
-  return view.show === "all" || view.q ? <Everything {...props} /> : <Nearly {...props} />;
 }
 
-interface StockListProps {
-  view: ListView;
-  onView: (change: Partial<ListView>) => void;
-  counting: Counting;
+type Row = Stock & { readonly id: string };
+interface Written {
+  readonly work: Work;
+  readonly numbers: Numbers;
+  readonly note: string;
 }
+const nothing: Written = { work: "count", numbers: {}, note: "" };
 
-function Shows({ isAll, onView }: Pick<StockListProps, "onView"> & { isAll: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <Segments
-      label={t("listing.show")}
-      value={isAll ? "all" : "low"}
-      onChange={(next) => onView({ show: next === "all" ? "all" : undefined, q: undefined })}
-      options={[
-        { value: "low", label: t("stock.low") },
-        { value: "all", label: t("stock.all") },
-      ]}
-    />
-  );
-}
-
-/** What nobody can buy, and what they soon can't. */
-function Nearly({ view, onView, counting }: StockListProps) {
-  const { t } = useTranslation();
+export function StockPage() {
+  const text = useWords(words);
   const names = usePageNames();
-  const [limit, setLimit] = useState(readLimit);
-  const query = useInfiniteQuery(lowStockQuery(limit));
-  const rows = query.data ?? [];
-  return (
-    <ListPage
-      title={names.stock}
-      note={t("stock.help")}
-      tabs={<Shows isAll={false} onView={onView} />}
-      filters={
-        <Select
-          aria-label={t("stock.limitLabel")}
-          value={limit}
-          onChange={({ target }) => {
-            keepLimit(target.value);
-            setLimit(readLimit());
-          }}
-        >
-          {limits.map((one) => (
-            <option key={one} value={one}>
-              {t("stock.limit", { count: one })}
-            </option>
-          ))}
-        </Select>
+  const { number } = useFormat();
+  const client = useQueryClient();
+  const seesProducts = useCan()("products.read");
+  const { rows = [], table } = useList();
+  const [work, setWork] = useState<Work>("count");
+  const [opened, setOpened] = useState<Row>();
+  /** Names what somebody writes down until it is saved, or they discard it. */
+  const once = useRef("");
+  /** Those that somebody had counted when they were typed. */
+  const [counted, setCounted] = useState<ReadonlySet<string>>(new Set());
+
+  const form = useForm<Pick<Written, "numbers" | "note">>({
+    saved: nothing,
+    save: async ({ note, numbers }) => {
+      try {
+        for (const { ask: name, input } of questionsOf(work, said, { once: once.current, note }))
+          await api.call(name, input);
+      } catch (error) {
+        await refreshShopAndMoney(client);
+        if (error instanceof StaffRefusal && error.code === "condition" && work === "count")
+          return lookAgain(numbers, error);
+        throw error;
       }
-      isPart
-      view={view}
-      onView={onView}
-      query={query}
-      isEmpty={rows.length === 0}
-      empty={<Empty title={t("stock.enough")} help={t("stock.enoughHelp", { count: limit })} />}
-    >
-      <ul className={listClass}>
-        {rows.map((stock) => (
-          <CountRow
-            key={stock.variant}
-            name={nameOfThing(stock)}
-            stock={stock}
-            counting={counting}
-          />
-        ))}
-      </ul>
-      <SaveBar counting={counting} />
-    </ListPage>
-  );
-}
+      await refreshShopAndMoney(client);
+      return undefined;
+    },
+  });
+  const { numbers } = form.values;
+  const said = saidIn(work, numbers, (variant) => counted.has(variant));
+  const isWriting = said.length > 0 || form.hasChanges;
 
-/** All products by their name, to walk along the shelves with. */
-function Everything({ view, onView, counting }: StockListProps) {
-  const { t } = useTranslation();
-  const names = usePageNames();
-  const { languages } = useSite();
-  const query = useInfiniteQuery(
-    entriesQuery(productsCollection, languages[0], "published", { q: view.q, sort: "title" }),
-  );
-  const products = query.data?.items ?? [];
-  const { stocks, isPending, failed } = useStock(products.map(({ id }) => id));
-  const byProduct = Map.groupBy(
-    stocks.filter(({ isOnSale }) => isOnSale),
-    ({ product }) => product,
-  );
+  /** Starts from what is on the shelf now, and shows where that isn't what somebody saw. */
+  async function lookAgain(numbers: Numbers, error: StaffRefusal) {
+    const products = [...new Set(Object.values(numbers).map(({ product }) => product))];
+    const now = await client.query({ ...ask("stock.of", { products }), staleTime: 0 });
+    const others = now.filter(
+      ({ variant, onShelf }) => variant in numbers && numbers[variant]?.from !== onShelf,
+    );
+    if (!others.length) return { problem: error.message };
+    form.change("numbers", {
+      ...numbers,
+      ...Object.fromEntries(
+        others.flatMap(({ variant, onShelf }) => {
+          const typed = numbers[variant];
+          return typed ? [[variant, { ...typed, from: onShelf }] as const] : [];
+        }),
+      ),
+    });
+    return {
+      mistakes: Object.fromEntries(
+        others.map(({ variant, onShelf }) => [
+          `numbers.${variant}`,
+          text.isOther(onShelf === null ? text.endless : number(onShelf)),
+        ]),
+      ),
+    };
+  }
+
+  function write(some: readonly (readonly [Row, Pick<Typed, "units" | "isEndless">])[]) {
+    if (!isWriting) once.current = crypto.randomUUID();
+    const known = some.flatMap(([{ variant, isCounted }]) => (isCounted ? [variant] : []));
+    setCounted((now) => new Set([...now, ...known]));
+    const typed = some.map(([row, units]) => [
+      row.variant,
+      typeUnits(numbers[row.variant], row, units),
+    ]);
+    form.change("numbers", { ...numbers, ...Object.fromEntries(typed) });
+  }
+
+  const isEndless = ({ variant, onShelf }: Row) =>
+    work === "count" ? (numbers[variant]?.isEndless ?? onShelf === null) : onShelf === null;
+  const column = useColumn((from, lines) => {
+    const below = rows.filter((row) => !isEndless(row)).slice(from);
+    const pasted = lines.map((line) => line.trim());
+    if (pasted.length > below.length || !pasted.every((line) => /^\d{1,7}$/u.test(line))) return;
+    write(
+      below
+        .slice(0, pasted.length)
+        .map((row, index) => [row, { units: Number(pasted[index]), isEndless: false }] as const),
+    );
+  });
+
+  const freeOf = ({ isCounted, free, held }: Row) => {
+    if (!isCounted) return <Mark tone="waiting">{text.uncounted}</Mark>;
+    if (free === null) return text.endless;
+    if (free < 0) return <Mark tone="bad">{text.missing(number(-free))}</Mark>;
+    if (free === 0) return <Mark tone="bad">{text.soldOut}</Mark>;
+    return (
+      <>
+        {held > 0 ? text.held(number(free), number(held)) : number(free)}
+        {/* A phone has no heading above it. */}
+        <span className="@2xl:hidden"> {text.freeOnes}</span>
+      </>
+    );
+  };
+  const fieldOf = (row: Row) => {
+    const { variant, onShelf, isCounted } = row;
+    if (isEndless(row)) return <span className="text-muted-foreground">{text.endless}</span>;
+    const typed = numbers[variant];
+    const known = work === "count" && isCounted && (onShelf ?? -1) >= 0 ? onShelf : null;
+    return (
+      <NumberField
+        label={text.numberOf(text.units[work], nameOfThing(row))}
+        isLabelHidden
+        min={0}
+        value={typed ? typed.units : known}
+        onChange={(units) => write([[row, { units, isEndless: false }]])}
+        error={form.mistakeAt(`numbers.${variant}`)}
+      />
+    );
+  };
+  const columns: readonly Column<Row>[] = [
+    { name: "sku", label: text.sku, onPhone: "hidden", cell: ({ sku }) => sku },
+    {
+      name: "promised",
+      label: text.promised,
+      isNumber: true,
+      onPhone: "hidden",
+      cell: ({ promised }) => number(promised),
+    },
+    { name: "free", label: text.free, isNumber: true, onPhone: "below", cell: freeOf },
+    ...(work === "count"
+      ? []
+      : [
+          {
+            name: "onShelf",
+            label: text.onShelf,
+            isNumber: true,
+            onPhone: "hidden",
+            cell: ({ onShelf }: Row) => (onShelf === null ? text.endless : number(onShelf)),
+          } as const,
+        ]),
+    { name: "units", label: text.units[work], onPhone: "beside", cell: fieldOf },
+  ];
+
   return (
-    <ListPage
+    <Page
       title={names.stock}
-      note={t("stock.help")}
-      tabs={<Shows isAll onView={onView} />}
-      isPart
-      view={view}
-      onView={onView}
-      query={query}
-      isEmpty={products.length === 0}
-      empty={<Empty title={t("stock.none")} />}
+      facts={text.why[work]}
+      saving={{
+        submit: text.save(said.length, number(said.length)),
+        note: text.saveWhy,
+        done: text.saved,
+        onSaved: form.reset,
+      }}
     >
-      {products.map(({ id, title }) => {
-        const own = byProduct.get(id);
-        return own && <Product key={id} id={id} title={title} stocks={own} counting={counting} />;
-      })}
-      {isPending && <Loading rows={6} />}
-      {failed && <LoadFailed {...failed} />}
-      <SaveBar counting={counting} />
-    </ListPage>
-  );
-}
-
-function Product({
-  id,
-  title,
-  stocks,
-  counting,
-}: {
-  id: string;
-  title: string;
-  stocks: readonly Stock[];
-  counting: Counting;
-}) {
-  const { t } = useTranslation();
-  return (
-    <section className="mb-7">
-      <h2 className="mb-1.5 pl-2">
-        <Link
-          to="/content/$collection/$id"
-          params={{ collection: productsCollection, id }}
-          className={linkClass}
-        >
-          {title || t("common.untitled")}
-        </Link>
-      </h2>
-      <ul className={listClass}>
-        {stocks.map((stock) => (
-          <CountRow
-            key={stock.variant}
-            name={Object.values(stock.options).join(", ") || t("stock.howMany")}
-            stock={stock}
-            counting={counting}
+      <Form form={form}>
+        <div className="max-w-2xl">
+          <FieldRow>
+            <SelectField
+              label={text.work}
+              choices={works.map((value) => ({ value, label: text.works[value] }))}
+              value={work}
+              onChange={(next) => next && setWork(next)}
+              isDisabled={isWriting}
+              hint={isWriting ? text.changeFirst : undefined}
+            />
+            {isWriting && (
+              <TextField label={text.note} hint={text.noteWhy} {...form.field("note")} />
+            )}
+          </FieldRow>
+        </div>
+        <div ref={column}>
+          <DataTable
+            label={names.stock}
+            title={{
+              name: "name",
+              label: text.name,
+              textOf: nameOfThing,
+              pictureOf: ({ image }) => image?.$image.url,
+              ...(seesProducts && {
+                linkTo: ({ product: id }: Row) => (
+                  <Link
+                    to="/content/$collection/$id"
+                    params={{ collection: productsCollection, id }}
+                  />
+                ),
+              }),
+            }}
+            columns={columns}
+            search={text.search}
+            actionsOf={(row) => [
+              [
+                {
+                  label: text.history,
+                  icon: <History aria-hidden />,
+                  onAction: () => setOpened(row),
+                },
+              ],
+              work === "count"
+                ? [
+                    isEndless(row)
+                      ? {
+                          label: text.countIt,
+                          icon: <ListOrdered aria-hidden />,
+                          onAction: () => write([[row, { units: null, isEndless: false }]]),
+                        }
+                      : {
+                          label: text.makeEndless,
+                          icon: <Endless aria-hidden />,
+                          onAction: () => write([[row, { units: null, isEndless: true }]]),
+                        },
+                  ]
+                : [],
+            ]}
+            {...table}
+            empty={{ title: text.nothingYet, text: text.nothingYetWhy }}
           />
-        ))}
-      </ul>
-    </section>
+        </div>
+      </Form>
+      <StockHistory
+        variant={opened?.variant ?? ""}
+        name={opened ? nameOfThing(opened) : ""}
+        isOpen={opened !== undefined}
+        onOpenChange={() => setOpened(undefined)}
+      />
+    </Page>
   );
 }

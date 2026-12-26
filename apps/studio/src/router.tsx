@@ -13,7 +13,7 @@ import { reportsRoute } from "./reports/routes.ts";
 import { settingsRoute } from "./settings/routes.ts";
 import { Crash } from "./shell/crash.tsx";
 import { elsewhereRoute, rootRoute, shellRoute, signOutRoute } from "./shell/route.ts";
-import { ordersRoute, shopRoute } from "./shop/routes.ts";
+import { ordersRoute, shopRoute, stockRoute } from "./shop/routes.ts";
 import { invitationRoute, newPasswordRoute } from "./sign-in/routes.ts";
 
 /** One line for each part of Studio. Its route says what it adds to the menu, in this order. */
@@ -27,6 +27,7 @@ const routeTree = rootRoute.addChildren([
     mediaRoute,
     oldAddressesRoute,
     ordersRoute,
+    stockRoute,
     shopRoute,
     recordsRoute,
     moneyRoute,

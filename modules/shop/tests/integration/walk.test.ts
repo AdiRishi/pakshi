@@ -180,11 +180,25 @@ async function walk(seed: number) {
         await shop.staff("money.take_bill_back", { payment: id, cancels: false });
     },
     count: async () => {
-      const from = (await stock())?.stock ?? 0;
+      const { stock: free = 0, toSend = 0 } = (await stock()) ?? {};
+      const from = (free ?? 0) + toSend;
       const to = Math.max(0, from + (pick([-3, -1, 1, 2, 3]) ?? 0));
       const changes = [{ product: jumper.id, variant, from, to }];
-      await shop.staff("shop.change_stock", { once: `count ${story.length}`, changes });
+      await shop.staff("stock.count", { once: `count ${story.length}`, changes });
       counted += to - from;
+    },
+    receive: async () => {
+      const things = [{ variant, units: 1 + Math.floor(next() * 3) }];
+      // Somebody presses twice.
+      for (const _ of ["once", "again"])
+        await shop.staff("stock.receive", { once: `receive ${story.length}`, things });
+      counted += things[0]?.units ?? 0;
+    },
+    takeOut: async () => {
+      const reason = pick(["damaged", "lost", "sold"] as const) ?? "lost";
+      const once = `out ${story.length}`;
+      await shop.staff("stock.take_out", { once, reason, things: [{ variant, units: 1 }] });
+      counted -= 1;
     },
     send: () =>
       withOrder("collects = 0", (id) => shop.staff("orders.send", { id, tracking: null })),
@@ -363,8 +377,8 @@ async function walk(seed: number) {
           "comesBack",
           "count",
           "report",
-
           "decide",
+          "takeOut",
         ].includes(name)
       )
         changed = await changedIn(shop, tables);

@@ -111,6 +111,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
 
 const Found = Schema.Struct({
   id: Schema.String,
+  title: Schema.String,
   publishedAt: WireDate,
   categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
   tags: Schema.NullOr(Schema.String),
@@ -120,6 +121,7 @@ const Found = Schema.Struct({
       options: Schema.NullOr(
         Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
       ),
+      sku: Schema.NullOr(Schema.String),
     }),
   ),
 });
@@ -144,6 +146,7 @@ const describe = Effect.fnUntraced(function* (
   const { fields } = yield* shopOfSite;
   const {
     id,
+    title,
     publishedAt,
     categoryIds,
     tags: line,
@@ -169,7 +172,12 @@ const describe = Effect.fnUntraced(function* (
   ];
   return {
     terms,
-    options: variants.map((one) => [one.id, writeOptions(optionsOf(one))] as const),
+    variants: variants.map((one, place) => {
+      const options = optionsOf(one);
+      const words = [title, ...Object.values(options), one.sku ?? ""];
+      const foundBy = ["", ...wordsOf(words.join(" "), language)].join(" ");
+      return [one.id, writeOptions(options), title, place, foundBy] as const;
+    }),
   };
 });
 
@@ -226,6 +234,10 @@ const writeSome = Effect.gen(function* () {
     ),
   );
   const all = found.flat();
+  // Staff read the first language of the site that a product has.
+  const named = new Map(
+    all.toReversed().flatMap(({ variants }) => variants.map((one) => [one[0], one] as const)),
+  );
   const numbers = JSON.stringify(waiting.map(({ number }) => number));
   yield* batch([
     // One that changed since it was read has another number now.
@@ -239,8 +251,9 @@ const writeSome = Effect.gen(function* () {
     sql`INSERT INTO shop_terms (language, term, place, product)
       SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3
       FROM json_each(${JSON.stringify(all.flatMap(({ terms }) => terms))})`,
-    sql`UPDATE shop_variants AS v SET options = n.value ->> 1
-      FROM json_each(${JSON.stringify(all.flatMap(({ options }) => options))}) n
+    sql`UPDATE shop_variants AS v SET options = n.value ->> 1, title = n.value ->> 2,
+        place = n.value ->> 3, found_by = n.value ->> 4
+      FROM json_each(${JSON.stringify([...named.values()])}) n
       WHERE v.id = n.value ->> 0`,
     sql`DELETE FROM shop_changed WHERE number IN (SELECT value FROM json_each(${numbers}))`,
   ]);

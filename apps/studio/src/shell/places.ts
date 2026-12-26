@@ -10,7 +10,7 @@ export type Place = Answer<"attention.waiting">[number]["opens"];
 const pages = new Map<string, (id: string) => LinkProps>([
   ["orders", () => ({ to: "/orders" })],
   ["order", (id) => ({ to: "/orders/$order", params: { order: id } })],
-  ["stock", () => ({ to: "/shop/stock" })],
+  ["stock", () => ({ to: "/inventory" })],
   ["deliveries", () => ({ to: "/settings/delivery" })],
   ["invoice", (id) => ({ to: "/payments/invoices/$id", params: { id } })],
   ["issuers", () => ({ to: "/settings/invoices" })],

@@ -244,7 +244,7 @@ export async function addJumper(title: string, stock: number) {
       price: { $money: [1800, "GBP"] },
     })),
   });
-  await staff.call("shop.change_stock", {
+  await staff.call("stock.count", {
     once: crypto.randomUUID(),
     changes: [small, medium].map((variant) => ({ product, variant, from: 0, to: stock })),
   });

@@ -8,7 +8,7 @@ import { controlClass } from "../../components/field.tsx";
 import { Menu, MenuItem } from "../../components/menu.tsx";
 import type { Stock } from "../data.ts";
 import { readCount } from "./counting.ts";
-import { StockHistory } from "./stock-history.tsx";
+import { StockHistory } from "./history.tsx";
 import type { Counting } from "./use-counting.ts";
 
 interface CountProps {
@@ -19,13 +19,13 @@ interface CountProps {
 /** What stands in the field of one variant, and what to know about it. */
 export function useCount({ stock, counting }: CountProps) {
   const { t } = useTranslation();
-  const { variant, toSend, held, isCounted } = stock;
+  const { variant, onShelf, promised, free, held, isCounted } = stock;
   const typed = counting.counts.get(variant);
-  const from = typed ? typed.from : stock.stock;
+  const from = typed ? typed.from : onShelf;
   /** Buyers have paid for so many more than there are. */
-  const missing = Math.max(0, -(stock.stock ?? 0));
-  const isKnown = isCounted && missing === 0;
-  const text = typed ? typed.text : stock.stock === null ? null : isKnown ? String(from) : "";
+  const missing = Math.max(0, -(free ?? 0));
+  const isKnown = isCounted && (onShelf ?? 0) >= 0;
+  const text = typed ? typed.text : onShelf === null ? null : isKnown ? String(from) : "";
   const read = text === null ? undefined : readCount(text);
   const isWrong = text !== null && text.trim() !== "" && read === undefined;
   const isAgain = counting.again.has(variant) && !typed;
@@ -38,7 +38,7 @@ export function useCount({ stock, counting }: CountProps) {
     notes: [
       !isCounted && !typed && t("stock.uncounted"),
       missing > 0 && t("stock.missing", { count: missing }),
-      toSend > 0 && missing === 0 && t("stock.toSend", { count: toSend }),
+      promised > 0 && missing === 0 && t("stock.promised", { count: promised }),
       held > 0 && t("stock.held", { count: held }),
     ].filter((note) => note !== false),
   };
@@ -120,9 +120,12 @@ export function CountMenu({ name, isEndless, stock, counting, children }: CountM
         </MenuItem>
         {children}
       </Menu>
-      {isHistoryOpen && (
-        <StockHistory variant={stock.variant} name={name} onClose={() => setIsHistoryOpen(false)} />
-      )}
+      <StockHistory
+        variant={stock.variant}
+        name={name}
+        isOpen={isHistoryOpen}
+        onOpenChange={setIsHistoryOpen}
+      />
     </>
   );
 }

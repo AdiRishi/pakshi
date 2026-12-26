@@ -303,7 +303,7 @@ it("leads whoever has paid to the page of their order, which opens on another de
     revision: null,
   });
   await staff.call("content.publish", { ...entry, languages: [language], revision });
-  await staff.call("shop.change_stock", {
+  await staff.call("stock.count", {
     once: "first",
     changes: [{ product: entry.id, variant, from: 0, to: 5 }],
   });

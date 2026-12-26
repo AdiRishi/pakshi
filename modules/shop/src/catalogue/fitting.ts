@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { ProductsWithStock, stockFilter } from "../contract/staff/products.ts";
+import { fewLeft } from "../stock/read.ts";
 
 const readWanted = Schema.decodeUnknownOption(ProductsWithStock);
 const readIds = rowsOf(Schema.Struct({ product: Schema.String }));
@@ -27,7 +28,7 @@ export const fittingProducts = Effect.fnUntraced(function* ({
   const fits =
     asked === "uncounted"
       ? sql`counted = 0`
-      : sql`counted = 1 AND stock <= ${asked === "sold_out" ? 0 : asked.atMost}`;
+      : sql`counted = 1 AND stock <= ${asked === "sold_out" ? 0 : fewLeft}`;
   const found = yield* readIds(sql`SELECT DISTINCT product FROM shop_variants
     WHERE on_sale = 1 AND stock IS NOT NULL AND ${fits}`);
   return { ids: found.map(({ product }) => product), needs: "stock.edit" as const };
