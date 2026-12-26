@@ -22,6 +22,15 @@ export const closeNextPayment = Effect.fnUntraced(function* ({
   for (const { id } of waiting) yield* doAt(settleJob, id);
 });
 
+/** The bills for parts of its price. Nobody has to pay them once all others are paid, or once it is over. */
+export const closeOwedParts = Effect.fnUntraced(function* (plan: string) {
+  const { sql, payments } = yield* Books;
+  const bills = yield* payments.find(sql`subscription_id = ${plan}
+    AND state IN ('open', 'processing') AND bill IS NOT NULL`);
+  for (const { id, every } of bills)
+    if (every === null) yield* closeNextPayment({ nextPayment: id });
+});
+
 /**
  * Closes the payment for the next period, unless its money is on its way and `counts`. `true` if that
  * money still counts.

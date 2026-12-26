@@ -17,7 +17,7 @@ import { siteTimeZone } from "../site.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { saleOf } from "../starting/sale.ts";
 import { changeAccess, endAccess, giveAccess } from "./access.ts";
-import { periodOf, periodUntilReplaced, periodWhileCharging } from "./calendar.ts";
+import { noticeOf, periodOf, periodUntilReplaced, periodWhileCharging } from "./calendar.ts";
 import { saveNewSubscription, saveSubscription } from "./saving.ts";
 import { closeNextPayment, closeUnpaid, stopRenewing } from "./stop.ts";
 
@@ -106,6 +106,7 @@ export const beginPlan = Effect.fnUntraced(function* (
   );
 
   const { waits } = deal;
+  const paid = deal.due + deal.stops.reduce((sum, { credit }) => sum + credit, 0);
   const subscription: Subscription = {
     id: yield* nameFor("subscription", payment.id),
     extension: payment.extension,
@@ -116,7 +117,8 @@ export const beginPlan = Effect.fnUntraced(function* (
     currency: payment.currency,
     every: payment.every,
     times: payment.times,
-    timesPaid: waits ? 0 : 1,
+    // A free first time is no part of the price.
+    timesPaid: waits || paid === 0 ? 0 : 1,
     opens: payment.opens,
     recordCollection: record?.collection ?? null,
     recordId: record?.id ?? null,
@@ -146,8 +148,12 @@ export const beginPlan = Effect.fnUntraced(function* (
     failures: 0,
     reminders: 0,
     warns: wantsWarning(
-      { every: payment.every, paid: payment.amount + payment.credit, price: payment.price, waits },
-      { until: waits ? deal.starts : deal.until, now },
+      { every: payment.every, paid, price: payment.price, waits },
+      {
+        until: waits ? deal.starts : deal.until,
+        now,
+        notice: noticeOf({ every: payment.every, buyerPlace: payment.buyerPlace }),
+      },
     ),
     needsBuyer: false,
     paused: false,
@@ -182,6 +188,7 @@ export const beginPlan = Effect.fnUntraced(function* (
       pausedUntil: null,
       countedFrom: old.countedFrom,
       periods: old.periods,
+      paidFrom: old.paidFrom,
       paidUntil: old.paidUntil,
       replacedBy: subscription.id,
       changing: null,

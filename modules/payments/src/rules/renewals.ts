@@ -8,8 +8,12 @@ export const graceDays = 7;
 const triesAfterDays = [1, 3, 5];
 /** How long before the end the first link goes out. */
 export const remindsBefore = 3 * day;
-/** Visa asks for a week before a free or a cheaper time ends. */
-const warnsBefore = 7 * day;
+/**
+ * How long ahead the buyer hears of a charge that they may have forgotten. `ofYear` is how many days the
+ * law of their country wants for a year. For the end of a free or cheaper time, Visa asks for a week:
+ * https://usa.visa.com/dam/VCOM/global/support-legal/documents/subscription-policy-vbn-visa-public.pdf
+ */
+export const noticeFor = (every: Every, ofYear: number) => (every === "year" ? ofYear : 7) * day;
 
 export interface RenewalState {
   readonly paidUntil: number;
@@ -24,6 +28,8 @@ export interface RenewalState {
   readonly reminders: number;
   /** The buyer gets an email before the next charge. */
   readonly warns: boolean;
+  /** How long before it. */
+  readonly notice: number;
   /** Staff have to decide about its money first. */
   readonly isPaused: boolean;
   /** It opens nothing until then, because staff paused it. */
@@ -76,7 +82,7 @@ function nextPayment(state: RenewalState): RenewalStep {
   const chargesAt = paidUntil - takesHours * hour;
   if (failedAt === null)
     return state.warns
-      ? { at: chargesAt - warnsBefore, what: "warn" }
+      ? { at: chargesAt - state.notice, what: "warn" }
       : { at: chargesAt, what: "charge" };
   const after = triesAfterDays[failures - 1];
   const again = after === undefined ? null : failedAt + after * day;
@@ -99,22 +105,62 @@ export const wantsWarning = (
     readonly price: number;
     readonly waits: boolean;
   },
-  { until, now }: { readonly until: number; readonly now: number },
-) => (every === "year" || waits || paid < price) && until - now > warnsBefore + day;
+  time: { readonly until: number; readonly now: number; readonly notice: number },
+) => (every === "year" || waits || paid < price) && isFarAway(time);
 
-type PaidTime = Pick<RenewalState, "paidUntil" | "pausedUntil">;
+/** Whether the next charge is so far away that there is time for an email before it. */
+export const isFarAway = ({
+  until,
+  now,
+  notice,
+}: {
+  readonly until: number;
+  readonly now: number;
+  readonly notice: number;
+}) => until - now > notice + day;
 
-/** Moves what is paid by as long as a pause lasts. The next period is counted from its end. */
-export const withPause = ({ paidUntil }: PaidTime, pausedUntil: number, now: number) => {
-  const until = paidUntil + pausedUntil - now;
-  return { pausedUntil, paidUntil: until, countedFrom: until, periods: 0 };
+type PaidTime = Pick<RenewalState, "paidUntil" | "pausedUntil"> & { readonly paidFrom: number };
+
+/** Moves the paid time by as long as a pause lasts, so that it never includes a pause. */
+export const withPause = ({ paidFrom, paidUntil }: PaidTime, pausedUntil: number, now: number) => {
+  const lasts = pausedUntil - now;
+  return { pausedUntil, paidFrom: paidFrom + lasts, paidUntil: paidUntil + lasts };
 };
-/** The same plan if its pause were over now. */
-export const withoutPause = <Plan extends PaidTime>(plan: Plan, now: number) => {
-  const { paidUntil, pausedUntil } = plan;
-  if (pausedUntil === null) return plan;
-  const until = paidUntil - Math.max(0, pausedUntil - now);
-  return { ...plan, pausedUntil: null, paidUntil: until, countedFrom: until, periods: 0 };
+
+/**
+ * The same plan if its pause were over now. The next period is counted from the end of the paid time.
+ * After a pause that somebody took back at once, everything is as before.
+ */
+export const withoutPause = <
+  Plan extends PaidTime & {
+    readonly countedFrom: number;
+    readonly periods: number;
+    readonly every: Every;
+  },
+>(
+  plan: Plan,
+  { now, timeZone }: { readonly now: number; readonly timeZone: string },
+) => {
+  if (plan.pausedUntil === null) return plan;
+  const early = Math.max(0, plan.pausedUntil - now);
+  const paidUntil = plan.paidUntil - early;
+  const before = endOf({ from: plan.countedFrom, periods: plan.periods }, plan.every, timeZone);
+  const moved = paidUntil - before;
+  if (moved < hour)
+    return {
+      ...plan,
+      pausedUntil: null,
+      paidFrom: plan.paidFrom - early - moved,
+      paidUntil: before,
+    };
+  return {
+    ...plan,
+    pausedUntil: null,
+    paidFrom: plan.paidFrom - early,
+    paidUntil,
+    countedFrom: paidUntil,
+    periods: 0,
+  };
 };
 
 /** Two emails for each period: one before it ends and one on the day, or one if that is over. */

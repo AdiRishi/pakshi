@@ -91,6 +91,64 @@ it("counts only the time that is left when somebody changes their plan during a 
   expect(await site.has("asha", "workshops")).toBe(true);
 });
 
+it("takes off as much for a bigger plan after a break as without one", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advance(10 * day);
+  const [plan] = await asha.plans();
+  await site.staff("money.pause", { membership: plan?.id ?? "", until: ahead(site, 60) });
+  await site.advance(65 * day);
+  await asha.buy({
+    ...club,
+    title: "Gold",
+    opens: { videos: "all", workshops: "all" },
+    amount: 3000,
+  });
+  // Half of the month is left. That costs 15 pounds, and 6 of them are paid.
+  const [, upgrade = 0] = await amounts(site);
+  expect(upgrade).toBeGreaterThan(850);
+  expect(upgrade).toBeLessThan(950);
+});
+
+it("keeps the day of the month after a break that staff took back at once", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await site.advanceTo(Date.parse("2027-03-31T09:00:00Z"));
+  await asha.buy(club);
+  const [plan] = await asha.plans();
+  const membership = plan?.id ?? "";
+  await site.staff("money.pause", { membership, until: ahead(site, 60) });
+  await site.staff("money.go_on", { membership });
+  await site.advanceTo(Date.parse("2027-05-02T09:00:00Z"));
+  const [after] = await asha.plans();
+  expect(after?.paidUntil.$date).toContain("2027-05-31");
+});
+
+it("writes again before the first charge after a long break", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  const [plan] = await asha.plans();
+  await site.staff("money.pause", { membership: plan?.id ?? "", until: ahead(site, 300) });
+  await site.advance(320 * day);
+  expect(await amounts(site)).toEqual([1200]);
+  await site.advance(5 * day);
+  expect(site.emails.at(-1)?.subject).toContain("Coming up");
+  expect(await amounts(site)).toEqual([1200]);
+});
+
+it("leads a member who comes back during a break to the page that says until when", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  const [plan] = await asha.plans();
+  await site.staff("money.pause", { membership: plan?.id ?? "", until: ahead(site, 60) });
+  const { url } = await asha.start(club);
+  expect(url).toBe(plan?.manageUrl);
+  expect((await asha.get(url)).text).toContain("It is paused until 9 May 2027.");
+});
+
 it("refuses a break while a payment is missing", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");

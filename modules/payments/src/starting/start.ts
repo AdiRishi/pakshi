@@ -30,7 +30,7 @@ import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { payUrl, returnUrl } from "./addresses.ts";
+import { manageUrl, payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
 import { closePages, prepareHold, releaseOthers, type SaveGoods } from "./hold.ts";
 import { invalid, readSale } from "./sale.ts";
@@ -156,7 +156,10 @@ const startSale = Effect.fnUntraced(function* (
   if (nothing !== null)
     return {
       id: nothing.payment,
-      url: yield* returnUrl(input.returnTo, { id: nothing.payment, goods: sale.goods }),
+      url:
+        nothing.paused === null
+          ? yield* returnUrl(input.returnTo, { id: nothing.payment, goods: sale.goods })
+          : yield* manageUrl(nothing.paused),
     };
 
   for (;;) {
@@ -179,15 +182,15 @@ const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
     });
 });
 
-/** They own what it opens, or have the same plan already. */
+/** They own what it opens, or have the same plan already. A `paused` one says until when it opens nothing. */
 const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuyer) {
   const access = yield* Access;
   const { accountId } = buyer;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
-  if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID() };
+  if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID(), paused: null };
   if (sale.every === null) return null;
   const now = yield* Clock.currentTimeMillis;
-  const { plans, subscriptions } = yield* runningPlansOf(buyer, sale.for, now);
+  const { plans } = yield* runningPlansOf(buyer, sale.for, now);
   const decision = decide(
     {
       opens: sale.opens,
@@ -203,10 +206,14 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
     plans,
     { now, timeZone: yield* siteTimeZone, owns, least: 0 },
   );
-  if (decision.kind === "owned" && !decision.stops.length) return { payment: crypto.randomUUID() };
+  if (decision.kind === "owned" && !decision.stops.length)
+    return { payment: crypto.randomUUID(), paused: null };
   if (decision.kind !== "same") return null;
-  const one = subscriptions.get(decision.plan);
-  return { payment: one?.lastPayment ?? one?.nextPayment ?? crypto.randomUUID() };
+  const one = yield* (yield* Books).subscriptions.one(decision.plan);
+  return {
+    payment: one?.lastPayment ?? one?.nextPayment ?? crypto.randomUUID(),
+    paused: one?.pausedUntil == null ? null : one,
+  };
 });
 
 /** Finds or makes the payment. `null` if something changed it meanwhile, so that it starts again. */

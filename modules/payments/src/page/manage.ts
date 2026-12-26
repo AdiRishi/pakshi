@@ -98,7 +98,13 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
     ${
       renews &&
       html`<section>
-        <p>${say("stopWhy", { day: date(Math.max(ends, now)) })}</p>
+        <p>
+          ${
+            one.pausedUntil === null
+              ? say("stopWhy", { day: date(Math.max(ends, now)) })
+              : say("stopWhyPaused", { from: date(one.pausedUntil), day: date(ends) })
+          }
+        </p>
         ${action("stop", say("stop"), "danger")}
       </section>`
     }`;

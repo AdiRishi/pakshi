@@ -169,6 +169,7 @@ export const joinForLess = action({
 
 The payment page and the receipt say both prices, and the buyer agrees to both.
 
+- **With [`times`](#pay-a-price-in-parts), a free first month is no part of the price.** The buyer still makes that many payments afterwards.
 - **It isn't for somebody who changes a plan.** If the new plan takes over from one that still runs, also one that was cancelled, they pay `amount`. So nobody gets a second free month by cancelling and starting again.
 - **Whoever comes back after the end gets it again.** Look first if you don't want that, as above.
 - **If the first payment fails,** nothing has started, and starting again asks for the first price again.
@@ -254,15 +255,16 @@ const payInParts = () =>
 
 - **The payment page says how many payments there are,** and each receipt says which one it was.
 - **After the last one it is theirs for good.** `renewal` is `"paid"`, nothing more is charged, and `subscription.ended` isn't sent. `parts` has how many are paid, as in `{ paid: 2, of: 3 }`.
-- **Until then it is like any other subscription.** The buyer can stop it, and loses what it opened at the end of what is paid. If a card fails, it ends after seven days.
+- **Until then the buyer can stop it,** and loses what it opened at the end of what is paid. If a card fails, it ends after seven days.
+- **It goes on beside a membership.** A bigger plan never takes the place of something that somebody is buying.
 
 ## Before a card is charged
 
-Pakshi writes to the buyer a week before a charge that they may have forgotten: for each further year, after a first price that was free or lower, and for a plan that starts when an older one ends. The email has the day, the amount, the card and the link to stop it. You write no code for that. For other periods, the receipt has just said it, so there is no email.
+Pakshi writes to the buyer before a charge that they may have forgotten: for each further year, after a first price that was free or lower, for a plan that starts when an older one ends, and after a long pause. For a year the email goes out 30 days ahead, or 60 if the buyer's address is in France, because the law there wants at least a month. For anything else it is a week. The email has the day, the amount, the card and the link to stop it. You write no code for that. For other periods, the receipt has just said it, so there is no email.
 
 ## A pause
 
-Staff pause a membership in Studio until a day, for example over the summer. It opens nothing and nothing is charged until then, and the buyer gets an email with both days. On that day it goes on with the time that was paid for already. Staff can end the pause earlier, and the buyer can still cancel.
+Staff pause a membership in Studio until a day, for example over the summer. It opens nothing and nothing is charged until then, and the buyer gets an email with both days. On that day it goes on with the time that was paid for already. Staff can end the pause earlier, and the buyer can still cancel. If a paused member starts the same plan again, `url` leads to the page that says until when it is paused.
 
 `pausedUntil` is that day, or `null`. If your site does something for its members by itself, such as packing a weekly box, look at `pausedUntil` first.
 

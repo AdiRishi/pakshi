@@ -18,10 +18,18 @@ export const mfe = translation<typeof en>()({
     "Apre sa {amount} {every}, apartir {day}, ziska ki ou aret li. Ou kapav aret li ninport kan avek lien ki dan ou resi.",
   afterByLink:
     "Apre sa {amount} {every}, apartir {day}. Nou pou avoy ou enn lien par imel sak fwa, ek nou pa pran nanye san ou dakor.",
+  once_week:
+    "Sa pey enn semenn. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin semenn.",
+  once_week_for:
+    "Sa pey enn semenn pou {name}. Nou pa gard ou kart, ek nou pou avoy {name} enn lien par imel pou prosin semenn.",
   once_month:
     "Sa pey enn mwa. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin mwa.",
   once_month_for:
     "Sa pey enn mwa pou {name}. Nou pa gard ou kart, ek nou pou avoy {name} enn lien par imel pou prosin mwa.",
+  once_quarter:
+    "Sa pey trwa mwa. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin trwa mwa.",
+  once_quarter_for:
+    "Sa pey trwa mwa pou {name}. Nou pa gard ou kart, ek nou pou avoy {name} enn lien par imel pou prosin trwa mwa.",
   once_year:
     "Sa pey enn an. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin lane.",
   once_year_for:
@@ -96,6 +104,8 @@ export const mfe = translation<typeof en>()({
   over: "Li finn fini.",
   stop: "Aret labonnman-la",
   stopWhy: "Si ou aret li, ou gard tou ziska {day}, ek nou pa pran nanye ankor.",
+  stopWhyPaused:
+    "Si ou aret li, nou pa pran nanye ankor. Letan ki ou finn peye res pou ou, depi {from} ziska {day}.",
   keep: "Gard li finalman",
   card: "Servi enn lot kart",
   cardOnce: "Servi enn lot kart prosin fwa",

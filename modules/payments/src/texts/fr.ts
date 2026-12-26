@@ -18,10 +18,18 @@ export const fr = translation<typeof en>()({
     "Ensuite {amount} {every}, à partir du {day}, jusqu'à ce que vous l'arrêtiez. Vous pouvez l'arrêter à tout moment avec le lien de votre reçu.",
   afterByLink:
     "Ensuite {amount} {every}, à partir du {day}. Nous vous enverrons chaque fois un lien, et rien n'est débité sans vous.",
+  once_week:
+    "Ceci paie une semaine. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour la semaine suivante.",
+  once_week_for:
+    "Ceci paie une semaine pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour la semaine suivante.",
   once_month:
     "Ceci paie un mois. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour le mois suivant.",
   once_month_for:
     "Ceci paie un mois pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour le mois suivant.",
+  once_quarter:
+    "Ceci paie trois mois. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour les trois mois suivants.",
+  once_quarter_for:
+    "Ceci paie trois mois pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour les trois mois suivants.",
   once_year:
     "Ceci paie un an. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour l'année suivante.",
   once_year_for:
@@ -96,6 +104,8 @@ export const fr = translation<typeof en>()({
   over: "Il est terminé.",
   stop: "Arrêter l'abonnement",
   stopWhy: "Si vous l'arrêtez, vous gardez tout jusqu'au {day}, et rien d'autre n'est débité.",
+  stopWhyPaused:
+    "Si vous l'arrêtez, rien d'autre n'est débité. Il vous reste le temps que vous avez payé, du {from} au {day}.",
   keep: "Le garder finalement",
   card: "Utiliser une autre carte",
   cardOnce: "Utiliser une autre carte la prochaine fois",

@@ -1,9 +1,10 @@
 import type { Period } from "@repo/access";
+import { rulesOf } from "@repo/invoices/rules";
 import * as Effect from "effect/Effect";
 
 import type { Subscription } from "../books/rows.ts";
 import { chargesAlone, Providers, providerNameFor } from "../providers.ts";
-import { graceDays, isPaidUp, nextStep } from "../rules/renewals.ts";
+import { graceDays, isPaidUp, nextStep, noticeFor } from "../rules/renewals.ts";
 
 const day = 86_400_000;
 
@@ -20,11 +21,16 @@ export const hoursToCharge = Effect.fnUntraced(function* (one: Subscription) {
   return chargesAlone(provider, { minorUnits, currency })?.takesHours ?? null;
 });
 
+/** How long before a charge its buyer hears of it. */
+export const noticeOf = ({ every, buyerPlace }: Pick<Subscription, "every" | "buyerPlace">) =>
+  noticeFor(every, rulesOf(buyerPlace?.country ?? "").noticeOfYear);
+
 /** What happens next to a subscription. */
 export const stepOf = (one: Subscription, takesHours: number | null) =>
   nextStep({
     ...one,
     takesHours,
+    notice: noticeOf(one),
     isReplaced: one.replacedBy !== null,
     isPaused: one.paused,
     startsAt: one.state === "waiting" ? one.startsAt : null,
@@ -35,7 +41,7 @@ const undecided = Date.UTC(9999, 0);
 
 type Paid = Pick<
   Subscription,
-  "paidFrom" | "paidUntil" | "pausedUntil" | "renews" | "paused" | "times" | "timesPaid"
+  "startsAt" | "paidUntil" | "pausedUntil" | "renews" | "paused" | "times" | "timesPaid"
 >;
 
 /**
@@ -44,7 +50,7 @@ type Paid = Pick<
  */
 export function periodOf(one: Paid): Period {
   if (isPaidUp(one)) return { until: null };
-  if (one.pausedUntil !== null) return { until: new Date(one.paidFrom), closesAs: "removed" };
+  if (one.pausedUntil !== null) return { until: new Date(one.startsAt), closesAs: "removed" };
   const until = new Date(one.paidUntil);
   const late = one.paused ? undecided : one.paidUntil + graceDays * day;
   return {
