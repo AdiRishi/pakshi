@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@effect/sql-d1": "catalog:",
     "@repo/definition": "workspace:*",
     "@repo/module": "workspace:*",
     "effect": "catalog:"

@@ -75,7 +75,7 @@ it("deletes every copy of a removed field's values with the last release that us
 
 it("goes on with the other collections when one of them fails, and fails at the end", async () => {
   const notes = Object.fromEntries(
-    // D1 takes 127 arguments, and each of these has a place in the draft and in three languages.
+    // A function takes 127 arguments, and each of these has a place in the draft and in three languages.
     Array.from({ length: 80 }, (_, index) => [`note${index}`, short]),
   );
   const other = collection("records", { name: text });

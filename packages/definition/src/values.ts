@@ -9,6 +9,7 @@ export {
   timeText,
   type Clock,
 } from "./values/dates.ts";
+export { languageName } from "./values/languages.ts";
 export { describeThing, nameOfThing } from "./values/parcel.ts";
 export { firstDayKept } from "./values/retain.ts";
 export { isDay, isTimeOfDay } from "./values/time-of-day.ts";

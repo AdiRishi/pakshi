@@ -417,3 +417,18 @@ test("a list of what only the server knows has the first ones before anybody typ
   expect(screen.queryByText("Nothing found")).toBeNull();
   expect((await screen.findByRole("option")).textContent).toBe("Asha Rao+91 98400 11111");
 });
+
+test("a value goes in where somebody left the cursor, and they can write on behind it", async () => {
+  function Greeting() {
+    const [text, setText] = useState("Hello , welcome");
+    const pieces = [{ label: "Name", text: "{name}" }];
+    return <TextField label="Greeting" value={text} onChange={setText} pieces={pieces} />;
+  }
+  show(<Greeting />);
+  const field = screen.getByLabelText<HTMLInputElement>("Greeting");
+  field.setSelectionRange(6, 6);
+  await press("Name");
+  expect(field.value).toBe("Hello {name}, welcome");
+  expect(document.activeElement).toBe(field);
+  expect(field.selectionStart).toBe("Hello {name}".length);
+});

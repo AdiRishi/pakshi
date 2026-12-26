@@ -77,7 +77,7 @@ const desk: SiteDefinition = siteOf({
     jobs: [],
     workflows: [],
     actions: [
-      // D1 joins at most five SELECTs, and nothing says how many buttons a site can have.
+      // SQLite in an object joins at most five SELECTs, and nothing says how many buttons a site can have.
       ...["one", "two", "three", "four", "five"].map((name) => ({
         collection: "bookings",
         name,

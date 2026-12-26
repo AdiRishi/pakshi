@@ -70,7 +70,7 @@ export interface Ready extends ToPublish {
 type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision">>;
 
 const queriesAtOnce = 6;
-/** D1 runs at most 1,000 statements for one request, and the lookups before these count too. */
+/** Nobody else gets an answer from the site's object while a batch runs. */
 const mostStatements = 800;
 
 /** For the rules of the site and the addresses that all of them share. */

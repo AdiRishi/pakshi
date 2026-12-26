@@ -1,8 +1,8 @@
 import type { CapacityRule, FieldDefinition } from "@repo/definition";
 import { Database, Refusal } from "@repo/module/runtime";
-import { env } from "cloudflare:workers";
+import { watched } from "@repo/testing/watched-storage";
 import * as Effect from "effect/Effect";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { AfterDeleting, deletedRecords, Records, refusalOf } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
@@ -437,19 +437,20 @@ it("reads what is near in time, and not the whole past of a hall", async () => {
     { from: { kind: "date" }, until: { kind: "date" }, note: { kind: "text", optional: true } },
     { capacity: [{ max: 1, during }] },
   );
-  const site = await openSite(siteOf({ lessons }));
+  let read = 0;
+  const site = await openSite(siteOf({ lessons }), (real) =>
+    watched(real, { after: ({ rowsRead }) => void (read += rowsRead) }),
+  );
   await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
     INSERT INTO records_lessons (id, version, created_at, updated_at, "from:date", "until:date")
     SELECT 'old' || i, 'v', i, i, date('2015-01-01', '+' || i || ' days'),
       date('2015-01-02', '+' || i || ' days') FROM n`);
-  const batches = vi.spyOn(env.DB, "batch");
+  read = 0;
   await site.create("lessons", { from: day(1), until: day(2) });
   expect(await site.left("lessons", { from: day(1), until: day(5) })).toBe(0);
   await site.update("lessons", "old2000", { note: "Paid late" });
-  const results = await Promise.all(batches.mock.results.map(({ value }) => value));
-  const read = results.flat().reduce((sum, { meta }) => sum + meta.rows_read, 0);
   expect(read).toBeGreaterThan(0);
-  // D1 counts every row that it looks at, and a free account has five million a day.
+  // Cloudflare bills every row that the database looks at, and long work holds everybody.
   expect(read).toBeLessThan(200);
 });
 

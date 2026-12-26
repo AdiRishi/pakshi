@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 import { CloudflareError } from "./cloudflare/errors.ts";
 import { deleteQueue, releaseQueue } from "./cloudflare/queues.ts";
-import { deleteBucket, deleteDatabase } from "./cloudflare/storage.ts";
+import { deleteBucket } from "./cloudflare/storage.ts";
 import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { deleteWorkflow } from "./cloudflare/workflows.ts";
@@ -29,20 +29,20 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const site = ours(state.site);
   const runtime = ours(state.runtime);
   if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
-  const { names, database, searchDatabase, bucket, jobs, deadJobs, workflows } = state;
-  const searchIndexes = searchDatabase === null ? [] : yield* findVectors(names.mark);
+  const { names, bucket, jobs, deadJobs, workflows } = state;
+  const hasSearch = runtime?.live?.bindings?.some(({ name }) => name === "VECTORS") ?? false;
+  const searchIndexes = hasSearch ? yield* findVectors(names.mark) : [];
   return {
     ...state,
     searchIndexes,
     site,
     runtime,
     words: [
-      ...(database === null ? [] : [`the database ${names.database}`]),
-      ...(searchDatabase === null ? [] : [`the database ${names.searchDatabase}`]),
       ...searchIndexes.map((index) => `the search index ${index}`),
       ...(bucket === null ? [] : [`the bucket ${names.bucket} with its files`]),
       ...(workflows ? [`the workflow ${names.workflows} with its runs`] : []),
-      ...[runtime, site].flatMap((worker) => (worker ? [`the Worker ${worker.name}`] : [])),
+      ...(runtime ? [`the Worker ${runtime.name} with the site's database`] : []),
+      ...(site ? [`the Worker ${site.name}`] : []),
       ...[jobs, deadJobs].flatMap((queue) => (queue ? [`the queue ${queue.queue_name}`] : [])),
     ],
   };
@@ -51,14 +51,13 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
 /** Lets the Runtime delete its webhooks. `null` if it can't say whether there are any. */
 const disconnect = Effect.fnUntraced(function* ({
   runtime,
-  database,
-}: Pick<FoundSite, "runtime" | "database">) {
-  // Without a label there is only a placeholder. Without a database, this has been done.
-  if (!runtime?.live || !runtime.label || database === null) return [];
-  const { live } = runtime;
+  bucket,
+}: Pick<FoundSite, "runtime" | "bucket">) {
+  // Without a label there is only a placeholder. The key for the Runtime needs the bucket.
+  if (!runtime?.label || bucket === null) return [];
   yield* (yield* Progress)("Looking for webhooks at payment providers");
-  return yield* openRuntime(runtime, database).pipe(
-    Effect.flatMap((open) => open(live).disconnect),
+  return yield* openRuntime(runtime, bucket).pipe(
+    Effect.flatMap((open) => open().disconnect),
     Effect.orElseSucceed(() => null),
   );
 });
@@ -71,19 +70,14 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   names,
   site,
   runtime,
-  database,
-  searchDatabase,
   searchIndexes,
   bucket,
   jobs,
   deadJobs,
   workflows,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
-  const webhooks = yield* disconnect({ runtime, database });
-  if (database !== null) yield* deleteDatabase(names.database, database);
-  // Its database goes last, because it says that there can be indexes.
+  const webhooks = yield* disconnect({ runtime, bucket });
   yield* Effect.forEach(searchIndexes, deleteVectors, { discard: true });
-  if (searchDatabase !== null) yield* deleteDatabase(names.searchDatabase, searchDatabase);
   if (bucket !== null && !(yield* deleteBucket(names.bucket, "10 minutes")))
     return yield* new CloudflareError({
       doing: `delete the bucket ${names.bucket}`,

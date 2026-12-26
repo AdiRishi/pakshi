@@ -1,7 +1,7 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
-import { findMoment } from "../data/rewinds";
+import { findBookmark } from "../data/rewinds";
 import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
 import { lookAndWriteDown } from "../operator/write-down";
@@ -266,7 +266,8 @@ export async function rewind(
   await limitTo(10, "rewind", asked.id);
   const values = {
     projectId: asked.id,
-    ...(await findMoment(asked, to)),
+    to,
+    bookmark: await findBookmark(asked, to),
     askedBy: accountId,
     askedAt: site.now(),
   };

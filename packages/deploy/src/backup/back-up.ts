@@ -1,25 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-import type { BackupRules } from "@repo/definition/deployment-api";
-import { exportWaitSeconds } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 
 import { Account } from "../cloudflare/account.ts";
-import { readDatabaseSize } from "../cloudflare/database.ts";
+import { exportObject } from "../cloudflare/objects.ts";
 import { Progress } from "../progress.ts";
-import { type BackupCalls, openRuntime } from "../site/asking/runtime-client.ts";
+import {
+  type BackupCalls,
+  type DatabaseCalls,
+  openRuntime,
+} from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
-import { isOwnSecret } from "../site/versions/bindings.ts";
+import { isOwnSecret, siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
-import { loadExport } from "./load-export.ts";
-import { exportNow, listFiles, WantedFile } from "./read-database.ts";
 import { quoted } from "./tables.ts";
+import { unpackExport } from "./unpack-export.ts";
+
+/** A file that the records of a site name. */
+const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });
+type WantedFile = typeof WantedFile.Type;
 
 const InCopy = Schema.Struct({
   wanted: Schema.Array(WantedFile),
@@ -73,30 +79,89 @@ const removeOthers = Effect.fnUntraced(function* (
     if (!names.has(name)) yield* fs.remove(`${files}/${name}`);
 });
 
-/** A live site, wherever it runs. Nothing has been changed when this exists. */
-export interface SiteToBackUp<E, R> {
+/**
+ * A live site, wherever it runs. Nothing has been changed when this exists. The copy of the
+ * database comes another way than the files, so it can fail in other ways.
+ */
+export interface SiteToBackUp<E, R, CopyE = E, CopyR = R> {
   /** What the backup says about where it is from. */
   readonly from: Pick<Backup, "account" | "site" | "release" | "secrets">;
-  /** The size of the database. */
-  readonly bytes: number;
-  readonly runtime: Pick<BackupCalls<E, R>, "about" | "readFile">;
-  readonly listFiles: (rules: BackupRules) => Effect.Effect<readonly WantedFile[], E, R>;
-  /** Stops the site while Cloudflare copies its database. */
-  readonly exportNow: Effect.Effect<{ readonly takenAt: number; readonly address: string }, E, R>;
+  readonly runtime: Pick<BackupCalls<E, R>, "about" | "listFiles" | "readFile"> &
+    Pick<DatabaseCalls<E, R>, "momentNow">;
+  /**
+   * Saves Cloudflare's own export of the site's object at a bookmark as a file: a ZIP with the
+   * database of that moment. The site doesn't notice it. `false` if Cloudflare's copy doesn't have
+   * the moment yet.
+   */
+  readonly exportTo: (path: string, bookmark: string) => Effect.Effect<boolean, CopyE, CopyR>;
 }
 
-/** How long visitors wait while Cloudflare exports a database of this size. */
-export function pauseOf({ bytes }: Pick<SiteToBackUp<never, never>, "bytes">) {
-  // Measured on 25 Dec 2026 with 5 to 310 MB: up to four seconds, and one for each 10 to 20 MB.
-  const seconds = Math.ceil(4 + bytes / 10_000_000);
-  return { seconds, showsErrors: seconds > exportWaitSeconds };
-}
+/** An account may start ten exports a minute, and one that isn't ready counts. So: every 15 seconds. */
+const pausesBetweenExports = 3;
+const pause = "5 seconds";
+/** Cloudflare's copy had a moment after two minutes when it was measured. */
+const mostExports = 24;
+
+/**
+ * Brings the database into `path` as it was at one moment, and returns the time of that moment.
+ * Cloudflare copies it, so no visitor and no member of staff waits.
+ */
+const takeExport = Effect.fnUntraced(function* <
+  E extends KnownError,
+  R,
+  CopyE extends KnownError,
+  CopyR,
+>(site: SiteToBackUp<E, R, CopyE, CopyR>, path: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const report = yield* Progress;
+  const folder = `${path}.export`;
+  const zip = `${folder}.zip`;
+  const { bookmark, at } = yield* site.runtime.momentNow;
+  for (let tries = 1; !(yield* site.exportTo(zip, bookmark)); tries += 1) {
+    if (tries === mostExports)
+      return yield* new BackupFailed({
+        detail: "Cloudflare still can't give a copy of the database as it was when this began.",
+      });
+    if (tries === 1)
+      yield* report(
+        "Waiting until Cloudflare has this moment in its own copy, for about two minutes",
+      );
+    for (let paused = 0; paused < pausesBetweenExports; paused += 1) yield* Effect.sleep(pause);
+  }
+  yield* fs.remove(folder, { recursive: true, force: true });
+  yield* fs.makeDirectory(folder, { recursive: true });
+  yield* fs.chmod(folder, 0o700);
+  yield* Effect.tryPromise({
+    try: () => unpackExport(zip, folder),
+    catch: (error) =>
+      new BackupFailed({
+        detail: `Cloudflare's copy of the database can't be read: ${String(error)}`,
+      }),
+  });
+  yield* fs.remove(zip);
+  yield* Effect.sync(() => {
+    // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.
+    const copy = new DatabaseSync(`${folder}/main.sqlite`);
+    copy.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
+    copy.close();
+  });
+  yield* fs.rename(`${folder}/main.sqlite`, path);
+  yield* fs.remove(folder, { recursive: true });
+  return at;
+});
 
 const ownNames = (names: readonly string[]) => names.filter((name) => !isOwnSecret(name));
 
 export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
-  const { site, runtime, database, release } = yield* lookAtLiveSite(name);
+  const { site, runtime, bucket, release } = yield* lookAtLiveSite(name);
   const { id: account } = yield* Account;
+  const live = (yield* openRuntime(runtime, bucket))();
+  const namespace = runtime.live.bindings?.find(
+    ({ class_name }) => class_name === siteObjectClass,
+  )?.namespace_id;
+  if (namespace === undefined)
+    return yield* new BackupFailed({ detail: `${name} has no database yet. Deploy it first.` });
+  const fs = yield* FileSystem.FileSystem;
   return {
     from: {
       account,
@@ -107,16 +172,26 @@ export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
         runtime: ownNames(secretNames(runtime.live)),
       },
     },
-    bytes: yield* readDatabaseSize(database),
-    runtime: (yield* openRuntime(runtime, database))(runtime.live),
-    listFiles: (rules: BackupRules) => listFiles(database, rules),
-    exportNow: exportNow(database),
+    runtime: live,
+    exportTo: (path: string, bookmark: string) =>
+      Effect.flatMap(exportObject(namespace, bookmark), (copy) =>
+        copy
+          ? Effect.as(Stream.run(copy.stream, fs.sink(path, { mode: 0o600 })), true)
+          : Effect.succeed(false),
+      ).pipe(
+        Effect.catchTag("HttpClientError", ({ message }) =>
+          Effect.fail(new BackupFailed({ detail: `The copy broke off on its way: ${message}.` })),
+        ),
+      ),
   };
 });
 
 /** Copies the data of a live site into a folder on this computer. */
 export const backUp = Effect.fn("backUp")(
-  function* <E extends KnownError, R>(site: SiteToBackUp<E, R>, folder: string) {
+  function* <E extends KnownError, R, CopyE extends KnownError, CopyR>(
+    site: SiteToBackUp<E, R, CopyE, CopyR>,
+    folder: string,
+  ) {
     const { version, migrations, rules } = yield* site.runtime.about;
     const at = yield* openFolder(folder);
     yield* claimFolder(at, site.from);
@@ -124,18 +199,18 @@ export const backUp = Effect.fn("backUp")(
 
     // Before the rows, because a file can be deleted soon after they are copied.
     yield* report("Downloading files");
-    yield* downloadFiles(at, site.runtime, yield* site.listFiles(rules));
+    yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
 
     const unfinished = `${at.database}.part`;
     const id = randomUUID();
-    yield* report("Cloudflare exports the database, and the site waits");
-    const { takenAt, address } = yield* site.exportNow;
-    yield* report("The site goes on. Downloading the records");
-    yield* loadExport(address, unfinished);
+    yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
+    const takenAt = yield* takeExport(site, unfinished);
     const { wanted, definition } = yield* Effect.sync(() => {
       const copy = new DatabaseSync(unfinished);
       // What is deleted here must not stay in the file.
       copy.exec("PRAGMA secure_delete = ON");
+      // Cloudflare's own tables: what the object keeps beside its database, such as its live Runtime.
+      for (const table of ["_cf_KV", "_cf_METADATA"]) copy.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const table of rules.without) copy.exec(`DELETE FROM ${quoted(table)}`);
       for (const sql of [...rules.afterwards, ...rules.withoutKey])
         copy.exec(sql.replaceAll("$moment", String(takenAt)));
@@ -144,6 +219,8 @@ export const backUp = Effect.fn("backUp")(
       const stored = copy
         .prepare("SELECT definition FROM pakshi_releases WHERE number = ?")
         .get(site.from.release);
+      // Without the room that the deleted rows had.
+      copy.exec("VACUUM");
       copy.close();
       return { wanted: found, definition: stored?.["definition"] };
     }).pipe(

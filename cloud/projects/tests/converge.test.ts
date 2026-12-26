@@ -21,6 +21,7 @@ it("deploys a project, changes it and goes back", async () => {
   expect(await walks.deploy(buildOf("one"))).toEqual(done(1));
   expect(await walks.page()).toEqual(online("one", 1));
   expect(await isTaken()).toBe(true);
+  expect(walks.boundTo("LOCATION_HINT")?.text).toBe("oc");
   expect([...walks.account.directory.keys()]).toEqual(["project:walks"]);
 
   expect(await walks.deploy(buildOf("two"), "second")).toEqual(done(2));
@@ -46,9 +47,10 @@ it("waits a minute for a run that died, and then goes on without it", async () =
 it("keeps the search of a project for the builds before", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one", { search }));
-  const database = walks.boundTo("SEARCH")?.id;
+  const index = walks.boundTo("VECTORS")?.index_name;
+  expect(index).toBeDefined();
   await walks.deploy(buildOf("two"), "second");
-  expect(walks.boundTo("SEARCH")?.id).toBe(database);
+  expect(walks.boundTo("VECTORS")?.index_name).toBe(index);
   expect(walks.boundTo("AI")).toBeDefined();
 });
 
@@ -157,6 +159,21 @@ it.each([
   expect(walks.activated()).toBe(1);
 });
 
+it("gives no empty database to a project whose records are in D1", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  const [key, runtime] =
+    [...walks.account.scripts].find(([name]) => name.endsWith("runtimes/walks")) ?? [];
+  if (!key || !runtime) throw new Error("The project has no Runtime.");
+  // As it was before the databases moved into objects.
+  walks.account.scripts.set(key, { ...runtime, migrationTag: null, classes: [] });
+  expect(await walks.deploy(buildOf("two"), "second")).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("don't come along"),
+  });
+  expect(await walks.page()).toMatchObject({ page: "one", release: 1 });
+});
+
 it("asks for a secret before it changes anything, and keeps it from then on", async () => {
   const walks = await openWalks();
   const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });
@@ -217,7 +234,7 @@ it("connects a payment company again once its key has a new value", async () => 
 it("deletes a secret everywhere, and refuses names that it can't keep", async () => {
   const walks = await openWalks();
   const { cloud, project } = walks;
-  for (const name of ["crm-key", "SEARCH"])
+  for (const name of ["crm-key", "OBJECT"])
     expect(await cloud.setSecret(project, { name, value: "a", reader: "site" })).toMatchObject({
       status: "refused",
     });
@@ -395,9 +412,6 @@ it("never touches a project with the same name, and finds what has no record", a
       "site",
       "runtime",
       "site candidate",
-      "runtime candidate",
-      "database",
-      "search database",
       "bucket",
       "search index",
       "builds",
@@ -407,7 +421,7 @@ it("never touches a project with the same name, and finds what has no record", a
       "domain claim",
     ].map((kind) => [kind, "walks-id"]),
   );
-  expect(missing).toMatchObject([{ things: ["site", "runtime", "database", "bucket"] }]);
+  expect(missing).toMatchObject([{ things: ["site", "runtime", "bucket"] }]);
   const find = () => walks.cloud.reconcile([{ ...walks.project, wanted: walks.wanted() }]);
   // The other project never got further than uploading its build.
   const builds = { kind: "builds", name: "other-id", owner: "other-id" };

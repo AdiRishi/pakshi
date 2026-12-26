@@ -11,6 +11,8 @@ const SignedIn = Schema.Struct({
 const token = Schema.String;
 const who = { public: true } as const;
 
+// Better Auth keeps the accounts of staff, and it works with promises. So nothing here that changes
+// something can run in one transaction, and each of those says `waits: true`.
 /** What a browser can ask before somebody has signed in, at `POST /staff/sign-in`. */
 export const signIn = contract("sign_in", {
   operations: {
@@ -26,6 +28,7 @@ export const signIn = contract("sign_in", {
       input: { email: Schema.String, password: Schema.String },
       output: SignedIn,
       who,
+      waits: true,
     }),
     finish: operation({
       says: "Finishes signing in, for whoever has connected an authenticator app.",
@@ -35,12 +38,14 @@ export const signIn = contract("sign_in", {
       },
       output: Schema.Void,
       who,
+      waits: true,
     }),
     forgot_password: operation({
       says: "Sends a link for a new password. The answer never says whether the address has an account.",
       input: { email: Schema.String },
       output: Schema.Void,
       who,
+      waits: true,
     }),
     read_invitation: operation({
       says: "What the page behind an invitation shows.",
@@ -60,6 +65,7 @@ export const signIn = contract("sign_in", {
       },
       output: Schema.Void,
       who,
+      waits: true,
     }),
     read_password_link: operation({
       says: "Whose new password a link is for.",
@@ -73,6 +79,7 @@ export const signIn = contract("sign_in", {
       input: { token, password: Schema.String },
       output: SignedIn,
       who,
+      waits: true,
     }),
   },
 });

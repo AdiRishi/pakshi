@@ -2,10 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import {
-  createDeployers,
   type DeployerPurpose,
-  findDeployer,
-  hashDeployerKey,
+  deployerFileOf,
   isSignedKeyFor,
   restoringTable,
   versionHeaderName,
@@ -14,15 +12,27 @@ import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
 import { bindingOf, codeOf, type FakeVersion } from "./account.ts";
+import { bookmarkOf } from "./object-export.ts";
 
 export interface FakeDatabase {
   readonly name: string;
   /** What a command writes through Cloudflare's API. */
   readonly sql: DatabaseSync;
-  /** Its earlier states, oldest first. */
-  readonly past: { readonly at: number; readonly content: Uint8Array }[];
+  /**
+   * Its earlier states, oldest first. The place in this list is the bookmark. Cloudflare keeps the
+   * object's own values with the database, so the row of the live Runtime is part of a state.
+   */
+  readonly past: {
+    readonly at: number;
+    readonly content: Uint8Array;
+    readonly liveRuntime: string | null;
+  }[];
+  /** The newest moment that somebody asked for, while Cloudflare's own copy doesn't have it yet. */
+  notExportedYet?: number | null;
   readonly releases: SiteDefinition[];
   live: number | null;
+  /** The row of the site's object that names the version of the Runtime for visitors. */
+  liveRuntime: string | null;
   /** The version of the Runtime that connected the site's payment providers last. */
   activatedBy?: string;
   /** What `disconnect` answers. */
@@ -31,32 +41,54 @@ export interface FakeDatabase {
   preparedBy: string | null;
 }
 
+/** Keeps the state of now under a time, as Cloudflare does for 30 days, and gives its place. */
+export const noteState = (database: FakeDatabase, at = Infinity) =>
+  database.past.push({
+    at,
+    content: database.sql.serialize(),
+    liveRuntime: database.liveRuntime,
+  }) - 1;
+
 /** What a module would say about the tables in `packages/deploy/tests/shop-data.ts`. */
 const shopRules = {
-  without: ["sessions", "pakshi_deployers"],
+  without: ["sessions"],
   files: ["SELECT key, bytes FROM photos"],
   afterwards: ["DELETE FROM work WHERE due_at <= $moment"],
   withoutKey: ["UPDATE people SET second_step = 0"],
 };
 
-/** What the tests upload as the Runtime. */
+/** What the tests upload as one version of the Runtime. */
 export const runtimeCode = (note: string) =>
-  Buffer.from(`export default class Runtime { fetch() {} queue() {} } // ${note}`);
+  Buffer.from(
+    `export const shell = () => ({}); export class Runtime { fetch() {} queue() {} } // ${note}`,
+  );
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
+
+/** The versions of the Runtime that a script has, in the order of its entry. */
+const runtimesIn = ({ modules }: FakeVersion) =>
+  modules.flatMap(({ name }) => /^runtime-(.+)\.js$/u.exec(name)?.[1] ?? []);
+
+/** The version that visitors get: the one that the object's row names, or the first. */
+export const liveRuntimeOf = (version: FakeVersion, { liveRuntime }: FakeDatabase) => {
+  const all = runtimesIn(version);
+  return liveRuntime !== null && all.includes(liveRuntime) ? liveRuntime : (all[0] ?? "");
+};
 
 /** The purposes of the keys that open each address, beside those for everything. */
 const alsoFor = (method: string, pathname: string): readonly DeployerPurpose[] => {
   if (pathname === "/deploy/backup") return ["backup", "restore"];
   if (pathname === "/deploy/files/known") return ["restore"];
   if (pathname === "/deploy/file") return [method === "GET" ? "backup" : "restore"];
+  if (pathname === "/deploy/database") return ["restore"];
+  const forBackup = ["/backup/files", "/database/now"];
+  if (forBackup.some((path) => pathname === `/deploy${path}`)) return ["backup"];
   return [];
 };
 
 const hasTable = ({ sql }: FakeDatabase, name: string) =>
   sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(name) !== undefined;
 
-async function isAllowed(version: FakeVersion, database: FakeDatabase, request: Request) {
-  if (request.headers.get(versionHeaderName) !== version.id) return false;
+async function isAllowed(version: FakeVersion, request: Request, files: Map<string, Uint8Array>) {
   const key = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
   // Only Pakshi Cloud binds a candidate.
   if (bindingOf(version, "CANDIDATE"))
@@ -65,10 +97,37 @@ async function isAllowed(version: FakeVersion, database: FakeDatabase, request: 
       ["everything", ...alsoFor(request.method, new URL(request.url).pathname)],
       { secret: bindingOf(version, "PAKSHI_KEY")?.text ?? "", now: 0 },
     );
-  return (
-    hasTable(database, "pakshi_deployers") &&
-    database.sql.prepare(findDeployer).get(await hashDeployerKey(key)) !== undefined
-  );
+  // The tests have clocks of their own, so no key is too old here.
+  const file = await deployerFileOf(key, 0);
+  return file !== null && files.has(`${bindingOf(version, "FILES")?.bucket_name ?? ""}/${file}`);
+}
+
+const Batch = Schema.Struct({
+  batch: Schema.Array(
+    Schema.Struct({
+      sql: Schema.String,
+      params: Schema.optionalKey(
+        Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
+      ),
+    }),
+  ),
+});
+
+/** The object runs a batch as one transaction. */
+function runBatch({ sql }: FakeDatabase, { batch }: typeof Batch.Type) {
+  sql.exec("BEGIN");
+  try {
+    const rows = batch.map(({ sql: text, params = [] }) => {
+      const statement = sql.prepare(text);
+      statement.setReturnArrays(true);
+      return statement.all(...params);
+    });
+    sql.exec("COMMIT");
+    return Response.json(rows);
+  } catch (error) {
+    sql.exec("ROLLBACK");
+    return new Response(String(error), { status: 500 });
+  }
 }
 
 /** The deployment API of the Runtime Worker, with one rule of a payments module. */
@@ -77,11 +136,19 @@ export async function fakeRuntime(
   database: FakeDatabase | undefined,
   request: Request,
   files: Map<string, Uint8Array>,
+  /** The version of the Worker in front of the object, which can still be the one from before. */
+  entrance: FakeVersion = version,
 ) {
   if (!database) return new Response("The database is gone.", { status: 500 });
-  if (!(await isAllowed(version, database, request)))
+  // A Worker that throws answers nobody, whichever version of the Runtime they name.
+  if (codeOf(entrance).includes("broken shell"))
+    return new Response("<html>Worker threw exception</html>", { status: 500 });
+  // Only a deployment names a version, and it is the shell that looks for it.
+  const own = request.headers.get(versionHeaderName) ?? liveRuntimeOf(version, database);
+  if (!runtimesIn(version).includes(own))
+    return new Response("This Runtime has no such version.", { status: 404 });
+  if (!(await isAllowed(version, request, files)))
     return new Response("Not found", { status: 404 });
-  const own = bindingOf(version, "PAKSHI_VERSION")?.text ?? null;
   const refuse = (refused: string) => Response.json({ refused }, { status: 422 });
   const { pathname, searchParams } = new URL(request.url);
   const bucket = bindingOf(version, "FILES")?.bucket_name ?? "";
@@ -89,6 +156,8 @@ export async function fakeRuntime(
   switch (pathname) {
     case "/deploy/backup":
       return Response.json({ version: own, migrations: { shop: 1 }, rules: shopRules });
+    case "/deploy/backup/files":
+      return Response.json(shopRules.files.flatMap((sql) => database.sql.prepare(sql).all()));
     case "/deploy/files/known": {
       const keys = await Schema.decodeUnknownPromise(Schema.Array(Schema.String))(
         await request.json(),
@@ -104,7 +173,49 @@ export async function fakeRuntime(
       return Response.json({ key: searchParams.get("key") });
     }
     case "/deploy/status":
-      return Response.json({ version: own, accepts: acceptedFormats, live: database.live });
+      return Response.json({
+        version: own,
+        worker: version.id,
+        accepts: acceptedFormats,
+        live: database.live,
+        runtimes: { live: liveRuntimeOf(version, database), all: runtimesIn(version) },
+      });
+    case "/deploy/runtime": {
+      const { to } = await Schema.decodeUnknownPromise(Schema.Struct({ to: Schema.String }))(
+        await request.json(),
+      );
+      if (!runtimesIn(version).includes(to)) return refuse(`There is no version ${to}.`);
+      database.liveRuntime = to;
+      return Response.json({ live: to });
+    }
+    case "/deploy/database":
+      if (
+        request.headers.get("authorization")?.startsWith("Bearer restore.") &&
+        database.live !== null
+      )
+        return refuse("No restore into this site is under way.");
+      return runBatch(database, await Schema.decodeUnknownPromise(Batch)(await request.json()));
+    case "/deploy/database/now": {
+      const index = noteState(database);
+      database.notExportedYet = index;
+      return Response.json({ bookmark: bookmarkOf(index), at: Date.now() });
+    }
+    case "/deploy/database/moment": {
+      const found = database.past.findLastIndex(({ at }) => at <= Number(searchParams.get("at")));
+      return found < 0
+        ? new Response("The database has no history of that time.", { status: 410 })
+        : Response.json({ bookmark: bookmarkOf(found) });
+    }
+    case "/deploy/database/go": {
+      const { bookmark } = await Schema.decodeUnknownPromise(
+        Schema.Struct({ bookmark: Schema.String }),
+      )(await request.json());
+      const state = database.past[Number(bookmark)];
+      if (!state) return new Response("There is no such moment.", { status: 500 });
+      database.sql.deserialize(state.content);
+      database.liveRuntime = state.liveRuntime;
+      return new Response(null, { status: 204 });
+    }
     case "/deploy/left-behind": {
       const next = await Schema.decodeUnknownPromise(SiteDefinitionSchema)(await request.json());
       const live = database.live ? database.releases[database.live - 1] : undefined;
@@ -125,7 +236,6 @@ export async function fakeRuntime(
         return refuse(
           'payments.currencies names "strype", and Pakshi can\'t collect money with that.',
         );
-      database.sql.exec(createDeployers);
       database.preparedBy = own;
       return Response.json({ release: database.releases.push(definition) });
     }

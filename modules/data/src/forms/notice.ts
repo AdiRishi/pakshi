@@ -30,6 +30,7 @@ export const formEmail = defineEmail({
   id: "data.form",
   to: "staff",
   title: forStaff.said("notify.email"),
+  when: forStaff.said("notify.when"),
   says: forStaff,
   texts: {
     subject: "notify.subject",

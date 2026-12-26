@@ -13,7 +13,6 @@ const edge = {
   SITES: fakeNamespace(says("site")),
   PREVIEWS: fakeNamespace({}),
   RUNTIMES: fakeNamespace(says("Studio")),
-  RUNTIME_CANDIDATES: fakeNamespace(says("new Runtime")),
 };
 const open = async (url: string, init?: RequestInit) =>
   (await visit(new Request<unknown, {}>(url, init), edge)).text();
@@ -25,10 +24,6 @@ it("finds the Worker for an address", async () => {
   expect(await open("https://www.walks.example/")).toBe("site");
   expect(await open("https://walks.studio.example/")).toBe("Studio");
   expect(edge.RUNTIMES.asked.at(-1)?.door).toBe("none");
-
-  const testing = { headers: { "Pakshi-Candidate": "1" } };
-  expect(await open("https://walks.studio.example/deploy/status", testing)).toBe("new Runtime");
-  expect(await open("https://walks.studio.example/", testing)).toBe("Studio");
 });
 
 it("answers for a site that stops, without a failure of its own", async () => {

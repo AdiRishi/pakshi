@@ -13,12 +13,34 @@ npx pakshi owner owner@clinic.example
 ```
 
 1. `cf auth login` signs in to Cloudflare in the browser. Where there is no browser, such as in CI, set `CLOUDFLARE_API_TOKEN` instead.
-2. `pakshi deploy` asks for the account and a name, builds the site, tries it, and prints its address. It keeps your answers in `pakshi.json`. Commit that file, so that the next person deploys the same site.
+2. `pakshi deploy` asks for the account, a name and [where most visitors are](#where-most-visitors-are), builds the site, tries it, and prints its address. It keeps your answers in `pakshi.json`. Commit that file, so that the next person deploys the same site.
 3. `pakshi owner` prints a link with which the owner chooses a password for the live Studio. It works once. Give it only to that person. Once Studio has an owner, all of its owners get an email about each new link. A site without `email` can't send that, so its owners don't hear of it.
 
-If nobody can answer questions, write `pakshi.json` first: `{ "account": "<account ID>", "name": "marlow-dental" }`. The name can't change later. Add `--json` to any command for an answer that a program can read.
+If nobody can answer questions, write `pakshi.json` first: `{ "account": "<account ID>", "name": "marlow-dental", "visitors": "western-europe" }`. The name and the place can't change later. Add `--json` to any command for an answer that a program can read.
 
 Work that is planned for a time starts up to 15 minutes after the first deployment, because Cloudflare takes that long for a new site. That goes for a [job](./events-and-jobs.mdx) with `cron`, and for an entry that staff publish at a later time.
+
+### Where most visitors are
+
+All records of a site are in one place in the world, and each page that reads them asks there. So a site opens fastest near that place. `visitors` in `pakshi.json` chooses it, once, with the first deployment:
+
+| `visitors` | For most visitors in |
+| --- | --- |
+| `africa` | Africa |
+| `asia` | India, and the rest of Asia |
+| `eastern-europe` | Eastern Europe |
+| `middle-east` | The Middle East |
+| `north-america-east` | The east of the United States and Canada |
+| `north-america-west` | The west of the United States and Canada |
+| `oceania` | Australia, New Zealand and the Pacific |
+| `south-america` | South America |
+| `western-europe` | The United Kingdom, and the rest of Western Europe |
+
+- **Ask the owner, or take the country of the business.** Without `visitors`, the place is near the computer that deploys first. That is wrong when a CI or somebody abroad does it.
+- **Cloudflare takes the nearest place that it has.** It has none in Africa, the Middle East or South America. A site for Kenya or Mauritius has its records in Europe, and one for India has them farther east in Asia, such as in Singapore.
+- **To move it later,** [move the site](./recover-a-site.mdx#move-a-site) into a new one with another `visitors`. `npx pakshi status` says which place a site has.
+
+On Pakshi Cloud, you choose the place on the website when you make the project.
 
 The live site starts empty. What you wrote in Studio on your computer stays there. To bring in the articles of an old website, [import them](./import.mdx).
 
@@ -161,7 +183,7 @@ This is for visitors. For Studio, use `pakshi owner`.
 - **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
 - **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
 - **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in with a code. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
-- **An API token,** if you use one, with these permissions for the account: Workers Scripts, D1, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit.
+- **An API token,** if you use one, with these permissions for the account: Workers Scripts, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit.
 
 ## Secrets
 
@@ -305,6 +327,7 @@ Records, settings and accounts stay. The guides in `node_modules/pakshi/docs` th
 | Message | What to do |
 | --- | --- |
 | `Your Cloudflare sign-in isn't allowed to ...` | Give the token the permission that the message names. |
+| `pakshi.json says "visitors": ... now` | The records can't move while the site goes on. Put the earlier place back, or [move the site](./recover-a-site.mdx#move-a-site). |
 | `This account already has ..., and Pakshi didn't make it` | Choose another name in `pakshi.json`. |
 | `The site needs WEATHER_KEY, and Pakshi has no value for it` | Run the command in the message. |
 | `This computer has no login for Pakshi Cloud` | Run `npx pakshi login`. |

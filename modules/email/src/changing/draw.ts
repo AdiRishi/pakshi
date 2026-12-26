@@ -13,14 +13,12 @@ export const drawEmail = Effect.fnUntraced(function* <Services>(
   reader: Reader,
   own?: OwnTexts,
 ) {
-  const { texts, outdated } = own
-    ? { texts: own, outdated: [] }
-    : yield* readOwnTexts(kind, reader.tag);
-  const content = yield* kind.example(reader);
+  const { content, isReal } = yield* kind.example(reader);
+  const texts = own ?? (yield* readOwnTexts(kind, reader.tag)).texts;
   const look = kind.to === "staff" ? ("pakshi" as const) : ("site" as const);
   const letter = { ...writeEmail(kind, content, reader, texts), look };
   const { definition: site } = (yield* Call).release;
   const { address } = yield* Site;
   const composed = composeEmail(letter, { site, address, logo: yield* readLogo });
-  return { texts, outdated, content, letter, composed };
+  return { isReal, letter, composed };
 });

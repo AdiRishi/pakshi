@@ -1,11 +1,9 @@
 import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
 
-import { bindings } from "../bindings.ts";
-
-const { CANDIDATE, SITE_ADDRESS } = bindings;
+import type { Bound } from "../bindings.ts";
 
 /** Opens a page of the site that no visitor gets yet, for a deployment that tests it. */
-export async function openCandidate(path: string) {
+export async function openCandidate({ CANDIDATE, SITE_ADDRESS }: Bound, path: string) {
   if (!CANDIDATE) return { status: 404, version: null, text: "This Runtime has no candidate." };
   try {
     const response = await CANDIDATE.fetch(new URL(path, SITE_ADDRESS).href, {

@@ -248,11 +248,11 @@ const folder = Argument.String("folder").pipe(
 );
 const backup = Command.make(
   "backup",
-  { folder, confirm },
+  { folder },
   answerWith(() => import("./commands/backup.ts").then(({ backup }) => backup)),
 ).pipe(
   Command.withDescription(
-    "Copy the site's records and files to this computer. Visitors wait for some seconds",
+    "Copy the site's records and files to this computer, while the site goes on",
   ),
 );
 
@@ -267,6 +267,13 @@ const rewind = Command.make(
   {
     time: Argument.String("time").pipe(
       Argument.withDescription("Such as 2027-03-04T09:00, in this computer's time zone"),
+    ),
+    bookmark: Flag.String("bookmark").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "The exact state, from the command that an earlier rewind printed to undo it",
+      ),
     ),
     confirm,
   },

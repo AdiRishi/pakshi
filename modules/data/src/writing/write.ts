@@ -21,7 +21,7 @@ import { divide } from "./saving.ts";
 import { statementsFor } from "./statements.ts";
 import { targeted } from "./steps.ts";
 
-/** D1 runs at most 1,000 statements for one request, and a change needs up to nine. */
+/** A change needs up to nine statements, and nobody else gets an answer while a batch runs. */
 const mostAtOnce = 100;
 
 /**

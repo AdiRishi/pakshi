@@ -70,7 +70,7 @@
       "error",
       {
         "property": "withTransaction",
-        "message": "D1 has no transactions, so this fails when it runs. Give all statements to `batch` of `Database`."
+        "message": "The site's object refuses BEGIN, so this fails when it runs. Use `transaction` or `batch` of `Database`."
       }
     ],
     "effecttsgo/global-console-in-effect": "error",

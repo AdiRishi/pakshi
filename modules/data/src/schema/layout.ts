@@ -11,7 +11,7 @@ import { identifier, literal } from "./text.ts";
  * changes from one to the other finds its old entries again when it changes back.
  *
  * A value that people can filter by has a column. Everything else is in one JSON column, `more`,
- * because D1 allows 100 columns, and nobody filters by a picture or a page's sections.
+ * because SQLite in an object allows 100 columns, and nobody filters by a picture or a page's sections.
  *
  * A column is named after the field and what it holds, such as `price:money:gbp`. Two releases can
  * run at once, and a field that changes its type gets another column instead of a value that one of
@@ -26,7 +26,7 @@ import { identifier, literal } from "./text.ts";
  * and the date. Drafts, versions and scheduling are in tables of their own, for all collections.
  */
 
-/** D1 allows 100 in a table and in an answer. The rest is for what a query adds. */
+/** SQLite in an object allows 100 in a table and in an answer. The rest is for what a query adds. */
 export const maxColumns = 90;
 
 export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>

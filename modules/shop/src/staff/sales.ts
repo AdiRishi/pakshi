@@ -52,7 +52,7 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
 
 const mostThings = 50;
 
-/** D1 adds them up, because a month can have more orders than fit into the memory. */
+/** The database adds them up, because a month can have more orders than fit into the memory. */
 export const showSales = Effect.fn("shop.sales")(function* ({
   from,
   until,

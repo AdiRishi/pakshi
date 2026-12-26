@@ -12,7 +12,7 @@ export interface Waiting {
 export const putOnList = (sql: SqlClient, entries: EntryNames): Statement<object> =>
   sql`INSERT OR REPLACE INTO pakshi_search_waiting (collection, entry) ${entries}`;
 
-/** Names that are here and not in the site's database. D1 takes 2 MB of them at a time. */
+/** Names that are here and not in the site's database. One value of a statement can have 8 MB. */
 export const selectNames = (
   sql: SqlClient,
   names: readonly { readonly collection: string; readonly id: string }[],

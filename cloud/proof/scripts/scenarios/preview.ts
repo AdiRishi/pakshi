@@ -1,10 +1,9 @@
-import { query } from "../account.ts";
 import { foundBy, online, type Tools, until } from "./scenario.ts";
 
 const titleOf = (page: string) => /<h1>(.*?)<\/h1>/su.exec(page)?.[1];
 
 /** A build beside the live site shows its data, and changes nothing. */
-export async function showPreview({ installation, editions, runtimes, open, say }: Tools) {
+export async function showPreview({ editions, runtimes, open, say }: Tools) {
   const project = open("site");
   const { cloud, project: record, passOn, count } = project;
   const [one, two] = [await project.upload(editions.one), await project.upload(editions.two)];
@@ -32,10 +31,9 @@ export async function showPreview({ installation, editions, runtimes, open, say 
   say("The live page", titleOf(await (await project.open()).text()));
 
   const readSaved = async () => {
-    const database = `${installation.prefix}-${record.id}`;
     const tables = ["records_bookings", "pakshi_jobs_saved", "pakshi_limits", "accounts"];
     const counts = tables.map((table) => `(SELECT count(*) FROM ${table}) AS ${table}`);
-    return query(database, `SELECT ${counts.join(", ")}`);
+    return project.query(`SELECT ${counts.join(", ")}`);
   };
   say("Saved before", await readSaved());
   const post = { method: "POST" };

@@ -26,7 +26,7 @@ export {
 export { asksForCode, needsAuthenticator } from "./calls/codes.ts";
 export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
-export { Database, RuleBroken } from "./database/database.ts";
+export { Database, letOthersIn, RuleBroken, type SiteStorage } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";
 export {
   defineEmail,
@@ -37,6 +37,7 @@ export {
   type ShownEmail,
 } from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
+export { storedBody } from "./files/stored-body.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { hash } from "./hash.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";

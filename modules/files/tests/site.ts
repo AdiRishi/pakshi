@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { withStoredBody } from "@repo/module/host";
 import { Database, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -58,7 +59,10 @@ export async function openSite() {
     fileRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
     { disableLogger: true },
   );
-  const open = serve(web.handler);
+  // As the Runtime Worker does it in front of the site's object.
+  const open = serve(async (request, call) =>
+    withStoredBody(env.FILES, await web.handler(request, call)),
+  );
 
   return {
     /** Somebody with a browser of their own. */

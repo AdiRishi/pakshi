@@ -11,7 +11,7 @@ import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { titleColumn, titleOf } from "../titles/title.ts";
 
-/** D1 takes 32 arguments for a function, and one is the line between the texts. */
+/** SQLite in an object takes 32 arguments for a function, and one is the line between the texts. */
 const atOnce = 30;
 const mostWords = 8;
 

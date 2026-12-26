@@ -18,11 +18,15 @@ pnpm dev
 A site is two Workers. The **site's Worker** has the pages and the owner's own code. The **Runtime** has everything that Pakshi does. It is the same program for every site, and it reads the site's definition from its database.
 
 ```text
-visitor ─> site's Worker ─> Runtime ─> D1, R2, Queues, Vectorize, Workers AI
-                ^              │
-                └── handlers ──┘
-staff ─> Studio ─> Runtime
+visitor ─> site's Worker ─> Runtime Worker ─> site's object ─> R2, Queues, Vectorize, Workers AI
+                ^                                  │
+                └──────────── handlers ────────────┘
+staff ─> Studio ─> Runtime Worker ─> site's object
 ```
+
+The **site's object** is one Durable Object, `SiteObject`. The site's database is the SQLite inside it, and Pakshi's logic runs beside that database. The Runtime Worker only passes requests on. Nothing else can open the database, not even Cloudflare's API with the owner's token. A command that needs records asks the Runtime for them, with a key for that.
+
+An object is one program in one place, and it does one thing at a time. So long work is cut into pieces, a transaction can't wait for anything, and the object is made near most of the site's visitors. `apps/runtime/src/shell.ts` holds one or two versions of the Runtime, and a row in the database says which one visitors get.
 
 ## Where things are
 
@@ -119,7 +123,7 @@ A module never has a sentence in its code. It names one, and the sentence is wri
 - The Runtime, `packages/deploy`, `apps/cli`, `cloud/projects` and `cloud/contract` are written with Effect. `cloud/edge` is plain Workers code, because every visit goes through it, and it only passes requests and jobs on. Nothing that a site imports has Effect in its types.
 - A service of the Runtime has its layer as `static readonly layer`. If the implementation is in another file, because it imports the service, that file exports `<service>ServiceLayer`, such as `emailServiceLayer`. `<module>Layer`, in `module.ts`, joins the parts of a module.
 - Pakshi's own code checks data with Effect Schema. Zod is only for Studio, site code and Better Auth, which asks for it.
-- Writes that belong together go to the database in one `batch`. A module gives its statements to another one, which adds them to its own batch. D1 has no transactions.
+- Writes that belong together are saved together, in one `batch` or in `Database.transaction`. A transaction runs in one go. What has to be awaited, such as a hash or an answer from a bank, comes before it.
 - A failure that a caller can expect is a `Refusal` that says what to do. Anything else is a defect: it goes to the log.
 - No `any`, and no type assertion without a comment that says why it is safe. Let TypeScript infer.
 - A rule lives in one place. Fix the cause and not one caller.

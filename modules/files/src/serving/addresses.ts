@@ -1,3 +1,5 @@
+import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
+
 import type { Call } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -33,7 +35,6 @@ export class Addresses extends Context.Service<
 }
 
 const worksFor = 3_600_000;
-const text = new TextEncoder();
 
 /** The name is only there for people. The router refuses long ones. */
 const pathOf = (id: string, name: string) =>
@@ -47,39 +48,12 @@ const holdersOf = ({ visitor, staff }: Call["Service"]) => [
 ];
 
 const make = (secret: Redacted.Redacted) => {
-  let known: CryptoKey | undefined;
-  /**
-   * The secret has other uses, and a key of its own keeps a proof from being valid there. It is made
-   * during the first request, because a Worker can't wait for anything before that.
-   */
-  const readKey = Effect.suspend(() =>
-    known
-      ? Effect.succeed(known)
-      : Effect.promise(async () => {
-          const whole = await crypto.subtle.importKey(
-            "raw",
-            text.encode(Redacted.value(secret)),
-            "HKDF",
-            false,
-            ["deriveKey"],
-          );
-          known = await crypto.subtle.deriveKey(
-            {
-              name: "HKDF",
-              hash: "SHA-256",
-              salt: new Uint8Array(),
-              info: text.encode("pakshi files"),
-            },
-            whole,
-            { name: "HMAC", hash: "SHA-256", length: 256 },
-            false,
-            ["sign", "verify"],
-          );
-          return known;
-        }),
-  );
-  const claim = (id: string, until: number, holder: string) =>
-    text.encode(JSON.stringify([id, until, holder]));
+  // The secret has other uses, and a key of its own keeps a proof from being valid there.
+  const key = new Uint8Array(hkdfSync("sha256", Redacted.value(secret), "", "pakshi files", 32));
+  const sign = (id: string, until: number, holder: string) =>
+    createHmac("sha256", key)
+      .update(JSON.stringify([id, until, holder]))
+      .digest();
 
   return Addresses.of({
     makePublic: ({ public_id, name }) => pathOf(public_id, name),
@@ -88,24 +62,14 @@ const make = (secret: Redacted.Redacted) => {
       if (holder === undefined) return pathOf(id, name);
       if (holder.startsWith("guest:")) call.rememberGuest();
       const until = (yield* Clock.currentTimeMillis) + worksFor;
-      const key = yield* readKey;
-      const proof = yield* Effect.promise(() =>
-        crypto.subtle.sign("HMAC", key, claim(id, until, holder)),
-      );
-      const encoded = new Uint8Array(proof).toBase64({ alphabet: "base64url", omitPadding: true });
-      return `${pathOf(id, name)}?until=${until}&proof=${encoded}`;
+      return `${pathOf(id, name)}?until=${until}&proof=${sign(id, until, holder).toString("base64url")}`;
     }),
     allows: Effect.fnUntraced(function* (id, { until, proof }, call) {
       if ((yield* Clock.currentTimeMillis) >= until) return false;
-      const key = yield* readKey;
-      const checks = yield* Effect.promise(() =>
-        Promise.all(
-          holdersOf(call).map((holder) =>
-            crypto.subtle.verify("HMAC", key, new Uint8Array(proof), claim(id, until, holder)),
-          ),
-        ),
-      );
-      return checks.includes(true);
+      return holdersOf(call).some((holder) => {
+        const right = sign(id, until, holder);
+        return right.byteLength === proof.byteLength && timingSafeEqual(right, proof);
+      });
     }),
   });
 };

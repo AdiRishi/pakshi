@@ -1,4 +1,4 @@
-import { Account, Cloudflare, listDatabases, listVectors } from "@repo/deploy/shared";
+import { Account, Cloudflare, listVectors } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -12,7 +12,7 @@ import { readOwner, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
 import { type Seen, seenIn } from "./deploy/look.ts";
 import { addressOf } from "./deploy/preview.ts";
 import type { Wanted } from "./deploy/step.ts";
-import { nameInMark, Platform, type Project, searchEnding } from "./platform.ts";
+import { nameInMark, Platform, type Project } from "./platform.ts";
 import { listSourceOwners } from "./source.ts";
 
 const Named = Schema.Struct({ name: Schema.String });
@@ -44,14 +44,12 @@ type Kind =
   | "site"
   /** Only keeps the name and the secrets of a site that isn't online. */
   | "placeholder"
+  /** Its object has the project's database. */
   | "runtime"
   | "site candidate"
-  | "runtime candidate"
   /** Its name starts with that of the project. */
   | "preview"
-  | "database"
   | "bucket"
-  | "search database"
   | "search index"
   /** Its folder in the bucket with all builds. */
   | "builds"
@@ -65,14 +63,13 @@ type Kind =
   /** Keeps a domain from all other projects. */
   | "domain claim";
 /** These have the project's ID in their name. */
-const data: ReadonlySet<Kind> = new Set(["database", "bucket", "search database", "search index"]);
+const data: ReadonlySet<Kind> = new Set(["bucket", "search index"]);
 /** And these have the project's name. */
 const named: ReadonlySet<Kind> = new Set([
   "site",
   "placeholder",
   "runtime",
   "site candidate",
-  "runtime candidate",
   "clock",
 ]);
 
@@ -84,7 +81,7 @@ export interface Thing {
 }
 
 /** What each project that is online has. Only its build says whether it needs a search. */
-const needed = ["site", "runtime", "database", "bucket", "clock"] as const;
+const needed = ["site", "runtime", "bucket", "clock"] as const;
 
 function isAsWanted(wanted: Wanted, { live, known, goesAt }: Seen) {
   if (known > wanted.known) return false;
@@ -146,20 +143,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
       ]),
       Effect.map(listScripts(platform.runtimes), (found) => scripts("runtime", found)),
       Effect.map(listScripts(platform.siteCandidates), (found) => scripts("site candidate", found)),
-      Effect.map(listScripts(platform.runtimeCandidates), (found) =>
-        scripts("runtime candidate", found),
-      ),
       Effect.succeed(scripts("preview", previewScripts)),
-      Effect.map(listDatabases(start), (databases) =>
-        databases.map(({ name }): Thing => {
-          const isSearch = name.endsWith(searchEnding);
-          return {
-            kind: isSearch ? "search database" : "database",
-            name,
-            owner: ownerOf(isSearch ? name.slice(0, -searchEnding.length) : name),
-          };
-        }),
-      ),
       Effect.map(listBuckets(start), (names) =>
         names
           .filter((name) => name !== platform.builds)

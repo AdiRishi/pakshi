@@ -1,3 +1,4 @@
+import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
 /** So that one page shows them all. */
@@ -101,6 +102,12 @@ export const site = defineSite({
       fields: {
         name: field.text(),
         organizationId: field.reference({ to: "organizations" }),
+        visitors: field.select({
+          options: placeNames,
+          optional: true,
+          label: "Where most visitors are",
+          help: "Its database was made near there, and stays there.",
+        }),
         suspended: field.boolean(),
         dataGoesAt: field.datetime({
           optional: true,
@@ -222,9 +229,9 @@ export const site = defineSite({
         // Not a reference, so that it stays when somebody leaves.
         askedBy: field.text({ label: "Account of who asked for it" }),
         askedAt: field.datetime(),
-        /** What D1 calls the state at that time. */
+        /** What Cloudflare calls the state at that time. */
         bookmark: field.text(),
-        /** What D1 calls the state from before, once the database is touched. */
+        /** What Cloudflare calls the state from before, once the database is touched. */
         wayBack: field.text({ optional: true }),
         startedAt: field.datetime({ optional: true }),
         doneAt: field.datetime({ optional: true }),

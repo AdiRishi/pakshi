@@ -92,7 +92,9 @@ export const en = {
   "state.cancelled": "Cancelled",
   "export.tooMany": "There are more than {most} orders in this time. Choose a shorter one.",
   "email.sent": "The order is on its way",
+  "email.sentWhen": "When somebody on the team marks an order as sent.",
   "email.ready": "The order can be collected",
+  "email.readyWhen": "When somebody on the team marks an order as ready to collect.",
   "value.number": "Number of the order",
   "value.name": "Name of the buyer",
 } as const;

@@ -1,7 +1,9 @@
 import { placeIn } from "@repo/addresses";
 import { type Permission, productsCollection } from "@repo/definition";
+import { readerOf } from "@repo/definition/texts";
 import { expect, it } from "vitest";
 
+import { orderSent } from "../../src/orders/emails.ts";
 import { addCode, addDeliveries, addProduct, aWhile, browserOf, stockOf } from "../buyer.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
 
@@ -21,6 +23,18 @@ async function sellOne() {
   };
   return { shop, jumper, asha, id, subjects };
 }
+
+it("shows the last order in the preview of an email only to staff who may see orders", async () => {
+  const { shop } = await sellOne();
+  const preview = (permissions: readonly Permission[]) =>
+    shop.during(orderSent.example(readerOf("en", {})), {
+      staff: { ...mira, permissions },
+    });
+  const real = await preview(["settings.edit", "orders.read"]);
+  expect(real).toMatchObject({ isReal: true, content: { values: { number: "1001" } } });
+  const madeUp = await preview(["settings.edit"]);
+  expect(madeUp).toMatchObject({ isReal: false, content: { values: { number: "1282" } } });
+});
 
 it("shows staff what nobody can buy: first what isn't counted, then what is nearly gone", async () => {
   const shop = await openShop();

@@ -19,14 +19,14 @@ import type { Project } from "./platform.ts";
 export type SecretReader = "site" | "runtime";
 
 /**
- * The candidate is always the last to change, because a deployment asks it which secrets there are.
- * So after a change that stopped halfway, nobody believes that the live script has a new secret, or
- * that nothing is left to delete.
+ * The site's candidate is always the last to change, because a deployment asks it which secrets
+ * there are. So after a change that stopped halfway, nobody believes that the live script has a new
+ * secret, or that nothing is left to delete.
  */
 const holdersOf = (project: Project) =>
-  Effect.map(scriptsOf(project), ({ site, siteCandidate, runtime, runtimeCandidate }) => ({
+  Effect.map(scriptsOf(project), ({ site, siteCandidate, runtime }) => ({
     site: [site, siteCandidate],
-    runtime: [runtime, runtimeCandidate],
+    runtime: [runtime],
   }));
 
 const changeKey = (project: Project) => `${folderOf(project)}runtime-secrets`;
@@ -45,7 +45,7 @@ export const lastChange = (project: Project) =>
 
 /**
  * Keeps a secret, also before the first deployment. Its value is only in Cloudflare, which never
- * shows it. So the live script and its candidate both get it now, and each upload keeps it.
+ * shows it. So every script that reads it gets it now, and each upload keeps it.
  */
 export const setSecret = Effect.fn("setSecret")(function* (
   project: Project,
@@ -77,9 +77,9 @@ export const setSecret = Effect.fn("setSecret")(function* (
 });
 
 export const listSecrets = Effect.fn("listSecrets")(function* (project: Project) {
-  const { siteCandidate, runtimeCandidate } = yield* scriptsOf(project);
+  const scripts = yield* scriptsOf(project);
   const [site, runtime] = yield* Effect.all(
-    [Scripts.listSecretNames(siteCandidate), Scripts.listSecretNames(runtimeCandidate)],
+    [Scripts.listSecretNames(scripts.siteCandidate), Scripts.listSecretNames(scripts.runtime)],
     { concurrency: "unbounded" },
   );
   const own = (name: string) => !isOwnSecret(name);

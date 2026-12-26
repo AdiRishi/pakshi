@@ -1,15 +1,19 @@
 import { randomBytes } from "node:crypto";
 
-import { ownBindings } from "@repo/definition/hosting";
+import { ownBindings, type Place } from "@repo/definition/hosting";
 import * as Redacted from "effect/Redacted";
 
 import { fingerprint } from "../../build/fingerprint.ts";
-import { type RuntimeBuild, runtimeCompatibility } from "../../build/runtime-build.ts";
+import {
+  type RuntimeBuild,
+  runtimeCompatibility,
+  runtimeScript,
+} from "../../build/runtime-build.ts";
 import type { Asset } from "../../cloudflare/assets.ts";
-import type { NewBinding, NewVersion, Version } from "../../cloudflare/workers.ts";
+import type { Module, NewBinding, NewVersion, Version } from "../../cloudflare/workers.ts";
 import type { Names } from "../finding/names.ts";
 import { writeAssetsRecord } from "./assets-record.ts";
-import { runtimeBindings, sharedSecret } from "./bindings.ts";
+import { runtimeBindings, sharedSecret, siteObjectClass } from "./bindings.ts";
 import { secretNames } from "./copy-version.ts";
 import { type Label, writeLabel } from "./label.ts";
 
@@ -28,14 +32,15 @@ export const readText = ({ bindings = [] }: Version, name: string) =>
 export const runtimeFingerprint = (build: RuntimeBuild) =>
   fingerprint([build.fingerprint, ...ownBindings]);
 
-/** A new version of the Runtime, with the settings of the live one. */
+/** A new version of the Runtime Worker, with the settings of the live one. */
 export function runtimeVersion(
   names: Names,
   build: RuntimeBuild,
   {
     live,
-    database,
-    search,
+    kept,
+    place,
+    searchIndex,
     address,
     studioAddress,
     secret,
@@ -43,9 +48,14 @@ export function runtimeVersion(
     studio,
   }: {
     readonly live: Version;
-    readonly database: string;
-    /** The database of the search, if the site has one. */
-    readonly search: string | null;
+    /**
+     * The modules of the versions that stay in the script, in their order: the one that visitors
+     * get now, or all that the script has if nobody could say which one that is.
+     */
+    readonly kept: readonly Module[];
+    readonly place: Place | null;
+    /** The index of the search, if the site has one. */
+    readonly searchIndex: string | null;
     readonly address: string;
     readonly studioAddress: string;
     readonly secret: Redacted.Redacted | null;
@@ -56,19 +66,20 @@ export function runtimeVersion(
 ): NewVersion {
   const inherit = (name: string) =>
     ({ type: "inherit", name, version_id: live.id }) satisfies NewBinding;
-  const kept = secretNames(live);
+  const secrets = secretNames(live);
+  const script = runtimeScript(kept, build.module);
   return {
-    main: build.main,
-    modules: [...build.modules, writeAssetsRecord(build.studio, studio.kept)],
+    main: script.main,
+    modules: [...script.modules, writeAssetsRecord(build.studio, studio.kept)],
     compatibility: runtimeCompatibility,
+    objects: [siteObjectClass],
     bindings: [
       ...runtimeBindings({
-        database,
+        place,
         bucket: names.bucket,
-        search: search === null ? null : { database: search, index: names.searchIndex },
+        searchIndex,
         address,
         studioAddress,
-        version: build.version,
         JOBS: { type: "queue", queue_name: names.jobs },
         EMAIL: { type: "send_email" },
         SITE: { type: "service", service: names.site },
@@ -76,11 +87,11 @@ export function runtimeVersion(
         HOURS_HEARD_A_DAY: null,
         VERSION: { type: "version_metadata" },
         PAKSHI_SECRET: secret ? { type: "secret_text", text: secret } : inherit(sharedSecret),
-        PAKSHI_KEY: kept.includes(lastingKey)
+        PAKSHI_KEY: secrets.includes(lastingKey)
           ? inherit(lastingKey)
           : { type: "secret_text", text: newKey() },
       }),
-      ...kept.filter((name) => name !== sharedSecret && name !== lastingKey).map(inherit),
+      ...secrets.filter((name) => name !== sharedSecret && name !== lastingKey).map(inherit),
     ],
     assets: { proof: studio.proof, workerFirst: true },
     tag: writeLabel(label),

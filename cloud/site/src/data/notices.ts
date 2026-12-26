@@ -19,10 +19,11 @@ export function noticesFor({
   readonly rewind: Awaited<ReturnType<typeof readLastRewind>>;
 }): readonly Notice[] {
   const notices: Notice[] = [];
-  if (restoring !== null && !isWorking && !isOffline)
+  // Nobody here knows if the command still runs. It sends the data to the project itself.
+  if (restoring !== null && !isOffline)
     notices.push({
-      title: "A restore hasn't finished",
-      text: "Not all of the data is there. Run the restore again with the same folder, and it goes on. If none of the data came through, you can also deploy, and the site starts without it.",
+      title: "This project waits for the rest of a backup",
+      text: "Until all of the data is here, nobody can open the site or its Studio. If the restore still runs on somebody's computer, let it finish. If it stopped, run it again with the same folder, and it goes on from there. To start without the backup, deploy the site. That only works while none of the data is here.",
       command: "npx pakshi restore <folder>",
     });
   if (!rewind) return notices;

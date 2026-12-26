@@ -16,8 +16,19 @@ export class TimeRefused extends Schema.TaggedError<TimeRefused, { readonly bran
   }
 }
 
+/** Pakshi Cloud writes the state from before each rewind down, and finds it by its time. */
+class NoBookmarkNeeded extends Schema.TaggedError<
+  NoBookmarkNeeded,
+  { readonly brand: unique symbol }
+>("@pakshi/cli/NoBookmarkNeeded")("NoBookmarkNeeded", {}) {
+  override readonly message =
+    "Nothing was changed. A bookmark is only for a site in its owner's Cloudflare account. For a project on Pakshi Cloud, give the time alone.";
+}
+
 interface Input {
   readonly time: string;
+  /** From the command that an earlier rewind printed. */
+  readonly bookmark: string | null;
   readonly confirm: string | null;
 }
 
@@ -25,6 +36,7 @@ interface Input {
 const readTime = Effect.fnUntraced(function* ({
   name,
   time,
+  bookmark,
   confirm,
 }: Input & { readonly name: string }) {
   const at = new Date(time);
@@ -32,45 +44,41 @@ const readTime = Effect.fnUntraced(function* ({
   if (!(at.getTime() < (yield* Clock.currentTimeMillis))) return yield* new TimeRefused({ time });
   yield* confirmWith(confirm, {
     site: name,
-    command: `npx pakshi rewind ${time}`,
-    what: `take away everything that visitors and staff of ${name} saved after ${at.toISOString()}, also bookings and payments. It can go back some minutes further, because Cloudflare notes the time only every two minutes`,
+    command: `npx pakshi rewind ${time}${bookmark === null ? "" : ` --bookmark ${bookmark}`}`,
+    what: `take away everything that visitors and staff of ${name} saved after ${at.toISOString()}, also bookings and payments`,
   });
   return at;
 });
 
-const answerFor = ({
-  name,
-  wanted,
-  at,
-  undo,
-}: {
-  readonly name: string;
-  readonly wanted: Date;
-  /** The moment that the records are from. */
+interface Found {
   readonly at: Date;
-  readonly undo: string;
-}): Answer => {
+  /** Whether the state itself was named, and not only its time. */
+  readonly isExact: boolean;
+}
+
+const answerFor = (name: string, { at, isExact }: Found, undo: string): Answer => {
   const when = at.toISOString();
-  const isEarlier =
-    at < wanted
-      ? ` That is the last moment before ${wanted.toISOString()} that Cloudflare noted.`
-      : "";
+  const mayBeEarlier =
+    ", or up to a few minutes before that: Cloudflare notes the time of a state only every few minutes";
   return {
-    text: `The records of ${name} are as they were at ${when}.${isEarlier} Everybody has to sign in again. Files that were deleted since then don't come back.\nTo return to the records from before this command, run:\n${undo}`,
+    text: `The records of ${name} are as they were at ${when}${isExact ? "" : mayBeEarlier}. Everybody has to sign in again. Files that were deleted since then don't come back.\nTo return to the records from before this command, run:\n${undo}`,
     data: { at: when, undo },
   };
 };
 
-export const rewind = ({ time, confirm }: Input) =>
+export const rewind = (input: Input) =>
   withSiteOrProject(
     Effect.fnUntraced(function* ({ name }) {
-      const wanted = yield* readTime({ name, time, confirm });
-      return answerFor({ name, wanted, ...(yield* rewindSite(name, wanted)) });
+      const at = yield* readTime({ name, ...input });
+      const { bookmark } = input;
+      const undo = yield* rewindSite(name, { at, bookmark });
+      return answerFor(name, { at, isExact: bookmark !== null }, undo);
     }),
     Effect.fnUntraced(function* (project) {
       const { name } = project;
-      const wanted = yield* readTime({ name, time, confirm });
-      const { at, undo } = yield* rewindOnCloud(project, wanted);
-      return answerFor({ name, wanted, at, undo: `npx pakshi rewind ${undo.toISOString()}` });
+      if (input.bookmark !== null) return yield* new NoBookmarkNeeded();
+      const at = yield* readTime({ name, ...input });
+      const before = yield* rewindOnCloud(project, at);
+      return answerFor(name, { at, isExact: false }, `npx pakshi rewind ${before.toISOString()}`);
     }),
   );

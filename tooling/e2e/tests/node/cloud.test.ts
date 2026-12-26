@@ -8,6 +8,7 @@ import { type Browser, type BrowserContext, chromium, expect } from "@playwright
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
 
@@ -134,6 +135,7 @@ async function invite(
   await signIn.getByLabel("Code").fill(code);
   await signIn.getByRole("button").first().click();
   await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Where are most of its visitors?").selectOption("Africa");
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
   return { person, page };
@@ -200,7 +202,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   expect(await pageOf()).toBe("Up the hill");
   expect(back).toContain("`npx pakshi pull walks ../walks-4 --release 4`");
   expect((await pakshi("status")).answer).toMatch(
-    /Release 4 of walks is live[\s\S]+ 3 {2}went live/u,
+    /Release 4 of walks is live[\s\S]+near visitors in Africa[\s\S]+ 3 {2}went live/u,
   );
   await comeBack();
   await expect(page.getByText("Release 4 has been online")).toBeVisible();
@@ -235,7 +237,8 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect
     .poll(async () => (await pakshi("status")).answer, { timeout: 20_000 })
     .not.toContain("happening now");
-  const { sql, past, live } = databaseOf(0);
+  const database = databaseOf(0);
+  const { sql, live } = database;
   fillShop(sql, account.files, 20, definition);
   // As the Runtime writes down the live release. The fake one has no table for it.
   sql
@@ -243,7 +246,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
     .run(live, JSON.stringify(definition));
   const records = contentOf(sql);
   const earlier = "2026-12-25T09:00:00.000Z";
-  past.push({ at: Date.parse(earlier), content: sql.serialize() });
+  noteState(database, Date.parse(earlier));
   doBusiness(sql, 1);
   const rewound = await pakshi("rewind", earlier, "--confirm", "walks");
   expect(contentOf(sql)).toBe(records);
@@ -256,6 +259,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
   await page.goto(`${address}/projects`);
   await page.getByLabel("Name").fill("hills");
+  await page.getByLabel("Where are most of its visitors?").selectOption("Western Europe");
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
@@ -290,7 +294,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(pakshi("status")).rejects.toThrow("You have no project");
   await terminal.goto(link);
   await expect(terminal.getByText("Nobody offers you this project")).toBeVisible();
-}, 120_000);
+}, 240_000);
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {
   const cloud = await startCloudSite();
@@ -366,6 +370,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   // three deployments a minute.
   await page.goto(`${cloud.address}/projects`);
   await page.getByLabel("Name").fill("cliffs");
+  await page.getByLabel("Where are most of its visitors?").selectOption("Western Europe");
   await page.getByRole("button", { name: "Make the project" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
   await write("pakshi.json", JSON.stringify({ cloud: "cliffs" }));

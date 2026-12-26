@@ -1,11 +1,11 @@
 /** What Pakshi binds to the two Workers of a site itself, so no secret can have these names. */
 export const ownBindings = [
-  "DB",
+  "OBJECT",
+  "LOCATION_HINT",
   "JOBS",
   "FILES",
   "IMAGES",
   "EMAIL",
-  "SEARCH",
   "AI",
   "VECTORS",
   "HOURS_HEARD_A_DAY",
@@ -22,5 +22,4 @@ export const ownBindings = [
   "PAKSHI_SECRET",
   "SITE_ADDRESS",
   "STUDIO_ADDRESS",
-  "PAKSHI_VERSION",
 ] as const;

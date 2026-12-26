@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import { findQueues, type Queue } from "../../cloudflare/queues.ts";
-import { findBucket, findDatabase } from "../../cloudflare/storage.ts";
+import { findBucket } from "../../cloudflare/storage.ts";
 import {
   findWorker,
   listLiveVersions,
@@ -31,10 +31,7 @@ export interface FoundSite {
   readonly names: Names;
   readonly site: FoundWorker | null;
   readonly runtime: FoundWorker | null;
-  readonly database: string | null;
   readonly bucket: string | null;
-  /** The passages and words that a search looks through. It is made before the search indexes. */
-  readonly searchDatabase: string | null;
   readonly jobs: Queue | null;
   readonly deadJobs: Queue | null;
   /** Only a site that has workflows gets it. */
@@ -68,9 +65,7 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
     {
       site: lookAtWorker(names.site, names.mark),
       runtime: lookAtWorker(names.runtime, names.mark),
-      database: findDatabase(names.database),
       bucket: findBucket(names.bucket),
-      searchDatabase: findDatabase(names.searchDatabase),
       queues: findQueues([names.jobs, names.deadJobs]),
       workflows: findWorkflow(names.workflows),
     },
@@ -86,17 +81,14 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
 });
 
 /**
- * Refuses names that belong to somebody else. A database, a bucket and a queue have no tags, so they
+ * Refuses names that belong to somebody else. A bucket and a queue have no tags, so they
  * count as Pakshi's if one of the two Workers is. The site's Worker is made first and deleted last.
  */
 export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
-  const { names, site, runtime, database, searchDatabase, bucket, jobs, deadJobs, workflows } =
-    state;
+  const { names, site, runtime, bucket, jobs, deadJobs, workflows } = state;
   const workers = [site, runtime].flatMap((worker) => worker ?? []);
   const taken = workers.flatMap(({ ours, name }) => (ours ? [] : [`a Worker called ${name}`]));
   if (!workers.some(({ ours }) => ours)) {
-    if (database !== null) taken.push(`a database called ${names.database}`);
-    if (searchDatabase !== null) taken.push(`a database called ${names.searchDatabase}`);
     if (bucket !== null) taken.push(`a bucket called ${names.bucket}`);
     for (const queue of [jobs, deadJobs])
       if (queue) taken.push(`a queue called ${queue.queue_name}`);
@@ -116,10 +108,10 @@ const isLive = (worker: FoundWorker | null): worker is LiveWorker =>
 /** A site that visitors can see. */
 export const lookAtLiveSite = Effect.fn("lookAtLiveSite")(function* (name: string) {
   const state = yield* lookAtSite(name);
-  const { site, runtime, database } = state;
+  const { site, runtime, bucket } = state;
   const release = isLive(site) ? site.label.release : undefined;
-  if (!isLive(site) || !isLive(runtime) || release === undefined || database === null)
+  if (!isLive(site) || !isLive(runtime) || release === undefined || bucket === null)
     return yield* new NotDeployed({ site: name });
-  return { ...state, site, runtime, database, release };
+  return { ...state, site, runtime, bucket, release };
 });
 export type LiveSite = Effect.Success<ReturnType<typeof lookAtLiveSite>>;

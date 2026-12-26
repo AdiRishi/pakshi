@@ -11,7 +11,7 @@ import type { OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
 import { Call, Database, Refusal, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
-import { env } from "cloudflare:workers";
+import { inObject } from "@repo/testing/site-object";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -207,7 +207,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     definition: site,
     address,
     clock,
-    db: fragile(env.DB, life),
+    storage: (real) => fragile(real, life),
     beforeSending: life.check,
     onFailedJob: (message) => {
       unfinished.push(message);
@@ -300,34 +300,40 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     /** Copies the site's database, and gives back what puts the copy in its place. */
     backUp: async () => {
       const takenAt = clock.now;
-      const { results: tables } = await env.DB.prepare(
-        `SELECT name FROM sqlite_master WHERE type = 'table'
-          AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'
-          AND name <> 'pretend_bank'`,
-      ).all<{ name: string }>();
-      const saved = await Promise.all(
-        tables.map(async ({ name }) => ({
-          name,
-          rows: (await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results,
-        })),
+      const saved = await inObject(({ sql }) =>
+        sql
+          .exec<{ name: string }>(
+            `SELECT name FROM sqlite_master WHERE type = 'table'
+              AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'
+              AND name <> 'pretend_bank'`,
+          )
+          .toArray()
+          .map(({ name }) => ({ name, rows: sql.exec(`SELECT * FROM "${name}"`).toArray() })),
       );
       return async () => {
         queue.length = 0;
-        const statements = saved.flatMap(({ name, rows }) => [
-          env.DB.prepare(`DELETE FROM "${name}"`),
-          ...rows.map((row) =>
-            env.DB.prepare(
-              `INSERT INTO "${name}" (${Object.keys(row)
-                .map((column) => `"${column}"`)
-                .join(", ")})
-                VALUES (${Object.keys(row)
-                  .map(() => "?")
-                  .join(", ")})`,
-            ).bind(...Object.values(row)),
-          ),
-        ]);
-        const mark = env.DB.prepare("INSERT INTO pakshi_restores VALUES (?, ?, ?)");
-        await env.DB.batch([...statements, mark.bind(crypto.randomUUID(), takenAt, clock.now)]);
+        await inObject((storage) =>
+          storage.transactionSync(() => {
+            const { sql } = storage;
+            for (const { name, rows } of saved) {
+              sql.exec(`DELETE FROM "${name}"`);
+              for (const row of rows) {
+                const columns = Object.keys(row).map((column) => `"${column}"`);
+                sql.exec(
+                  `INSERT INTO "${name}" (${columns.join(", ")})
+                    VALUES (${columns.map(() => "?").join(", ")})`,
+                  ...Object.values(row),
+                );
+              }
+            }
+            sql.exec(
+              "INSERT INTO pakshi_restores VALUES (?, ?, ?)",
+              crypto.randomUUID(),
+              takenAt,
+              clock.now,
+            );
+          }),
+        );
       };
     },
     rows,

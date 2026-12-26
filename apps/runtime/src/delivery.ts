@@ -3,9 +3,7 @@ import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { bindings } from "./bindings.ts";
-
-const { EMAIL, SIMULATED } = bindings;
+import type { Bound } from "./bindings.ts";
 
 const notConnected = Layer.succeed(Delivery, {
   deliver: () =>
@@ -13,21 +11,23 @@ const notConnected = Layer.succeed(Delivery, {
 });
 
 /** Through the provider that the site brings, or else through Cloudflare. */
-const byRelease = Layer.effect(
-  Delivery,
-  Effect.gen(function* () {
-    const site = yield* Effect.provide(Delivery, siteDelivery);
-    const cloudflare = yield* Effect.provide(
-      Delivery,
-      EMAIL ? cloudflareDelivery(EMAIL) : notConnected,
-    );
-    return Delivery.of({
-      deliver: Effect.fnUntraced(function* (email) {
-        const { email: settings } = (yield* Call).release.definition;
-        yield* (settings?.provider === "site" ? site : cloudflare).deliver(email);
-      }),
-    });
-  }),
-);
+const byRelease = (EMAIL: Bound["EMAIL"]) =>
+  Layer.effect(
+    Delivery,
+    Effect.gen(function* () {
+      const site = yield* Effect.provide(Delivery, siteDelivery);
+      const cloudflare = yield* Effect.provide(
+        Delivery,
+        EMAIL ? cloudflareDelivery(EMAIL) : notConnected,
+      );
+      return Delivery.of({
+        deliver: Effect.fnUntraced(function* (email) {
+          const { email: settings } = (yield* Call).release.definition;
+          yield* (settings?.provider === "site" ? site : cloudflare).deliver(email);
+        }),
+      });
+    }),
+  );
 
-export const delivery = SIMULATED ? simulatedDelivery : byRelease;
+export const delivery = ({ EMAIL, SIMULATED }: Bound) =>
+  SIMULATED ? simulatedDelivery : byRelease(EMAIL);
