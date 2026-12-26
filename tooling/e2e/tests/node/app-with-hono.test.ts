@@ -4,28 +4,18 @@ import { join } from "node:path";
 
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, startDev } from "./dev-server";
+import { copySite, siteEnv, startDev, workerName, wranglerConfig } from "./dev-server";
 
 /** As Cloudflare's template for React is set up, whose Worker only sees what isn't a page. */
-const wranglerFile = {
-  name: "orchard",
-  main: "src/worker.ts",
-  compatibility_date: "2026-12-01",
-  compatibility_flags: ["nodejs_compat"],
-  assets: { not_found_handling: "single-page-application" },
-  services: [{ binding: "PAKSHI", service: "orchard-runtime", props: { door: "site" } }],
-};
 const files = {
   "package.json": JSON.stringify({ name: "orchard", type: "module" }),
-  "pakshi.json": JSON.stringify({ name: "orchard" }),
-  "wrangler.json": JSON.stringify(wranglerFile),
   "index.html": "<h1>The app in the browser</h1>",
   "vite.config.ts": `
 import { cloudflare } from "cloudflare-vite-plugin-1";
 import { pakshi } from "pakshi/vite";
 import { defineConfig } from "vite";
 
-export default defineConfig({ plugins: [cloudflare(), pakshi()] });
+export default defineConfig({ plugins: [cloudflare({ inspectorPort: false }), pakshi()] });
 `,
   "src/worker.ts": `
 import { Hono } from "hono";
@@ -65,8 +55,15 @@ export const site = defineSite({
 `,
 };
 
-async function makeApp() {
+async function makeApp(copyOf?: string) {
   const app = await copySite("tooling/e2e/app/src/routes", "tooling/e2e");
+  const name = workerName(copyOf ?? app, "orchard");
+  const wrangler = {
+    ...wranglerConfig(name),
+    assets: { not_found_handling: "single-page-application" },
+  };
+  await writeFile(join(app, "pakshi.json"), JSON.stringify({ name }));
+  await writeFile(join(app, "wrangler.json"), JSON.stringify(wrangler));
   for (const [path, code] of Object.entries(files)) {
     await mkdir(join(app, path, ".."), { recursive: true });
     await writeFile(join(app, path), code);
@@ -102,7 +99,7 @@ it("leaves the paths and files of a Hono app alone, and says what it can't work 
   expect(printed()).toContain('"run_worker_first": ["/pakshi/*", "/api/*"]');
 
   // A worktree of the same app, which would work with the records of this one.
-  expect(await startInVain(await makeApp(), siteEnv)).toContain("Another copy of this app runs");
+  expect(await startInVain(await makeApp(app), siteEnv)).toContain("Another copy of this app runs");
   const staging = { ...siteEnv, NODE_ENV: "staging" };
   expect(await startInVain(await makeApp(), staging)).toContain('NODE_ENV is "staging" here');
 }, 90_000);

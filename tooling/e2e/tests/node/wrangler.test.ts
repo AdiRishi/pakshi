@@ -6,15 +6,8 @@ import { join } from "node:path";
 import { freePort } from "@repo/local";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv } from "./dev-server";
+import { copySite, siteEnv, workerName, wranglerConfig } from "./dev-server";
 
-const wranglerFile = {
-  name: "harbour",
-  main: "src/worker.ts",
-  compatibility_date: "2026-12-01",
-  compatibility_flags: ["nodejs_compat"],
-  services: [{ binding: "PAKSHI", service: "harbour-runtime", props: { door: "site" } }],
-};
 const worker = `
 import { withPakshi } from "./pakshi.gen";
 import { site } from "./site";
@@ -56,17 +49,24 @@ site.on("form.submitted", {
 `;
 
 /** An app without Vite, which only has Wrangler. */
-async function startApp(files: { readonly [path: string]: string }) {
+async function startApp(files: { readonly [path: string]: string }, copyOf?: string) {
   const app = await copySite("tooling/e2e/app/src/handlers", "tooling/e2e");
+  const name = workerName(copyOf ?? app, "harbour");
+  const project = {
+    "package.json": JSON.stringify({ name: "harbour", type: "module" }),
+    "wrangler.json": JSON.stringify(wranglerConfig(name)),
+    ...files,
+  };
   const save = async (path: string, code: string) => {
     await mkdir(join(app, path, ".."), { recursive: true });
     await writeFile(join(app, path), code);
   };
-  await Promise.all(Object.entries(files).map(([path, code]) => save(path, code)));
+  await Promise.all(Object.entries(project).map(([path, code]) => save(path, code)));
   const port = await freePort();
   let terminal = "";
   const program = join(app, "node_modules/@pakshi/cli/dist/index.js");
-  const pakshi = spawn(process.execPath, [program, "dev", "--", "--port", String(port)], {
+  const args = [program, "dev", "--", "--port", String(port), "--inspector-port", "0"];
+  const pakshi = spawn(process.execPath, args, {
     cwd: app,
     env: siteEnv,
   });
@@ -92,17 +92,15 @@ async function startApp(files: { readonly [path: string]: string }) {
       headers: { Accept: "application/json" },
       body: new URLSearchParams({ text, "pakshi.waited": "9000" }),
     });
-  return { save, see, read, send, stop, address };
+  return { app, save, see, read, send, stop, address };
 }
 
 it("runs Pakshi beside an app that has only Wrangler", async () => {
   const files = {
-    "package.json": JSON.stringify({ name: "harbour", type: "module" }),
-    "wrangler.json": JSON.stringify(wranglerFile),
     "src/worker.ts": worker,
     "src/site.ts": siteWith('heading: field.text({ default: "Harbour" })'),
   };
-  const { save, see, read, send, stop, address } = await startApp(files);
+  const { app, save, see, read, send, stop, address } = await startApp(files);
   await see("Studio:");
   await see("Ready on");
   expect(await read("/own")).toBe("Our own");
@@ -122,7 +120,7 @@ it("runs Pakshi beside an app that has only Wrangler", async () => {
   await expect.poll(() => read("/"), { timeout: 30_000 }).toContain("Welcome");
 
   // It would work with the records of the first one.
-  const second = await startApp(files);
+  const second = await startApp(files, app);
   await second.see("Another copy of this app runs");
 
   await stop("SIGINT");
@@ -131,8 +129,7 @@ it("runs Pakshi beside an app that has only Wrangler", async () => {
 
 it("says what an app has to add before it starts anything", async () => {
   const { see, read } = await startApp({
-    "package.json": JSON.stringify({ name: "harbour", type: "module" }),
-    "wrangler.json": JSON.stringify({ ...wranglerFile, services: [] }),
+    "wrangler.json": JSON.stringify({ ...wranglerConfig("harbour"), services: [] }),
     "src/worker.ts": worker,
     "src/site.ts": siteWith("heading: field.text()"),
   });
@@ -142,8 +139,6 @@ it("says what an app has to add before it starts anything", async () => {
 
 it("uses only the app session for a visitor and their private files, even when the session store fails", async () => {
   const { see, address } = await startApp({
-    "package.json": JSON.stringify({ name: "harbour", type: "module" }),
-    "wrangler.json": JSON.stringify(wranglerFile),
     "src/site.ts": `
 import { defineSite, field, records } from "pakshi";
 export const site = defineSite({
