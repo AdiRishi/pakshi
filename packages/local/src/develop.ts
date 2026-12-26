@@ -1,11 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
-import type { ServerResponse } from "node:http";
+import { get, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
-import { noAddedModules } from "@repo/definition/hosting";
+import { localProofHeader, noAddedModules } from "@repo/definition/hosting";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import type { Connect, EnvironmentModuleNode, HotPayload, ViteDevServer } from "vite";
@@ -37,12 +37,14 @@ interface Options {
   readonly root: string;
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
-  /** Lets the Runtime, which asks Vite's server like anybody else, say who it is. */
-  readonly proof: Readonly<Record<string, string>>;
   /** What the site's binding calls the Runtime. */
   readonly name: string;
-  /** The names of the secrets that have a value here. */
-  readonly secrets: ReadonlySet<string>;
+  /** The names of the secrets that have a value here, or `null` if nobody knows. */
+  readonly secrets: ReadonlySet<string> | null;
+  /** The app was there before Pakshi. It has a Worker of its own, and prints its addresses itself. */
+  readonly isApp: boolean;
+  /** Whether the pages are in `src/routes`, as TanStack Start has them. */
+  readonly hasRoutes: boolean;
 }
 
 /** The port that Studio had here before, because a browser keeps its settings for each port. */
@@ -57,7 +59,7 @@ async function lastPort() {
 }
 
 async function start(
-  { worker, proof, name }: Options,
+  { worker, name }: Options,
   address: string,
   added: string,
 ): Promise<Development> {
@@ -69,7 +71,7 @@ async function start(
     port: await lastPort(),
     storage: ".pakshi/data",
     sharedAs: name,
-    async site(request) {
+    async site(request, proof) {
       return fetch(request.url, {
         method: request.method,
         headers: [...request.headers, ...Object.entries(proof)],
@@ -115,6 +117,30 @@ async function startAt(options: Options, address: string, added?: string) {
   return current;
 }
 
+/** Older ones keep the list of the Workers on this computer in another form, and don't find the Runtime. */
+const oldestPlugin = "1.67";
+const notJoined = (runtime: string) =>
+  `The app doesn't answer for Pakshi yet. Three things have to be there. The file of its Worker exports withPakshi({ fetch }), with withPakshi of "./pakshi.gen". The Worker has the binding PAKSHI to the service "${runtime}". And @cloudflare/vite-plugin is ${oldestPlugin} or newer.`;
+
+const notHere = `NODE_ENV is "${process.env.NODE_ENV}" here. The app then takes itself for one online, and lets no local Runtime in. Start it without NODE_ENV, or with "development".`;
+const anotherCopy =
+  "Another copy of this app runs on this computer already, and this one would read and change its data. Cloudflare's tools find a Worker only by its name. Stop the other one first.";
+
+const swallowed = `Cloudflare answers a visit to a page below /pakshi/ with the app's own index.html, because of not_found_handling. So nobody could sign in or pay there. Let the Worker answer first, in the "assets" of its configuration, and name every address there that your Worker answers today:
+  "run_worker_first": ["/pakshi/*", "/api/*"]
+Without the others, they would get index.html too.`;
+
+/** Opens the definition as a browser opens a page. `fetch` can't say that it does. */
+async function opensInBrowser(address: string, proof: LocalRuntime["proof"]) {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  const headers = { ...proof, Accept: "text/html", "Sec-Fetch-Mode": "navigate" };
+  get(new URL("/pakshi/definition", address), { headers }, (answer) => {
+    answer.resume();
+    resolve(answer.headers["content-type"] ?? "");
+  }).on("error", reject);
+  return !(await promise).startsWith("text/html");
+}
+
 const describeEmail = ({ to, subject, text, attachments }: OutgoingEmail) =>
   `Email to ${to}\n  Subject: ${subject}\n${attachments.map(({ name }) => `  Attached: ${name}\n`).join("")}\n${text.replaceAll(/^(?=.)/gmu, "  ")}\n`;
 
@@ -123,8 +149,13 @@ const describeEmail = ({ to, subject, text, attachments }: OutgoingEmail) =>
  * that are due. The site's definition is read again after every change.
  */
 export async function develop(server: ViteDevServer, options: Options) {
+  if (options.isApp && process.env.NODE_ENV !== "development") throw new Error(notHere);
   const { logger } = server.config;
-  const { client, ssr } = server.environments;
+  const { client } = server.environments;
+  /** Where the site's code runs. An app can call it as it likes. */
+  const workers = Object.values(server.environments).filter(
+    ({ config }) => config.consumer === "server",
+  );
   let development = await startAt(options, `http://localhost:${server.config.server.port}`);
 
   /** Why the Runtime refuses the site as it is now. */
@@ -144,9 +175,13 @@ export async function develop(server: ViteDevServer, options: Options) {
   let toldAboutSearch = false;
   async function readDefinition() {
     const response = await fetch(new URL("/pakshi/definition", development.address), {
-      headers: options.proof,
+      headers: development.runtime.proof,
     });
     const text = await response.text();
+    if (options.isApp && response.status === 404)
+      throw new Error(
+        response.headers.get(localProofHeader) === "false" ? anotherCopy : notJoined(options.name),
+      );
     // Vite shows the error itself while the site can't start.
     if (!response.ok) return;
     const definition: SiteDefinition = JSON.parse(text);
@@ -165,7 +200,7 @@ export async function develop(server: ViteDevServer, options: Options) {
       [
         ...untranslatedTexts(definition, await textsOfRuntime()),
         ...menusWithoutLanguage(definition),
-        ...(await findShortRoutes(options.root, definition)),
+        ...(options.hasRoutes ? await findShortRoutes(options.root, definition) : []),
       ].join("\n"),
     );
     if (refusal !== undefined) client.hot.send({ type: "full-reload" });
@@ -186,7 +221,7 @@ export async function develop(server: ViteDevServer, options: Options) {
 
   let missingBefore = "";
   function sayWhichAreMissing(secrets: readonly string[]) {
-    const missing = secrets.filter((name) => !options.secrets.has(name));
+    const missing = secrets.filter((name) => options.secrets?.has(name) === false);
     const lines = missing.map((name) => `  ${name}=...`).join("\n");
     if (lines && lines !== missingBefore)
       logger.warn(
@@ -248,10 +283,11 @@ export async function develop(server: ViteDevServer, options: Options) {
     if (change !== changes) return;
     await Promise.race([Promise.all(answering), longestWait()]);
     // Vite doesn't hear of a file that is saved twice within 50 milliseconds, and may have read the first.
-    for (const module of changedModules) ssr.moduleGraph.invalidateModule(module);
+    for (const module of changedModules)
+      for (const { moduleGraph } of workers) moduleGraph.invalidateModule(module);
     changedModules.clear();
     // Every file of the site runs again, because a handler registers with the site when it runs.
-    send({ type: "full-reload" });
+    for (const reload of reloads) reload();
     await useDefinition();
   }
   const siteChanged = (modules: readonly EnvironmentModuleNode[]) => {
@@ -259,13 +295,16 @@ export async function develop(server: ViteDevServer, options: Options) {
     loaded = load(loaded);
   };
 
-  const send = ssr.hot.send.bind(ssr.hot);
-  /** Vite asks for a reload itself when it finds a new package, and that has to wait as well. */
-  ssr.hot.send = (message: HotPayload | string, data?: Parameters<typeof send>[1]) => {
-    if (!(message instanceof Object)) send(message, data);
-    else if (message.type === "full-reload") siteChanged([]);
-    else send(message);
-  };
+  const reloads = workers.map(({ hot }) => {
+    const send = hot.send.bind(hot);
+    /** Vite asks for a reload itself when it finds a new package, and that has to wait as well. */
+    hot.send = (message: HotPayload | string, data?: Parameters<typeof send>[1]) => {
+      if (!(message instanceof Object)) send(message, data);
+      else if (message.type === "full-reload") siteChanged([]);
+      else send(message);
+    };
+    return () => send({ type: "full-reload" });
+  });
 
   async function waitForChanges() {
     let seen;
@@ -303,6 +342,12 @@ export async function develop(server: ViteDevServer, options: Options) {
     await writeKey(development.runtime);
     loaded = useDefinition();
     await waitForChanges();
+    if (refusal?.startsWith(anotherCopy)) throw new Error(anotherCopy);
+    if (options.isApp && development.definition) {
+      const { address, runtime } = development;
+      if (!(await opensInBrowser(address, runtime.proof))) logger.warn(swallowed);
+    }
+    if (options.isApp) printStudio();
     clock = setInterval(() => {
       settling ??= attempt(settle).finally(() => {
         settling = undefined;
@@ -311,10 +356,11 @@ export async function develop(server: ViteDevServer, options: Options) {
     return server;
   };
 
+  const printStudio = () => logger.info(`  ➜  Studio:  ${development.runtime.studio}`);
   const printUrls = server.printUrls.bind(server);
   server.printUrls = () => {
     printUrls();
-    logger.info(`  ➜  Studio:  ${development.runtime.studio}`);
+    if (!options.isApp) printStudio();
   };
 
   return { siteChanged, waitForSite };

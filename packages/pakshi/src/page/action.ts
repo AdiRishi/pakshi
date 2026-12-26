@@ -3,7 +3,7 @@ import { isOnlyKept, isSentAfterwards, markOf } from "@repo/definition/wire";
 import type { Value, ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
 
-import { currentContext, type Context, runAs } from "../calling/context.ts";
+import { currentContext, type Context, originOf, runAs } from "../calling/context.ts";
 import { isPakshisRedirect, previewRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
@@ -189,7 +189,7 @@ export function action(written: Written | Run) {
       const value = await runAs("action", () => run({ input: values, account, refuse } as never));
       if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
-      const goTo = addressIn(value, context.origin);
+      const goTo = addressIn(value, originOf(context));
       if (goTo === null) checkAnswer(value);
       const answer = { ok: true, value: goTo === null ? value : undefined, go: goTo } as const;
       return { answer, ...(keepsPage && { keepsPage }) };

@@ -8,3 +8,11 @@ export const fromPakshi = { from: "pakshi" } as const;
 
 /** The `props` with which somebody reaches the site's Worker. */
 export type SiteCaller = Partial<typeof fromPakshi>;
+
+/**
+ * On a developer's computer, the Runtime asks a server that loses the `props`. It sends a text in this
+ * header, and the site asks its Runtime at `isTruePath` whether the text is its own. A Runtime online
+ * has nothing there.
+ */
+export const localProofHeader = "Pakshi-Local";
+export const isTruePath = "/pakshi/local";

@@ -1,4 +1,12 @@
-import { addedModulesFile, noAddedModules, workerCompatibility } from "@repo/definition/hosting";
+import { randomBytes } from "node:crypto";
+
+import {
+  addedModulesFile,
+  isTruePath,
+  localProofHeader,
+  noAddedModules,
+  workerCompatibility,
+} from "@repo/definition/hosting";
 import {
   Miniflare,
   Response as WorkerResponse,
@@ -19,7 +27,7 @@ interface Options {
   /** Keeps the data in this folder. Without it, everything is gone at the end. */
   readonly storage?: string;
   /** Reaches the site as the Runtime does, and has to say so: see `SiteCaller`. */
-  readonly site: (request: Request) => Promise<Response>;
+  readonly site: (request: Request, proof: LocalRuntime["proof"]) => Promise<Response>;
   /** Where visitors open the site. */
   readonly address: string;
   /** Without it, or if something else uses it, any port that is free. */
@@ -31,6 +39,11 @@ interface Options {
 export interface LocalRuntime extends RuntimeClient {
   readonly url: string;
   readonly studio: string;
+  /**
+   * The headers with which a request to a server for development is this Runtime's own. Such a server
+   * loses the `props` of a binding, so the site asks here whether they are true.
+   */
+  readonly proof: Readonly<Record<string, string>>;
   /** Asks what only the site may ask. */
   readonly ask: (request: Request) => Promise<Response>;
   readonly stop: () => Promise<void>;
@@ -58,6 +71,17 @@ const oneFile = (contents: string) => ({
   modules: { "worker.js": script(contents) },
 });
 
+/** Lets the site in, and says to it which requests are from this Runtime. */
+const doorCode = `
+export default {
+  fetch(request, env) {
+    if (new URL(request.url).pathname !== "${isTruePath}") return env.PAKSHI.fetch(request);
+    const isTrue = request.headers.get("${localProofHeader}") === env.PROOF;
+    return new Response(null, { headers: { "${localProofHeader}": String(isTrue) } });
+  },
+};
+`;
+
 /** What a Runtime on this computer has as text, here and in the tests of a site. */
 export const simulatedTexts = {
   PAKSHI_VERSION: "local",
@@ -76,6 +100,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const door = sharedAs ?? "pakshi-door";
   const name = `${door}-runtime`;
   const studio = `${door}-studio`;
+  const proof = { [localProofHeader]: randomBytes(32).toString("hex") };
   const runtime: MiniflareWorkerConfig = {
     name,
     ...workerCompatibility,
@@ -90,7 +115,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       IMAGES: { type: "images" },
       SITE: {
         type: "fetcher",
-        handler: async (request) => toWorker(await site(await fromWorker(request))),
+        handler: async (request) => toWorker(await site(await fromWorker(request), proof)),
       },
       SITE_ADDRESS: text(address),
       STUDIO_ADDRESS: text(url),
@@ -117,10 +142,11 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         config: {
           name: door,
           ...workerCompatibility,
-          manifest: oneFile(
-            "export default { fetch: (request, env) => env.PAKSHI.fetch(request) }",
-          ),
-          env: { PAKSHI: { type: "worker", worker: name, props: { door: "site" } } },
+          manifest: oneFile(doorCode),
+          env: {
+            PAKSHI: { type: "worker", worker: name, props: { door: "site" } },
+            PROOF: text(proof[localProofHeader]),
+          },
         },
       },
       // Miniflare drops the `props` of a binding to a Worker that has files, as the Runtime has them
@@ -153,6 +179,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     ...client,
     url,
     studio: studioOf(url),
+    proof,
     async ask(request) {
       const { method, url: address, headers } = request;
       const answer = await sitesDoor.fetch(address, {
