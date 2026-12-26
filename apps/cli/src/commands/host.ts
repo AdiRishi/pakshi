@@ -272,12 +272,15 @@ const command = Effect.fnUntraced(function* (name: string, action: Action) {
     Effect.provide(Cloudflare.layer),
     Effect.provideService(Credentials, { token: Effect.succeed(token) }),
     Effect.provide(FetchHttpClient.layer),
-    Effect.mapError(
-      (error) =>
-        new HostError({
-          message: `${error.message.replaceAll(Redacted.value(token), "[hidden]")} Run the same command again to continue.`,
-        }),
-    ),
+    Effect.mapError((error) => {
+      let reason = error.message;
+      if (error._tag === "PermissionMissing")
+        reason = `The account token needs "${error.permission}" to ${error.doing}.`;
+      if (error._tag === "SignInNeeded") reason = `${error.reason} Check the account token.`;
+      return new HostError({
+        message: `${reason.replaceAll(Redacted.value(token), "[hidden]")} Run the same command again to continue.`,
+      });
+    }),
   );
 });
 

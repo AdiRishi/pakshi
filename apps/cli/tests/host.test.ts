@@ -47,3 +47,17 @@ it("keeps the token out of an error that quotes a request header", async () => {
   await expect(attempt).rejects.toThrow("Invalid request header");
   await expect(attempt).rejects.not.toThrow(token);
 });
+
+it("asks for the missing permission on the account token when Cloudflare refuses a request", async () => {
+  const attempt = run(async () =>
+    Response.json(
+      {
+        success: false,
+        errors: [{ code: 9109, message: "Unauthorized to access requested resource" }],
+      },
+      { status: 403 },
+    ),
+  );
+  await expect(attempt).rejects.toThrow("Zone: Read");
+  await expect(attempt).rejects.not.toThrow("cf auth login");
+});
