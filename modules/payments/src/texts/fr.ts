@@ -183,4 +183,6 @@ export const fr = translation<typeof en>()({
   "mail.mistakenOver": "C'est donc annulé, et vous ne devez rien.",
   "mail.backByHandWhy":
     "Nous vous rendons {amount} pour « {title} ». Vous n'aviez pas payé en ligne, l'argent vient donc de nous et non d'une banque.",
+  tooOften:
+    "Vous avez ouvert la page de paiement de nombreuses fois sans payer, elle reste donc fermée quelques jours. Rien n'a été débité. Écrivez-nous si vous voulez payer maintenant.",
 });

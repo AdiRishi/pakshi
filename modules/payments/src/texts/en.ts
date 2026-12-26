@@ -173,4 +173,6 @@ export const en = {
   "mail.mistakenOver": "So it is cancelled, and you owe nothing.",
   "mail.backByHandWhy":
     "We're giving you back {amount} for \"{title}\". You didn't pay it online, so you get it from us and not from a bank or a card company.",
+  tooOften:
+    "You have opened the payment page many times without paying, so it stays closed for some days. You haven't been charged. Please write to us if you want to pay now.",
 } as const;
