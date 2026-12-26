@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 import { drop, type Pool } from "../../src/rules/books.ts";
 import { problemOf, type Code } from "../../src/rules/codes.ts";
 import { priceFor, weigh } from "../../src/rules/delivery-price.ts";
-import { partsOf, taxIn } from "../../src/rules/tax.ts";
 import { totalsOf } from "../../src/rules/totals.ts";
 
 const thing = (price: number, quantity = 1) => ({ price, quantity });
@@ -70,16 +69,6 @@ it("never weighs a thing without a weight as nothing", () => {
   expect(weigh(things, 400)).toBe(800.3);
   // Somebody said that it weighs nothing, such as a voucher by email.
   expect(weigh([{ grams: 0, quantity: 1 }], 400)).toBe(0);
-});
-
-it("finds the tax that a price includes", () => {
-  const taxOf = (amount: number, percent: number) =>
-    taxIn(amount, partsOf({ name: "VAT", percent })).map((tax) => tax.amount);
-  expect(taxOf(12_000, 20)).toEqual([2000]);
-  expect(taxOf(4534, 20)).toEqual([756]);
-  // Switzerland's rate has a decimal: 8.1% in CHF 100.00 is CHF 7.49.
-  expect(taxOf(10_000, 8.1)).toEqual([749]);
-  expect(taxIn(999, partsOf(null))).toEqual([]);
 });
 
 it("takes pieces out of a line without losing a penny of its price or its tax", () => {

@@ -180,11 +180,32 @@ async function walk(seed: number) {
         await shop.staff("money.take_bill_back", { payment: id, cancels: false });
     },
     count: async () => {
-      const from = (await stock())?.stock ?? 0;
-      const to = Math.max(0, from + (pick([-3, -1, 1, 2, 3]) ?? 0));
-      const changes = [{ product: jumper.id, variant, from, to }];
-      await shop.staff("shop.change_stock", { once: `count ${story.length}`, changes });
-      counted += to - from;
+      const [seen] = await shop.staff("stock.of", { products: [jumper.id] });
+      const { onShelf: from, revision } = seen!;
+      const to = Math.max(0, (from ?? 0) + (pick([-3, -1, 1, 2, 3]) ?? 0));
+      const changes = [{ product: jumper.id, variant, revision, from, to }];
+      await shop.staff("stock.count", { once: `count ${story.length}`, changes });
+      counted += to - (from ?? 0);
+    },
+    warning: async () => {
+      const lowAt = pick([null, 1, 4, 8]) ?? null;
+      await shop.staff("stock.set_warnings", {
+        usual: pick([2, 5, 7]) ?? 4,
+        changes: [{ variant, lowAt }],
+      });
+    },
+    receive: async () => {
+      const things = [{ variant, units: 1 + Math.floor(next() * 3) }];
+      // Somebody presses twice.
+      for (const _ of ["once", "again"])
+        await shop.staff("stock.receive", { once: `receive ${story.length}`, things });
+      counted += things[0]?.units ?? 0;
+    },
+    takeOut: async () => {
+      const reason = pick(["damaged", "lost", "sold"] as const) ?? "lost";
+      const once = `out ${story.length}`;
+      await shop.staff("stock.take_out", { once, reason, things: [{ variant, units: 1 }] });
+      counted -= 1;
     },
     send: () =>
       withOrder("collects = 0", (id) => shop.staff("orders.send", { id, tracking: null })),
@@ -290,6 +311,13 @@ async function walk(seed: number) {
       const paid = pick(await shop.paymentsAtBank());
       if (paid) await shop.dispute(paid.reference, 300);
     },
+    /** Orders keep the tax that they were made with. */
+    rate: async () => {
+      const percent = pick([0, 5, 17.5, 20]) ?? 20;
+      const parts = next() < 0.2 ? [] : [{ name: "VAT", percent }];
+      const usual = { country: "GB", region: "", kind: null, cheaper: null };
+      await shop.staff("taxes.save_rate", { ...usual, from: today(), parts });
+    },
     refusingBank: async () => {
       await shop.bankAnswersRefunds(pick(["done", "refused"]) ?? "done");
     },
@@ -350,6 +378,7 @@ async function walk(seed: number) {
     let changed: readonly string[] = [];
     try {
       await work();
+      if (name === "rate") changed = await changedIn(shop, tables);
     } catch (error) {
       // Something can be sold out or cancelled by then, and staff and buyers hear that.
       if (!(error instanceof Refusal) && !String(error).includes("Nobody can pay")) throw error;
@@ -363,8 +392,8 @@ async function walk(seed: number) {
           "comesBack",
           "count",
           "report",
-
           "decide",
+          "takeOut",
         ].includes(name)
       )
         changed = await changedIn(shop, tables);

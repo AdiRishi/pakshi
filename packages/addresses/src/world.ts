@@ -92,3 +92,16 @@ export function placeForm(code: string, reader: Reader): PlaceForm | undefined {
 export { readAnywhere, type WrongPart } from "./check.ts";
 export { countries } from "./find.ts";
 export { addressLines } from "./lines.ts";
+
+/** A country, or a region of it, in the words of whoever reads: "Rajasthan, India". */
+export function placeInWords(
+  { country, region }: { readonly country: string; readonly region: string },
+  reader: Reader,
+) {
+  const inWords = new Intl.DisplayNames(reader.locale, { type: "region" }).of(country) ?? country;
+  const form = placeForm(country, reader);
+  const known = form?.regions.find(({ code }) => code === region)?.name;
+  // Where addresses have no region, it is a code that nobody there reads.
+  const typed = form?.rows.flat().includes("region") ? region : "";
+  return [known ?? typed, inWords].filter(Boolean).join(", ");
+}

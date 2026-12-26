@@ -83,6 +83,7 @@ export const LineRow = Schema.Struct({
   title: Schema.String,
   options: OptionsText,
   sku: Text,
+  hs_code: Text,
   note: Schema.String,
   quantity: Schema.Int,
   price: Schema.Int,
@@ -90,6 +91,8 @@ export const LineRow = Schema.Struct({
   discount: Schema.Int,
   value: Schema.Int,
   taxes: Taxes,
+  /** Why it has no tax. `null` if it has one, and in orders from before anybody said why. */
+  no_tax: Text,
   unbilled_value: Schema.Int,
   unbilled_taxes: Taxes,
   cancelled: Schema.Int,
@@ -123,6 +126,10 @@ export function costOf(lines: readonly LineRow[]) {
     delivery: { title: delivery?.title ?? "", price: delivery?.value ?? 0 },
     total: sum(({ value }) => value),
     tax: taxes.length ? taxTotal(taxes) : null,
+    /** By name and rate. */
+    taxes: [...Map.groupBy(taxes, ({ name, ppm }) => `${name}@${ppm}`).values()].flatMap((same) =>
+      same.slice(0, 1).map(({ name, ppm }) => ({ name, ppm, amount: taxTotal(same) })),
+    ),
   };
 }
 

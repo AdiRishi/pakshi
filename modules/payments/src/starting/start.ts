@@ -39,7 +39,6 @@ import { type Asked, hasSameTerms, newPayment, nextTerms } from "./terms.ts";
 export const start = Effect.fn("payments.start")(function* (
   input: InputOf<typeof payments, "start">,
 ) {
-  yield* providerNameFor(input.amount.$money[1]);
   return yield* startSale(input, yield* readSale(input));
 });
 

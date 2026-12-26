@@ -15,6 +15,7 @@ import {
   type RichTextValue,
 } from "pakshi";
 
+import { site as cinema } from "../sites/cinema/src/site";
 import { site as clinic } from "../sites/clinic/src/site";
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
@@ -672,7 +673,7 @@ const quiet = defineSite({
 });
 // 120. An email from a site that sends none
 // @ts-expect-error
-await quiet.system.email.send({ to: "staff", subject: "x", text: "x" });
+await quiet.system.email.send({ to: { staff: "people.read" }, subject: "x", text: "x" });
 const event = {
   kind: field.select({ options: ["Online", "In person"] }),
   venue: field.text({ optional: true }),
@@ -1426,7 +1427,7 @@ await food.system.data.referrals.list({ where: { family: { startsWith: maybe } }
 await food.system.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
 // 255. An email in the name of the visitor
 // @ts-expect-error
-await food.email.send({ to: "staff", subject: "x", text: "x" });
+await food.email.send({ to: { staff: "people.read" }, subject: "x", text: "x" });
 // 256. Somebody else's account in the name of the visitor
 // @ts-expect-error
 await food.accounts.get({ email: "asha@example.com" });
@@ -1663,4 +1664,50 @@ hall.webhook("printer", {
 hall.webhook("scale", {
   signedWith: { secret: "DOOR_KEY", as: { header: "X-Signature", hmac: "sha256" } },
   run: () => {},
+});
+// 374. An email about payments on a site without payments
+// @ts-expect-error
+await food.system.email.send({ to: { staff: "payments.read" }, subject: "Report", text: "Paid" });
+// 375. An email to everybody on staff
+// @ts-expect-error
+await food.system.email.send({ to: "staff", subject: "Report", text: "Paid" });
+// 376. Two different versions of an email
+// @ts-expect-error
+await food.system.email.send({
+  to: "a@home.example",
+  subject: "News",
+  text: "One",
+  parts: [{ text: "Two" }],
+});
+const office = defineSite({
+  ...basics,
+  permissions: { "reports.receive": "Receive reports" },
+  data: { notes: records({ staff: "hidden", fields: { note: field.text() } }) },
+});
+await office.system.email.send({
+  to: { staff: "reports.receive" },
+  subject: "News",
+  text: "Hello",
+});
+await store.system.email.send({ to: { staff: "reviews.publish" }, subject: "News", text: "Hello" });
+// 377. A permission for a hidden collection
+// @ts-expect-error
+await office.system.email.send({ to: { staff: "notes.read" }, subject: "News", text: "Hello" });
+// 381. Which price to charge when a collection has several
+// @ts-expect-error
+await cinema.payments.start({ title: "Club", price: { plans: true }, returnTo: "/" });
+// 382. A field that is not a price
+await school.payments.start({
+  title: "Course",
+  // @ts-expect-error
+  price: { courses: "id", field: "title" },
+  returnTo: "/",
+});
+// 383. An amount that overrides the published price
+// @ts-expect-error
+await school.payments.start({
+  title: "Course",
+  price: { courses: "id" },
+  amount: money(1, "INR"),
+  returnTo: "/",
 });

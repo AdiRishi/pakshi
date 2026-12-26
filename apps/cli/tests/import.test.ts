@@ -671,15 +671,21 @@ it("keeps the stock of each size when a corrected product comes again", async ()
   });
   const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
   const stockNow = async () =>
-    (await staff.call("shop.stock", { products: [product] })).map(
-      ({ variant, options, stock }) => ({ variant, size: options["Size"], stock }),
+    (await staff.call("stock.of", { products: [product] })).map(
+      ({ variant, options, free, revision }) => ({
+        variant,
+        size: options["Size"],
+        free,
+        revision,
+      }),
     );
-  await staff.call("shop.change_stock", {
+  await staff.call("stock.count", {
     once: "counted",
-    changes: (await stockNow()).map(({ variant, size }) => ({
+    changes: (await stockNow()).map(({ variant, size, revision }) => ({
       product,
       variant,
-      from: null,
+      revision,
+      from: 0,
       to: size === "S" ? 4 : 7,
     })),
   });
@@ -687,8 +693,8 @@ it("keeps the stock of each size when a corrected product comes again", async ()
   await write("Warm wool cap");
   expect(await run("shop/products", "caps", "--publish")).toMatchObject({ changed: ["cap"] });
   expect(await stockNow()).toMatchObject([
-    { size: "S", stock: 4 },
-    { size: "L", stock: 7 },
+    { size: "S", free: 4 },
+    { size: "L", free: 7 },
   ]);
 });
 

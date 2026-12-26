@@ -16,6 +16,7 @@ import { guardBrowser } from "./browser-guard.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { checkApp, describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
+import { handlersOfApp, sayLeftOut } from "./existing-app/find-files.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { hasOwnCloudflare, hasTanStack, pluginsIn } from "./installed-plugins.ts";
 import { readLook } from "./look.ts";
@@ -287,7 +288,7 @@ export function pakshi(): PluginOption {
         ({ siteChanged } = development);
       };
       if (isApp) {
-        beforeListening(server, start);
+        beforeListening(server, root, start);
         followFiles(server, root, writeOfApp);
       } else await start();
       return () => {
@@ -395,10 +396,13 @@ function isPartOf(file: string, modules: readonly EnvironmentModuleNode[]) {
  * Starts Pakshi for an app once its server listens. A framework can also open one for a moment while it
  * builds, as Astro does, and nobody ever visits that.
  */
-function beforeListening(server: ViteDevServer, start: () => Promise<void>) {
+function beforeListening(server: ViteDevServer, root: string, start: () => Promise<void>) {
   const listen = server.listen.bind(server);
   server.listen = async (...args) => {
     server.listen = listen;
+    const { leftOut } = await handlersOfApp(root);
+    const notLoaded = sayLeftOut(leftOut);
+    if (notLoaded !== null) server.config.logger.warn(notLoaded);
     await start();
     return server.listen(...args);
   };

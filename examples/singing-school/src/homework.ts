@@ -21,7 +21,7 @@ export async function sendHomework(homework: {
 }) {
   await site.data.homework.create(homework);
   await site.system.email.send({
-    to: "staff",
+    to: { staff: "homework.edit" },
     subject: `Homework from ${homework.who}`,
     text: "Listen and answer in Studio, under Homework.",
   });

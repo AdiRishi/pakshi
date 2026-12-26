@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import { Books, type About } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { doAt, newsJob } from "../jobs.ts";
+import { takenOutside } from "../rules/money.ts";
 
 export const newsKinds = [
   /** Money arrived, or a sale for nothing was saved. */
@@ -47,4 +48,23 @@ export const announce = Effect.fnUntraced(function* (
       VALUES (${id}, ${what}, ${payment}, ${subscription}, ${JSON.stringify(details)},
         ${yield* Clock.currentTimeMillis}) ON CONFLICT DO NOTHING`;
   yield* doAt(newsJob, id);
+});
+
+/** A second refund can arrive before the job for the first one runs. */
+export const announceRefund = Effect.fnUntraced(function* (
+  request: string,
+  payment: string,
+  details: {
+    readonly amount: number;
+    readonly removed?: Json;
+    readonly disputed?: boolean;
+    readonly mistaken?: boolean;
+  },
+) {
+  const { sql, payments, refunds } = yield* Books;
+  const source = yield* payments.one(payment);
+  if (!source) return yield* Effect.die(new Error(`There is no payment ${payment}.`));
+  const disputes = yield* refunds.find(sql`attempt_id = ${source.paidBy} AND kind = 'dispute'`);
+  const refunded = source.refunded - takenOutside(disputes);
+  yield* announce("refunded", [request, payment], { payment }, { ...details, refunded });
 });

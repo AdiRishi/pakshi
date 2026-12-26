@@ -79,9 +79,9 @@ function Overview({ items }: { items: readonly Item[] }) {
         </Suspense>
       )}
       {!(isNew && canPrepare && !waiting.length) && <Waiting items={waiting} />}
-      {shop && !isNew && (
+      {shop && (
         <Suspense>
-          <ShopParts />
+          <ShopParts isNew={isNew} />
         </Suspense>
       )}
       <Visits />

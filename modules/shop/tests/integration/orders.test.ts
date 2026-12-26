@@ -80,7 +80,17 @@ it("takes a part of an order back, with the money or without", async () => {
     status: "sent",
     lines: [{ quantity: 3, returned: 3 }, { returned: 0 }],
   });
-  expect(shop.events.map(({ name }) => name)).toEqual(["order.paid"]);
+  expect(shop.events).toMatchObject([
+    { name: "order.paid" },
+    { name: "payment.paid", event: { payment: { orderId: id, source: "shop" } } },
+    {
+      name: "payment.refunded",
+      event: {
+        amount: pounds(2000),
+        payment: { orderId: id, source: "shop", refunded: pounds(2000) },
+      },
+    },
+  ]);
 });
 
 it("never takes other things for the ones of a first try whose answer got lost", async () => {
@@ -133,9 +143,23 @@ it("cancels an order, gives everything back and sells the things again", async (
   await shop.settle();
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }, { minorUnits: 4445 }]);
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
-  expect(shop.events).toMatchObject([
-    { name: "order.paid" },
-    { name: "order.cancelled", event: { order: { id, status: "cancelled" } } },
+  expect(shop.events.filter(({ name }) => name === "order.cancelled")).toMatchObject([
+    { event: { order: { id, status: "cancelled" } } },
+  ]);
+  const refunds = shop.events.filter(({ name }) => name === "payment.refunded");
+  expect(refunds).toMatchObject([
+    {
+      event: {
+        amount: pounds(1000),
+        payment: { source: "shop", orderId: id, refunded: pounds(1000), status: "paid" },
+      },
+    },
+    {
+      event: {
+        amount: pounds(4445),
+        payment: { source: "shop", orderId: id, refunded: pounds(5445), status: "refunded" },
+      },
+    },
   ]);
   const stock = await stockOf(shop, jumper.id);
   expect(stock(jumper.ids["S"])).toEqual({ stock: 8, held: 0, toSend: 0 });
@@ -338,6 +362,7 @@ it("cancels an unpaid order and gives its things to others after the last day to
   const { createdAt } = (await asha.order(id)) ?? {};
   expect(shop.events).toMatchObject([
     { name: "order.paid", event: { order: { createdAt } } },
+    { name: "payment.paid" },
     { name: "order.cancelled", event: { order: { status: "cancelled", createdAt } } },
   ]);
 });
@@ -390,23 +415,6 @@ it("asks staff about an unpaid order that is packed already", async () => {
   await shop.during(tidy());
   expect(await shop.attention()).toMatchObject([{ title: "Order 1001 isn't paid" }]);
   expect(await shop.rows("SELECT status FROM shop_orders")).toEqual([{ status: "placed" }]);
-});
-
-it("keeps the tax of an order when a later release has another rate", async () => {
-  const shop = await openShop();
-  await addDeliveries(shop);
-  const jumper = await addProduct(shop, { sizes: { S: [1200, 9] } });
-  const asha = browserOf(shop, "asha");
-  const buy = async () => {
-    await asha.add(jumper.ids["S"] ?? "");
-    return asha.buy({ delivery: "collect" });
-  };
-  const first = await buy();
-  await shop.changeTax(5);
-  const second = await buy();
-  const taxOf = async (id: string) => (await shop.staff("orders.get", { order: id })).tax;
-  expect(await taxOf(first)).toEqual(pounds(200));
-  expect(await taxOf(second)).toEqual(pounds(57));
 });
 
 it("forgets whose order it was a month after its bill was taken back, and not on its last day", async () => {

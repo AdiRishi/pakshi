@@ -24,9 +24,9 @@ export function useStockColumn<Row extends { readonly id: string }>(
     const variants = byProduct.get(id);
     if (!variants) return "";
     if (variants.some(({ isCounted }) => !isCounted)) return text.uncounted;
-    if (variants.some(({ stock }) => stock === null)) return text.endless;
-    const left = number(variants.reduce((sum, { stock }) => sum + Math.max(0, stock ?? 0), 0));
-    const gone = variants.filter(({ stock }) => (stock ?? 0) <= 0);
+    if (variants.some(({ free }) => free === null)) return text.endless;
+    const left = number(variants.reduce((sum, { free }) => sum + Math.max(0, free ?? 0), 0));
+    const gone = variants.filter(({ free }) => (free ?? 0) <= 0);
     if (gone.length === variants.length) return text.soldOut;
     if (!gone.length) return text.left(left);
     return gone.length > mostNamed
