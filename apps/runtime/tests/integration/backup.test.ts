@@ -25,7 +25,7 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
   const statements = [
     ...without.map((table) => `DELETE FROM ${table}`),
     ...files,
-    ...afterwards.map((sql) => sql.replaceAll("$moment", "0")),
+    ...afterwards,
     ...withoutKey,
   ];
   const run = inDatabase((sql) => statements.forEach((statement) => sql.exec(statement)));

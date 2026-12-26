@@ -1,3 +1,4 @@
+import { labelOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,
@@ -17,7 +18,6 @@ import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { api, type Answer } from "../api.ts";
-import { nameOf } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
@@ -182,7 +182,7 @@ function Record({ collection, opened }: RecordProps) {
           <Section title={isOpen ? text.bySite : text.details}>
             <Facts
               items={read.map(([field, one]) => [
-                nameOf(field, one),
+                labelOf(field, one),
                 <Show key={field} field={one} value={record.values[field]} titles={titles} />,
               ])}
             />

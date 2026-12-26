@@ -231,7 +231,11 @@ export const money = contract("money", {
     }),
     take_bill_back: operation({
       says: "Closes a bill of `money.ask` that nobody has paid.",
-      input: { payment: Schema.String },
+      input: {
+        payment: Schema.String,
+        /** The booking or the other record that it is for goes too. Without it, that stays. */
+        cancels: Schema.optionalKey(Schema.Boolean),
+      },
       output: Schema.Void,
       who: recording,
       thing: "payment",
@@ -286,6 +290,8 @@ export const money = contract("money", {
       says: "Takes away money that staff had written down and that never came. The payment stays in the books.",
       input: {
         payment: Schema.String,
+        /** From `money.payment`. If some of it went back since, that is refused with `condition`. */
+        left: WireMoney,
         reason: Schema.NonEmptyString,
         /**
          * `owed`: they still have to pay, so a new bill takes its place, and what they bought waits for
@@ -303,8 +309,20 @@ export const money = contract("money", {
 
     prepare_refund: operation({
       says: "What a refund would do, before anybody agrees to it.",
-      input: { payment: Schema.String },
+      input: {
+        payment: Schema.String,
+        /** The name for `money.refund`, for `given`. */
+        once: Schema.optionalKey(Schema.NonEmptyString),
+        /**
+         * What the page that somebody comes from says is left. If some of it went back since, that is
+         * refused with `condition`, and nobody refunds because of an old page. `null` for a page that
+         * says nothing about it.
+         */
+        left: Schema.NullOr(WireMoney),
+      },
       output: Schema.Struct({
+        /** What went back already under this name, for when the answer to `money.refund` got lost. */
+        given: Schema.NullOr(WireMoney),
         /** At most, if they keep what they bought. */
         left: WireMoney,
         /** What they can lose with it, or `null` if there is nothing to lose. */
@@ -340,9 +358,11 @@ export const money = contract("money", {
         amount: WireMoney,
         /** They keep the booking or the access. */
         keep: Schema.Boolean,
-        /** From `money.prepare_refund`. It is refused if something has changed since. */
+        /** From `money.prepare_refund`, like `seen`. */
+        left: WireMoney,
+        /** It is refused if something has changed since. */
         seen: Schema.String,
-        /** Studio makes it when the dialog opens, so that two clicks give the money back once. */
+        /** The same as before, so that two clicks give the money back once. */
         once: Schema.NonEmptyString,
       },
       output: Schema.Void,

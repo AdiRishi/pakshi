@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { CopyButton, Facts, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +11,7 @@ import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
-import { nameOf, titleIn, useDescribe, type Titles, useTitleOf } from "./describe.ts";
+import { titleIn, useDescribe, useTitleOf, type Titles } from "./describe.ts";
 import { Formatted } from "./formatted.tsx";
 import { richLines } from "./lines.ts";
 import { isRecording, Player } from "./player.tsx";
@@ -218,7 +218,7 @@ export function ShowAll({
   return (
     <Facts
       items={Object.entries(fields).map(([name, field]) => [
-        nameOf(name, field),
+        labelOf(name, field),
         <Show key={name} field={field} value={values[name]} titles={titles} />,
       ])}
     />

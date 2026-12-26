@@ -1,5 +1,6 @@
 /** For whoever runs modules: the kernel, the Runtime and the module that lets staff in. */
 export type { FailedWork } from "./attention/attention.ts";
+export { timeOfCopy } from "./backup.ts";
 export { AttentionItem, WaitingItem } from "./attention/item.ts";
 export { Place } from "./attention/place.ts";
 export { activityAt } from "./activity/logs.ts";

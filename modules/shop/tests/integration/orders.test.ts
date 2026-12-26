@@ -189,15 +189,18 @@ it("treats the payment of an order as any other, for staff and for the site", as
     (await shop.staff("money.payments", { search: "asha", show: "all", cursor: null })).items,
   ).toMatchObject([{ id: payment, title: "Order 1001", standing: "paid" }]);
   expect(await shop.staff("money.payment", { id: payment })).toMatchObject({ order: id });
-  const prepare = () => shop.staff("money.prepare_refund", { payment });
-  const give = async (minorUnits: number, keep: boolean) =>
-    shop.staff("money.refund", {
+  const prepare = () => shop.staff("money.prepare_refund", { payment, left: null });
+  const give = async (minorUnits: number, keep: boolean) => {
+    const { left, seen } = await prepare();
+    return shop.staff("money.refund", {
       payment,
       amount: pounds(minorUnits),
       keep,
-      seen: (await prepare()).seen,
+      left,
+      seen,
       once: `${minorUnits}`,
     });
+  };
 
   expect(await prepare()).toMatchObject({
     left: pounds(5445),
@@ -269,7 +272,8 @@ it("lets an order wait for its payment again if the cash never came", async () =
   const record = (one: string) =>
     shop.staff("money.record", { payment: one, way: "cash", day: "2027-03-10", buyer: null });
   const undo = async (one: string) => {
-    const wrong = { payment: one, reason: "Another Asha paid", outcome: "owed" } as const;
+    const { left } = await shop.staff("money.payment", { id: one });
+    const wrong = { payment: one, left, reason: "Another Asha paid", outcome: "owed" } as const;
     const { instead } = await shop.staff("money.was_a_mistake", wrong);
     await shop.settle();
     return shop.staff("money.payment", { id: instead ?? "" });
@@ -305,6 +309,7 @@ it("asks only for the money of an order that is on its way already", async () =>
   await shop.staff("shop.mark_sent", { id, trackingUrl: null });
   const { instead } = await shop.staff("money.was_a_mistake", {
     payment,
+    left: pounds(3395),
     reason: "Another Asha paid",
     outcome: "owed",
   });

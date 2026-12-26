@@ -9,7 +9,7 @@ import { buttonClass } from "../../components/button.tsx";
 import { Loading, LoadFailed, Notice } from "../../components/states.tsx";
 import { formatMoment } from "../../format/dates.ts";
 import { Page } from "../../layout/page.tsx";
-import { useMoney } from "../../money/words.ts";
+import { useMoney } from "../../money/names.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type Order } from "../data.ts";

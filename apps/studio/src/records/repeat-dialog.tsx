@@ -1,4 +1,4 @@
-import type { Fields } from "@repo/definition";
+import { labelOf, type Fields } from "@repo/definition";
 import {
   ChecksField,
   DateField,
@@ -13,7 +13,6 @@ import {
 import { useState } from "react";
 
 import { useExplain } from "../errors.ts";
-import { nameOf } from "../fields/describe.ts";
 import type { Values } from "../fields/values.ts";
 import { addDays } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
@@ -115,7 +114,7 @@ export function RepeatDialog({
   const days =
     until === null ? [] : weeksAfter(day, until).filter((one) => !done.includes(`${start} ${one}`));
   const left = days.filter((one) => !without.includes(one));
-  const label = (name: string) => (fields[name] ? nameOf(name, fields[name]) : name);
+  const label = (name: string) => (fields[name] ? labelOf(name, fields[name]) : name);
   const starts = startsIn(fields, values, clock);
   return (
     <FormDialog
