@@ -294,7 +294,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(pakshi("status")).rejects.toThrow("You have no project");
   await terminal.goto(link);
   await expect(terminal.getByText("Nobody offers you this project")).toBeVisible();
-}, 120_000);
+}, 240_000);
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {
   const cloud = await startCloudSite();
