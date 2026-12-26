@@ -55,6 +55,10 @@ export const dataMigrations: Migrations = [
       PRIMARY KEY (collection, key, language, slug)) STRICT`,
     `CREATE INDEX pakshi_addresses_entry ON pakshi_addresses (collection, entry)`,
 
+    /* What staff have put into a menu, instead of what the site has there. */
+    `CREATE TABLE pakshi_menus (
+      name TEXT PRIMARY KEY, entries TEXT NOT NULL, revision TEXT NOT NULL,
+      changed_at INTEGER NOT NULL, changed_by TEXT) STRICT`,
     /* What staff ask in a form, below the fields that the site has there. */
     `CREATE TABLE pakshi_questions (
       form TEXT PRIMARY KEY, questions TEXT NOT NULL, revision TEXT NOT NULL) STRICT`,

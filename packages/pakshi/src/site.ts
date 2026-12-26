@@ -17,6 +17,7 @@ import type { Extension, Language, Several, SiteDefinition } from "./definition/
 import type { Access, AccessSystem } from "./features/access.ts";
 import type { Accounts, PersonOf } from "./features/accounts.ts";
 import type { Email } from "./features/email.ts";
+import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
 import type { Shop } from "./features/shop.ts";
@@ -53,6 +54,7 @@ export interface Site<S extends SiteDefinition> {
   readonly shop: S["shop"] extends object ? Shop<S> : TurnedOff<Say<"shop">>;
   readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
   readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
+  readonly menus: S["menus"] extends object ? Menus<S> : TurnedOff<Say<"menus">>;
   readonly secrets: {
     readonly [K in S["secrets"] extends readonly string[] ? S["secrets"][number] : never]: string;
   };

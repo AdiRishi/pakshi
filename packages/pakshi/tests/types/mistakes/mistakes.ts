@@ -1272,3 +1272,46 @@ if (booking?.account)
     subject: "x",
     text: "x",
   });
+
+// 240. A menu that begins with a page that the site doesn't have
+const guide = { about: single({ path: "/about", fields: { story: field.text() } }) };
+const bilingual = { ...basics, languages: ["en", "fr"], data: guide } as const;
+// @ts-expect-error
+defineSite({ ...bilingual, menus: { main: { label: "Main", default: [{ page: "abuot" }] } } });
+// 241. A menu whose label isn't there in every language
+defineSite({
+  ...bilingual,
+  // @ts-expect-error
+  menus: { main: { label: "Main", default: [{ path: "/news", label: { en: "News" } }] } },
+});
+// 242. A menu that isn't there
+const guided = defineSite({ ...bilingual, menus: { main: { label: "Main menu" } } });
+// @ts-expect-error
+await guided.menus.get("mian", { language: "fr" });
+// 243. A menu of a site with several languages, without saying which one
+// @ts-expect-error
+await guided.menus.get("main");
+// 244. Menus of a site that has none
+// @ts-expect-error
+await food.menus.get("main");
+// 245. A third level in a menu
+defineSite({
+  ...bilingual,
+  menus: {
+    main: {
+      label: "Main",
+      default: [
+        {
+          page: "about",
+          items: [
+            {
+              page: "about",
+              // @ts-expect-error
+              items: [{ page: "about" }],
+            },
+          ],
+        },
+      ],
+    },
+  },
+});

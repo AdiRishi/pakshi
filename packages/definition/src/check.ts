@@ -3,6 +3,7 @@ import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
 import { checkFields } from "./check/fields.ts";
 import { checkLook } from "./check/look.ts";
+import { checkMenus } from "./check/menus.ts";
 import { checkNames } from "./check/names.ts";
 import { checkPath } from "./check/path.ts";
 import { checkPermissions } from "./check/permissions.ts";
@@ -15,6 +16,7 @@ import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
 export { checkProvider, checkProviders } from "./check/payments.ts";
+export { menusWithoutLanguage } from "./check/menus.ts";
 export { includedName } from "./check/included-name.ts";
 export { isFontNames } from "./check/look.ts";
 export { checkSchedule } from "./check/schedule.ts";
@@ -47,6 +49,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),
     ...checkShop(site),
     ...checkLook(site),
+    ...checkMenus(site),
     ...checkPermissions(site),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];

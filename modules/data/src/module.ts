@@ -31,6 +31,9 @@ import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { formRoutes } from "./forms/routes.ts";
 import { importHandlers } from "./importing/handlers.ts";
+import { getMenu } from "./menus/get.ts";
+import { menuRemarks } from "./menus/remarks.ts";
+import { menuThing } from "./menus/staff.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
@@ -90,6 +93,7 @@ export const dataModule: Module<Services> = {
   prepare,
   goesLive: () => foldEmails,
   leavesBehind,
+  remarks: menuRemarks,
   finds: findCollections,
   chooses: {
     "records.list": choosing(RecordsAsked, chooseRecords),
@@ -106,6 +110,7 @@ export const dataModule: Module<Services> = {
     report: reportThing,
     records: recordsThing,
     medium: mediumThing,
+    menu: menuThing,
     old_address: oldAddressThing,
   },
   schedules: ({ timeZone }) => [
@@ -128,6 +133,7 @@ const CallsLayer = DataCalls.toLayer(
     "data.write": handle((input) => write(input)),
     "data.preview": handle(() => currentPreview),
     "data.find_moved": handle(findMoved),
+    "menus.get": handle(reading(getMenu)),
     "events.emit": handle(emit),
     "forms.questions": handle(questionsOf),
   })),

@@ -11,6 +11,8 @@ export interface UnusedValues {
 /** What a release would leave behind if it went online now. */
 export interface LeftBehind {
   readonly values: readonly UnusedValues[];
+  /** What else somebody should know before that, each as a sentence. */
+  readonly remarks: readonly string[];
   /** In milliseconds. Pakshi keeps them until then. */
   readonly keptUntil: number;
 }
