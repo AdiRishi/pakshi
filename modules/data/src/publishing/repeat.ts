@@ -136,7 +136,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
   const isUnchanged = (yield* unchanged)(entry, input.revision);
   if (!online.length) return yield* Effect.asVoid(storeDrafts(collection, copies, [isUnchanged]));
 
-  const { revision, statements } = yield* draftsToStore(collection, copies);
+  const { revision, parts } = yield* draftsToStore(collection, copies);
   const leftOut = yield* leftOutNow(collection, input.id, copied, online);
   const lacking = online.filter((language) => leftOut.get(language)?.size);
   const ready = yield* Effect.forEach(copies, ({ id, draft, idOf }) => {
@@ -155,7 +155,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
       isNew: true,
     }));
   });
-  return yield* publishReady(collection, ready, [isUnchanged, ...statements]).pipe(
+  return yield* publishReady(collection, ready, [isUnchanged, ...parts]).pipe(
     Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
     Effect.catchTag("Refusal", (refusal) =>
       refusal.code === "full"
