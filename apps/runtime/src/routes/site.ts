@@ -31,6 +31,7 @@ import { forStaff } from "../texts/staff/index.ts";
 const Message = Schema.Struct({
   call: Schema.String,
   input: Schema.Json,
+  /** Also there when the business asks, because the answer can end up in their browser. */
   visitor: Schema.NullOr(
     Schema.Struct({
       session: Schema.NullOr(Schema.String),
@@ -67,6 +68,12 @@ const openInPreview = new Set([
 /** The types of `site` don't have it either, and this holds without them. */
 const refuseVisitor = Effect.fnUntraced(function* (name: string) {
   const operation = known.get(name);
+  if ((yield* Call).actor === "visitor" && (yield* Call).visitor === null)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `This runs without a visitor, so nobody asks for ${name}.`,
+      fix: "Ask with site.system, which acts for the business.",
+    });
   if (
     (yield* Call).actor !== "visitor" ||
     !operation ||
@@ -115,7 +122,9 @@ export const siteRoutes = HttpRouter.add(
   "/call",
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
-    const { call, input, ...caller } = message;
+    const { call, input, visitor: browser, ...caller } = message;
+    // Without a visitor, every module takes the one who asks for the business.
+    const visitor = caller.actor === "visitor" ? browser : null;
     const { headers } = yield* HttpServerRequest.HttpServerRequest;
     if (headers[againHeader.toLowerCase()] !== undefined && !reads.has(call))
       return HttpServerResponse.text(`Nobody knows whether ${call} was done.`, { status: 503 });
@@ -124,7 +133,7 @@ export const siteRoutes = HttpRouter.add(
       isRemembered = true;
     };
     const body = yield* calling(
-      { ...caller, files, rememberGuest },
+      { ...caller, visitor, browser, files, rememberGuest },
       Effect.andThen(
         Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call, input)]),
         // What the code of a button does is done by whoever pressed it.

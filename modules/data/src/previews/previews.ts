@@ -95,16 +95,16 @@ export const openPreview = Effect.fn("openPreview")(function* (secret: string) {
   const { sql } = yield* Database;
   const link = yield* hash(secret);
   const now = yield* Clock.currentTimeMillis;
-  const { visitor } = yield* Call;
+  const { browser: known } = yield* Call;
   const browser = newSecret();
   const [opened] = yield* readPath(sql`UPDATE pakshi_previews
     SET browser = ${yield* hash(browser)}, ends_at = ${now + previewLasts}
     WHERE link = ${link} AND browser IS NULL AND ends_at > ${now} RETURNING path`);
   if (opened) return { path: opened.path, browser };
-  if (visitor?.preview == null) return null;
+  if (known?.preview == null) return null;
   const [again] = yield* readPath(sql`SELECT path FROM pakshi_previews
-    WHERE link = ${link} AND browser = ${yield* hash(visitor.preview)} AND ends_at > ${now}`);
-  return again ? { path: again.path, browser: visitor.preview } : null;
+    WHERE link = ${link} AND browser = ${yield* hash(known.preview)} AND ends_at > ${now}`);
+  return again ? { path: again.path, browser: known.preview } : null;
 });
 
 const Found = Schema.Struct({
@@ -118,12 +118,12 @@ const Found = Schema.Struct({
 
 const readFound = rowsOf(Found);
 
-/** The preview that this visitor is in. */
+/** The preview that this browser is in. */
 const findPreview = Effect.gen(function* () {
-  const { visitor } = yield* Call;
-  if (visitor?.preview == null) return undefined;
+  const secret = (yield* Call).browser?.preview;
+  if (secret == null) return undefined;
   const { sql } = yield* Database;
-  const browser = yield* hash(visitor.preview);
+  const browser = yield* hash(secret);
   const now = yield* Clock.currentTimeMillis;
   const [found] = yield* readFound(sql`SELECT browser, ends_at, collection, entry, revision, rows
       FROM pakshi_previews WHERE browser = ${browser} AND ends_at > ${now}`);
@@ -152,9 +152,9 @@ export const onlyLooks = Effect.gen(function* () {
 
 export const endPreview = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const { visitor } = yield* Call;
-  if (visitor?.preview == null) return;
-  yield* sql`DELETE FROM pakshi_previews WHERE browser = ${yield* hash(visitor.preview)}`;
+  const secret = (yield* Call).browser?.preview;
+  if (secret == null) return;
+  yield* sql`DELETE FROM pakshi_previews WHERE browser = ${yield* hash(secret)}`;
 });
 
 /**

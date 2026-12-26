@@ -5,14 +5,17 @@ import { words } from "./words";
 export const languageOf = { English: "en", Polish: "pl" } as const;
 
 export async function readGuests(householdId: string) {
-  return await site.data.guests.all({ where: { householdId }, orderBy: { createdAt: "asc" } });
+  return await site.system.data.guests.all({
+    where: { householdId },
+    orderBy: { createdAt: "asc" },
+  });
 }
 
 /** Everybody who hasn't said yes or no to something that they are invited to, by household. */
 export async function listSilent() {
   const [households, guests] = await Promise.all([
-    site.data.households.all({ orderBy: { name: "asc" } }),
-    site.data.guests.all({ orderBy: { name: "asc" } }),
+    site.system.data.households.all({ orderBy: { name: "asc" } }),
+    site.system.data.guests.all({ orderBy: { name: "asc" } }),
   ]);
   const byHousehold = Map.groupBy(guests, ({ householdId }) => householdId);
   return households
@@ -31,16 +34,19 @@ export async function sendLink(
   householdId: string,
   once?: string,
 ) {
-  const household = await site.data.households.get({ id: householdId }, { withPrivate: true });
+  const household = await site.system.data.households.get(
+    { id: householdId },
+    { withPrivate: true },
+  );
   if (!household?.email) return;
   const language = languageOf[household.language];
   const [{ invitation }, { replyUntil }] = await Promise.all([
-    site.data.home.get({ language }),
-    site.data.details.get(),
+    site.system.data.home.get({ language }),
+    site.system.data.details.get(),
   ]);
   const { dear, email } = words[language];
   const day = longDay(replyUntil, language);
-  await site.email.send({
+  await site.system.email.send({
     to: household.email,
     subject: kind === "invitation" ? email.subject : email.reminderSubject,
     text: [
@@ -51,5 +57,5 @@ export async function sendLink(
     once,
   });
   if (kind === "invitation")
-    await site.data.households.update(household.id, { invitedAt: site.now() });
+    await site.system.data.households.update(household.id, { invitedAt: site.now() });
 }

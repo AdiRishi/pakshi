@@ -6,7 +6,7 @@ import { site } from "./site";
 
 async function findHousehold(token: string) {
   await site.rateLimit("open-invitation", { times: 60, per: "hour" });
-  const household = await site.data.households.get({ invitation: token });
+  const household = await site.system.data.households.get({ invitation: token });
   if (!household) throw notFound();
   const { replyBy } = await site.data.wedding.get();
   return { household, replyBy, open: !replyBy || site.today() <= replyBy };
@@ -35,6 +35,6 @@ export const reply = createServerFn({ method: "POST" })
       ...guest,
       ...data.answers.find(({ id }) => id === guest.id),
     }));
-    await site.data.households.update(household.id, { guests, repliedAt: site.now() });
+    await site.system.data.households.update(household.id, { guests, repliedAt: site.now() });
     return "saved";
   });

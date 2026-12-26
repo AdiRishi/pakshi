@@ -52,7 +52,7 @@ function batchCollection(scope: Scope, name: string, changes: Change[], files: F
     ...writes(false),
     get mine() {
       if (!owned) return refuseToRun("notOwned");
-      requireOwner(name);
+      requireOwner(scope, name);
       return writes(true);
     },
   };

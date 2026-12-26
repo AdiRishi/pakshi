@@ -93,7 +93,7 @@ const readPeople = Effect.fnUntraced(function* (
   return { ...page, rows: yield* Effect.orDie(readRows(page.rows)) };
 });
 
-/** What `site.accounts.list` asks for. */
+/** What `site.system.accounts.list` asks for. */
 export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
   where,
   ...page

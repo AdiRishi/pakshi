@@ -13,7 +13,7 @@ async function limitLooks({ id }: Project) {
   await limitTo(60, "domain", id);
 }
 
-type Domain = RecordOf<typeof site.data.domains>;
+type Domain = RecordOf<typeof site.system.data.domains>;
 
 async function describe(
   project: Project,
@@ -33,8 +33,8 @@ async function describe(
 /** It asks nobody, so each domain is as somebody found it last. */
 export async function listDomains(project: Project) {
   const [found, domains] = await Promise.all([
-    site.data.projects.get({ id: project.id }, { include: { mainDomain: true } }),
-    site.data.domains.all({
+    site.system.data.projects.get({ id: project.id }, { include: { mainDomain: true } }),
+    site.system.data.domains.all({
       where: { projectId: project.id },
       orderBy: { createdAt: "asc" },
     }),
@@ -51,7 +51,7 @@ export async function listDomains(project: Project) {
 
 /** What to use as the main domain without this one. `null` is the address that every project has. */
 async function findNextMain(projectId: string, without: string) {
-  const { items } = await site.data.domains.list({
+  const { items } = await site.system.data.domains.list({
     where: { projectId, state: "ready", hostname: { not: without } },
     orderBy: { createdAt: "asc" },
     limit: 1,
@@ -69,20 +69,20 @@ async function look(project: Project, { id, hostname, proof, state: before }: Do
   );
   // Visitors still get the certificate before.
   const isStillReady = before === "ready" && isRenewing;
-  return site.data.domains.update(id, { state: isStillReady ? "ready" : state, problem });
+  return site.system.data.domains.update(id, { state: isStillReady ? "ready" : state, problem });
 }
 
 /** The domain of the project with this name, made now unless there is one. */
 async function findOrAdd(project: Project, hostname: string) {
   const key = { projectId: project.id, hostname };
-  const known = await site.data.domains.get(key);
+  const known = await site.system.data.domains.get(key);
   if (known) return { domain: known, isNew: false };
   const proof = crypto.randomUUID().replaceAll("-", "");
   // Refuses a name that can't be a domain.
   foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
   try {
     return {
-      domain: await site.data.domains.create({ ...key, proof, state: "unproven" }),
+      domain: await site.system.data.domains.create({ ...key, proof, state: "unproven" }),
       isNew: true,
     };
   } catch (error) {
@@ -109,7 +109,7 @@ export async function connectDomain(project: Project, typed: string, asMain: boo
   try {
     domain = await look(project, found);
   } catch (error) {
-    if (isNew) await site.data.domains.delete(found.id, { forever: true });
+    if (isNew) await site.system.data.domains.delete(found.id, { forever: true });
     throw error;
   }
   const isMain = domain.id === mainDomainId;
@@ -125,14 +125,14 @@ export async function connectDomain(project: Project, typed: string, asMain: boo
 export async function removeDomain(project: Project, typed: string) {
   const { mainDomainId } = await openToChange(project);
   const hostname = typed.trim().toLowerCase();
-  const domain = await site.data.domains.get({ projectId: project.id, hostname });
+  const domain = await site.system.data.domains.get({ projectId: project.id, hostname });
   if (!domain)
     throw new Refused({
       reason: `${hostname} isn't connected to ${project.name}. \`npx pakshi domain list\` shows what is.`,
     });
   await limitLooks(project);
   foundIn(await openPlatform().removeDomain(project, hostname));
-  await site.data.domains.delete(domain.id, { forever: true });
+  await site.system.data.domains.delete(domain.id, { forever: true });
   if (domain.id === mainDomainId) {
     const next = await findNextMain(project.id, hostname);
     await useAsMain(project.id, next);
@@ -140,7 +140,7 @@ export async function removeDomain(project: Project, typed: string) {
   }
   return mainAddressOf(
     project.name,
-    mainDomainId === null ? null : await site.data.domains.get({ id: mainDomainId }),
+    mainDomainId === null ? null : await site.system.data.domains.get({ id: mainDomainId }),
   );
 }
 
@@ -157,14 +157,17 @@ async function lookAtMain(project: Project, main: Domain) {
     // Something else works on the project. There is another look tomorrow.
     if (error instanceof NotNow) return;
     if (!(error instanceof Refused)) throw error;
-    domain = await site.data.domains.update(main.id, { state: "unproven", problem: error.reason });
+    domain = await site.system.data.domains.update(main.id, {
+      state: "unproven",
+      problem: error.reason,
+    });
   }
   if (domain.state === "ready") return;
   const next = await findNextMain(project.id, main.hostname);
   await useAsMain(project.id, next);
   const address = mainAddressOf(project.name, next);
   for (const to of await listAdmins(project))
-    await site.email.send({
+    await site.system.email.send({
       to,
       subject: `${main.hostname} doesn't show ${project.name} any more`,
       text: `Visitors don't reach ${project.name} at ${main.hostname} any more. Its emails and payments now lead to ${address}, where the site works.\n\nThe records that the domain needs, and what Cloudflare says, are here:\n\n${site.url(`/projects/${project.name}/domains`)}\n\nOnce they are right, look again there and make it the main address.`,
@@ -173,7 +176,7 @@ async function lookAtMain(project: Project, main: Domain) {
 
 /** Each one once a day, a few at a time. */
 export async function lookAtMainDomains() {
-  const { items } = await site.data.projects.list({
+  const { items } = await site.system.data.projects.list({
     where: {
       mainDomainId: { not: null },
       mainSeenAt: { lt: new Date(site.now().getTime() - day) },
@@ -186,7 +189,7 @@ export async function lookAtMainDomains() {
   });
   for (const { mainDomain, ...project } of items) {
     // First, so that one that fails each time doesn't keep the others from their turn.
-    await site.data.projects.update(project.id, { mainSeenAt: site.now() });
+    await site.system.data.projects.update(project.id, { mainSeenAt: site.now() });
     if (mainDomain) await lookAtMain(project, mainDomain);
   }
 }

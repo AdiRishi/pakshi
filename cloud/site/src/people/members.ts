@@ -48,7 +48,10 @@ const describe = ({
     : [];
 
 export async function listMembers(organizationId: string) {
-  const members = await site.data.memberships.all({ ...everybody, where: { organizationId } });
+  const members = await site.system.data.memberships.all({
+    ...everybody,
+    where: { organizationId },
+  });
   return members.flatMap(describe);
 }
 
@@ -58,7 +61,7 @@ export async function listProjectMembers({
   organizationId,
 }: Pick<Project, "id" | "organizationId">) {
   const where = { projectId, organizationId };
-  const members = await site.data.projectMemberships.all({ ...everybody, where });
+  const members = await site.system.data.projectMemberships.all({ ...everybody, where });
   return members.flatMap(describe);
 }
 
@@ -92,14 +95,14 @@ const abilities = {
 /** The account of whoever was invited, made now unless they have one. */
 export async function addAccount(organizationId: string, email: string) {
   await limitTo(30, "invitation", organizationId);
-  return site.accounts.add({ email, guest: true });
+  return site.system.accounts.add({ email, guest: true });
 }
 
 const tell = (
   { email, role }: Invited,
   { by, to, page }: { readonly by: string; readonly to: string; readonly page: `/${string}` },
 ) =>
-  site.email.send({
+  site.system.email.send({
     to: email,
     subject: `${by} invited you to ${to} on Pakshi Cloud`,
     text: `${by} invited you to ${to} on Pakshi Cloud. ${abilities[role]}\n\nSign in here with this email address, ${email}. You then get a code by email, so you don't need a password:\n\n${site.url(page)}\n\nIf you didn't expect this email, you can ignore it.`,
@@ -108,7 +111,7 @@ const tell = (
 export async function inviteToOrganization({ id, name }: Named, by: string, invited: Invited) {
   const { id: accountId } = await addAccount(id, invited.email);
   const { role } = invited;
-  await saving(site.data.memberships.create({ accountId, organizationId: id, role }));
+  await saving(site.system.data.memberships.create({ accountId, organizationId: id, role }));
   await tell(invited, { by, to: `the organization ${name}`, page: `/organizations/${id}` });
 }
 
@@ -119,7 +122,7 @@ export async function inviteToProject(
 ) {
   const { id: accountId } = await addAccount(organizationId, invited.email);
   await saving(
-    site.data.projectMemberships.create({
+    site.system.data.projectMemberships.create({
       accountId,
       projectId: id,
       organizationId,
@@ -130,7 +133,10 @@ export async function inviteToProject(
 }
 
 async function findMember(organizationId: string, id: string) {
-  const member = await site.data.memberships.get({ id }, { include: { organization: true } });
+  const member = await site.system.data.memberships.get(
+    { id },
+    { include: { organization: true } },
+  );
   if (member?.organizationId !== organizationId || !member.organization) throw hasChanged();
   return { ...member, organization: member.organization };
 }
@@ -138,7 +144,7 @@ async function findMember(organizationId: string, id: string) {
 /** The admin who keeps the organization once this member doesn't. */
 async function findKeeper({ id, organization }: Awaited<ReturnType<typeof findMember>>) {
   if (organization.keeperId !== null && organization.keeperId !== id) return organization.keeperId;
-  const { items } = await site.data.memberships.list({
+  const { items } = await site.system.data.memberships.list({
     where: { organizationId: organization.id, role: "admin" },
     orderBy: { createdAt: "asc" },
     limit: 2,
@@ -155,10 +161,10 @@ async function findKeeper({ id, organization }: Awaited<ReturnType<typeof findMe
 async function withoutAdmin(
   { accountId, organization }: Awaited<ReturnType<typeof findMember>>,
   keeperId: string,
-  change: (data: BatchOf<typeof site>) => void,
+  change: (data: BatchOf<typeof site.system>) => void,
 ) {
   await saving(
-    site.batch((data) => {
+    site.system.batch((data) => {
       data.organizations.update(
         organization.id,
         { keeperId },
@@ -174,7 +180,7 @@ async function withoutAdmin(
 
 export async function changeRole(organizationId: string, id: string, role: PersonRole) {
   const member = await findMember(organizationId, id);
-  if (role === "admin") await saving(site.data.memberships.update(id, { role }));
+  if (role === "admin") await saving(site.system.data.memberships.update(id, { role }));
   else
     await withoutAdmin(member, await findKeeper(member), (data) =>
       data.memberships.update(id, { role }),
@@ -186,10 +192,11 @@ export async function removeMember(organizationId: string, id: string) {
   const member = await findMember(organizationId, id);
   const keeperId = await findKeeper(member);
   // The organization goes last, so that whoever was stopped halfway can be removed again.
-  const theirs = site.data.projectMemberships.all({
+  const theirs = site.system.data.projectMemberships.all({
     where: { accountId: member.accountId, organizationId },
   });
-  for await (const alone of theirs) await saving(site.data.projectMemberships.delete(alone.id));
+  for await (const alone of theirs)
+    await saving(site.system.data.projectMemberships.delete(alone.id));
   await withoutAdmin(member, keeperId, (data) => data.memberships.delete(id));
 }
 
@@ -203,9 +210,9 @@ export async function listAdmins(project: Pick<Project, "id" | "organizationId">
 export async function listAllAdmins() {
   const admins = { where: { role: "admin" }, include: { account: true } } as const;
   const emails = new Set<string>();
-  for await (const { account } of site.data.memberships.all(admins))
+  for await (const { account } of site.system.data.memberships.all(admins))
     if (account?.email) emails.add(account.email);
-  for await (const { account } of site.data.projectMemberships.all(admins))
+  for await (const { account } of site.system.data.projectMemberships.all(admins))
     if (account?.email) emails.add(account.email);
   return [...emails];
 }
@@ -215,7 +222,7 @@ export async function listAllAdmins() {
  * without a project and without anybody else isn't among them, because it goes with the account.
  */
 export async function listKept(accountId: string) {
-  const memberships = await site.data.memberships.all({
+  const memberships = await site.system.data.memberships.all({
     where: { accountId },
     include: { organization: true },
   });
@@ -225,7 +232,7 @@ export async function listKept(accountId: string) {
       const organizationId = organization.id;
       const [members, projects] = await Promise.all([
         listMembers(organizationId),
-        site.data.projects.count({ where: { organizationId } }),
+        site.system.data.projects.count({ where: { organizationId } }),
       ]);
       if (members.length === 1 && !projects) return [];
       const others = members.filter((member) => member.id !== id);
@@ -241,14 +248,14 @@ export async function listKept(accountId: string) {
 }
 
 async function findProjectMember(projectId: string, id: string) {
-  const member = await site.data.projectMemberships.get({ id });
+  const member = await site.system.data.projectMemberships.get({ id });
   if (member?.projectId !== projectId) throw hasChanged();
   return member;
 }
 
 export async function changeProjectRole(projectId: string, id: string, role: PersonRole) {
   const { accountId } = await findProjectMember(projectId, id);
-  await saving(site.data.projectMemberships.update(id, { role }));
+  await saving(site.system.data.projectMemberships.update(id, { role }));
   if (role === "admin") return;
   await endKeysOf(accountId);
   await dropPreview(projectId);
@@ -256,7 +263,7 @@ export async function changeProjectRole(projectId: string, id: string, role: Per
 
 export async function removeProjectMember(projectId: string, id: string) {
   const { accountId } = await findProjectMember(projectId, id);
-  await saving(site.data.projectMemberships.delete(id));
+  await saving(site.system.data.projectMemberships.delete(id));
   await endKeysOf(accountId);
   await dropPreview(projectId);
 }

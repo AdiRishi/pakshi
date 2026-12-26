@@ -2,7 +2,7 @@ import { wireDate, wireMoney } from "@repo/definition/wire";
 import type { Problem, TurnedOff, Say, Currency, Money, ValueObject } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
-import { currentContext, requireVisitor } from "../calling/context.ts";
+import { currentContext } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
 import { encodeRecord } from "../data/encode.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
@@ -186,7 +186,7 @@ interface FirstPrice<S extends SiteDefinition> {
    * What the first month or year costs instead of `amount`: less as an introduction, more with a fee
    * for joining, or zero for a free trial. It isn't for somebody whose new plan takes over from one
    * that still runs, also if they stopped that one. They pay `amount`. Whoever comes back later gets
-   * it again, so look first whether somebody had it, as in `site.payments.all({ accountId })`.
+   * it again, so look first whether somebody had it, as in `site.payments.all()`.
    */
   first?: Money<CurrencyOf<S>>;
 }
@@ -258,15 +258,15 @@ export interface Payments<S extends SiteDefinition> {
    * or a sale that only `opens` things opens nothing that they don't have for good, or they already
    * have a subscription with the same record or access, amount and period. A gift is always charged.
    * If they own it but still pay for a bigger plan, `url` is a page that offers to stop that plan. A
-   * sale that `creates` something for nothing needs an email, from the account or from `buyer`. Without a visitor, in
-   * src/handlers, the buyer signs in at the `url` if they must. Refusals: "invalid", also for
+   * sale that `creates` something for nothing needs an email, from the account or from `buyer`. From
+   * `site.system`, the buyer signs in at the `url` if they must. Refusals: "invalid", also for
    * a zero amount with `every`, "cannot_pay" while the live site has no keys of the payment provider,
    * and from `creates` "duplicate" and "full".
    */
   start(
     payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S>),
   ): Promise<{ readonly id: string; readonly url: string }>;
-  /** For a visitor it finds only what they paid themselves. In src/handlers it finds any. */
+  /** `site` finds only what the visitor paid themselves, and `site.system` any. */
   get(id: string): Promise<PaymentOf<S> | null>;
   /**
    * The money for this record that arrived or is on its way, with renewals, oldest first. Take
@@ -277,9 +277,8 @@ export interface Payments<S extends SiteDefinition> {
   /**
    * Every payment that arrived from `from` until before `until`, oldest first, for a report or a
    * bookkeeper. Leave both out for all. `refunds` says what went back and when, so that a month can
-   * count the refunds of that month, also of older payments. In a page it finds only what the visitor
-   * paid, and `accountId` never changes that. In src/handlers it finds everybody's, or those of one
-   * account. Of a free sale the amount is zero.
+   * count the refunds of that month, also of older payments. `site` finds only what the visitor paid,
+   * and `accountId` never changes that. `site.system` finds everybody's, or those of one account. Of a free sale the amount is zero.
    */
   all(options?: {
     from?: Date;
@@ -313,7 +312,7 @@ export interface Payments<S extends SiteDefinition> {
         ? PartOfRecord<CurrencyOf<S>>
         : Problem<"Pass a payment ID or a record, not either. They take different options.">,
   ): Promise<void>;
-  /** The visitor's subscriptions. It leaves out those that are over. In src/handlers, pass `accountId`. A visitor never gets anyone else's. What an extension sold isn't in it. */
+  /** The visitor's subscriptions. It leaves out those that are over. With `site.system`, pass `accountId`. A visitor never gets anyone else's. What an extension sold isn't in it. */
   subscriptions(options?: { accountId: string }): Promise<readonly SubscriptionOf<S>[]>;
   /** Stops the next renewal. What is paid for lasts until `paidUntil`. A visitor can only stop their own: any other is "not_found". */
   cancel(subscriptionId: string): Promise<SubscriptionOf<S>>;
@@ -456,7 +455,8 @@ export function paymentsClient(scope: Scope) {
         once: once ?? null,
       }),
     async subscriptions(options?: { readonly accountId: string }) {
-      if (!options) requireVisitor("A handler has no visitor. Pass { accountId }.");
+      if (scope.actor === "business" && !options)
+        throw new Error("site.system has no visitor. Pass { accountId }.");
       const subscriptions = await ask("payments.subscriptions", {
         accountId: options?.accountId ?? null,
       });

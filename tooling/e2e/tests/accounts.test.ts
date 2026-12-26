@@ -65,14 +65,17 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
   await ravi.run(async () => {
     expect((await site.data.absences.mine.list({ limit: 10 })).items).toEqual([]);
     expect(await site.access.has("songs", "all")).toBe(false);
-    const { items } = await site.data.absences.list({ include: { account: true }, limit: 10 });
+    const { items } = await site.system.data.absences.list({
+      include: { account: true },
+      limit: 10,
+    });
     expect(items).toMatchObject([{ accountId, account: { email: "asha@choir.example" } }]);
   });
 
   expect((await deleteAccount(asha)).status).toBe(303);
   await ravi.run(async () => {
-    expect((await site.data.absences.list({ limit: 10 })).items).toEqual([]);
-    expect(await site.accounts.get({ id: accountId })).toBeNull();
+    expect((await site.system.data.absences.list({ limit: 10 })).items).toEqual([]);
+    expect(await site.system.accounts.get({ id: accountId })).toBeNull();
     expect(await Array.fromAsync(site.system.access.holders("songs"))).toEqual([]);
   });
 });
@@ -98,14 +101,14 @@ it("keeps an account only while others need what it has", async () => {
   const host = await local.visitor({ email: "host@choir.example", voice: "bass" });
   const rehearsal = await host.run(async () => {
     const { id: roomId } = await site.data.rooms.mine.create({ name: "The barn" });
-    return site.data.rehearsals.create({ roomId });
+    return site.system.data.rehearsals.create({ roomId });
   });
   const refused = await deleteAccount(host);
   expect(refused.status).toBe(409);
   expect(await refused.text()).toContain(
     "&quot;Rehearsals&quot; still needs something that belongs here, so this can&#39;t be deleted yet.",
   );
-  await host.run(() => site.data.rehearsals.delete(rehearsal.id));
+  await host.run(() => site.system.data.rehearsals.delete(rehearsal.id));
   expect((await deleteAccount(host)).status).toBe(303);
 });
 
@@ -138,10 +141,13 @@ it("finds the accounts that want letters, and knows from which country somebody 
   expect(await countryOf(guest)).toBeNull();
 
   await guest.run(async () => {
-    await site.accounts.update(mira.accountId ?? "", { letters: true });
-    const found = await Array.fromAsync(site.accounts.all({ where: { letters: true } }));
+    await site.system.accounts.update(mira.accountId ?? "", { letters: true });
+    const found = await Array.fromAsync(site.system.accounts.all({ where: { letters: true } }));
     expect(found).toMatchObject([{ email: "mira@choir.example", voice: "alto" }]);
-    const { items } = await site.accounts.list({ where: { voice: { in: ["tenor"] } }, limit: 10 });
+    const { items } = await site.system.accounts.list({
+      where: { voice: { in: ["tenor"] } },
+      limit: 10,
+    });
     expect(items).toEqual([]);
   });
 });

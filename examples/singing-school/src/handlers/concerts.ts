@@ -5,7 +5,7 @@ site.action("tickets", "arrived", {
   needs: "tickets.edit",
   when: { arrived: false },
   async run({ record: { id, name } }) {
-    await site.data.tickets.update(id, { arrived: true });
+    await site.system.data.tickets.update(id, { arrived: true });
     return `Welcome, ${name}.`;
   },
 });

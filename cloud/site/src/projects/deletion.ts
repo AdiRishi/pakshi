@@ -7,7 +7,7 @@ import type { Project } from "./projects";
 
 /** Whoever deleted it, or the admins if that person has left. */
 async function findReaders(project: Project, deletedBy: string | null) {
-  const account = deletedBy === null ? null : await site.accounts.get({ id: deletedBy });
+  const account = deletedBy === null ? null : await site.system.accounts.get({ id: deletedBy });
   return account ? [account.email] : listAdmins(project);
 }
 
@@ -16,7 +16,7 @@ async function findReaders(project: Project, deletedBy: string | null) {
  * from others.
  */
 export async function forget(projectId: string, webhooks: LeftWebhooks) {
-  const project = await site.data.projects.get(
+  const project = await site.system.data.projects.get(
     { id: projectId },
     { include: { mainDomain: true } },
   );
@@ -25,13 +25,13 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
   const byHand = describeLeftWebhooks(webhooks, mainAddressOf(name, mainDomain));
   if (byHand.length)
     for (const email of await findReaders(project, deletedBy))
-      await site.email.send({
+      await site.system.email.send({
         to: email,
         subject: `${name} is deleted, and something is left to do`,
         text: [`The data of ${name} is gone for good.`, ...byHand].join("\n\n"),
         once: `deleted:${projectId}:${email}`,
       });
-  await site.batch((data) => {
+  await site.system.batch((data) => {
     // Its builds and rewinds go with it, and nothing may point at them then.
     data.projects.update(projectId, {
       wantedBuildId: null,

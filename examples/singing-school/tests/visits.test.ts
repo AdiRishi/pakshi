@@ -80,7 +80,10 @@ it("sends the link the day before and an hour before, and gives no money back on
 
 const openHours = (day: string, from: string, until: string) =>
   visitor.run(() =>
-    site.data.openHours.create({ starts: inChennai(day, from), ends: inChennai(day, until) }),
+    site.system.data.openHours.create({
+      starts: inChennai(day, from),
+      ends: inChennai(day, until),
+    }),
   );
 
 it("never books Asha twice", async () => {
@@ -100,6 +103,15 @@ it("never books Asha twice", async () => {
     [ravi, sita].map((person) => person.run(() => bookLesson(visit))),
   );
   expect(answers.filter((answer) => "url" in answer)).toHaveLength(1);
+
+  // Whoever holds the time and goes back from the payment page can choose it again. Nobody else can.
+  const holder = answers[0] && "url" in answers[0] ? ravi : sita;
+  for (const person of [ravi, sita])
+    expect((await person.run(listFreeTimes)).map(({ starts }) => starts)).toEqual([
+      ...(person === holder ? [inChennai(day, "17:00")] : []),
+      inChennai(day, "17:45"),
+    ]);
+  expect(await holder.run(() => bookLesson(visit))).toHaveProperty("url");
 });
 
 it("takes a class off the list when a lesson has its hour", async () => {

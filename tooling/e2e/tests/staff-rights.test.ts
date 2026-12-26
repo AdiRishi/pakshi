@@ -17,13 +17,15 @@ const site = defineSite({
 const giveBackLater = site.workflow("give-back", {
   input: { bookingId: field.text() },
   run: ({ input, step }) =>
-    step.do("give the money back", () => site.payments.refund({ bookings: input.bookingId })),
+    step.do("give the money back", () =>
+      site.system.payments.refund({ bookings: input.bookingId }),
+    ),
 });
 site.action("bookings", "cancel", {
   label: "Cancel and give the money back",
   needs: "bookings.edit",
   async run({ record }) {
-    await site.payments.refund({ bookings: record.id });
+    await site.system.payments.refund({ bookings: record.id });
     return "Cancelled.";
   },
 });
@@ -31,7 +33,7 @@ site.action("bookings", "refund", {
   label: "Give the money back",
   needs: "payments.refund",
   async run({ record }) {
-    await site.payments.refund({ bookings: record.id });
+    await site.system.payments.refund({ bookings: record.id });
     return "Cancelled.";
   },
 });
@@ -45,14 +47,14 @@ const confirmLater = site.workflow("confirm", {
   input: { bookingId: field.text() },
   run: ({ input, step }) =>
     step.do("confirm it", async () => {
-      await site.data.bookings.update(input.bookingId, { name: "Asha, confirmed" });
+      await site.system.data.bookings.update(input.bookingId, { name: "Asha, confirmed" });
     }),
 });
 site.action("bookings", "confirm", {
   label: "Confirm",
   needs: "bookings.edit",
   async run({ record }) {
-    const { name } = await site.data.bookings.update(record.id, { name: "Asha, seen" });
+    const { name } = await site.system.data.bookings.update(record.id, { name: "Asha, seen" });
     await confirmLater.start({ bookingId: record.id }, { id: `confirm ${record.id}` });
     return `Told ${name}.`;
   },
@@ -101,7 +103,7 @@ async function sellBooking() {
   );
   await local.pay(url);
   const status = () => visitor.run(async () => (await site.payments.get(id))?.status);
-  const [booking] = (await visitor.run(() => site.data.bookings.list({ limit: 1 }))).items;
+  const [booking] = (await visitor.run(() => site.system.data.bookings.list({ limit: 1 }))).items;
   return { bookingId: booking?.id ?? "", status };
 }
 

@@ -60,7 +60,7 @@ export const borrow = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     if (data.from < site.today() || data.until <= data.from) return "Choose other days.";
     try {
-      await site.data.loans.create(data);
+      await site.system.data.loans.create(data);
       return "It is yours. See you then!";
     } catch (error) {
       if (refused(error, "full")) return "Somebody has it on those days.";
@@ -72,7 +72,7 @@ export const borrow = createServerFn({ method: "POST" })
 export const openLoan = createServerFn()
   .validator(z.object({ token: z.string() }))
   .handler(async ({ data }) => {
-    const found = await site.data.loans.get({ link: data.token }, { include: { tool: true } });
+    const found = await site.system.data.loans.get({ link: data.token }, { include: { tool: true } });
     if (!found) throw notFound();
     return { id: found.id, tool: found.tool?.name, from: found.from, until: found.until };
   });
@@ -87,11 +87,11 @@ A record is saved when `create` returns. If something stops it, `create` throws,
 
 ## Read
 
-All collections read the same way.
+All collections read the same way. The records here belong to nobody, so the code asks [as the business](./pages.mdx#who-acts-the-visitor-or-the-business), with `site.system`. Content that staff published is at `site.data`.
 
 ```ts
-const loan = await site.data.loans.get({ id: "the id" });
-const { items, total } = await site.data.loans.list({
+const loan = await site.system.data.loans.get({ id: "the id" });
+const { items, total } = await site.system.data.loans.list({
   where: { returned: false, until: { lt: site.today() } },
   orderBy: { until: "asc" },
   include: { tool: true },
@@ -99,8 +99,8 @@ const { items, total } = await site.data.loans.list({
   page: 2,
   total: true,
 });
-const open = await site.data.loans.all({ where: { returned: false } });
-const thisYear = await site.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
+const open = await site.system.data.loans.all({ where: { returned: false } });
+const thisYear = await site.system.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
 ```
 
 - `get` takes what finds exactly one: `{ id }`, `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
@@ -110,7 +110,7 @@ const thisYear = await site.data.loans.count({ where: { from: { gte: "2027-01-01
 - `list` brings one page, with at most `limit` records, up to 100. With `total: true`, `total` is the number of all matches.
 - For page numbers, pass `page`, from 1. For "Show more", pass the `nextCursor` of the page before as `cursor`, and nobody sees a record twice while others add some. A cursor can come out of an address, so one that nobody knows starts from the top. A page number from an address needs a check of yours, because `0` and `1.5` are refused.
 - A loop of your own that keeps `nextCursor` for later, as in the steps of a workflow, also starts again from the top if a release has changed the field that you filter by. So make each step safe to repeat, such as with `once` for an email. A loop over `all()` stops with an error instead.
-- `all` brings every match. `await` gives a list, and refuses more than 1,000. A loop such as `for await (const loan of site.data.loans.all())` has no limit, so use that in a job.
+- `all` brings every match. `await` gives a list, and refuses more than 1,000. A loop such as `for await (const loan of site.system.data.loans.all())` has no limit, so use that in a job.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
 
 ## Give somebody without an account a link
@@ -119,9 +119,9 @@ const thisYear = await site.data.loans.count({ where: { from: { gte: "2027-01-01
 
 ```ts
 async function sendLink(id: string) {
-  const loan = await site.data.loans.get({ id }, { withPrivate: true, include: { tool: true } });
+  const loan = await site.system.data.loans.get({ id }, { withPrivate: true, include: { tool: true } });
   if (!loan) return;
-  await site.email.send({
+  await site.system.email.send({
     to: loan.email,
     subject: `Your ${loan.tool?.name ?? "tool"} from ${loan.from}`,
     text: `See or cancel your loan here: ${loan.link.url}`,
@@ -138,9 +138,9 @@ async function sendLink(id: string) {
 ```ts
 async function giveBack(id: string) {
   // Changes nothing if a colleague was faster.
-  await site.data.loans.update(id, { returned: true }, { if: { returned: false } });
+  await site.system.data.loans.update(id, { returned: true }, { if: { returned: false } });
   // Creates the counter the first time, and is safe to repeat.
-  await site.data.counters.upsert({ name: "returned" }, {});
+  await site.system.data.counters.upsert({ name: "returned" }, {});
 }
 ```
 
@@ -150,18 +150,18 @@ async function giveBack(id: string) {
 - A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
 - A `field.group` changes as a whole too. Read the record, and pass all of the group with what is different.
 - If a field in a group or in a list is `private`, read the record with `withPrivate: true` before you change that. A write that leaves out a private value which is there is refused, and `null` empties it. An item that you leave out is deleted with all that it has.
-- `ChangesOf<typeof site.data.loans>` from `pakshi` is the type of what `update` takes, for a function of your own that passes changes on. `RecordOf` is the type of what a read returns, and `BatchOf<typeof site>` that of `data` in a batch.
+- `ChangesOf<typeof site.system.data.loans>` from `pakshi` is the type of what `update` takes, for a function of your own that passes changes on. `RecordOf` is the type of what a read returns, and `BatchOf<typeof site>` that of `data` in a batch.
 - `delete` frees the place of the record. Staff find it in Studio for 30 days. With `forever: true` [nothing of it is kept](#forget-personal-data).
 
 ## Change several things together
 
-`site.batch` saves everything in it, or nothing. There are no reads in it, so read first, and use `if` to stop when something changed since.
+`batch` saves everything in it, or nothing. There are no reads in it, so read first, and use `if` to stop when something changed since.
 
 ```ts
 async function swapDays(first: string, second: string) {
-  const [one, two] = await Promise.all([site.data.loans.get({ id: first }), site.data.loans.get({ id: second })]);
+  const [one, two] = await Promise.all([site.system.data.loans.get({ id: first }), site.system.data.loans.get({ id: second })]);
   if (!one || !two) return;
-  await site.batch((data) => {
+  await site.system.batch((data) => {
     data.loans.update(one.id, { from: two.from, until: two.until }, { if: { version: one.version } });
     data.loans.update(two.id, { from: one.from, until: one.until }, { if: { version: two.version } });
   });
@@ -199,8 +199,8 @@ site.job("forget-old-loans", {
   cron: "0 4 * * *",
   run: async () => {
     const old = { until: { lt: site.today({ days: -365 }) } };
-    for await (const { id } of site.data.loans.all({ where: old }))
-      await site.data.loans.delete(id, { forever: true });
+    for await (const { id } of site.system.data.loans.all({ where: old }))
+      await site.system.data.loans.delete(id, { forever: true });
   },
 });
 ```
@@ -448,11 +448,11 @@ const site = defineSite({
   },
 });
 
-await site.data.reports.create({
+await site.system.data.reports.create({
   day: site.today(),
   body: markdown("## Morning\n\nWind from the *west*. See [the chart](https://charts.example/today)."),
 });
-await site.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Calm sea.</p>") });
+await site.system.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Calm sea.</p>") });
 ```
 
 - **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, bold, italic, links and rules. Each row of a table becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
@@ -470,7 +470,7 @@ await site.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Ca
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.
 - **Name the fields that you filter or sort by in `indexes`.** Without one, a large collection gets slow.
 - **A filter with `undefined` in it is an error,** because it would match everything. Leave the line out instead.
-- **`site.data.loans.get({ id })` finds everybody's records.** For what belongs to a visitor with an account, use [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account).
+- **`site.system.data.loans.get({ id })` finds everybody's records.** For what belongs to a visitor with an account, use [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account).
 
 ## Refusals
 
@@ -492,6 +492,6 @@ A refusal is an error that a visitor or a colleague caused. Nothing was saved. C
 
 ```ts
 const email = new URL("https://example.com").searchParams.get("email") ?? undefined;
-await site.data.loans.list({ where: { email }, limit: 10 });
+await site.system.data.loans.list({ where: { email }, limit: 10 });
 // Error: email may be undefined, and that would match everything. Check it first.
 ```

@@ -1,15 +1,14 @@
 import { type SiteDefinition } from "@repo/definition";
-import { nameWithOwner } from "@repo/definition/wire";
+import { type CallMessage, nameWithOwner } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 
 import type { Ask } from "./calling/calls.ts";
 
 /** Whose client it is, the site's own or an extension's, and what that client needs to know. */
 export interface Scope {
-  /** For the visitor, who gets only their own things. */
+  /** For whom it acts: the visitor with `site`, and the business with `site.system`. */
+  readonly actor: CallMessage["actor"];
   readonly ask: Ask;
-  /** For the business, as `site.system` does. */
-  readonly askAsBusiness: Ask;
   /** The extension's ID, or `null` for the site itself. */
   readonly extension: string | null;
   readonly definition: Omit<SiteDefinition, "handlers">;

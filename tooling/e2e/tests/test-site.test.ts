@@ -105,7 +105,7 @@ it("sends a form as a visitor, tells staff, and says what is wrong with one", as
     kinds: ["Sea", "Money"],
   });
   const visitor = await local.visitor();
-  const { items } = await visitor.run(() => site.data.tips.list({ limit: 10 }));
+  const { items } = await visitor.run(() => site.system.data.tips.list({ limit: 10 }));
   expect(items).toMatchObject([
     {
       message: "The quay is sinking",

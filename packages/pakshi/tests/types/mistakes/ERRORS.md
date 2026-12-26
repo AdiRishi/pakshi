@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 242 mistakes.
-- 140 answer with a sentence of Pakshi's in the first line.
+- 244 mistakes.
+- 142 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
 - 92 are TypeScript's own message.
 
@@ -1158,7 +1158,7 @@ Object literal may only specify known properties, and 'currencies' does not exis
 ## 120. An email from a site that sends none
 
 ```ts
-await quiet.email.send({ to: "staff", subject: "x", text: "x" });
+await quiet.system.email.send({ to: "staff", subject: "x", text: "x" });
 ```
 
 ```text
@@ -2345,7 +2345,7 @@ Property 'length' does not exist on type 'Everything<{ readonly id: string; read
 ## 236. An account by a text
 
 ```ts
-await food.accounts.get("asha@example.com");
+await food.system.accounts.get("asha@example.com");
 ```
 
 ```text
@@ -2491,4 +2491,24 @@ await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, lim
 
 ```text
 Type '{ gte: "A"; lt: string | undefined; }' is not assignable to type '{ readonly gte: "A"; readonly lt: string | undefined; } & Problem<"family.lt may be undefined, and that would match more than you asked for. Check it first.">'.
+```
+
+## 255. An email in the name of the visitor
+
+```ts
+await food.email.send({ to: "staff", subject: "x", text: "x" });
+```
+
+```text
+Property 'send' does not exist on type 'Unavailable<"The business sends email, not the visitor. Use site.system.email.send({ to, subject, text }).">'.
+```
+
+## 256. Somebody else's account in the name of the visitor
+
+```ts
+await food.accounts.get({ email: "asha@example.com" });
+```
+
+```text
+Object literal may only specify known properties, and 'email' does not exist in type 'Problem<"In a page, site.accounts knows only the visitor: current(). Use site.system.accounts for anybody else.">'.
 ```

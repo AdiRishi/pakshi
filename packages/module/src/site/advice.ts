@@ -30,6 +30,10 @@ export const advice = {
   payments: 'Add payments: { currencies: { GBP: "stripe" } } to defineSite in src/site.ts.',
   shop: 'Add shop: { deliverTo: ["GB"] } to defineSite in src/site.ts.',
   email: 'Add email: { from: "hello@your-domain.example" } to defineSite in src/site.ts.',
+  businessSends:
+    "The business sends email, not the visitor. Use site.system.email.send({ to, subject, text }).",
+  anybodysAccount:
+    "In a page, site.accounts knows only the visitor: current(). Use site.system.accounts for anybody else.",
   search:
     'Add search: { articles: ["title", "body"] } to defineSite in src/site.ts, with the collections and fields to look in.',
   menus: 'Add menus: { main: { label: "Main menu" } } to defineSite in src/site.ts.',

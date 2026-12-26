@@ -7,7 +7,7 @@ import { site } from "../site";
  */
 async function countQuarter({ name: quarter, from, until }: ReturnType<typeof quarterOf>) {
   const families = new Map<string, { area: string; adults: number; children: number }>();
-  const visits = site.data.referrals.all({
+  const visits = site.system.data.referrals.all({
     where: { status: "Handed over", day: { gte: from, lt: until } },
     orderBy: { day: "asc" },
     withPrivate: true,
@@ -21,7 +21,7 @@ async function countQuarter({ name: quarter, from, until }: ReturnType<typeof qu
 
   const byArea = Map.groupBy(families.values(), ({ area }) => area);
   for (const [area, own] of byArea)
-    await site.data.council.upsert(
+    await site.system.data.council.upsert(
       { quarter, area },
       {
         households: own.length,
@@ -30,8 +30,8 @@ async function countQuarter({ name: quarter, from, until }: ReturnType<typeof qu
       },
     );
   // An area disappears when staff correct its only parcel.
-  for await (const { id, area } of site.data.council.all({ where: { quarter } }))
-    if (!byArea.has(area)) await site.data.council.delete(id);
+  for await (const { id, area } of site.system.data.council.all({ where: { quarter } }))
+    if (!byArea.has(area)) await site.system.data.council.delete(id);
 }
 
 /** This quarter, and the one before it, which staff may still have corrected. */

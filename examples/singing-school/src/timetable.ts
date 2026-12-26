@@ -23,7 +23,7 @@ const soonest = () => hoursAfter(site.now(), 1);
 async function listMeetings(currency: Pays = "INR") {
   const [classes, daysOff] = await Promise.all([
     site.data.classes.all({ currency }),
-    site.data.daysOff.all({ where: { starts: { gt: site.now() } } }),
+    site.system.data.daysOff.all({ where: { starts: { gt: site.now() } } }),
   ]);
   const days = Array.from({ length: DAYS_AHEAD }, (_, ahead) => site.today({ days: ahead }));
   return classes
@@ -63,7 +63,7 @@ export const listOpenMeetings = async (currency?: Pays) => keepFree(await listMe
 export async function listFreeTimes() {
   const [meetings, windows] = await Promise.all([
     listMeetings(),
-    site.data.openHours.all({
+    site.system.data.openHours.all({
       where: {
         ends: { gt: site.now() },
         starts: { lt: site.at(site.today({ days: DAYS_AHEAD }), "00:00") },

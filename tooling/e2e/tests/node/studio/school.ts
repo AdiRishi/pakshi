@@ -129,7 +129,7 @@ export async function sendEnquiry(values: { name: string; email: string; message
   if (!response.ok) throw new Error(await response.text());
 }
 
-/** What the site's code asks the Runtime for. */
+/** What the site's code asks the Runtime for: for somebody, or else for the business. */
 async function call(
   call: string,
   input: Json,
@@ -143,7 +143,7 @@ async function call(
     extension: null,
     run: null,
     pressedBy: null,
-    actor: "business",
+    actor: Object.keys(who).length ? "visitor" : "business",
   };
   const response = await runtime.ask(
     new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }),

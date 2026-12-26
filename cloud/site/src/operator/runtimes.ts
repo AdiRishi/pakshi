@@ -4,20 +4,20 @@ import type { RecordOf } from "pakshi";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 
-type Runtime = RecordOf<typeof site.data.runtimes>;
+type Runtime = RecordOf<typeof site.system.data.runtimes>;
 
 /** Adds the versions of Pakshi's Runtime that were published since the last look. */
 export async function findNewRuntimes() {
   const published = await openPlatform().listRuntimes();
   const known = new Set<string>();
-  for await (const { name } of site.data.runtimes.all()) known.add(name);
+  for await (const { name } of site.system.data.runtimes.all()) known.add(name);
   const [last] = published.toSorted((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
   for (const { version, publishedAt } of published) {
     if (known.has(version)) continue;
     // No project has the first one yet, so there is none to try it on.
     const isForAll = !known.size && version === last?.version;
     const { oldest, newest } = await openPlatform().findFormats(version);
-    await site.data.runtimes.upsert(
+    await site.system.data.runtimes.upsert(
       { name: version },
       {
         storedAt: publishedAt,
@@ -32,7 +32,7 @@ export async function findNewRuntimes() {
 
 /** The versions that were given to all projects, the last one first. */
 export async function listReleased() {
-  return await site.data.runtimes.all({
+  return await site.system.data.runtimes.all({
     where: { releasedAt: { not: null } },
     orderBy: { releasedAt: "desc" },
   });
@@ -55,7 +55,7 @@ export async function runtimeFor({
   refusedRuntime,
   skippedRuntime,
 }: Pick<
-  RecordOf<typeof site.data.projects>,
+  RecordOf<typeof site.system.data.projects>,
   "liveRuntime" | "triedRuntime" | "refusedRuntime" | "skippedRuntime"
 > & { readonly liveBuild: { readonly format: number | null } | null }) {
   if (triedRuntime !== null) return triedRuntime;
@@ -94,7 +94,7 @@ const nameSome = (names: readonly string[], count: number) =>
  * take it isn't a failure. Gives the version as it is then.
  */
 export async function followUp({ id, name, releasedAt, ...runtime }: Runtime) {
-  const { projects } = site.data;
+  const { projects } = site.system.data;
   const isForAll = releasedAt !== null;
   const [projectsWithIt, waiting, failures, skipped, { items }] = await Promise.all([
     projects.count({ where: { liveRuntime: name } }),
@@ -132,5 +132,5 @@ export async function followUp({ id, name, releasedAt, ...runtime }: Runtime) {
         failures >= mostFailures &&
         failures * 100 >= (projectsWithIt + failures) * mostInHundred),
   };
-  return site.data.runtimes.update(id, now);
+  return site.system.data.runtimes.update(id, now);
 }

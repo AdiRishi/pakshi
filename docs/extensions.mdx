@@ -78,7 +78,7 @@ export const site = defineSite({
 import { site } from "../site";
 
 site.on("seats.sold", async ({ row, place, email }) => {
-  await site.email.send({ to: email, subject: "Your ticket", text: `Row ${row}, seat ${place}.` });
+  await site.system.email.send({ to: email, subject: "Your ticket", text: `Row ${row}, seat ${place}.` });
 });
 ```
 
@@ -87,6 +87,7 @@ site.on("seats.sold", async ({ row, place, email }) => {
 ## Rules that cost people time
 
 - **`own` only sees the extension's own `data`,** accounts and payments. A site can't reach an extension's records, so give it methods for what it needs.
+- **`own` acts for the visitor and `own.system` for the business,** [as in a site](./pages.mdx#who-acts-the-visitor-or-the-business). A method can also be called from a handler of the site, so use `own.system` in it unless it is about the visitor.
 - **`id` is permanent.** The stored data belongs to it.
 - **`payment.paid` for an extension's sale goes to the extension** and not to the site. Send an event of your own with `own.emit`.
 - **`needs` lists the features that the site must have.** A site without them doesn't compile.

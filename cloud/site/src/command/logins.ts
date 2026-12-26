@@ -53,7 +53,7 @@ export async function finishLogin({
   readonly secret: string;
   readonly code: string;
 }) {
-  const asked = await site.data.loginRequests.get(
+  const asked = await site.system.data.loginRequests.get(
     { request: hashOf(secret) },
     { include: { account: true } },
   );
@@ -61,7 +61,7 @@ export async function finishLogin({
   if (!asked || !accountId || !email || asked.until < site.now()) throw over();
   try {
     // Before the look at the code, so that several guesses at once all count.
-    await site.data.loginRequests.update(asked.id, { tries: { add: 1 } });
+    await site.system.data.loginRequests.update(asked.id, { tries: { add: 1 } });
   } catch (error) {
     if (refused(error, "out_of_range") || refused(error, "not_found")) throw over();
     throw error;
@@ -74,7 +74,7 @@ export async function finishLogin({
   const token = `pakshi_login_${randomBytes(32).toString("base64url")}`;
   const { computer } = asked;
   try {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       data.loginRequests.delete(asked.id, { forever: true });
       data.logins.create({
         accountId,
@@ -87,7 +87,7 @@ export async function finishLogin({
     if (refused(error, "not_found")) throw over();
     throw error;
   }
-  await site.email.send({
+  await site.system.email.send({
     to: email,
     subject: `${computer} can now deploy your projects`,
     text: `Somebody signed in to Pakshi Cloud with the \`pakshi\` command on ${computer}. It can do there what you can: deploy your projects, and where you are an admin also change their secrets and domains and delete them.\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
@@ -98,14 +98,18 @@ export async function finishLogin({
 const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
 
 export async function openLogin(token: string) {
-  const login = await site.data.logins.get({ hash: hashOf(token) }, { include: { account: true } });
+  const login = await site.system.data.logins.get(
+    { hash: hashOf(token) },
+    { include: { account: true } },
+  );
   if (!login?.account?.email || isOver(login.usedAt)) throw new LoginNeeded();
-  if (isNewUse(login.usedAt)) await site.data.logins.update(login.id, { usedAt: site.now() });
+  if (isNewUse(login.usedAt))
+    await site.system.data.logins.update(login.id, { usedAt: site.now() });
   const { id, email } = login.account;
   return { login: login.id, account: { id, email } };
 }
 
-export const endLogin = (id: string) => site.data.logins.delete(id, { forever: true });
+export const endLogin = (id: string) => site.system.data.logins.delete(id, { forever: true });
 
 export async function listComputers() {
   const logins = await site.data.logins.mine.all({ orderBy: { usedAt: "desc" } });
@@ -125,7 +129,7 @@ export async function disconnect(id: string) {
 export async function forgetOldLogins() {
   const now = site.now();
   const unused = { usedAt: { lt: new Date(now.getTime() - LOGIN_DAYS * day) } };
-  for await (const { id } of site.data.logins.all({ where: unused })) await endLogin(id);
-  for await (const { id } of site.data.loginRequests.all({ where: { until: { lt: now } } }))
-    await site.data.loginRequests.delete(id, { forever: true });
+  for await (const { id } of site.system.data.logins.all({ where: unused })) await endLogin(id);
+  for await (const { id } of site.system.data.loginRequests.all({ where: { until: { lt: now } } }))
+    await site.system.data.loginRequests.delete(id, { forever: true });
 }
