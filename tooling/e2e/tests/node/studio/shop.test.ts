@@ -71,7 +71,7 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
   // A scanner types fast and ends with Enter, which sends nothing yet.
   await page.keyboard.type("AB123456789GB");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Send" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
 
   // The next one opens by itself, and says what was sent.
@@ -79,7 +79,7 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
   await expect(tracking).toBeFocused();
   const second = await numberOf(page);
   expect(second).not.toBe(first);
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText(`${second} is sent`)).toBeVisible();
   await page.getByRole("button", { name: `Take back: ${second}` }).click();
   await expect(page.getByRole("heading", { level: 1, name: second })).toBeVisible();
@@ -88,6 +88,31 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
   await advanceTo(new Date(Date.now() + 60_000));
   const sent = (await emails()).filter(({ subject }) => subject.endsWith("is on its way"));
   expect(sent.map(({ text }) => text.includes("AB123456789GB"))).toEqual([true]);
+});
+
+it("sends one item now and the other one later", async () => {
+  const { small, medium } = await addJumper("Sun hat", 5);
+  await order([small, medium]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await page
+    .getByRole("link", { name: /Asha Verma/u })
+    .last()
+    .click();
+  await page.getByRole("button", { name: "Send only a part…" }).click();
+  await page.getByRole("textbox", { name: "Sun hat, M" }).fill("0");
+  await expect(page.getByText("1 item stays here for later.")).toBeVisible();
+  const title = await numberOf(page);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(`${title} is sent`)).toBeVisible();
+
+  await page.goto(page.url().replace(/orders.*/u, `orders/${title.replace("Order ", "")}`));
+  await expect(page.getByText("Part sent", { exact: true })).toBeVisible();
+  await expect(page.getByText("Parcel 1: Sun hat, S")).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.goto(page.url().replace(/orders.*/u, `orders/${title.replace("Order ", "")}`));
+  await expect(page.getByText("Parcel 2: Sun hat, M")).toBeVisible();
+  await expect(page.getByText("Sent", { exact: true })).toBeVisible();
 });
 
 it("sends many orders with one scan after the other, and takes all of them back", async () => {
@@ -158,7 +183,11 @@ it("takes back what it can of many, and names the orders that a colleague has ch
     return items.filter(({ things }) => things.some(({ title }) => title === "Red cap"));
   };
   const [last, ...others] = await list("sent");
-  for (const { id } of others) await staff.call("orders.step_back", { id, from: "sent" });
+  for (const { id } of others) {
+    const { parcels } = await staff.call("orders.get", { order: id });
+    const [{ id: parcel } = { id: "" }] = parcels;
+    await staff.call("orders.step_back", { id, parcel, from: "sent" });
+  }
   await page.getByRole("button", { name: /^Take back/u }).click();
 
   const answer = page.getByRole("alert");
@@ -222,7 +251,7 @@ it("leaves one of two items out with its money, and cancels the rest", async () 
   await dialog.getByRole("textbox", { name: "Rain coat, M" }).fill("0");
   await dialog.getByRole("button", { name: "Refund £18.00" }).click();
   await expect(
-    page.getByText("took this back and asked for £18.00 to go back: Rain coat, S."),
+    page.getByText("left this out and asked for £18.00 to go back: Rain coat, S."),
   ).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 3, M: 2 });
 

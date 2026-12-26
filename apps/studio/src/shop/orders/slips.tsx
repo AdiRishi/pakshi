@@ -13,11 +13,13 @@ const words = {
   en: {
     order: (number: string) => `Order ${number}`,
     wish: (note: string) => `Your wish: ${note}`,
+    later: "This comes in another parcel:",
     thanks: "Thank you for your order.",
   },
   fr: {
     order: (number: string) => `Commande ${number}`,
     wish: (note: string) => `Votre souhait : ${note}`,
+    later: "Ceci arrive dans un autre colis :",
     thanks: "Merci pour votre commande.",
   },
 };
@@ -45,7 +47,7 @@ export function useSlips() {
 
 function SlipSheet({ slip }: { slip: Slip }) {
   const { name: shop, timeZone, languages } = useSite();
-  const { number, name, address, delivery, language, paidAt, things } = slip;
+  const { number, name, address, delivery, language, paidAt, things, later } = slip;
   const say = words[language.startsWith("fr") ? "fr" : "en"];
   return (
     <div lang={language}>
@@ -65,22 +67,37 @@ function SlipSheet({ slip }: { slip: Slip }) {
             </span>
           ))}
         </address>
-        <ul className="border-border divide-border mt-8 divide-y border-y">
-          {things.map(({ quantity, sku, note, ...thing }, index) => (
-            <li key={index} className="flex gap-4 py-2.5">
-              <span className="w-10 shrink-0 font-semibold">{quantity} ×</span>
-              <span className="min-w-0 flex-1">
-                {nameOfThing(thing)}
-                {note && <em className="block">{say.wish(note)}</em>}
-              </span>
-              <span>{sku}</span>
-              {/* For a pen, by whoever packs it. */}
-              <span className="border-foreground size-4 shrink-0 border" />
-            </li>
-          ))}
-        </ul>
+        <Things things={things} say={say} />
+        {later.length > 0 && (
+          <>
+            <p className="mt-8">{say.later}</p>
+            <Things things={later} say={say} />
+          </>
+        )}
         <p className="mt-8">{say.thanks}</p>
       </Sheet>
     </div>
   );
 }
+
+interface ThingsProps {
+  things: Slip["things"];
+  say: (typeof words)["en"];
+}
+
+const Things = ({ things, say }: ThingsProps) => (
+  <ul className="border-border divide-border mt-4 divide-y border-y">
+    {things.map(({ quantity, sku, note, ...thing }, index) => (
+      <li key={index} className="flex gap-4 py-2.5">
+        <span className="w-10 shrink-0 font-semibold">{quantity} ×</span>
+        <span className="min-w-0 flex-1">
+          {nameOfThing(thing)}
+          {note && <em className="block">{say.wish(note)}</em>}
+        </span>
+        <span>{sku}</span>
+        {/* For a pen, by whoever packs it. */}
+        <span className="border-foreground size-4 shrink-0 border" />
+      </li>
+    ))}
+  </ul>
+);
