@@ -52,7 +52,6 @@ const inputs = (booking: string, account: string, file: string) => ({
   "email.logo": {},
   "email.show": { id: "payments.paid", language: "en" },
   "forms.questions": { forms: ["questions"] },
-  "limits.take": { name: "often", times: 5, per: "hour", for: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
   "payments.get": { id: "1" },
@@ -69,21 +68,24 @@ const inputs = (booking: string, account: string, file: string) => ({
   "transcripts.look": { recording: file },
 });
 
-it("changes nothing with any call that is marked as reading", async () => {
-  const walks = await openWalks();
-  const body = new FormData();
-  body.set("photo", new File([Uint8Array.fromBase64(png)], "hill.png", { type: "image/png" }));
-  await walks.open(live, "/book", { method: "POST", body });
-  await walks.signIn("asha@walks.example");
-  const before = await walks.readAll();
-  const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
-  const asked = inputs(id("records_bookings"), id("accounts"), id("files"));
-  expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
-  // A refusal would mean that a handler stopped before it did what it does.
-  for (const [call, input] of Object.entries(asked))
-    expect([call, await walks.call(call, input)]).toEqual([
-      call,
-      { ok: expect.toBeOneOf([null, expect.anything()]) },
-    ]);
-  expect(await walks.readAll()).toEqual(before);
-});
+it.each(["live", "preview"] as const)(
+  "changes nothing on the %s site with any call that is marked as reading",
+  async (door) => {
+    const walks = await openWalks();
+    const body = new FormData();
+    body.set("photo", new File([Uint8Array.fromBase64(png)], "hill.png", { type: "image/png" }));
+    await walks.open(live, "/book", { method: "POST", body });
+    await walks.signIn("asha@walks.example");
+    const before = await walks.readAll();
+    const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
+    const asked = inputs(id("records_bookings"), id("accounts"), id("files"));
+    expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
+    // A refusal would mean that a handler stopped before it did what it does.
+    for (const [call, input] of Object.entries(asked))
+      expect([call, await walks.call(door, call, input)]).toEqual([
+        call,
+        { ok: expect.toBeOneOf([null, expect.anything()]) },
+      ]);
+    expect(await walks.readAll()).toEqual(before);
+  },
+);

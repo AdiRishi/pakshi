@@ -46,11 +46,16 @@ const Needs = Context.Service<StaffNeeds>("@repo/module/StaffNeeds");
 export const staffNeedsOf = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrUndefined(Context.getOption(annotations, Needs));
 
-/** Which calls change nothing. The others don't run while staff preview a draft. */
+/** Which calls change nothing. So such a call can also be asked a second time. */
 const Reads = Context.Service<boolean>("@repo/module/Reads");
 
 export const isReading = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrElse(Context.getOption(annotations, Reads), () => false);
+
+const WorksInPreview = Context.Service<boolean>("@repo/module/WorksInPreview");
+
+export const worksInPreview = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
+  Option.getOrElse(Context.getOption(annotations, WorksInPreview), () => false);
 
 const Logs = Context.Service<Logging>("@repo/module/Logs");
 
@@ -80,6 +85,7 @@ export const call = <
     output,
     staff,
     reads = false,
+    inPreview = reads,
     log = reads ? "never" : "change",
     thing,
     many,
@@ -88,6 +94,11 @@ export const call = <
     readonly output: Output;
     readonly staff?: StaffNeeds;
     readonly reads?: boolean;
+    /**
+     * It changes something, and a page has to open in a preview all the same. The handler sees to it
+     * that nothing changes there.
+     */
+    readonly inPreview?: boolean;
     /** As in `operation`. */
     readonly log?: Logging["log"];
     readonly thing?: string;
@@ -96,6 +107,7 @@ export const call = <
 ) => {
   const described = Rpc.make(tag, { payload: input, success: output, error: Refusal })
     .annotate(Reads, reads)
+    .annotate(WorksInPreview, inPreview)
     .annotate(Logs, { log, ...(thing !== undefined && { thing }) });
   const made = many ? described.annotate(Manys, many) : described;
   return staff ? made.annotate(Needs, staff) : made;

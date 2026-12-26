@@ -77,6 +77,8 @@ it("does nothing a second time that changes something", async () => {
     changes: [{ ...booking, values: { name: "Asha" } }],
   });
   expect(book.status).toBe(503);
+  const count = { name: "book", times: 1, per: "day", for: "everybody" };
+  expect((await askAgain("limits.take", count)).status).toBe(503);
   const nobody = await askAgain("accounts.current", {});
   expect(await nobody.json()).toHaveProperty("ok", null);
   expect(await rows("SELECT * FROM records_bookings")).toEqual([]);

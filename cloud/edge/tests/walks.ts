@@ -161,8 +161,8 @@ export async function openWalks() {
     /** What the preview's own code can ask, whatever Pakshi would let it. */
     askRuntime: (path: string, init?: RequestInit) =>
       PAKSHI.preview.fetch(new Request(`https://runtime${path}`, init)),
-    /** One call of the preview's own code. */
-    async call(call: string, input: Json) {
+    /** One call of the code of the live site, or of its preview. */
+    async call(site: keyof typeof PAKSHI, call: string, input: Json) {
       const visitor = { session: null, guest: "a guest", preview: null, address: null };
       const body = JSON.stringify({
         call,
@@ -174,7 +174,7 @@ export async function openWalks() {
         actor: "business",
       });
       const request = new Request("https://runtime/call", { method: "POST", body });
-      return (await PAKSHI.preview.fetch(request)).json<CallAnswer>();
+      return (await PAKSHI[site].fetch(request)).json<CallAnswer>();
     },
     open: ask,
     /** The cookies of somebody who has signed in on the live site. */

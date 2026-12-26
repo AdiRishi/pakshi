@@ -5,7 +5,7 @@ export { Place } from "./attention/place.ts";
 export { activityAt } from "./activity/logs.ts";
 export { type Besides, LoggedChange } from "./activity/write.ts";
 export { type KeptValue, LoggedValue, type Logging } from "./activity/thing.ts";
-export { isReading, loggingOf, manyOf, staffNeedsOf } from "./calls/contract.ts";
+export { isReading, loggingOf, manyOf, staffNeedsOf, worksInPreview } from "./calls/contract.ts";
 export { answering, dispatcherOf, type AnyCalls, type Answer } from "./calls/dispatch.ts";
 export { messageReader } from "./calls/message.ts";
 export type { Choose } from "./lists/choosing.ts";

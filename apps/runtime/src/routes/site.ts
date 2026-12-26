@@ -8,6 +8,7 @@ import {
   isReading,
   messageReader,
   staffNeedsOf,
+  worksInPreview,
 } from "@repo/module/host";
 import { Call, mayDo, needsCode, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -55,6 +56,11 @@ const reads = new Set([
   ...[...known].flatMap(([name, { reads: only }]) => (only ? [name] : [])),
 ]);
 
+const openInPreview = new Set([
+  ...reads,
+  ...[...calls].flatMap(([name, call]) => (worksInPreview(call) ? [name] : [])),
+]);
+
 /** The types of `site` don't have it either, and this holds without them. */
 const refuseVisitor = Effect.fnUntraced(function* (name: string) {
   const operation = known.get(name);
@@ -74,7 +80,7 @@ const refuseVisitor = Effect.fnUntraced(function* (name: string) {
 
 /** Whoever only looks at a draft or a build must not book, pay or send anything by accident. */
 const refuseInPreview = Effect.fnUntraced(function* (call: string) {
-  if (reads.has(call) || !(yield* onlyLooks)) return;
+  if (openInPreview.has(call) || !(yield* onlyLooks)) return;
   return yield* new Refusal({
     code: "preview",
     message: "This is a preview, so nothing is saved, sent or paid.",
