@@ -9,6 +9,8 @@ import { calls } from "@repo/module/contract";
 import {
   nightly,
   answerTo,
+  choosing,
+  defineModule,
   inModule,
   Refusal,
   type Database,
@@ -30,6 +32,7 @@ import { keepRate } from "./checkout/rates.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
+import { orders, OrdersAsked } from "./contract/orders.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
 import { orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
@@ -39,7 +42,8 @@ import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
 import { copyProduct } from "./staff/copy.ts";
 import { findOrders } from "./staff/finds.ts";
-import { countOrders, listAwaited, listOrders, showOrder, showSlips } from "./staff/orders.ts";
+import { allOrders, chooseOrders, countWaiting, listOrders } from "./staff/list.ts";
+import { showOrder, showSlips } from "./staff/orders.ts";
 import {
   deleteCode,
   deleteDelivery,
@@ -74,11 +78,35 @@ import { tidy, tidyJob } from "./tidy.ts";
 const ShopJobs = calls(termsJob, tellBuyerJob, closeUnpaidJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<PaymentsServices | Collections | Files> = {
+const ofOrders = defineModule(orders, {
+  migrations: [],
+  chooses: { "orders.list": choosing(OrdersAsked, chooseOrders) },
+  handlers: {
+    list: listOrders,
+    waiting: countWaiting,
+    get: showOrder,
+    slips: showSlips,
+    send: markSent,
+    correct_tracking: correctSent,
+    ready: markReady,
+    collected: markCollected,
+    step_back: stepBack,
+    change_buyer: changeBuyer,
+    price_of: priceThings,
+    take_back: takeBack,
+    take_back_and_refund: takeBackAndRefund,
+    cancel: cancelOrder,
+    all: allOrders,
+  },
+});
+
+export const shopModule: Module<PaymentsServices | Collections | Files | Email> = {
   id: "shop",
   migrations,
   calls: ShopCalls,
   staff: ShopStaffCalls,
+  operations: ofOrders.operations,
+  ...(ofOrders.chooses && { chooses: ofOrders.chooses }),
   things: {
     order: orderThing,
     stock: stockThing,
@@ -165,21 +193,6 @@ const StaffLayer = ShopStaffCalls.toLayer(
     "shop.codes": handle(listCodes),
     "shop.save_code": handle(saveCode),
     "shop.delete_code": handle(deleteCode),
-    "shop.orders": handle(listOrders),
-    "shop.count_orders": handle(countOrders),
-    "shop.awaited_orders": handle(listAwaited),
-    "shop.order": handle(showOrder),
-    "shop.slips": handle(showSlips),
-    "shop.mark_sent": handle(markSent),
-    "shop.correct_sent": handle(correctSent),
-    "shop.step_back": handle(stepBack),
-    "shop.change_buyer": handle(changeBuyer),
-    "shop.mark_ready": handle(markReady),
-    "shop.mark_collected": handle(markCollected),
-    "shop.price_things": handle(priceThings),
-    "shop.take_back": handle(takeBack),
-    "shop.take_back_and_refund": handle(takeBackAndRefund),
-    "shop.cancel_order": handle(cancelOrder),
     "shop.sales": handle(showSales),
     "shop.export_orders": handle(exportOrders),
   })),

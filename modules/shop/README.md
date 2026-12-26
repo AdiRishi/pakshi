@@ -1,6 +1,6 @@
 # Shop
 
-Sells goods with sizes, stock, discount codes and delivery, and keeps the orders. The SDK's promises are in `packages/pakshi/src/features/shop.ts`, and the calls for staff in `src/contract/staff.ts`.
+Sells goods with sizes, stock, discount codes and delivery, and keeps the orders. The SDK's promises are in `packages/pakshi/src/features/shop.ts`, what the business does with orders in `src/contract/orders.ts`, and the other calls for staff in `src/contract/staff.ts`.
 
 ## How it works
 
@@ -38,22 +38,24 @@ Each step of staff names the status that it fits, and the batch stops if the ord
 
 ## What the database reads
 
-Measured with 20,000 products of three sizes and 100,000 orders of two lines, of which 150 wait to be sent. A list shows 25 products or 50 orders.
+Measured with 20,000 products of three sizes and 100,000 orders of two lines, of which 150 wait to be sent. A list shows 25 products or 50 orders. The orders were measured again with 20,000 of them and one line each.
 
-| What                                       | Rows           |
-| ------------------------------------------ | -------------- |
-| Products, any page                         | 90             |
-| A search for a word that every product has | 1,200          |
-| A search for a word that 1% of them have   | 1,700          |
-| Two such words                             | 2,200 to 2,900 |
-| The cart, or a change of it                | 16 to 26       |
-| From the cart to the payment page          | 160            |
-| Orders, any page or status                 | 400            |
-| An order by its number or email            | 17             |
-| Orders by a name                           | 1,500 to 7,000 |
-| Orders by a name and a surname             | 11,000         |
-| The orders of a day (1,440) as a file      | 11,500         |
-| What is nearly gone, 50 variants           | 170            |
+| What                                               | Rows           |
+| -------------------------------------------------- | -------------- |
+| Products, any page                                 | 90             |
+| A search for a word that every product has         | 1,200          |
+| A search for a word that 1% of them have           | 1,700          |
+| Two such words                                     | 2,200 to 2,900 |
+| The cart, or a change of it                        | 16 to 26       |
+| From the cart to the payment page                  | 160            |
+| Orders, any page of any view                       | 750 to 1,100   |
+| An order by its number or a part of a phone number | 14             |
+| Orders by a name                                   | 1,900          |
+| Orders by a name and a surname                     | 2,900          |
+| Orders with how many there are                     | all of them    |
+| Orders by their amount                             | 8 for each     |
+| The orders of a day (1,440) as a file              | 11,500         |
+| What is nearly gone, 50 variants                   | 170            |
 
 `src/finding/terms.ts` does both searches. If fewer than 1,000 products or orders have one of the words, it starts from those. Otherwise it walks through the newest until the page is full. That takes longest for words that are common alone and rare together.
 
@@ -63,7 +65,10 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 - The names of options, such as "Size" and "S", are the same in every language.
 - A shop sells in the first currency of `payments.currencies`.
 - An order to collect that is packed is `ready` only for staff. The buyer has an email with the place and the times of the delivery, and the site still sees it as `paid`.
-- Orders that wait come with the oldest first, and all other lists of orders with the newest first.
+- The views "To send" and "To collect" come with the oldest first, and all others with the newest first. If buyers have paid for more than there is, the latest orders have to wait (`src/staff/missing.ts`).
+- The email about a step waits for half a minute if the person can still take the step back. The job looks again whether the step is still true, and only then writes `told_at`.
+- Any part of a phone number is found, because each of its ends is a term of the order (`src/orders/terms.ts`). From eight digits on, or with a plus, staff find it with the code of the country and without, whichever the buyer wrote.
+- A typed order number has that order first, and then the orders with these digits in their phone number.
 - The database adds up the sales of a time. `shop.export_orders` has all of its orders in memory, so it takes 10,000 at most.
 - `shop.tidy` deletes carts that nobody touched for 30 days, and drafts and unpaid orders after the same time.
 - `src/pretend.ts` fills in the page for `pakshi/testing`.

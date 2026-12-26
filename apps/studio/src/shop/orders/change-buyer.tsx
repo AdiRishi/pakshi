@@ -27,7 +27,7 @@ export function ChangeBuyer({ order, isOpen, onOpenChange }: ChangeBuyerProps) {
     required: ["name", "email"],
     save: (values) =>
       atFields(async () => {
-        await api.call("shop.change_buyer", {
+        await api.call("orders.change_buyer", {
           id,
           name: values.name,
           email: values.email,

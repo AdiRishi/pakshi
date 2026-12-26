@@ -199,18 +199,18 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
       });
     },
     async send(id: string, { trackingUrl }: { trackingUrl?: string } = {}) {
-      await staff.call("shop.mark_sent", { id, trackingUrl: trackingUrl ?? null });
+      await staff.call("orders.send", { id, trackingUrl: trackingUrl ?? null });
       await settle();
     },
     async takeBack(id: string, things: { readonly [variantId: string]: number }) {
-      const { lines } = await staff.call("shop.order", { id });
+      const { lines } = await staff.call("orders.get", { order: id });
       const asked = Object.entries(things).map(([variant, quantity]) => {
         const line = lines.find((one) => one.variant === variant);
         if (!line) throw new Error(`The order has no variant ${variant}.`);
         return { line: line.id, quantity, restock: true };
       });
-      const amount = await staff.call("shop.price_things", { id, things: asked });
-      await staff.call("shop.take_back_and_refund", {
+      const amount = await staff.call("orders.price_of", { id, things: asked });
+      await staff.call("orders.take_back_and_refund", {
         id,
         once: crypto.randomUUID(),
         things: asked,
@@ -219,7 +219,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
       await settle();
     },
     async cancel(id: string) {
-      await staff.call("shop.cancel_order", { id });
+      await staff.call("orders.cancel", { id });
       await settle();
     },
   };

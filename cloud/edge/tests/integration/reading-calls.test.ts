@@ -65,6 +65,7 @@ const inputs = (booking: string, account: string) => ({
   "data.say_why": { code: "full", problems: [], fields: [], inputs: [], id: "1", reads: "en" },
   "forms.questions": { forms: ["questions"] },
   "forms.thanks": { form: "questions", language: "en" },
+  "orders.all": { status: null, limit: 10, cursor: null },
   "menus.get": { name: "main", language: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },

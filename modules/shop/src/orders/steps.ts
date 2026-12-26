@@ -68,7 +68,7 @@ const moveStock = Effect.fnUntraced(function* (lines: readonly LineRow[], sign: 
  */
 export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Described) {
   const { sql } = yield* Database;
-  const { id, code, email, name, language } = order;
+  const { id, code, email, name, phone, language } = order;
   const number = yield* nextNumber;
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
@@ -78,7 +78,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
       updated_at = ${now} WHERE id = ${id}`,
-    ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", language }),
+    ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
     ...countToSend(sql, id),
   ]);
   const say = forVisitors.in(yield* readerFor(language));

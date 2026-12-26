@@ -9,7 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { OptionsText } from "../catalogue/options.ts";
 import type { Order } from "../contract/index.ts";
-import type { ListedOrder } from "../contract/staff.ts";
+import type { ListedOrder } from "../contract/orders.ts";
 import type { Pool } from "../rules/books.ts";
 import { fulfilmentStates } from "../rules/order.ts";
 
@@ -127,23 +127,27 @@ export function costOf(lines: readonly LineRow[]) {
 const decodeOrders = Schema.decodeUnknownEffect(Schema.Array(OrderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 
-/** One that was paid. Staff see no draft, and none that waits for its money. */
-export type ShownOrder = OrderRow & { readonly paid_at: number };
-export const isShown = (order: OrderRow): order is ShownOrder => order.paid_at !== null;
+/** One that was paid. Nobody packs, sends or counts another one. */
+export type PaidOrder = OrderRow & { readonly paid_at: number };
+export const isPaid = (order: OrderRow): order is PaidOrder => order.paid_at !== null;
 
 /** How staff call the state of an order. */
 export function statusOf(order: OrderRow): ListedOrder["status"] {
   const { status, fulfilment_state: state, collects } = order;
+  if (status === "draft") return "started";
   if (status === "cancelled") return "cancelled";
+  if (order.paid_at === null) return "unpaid";
   if (state === "sent") return "sent";
   if (state === "delivered") return "collected";
-  return state === "packed" && collects ? "ready" : "paid";
+  if (!collects) return "to_send";
+  return state === "packed" ? "ready" : "to_collect";
 }
-/** The site sees one that is packed as paid. */
+/** The site sees one that is paid and still here as paid, wherever staff are with it. */
 export const siteStatusOf = (order: OrderRow): Order["status"] => {
   const status = statusOf(order);
-  if (order.paid_at === null && status !== "cancelled") return "unpaid";
-  return status === "ready" ? "paid" : status;
+  const isSaid =
+    status === "unpaid" || status === "sent" || status === "collected" || status === "cancelled";
+  return isSaid ? status : "paid";
 };
 
 /** What follows WHERE, with ORDER BY and LIMIT. */

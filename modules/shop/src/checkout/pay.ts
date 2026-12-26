@@ -9,6 +9,7 @@ import { writeOptions } from "../catalogue/options.ts";
 import { carryOut } from "../orders/carry-out.ts";
 import { holdOrder } from "../orders/holds.ts";
 import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/rows.ts";
+import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/tax.ts";
 import { forVisitors } from "../texts/index.ts";
 import type { Quote } from "./quote.ts";
@@ -132,6 +133,8 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
         })} WHERE id = ${order.id}`,
         sql`DELETE FROM shop_order_lines WHERE order_id = ${order.id}`,
         ...lines.map((line) => sql`INSERT INTO shop_order_lines ${sql.insert(line)}`),
+        // Staff find it by its buyer, who may ask why it isn't there.
+        ...writeOrderTerms(sql, { id: order.id, number: null, email, name, phone, language }),
         ...(yield* holdOrder(order.id, now + holdFor)),
       ]);
       return (yield* ask(orderMoney, "start", payment)).url;
