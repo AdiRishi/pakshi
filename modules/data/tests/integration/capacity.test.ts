@@ -1,11 +1,10 @@
 import type { CapacityRule, FieldDefinition } from "@repo/definition";
-import { ask, Database, Refusal } from "@repo/module/runtime";
+import { answerTo, ask, Refusal } from "@repo/module/runtime";
 import { watched } from "@repo/testing/watched-storage";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { records } from "../../src/contract/index.ts";
-import { AfterDeleting, isDeleted } from "../../src/index.ts";
+import { type RecordName, records } from "../../src/contract/index.ts";
 import { randomFrom } from "../random.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -463,6 +462,16 @@ it("makes a held record real, also after its time if nobody took the place", asy
 });
 
 it("knows what a deletion takes with it, and tells other modules in the same transaction", async () => {
+  const heard: RecordName[] = [];
+  const listener = {
+    id: "listener",
+    migrations: [],
+    answers: [
+      answerTo(records, "removed", ({ records: names }) =>
+        Effect.sync(() => void heard.push(...names)),
+      ),
+    ],
+  };
   const site = await openSite(
     siteOf({
       stays: collection("records", { name: text }),
@@ -476,6 +485,8 @@ it("knows what a deletion takes with it, and tells other modules in the same tra
         stayId: { kind: "reference", to: "stays", whenDeleted: "clear", optional: true },
       }),
     }),
+    undefined,
+    [listener],
   );
   const stay = (await site.create("stays", { name: "Asha" })).id;
   const meal = (await site.create("meals", { stayId: stay })).id;
@@ -486,21 +497,13 @@ it("knows what a deletion takes with it, and tells other modules in the same tra
     { collection: "meals", id: meal },
     { collection: "stars", id: star },
   ];
-  await site.during(
-    Effect.gen(function* () {
-      const { sql } = yield* Database;
-      expect(yield* ask(records, "going_with", { records: [all[0]!] })).toEqual(all);
-      yield* sql`CREATE TABLE heard (collection TEXT, id TEXT)`;
-      const hear = sql`INSERT INTO heard SELECT DISTINCT collection, id FROM pakshi_touched
-        WHERE ${isDeleted(sql, "collection", "id")}`;
-      yield* ask(records, "remove", { records: [all[0]!] }).pipe(
-        Effect.provideService(AfterDeleting, Effect.succeed([hear])),
-      );
-      expect(yield* sql`SELECT collection, id FROM heard`).toEqual(expect.arrayContaining(all));
-      expect(yield* ask(records, "find", all[1]!)).toMatchObject({ isDeleted: true });
-      expect(yield* ask(records, "describe", { records: all })).toMatchObject({
-        stays: [{ id: stay, name: "Asha" }],
-      });
-    }),
-  );
+  const [first] = all;
+  expect(await site.during(ask(records, "going_with", { records: all.slice(0, 1) }))).toEqual(all);
+  await site.during(ask(records, "remove", { records: all.slice(0, 1) }));
+  expect(heard).toHaveLength(all.length);
+  expect(heard).toEqual(expect.arrayContaining(all));
+  expect(await site.during(ask(records, "find", all[1]!))).toMatchObject({ isDeleted: true });
+  expect(await site.during(ask(records, "describe", { records: all }))).toMatchObject({
+    stays: [{ id: first?.id, name: "Asha" }],
+  });
 });

@@ -1,4 +1,4 @@
-import { Database, Refusal, type RuleBroken } from "@repo/module/runtime";
+import { type Call, Database, type Modules, Refusal, type RuleBroken } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
@@ -12,9 +12,9 @@ interface Check {
   readonly refusal: Refusal;
   readonly broken: Statement<object>;
 }
-/** The same for what a single query can't tell. */
+/** The same for what a single query can't tell, or what other modules do. */
 interface Look {
-  readonly look: Effect.Effect<void, Refusal | SqlError, Database>;
+  readonly look: Effect.Effect<void, Refusal | SqlError, Database | Modules | Call>;
 }
 /** One thing that a change does, or something that must be true at this point of it. */
 export type Part = Statement<object> | Check | Look;

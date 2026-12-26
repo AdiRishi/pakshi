@@ -10,7 +10,15 @@ import {
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
+import {
+  ask,
+  Call,
+  Database,
+  Refusal,
+  type Module,
+  type SiteStorage,
+  type Visitor,
+} from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -183,12 +191,14 @@ export const signedInAs = (session: string | null): Asker => ({
 export async function openSite(
   first: SiteDefinition,
   storage?: (real: SiteStorage) => SiteStorage,
+  /** Hears what the module tells others. */
+  others: readonly Module<never>[] = [],
 ) {
   const files = filesInMemory();
   const site = await openModules({
     ...(storage && { storage }),
     definition: first,
-    modules: [dataModule],
+    modules: [dataModule, ...others],
     layer: dataLayer.pipe(
       Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
     ),

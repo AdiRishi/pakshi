@@ -9,11 +9,10 @@ import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
-import { isPaidFor, refuseWithoutAccount, wasPaidFor } from "../refusals.ts";
+import { refuseWithoutAccount } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
-import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
 import {
   cascade,
@@ -24,6 +23,7 @@ import {
   releaseHold,
 } from "./deleting.ts";
 import { refuseLostPrivate } from "./lost-private.ts";
+import { refuseNeeded, tellRemoved } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
@@ -51,6 +51,7 @@ export const partsFor = Effect.fnUntraced(function* (
     deletions.map(({ collection }) => collection.name),
     now,
   );
+  const since = deletions.flatMap(({ unlessNeededSince }) => unlessNeededSince ?? []);
   const stoppable = deletions.filter(({ evenIfUsed }) => !evenIfUsed);
   const before: readonly Step[] = [
     ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
@@ -107,8 +108,8 @@ export const partsFor = Effect.fnUntraced(function* (
     ...before.map(run),
     ...making,
     ...followed.steps.map(run),
-    ...(yield* stillNeeded(changes)).map(run),
-    ...(deletions.length ? yield* yield* AfterDeleting : []),
+    ...(since.length ? [{ look: refuseNeeded(Math.min(...since)) }] : []),
+    ...(deletions.length ? [{ look: tellRemoved }] : []),
     ...after.map(run),
     ...(yield* deletedEntries(collections, followed.names)),
     ...(yield* erase),
@@ -116,24 +117,6 @@ export const partsFor = Effect.fnUntraced(function* (
     run({ text: "DELETE FROM pakshi_places_before" }),
   ];
   return parts;
-});
-
-/**
- * What `retain` may not take, also among what would go with it. It stands before other modules hear of
- * the deleting, because that ends what they count.
- */
-const stillNeeded = Effect.fnUntraced(function* (changes: readonly Change[]) {
-  const since = changes.flatMap((change) =>
-    change.change === "delete" ? (change.unlessNeededSince ?? []) : [],
-  );
-  if (!since.length) return [];
-  const until = (yield* NeededUntil)("gone.collection", "gone.id");
-  const needed = (moment: number) =>
-    `SELECT 1 FROM ${deletedRecords} gone WHERE ${until} >= ${moment}`;
-  return [
-    { refusal: isPaidFor, text: needed(stillGoing) },
-    { refusal: wasPaidFor, text: needed(Math.min(...since)) },
-  ] satisfies Step[];
 });
 
 const collectionsOf = (changes: readonly Change[]): readonly Collection[] => [

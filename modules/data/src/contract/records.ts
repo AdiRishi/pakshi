@@ -1,5 +1,5 @@
 import { Stored } from "@repo/fields";
-import { contract, operation } from "@repo/module/contract";
+import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Nobody else holds a place: a payment does, until it has arrived. */
@@ -105,6 +105,25 @@ export const records = contract("records", {
       input: { records: names },
       output: Schema.Record(Schema.String, Schema.Array(Row)),
       who,
+      reads: true,
+    }),
+  },
+  hooks: {
+    removed: hook({
+      says: "These records go, whoever deletes them. End what you have for them, such as a bill that nobody has to pay any more.",
+      input: { records: names },
+      output: Schema.Void,
+    }),
+    needed: hook({
+      says: "Until when do you need these records? The site has promised to delete old ones, and that counts from there. Leave out those that you never needed.",
+      input: { records: names },
+      output: Schema.Array(
+        Schema.Struct({
+          ...RecordName.fields,
+          /** Milliseconds since 1970. `null` while it has no end, as while somebody pays for it. */
+          until: Schema.NullOr(Schema.Int),
+        }),
+      ),
       reads: true,
     }),
   },

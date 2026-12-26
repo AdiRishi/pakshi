@@ -33,7 +33,6 @@ import {
 import type { PaymentProvider } from "../src/provider/index.ts";
 import {
   aboutWith,
-  afterDeletingLayer,
   type FindProvider,
   noticeRoute,
   paymentRoutes,
@@ -245,7 +244,6 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     ],
     layer: accessServiceLayer.pipe(
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(afterDeletingLayer),
       Layer.provideMerge(providers),
       Layer.provideMerge(Books.layer),
       Layer.provideMerge(

@@ -9,4 +9,3 @@ export { chooseLanguage } from "./reading/scope.ts";
 export { orRefuse, refusalOf, refuseIf } from "./refusals.ts";
 export { Collections } from "./schema/collections.ts";
 export { thingOf } from "./studio/thing.ts";
-export { AfterDeleting, isDeleted, NeededUntil, stillGoing } from "./writing/after-deleting.ts";
