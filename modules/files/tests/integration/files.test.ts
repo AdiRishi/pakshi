@@ -160,6 +160,9 @@ it("keeps a shared file until its last owner is gone, and an unused one for a da
   vi.setSystemTime(new Date("2027-05-03T10:00:00Z"));
   await site.cleanUp();
   expect((await visitor.open(file.url)).status).toBe(404);
+  expect(await env.FILES.head(`files/${shared}`)).not.toBeNull();
+  vi.setSystemTime(new Date("2027-05-11T10:00:00Z"));
+  await site.cleanUp();
   expect((await env.FILES.list()).objects).toEqual([]);
 });
 

@@ -156,7 +156,7 @@ const make = Effect.gen(function* () {
         sql`UPDATE files SET unused_since = 0 WHERE NOT in_library
           AND id IN (SELECT file_id FROM files_used WHERE ${theirs})`,
         sql`DELETE FROM files_used WHERE ${theirs}`,
-        ...forgetFiles(sql, sql`unused_since = 0 AND ${isUnused(sql)}`),
+        ...forgetFiles(sql, sql`unused_since = 0 AND ${isUnused(sql)}`, 0),
         sql`UPDATE files SET unused_since = NULL WHERE unused_since = 0`,
         yield* jobs.save(cleanUpJob, {}, { key: "soon" }),
       ];

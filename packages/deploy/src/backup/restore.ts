@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
-import { ownFolder, restoredTable, restoringTable } from "@repo/definition/hosting";
+import { ownFolder, restoredTable, restoringTable, quoted } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -23,7 +23,6 @@ import { type AskDatabase, readProgress } from "./progress.ts";
 import {
   insertRows,
   otherStatements,
-  quoted,
   readSchema,
   readTables,
   type SchemaItem,
@@ -101,7 +100,7 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
   ask: AskDatabase<E, R>,
   { at, about: { id } }: OpenedBackup,
   without: readonly string[],
-  progress: number | null,
+  progress: Exclude<Effect.Success<ReturnType<typeof readProgress>>, { kind: "whole" }>,
 ) {
   const local = yield* Effect.acquireRelease(
     Effect.sync(() => new DatabaseSync(at.database, { readOnly: true })),
@@ -112,18 +111,18 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
       reason: `${at.folder} has parts of two backups, because the last one stopped. Make it again with \`npx pakshi backup\`.`,
     });
   const schema = readSchema(local);
-  if (progress === null) yield* ask(createTables(schema, id));
+  if (progress.kind === "empty") yield* ask(createTables(schema, id));
   let step = 0;
   let bytes = 0;
   for (const { statements, bytes: size } of stepsOf(rowsOf(local, readTables(local, without)))) {
     step += 1;
     bytes += size;
-    if (step <= (progress ?? 0)) continue;
+    if (progress.kind === "loading" && step <= progress.step) continue;
     if (step % 10 === 0) yield* report(`Saving the records, ${(bytes / 1e6).toFixed(1)} MB so far`);
     // If the answer gets lost, the same rows come again and are ignored.
     yield* ask([...statements, { sql: `UPDATE ${restoringTable} SET step = ?`, params: [step] }]);
   }
-  yield* ask([
+  return [
     // An external content index has no rows of its own, and the triggers were off while copying.
     ...schema.flatMap(({ name, sql }) =>
       sql.startsWith("CREATE VIRTUAL TABLE") && name.startsWith("pakshi_folded_")
@@ -133,15 +132,7 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
     ...otherStatements(schema, "trigger").map((sql) => ({
       sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
     })),
-    {
-      // By the clock of the site's object, which also dates its payments.
-      sql: `UPDATE pakshi_restores SET restored_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
-        WHERE id = ?`,
-      params: [id],
-    },
-    { sql: `CREATE TABLE IF NOT EXISTS ${restoredTable} (id TEXT NOT NULL)` },
-    { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
-  ]);
+  ];
 });
 
 const fileKeys = Effect.fnUntraced(function* ({ files }: BackupFolder) {
@@ -154,8 +145,10 @@ const keysAtOnce = 200;
 const uploadFiles = Effect.fnUntraced(function* <E, R>(
   runtime: Pick<BackupCalls<E, R>, "knownFiles" | "writeFile">,
   at: BackupFolder,
+  erased: ReadonlySet<string>,
 ) {
-  const keys = yield* fileKeys(at);
+  const all = yield* fileKeys(at);
+  const keys = all.filter((key) => !erased.has(key));
   for (let start = 0; start < keys.length; start += keysAtOnce) {
     const some = keys.slice(start, start + keysAtOnce);
     yield* report(`Uploading files, ${start} of ${keys.length} done`);
@@ -166,6 +159,7 @@ const uploadFiles = Effect.fnUntraced(function* <E, R>(
       { concurrency: 8, discard: true },
     );
   }
+  return all.filter((key) => erased.has(key));
 });
 
 /** A new site can have a newer Pakshi than the backup, but not an older one. */
@@ -198,10 +192,15 @@ export const openBackup = Effect.fn("openBackup")(
   function* (folder: string) {
     const at = yield* openFolder(folder);
     const about = yield* readBackup(at);
-    const planted = (yield* fileKeys(at)).find((key) => key.startsWith(ownFolder));
+    const keys = yield* fileKeys(at);
+    const planted = keys.find((key) => key.startsWith(ownFolder));
     if (planted !== undefined)
       return yield* new RestoreRefused({
         reason: `The folder has the file ${planted}, which no backup has. Somebody has put it there to get into your site. Only use a backup that you made yourself.`,
+      });
+    if (keys.length !== about.files)
+      return yield* new RestoreRefused({
+        reason: "The backup folder does not have all its files. Download it again.",
       });
     return { at, about };
   },
@@ -213,16 +212,55 @@ export type OpenedBackup = Effect.Success<ReturnType<typeof openBackup>>;
 export type NewSite<E, R> = Pick<BackupCalls<E, R>, "about" | "knownFiles" | "writeFile"> &
   Pick<DatabaseCalls<E, R>, "askDatabase">;
 
+export interface Erasures {
+  readonly accounts: readonly string[];
+  readonly files: readonly string[];
+}
+
 /** Puts the records and the files of a backup into a new site. It can stop anywhere and run again. */
 export const fillSite = Effect.fn("fillSite")(
-  function* <E extends KnownError, R>(runtime: NewSite<E, R>, backup: OpenedBackup) {
+  function* <E extends KnownError, R>(
+    runtime: NewSite<E, R>,
+    backup: OpenedBackup,
+    erased: Erasures,
+  ) {
     const ask = runtime.askDatabase;
     const about = yield* runtime.about;
     yield* checkVersion(about, backup.about);
     const progress = yield* readProgress(ask, backup.about.id);
-    if (progress !== "whole")
-      yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
-    yield* uploadFiles(runtime, backup.at);
+    const last =
+      progress.kind === "whole"
+        ? null
+        : yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
+    const omitted = yield* uploadFiles(runtime, backup.at, new Set(erased.files));
+    if (backup.about.hasPeople) {
+      const ids = erased.accounts;
+      for (let i = 0; i < ids.length; i += 1000)
+        yield* ask([
+          {
+            sql: "INSERT OR IGNORE INTO accounts_erased SELECT value FROM json_each(?)",
+            params: [JSON.stringify(ids.slice(i, i + 1000))],
+          },
+        ]);
+    }
+    if (last !== null) {
+      const { id } = backup.about;
+      yield* ask([
+        ...last,
+        {
+          // By the clock of the site's object, which also dates its payments.
+          sql: `UPDATE pakshi_restores SET restored_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+        WHERE id = ?`,
+          params: [id],
+        },
+        { sql: `CREATE TABLE IF NOT EXISTS ${restoredTable} (id TEXT NOT NULL)` },
+        { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
+      ]);
+    }
+    return {
+      erasedFiles: [...backup.about.erasedFiles, ...omitted],
+      missing: backup.about.missing,
+    };
   },
   Effect.catchTag("PlatformError", unreadable),
 );
@@ -235,20 +273,27 @@ export const secretsToSet = ({ about: { secrets } }: OpenedBackup, known: readon
  * Puts a backup into a new site and deploys the site with it. The data goes in before the Runtime
  * has any work, and then the usual deployment runs the migrations that are newer than the backup.
  */
-export const restoreSite = Effect.fn("restoreSite")(function* (
+export const restoreSite = Effect.fn("restoreSite")(function* <E extends KnownError, R>(
   deployment: Deployment,
   folder: string,
+  erasedSince: (source: Backup) => Effect.Effect<Erasures, E, R>,
 ) {
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
+  const erased = yield* erasedSince(backup.about);
   const plan = yield* planDeployment(deployment);
   // Before anything is made for it.
   const { runtime: there, bucket } = plan.found;
   if (there?.label && bucket !== null)
     yield* readProgress((yield* openRuntime(there, bucket))().askDatabase, id);
 
-  const deployed = yield* deploySite(plan, (client) => fillSite(client, backup));
+  let files = { erasedFiles: backup.about.erasedFiles, missing: backup.about.missing };
+  const deployed = yield* deploySite(plan, (client) =>
+    Effect.map(fillSite(client, backup, erased), (found) => {
+      files = found;
+    }),
+  );
   const { site, runtime } = yield* lookAtLiveSite(deployment.name);
   const known = [...secretNames(site.live), ...secretNames(runtime.live)];
-  return { ...deployed, takenAt, workflows, missingSecrets: secretsToSet(backup, known) };
+  return { ...deployed, ...files, takenAt, workflows, missingSecrets: secretsToSet(backup, known) };
 });

@@ -66,3 +66,19 @@ it("keeps an order without its buyer once they are erased, and not while it is o
   await shop.during(tidy());
   expect(await shop.rows("SELECT state FROM payments")).toEqual([{ state: "paid" }]);
 });
+
+it("redacts a restored order awaiting dispatch and tells staff which one to check", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { ids } = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(ids["S"] ?? "");
+  const id = await asha.buy(post);
+  await shop.erase("asha", true);
+  const order = await shop.staff("orders.get", { order: id });
+  expect(order).toMatchObject({ address: null, phone: null });
+  expect(await shop.attention()).toContainEqual({
+    title: `The buyer of order ${order.number} was erased`,
+    count: null,
+  });
+});

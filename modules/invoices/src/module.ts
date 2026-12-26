@@ -145,6 +145,6 @@ export const invoicesModule = defineModule(invoices, {
   finds: findDocuments,
   attention: findOwed,
   explainJob,
-  backup: { files: filesInSql, without: ["invoices_downloads"] },
+  backup: { files: filesInSql, without: ["invoices_downloads", "invoices_expired"] },
   schedules: (site) => [nightly(tidyJob, site)],
 });

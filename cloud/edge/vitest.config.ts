@@ -11,7 +11,10 @@ export default workerTests({
   miniflare: {
     kvNamespaces: ["DIRECTORY"],
     durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
-    workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },
+    workflows: {
+      BACKUPS: { name: "backups", className: "NightlyBackup" },
+      WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" },
+    },
     r2Buckets: ["FILES", "BUILDS"],
     bindings: { INSTALLATION: "try", EMAIL_DOMAIN: "mail.sites.example" },
     // The binding refuses any other sender, so a test sees that a project sends under its own name.

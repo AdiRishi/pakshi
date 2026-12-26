@@ -10,6 +10,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
+import { overdue } from "../backup/module.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
@@ -93,7 +94,16 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
   calls
     .handle("status", () => status)
     .handle("problems", () =>
-      calling({ actor: "business" }, listGivenUp(modules)).pipe(
+      calling(
+        { actor: "business" },
+        Effect.gen(function* () {
+          const jobs = yield* listGivenUp(modules);
+          const at = yield* overdue;
+          return at === null
+            ? jobs
+            : [...jobs, { what: "backups.overdue", count: 1, since: at, at, request: null }];
+        }),
+      ).pipe(
         // Before the first release is live there is none.
         Effect.catchTag("Refusal", () => Effect.succeed([])),
         Effect.map((problems) => ({ problems })),

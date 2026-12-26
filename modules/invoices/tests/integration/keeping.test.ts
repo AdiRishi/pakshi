@@ -238,5 +238,8 @@ it("forgets a document once the law allows it", async () => {
   site.clock.now = Date.parse("2034-12-26T09:00:00Z");
   await site.tick();
   expect((await site.open(invoice?.url ?? "")).status).toBe(404);
+  expect(await site.files()).toHaveLength(2);
+  site.clock.now = Date.parse("2035-01-03T09:00:00Z");
+  await site.tick();
   expect(await site.files()).toEqual([]);
 });
