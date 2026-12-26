@@ -3,6 +3,7 @@ import {
   shopCurrency,
   siteFormat,
   type SiteDefinition as Definition,
+  withOwnLabels,
 } from "@repo/definition";
 
 import { modulesDefinition } from "./added-module.ts";
@@ -37,10 +38,12 @@ export function baseDefinition(
     name,
     timeZone,
     languages,
-    collections: Object.assign(
-      collectionDefinitions(data, null),
-      ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
-      shop && currency !== undefined ? shopCollections(shop, currency) : {},
+    collections: withOwnLabels(
+      Object.assign(
+        collectionDefinitions(data, null),
+        ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
+        shop && currency !== undefined ? shopCollections(shop, currency) : {},
+      ),
     ),
     pages: { ...site.pages },
     secrets: [...new Set([...(site.secrets ?? []), ...(email?.provider?.secrets ?? [])])],

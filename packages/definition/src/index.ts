@@ -26,7 +26,7 @@ export {
   wrongInText,
 } from "./fields/plain-rules.ts";
 export { hasParts, isLeftEmpty } from "./fields/left-empty.ts";
-export { blockLabelOf, labelOf } from "./fields/labels.ts";
+export { blockLabelOf, labelOf, withOwnLabels } from "./fields/labels.ts";
 export {
   companiesOf,
   sitePaymentProvider,
