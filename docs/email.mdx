@@ -69,11 +69,36 @@ site.job("remind-helpers", {
 });
 ```
 
+## How the emails look
+
+Every email to a visitor, yours and Pakshi's, has the colours, the letters and the corners of your site. There is nothing to set up. When your site is built, Pakshi reads these names from the stylesheets in `src`, in `:root` or in Tailwind's `@theme`:
+
+```css title="src/styles.css"
+:root {
+  --background: #fffdf8;
+  --foreground: #2b2118;
+  --muted: #f1eadf;
+  --muted-foreground: #6b5d4f;
+  --primary: oklch(0.5 0.13 145);
+  --primary-foreground: white;
+  --border: #ddd0bf;
+  --radius: 0.5rem;
+  --font-sans: "Inter Variable", sans-serif;
+  --font-heading: "Fraunces Variable", serif;
+}
+```
+
+- **They are the names of shadcn/ui.** A name that you leave out follows from the others, or from [`pages.look`](./pages.mdx). Without any of them, emails are black on white.
+- **A colour can be written in any way that CSS has,** apart from one that lets another shine through. Emails have no dark colours of their own, because mail programs that darken an email do that themselves.
+- **Most mail programs load no fonts.** People see your letters only if their computer has them, so end each list with a common one.
+
+**`npm run dev` shows all of Pakshi's emails at `/pakshi/emails`,** in each language of your site, without pictures and as plain text too. They are filled with made-up orders and payments. To change a sentence, see [What Pakshi says to visitors](./texts.mdx).
+
 ## Rules that cost people time
 
 - **`send` returns when the email is queued.** Pakshi tries again if the mail service doesn't answer, and shows staff what failed and why. Emails that failed for the same reason are one line in Studio, and staff send them again together.
 - **`secret: true` is for what only the reader may know,** such as a code of your own. Studio shows staff the subject of an email that failed, and the database keeps its text so that they can send it again. For a secret one, staff read only who didn't get it, neither the database nor a backup has a word of it, and nobody can send it again. Pakshi does the same with its own sign-in codes, invitations of staff and links for a new password.
-- **`text` is plain paragraphs.** An empty line starts a new one. Pakshi adds the name of the site, and web addresses become links. There is no HTML.
+- **`text` is plain paragraphs.** An empty line starts a new one. Pakshi adds the name of the site and its address, and web addresses in the text become links. There is no HTML. Pakshi makes a designed version and a plain one of it.
 - **`to: "staff"`** reaches everybody who wants these emails. Each member of staff chooses that in Studio. It goes to every role, so don't put into it what only some may see. The email of [`notify`](./forms.mdx) leaves out who may not read messages.
 - **In an event or a job, a repeated run doesn't send the same email twice.** Use `once` to keep it to one across different runs.
 - **For a letter to many people,** pass `unsubscribe`, so that mail services show a button that stops the letters. [Letters to everybody](./letters.mdx) has the whole example.
@@ -93,4 +118,4 @@ The domain in `from` has to be set up in [Cloudflare Email Service](https://deve
 | `An email needs a subject.` | A value in the subject or the text was empty. |
 | `Property 'send' does not exist on type 'TurnedOff<...>'` | Add `email: { from }` to the definition. |
 | `unsubscribe needs a whole address` | Pass `site.url("/...")` or the `url` of a private link, and not only a path. |
-| Staff see `The site may not send emails from its address yet` | Set up the domain of `email.from` in Cloudflare Email Service. Then press "Try again" in Studio. |
+| Staff see `Cloudflare doesn't let the site send from hello@... yet` | Set up the domain of `email.from` in Cloudflare Email Service. Then press "Try again" in Studio. |
