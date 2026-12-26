@@ -1,5 +1,6 @@
 import type { Collections, Fields } from "@repo/module/site";
 
+import type { clientOf } from "../client.ts";
 import type { Extension } from "./site-definition.ts";
 
 /** What `defineExtension` was given, for the site that uses the extension. */
@@ -19,7 +20,7 @@ export const extensionFrom = <Own, Methods, Events, Needs extends string>(
 
 export const partsOf = (extension: Extension<unknown, unknown>) =>
   // SAFETY: Only `extensionFrom` makes one.
-  extension as Extension<unknown, unknown> & ExtensionParts;
+  extension as ExtensionParts<ReturnType<typeof clientOf>>;
 
 /** An event of the site and one of an extension can't have the same name, so no first word is of both. */
 export function checkEventNames(events: readonly string[], keys: readonly string[]) {

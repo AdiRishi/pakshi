@@ -20,7 +20,7 @@ import { contextOf, runIn, type Context, type Visitor } from "./calling/context.
 import { leaveCookies, signInOf, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
-import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
+import { type ClientParts, type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsSystem, encodeAccount, signInPath, type Account } from "./features/accounts.ts";
 import type { Unsent } from "./handlers/outgoing.ts";
 import { sign } from "./handlers/signatures.ts";
@@ -300,10 +300,11 @@ export async function startTestSite<S extends AnySite>(
 
   const studio = { staff, settle };
   const content = publishing(scope, studio);
+  const shop: ClientParts<TestShop<DefinitionOf<S>>> = shopAsStaff(definition, studio, content);
 
   return {
     // SAFETY: The type offers it only if the definition has a shop.
-    shop: shopAsStaff(definition, studio, content) as never,
+    shop: shop as TestSite<S>["shop"],
     // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
     publish: content.publish as TestSite<S>["publish"],
     async approve(collection, id) {

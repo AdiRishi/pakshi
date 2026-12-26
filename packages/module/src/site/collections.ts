@@ -273,13 +273,7 @@ export type FieldsOf<M extends Made, F, HasPage, Staff = "edit", StaffAsk = fals
 };
 
 /** The options of a collection as they were written. Each builder's own signature checks them. */
-interface Written {
-  readonly fields: unknown;
-}
-const keep = (made: Made, options: Written) =>
-  // SAFETY: A collection is its options as data. What else is in its type, such as `hasPage`, is
-  // only there for the compiler, and nothing reads it when the site runs.
-  ({ ...options, made }) as never;
+type Written = { readonly fields: unknown };
 
 /**
  * STAFF write these in Studio: articles, team members, events. Every entry has drafts, history and
@@ -307,7 +301,7 @@ export function content<
   indexes?: readonly (Scalar<F> | readonly Scalar<F>[])[];
 }): Collection<"content", F, [], false, Q, string, [G] extends [never] ? false : true>;
 export function content(options: Written) {
-  return keep("content", options);
+  return { ...options, made: "content" } as const;
 }
 
 /** One entry that always exists, which STAFF write in Studio: the homepage, opening hours. */
@@ -320,7 +314,7 @@ export function single<const F extends Fields, const G extends `/${string}` = ne
   showIf?: ShowIf<NoInfer<F>>;
 }): Collection<"single", F, [], false, {}, string, [G] extends [never] ? false : true>;
 export function single(options: Written) {
-  return keep("single", options);
+  return { ...options, made: "single" } as const;
 }
 
 /** YOUR CODE writes these: bookings, replies, votes. Staff can see them in Studio, and change them unless you say no. */
@@ -472,7 +466,7 @@ export function records<
   D extends false ? false : true
 >;
 export function records(options: Written) {
-  return keep("records", options);
+  return { ...options, made: "records" } as const;
 }
 
 /** VISITORS write these from a page, with `<Form to="enquiries">`: contact, sign-up, feedback. Pakshi stops spam. */
@@ -523,7 +517,7 @@ export function form<
   readonly notifies: [T] extends [never] ? false : true;
 };
 export function form(options: Written) {
-  return keep("form", options);
+  return { ...options, made: "form" } as const;
 }
 
 /** What a visitor answered to the questions that staff added. */
