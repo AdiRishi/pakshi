@@ -4,11 +4,11 @@ import * as Effect from "effect/Effect";
 
 import { readOptions } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
-import { freeStock } from "../catalogue/stock.ts";
-import { allot } from "../rules/allot.ts";
 import { problemOf } from "../rules/codes.ts";
 import { priceOfThings } from "../rules/totals.ts";
 import { shopOfSite } from "../site.ts";
+import { allot } from "../stock/allot.ts";
+import { freeStock } from "../stock/free.ts";
 import { findCodes } from "./code.ts";
 
 interface LineRow {
