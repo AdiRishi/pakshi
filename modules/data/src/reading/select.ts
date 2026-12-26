@@ -24,6 +24,7 @@ const systemNames = (definition: CollectionDefinition) =>
     ? [
         "id",
         "publishedAt",
+        "updatedAt",
         "language",
         "languages",
         ...(definition.path === undefined ? [] : ["url", "seo"]),

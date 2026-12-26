@@ -1,0 +1,20 @@
+import * as Effect from "effect/Effect";
+
+import { writeObject } from "../account/bucket.ts";
+import { keysOf, listRuntimes } from "./runtimes.ts";
+
+/** Reads the version of the Runtime that a program brings along: its name, and what `packRuntime` made. */
+export type OwnRuntime = (part: "version" | "about" | "files") => Promise<Uint8Array>;
+
+/** All versions that a project can have. The program's own one is among them from the first look. */
+export const listWithOwn = Effect.fn("listWithOwn")(function* (read: OwnRuntime) {
+  const own = (part: Parameters<OwnRuntime>[0]) => Effect.promise(() => read(part));
+  const version = new TextDecoder().decode(yield* own("version"));
+  const stored = yield* listRuntimes;
+  if (stored.some((one) => one.version === version)) return stored;
+  const keys = keysOf(version);
+  yield* writeObject(keys.files, yield* own("files"));
+  // Last, because it says that the version is there.
+  yield* writeObject(keys.about, yield* own("about"));
+  return yield* listRuntimes;
+});

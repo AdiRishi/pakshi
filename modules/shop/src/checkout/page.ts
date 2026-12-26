@@ -2,8 +2,8 @@ import { CurrentAccount, Accounts } from "@repo/accounts";
 import { placeForm } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
 import { Database, readerFor, Site } from "@repo/module/runtime";
-import { goOn, html, leave, show, type Visit } from "@repo/pages";
-import { Books } from "@repo/payments";
+import { html, leave, show, type Visit } from "@repo/pages";
+import { Books, payAtOnce } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import { explainCode } from "../cart/explain-code.ts";
@@ -13,8 +13,8 @@ import { shopOfSite } from "../site.ts";
 import { forVisitors } from "../texts/index.ts";
 import { check, fieldsOf, readTyped, type Mistakes, type Typed, typedFor } from "./answers.ts";
 import { checkoutForm } from "./form.ts";
-import { goToPay } from "./pay.ts";
-import { quoteFor, textOf } from "./quote.ts";
+import { askForMoney } from "./pay.ts";
+import { quoteFor, textOf, totalWith } from "./quote.ts";
 
 const pathOf = ({ secret }: OrderRow) => `/pakshi/checkout/${secret}`;
 
@@ -95,11 +95,8 @@ const look = Effect.fnUntraced(function* (order: OrderRow, owner: string, form: 
   const typed = readTyped(form, yield* knownAbout(order));
   const country = deliverTo.includes(typed.country) ? typed.country : (deliverTo[0] ?? "");
   const from = form.get(fieldsOf) ?? order.address?.country ?? country;
-  return {
-    countries: deliverTo,
-    typed: typedFor(country, from, typed),
-    quote: yield* quoteFor(owner, order, country),
-  };
+  const quote = yield* quoteFor(owner, order, country);
+  return { countries: deliverTo, typed: typedFor(country, from, typed), quote };
 });
 
 /** Every country that a site can name has one. */
@@ -153,18 +150,28 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   if ("mistakes" in checked) return yield* showForm(visit, order, seen, checked);
   if (form.get("seen") !== textOf(seen.quote))
     return yield* showForm(visit, order, seen, { trouble: say("changed") });
+  const { delivery } = checked.answers;
+  const { currency } = seen.quote;
+  const amount = totalWith(seen.quote, delivery);
+  // Without scripts, the page has the total of the way that was chosen before.
+  if (form.get("total") !== String(amount))
+    return yield* showForm(visit, order, seen, {
+      trouble: say("totalNow", {
+        delivery: delivery.name,
+        amount: { minorUnits: amount, currency },
+      }),
+    });
 
-  const url = yield* goToPay(order, seen.quote, checked.answers).pipe(
-    Effect.map((address) => (address === null ? null : new URL(address))),
+  const showAgain = Effect.fnUntraced(function* (trouble: string) {
+    return yield* showForm(visit, order, yield* look(order, owner, form), { trouble });
+  });
+  const payment = yield* askForMoney(order, seen.quote, checked.answers).pipe(
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
   );
-  if (url === null) return yield* instead(visit, yield* orderById(order.id));
-  if (!(url instanceof URL)) {
-    // Somebody else was faster, or a provider doesn't take so little.
-    const trouble = url.code === "invalid" ? say("tooLittle") : say("changed");
-    return yield* showForm(visit, order, yield* look(order, owner, form), { trouble });
-  }
-  return url.pathname.startsWith("/pakshi/")
-    ? yield* goOn(visit, url.pathname)
-    : yield* leave(visit, url);
+  if (payment === null) return yield* instead(visit, yield* orderById(order.id));
+  // Somebody else was faster, or a provider doesn't take so little.
+  if (!("id" in payment))
+    return yield* showAgain(say(payment.code === "invalid" ? "tooLittle" : "changed"));
+  const paying = yield* payAtOnce(visit, { id: payment.id, amount });
+  return "trouble" in paying ? yield* showAgain(paying.trouble) : paying.page;
 });

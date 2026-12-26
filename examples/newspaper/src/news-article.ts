@@ -14,7 +14,7 @@ export function newsArticle(story: OpenStory) {
     mainEntityOfPage: story.seo.url,
     image: story.photo ? [new URL(story.photo.url, origin).href] : [],
     datePublished: story.publishedAt,
-    dateModified: story.changedAt,
+    dateModified: story.updatedAt,
     inLanguage: story.language,
     articleSection: story.section,
     isAccessibleForFree: true,

@@ -18,6 +18,7 @@ import {
   type FormName,
   partsOf,
 } from "./form-parts.ts";
+import { sayLostInputs } from "./lost-inputs.ts";
 import { OwnInputs, sayTimeOpen } from "./own-inputs.tsx";
 import { Paragraphs } from "./paragraphs.tsx";
 import { QuestionInput } from "./question-input.tsx";
@@ -141,6 +142,7 @@ export function Form<const N extends FormName>({
   return (
     <form
       id={anchor}
+      ref={(form) => sayLostInputs(form, `<Form to="${to}">`, inputs)}
       {...props}
       action={formPath(to)}
       method="post"

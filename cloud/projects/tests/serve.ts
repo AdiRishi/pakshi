@@ -6,7 +6,7 @@ import { doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Schema from "effect/Schema";
 
 import { openCloud } from "../src/index.ts";
-import { fakeCloud } from "./fake-cloud.ts";
+import { fakeCloud, scriptOf } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 import { answerPassedOn, listen } from "./listen.ts";
 import { buildOf, runtimeOf } from "./project.ts";
@@ -72,7 +72,7 @@ export async function serveFakeCloud() {
     if (webhooks) for (const database of account.databases.values()) database.webhooks = webhooks;
     if (staff)
       for (const [key, database] of account.databases)
-        if (key.endsWith(`/${staff.project}`)) database.staff = staff.emails;
+        if (key === scriptOf.runtime(staff.project)) database.staff = staff.emails;
     if (history)
       for (const database of account.databases.values()) {
         const { sql, past, releases } = database;

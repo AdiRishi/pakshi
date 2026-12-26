@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
+import { isForgottenRun } from "./errors.ts";
 import { openWorkflows } from "./limits.ts";
 
 interface Limit {
@@ -80,8 +81,7 @@ export class Usage extends DurableObject<Bindings> {
           const run = await this.env.WORKFLOWS.get(id);
           if (ended.has((await run.status()).status)) this.endRun(id);
         } catch (error) {
-          // Cloudflare forgets a run some days after it has ended.
-          if (String(error).includes("not_found")) this.endRun(id);
+          if (error instanceof Error && isForgottenRun(error)) this.endRun(id);
         }
       }),
     );

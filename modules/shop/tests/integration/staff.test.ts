@@ -91,9 +91,11 @@ it("copies a product as a draft whose variants have a stock of their own", async
 it("lets staff correct what they sent, and send it again", async () => {
   const { shop, jumper, asha, id, subjects } = await sellOne();
   const toSend = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"])?.toSend;
-  await shop.staff("orders.send", { id, tracking: "https://post.example/WRONG" });
+  const sent = await shop.staff("orders.send", { id, tracking: "https://post.example/WRONG" });
+  const { parcel } = sent;
   await shop.staff("orders.correct_tracking", {
     id,
+    parcel,
     tracking: "https://post.example/AB1",
     tellBuyer: true,
   });
@@ -104,16 +106,17 @@ it("lets staff correct what they sent, and send it again", async () => {
   expect(shop.emails.at(-1)?.text).toContain("https://post.example/AB1");
 
   expect(await toSend()).toBe(0);
-  await shop.staff("orders.step_back", { id, from: "sent" });
+  await shop.staff("orders.step_back", { id, parcel, from: "sent" });
   expect(await toSend()).toBe(1);
   // Staff find the link again, and the buyer doesn't see it before it is true.
-  expect(await asha.order(id)).toMatchObject({ status: "paid", trackingUrl: null });
+  expect(await asha.order(id)).toMatchObject({ status: "paid", parcels: [] });
   expect(await shop.staff("orders.get", { order: id })).toMatchObject({
-    trackingUrl: "https://post.example/AB1",
-    toldAt: expect.any(Number),
+    parcels: [
+      { state: "packed", trackingUrl: "https://post.example/AB1", toldAt: expect.any(Number) },
+    ],
   });
   await expect(
-    shop.staff("orders.correct_tracking", { id, tracking: null, tellBuyer: true }),
+    shop.staff("orders.correct_tracking", { id, parcel, tracking: null, tellBuyer: true }),
   ).rejects.toMatchObject({ code: "condition" });
   await shop.staff("orders.send", { id, tracking: null });
   expect(await subjects()).toHaveLength(4);
@@ -179,8 +182,7 @@ it("shows staff whose money is on its way, and how many orders there are", async
   const { shop, jumper } = await sellOne();
   const ben = browserOf(shop, "ben");
   await ben.add(jumper.ids["S"] ?? "", 2);
-  const paying = await ben.goToPay({ ...post, name: "Ben Hale" });
-  const { bank } = await ben.agree(paying);
+  const { url: paying, bank } = await ben.goToPay({ ...post, name: "Ben Hale" });
   await shop.pay(bank ?? "", { days: 3 });
   await ben.comeBack(paying);
   // Cara leaves at the payment, so she has no number.
@@ -195,7 +197,7 @@ it("shows staff whose money is on its way, and how many orders there are", async
   const [started] = unpaid.items;
   expect(await shop.staff("orders.get", { order: started?.id ?? "" })).toMatchObject({
     status: "started",
-    canComeBack: "none",
+    canLeaveOut: "none",
   });
   expect(await shop.staff("orders.waiting", {})).toEqual({ toSend: 1, toCollect: 0 });
 });
@@ -206,8 +208,7 @@ it("cancels an order whose money is still on its way, and gives it back when it 
   const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "");
-  const url = await asha.goToPay(post);
-  const { bank } = await asha.agree(url);
+  const { url, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
   await asha.comeBack(url);
   const [row] = await shop.rows("SELECT id FROM shop_orders");
@@ -265,7 +266,9 @@ it("tells the buyer the number that somebody scanned, and refuses half a link", 
   await shop.staff("orders.send", { id, tracking: " AB 123 456 GB " });
   await shop.settle();
   expect(shop.emails.at(-1)?.text).toContain("AB 123 456 GB");
-  expect(await asha.order(id)).toMatchObject({ tracking: "AB 123 456 GB", trackingUrl: null });
+  expect(await asha.order(id)).toMatchObject({
+    parcels: [{ tracking: "AB 123 456 GB", trackingUrl: null }],
+  });
 });
 
 it("counts on the first page what the views show, and says why an order can't be sent", async () => {
@@ -320,12 +323,14 @@ it("narrows and counts the orders, and shows no amounts to somebody who packs", 
 it("writes to the buyer half a minute after a step that somebody can still take back", async () => {
   const { shop, id, subjects } = await sellOne();
   const before = (await subjects()).length;
-  await shop.staff("orders.send", { id, tracking: null, canTakeBack: true });
+  const { parcel } = await shop.staff("orders.send", { id, tracking: null, canTakeBack: true });
   await shop.advance(10_000);
-  await shop.staff("orders.step_back", { id, from: "sent" });
+  await shop.staff("orders.step_back", { id, parcel, from: "sent" });
   await shop.advance(60_000);
   expect(await subjects()).toHaveLength(before);
-  expect(await shop.staff("orders.get", { order: id })).toMatchObject({ toldAt: null });
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+    parcels: [{ toldAt: null }],
+  });
 
   await shop.staff("orders.send", { id, tracking: null, canTakeBack: true });
   await shop.advance(60_000);
@@ -343,7 +348,7 @@ it("tells a buyer when and where to collect their order, and takes it off the li
       ({ number, status }) => [number, status],
     );
   expect(await waiting()).toEqual([["1002", "to_collect"]]);
-  await shop.staff("orders.ready", { id });
+  const { parcel } = await shop.staff("orders.ready", { id });
   await expect(shop.staff("orders.ready", { id })).rejects.toMatchObject({ code: "condition" });
   expect(await waiting()).toEqual([["1002", "ready"]]);
   expect((await subjects()).slice(2)).toEqual(["asha@home.example: Your order 1002 is ready"]);
@@ -352,7 +357,8 @@ it("tells a buyer when and where to collect their order, and takes it off the li
   expect(await asha.order(id)).toMatchObject({ status: "paid" });
 
   await shop.staff("orders.collected", { id });
-  const stepBack = (from: "collected" | "ready") => shop.staff("orders.step_back", { id, from });
+  const stepBack = (from: "collected" | "ready") =>
+    shop.staff("orders.step_back", { id, parcel, from });
   await stepBack("collected");
   // A second click on the same button doesn't go back one step more.
   await expect(stepBack("collected")).rejects.toMatchObject({ code: "condition" });
@@ -397,6 +403,7 @@ it("prints what is left of each order, with the address that it goes to", async 
   await shop.staff("orders.take_back", {
     id: second,
     once: "one-is-torn",
+    from: "shelf",
     things: [{ line: line?.id ?? "", quantity: 1, restock: false }],
   });
   expect(await shop.staff("orders.slips", { orders: [second, id] })).toMatchObject([
@@ -426,6 +433,7 @@ it("adds up what was sold in a time, without what was cancelled or came back", a
   await shop.staff("orders.take_back_and_refund", {
     id: second,
     once: "one",
+    from: "shelf",
     things: [{ line: scarves?.id ?? "", quantity: 1, restock: true }],
     amount: pounds(3000),
   });

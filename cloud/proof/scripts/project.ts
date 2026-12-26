@@ -89,7 +89,7 @@ export function openProject({ installation, passOn }: Place, name: string) {
     /** What the CLI does: it offers the build, uploads what is missing, and offers it again. */
     async upload({ manifest, files }: Packed) {
       for (;;) {
-        const offer = await cloud.offerBuild(project, JSON.parse(JSON.stringify(manifest)));
+        const offer = await cloud.offerBuild(project, JSON.parse(JSON.stringify(manifest)), []);
         if (offer.status !== "done") throw new Error(offer.reason);
         if (!offer.missing.length) return offer.build;
         await Promise.all(

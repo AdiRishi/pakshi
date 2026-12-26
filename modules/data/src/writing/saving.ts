@@ -61,12 +61,14 @@ function update(collection: Collection, target: Target, edit: Edit, now: number)
   const set = [
     "version = ?",
     "updated_at = ?",
+    ...(edit.accountId === undefined ? [] : ["account_id = ?"]),
     ...columns.map(([key]) => `${identifier(key)} = ?`),
     ...(more === null ? [] : ["more = json_patch(more, ?)"]),
   ];
   const bound = [
     edit.version,
     now,
+    ...(edit.accountId === undefined ? [] : [edit.accountId]),
     ...columns.map(([, value]) => value),
     ...(more === null ? [] : [more]),
   ];

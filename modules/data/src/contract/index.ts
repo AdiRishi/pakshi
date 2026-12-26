@@ -14,6 +14,7 @@ import { Question } from "./staff/records.ts";
 
 export type { Row } from "./row.ts";
 export { type EntryName, published } from "./published.ts";
+export { goods } from "./goods.ts";
 export { type ReadyRecord, type RecordName, records } from "./records.ts";
 
 const Filter = Schema.Record(Schema.String, Schema.Json);

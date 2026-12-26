@@ -1,4 +1,4 @@
-import { ActionForm, useNewPasskey } from "pakshi/react";
+import { ActionForm, Time, useNewPasskey } from "pakshi/react";
 import type { ReactNode } from "react";
 
 import { type openAccount, removePasskey, saveDetails, signOut } from "./account-actions";
@@ -125,10 +125,10 @@ function Passkeys({ passkeys }: Pick<AccountProps["account"], "passkeys">) {
       <p className="m-0">{words.passkeyWhy}</p>
       {passkeys.length > 0 && (
         <ul className="m-0 grid w-full list-none p-0">
-          {passkeys.map(({ id, browser, system, added, elsewhere }) => (
+          {passkeys.map(({ id, browser, system, createdAt, elsewhere }) => (
             <li key={id} className="flex flex-wrap items-center justify-between gap-x-6">
               <span>
-                {words.passkeyOn(browser, system)}, {added}.{" "}
+                {words.passkeyOn(browser, system)}, <Time value={createdAt} />.{" "}
                 {elsewhere !== null && words.passkeyElsewhere(elsewhere)}
               </span>
               <ActionForm action={removePasskey} values={{ id }}>

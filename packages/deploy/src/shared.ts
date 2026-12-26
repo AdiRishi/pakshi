@@ -21,6 +21,8 @@ export { Account } from "./cloudflare/account.ts";
 export { uploadAssets } from "./cloudflare/assets.ts";
 export {
   type ApiCall,
+  type ApiPath,
+  at,
   call,
   Cloudflare,
   ensure,

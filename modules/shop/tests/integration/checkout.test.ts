@@ -23,9 +23,10 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
     lines: [{ total: pounds(3600), note: "Wrap it, please" }, { total: pounds(2050) }],
   });
 
-  const url = await asha.goToPay(post);
-  expect((await asha.get(url)).text).toContain("Pay £54.80");
-  const { bank } = await asha.agree(url);
+  const checkout = await asha.checkout();
+  const page = await asha.get(checkout);
+  expect(page.text).toMatch(/Royal Mail, £3.95.*Pay £54.80/u);
+  const { url, bank } = await asha.pressPay(checkout, page, post);
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(url);
   const id = /^\/order\?order=([0-9a-f-]{36})$/u.exec(back.location ?? "")?.[1] ?? "";
@@ -75,7 +76,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   await shop.settle();
   expect(await asha.order(id)).toMatchObject({
     status: "sent",
-    trackingUrl: "https://post.example/AB1",
+    parcels: [{ trackingUrl: "https://post.example/AB1" }],
   });
   expect(shop.emails[1]).toMatchObject({ subject: "Your order 1001 is on its way" });
   await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({
@@ -84,12 +85,12 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
 });
 
 const inFrench = {
-  pages: ["Livraison", "Votre commande"],
+  pages: ["Finaliser la commande", "Votre commande"],
   subjects: ["Votre reçu : Commande 1001", "Votre commande 1001 est en route"],
   address: "Adresse de livraison\nAsha Verma\n1 Mill Street\nLeeds\nLS1 1AA\nRoyaume-Uni",
 };
 const inEnglish = {
-  pages: ["Delivery", "Your order"],
+  pages: ["Checkout", "Your order"],
   subjects: ["Your receipt: Order 1001", "Your order 1001 is on its way"],
   address: "It goes to\nAsha Verma\n1 Mill Street\nLeeds\nLS1 1AA\nUnited Kingdom",
 };
@@ -106,9 +107,8 @@ it.each([
   await asha.add(jumper.ids["S"] ?? "");
   const checkout = await asha.get(await asha.checkout());
   for (const title of says.pages) expect(checkout.text).toContain(title);
-  const payment = await asha.goToPay(post);
+  const { url: payment, bank } = await asha.goToPay(post);
   expect((await asha.get(payment)).html).toContain(checkout.html.match(/<html[^>]*>/u)?.[0]);
-  const { bank } = await asha.agree(payment);
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(payment);
   const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
@@ -136,11 +136,10 @@ it("shows a new price before anybody pays it", async () => {
   expect(second.text).toContain("Something in your order has changed");
   expect(second.text).toContain("£21.00");
 
-  const payment = (await asha.fill(url, second, post)).location ?? "";
-  expect((await asha.get(payment)).text).toContain("Pay £24.95");
-  // From here on, what the page shows is what they pay.
+  expect(second.text).toContain("Pay £24.95");
+  const { url: payment, bank } = await asha.pressPay(url, second, post);
+  // From here on, what the page showed is what they pay.
   await jumper.changePrices({ S: 9900 });
-  const { bank } = await asha.agree(payment);
   await shop.pay(bank ?? "");
   await asha.comeBack(payment);
   expect(
@@ -156,8 +155,7 @@ it("keeps the order as it was paid if the buyer pays it while they change it in 
   await asha.add(jumper.ids["S"] ?? "");
   const url = await asha.checkout();
   const page = await asha.get(url);
-  const payment = (await asha.fill(url, page, post)).location ?? "";
-  const { bank } = await asha.agree(payment);
+  const { bank } = await asha.pressPay(url, page, post);
   await asha.add(jumper.ids["S"] ?? "", 2);
   const second = await asha.get(url);
   await shop.pay(bank ?? "");
@@ -188,7 +186,7 @@ it("delivers only where staff set a price, and asks for what is missing", async 
   const ireland = await asha.fill(url, page, { ...post, country: "IE" });
   expect(ireland.location).toBeNull();
   expect(ireland.text).toContain("An Post, £9.00");
-  expect(ireland.text).toContain("Choose one of these.");
+  expect(ireland.text).toContain("Pay £27.00");
 
   const empty = await asha.fill(url, page, { ...post, line1: "", email: "asha" });
   expect(empty.text).toContain("Please fill this in.");
@@ -197,13 +195,39 @@ it("delivers only where staff set a price, and asks for what is missing", async 
   expect(wrong.location).toBeNull();
   expect(wrong.text).toContain("It should look like EC1Y 8SY.");
 
-  // Whoever collects it needs no address.
+  // Whoever collects it needs no address. Without a script, the page had another total.
   const collected = { delivery: "collect", line1: "", city: "", postcode: "" };
-  const payment = (await asha.fill(url, page, collected)).location ?? "";
-  expect((await asha.get(payment)).text).toContain("Pay £18.00");
-  // Going back to change it changes the same payment.
-  expect((await asha.fill(url, await asha.get(url), post)).location).toBe(payment);
-  expect((await asha.get(payment)).text).toContain("Pay £21.95");
+  const other = await asha.fill(url, page, collected);
+  expect(other.text).toContain("With Collect it in Hebden, your order is £18.00 in total.");
+  expect(other.text).toContain("Pay £18.00");
+  const { url: payment } = await asha.pressPay(url, other, collected);
+  // Whoever comes back and chooses again pays the same payment, for its new amount.
+  const again = await asha.fill(url, await asha.get(url), post);
+  expect(again.text).toContain("Pay £21.95");
+  const changed = await asha.pressPay(url, again, post);
+  expect(changed.url).toBe(payment);
+  expect(changed.bank).not.toBeNull();
+});
+
+it("keeps what somebody typed if the bank doesn't answer, and asks for the money once", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "");
+  const url = await asha.checkout();
+  await shop.bankAnswers(false);
+  const refused = await asha.fill(url, await asha.get(url), { ...post, city: "Hebden Bridge" });
+  expect(refused.text).toContain("you haven't been charged");
+  expect(refused.html).toContain('value="Hebden Bridge"');
+
+  await shop.bankAnswers(true);
+  const { url: payment, bank } = await asha.pressPay(url, refused, post);
+  // A second press, or a second tab, leads to the same page of the bank.
+  expect((await asha.pressPay(url, refused, post)).bank).toBe(bank);
+  await shop.pay(bank ?? "");
+  await asha.comeBack(payment);
+  expect(await shop.paymentsAtBank()).toHaveLength(1);
 });
 
 it("sends an order for nothing without a payment", async () => {
@@ -214,9 +238,7 @@ it("sends an order for nothing without a payment", async () => {
   const asha = browserOf(shop, "guest-1");
   await asha.add(jumper.ids["S"] ?? "");
   await asha.useCode("gift");
-  const next = await asha.goToPay({ delivery: "collect" });
-  await shop.settle();
-  const id = next.split("order=")[1] ?? "";
+  const id = await asha.buy({ delivery: "collect" });
   expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(0) });
   expect(shop.events).toMatchObject([{ name: "order.paid" }]);
 

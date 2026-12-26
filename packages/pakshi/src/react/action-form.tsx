@@ -23,6 +23,7 @@ import { takeBack, withoutGoOn } from "../page/waiting.ts";
 import { type Filled, filledWith, formOf, putFiles } from "./filled.ts";
 import { type AnyFormParts, type FormChildren, partsOf } from "./form-parts.ts";
 import { rememberPlace } from "./keep-place.ts";
+import { sayLostInputs } from "./lost-inputs.ts";
 import type { OpenedForm } from "./opened-form.ts";
 import { OwnInputs, sayTimeOpen } from "./own-inputs.tsx";
 import { Paragraphs } from "./paragraphs.tsx";
@@ -173,6 +174,8 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     form?.reset();
     if (pressed.current) rememberPlace(thanked.current ?? pressed.current)();
   }, [answer]);
+
+  useEffect(() => sayLostInputs(element.current, "An <ActionForm>", opened.inputs));
 
   const isDone = answer ? answer.ok : opened.isDone;
   if (isDone && thanks !== undefined)

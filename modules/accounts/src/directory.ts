@@ -5,8 +5,9 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { Accounts } from "./accounts.ts";
+import { bringIn } from "./people/bring-in.ts";
 import { callPeople } from "./people/called.ts";
-import { canSignIn } from "./people/may-sign-in.ts";
+import { canSignIn, countUninvited } from "./people/may-sign-in.ts";
 import { describeRows, findPeopleByIds, findPerson } from "./people/rows.ts";
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
@@ -37,6 +38,13 @@ export const accountsServiceLayer = Layer.effect(
         const person = yield* findPerson(id);
         return person !== null && (yield* canSignIn(person));
       }, Effect.provideContext(services)),
+      bringIn: (person, known = null) =>
+        bringIn(person, known).pipe(
+          // It has just looked who is there, in the same transaction.
+          Effect.catchTag("RuleBroken", Effect.die),
+          Effect.provideContext(services),
+        ),
+      countUninvited: Effect.provideContext(countUninvited, services),
       exists: (id) => sql`SELECT 1 FROM accounts WHERE id = ${id}`,
       versionOf: (id) =>
         Effect.map(readVersions(sql`SELECT version FROM accounts WHERE id = ${id}`), ([found]) =>

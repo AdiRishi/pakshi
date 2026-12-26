@@ -1,6 +1,6 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useAction } from "pakshi/react";
-import { useEffect, type ReactNode } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAction, useFreshPage } from "pakshi/react";
+import type { ReactNode } from "react";
 
 import { showDay } from "../calendar";
 import { Problem } from "../components/fields";
@@ -11,18 +11,9 @@ export const Route = createFileRoute("/work/")({ loader: () => openToday(), comp
 
 type Parcel = Awaited<ReturnType<typeof openToday>>["parcels"][number];
 
-const refreshEvery = 20_000;
-
 function Today() {
   const { today, parcels } = Route.useLoaderData();
-  const router = useRouter();
-  useEffect(() => {
-    const timer = setInterval(() => {
-      // Without a connection the list stays as it is until the next try.
-      router.invalidate().catch(() => {});
-    }, refreshEvery);
-    return () => clearInterval(timer);
-  }, [router]);
+  const { isOld } = useFreshPage({ seconds: 20 });
 
   const toPack = parcels.filter(({ status }) => status === "To pack");
   const ready = parcels.filter(({ status, by }) => status === "Packed" && by === collects);
@@ -32,6 +23,11 @@ function Today() {
   return (
     <>
       <h1 className="text-5xl">{showDay(today)}</h1>
+      {isOld && (
+        <output className="mt-4 block">
+          This list is from before, because there is no connection. We try again by ourselves.
+        </output>
+      )}
       {parcels.length === 0 && <p className="mt-4">No parcels today.</p>}
       <Parcels title={`To pack: ${toPack.length}`} parcels={toPack}>
         {({ id, name, by, people }) => (

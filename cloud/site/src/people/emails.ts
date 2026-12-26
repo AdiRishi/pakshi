@@ -25,6 +25,6 @@ export const emailInvitation = ({ email, role, team, by }: Invited) => {
   return site.system.email.send({
     to: email,
     subject: `${what} on Pakshi`,
-    text: `${what}. Its websites run on Pakshi. ${abilities[role]}\n\nSign in here with this email address, ${email}. You then get a code by email, so you don't need a password:\n\n${site.url("/projects")}\n\nIf you didn't expect this email, you can ignore it.`,
+    text: `${what}. Its websites run on Pakshi. ${abilities[role]}\n\nSign in here with this email address, ${email}. You then get a code by email, so you don't need a password:\n\n${site.url("/sites")}\n\nIf you didn't expect this email, you can ignore it.`,
   });
 };

@@ -12,6 +12,8 @@ import { z } from "zod";
 import { allowComputer } from "../src/command/logins";
 import { listDeeds } from "../src/deeds/list";
 import { describeDeed } from "../src/deeds/words";
+import { lookAndWriteDown } from "../src/installation/write-down";
+import { readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
 import { addToTeam } from "../src/people/members";
@@ -19,6 +21,7 @@ import { openAsAdministrator, openProjectFor, openTeamFor } from "../src/people/
 import { removePerson } from "../src/people/removal";
 import { foundIn, openPlatform } from "../src/platform";
 import { addProject } from "../src/projects/projects";
+import { bringBack, takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 
 const Answer = z.object({ page: z.string() });
@@ -138,6 +141,8 @@ export async function invite(name: string) {
   const params = { project: `${name}-site` };
   const want = (build: string) =>
     ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  const openAs = () =>
+    visitor.run(async () => openProjectFor({ id: accountId }, params.project, "lead"));
   return {
     visitor,
     accountId,
@@ -147,8 +152,7 @@ export async function invite(name: string) {
     params,
     ask,
     /** The project as they have it, for what the pages and the command call. */
-    opened: () =>
-      visitor.run(async () => openProjectFor({ id: accountId }, params.project, "lead")),
+    opened: openAs,
     /** What the operator sees. */
     record: () => visitor.run(async () => site.system.data.projects.get({ id: projectId })),
     status: () => ask((cloud) => cloud.project.status({ params })),
@@ -171,6 +175,17 @@ export async function invite(name: string) {
       const { removed } = foundIn(await openPlatform().removePeople(project, asked));
       return removed.some((one) => one === email);
     },
+    /** What a lead does on its page. */
+    async takeOffline(why = "") {
+      const project = await openAs();
+      await visitor.run(() => takeOffline(project, why));
+    },
+    async bringBack() {
+      const project = await openAs();
+      await visitor.run(() => bringBack(project));
+    },
+    /** Writes down what visitors get, as an administrator does for a record that says something else. */
+    keepLive: () => visitor.run(() => lookAndWriteDown({ id: projectId, name: params.project })),
     /** What visitors of the project read. */
     async page() {
       const response = await fetch(`https://${name}-site.sites.example/`);
@@ -196,6 +211,13 @@ export async function upload(
   if (missing.length) throw new Error("The platform didn't get all files.");
   return build;
 }
+
+/** The names of the sites that somebody finds in the list. */
+export const sitesOf = async (visitor: TestVisitor) => {
+  const all = { isWaiting: false, search: null, team: null, state: null, cursor: null };
+  const { items } = await visitor.run(() => readSites(all));
+  return items.map(({ name }) => name);
+};
 
 export type Invited = Awaited<ReturnType<typeof invite>>;
 

@@ -71,10 +71,14 @@ export const importEntries = Effect.fnUntraced(function* ({
   const sentences = [
     `${dryRun ? "Nothing was changed. This would come into" : "Imported into"} ${collection}: ${known.join(", ") || "nothing"}.`,
   ];
-  const isTable = done.made === "records";
+  const isTable = done.made === "records" || done.made === "people";
   if (done.left.length)
     sentences.push(
       `${isTable ? "Staff or the site have changed or deleted" : "Staff have changed, planned, withdrawn or deleted"} these since the last import, so they stay as they are: ${list(done.left)}.`,
+    );
+  if (done.uninvited)
+    sentences.push(
+      `${done.uninvited === 1 ? "1 person of this site has" : `${done.uninvited} people of this site have`} an address and can't sign in yet, because only staff let people in. Invite them in Studio, under People.`,
     );
   if (isTable && !done.moderated)
     return { text: sentences.join("\n"), data: { ...done, dryRun } } satisfies Answer;
