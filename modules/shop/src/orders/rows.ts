@@ -23,7 +23,7 @@ export const writeAddress = Schema.encodeSync(AddressText);
 export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
   place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
-const Taxes = Schema.fromJsonString(
+export const Taxes = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
       name: Schema.String,
@@ -64,11 +64,17 @@ export const OrderRow = Schema.Struct({
   code: Text,
   fulfilment_state: Schema.Literals(fulfilmentStates),
   payment_id: Text,
+  pay_by: Schema.Literals(["online", "cash"]),
+  /** The smallest amount of cash that a courier takes. */
+  cash_unit: Schema.Int,
   held_until: Time,
   pay_until: Time,
   updated_at: Schema.Int,
   placed_at: Time,
   paid_at: Time,
+  /** A correction can clear paid_at, but the site has already heard order.paid. */
+  paid_once: Schema.BooleanFromBit,
+  released_at: Time,
   cancelled_at: Time,
 });
 export type OrderRow = typeof OrderRow.Type;
@@ -77,7 +83,8 @@ export const LineRow = Schema.Struct({
   id: Schema.String,
   order_id: Schema.String,
   position: Schema.Int,
-  kind: Schema.Literals(["item", "delivery"]),
+  /** `fee` is for the way to pay. */
+  kind: Schema.Literals(["item", "delivery", "fee"]),
   product: Text,
   variant: Text,
   title: Schema.String,
@@ -95,6 +102,8 @@ export const LineRow = Schema.Struct({
   no_tax: Text,
   unbilled_value: Schema.Int,
   unbilled_taxes: Taxes,
+  sent_value: Schema.Int,
+  sent_taxes: Taxes,
   cancelled: Schema.Int,
   returned: Schema.Int,
   /** How many have left in parcels, also if the buyer gave them back since. */
@@ -104,11 +113,26 @@ export const LineRow = Schema.Struct({
 });
 export type LineRow = typeof LineRow.Type;
 
-/** What is left of a line. */
-export const poolOf = (line: LineRow): Pool => ({
-  units: line.quantity - line.cancelled - line.returned,
+/** What of a line hasn't left the shop, or came back with its parcel. */
+export const poolHere = (line: LineRow): Pool => ({
+  units: line.quantity - line.cancelled - line.sent,
   value: line.unbilled_value,
   taxes: line.unbilled_taxes,
+});
+/** What of a line has left with parcels, and nobody gave it back. */
+export const poolOut = (line: LineRow): Pool => ({
+  units: line.sent - line.returned,
+  value: line.sent_value,
+  taxes: line.sent_taxes,
+});
+/** Columns for what one of the pools has now. */
+export const writeHere = ({ value, taxes }: Pool) => ({
+  unbilled_value: value,
+  unbilled_taxes: writeTaxes(taxes),
+});
+export const writeOut = ({ value, taxes }: Pool) => ({
+  sent_value: value,
+  sent_taxes: writeTaxes(taxes),
 });
 
 export const itemsIn = (lines: readonly LineRow[]) => lines.filter(({ kind }) => kind === "item");
@@ -119,11 +143,13 @@ export function costOf(lines: readonly LineRow[]) {
     some.reduce((all, line) => all + of(line), 0);
   const items = itemsIn(lines);
   const delivery = lines.find(({ kind }) => kind === "delivery");
+  const fee = lines.find(({ kind }) => kind === "fee") ?? null;
   const taxes = lines.flatMap((line) => line.taxes);
   return {
     subtotal: sum(({ amount }) => amount, items),
     discount: sum(({ discount }) => discount, items),
     delivery: { title: delivery?.title ?? "", price: delivery?.value ?? 0 },
+    fee: fee && { title: fee.title, price: fee.value },
     total: sum(({ value }) => value),
     tax: taxes.length ? taxTotal(taxes) : null,
     /** By name and rate. */
@@ -136,16 +162,16 @@ export function costOf(lines: readonly LineRow[]) {
 const decodeOrders = Schema.decodeUnknownEffect(Schema.Array(OrderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 
-/** One that was paid. Nobody packs, sends or counts another one. */
-export type PaidOrder = OrderRow & { readonly paid_at: number };
-export const isPaid = (order: OrderRow): order is PaidOrder => order.paid_at !== null;
+/** One that staff may pack, because it is paid or because the buyer pays at the door. */
+export type ReleasedOrder = OrderRow & { readonly released_at: number };
+export const isReleased = (order: OrderRow): order is ReleasedOrder => order.released_at !== null;
 
 /** How staff call the state of an order. */
 export function statusOf(order: OrderRow): ListedOrder["status"] {
   const { status, fulfilment_state: state, collects } = order;
   if (status === "draft") return "started";
   if (status === "cancelled") return "cancelled";
-  if (order.paid_at === null) return "unpaid";
+  if (!isReleased(order)) return "unpaid";
   if (state === "part_sent") return "part_sent";
   if (state === "sent") return "sent";
   if (state === "stranded") return "not_delivered";
@@ -153,12 +179,13 @@ export function statusOf(order: OrderRow): ListedOrder["status"] {
   if (!collects) return "to_send";
   return state === "packed" ? "ready" : "to_collect";
 }
-/** The site sees one that is paid and still here as paid, wherever staff are with it. */
+/** The site sees one that is still here as paid or placed, wherever staff are with it. */
 export const siteStatusOf = (order: OrderRow): Order["status"] => {
   const status = statusOf(order);
   const isHere =
     status === "started" || status === "to_send" || status === "to_collect" || status === "ready";
-  return isHere ? "paid" : status;
+  if (!isHere) return status;
+  return order.paid_at === null && status !== "started" ? "placed" : "paid";
 };
 
 /** What follows WHERE, with ORDER BY and LIMIT. */

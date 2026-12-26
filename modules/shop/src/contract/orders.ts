@@ -62,6 +62,8 @@ const Listed = Schema.Struct({
   /** What the way of delivery was called. */
   delivery: Schema.String,
   total: StaffMoney,
+  /** The buyer pays at the door, and the couriers haven't brought all of it. */
+  isDueAtDoor: Schema.Boolean,
   /** What Pakshi or the bank gave back, or is about to. */
   refunded: Schema.NullOr(StaffMoney),
   /** When it was placed, or else when the buyer went on to pay. */
@@ -185,6 +187,10 @@ export const orders = contract("orders", {
         /** What `total` includes, or `null` if the site has no tax. */
         tax: Schema.NullOr(StaffMoney),
         paidAt: Schema.NullOr(Time),
+        /** What the buyer paid, before refunds. */
+        paid: StaffMoney,
+        /** Staff may pack it, because it is paid or because the buyer pays at the door. */
+        isReleased: Schema.Boolean,
         /** An unpaid one ends then. `null` while the bank has the money. */
         payUntil: Schema.NullOr(Time),
         /**
@@ -206,6 +212,8 @@ export const orders = contract("orders", {
                 unfit: Schema.Int,
               }),
             ),
+            /** What the courier asks for at the door, or `null` if the buyer has paid before. */
+            collect: Schema.NullOr(StaffMoney),
             reportedAt: Schema.NullOr(Time),
             /** Whether somebody still has to say what of one that is back can be sold. */
             isUnseen: Schema.Boolean,
@@ -223,12 +231,20 @@ export const orders = contract("orders", {
           }),
         ),
         cancelledAt: Schema.NullOr(Time),
-        /** The payment in `money.payment`, with its refunds. */
+        /** `cash`: the buyer pays at the door. */
+        payBy: Schema.Literals(["online", "cash"]),
+        /** For the way to pay, as a line of the order. */
+        fee: Schema.NullOr(Schema.Struct({ title: Schema.String, amount: StaffMoney })),
+        /** What they still have to pay there. `null` if they pay online, or if the order is cancelled. */
+        due: Schema.NullOr(StaffMoney),
+        /** The payment in `money.payment`, with its refunds. The last one if couriers brought several. */
         payment: Text,
         /** Whether all of `refunded` has arrived. */
         isBack: Schema.Boolean,
         /** Why some of it hasn't, such as a bank that refused it, in sentences for staff. */
         refundProblems: Schema.Array(Schema.String),
+        /** Whether the buyer paid for items left out or in a parcel that never arrived. */
+        canRefundUnsent: Schema.Boolean,
         /**
          * What staff can leave out before it is sent. `some` is all but the last piece, because an order
          * without anything is a cancelled one.
@@ -272,7 +288,10 @@ export const orders = contract("orders", {
           delivery: Schema.String,
           /** The language that the buyer reads, such as "en-GB". */
           language: Schema.String,
+          /** When it was paid, or placed if the buyer pays at the door. */
           paidAt: Time,
+          /** What the courier has to ask for at the door, such as "₹1,876", or `null`. */
+          collect: Text,
           /** What goes in now, or everything that the buyer has if nothing waits. */
           things: Schema.Array(Slipped),
           /** What comes in another parcel, because it isn't there or stays here for now. */
@@ -417,8 +436,8 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     price_of: operation({
-      says: "What the buyer paid for some things of an order, to suggest it before a refund.",
-      input: { id: Schema.String, things: Things },
+      says: "What the buyer paid for some things of an order, to suggest it before a refund. Ask with `shelf` for things of a parcel that is back or lost.",
+      input: { id: Schema.String, from, things: Things },
       output: WireMoney,
       who: { ...editing, business: true },
       reads: true,
@@ -437,6 +456,14 @@ export const orders = contract("orders", {
       who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
+    }),
+    prepare_cancel: operation({
+      says: "How much goes back if staff cancel the order, and who gives it back.",
+      input: { id: Schema.String },
+      output: Schema.Struct({ left: WireMoney, byHandAt: Text, wasByHand: Schema.Boolean }),
+      who: refunding,
+      reads: true,
+      waits: true,
     }),
     cancel: operation({
       says: "Cancels a whole order and gives back all that is left of the money. What wasn't sent goes back into the stock. The site hears `order.cancelled`.",

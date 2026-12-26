@@ -14,7 +14,7 @@ import { shopOfSite } from "../site.ts";
 import { forVisitors } from "../texts/index.ts";
 import { check, fieldsOf, readTyped, type Mistakes, type Typed, typedFor } from "./answers.ts";
 import { checkoutForm } from "./form.ts";
-import { askForMoney } from "./pay.ts";
+import { askForMoney, placeWithCash } from "./pay.ts";
 import { quoteFor, textOf, totalWith } from "./quote.ts";
 
 const pathOf = ({ secret }: OrderRow) => `/pakshi/checkout/${secret}`;
@@ -57,6 +57,9 @@ const instead = Effect.fnUntraced(function* (visit: Visit, order: OrderRow | nul
   const say = forVisitors.in(visit.language);
   if (!order) return yield* message(visit, [say("lost"), say("lostWhy")], "/", 404);
   const { address } = yield* Site;
+  // The page of the site says what to pay at the door.
+  if (order.pay_by === "cash" && order.status !== "draft")
+    return yield* leave(visit, new URL(order.return_to, address));
   const isOver = order.status === "cancelled" && order.paid_at === null;
   if (order.status === "draft" || isOver || order.payment_id === null)
     return yield* message(visit, [say("closed"), say("closedWhy")], order.came_from);
@@ -157,9 +160,9 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   if ("mistakes" in checked) return yield* showForm(visit, order, seen, checked);
   if (form.get("seen") !== textOf(seen.quote))
     return yield* showForm(visit, order, seen, { trouble: say("changed") });
-  const { delivery } = checked.answers;
+  const { delivery, payBy } = checked.answers;
   const { currency } = seen.quote;
-  const amount = totalWith(seen.quote, delivery);
+  const amount = totalWith(seen.quote, delivery, payBy);
   // Without scripts, the page has the total of the way that was chosen before.
   if (form.get("total") !== String(amount))
     return yield* showForm(visit, order, seen, {
@@ -174,6 +177,14 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
       trouble,
     });
   });
+  if (payBy === "cash") {
+    const placed = yield* placeWithCash(order, seen.quote, checked.answers).pipe(
+      Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
+    );
+    return typeof placed === "boolean"
+      ? yield* instead(visit, yield* orderById(order.id))
+      : yield* showAgain(say("changed"));
+  }
   const payment = yield* askForMoney(order, seen.quote, checked.answers).pipe(
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
   );

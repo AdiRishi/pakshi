@@ -122,6 +122,8 @@ export interface Order {
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
   readonly status:
     | "unpaid"
+    /** It can be sent, and the buyer pays at the door. */
+    | "placed"
     | "paid"
     | "part_sent"
     | "sent"
@@ -153,11 +155,17 @@ export interface Order {
   }[];
   readonly discount: { readonly code: string; readonly amount: Money } | null;
   readonly delivery: Money;
+  /** For the way to pay, such as cash at the door. */
+  readonly fee: Money | null;
   readonly total: Money;
   /** Where it goes, or `null` if the buyer collects it. */
   readonly address: Omit<Address, "name" | "phone"> | null;
   readonly buyer: { readonly name: string; readonly email: string; readonly phone: string | null };
   readonly accountId: string | null;
+  /** `cash`: the buyer pays at the door, if staff have switched that on in Studio. */
+  readonly payBy: "online" | "cash";
+  /** What they still have to pay there, or `null` if they pay online or the order is cancelled. */
+  readonly due: Money | null;
   /** Those that have left, the first one first. An order can leave in several. */
   readonly parcels: readonly Parcel[];
   readonly createdAt: Date;
@@ -168,7 +176,8 @@ export interface Order {
  */
 export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcels"> {
   /**
-   * What matters now, for the heading of the page. `not_arrived`: a parcel was refused, or is back or
+   * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
+   * left yet. `not_arrived`: a parcel was refused, or is back or
    * lost, and nothing else is on its way. `again`: that was so, and what was in it is sent once more.
    * `nothing`: all of the money went back, or nothing is left of the order.
    */
@@ -176,6 +185,7 @@ export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcel
     | "to_pay"
     | "paying"
     | "thanks"
+    | "placed"
     | "ready"
     | "part_sent"
     | "sent"
@@ -252,7 +262,7 @@ interface Goods<S extends SiteDefinition> {
 }
 /**
  * Which orders. One that is packed and not sent is "paid". What still has to be sent is in those that are
- * "paid" and in those that are "part_sent".
+ * "paid", "placed" or "part_sent".
  */
 export interface WithStatus {
   status?: Order["status"];
@@ -327,18 +337,18 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: WithStatus): Everything<Order>;
     /**
-     * Says that a parcel of a paid order is on its way, as staff do in Studio. The buyer gets an email.
+     * Says that a parcel is on its way, as staff do in Studio. The buyer gets an email.
      * `items` is what is in it. Without it, everything goes that still has to be sent and is there.
      *
      * It is refused as "condition" if nothing is left to send, if `items` has more of a line than is still
-     * to be sent, if nobody has paid the order, and if the buyer collects it, so that its `address` is
+     * to be sent, if nobody has paid the order or chosen to pay at the door, and if the buyer collects it, so that its `address` is
      * `null`. It is refused as "invalid" if the order has no such line.
      */
     send(which: { readonly id: string }, options?: SendOptions): Promise<void>;
     /**
      * Says what became of a parcel, such as from the webhook of a courier. A later report corrects the
-     * one before. Nothing is cancelled and no money moves: once a parcel is back or lost, staff decide in
-     * Studio what happens with its things.
+     * one before. Reporting delivery records the cash the courier collected. Correcting that report
+     * reverses the payment. Staff decide what happens to the items in a returned or lost parcel.
      *
      * If a parcel is delivered after staff have decided about it, Home tells them.
      *
@@ -352,7 +362,10 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** The buyer picked up the order. It need not have been marked ready. */
     collected(which: { readonly id: string }): Promise<void>;
     /** What the buyer paid for these pieces, after discounts. */
-    priceOf(which: { readonly id: string }, things: readonly ReturnItem[]): Promise<Money>;
+    priceOf(
+      which: { readonly id: string },
+      change: Pick<TakeBack, "from" | "things">,
+    ): Promise<Money>;
     /** Takes back part of an order or leaves it out before shipment. */
     takeBack(which: { readonly id: string }, change: TakeBack): Promise<void>;
     /** Puts a lost or returned parcel back in the queue to send. */
@@ -505,8 +518,10 @@ export function shopClient(scope: Scope) {
         await ask("orders.ready", { id });
       },
       collected: ({ id }: { readonly id: string }) => ask("orders.collected", { id }),
-      priceOf: ({ id }: { readonly id: string }, things: readonly ReturnItem[]) =>
-        ask("orders.price_of", { id, things }),
+      priceOf: (
+        { id }: { readonly id: string },
+        { from, things }: Pick<TakeBack, "from" | "things">,
+      ) => ask("orders.price_of", { id, from, things }),
       takeBack: ({ id }: { readonly id: string }, { once, from, things, refund }: TakeBack) => {
         const taken = { id, once, from, things };
         return refund

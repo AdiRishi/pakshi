@@ -77,6 +77,7 @@ const inputs = (booking: string, account: string) => ({
   "orders.all": { status: null, limit: 10, cursor: null },
   "orders.one": { id: "order" },
   "orders.price_of": {
+    from: "shelf",
     id: "order",
     things: [{ line: "maps", quantity: 1, restock: true }],
   },
