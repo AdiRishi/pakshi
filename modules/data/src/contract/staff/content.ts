@@ -151,6 +151,15 @@ export const EntriesAsked = Schema.Struct({
   ...listing,
 });
 
+/** What the list of deleted content takes. */
+export const DeletedAsked = Schema.Struct({
+  collection: Schema.String,
+  language: Schema.String,
+  limit: listing.limit,
+  cursor: listing.cursor,
+  total: listing.total,
+});
+
 export const contentCalls = [
   /** Entries as their drafts are, also those that were never published. */
   call("content.list", {
@@ -409,11 +418,7 @@ export const contentCalls = [
   }),
   /** The deleted ones of the last 30 days, the newest first. */
   call("content.list_deleted", {
-    input: {
-      collection: Schema.String,
-      language: Schema.String,
-      cursor: listing.cursor,
-    },
+    input: DeletedAsked.fields,
     output: Schema.Struct(
       pageOf(Schema.Struct({ id: Schema.String, title: Schema.String, deletedAt: Time })),
     ),
@@ -421,7 +426,13 @@ export const contentCalls = [
     reads: true,
   }),
   /** It comes back as a draft. */
-  call("content.bring_back", { input: entry, output: EntryState, staff: editing, thing: "entry" }),
+  call("content.bring_back", {
+    input: entry,
+    output: EntryState,
+    staff: editing,
+    many: { list: "content.list_deleted" },
+    thing: "entry",
+  }),
   call("content.choices", { ...choosing, staff: reading, reads: true }),
   /** It gets the entry as it is published in this language. */
   call("content.run_action", {

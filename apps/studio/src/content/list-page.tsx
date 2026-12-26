@@ -7,6 +7,7 @@ import {
   useFormat,
   type Action,
   type Column,
+  type KeptView,
   type ListView,
   type SavedView,
 } from "@repo/ui";
@@ -21,11 +22,13 @@ import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lis
 import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
+import { useTeamViews } from "../lists/team-views.ts";
 import { keepWay } from "../lists/way.ts";
 import { useClock, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
 import { deletedQuery, entriesPage, refreshLists } from "./data.ts";
 import { words } from "./list-words.ts";
+import { useManyDeleted, useManyEntries } from "./many.tsx";
 import { EntryMark } from "./state.tsx";
 
 const route = getRouteApi("/studio/content/$collection/");
@@ -38,7 +41,7 @@ interface List extends SavedView {
 }
 
 /** All of them, then what somebody still has to do, and what each language lacks. */
-function useLists(collection: Collection): readonly List[] {
+function useLists(collection: Collection) {
   const text = useWords(words);
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
@@ -49,8 +52,9 @@ function useLists(collection: Collection): readonly List[] {
     view: {},
     empty: { title, text: why },
   });
-  return [
-    { id: "all", name: text.all, show: "all", view: {} },
+  const everything: List = { id: "all", name: text.all, show: "all", view: {} };
+  const lists: readonly List[] = [
+    everything,
     list("published", "published", text.isOnline, text.onlineNone, text.onlineNoneWhy),
     list("draft", "draft", text.drafts, text.draftsDone, text.draftsDoneWhy),
     list("changed", "changed", text.changed, text.changedDone, text.changedDoneWhy),
@@ -68,6 +72,7 @@ function useLists(collection: Collection): readonly List[] {
         })
       : []),
   ];
+  return { lists, everything };
 }
 
 export function EntriesPage({ collection }: { collection: Collection }) {
@@ -141,22 +146,47 @@ function Entries({ collection, add }: EntriesProps) {
   const clock = useClock();
   const { languages } = useSite();
   const { name, label } = collection;
-  const lists = useLists(collection);
-  const search = stillThere(route.useSearch(), collection, lists);
-  const view = toView(search, "all");
-  const { cursor, pages } = useCursorPages(view);
-  const query = useQuery({
-    ...entriesPage({
+  const askedOf = ({ show }: List, { search: words, filters, sort }: KeptView) =>
+    ({
       collection: name,
       language: languages[0],
-      show: lists.find(({ id }) => id === view.id)?.show ?? "all",
-      search: view.search.trim() || null,
-      where: whereOf(collection, view.filters, clock),
-      orderBy: view.sort ? [[view.sort.by, view.sort.isDescending ? "desc" : "asc"]] : [],
-      limit: pageSize,
-      cursor,
-    }),
+      show,
+      search: words.trim() || null,
+      where: whereOf(collection, filters, clock),
+      orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
+    }) as const;
+  const { lists, openOf, isLoading, savingOf } = useTeamViews({
+    operation: "content.list",
+    collection: name,
+    ...useLists(collection),
+    askedOf,
+    countOf: async (question, signal) => {
+      const input = { ...question, limit: 1, cursor: null, total: true };
+      return (await api.call("content.list", input, { signal })).total ?? 0;
+    },
+  });
+  const wanted = route.useSearch();
+  const known = stillThere(wanted, collection, lists);
+  const list = openOf(toView(known, "all"));
+  const { isBroken } = list;
+  // Whatever else the address asks for, a list that lost a part of its question shows nothing.
+  const search = isBroken ? { list: list.id } : known;
+  const view = toView(search, "all");
+  const { cursor, pages } = useCursorPages(view);
+  const asked = askedOf(list, view);
+  const shown = {
+    enabled: !isBroken && (search.list !== undefined || !(isLoading && wanted.list)),
     placeholderData: keepPreviousData,
+  };
+  const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
+  const { data: { total, seen } = {} } = useQuery({
+    ...entriesPage(firstPage),
+    ...shown,
+    select: ({ total, seen }) => ({ total: total ?? 0, seen: seen ?? "" }),
+  });
+  const query = useQuery({
+    ...entriesPage(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
+    ...shown,
   });
   const rows = query.data?.items;
   const playing = usePlaying();
@@ -168,6 +198,14 @@ function Entries({ collection, add }: EntriesProps) {
   });
   const address = withKnownColumns(search, columns);
   const { past } = usePeriods();
+  const many = useManyEntries({
+    collection,
+    area: "content",
+    asked,
+    total: total ?? 0,
+    seen: seen ?? "",
+    titles: query.data?.titles ?? [],
+  });
   const filters = useFieldFilters(collection, "content");
   const linkTo = ({ id }: Pick<Row, "id">) => (
     <Link to="/content/$collection/$id" params={{ collection: name, id }} />
@@ -182,6 +220,7 @@ function Entries({ collection, add }: EntriesProps) {
       <DataTable
         label={label}
         rows={rows}
+        total={total}
         title={{ ...title, linkTo }}
         columns={columns}
         filters={[
@@ -189,9 +228,12 @@ function Entries({ collection, add }: EntriesProps) {
           { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
         ]}
         search={text.search}
+        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
         view={toView(address, "all")}
         onView={useShow(collection)}
         views={lists}
+        {...savingOf(view)}
+        {...(many.bulkActions && { bulkActions: many.bulkActions })}
         pages={pages(query.data?.nextCursor)}
         isLoading={query.isPlaceholderData}
         error={query.error}
@@ -200,6 +242,7 @@ function Entries({ collection, add }: EntriesProps) {
         }}
         empty={{ title: text.none, text: text.noneWhy, ...(add && { action: add }) }}
       />
+      {many.dialog}
       <PlayingNow
         playing={playing}
         recordings={(rows ?? []).flatMap((row) =>
@@ -276,17 +319,32 @@ function Deleted({ collection }: { collection: Collection }) {
   const { name, label } = collection;
   const client = useQueryClient();
   const navigate = useNavigate();
-  const lists = useLists(collection);
+  const { lists } = useLists(collection);
   const view = toView({ list: "deleted" }, "deleted");
   const { cursor, pages } = useCursorPages(view);
+  const asked = { collection: name, language: languages[0] };
+  const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
+  const { data: { total, seen } = {} } = useQuery({
+    ...deletedQuery(firstPage),
+    select: ({ total, seen }) => ({ total: total ?? 0, seen: seen ?? "" }),
+  });
   const query = useQuery({
-    ...deletedQuery({ collection: name, language: languages[0], cursor }),
+    ...deletedQuery(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
     placeholderData: keepPreviousData,
+  });
+  const bulkActions = useManyDeleted({
+    collection,
+    area: "content",
+    asked,
+    total: total ?? 0,
+    seen: seen ?? "",
   });
   return (
     <DataTable
       label={label}
       rows={query.data?.items}
+      total={total}
+      bulkActions={bulkActions}
       title={{ name: "title", label: text.name, textOf: ({ title }) => title || text.untitled }}
       columns={[
         { name: "deletedAt", label: text.deletedOn, cell: ({ deletedAt }) => moment(deletedAt) },

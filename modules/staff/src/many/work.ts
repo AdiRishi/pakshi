@@ -1,6 +1,15 @@
 import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
-import { type Many, doneOnce, inOrder, type ManyDone, mostChosen } from "@repo/module/host";
+import {
+  type Many,
+  digestOf,
+  doneOnce,
+  inOrder,
+  type ManyDone,
+  mostChosen,
+  readSeen,
+  rowKey,
+} from "@repo/module/host";
 import {
   type Chosen,
   Database,
@@ -68,9 +77,10 @@ const isOther = (before: number, now: number) =>
 export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   const { id, staffId, operation, input, selection, chosen } = beginning;
   const { sql } = yield* Database;
-  const { from, where, order, version = "NULL" } = chosen;
+  const { from, where, order, version = "NULL", addedAt, changedAt = "0" } = chosen;
   const found = sql.unsafe<object>(
-    `SELECT ${chosen.id} AS id, ${version} AS version FROM ${from} WHERE ${where.text}`,
+    `SELECT ${chosen.id} AS id, ${rowKey(order)} AS key, ${version} AS version, ${addedAt} AS added_at,
+      ${changedAt} AS changed_at FROM ${from} WHERE ${where.text}`,
     where.values,
   );
   const now = yield* Clock.currentTimeMillis;
@@ -92,20 +102,39 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     return;
   }
 
+  if ("doneBy" in selection) {
+    yield* sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
+      SELECT ${id}, i.thing_id, listed.version, listed.id IS NOT NULL
+      FROM staff_work w JOIN staff_work_items i ON i.work_id = w.id AND i.state = 'done'
+        LEFT JOIN (${found}) listed ON listed.id = i.thing_id
+      WHERE w.id = ${selection.doneBy} AND w.staff_id = ${staffId} ORDER BY i.number`;
+    return;
+  }
+
   const { total, except } = selection;
+  const { readAt, digest } = readSeen(selection.seen);
   // Whoever leaves out something that the list doesn't have leaves out nothing.
   const isLeftOut = isOneOf(sql, "id", except);
-  const [counted] = yield* readCounts(sql`SELECT count(*) AS now,
-    count(*) FILTER (WHERE ${isLeftOut}) AS left_out FROM (${found})`);
-  const { now: there, left_out } = counted ?? { now: 0, left_out: 0 };
+  const isNew = sql`added_at > ${readAt}`;
+  const [counted] = yield* readCounts(sql`SELECT count(*) FILTER (WHERE NOT ${isNew}) AS now,
+    count(*) FILTER (WHERE ${isNew}) AS added FROM (${found})`);
+  const { now: there, added } = counted ?? { now: 0, added: 0 };
   if (there !== total) return yield* isOther(total, there);
-  if (there - left_out > mostChosen) return yield* tooMany();
+  if (there > mostChosen) return yield* tooMany();
+  const keys = yield* readKeys(sql`SELECT key FROM (${found}) WHERE NOT ${isNew}`);
+  if ((yield* digestOf(keys.map(({ key }) => key))) !== digest)
+    return yield* staffRefusal("condition", forStaff.said("many.other"));
+  // The version of one that somebody has changed since fits nothing, so the operation refuses it.
   yield* sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
-    SELECT ${id}, id, version, 1 FROM (${found} ORDER BY ${sql.literal(inOrder(order))})
-    WHERE NOT ${isLeftOut}`;
+    SELECT ${id}, id, iif(changed_at > ${readAt}, '', version), 1
+    FROM (${found} ORDER BY ${sql.literal(inOrder(order))})
+    WHERE NOT ${isNew} AND NOT ${isLeftOut}`;
+  if (added) yield* sql`UPDATE staff_work SET added = ${added} WHERE id = ${id}`;
 }, transaction);
 
-const readCounts = rowsOf(Schema.Struct({ now: Schema.Int, left_out: Schema.Int }));
+const readCounts = rowsOf(Schema.Struct({ now: Schema.Int, added: Schema.Int }));
+
+const readKeys = rowsOf(Schema.Struct({ key: Schema.String }));
 
 const tooMany = () => staffRefusal("too_many", forStaff.said("many.tooMany", { most: mostChosen }));
 
@@ -161,10 +190,15 @@ export const markDone = Effect.fnUntraced(function* ({ number }: Item, by: strin
  */
 export const markRefused = Effect.fnUntraced(function* (
   { number }: Item,
-  { by, message }: { readonly by: string; readonly message: string },
+  {
+    by,
+    message,
+    isHalfway = false,
+  }: { readonly by: string; readonly message: string; readonly isHalfway?: boolean },
 ) {
   const { sql } = yield* Database;
-  const marked = yield* sql`UPDATE staff_work_items SET state = 'refused', message = ${message}
+  const marked = yield* sql`UPDATE staff_work_items SET state = 'refused', message = ${message},
+      is_halfway = ${Number(isHalfway)}
     WHERE number = ${number} AND (state = 'waiting' OR done_by = ${by}) RETURNING number`;
   return marked.length > 0;
 });
@@ -193,11 +227,12 @@ export const hadCode = Effect.fnUntraced(function* (
   return found.length > 0;
 });
 
-const Count = Schema.Struct({ done: Schema.Int, left: Schema.Int });
+const Count = Schema.Struct({ done: Schema.Int, left: Schema.Int, added: Schema.Int });
 const Refused = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
   message: Schema.String,
+  is_halfway: Schema.BooleanFromBit,
 });
 
 export const progressOf = Effect.fnUntraced(function* (id: string) {
@@ -206,14 +241,21 @@ export const progressOf = Effect.fnUntraced(function* (id: string) {
     Request: Schema.Void,
     Result: Count,
     execute: () => sql`SELECT count(*) FILTER (WHERE state = 'done') AS done,
-      count(*) FILTER (WHERE state = 'waiting') AS left FROM staff_work_items WHERE work_id = ${id}`,
+      count(*) FILTER (WHERE state = 'waiting') AS left,
+      (SELECT coalesce(max(added), 0) FROM staff_work WHERE id = ${id}) AS added
+      FROM staff_work_items WHERE work_id = ${id}`,
   });
   const readRefused = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Refused,
-    execute: () => sql`SELECT thing_id AS id, name, message FROM staff_work_items
+    execute: () => sql`SELECT thing_id AS id, name, message, is_halfway FROM staff_work_items
       WHERE work_id = ${id} AND state = 'refused' ORDER BY number`,
   });
-  const { done, left } = yield* Effect.orDie(count());
-  return { done, left, refused: left ? [] : yield* readRefused() } satisfies ManyDone;
+  const { left, ...counted } = yield* Effect.orDie(count());
+  const refused = left ? [] : yield* readRefused();
+  return {
+    ...counted,
+    left,
+    refused: refused.map(({ is_halfway: isHalfway, ...one }) => ({ ...one, isHalfway })),
+  } satisfies ManyDone;
 });

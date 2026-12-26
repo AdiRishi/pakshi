@@ -30,10 +30,16 @@ export const Selection = Schema.Union([
   Schema.Struct({ list, ids: Schema.NonEmptyArray(Schema.String) }),
   Schema.Struct({
     list,
-    /** What the list said then. If there are more or fewer by now, nothing is done. */
+    /**
+     * What the list said then. What is new since stays out of it. If anything else has come in or
+     * gone, nothing is done.
+     */
     total: Schema.Int,
+    seen: Schema.String,
     except: Schema.Array(Schema.String),
   }),
+  /** What an earlier piece of work by the same person has done, to take it back. */
+  Schema.Struct({ list, doneBy: Schema.String }),
 ]);
 export type Selection = typeof Selection.Type;
 
@@ -51,6 +57,8 @@ export const ManyDone = Schema.Struct({
   done: Schema.Int,
   /** How many are still to come. Whoever asks goes on until there are none. */
   left: Schema.Int,
+  /** How many came into the list after somebody had read it. They stay as they are. */
+  added: Schema.Int,
   /** Those that stayed as they were, and why. Only the last answer has them. */
   refused: Schema.Array(
     Schema.Struct({
@@ -58,6 +66,8 @@ export const ManyDone = Schema.Struct({
       /** `null` if nobody knows it any more. */
       name: Schema.NullOr(Schema.String),
       message: Schema.String,
+      /** The site's code or Pakshi failed in the middle, so some of it can be done. */
+      isHalfway: Schema.Boolean,
     }),
   ),
 });

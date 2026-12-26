@@ -15,7 +15,7 @@ const quarterOf = (today: string) => firstOfMonth(today, -((Number(today.slice(5
  */
 const periods = {
   fromToday: (today) => [today, null],
-  untilToday: (today) => [null, today],
+  beforeToday: (today) => [null, addDays(today, -1)],
   today: (today) => [today, today],
   nextWeek: (today) => [today, addDays(today, 6)],
   lastWeek: (today) => [addDays(today, -6), today],
@@ -32,7 +32,7 @@ export const daysOf = (period: Period, today: string): OpenDays => periods[perio
 export const pastPeriods = ["lastWeek", "lastMonth", "lastQuarter", "thisYear"] as const;
 export const anyPeriods = [
   "fromToday",
-  "untilToday",
+  "beforeToday",
   "today",
   "nextWeek",
   "lastMonth",
