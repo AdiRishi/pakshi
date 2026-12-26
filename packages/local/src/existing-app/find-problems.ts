@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { namesBeside } from "@repo/definition/hosting";
+import { parseSync } from "vite";
 
 import { readOwnSite } from "../own-site.ts";
 import { generatedFile } from "../register.ts";
@@ -134,9 +135,13 @@ const fromEntry = (entry: string) => {
 };
 
 /** What to write in the place of the last lines of the app's Worker. */
-function wrapped(code: string) {
-  const [, given = ""] = /^export default ([^;\n]+?)(?: satisfies [^;\n]+)?;?$/mu.exec(code) ?? [];
-  if (given && !/[({[]$/u.test(given)) return `export default withPakshi(${given});`;
+function wrapped(entry: string, code: string) {
+  const { program } = parseSync(entry, code);
+  const exported = program.body.find((statement) => statement.type === "ExportDefaultDeclaration");
+  if (exported) {
+    const { start, end } = exported.declaration;
+    return `export default withPakshi(${code.slice(start, end)});`;
+  }
   return "export default withPakshi({\n  // the same handlers as now: fetch, scheduled, queue, ...\n});";
 }
 
@@ -169,7 +174,7 @@ async function* problemsWithEntry(
     yield {
       file: entry,
       says: "Put your handlers into withPakshi. They stay as they are.",
-      change: `${imported}\n\n${wrapped(code)}`,
+      change: `${imported}\n\n${wrapped(entry, code)}`,
     };
   if (hasWorkflows && !/\bWorkflows\b/u.test(code))
     yield {

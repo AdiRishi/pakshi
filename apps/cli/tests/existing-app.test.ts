@@ -65,10 +65,10 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
 
   await write("vite.config.ts", "export default { plugins: [pakshi(), cloudflare()] };\n");
   await write("cloudflare.config.ts", config(binding));
-  await write(
-    "src/server/main.ts",
-    `${imported}\n${main.replace("default {", "default withPakshi({")}`,
-  );
+  const wrapped =
+    "export default withPakshi({ fetch: greet, async scheduled() {} } satisfies ExportedHandler);";
+  expect(stdout).toContain(wrapped);
+  await write("src/server/main.ts", `${imported}\n${main.replace(/export default .*/u, wrapped)}`);
   await write(".gitignore", ".pakshi/\n");
   expect(await pakshi("check")).toMatchObject({ code: 0, stderr: "" });
 
@@ -98,6 +98,20 @@ it("distinguishes aliases for the Pakshi site from aliases for the app's site co
   expect(generated).toContain('"./handlers/emails"');
   expect(generated).not.toContain("handlers/title");
   expect(generated).not.toContain("handlers/menu");
+});
+
+it("keeps the Worker handler types in the example printed by add", async () => {
+  const { pakshi } = await openApp({
+    ...app,
+    "src/server/main.ts": `export default {
+  fetch(request, env) {
+    return new Response(env.GREETING + request.url);
+  },
+} satisfies ExportedHandler<Env>;`,
+  });
+  const { code, stdout } = await pakshi("add");
+  expect(code).toBe(0);
+  expect(stdout).toContain("} satisfies ExportedHandler<Env>);");
 });
 
 it("refuses an app that isn't on Cloudflare, and writes nothing", async () => {
