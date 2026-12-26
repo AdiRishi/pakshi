@@ -196,8 +196,11 @@ gym.job("count-visits", {
   },
 });
 
-gym.on("account.created", async ({ account }) => {
-  await members.create({ accountId: account.id, joined: gym.today() });
+gym.on("account.created", {
+  name: "Count a new member",
+  async run({ account }) {
+    await members.create({ accountId: account.id, joined: gym.today() });
+  },
 });
 const readNewMembers = () => members.count({ by: [{ week: "joined" }] });
 ```

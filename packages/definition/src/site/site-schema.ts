@@ -109,8 +109,8 @@ const Needs = Schema.Union([
  * extension's own handlers are in the same lists, with its id and a slash before the name.
  */
 export const Handlers = Schema.Struct({
-  /** Such as "payment.paid". */
-  events: Names,
+  /** Such as "payment.paid". Several can hear one event, and each has a name for staff. */
+  events: Schema.Array(Schema.Struct({ event: Name, name: Name })),
   jobs: Schema.Array(Schema.Struct({ name: Name, cron: Name })),
   actions: Schema.Array(
     Schema.Struct({

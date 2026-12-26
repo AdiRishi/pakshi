@@ -161,3 +161,17 @@ export function ownerOf(full: string) {
 /** What the Runtime calls a handler when it asks for it, such as `event:payment.paid`. */
 export const handlerName = (kind: HandlerKind, name: string, extension: string | null = null) =>
   `${kind}:${nameWithOwner(name, extension)}`;
+
+/** The same for one of those that hear an event, such as `event:payment.paid:Send the ticket`. */
+export const eventHandlerName = ({
+  event,
+  name,
+}: {
+  readonly event: string;
+  readonly name: string;
+}) => `event:${event}:${name}`;
+/** The event and the name of a handler, out of that. `null` for one of another kind. */
+export function readEventHandler(handler: string) {
+  const [, event, name] = /^event:([^:]+):(.+)$/su.exec(handler) ?? [];
+  return event === undefined || name === undefined ? null : { event, name };
+}

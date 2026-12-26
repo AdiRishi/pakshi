@@ -77,7 +77,10 @@ const definition: SiteDefinition = {
   pages: {},
   secrets: [],
   handlers: {
-    events: ["order.paid", "order.cancelled", "payment.paid", "payment.refunded"],
+    events: ["order.paid", "order.cancelled", "payment.paid", "payment.refunded"].map((event) => ({
+      event,
+      name: "Hear it",
+    })),
     jobs: [],
     actions: [],
     reports: [],

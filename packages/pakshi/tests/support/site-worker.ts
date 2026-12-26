@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { fromPakshi, type SiteCaller } from "@repo/definition/hosting";
 import type { CallAnswer, CallMessage, HandleAnswer, Json } from "@repo/definition/wire";
-import { createSiteWorker } from "pakshi/worker";
+import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 
 type Site = Parameters<typeof createSiteWorker>[0]["site"];
 type Problem = Exclude<CallAnswer, { ok: Json }>;
@@ -108,4 +108,14 @@ export function openSite(
   };
 
   return { calls, forwarded, open, visit, handle, readDefinition };
+}
+
+/** Adds handlers as a file in `src/handlers` does. */
+export function inHandlers(add: () => void) {
+  startHandlers("a test");
+  try {
+    add();
+  } finally {
+    endHandlers("a test");
+  }
 }

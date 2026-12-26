@@ -107,15 +107,18 @@ export const bookClass = action({
 ```ts title="src/handlers/bookings.ts"
 import { site } from "../site";
 
-site.on("payment.paid", async ({ created }) => {
-  for (const { classId, email, link } of created.bookings) {
-    const cookery = await site.system.data.classes.get({ id: classId });
-    await site.system.email.send({
-      to: email,
-      subject: `See you at ${cookery?.title ?? "your class"}`,
-      text: `See or cancel your booking here: ${link.url}`,
-    });
-  }
+site.on("payment.paid", {
+  name: "Confirm a class",
+  async run({ created }) {
+    for (const { classId, email, link } of created.bookings) {
+      const cookery = await site.system.data.classes.get({ id: classId });
+      await site.system.email.send({
+        to: email,
+        subject: `See you at ${cookery?.title ?? "your class"}`,
+        text: `See or cancel your booking here: ${link.url}`,
+      });
+    }
+  },
 });
 ```
 
@@ -180,25 +183,28 @@ People join it with `site.system.data.waiting.create`. When somebody cancels, te
 ```ts title="src/handlers/waiting.ts"
 import { site } from "../site";
 
-site.on("payment.refunded", async ({ removed }) => {
-  for (const { classId } of removed.bookings) {
-    const { items } = await site.system.data.waiting.list({
-      where: { classId, told: false },
-      orderBy: { createdAt: "asc" },
-      limit: 1,
-    });
-    const cookery = await site.system.data.classes.get({ id: classId });
-    for (const { id, email } of items) {
-      if (!cookery) continue;
-      await site.system.email.send({
-        to: email,
-        subject: `A place is free in ${cookery.title}`,
-        text: `Whoever books first gets it: ${cookery.url}`,
-        once: `waiting:${id}`,
+site.on("payment.refunded", {
+  name: "Offer the free place",
+  async run({ removed }) {
+    for (const { classId } of removed.bookings) {
+      const { items } = await site.system.data.waiting.list({
+        where: { classId, told: false },
+        orderBy: { createdAt: "asc" },
+        limit: 1,
       });
-      await site.system.data.waiting.update(id, { told: true });
+      const cookery = await site.system.data.classes.get({ id: classId });
+      for (const { id, email } of items) {
+        if (!cookery) continue;
+        await site.system.email.send({
+          to: email,
+          subject: `A place is free in ${cookery.title}`,
+          text: `Whoever books first gets it: ${cookery.url}`,
+          once: `waiting:${id}`,
+        });
+        await site.system.data.waiting.update(id, { told: true });
+      }
     }
-  }
+  },
 });
 ```
 

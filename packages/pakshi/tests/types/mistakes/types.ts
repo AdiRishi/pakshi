@@ -50,9 +50,12 @@ look(article?.authors);
 const owned = await food.system.data.referrals.list({ include: { account: true }, limit: 5 });
 // Somebody without an account has no address or lacks what a new account must have.
 is<Same<NonNullable<(typeof owned.items)[number]["account"]>["school"], string | null>>();
-school.on("access.ended", ({ reason, account }) => {
-  is<Same<typeof account.email, string | null>>();
-  look(reason);
+school.on("access.ended", {
+  name: "x",
+  run: ({ reason, account }) => {
+    is<Same<typeof account.email, string | null>>();
+    look(reason);
+  },
 });
 // An unowned collection doesn't ask for an owner, and `upsert` knows the unique rules.
 await food.system.data.lots.create({ name: "Beans", left: 3 });
@@ -203,9 +206,12 @@ await bunkhouse.system.payments.start({
 });
 await bunkhouse.payments.refund({ stays: "id" }, { amount: money(0, "GBP"), keep: false });
 is<Same<ReturnType<typeof bunkhouse.at>, Date>>();
-bunkhouse.on("payment.paid", ({ payment, created }) => {
-  is<Same<NonNullable<typeof payment.for>["stays"], string | undefined>>();
-  look(created.stays[0]?.link.url);
+bunkhouse.on("payment.paid", {
+  name: "x",
+  run: ({ payment, created }) => {
+    is<Same<NonNullable<typeof payment.for>["stays"], string | undefined>>();
+    look(created.stays[0]?.link.url);
+  },
 });
 const words = ["a", "b"];
 await bunkhouse.payments.start({

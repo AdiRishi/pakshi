@@ -2,16 +2,19 @@ import { field } from "pakshi";
 
 import { site } from "../site";
 
-site.on("access.started", async ({ account, collection, entryId }) => {
-  if (collection !== "courses" || !account.email) return;
-  const course = entryId === "all" ? null : await site.system.data.courses.get({ id: entryId });
-  await site.system.email.send({
-    to: account.email,
-    subject: course ? `${course.title} is yours` : "Welcome, member",
-    text: course
-      ? `Start with the first lesson: ${course.url}`
-      : `Every course is open to you: ${site.url("/")}`,
-  });
+site.on("access.started", {
+  name: "Welcome a member",
+  async run({ account, collection, entryId }) {
+    if (collection !== "courses" || !account.email) return;
+    const course = entryId === "all" ? null : await site.system.data.courses.get({ id: entryId });
+    await site.system.email.send({
+      to: account.email,
+      subject: course ? `${course.title} is yours` : "Welcome, member",
+      text: course
+        ? `Start with the first lesson: ${course.url}`
+        : `Every course is open to you: ${site.url("/")}`,
+    });
+  },
 });
 
 const day = 24 * 60 * 60 * 1000;
