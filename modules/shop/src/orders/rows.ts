@@ -69,6 +69,7 @@ export const OrderRow = Schema.Struct({
   paid_at: Time,
   cancelled_at: Time,
   // Of its parcel.
+  tracking: Text,
   tracking_url: Text,
   packed_at: Time,
   sent_at: Time,
@@ -155,7 +156,8 @@ export const findOrders = Effect.fnUntraced(function* (where: Statement<object>)
   const { sql } = yield* Database;
   const parcel = (column: string) =>
     sql`(SELECT p.${sql(column)} FROM shop_parcels p WHERE p.order_id = shop_orders.id)`;
-  const rows = yield* sql<object>`SELECT *, ${parcel("tracking_url")} AS tracking_url,
+  const rows = yield* sql<object>`SELECT *, ${parcel("tracking")} AS tracking,
+      ${parcel("tracking_url")} AS tracking_url,
       ${parcel("packed_at")} AS packed_at, ${parcel("sent_at")} AS sent_at
     FROM shop_orders WHERE ${where}`;
   return yield* Effect.orDie(decodeOrders(rows));

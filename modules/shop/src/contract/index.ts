@@ -62,6 +62,8 @@ export const Order = Schema.Struct({
   address: Schema.NullOr(Address),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   accountId: Text,
+  /** The number of the parcel at the courier, or `null`. */
+  tracking: Text,
   trackingUrl: Text,
   /** When the buyer placed it, also if the money came later. */
   createdAt: WireDate,

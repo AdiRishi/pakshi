@@ -51,7 +51,7 @@ it("doesn't pack an order that comes back from the post before anybody has paid 
   const { shop, variant, left } = await openWith(9);
   const { buyer, id, payment } = await order(shop, variant, "asha", 2);
   await payInCash(shop, payment);
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   await neverCame(shop, payment, "2027-03-13");
   expect(await buyer.order(id)).toMatchObject({ status: "sent" });
   await shop.staff("orders.step_back", { id, from: "sent" });
@@ -198,7 +198,7 @@ it("counts a sent order as sold until nobody can pay it any more", async () => {
   const { shop, variant } = await openWith(9);
   const { payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   const instead = await neverCame(shop, payment);
   const sales = async () => shop.staff("shop.sales", { from: 0, until: shop.now() + day });
   expect(await sales()).toMatchObject({ refunded: pounds(0) });
@@ -211,7 +211,7 @@ it("tells the site when the bill of an order that was sent is paid", async () =>
   const { shop, variant } = await openWith(9);
   const { buyer, payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   await payInCash(shop, await neverCame(shop, payment));
   await shop.settle();
   expect(shop.events.map(({ name }) => name)).toEqual(["order.paid", "payment.paid"]);

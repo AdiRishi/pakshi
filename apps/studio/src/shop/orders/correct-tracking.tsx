@@ -1,47 +1,45 @@
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { CheckField, FormDialog, TextField, useForm } from "@repo/ui";
 
-import { Checkbox } from "../../components/checkbox.tsx";
-import { FormDialog } from "../../components/dialog.tsx";
-import { TextField } from "../../components/field.tsx";
-import { toasts } from "../../components/toasts.tsx";
-import { useExplain } from "../../errors.ts";
+import { useWords } from "../../i18n/words.ts";
+import { atFields } from "../../saving/refused.ts";
 import type { Order } from "../data.ts";
-import { useShopCall } from "../use-shop-call.ts";
+import { useOrderCall } from "./use-order-call.ts";
+import { words } from "./words.ts";
 
-export function CorrectTracking({ order, onClose }: { order: Order; onClose: () => void }) {
-  const { t } = useTranslation();
-  const explain = useExplain();
-  const { id, buyer, trackingUrl } = order;
-  const [link, setLink] = useState(trackingUrl ?? "");
-  const [tellBuyer, setTellBuyer] = useState(true);
-  const correct = useShopCall("orders.correct_tracking", () => {
-    toasts.add({ title: t("common.saved") });
-    onClose();
+interface CorrectTrackingProps {
+  order: Order;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+}
+
+export function CorrectTracking({ order, ...overlay }: CorrectTrackingProps) {
+  const text = useWords(words);
+  const call = useOrderCall();
+  const { id, buyer, tracking, trackingUrl } = order;
+  const form = useForm({
+    saved: { tracking: tracking ?? trackingUrl ?? "", tellBuyer: true },
+    save: (values) =>
+      atFields(() =>
+        call("orders.correct_tracking", {
+          id,
+          tracking: values.tracking.trim() || null,
+          tellBuyer: values.tellBuyer,
+        }),
+      ),
   });
   return (
     <FormDialog
-      title={t(trackingUrl ? "orders.correctTracking" : "orders.addTracking")}
-      action={t("common.save")}
-      pending={correct.isPending}
-      onClose={onClose}
-      onSubmit={() => correct.mutate({ id, trackingUrl: link.trim() || null, tellBuyer })}
+      {...overlay}
+      form={form}
+      title={text.correctTitle}
+      submit={text.save}
+      done={text.saved}
     >
-      <TextField
-        label={t("orders.tracking")}
-        help={t("orders.trackingHelp")}
-        type="url"
-        inputMode="url"
-        autoComplete="off"
-        value={link}
-        onChange={({ target }) => setLink(target.value)}
-        error={correct.error ? explain(correct.error) : undefined}
-      />
-      <Checkbox
-        label={t("orders.tellAgain", { name: buyer.name })}
-        help={t("orders.tellAgainHelp")}
-        checked={tellBuyer}
-        onChange={setTellBuyer}
+      <TextField label={text.tracking} hint={text.trackingHint} {...form.field("tracking")} />
+      <CheckField
+        label={text.tellAgain(buyer.name)}
+        hint={text.tellAgainHint}
+        {...form.field("tellBuyer")}
       />
     </FormDialog>
   );
