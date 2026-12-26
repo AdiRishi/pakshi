@@ -1,6 +1,6 @@
 import { publish, saveDraft } from "@repo/data";
 import * as Effect from "effect/Effect";
-import { expect, it, vi } from "vitest";
+import { assert, expect, it, vi } from "vitest";
 
 import type { PaymentProvider } from "../../src/provider/index.ts";
 import {
@@ -145,6 +145,41 @@ it("gives a gift of the same amount a second time", async () => {
   expect(second).not.toBe(first);
   expect(await site.bank.payments()).toHaveLength(2);
   await booksAgree(site);
+});
+
+it("gives the last ceramics place to just one of two students who book at once", async () => {
+  const site = await openSite({
+    definition: {
+      ...definition,
+      collections: {
+        bookings: {
+          made: "records",
+          fields: { student: { kind: "text" } },
+          capacity: [{ max: 1 }],
+        },
+      },
+    },
+  });
+  const book = async (student: string) => {
+    const buyer = browserOf(site, student);
+    const { id, url } = await buyer.start({
+      title: "Ceramics",
+      amount: 2500,
+      creates: { bookings: [{ student }] },
+    });
+    return { buyer, student, id, url };
+  };
+
+  const attempts = await Promise.allSettled([book("asha"), book("ben")]);
+  expect(attempts.filter(({ status }) => status === "rejected")).toMatchObject([
+    { reason: { code: "full" } },
+  ]);
+  const winner = attempts.find((attempt) => attempt.status === "fulfilled");
+  assert.isDefined(winner);
+  const { buyer, student, id, url } = winner.value;
+  await buyer.payAt(url);
+  expect(await buyer.payment(id)).toMatchObject({ status: "paid" });
+  expect(await listOf(site, "bookings")).toMatchObject([{ student, paymentId: id }]);
 });
 
 it("sends the money back when it comes after the place is gone", async () => {
