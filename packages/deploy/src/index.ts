@@ -38,5 +38,5 @@ export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
 export { describeNoPayments, OwnTool, setCommands } from "./site/errors.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { SiteName } from "./site/finding/names.ts";
-export { SecretName } from "./site/versions/bindings.ts";
+export { SecretName, Services } from "./site/versions/bindings.ts";
 export { readStatus } from "./status.ts";
