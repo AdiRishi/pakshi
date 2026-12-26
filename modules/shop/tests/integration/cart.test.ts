@@ -6,6 +6,15 @@ import { openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
 
+it("keeps a guest cookie that names an account out of the account's cart", async () => {
+  const shop = await openShop();
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 2] } });
+  const asha = browserOf(shop, "phone", "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  expect((await browserOf(shop, "asha").cart()).lines).toEqual([]);
+  expect((await asha.cart()).count).toBe(1);
+});
+
 it("keeps a guest's cart when they sign in, and joins it with the one of their account", async () => {
   const shop = await openShop();
   await addDeliveries(shop);

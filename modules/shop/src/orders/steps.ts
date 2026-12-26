@@ -4,6 +4,7 @@ import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { guestCart } from "../cart/owner.ts";
 import { drop } from "../rules/books.ts";
 import { giveBack, takeStock } from "../stock/change.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -45,7 +46,7 @@ const nextNumber = Effect.gen(function* () {
 const emptyCart = Effect.fnUntraced(function* ({ id, account_id, guest }: OrderRow) {
   const { sql } = yield* Database;
   const owners = sql`SELECT owner FROM shop_carts
-    WHERE order_id = ${id} OR owner = ${account_id ?? guest}`;
+    WHERE order_id = ${id} OR owner = ${account_id ?? guestCart(guest)}`;
   const bought = sql`SELECT sum(quantity) FROM shop_order_lines o WHERE o.order_id = ${id}
     AND o.variant = shop_cart_lines.variant AND o.note = shop_cart_lines.note`;
   return [

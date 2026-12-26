@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { newLink } from "../order-page/url.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { guestCart } from "./owner.ts";
 
 interface Moved {
   /** `null` in a browser that had no cart. */
@@ -18,28 +19,29 @@ interface Moved {
  */
 export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: Moved) {
   const { sql, batch } = yield* Database;
+  const from = guestCart(guest);
   const now = yield* Clock.currentTimeMillis;
-  const same = sql`SELECT g.quantity FROM shop_cart_lines g WHERE g.owner = ${guest}
+  const same = sql`SELECT g.quantity FROM shop_cart_lines g WHERE g.owner = ${from}
       AND g.variant = l.variant AND g.note = l.note`;
   yield* batch([
     sql`UPDATE shop_cart_lines AS l SET quantity = quantity + (${same})
         WHERE owner = ${account} AND EXISTS (${same})`,
-    sql`DELETE FROM shop_cart_lines AS g WHERE owner = ${guest}
+    sql`DELETE FROM shop_cart_lines AS g WHERE owner = ${from}
         AND EXISTS (SELECT 1 FROM shop_cart_lines l WHERE l.owner = ${account}
           AND l.variant = g.variant AND l.note = g.note)`,
-    sql`UPDATE shop_cart_lines SET owner = ${account} WHERE owner = ${guest}`,
+    sql`UPDATE shop_cart_lines SET owner = ${account} WHERE owner = ${from}`,
     sql`INSERT INTO shop_carts (owner, code, order_id, updated_at)
-        SELECT ${account}, code, order_id, updated_at FROM shop_carts WHERE owner = ${guest}
+        SELECT ${account}, code, order_id, updated_at FROM shop_carts WHERE owner = ${from}
         ON CONFLICT (owner) DO UPDATE SET code = coalesce(code, excluded.code),
           order_id = coalesce(order_id, excluded.order_id), updated_at = excluded.updated_at`,
     // An account makes one order at a time, and the other must not keep anything from it, unless
     // the buyer is paying for that one.
     sql`DELETE FROM shop_holds WHERE order_id IN
-        (SELECT order_id FROM shop_carts WHERE owner = ${guest}
+        (SELECT order_id FROM shop_carts WHERE owner = ${from}
           EXCEPT SELECT order_id FROM shop_carts WHERE owner = ${account}
           EXCEPT SELECT id FROM shop_orders WHERE guest = ${guest} AND payment_id IS NOT NULL
             AND held_until > ${now})`,
-    sql`DELETE FROM shop_carts WHERE owner = ${guest}`,
+    sql`DELETE FROM shop_carts WHERE owner = ${from}`,
     sql`UPDATE shop_orders SET account_id = ${account} WHERE guest = ${guest}
         AND account_id IS NULL AND (email IS NULL OR lower(email) = lower(${email}))`,
     ...(yield* keepThingsOf(account, {
