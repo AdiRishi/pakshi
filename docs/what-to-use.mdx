@@ -17,6 +17,8 @@ Decide this first for everything that the site stores.
 | Staff, but never for a page | [`records()`](./records.mdx) | Horses in a stable, households at a wedding |
 | Visitors, through a form | [`form()`](./forms.mdx) | Enquiries, feedback, sign-ups |
 
+A page reads with a [query](./pages.mdx#queries-and-actions), and a visitor changes something with an [action](./actions.mdx).
+
 ## Pages and content
 
 | Job | Use |
@@ -46,7 +48,7 @@ Decide this first for everything that the site stores.
 | Job | Use |
 | --- | --- |
 | Book a place in a class, and pay for it | [`payments.start` with `creates`](./payments.mdx) |
-| Book something without paying | [`create` on records with a `capacity`](./records.mdx) |
+| Book something without paying | [An action](./actions.mdx) that writes records with a [`capacity`](./records.mdx#limits) |
 | No more people than places, no two bookings at the same time, beds for several nights | [`capacity`](./records.mdx#limits) |
 | One booking for each person | [`unique`](./records.mdx#limits) |
 | Free ones each month, with a deadline for cancelling | [A collection of their own](./records.mdx#free-ones-that-a-late-cancellation-uses-up) |
@@ -76,6 +78,10 @@ Decide this first for everything that the site stores.
 | Find or count the people with an account | [`accounts.list` and `all`](./accounts.mdx) |
 | Remember what a visitor has finished | [`upsert` on records with `owned: true`](./records.mdx#change) |
 | Visitors upload photos | [Files from visitors](./files.mdx) |
+| Somebody fills in a form and signs in only then | [`signedIn: true` and `<ActionForm>`](./actions.mdx#somebody-has-to-sign-in-first) |
+| A mistake in a form stands beside its input, and nothing typed is lost | [`<ActionForm>`](./actions.mdx#forms) |
+| A limit for how often one visitor may do something | [`limit`](./actions.mdx#when-it-cant-be-done) |
+| A search box, or more results while the page is open | [`useQuery`](./actions.mdx#a-search-box) |
 
 ## Money
 

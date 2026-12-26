@@ -36,9 +36,6 @@ export const site = defineSite({
 An account can't have a private link, so each one gets a record that has it. The link works without signing in.
 
 ```ts title="src/letters.ts"
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
-
 import { site } from "./site";
 
 /** Sends one letter to fifty people, and returns where the next fifty start. */
@@ -61,16 +58,25 @@ export async function sendSome(letterId: string, cursor: string | null) {
   return nextCursor;
 }
 
-/** Whether the link is a real one. */
-export const checkLink = createServerFn()
-  .validator(z.string())
-  .handler(async ({ data: link }) => (await site.data.letterLinks.get({ link })) !== null);
-
 export async function stopLetters(link: string) {
   const found = await site.data.letterLinks.get({ link });
   if (found) await site.system.accounts.update(found.accountId, { letters: false });
   return found !== null;
 }
+```
+
+```ts title="src/links.ts"
+import { notFound } from "@tanstack/react-router";
+import { field, query } from "pakshi";
+
+import { site } from "./site";
+
+/** Whether the link is a real one. */
+export const checkLink = query({
+  input: { token: field.text() },
+  run: async ({ input }) =>
+    (await site.data.letterLinks.get({ link: input.token })) ? true : notFound(),
+});
 ```
 
 ```ts title="src/handlers/letters.ts"
@@ -115,13 +121,13 @@ site.action("letters", "try", {
 A [workflow](./events-and-jobs.mdx#do-something-over-several-days) sends as many as there are, and goes on where it was after a restart. The ID of the letter starts it once, however often somebody presses the button.
 
 ```tsx title="src/routes/letters.$token.tsx"
-import { createFileRoute, notFound } from "@tanstack/react-router";
-import { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
 
-import { checkLink, stopLetters } from "../letters";
+import { stopLetters } from "../letters";
+import { checkLink } from "../links";
 
 export const Route = createFileRoute("/letters/$token")({
-  validateSearch: z.object({ stopped: z.boolean().optional() }),
+  validateSearch: ({ stopped }: { stopped?: boolean }) => ({ stopped }),
   server: {
     handlers: {
       async POST({ params, request }) {
@@ -133,9 +139,7 @@ export const Route = createFileRoute("/letters/$token")({
       },
     },
   },
-  async loader({ params }) {
-    if (!(await checkLink({ data: params.token }))) throw notFound();
-  },
+  loader: ({ params }) => checkLink(params),
   component: Stop,
 });
 
