@@ -82,6 +82,7 @@ export const fr = translation<typeof en>()({
   taken: "La place est prise par {titles}.",
   quoted: "« {title} »",
   "needed.more": "Le site en a aussi besoin en {languages}. À remplir, puis à publier.",
+  paidFor: "Quelqu'un le paie encore, ou a une facture à régler pour cela.",
   "publish.stopped": "La mise en ligne n'a pas marché. {why}",
   "publish.languages": "En {languages}.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",

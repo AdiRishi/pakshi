@@ -9,10 +9,10 @@ import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
-import { refuseWithoutAccount } from "../refusals.ts";
+import { isPaidFor, refuseWithoutAccount, wasPaidFor } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { AfterDeleting } from "./after-deleting.ts";
+import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
 import {
   cascade,
@@ -94,6 +94,7 @@ export const statementsFor = Effect.fnUntraced(function* (
       withoutAccount(id, kept && sql.unsafe<object>(kept.text, [...kept.values])),
     ),
     ...before.map(run),
+    ...(yield* stillNeeded(changes)).map(run),
     ...(deletions.length ? yield* yield* AfterDeleting : []),
     ...after.map(run),
     ...(yield* deletedEntries(collections, followed.names)),
@@ -101,6 +102,24 @@ export const statementsFor = Effect.fnUntraced(function* (
     run({ text: "DELETE FROM pakshi_touched" }),
     run({ text: "DELETE FROM pakshi_places_before" }),
   ];
+});
+
+/**
+ * What `retain` may not take, also among what would go with it. It stands before other modules hear of
+ * the deleting, because that ends what they count.
+ */
+const stillNeeded = Effect.fnUntraced(function* (changes: readonly Change[]) {
+  const since = changes.flatMap((change) =>
+    change.change === "delete" ? (change.unlessNeededSince ?? []) : [],
+  );
+  if (!since.length) return [];
+  const until = (yield* NeededUntil)("gone.collection", "gone.id");
+  const needed = (moment: number) =>
+    `SELECT 1 FROM ${deletedRecords} gone WHERE ${until} >= ${moment}`;
+  return [
+    { refusal: isPaidFor, text: needed(stillGoing) },
+    { refusal: wasPaidFor, text: needed(Math.min(...since)) },
+  ] satisfies Step[];
 });
 
 const collectionsOf = (changes: readonly Change[]): readonly Collection[] => [

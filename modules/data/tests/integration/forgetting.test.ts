@@ -175,7 +175,7 @@ it("deletes a large number of old records in runs that follow each other", async
   const left = async () => (await site.rows("SELECT count(*) AS n FROM records_visits"))[0]?.n;
 
   // One run stops after 2,000, so that a site with a hundred thousand doesn't do them in one go.
-  await site.runJob("data.forget", { collection: "visits", after: null, why: null });
+  await site.runJob("data.forget", { collection: "visits", after: null, stayed: 0, why: null });
   expect(await left()).toBe(101);
   await site.release(siteOf({ visits: visits("60 days") }));
   await site.settle();

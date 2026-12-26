@@ -8,10 +8,12 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { refusalOf } from "./refusals.ts";
+import { refusalOf, wasPaidFor } from "./refusals.ts";
 import { Collections } from "./schema/collections.ts";
 import type { Collection } from "./schema/layout.ts";
-import { identifier } from "./schema/text.ts";
+import { identifier, literal } from "./schema/text.ts";
+import { forStaff } from "./texts/staff/index.ts";
+import { NeededUntil, stillGoing } from "./writing/after-deleting.ts";
 import type { Change } from "./writing/changes.ts";
 import { statementsFor } from "./writing/statements.ts";
 
@@ -28,12 +30,14 @@ export const forgetJob = call("data.forget", {
     collection: Schema.String,
     /** When the last record that a run before looked at was made, and its ID. */
     after: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.String])),
-    /** Why the first record stayed that couldn't go. Nobody knows yet who will read it. */
+    /** How many had to stay so far, and why the first one did. Nobody knows yet who will read it. */
+    stayed: Schema.Int,
     why: Schema.NullOr(SaidSchema),
   },
   output: Schema.Void,
 });
 
+const paidFor = forStaff.said("paidFor");
 const Why = Schema.fromJsonString(SaidSchema);
 const writeWhy = Schema.encodeSync(Why);
 const readWhy = Schema.decodeUnknownOption(Why);
@@ -60,7 +64,7 @@ export const forgetPastRetain = Effect.gen(function* () {
   yield* sql`DELETE FROM pakshi_kept_longer WHERE collection NOT IN
     (SELECT value FROM json_each(${JSON.stringify(keeping)}))`;
   yield* Effect.forEach(keeping, (collection) =>
-    send(forgetJob, { collection, after: null, why: null }),
+    send(forgetJob, { collection, after: null, stayed: 0, why: null }),
   );
 });
 
@@ -68,7 +72,7 @@ export const forgetPastRetain = Effect.gen(function* () {
  * Deletes for good what is older than the site promised to keep it, as its own code would. So what
  * goes with a record goes here too. A record that something still needs stays, and the others go
  * all the same: one of them must not keep everybody else's data. Studio's first page says how many
- * stayed, and why the first one did.
+ * stayed, and why the first one did. While somebody pays for a record its time doesn't count.
  */
 export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.payloadSchema.Type) {
   const { sql, batch } = yield* Database;
@@ -94,6 +98,7 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
       mayBeGone: true,
       evenIfUsed: false,
       forever: true,
+      unlessNeededSince: since,
     };
     return yield* batch(yield* statementsFor(collections, [change], now)).pipe(
       Effect.as(null),
@@ -105,35 +110,39 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
   });
 
   let [madeAt, last] = input.after ?? [-1, ""];
-  let why: Said | null = input.why;
+  let { stayed, why } = input;
+  const stay = (because: Said) => {
+    stayed += 1;
+    why ??= because;
+  };
+  const neededUntil = (yield* NeededUntil)(literal(name), "e.id");
   for (let seen = 0; seen < inOneRun; seen += atOnce) {
-    const old = yield* sql.unsafe<{ id: string; created_at: number }>(
-      `SELECT id, created_at FROM ${identifier(table)}
-        WHERE created_at < ?1 AND (created_at, id) > (?2, ?3) ORDER BY created_at, id LIMIT ${atOnce}`,
+    const old = yield* sql.unsafe<{ id: string; created_at: number; needed_until: number }>(
+      `SELECT e.id, e.created_at, ${neededUntil} AS needed_until FROM ${identifier(table)} e
+        WHERE e.created_at < ?1 AND (e.created_at, e.id) > (?2, ?3)
+        ORDER BY e.created_at, e.id LIMIT ${atOnce}`,
       [since, madeAt, last],
     );
-    const ids = old.map(({ id }) => id);
+    for (const { needed_until } of old) if (needed_until === stillGoing) stay(paidFor);
+    const ids = old.flatMap(({ id, needed_until }) => (needed_until < since ? [id] : []));
     // One record that something still needs stops all of them, so each is then tried by itself.
     if (ids.length && (yield* forget(ids)))
       for (const id of ids) {
         const refusal = yield* forget([id]);
-        why ??= refusal ? (refusal.says ?? refusal.message) : null;
+        if (refusal && refusal.code !== wasPaidFor.code) stay(refusal.says ?? refusal.message);
       }
     const oldest = old.at(-1);
     if (oldest) [madeAt, last] = [oldest.created_at, oldest.id];
     if (old.length < atOnce) {
       yield* why === null
         ? sql`DELETE FROM pakshi_kept_longer WHERE collection = ${name}`
-        : sql.unsafe(
-            `INSERT INTO pakshi_kept_longer (collection, count, why)
-              SELECT ?1, count(*), ?2 FROM ${identifier(table)} WHERE created_at < ?3
-              ON CONFLICT (collection) DO UPDATE SET count = excluded.count, why = excluded.why`,
-            [name, writeWhy(why), since],
-          );
+        : sql`INSERT INTO pakshi_kept_longer (collection, count, why)
+            VALUES (${name}, ${stayed}, ${writeWhy(why)})
+            ON CONFLICT (collection) DO UPDATE SET count = excluded.count, why = excluded.why`;
       return;
     }
   }
-  yield* (yield* Jobs).send(forgetJob, { ...input, after: [madeAt, last], why });
+  yield* (yield* Jobs).send(forgetJob, { ...input, after: [madeAt, last], stayed, why });
 });
 
 /** The collections that keep some records longer than they said, with how many and why. */

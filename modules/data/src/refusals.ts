@@ -60,3 +60,15 @@ export const orRefuse = (broken: RuleBroken): Effect.Effect<never, Refusal> => {
   const refusal = refusalOf(broken);
   return refusal ? Effect.fail(refusal) : Effect.die(broken);
 };
+
+/** Why `retain` leaves a record that is old enough. Staff read this one. */
+export const isPaidFor = new Refusal({
+  code: "in_use",
+  message: "Somebody still pays for this record.",
+  says: forStaff.said("paidFor"),
+});
+/** Its time counts from when that ended, so nothing is wrong and nobody has to know. */
+export const wasPaidFor = new Refusal({
+  code: "condition",
+  message: "Somebody paid for this record until a moment ago.",
+});

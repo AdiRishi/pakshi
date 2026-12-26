@@ -8,7 +8,7 @@ import {
   type SavedMethod,
 } from "../../src/provider/index.ts";
 import { browserOf, checkBooks, createRecord, listOf, notify, sorted } from "../people.ts";
-import { day, minute, money, openSite, type TestSite } from "../site.ts";
+import { day, definition, minute, money, openSite, type TestSite } from "../site.ts";
 
 /** Both books say the same, only so many refunds were made, and staff have nothing to look at. */
 const booksAgree = async (site: TestSite, refunds = 0) => {
@@ -1020,4 +1020,49 @@ it("makes no charge that the bank never heard of once the buyer has stopped the 
   expect(await site.bank.charges()).toEqual([]);
   expect(await asha.plans()).toEqual([]);
   await booksAgree(site);
+});
+
+it("never deletes by its age what somebody pays for, and counts again once they stop", async () => {
+  const retain = "3 months";
+  const stays = {
+    ...definition.collections["stays"],
+    made: "records",
+    fields: { name: { kind: "text" } },
+    retain,
+  } as const;
+  const site = await openSite({
+    definition: { ...definition, collections: { ...definition.collections, stays } },
+  });
+  const asha = browserOf(site, "asha");
+  /** The latest first. */
+  const names = async () => (await listOf(site, "stays")).map(({ name }) => name);
+  const paid = await createRecord(site, "stays", { name: "Paid for" });
+  const billed = await createRecord(site, "stays", { name: "With a bill" });
+  const around = await createRecord(site, "stays", { name: "Around a meal" });
+  const meal = await createRecord(site, "meals", { stayId: around });
+  await createRecord(site, "stays", { name: "Free" });
+  const monthly = { title: "A month", every: "month", amount: 1200 } as const;
+  await asha.buy({ ...monthly, for: { stays: paid } });
+  await asha.buy({ ...monthly, for: { meals: meal } });
+  await asha.start({ title: "The rest", amount: 500, for: { stays: billed }, once: "rest" });
+
+  const night = async (time: string) => {
+    await site.advanceTo(at(time));
+    await site.job("data.forget", { collection: "stays", after: null, stayed: 0, why: null });
+    await site.settleDown();
+  };
+  await night("2027-06-12T09:00");
+  expect(await names()).toEqual(["Around a meal", "With a bill", "Paid for"]);
+  expect(await site.rows("SELECT count FROM pakshi_kept_longer")).toEqual([{ count: 3 }]);
+  const plans = await asha.plans();
+  expect(plans).toHaveLength(2);
+  expect(eventsOf(site)).not.toContain("subscription.ended");
+
+  for (const { id } of plans) await site.call("payments.cancel", { id }, { visitor: asha.visitor });
+  // Both are over on 10 July, and their three months begin there.
+  await night("2027-09-01T09:00");
+  expect(await names()).toEqual(["Around a meal", "With a bill", "Paid for"]);
+  expect(await site.rows("SELECT count FROM pakshi_kept_longer")).toEqual([{ count: 1 }]);
+  await night("2027-10-12T09:00");
+  expect(await names()).toEqual(["With a bill"]);
 });

@@ -61,6 +61,11 @@ export type Change = { readonly collection: Collection } & (
       readonly evenIfUsed: boolean;
       /** Takes it out of the database, also if somebody deleted it before. */
       readonly forever: boolean;
+      /**
+       * Refuses if somebody pays for something that would go, or did after this moment. `retain` asks
+       * for it, and nobody who deletes something themselves.
+       */
+      readonly unlessNeededSince?: number;
     }
   /** Makes a deleted one a record again. */
   | { readonly change: "bringBack"; readonly target: Target; readonly version: string }
