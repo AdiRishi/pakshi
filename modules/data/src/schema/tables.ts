@@ -17,7 +17,8 @@ export const dataMigrations: Migrations = [
        list reads the summary, which has the short ones. "live" says what visitors see, "changed" in
        which languages the draft says something else, and "rewritten" in which of them it isn't only
        because of what all languages share. "planned" is the draft as it was when somebody planned to
-       publish it, and "plan_is_old" says that the draft has changed since. */
+       publish it, and "plan_is_old" says that the draft has changed since. "last_step" is
+       who last published it, planned that or took it offline. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
@@ -25,7 +26,7 @@ export const dataMigrations: Migrations = [
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
       publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, review TEXT,
-      planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0,
+      planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0, last_step TEXT,
       deleted_at INTEGER,
       PRIMARY KEY (collection, id)) STRICT`,
     `CREATE INDEX pakshi_entries_newest ON pakshi_entries (collection, updated_at, id)

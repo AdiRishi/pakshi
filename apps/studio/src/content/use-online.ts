@@ -37,7 +37,7 @@ export function useOnline(entry: EntryName, fields: Fields, state: EntryState | 
     queries: parts.map(({ number }) => versionQuery(entry, number)),
     combine: (all) => all.map(({ data }) => data),
   });
-  if (!newest || found.some((one) => !one)) return undefined;
+  if (!published.length || !newest || found.some((one) => !one)) return undefined;
   const values: Values = Object.fromEntries(
     parts.flatMap(({ language }, at) =>
       Object.entries(found[at] ? flatten(fields, found[at]) : {}).filter(

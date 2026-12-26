@@ -1,6 +1,6 @@
 import { isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
-import { checkLocked, encode, namedFiles, refuseProblems, withHiddenAmounts } from "@repo/fields";
+import { checkLocked, encode, refuseProblems, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal, type RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -17,6 +17,13 @@ import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
+import {
+  addressesOfDraft,
+  filesOfDraft,
+  keepInLibrary,
+  ownerOf,
+  refuseKeptFiles,
+} from "./files.ts";
 import { summaryOf } from "./summary.ts";
 import { valuesIn, withChanges } from "./values-in.ts";
 
@@ -122,13 +129,6 @@ export const unchanged = Effect.map(
       ),
 );
 
-/** The files that a draft or a version names, in any language and for any release. */
-export const filesOfDraft = ({ shared, languages, seo }: Draft) => {
-  const pictures = Object.values(seo).flatMap(({ image }) => (image ? [image[0]] : []));
-  const values = [shared, ...Object.values(languages)].flatMap(namedFiles);
-  return [...new Set([...values, ...pictures])];
-};
-
 export const emptyDraft: Draft = { shared: {}, languages: {}, seo: {} };
 
 interface Writing {
@@ -184,7 +184,9 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
     });
   const { id, revision } = input;
   const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
-  const draft = yield* writeInto(collection, entry?.draft ?? emptyDraft, input);
+  const before = entry?.draft ?? emptyDraft;
+  const draft = yield* writeInto(collection, before, input);
+  yield* refuseKeptFiles(collection, id, before, draft);
   return yield* storeDrafts(collection, [{ id, draft, before: entry }]);
 });
 
@@ -217,7 +219,14 @@ export const draftsToStore = Effect.fnUntraced(function* (
   const save = Effect.fnUntraced(function* ({ id, draft, before }: ToStore) {
     const text = writeDraft(draft);
     const summary = yield* summaryOf(collection, draft);
-    const use = files.use(draftOwner(name, id), filesOfDraft(draft));
+    const use = [
+      ...files.use(
+        ownerOf.draft({ collection: name, id }),
+        filesOfDraft(draft),
+        addressesOfDraft(draft),
+      ),
+      ...(yield* keepInLibrary(collection, draft)),
+    ];
     if (!before)
       return [
         sql<object>`INSERT INTO pakshi_entries
@@ -271,7 +280,3 @@ export const storeDrafts = Effect.fnUntraced(function* (
   );
   return { revision };
 });
-
-/** What uses the files of the draft that somebody planned. */
-export const planOwner = ({ collection, id }: EntryName) => ({ collection, id: `${id}/planned` });
-const draftOwner = (collection: string, id: string) => ({ collection, id: `${id}/draft` });

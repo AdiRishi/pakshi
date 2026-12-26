@@ -69,7 +69,7 @@ export function draftsOf<One extends Collection>(
   return {
     ...collection,
     source: `(SELECT n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.publish_at, n.publish_languages,
-        n.publish_problem, n.planned_by, n.plan_is_old, n.review, n.live, n.updated_at, n.updated_by, n.deleted_at,
+        n.publish_problem, n.planned_by, n.plan_is_old, n.last_step, n.review, n.live, n.updated_at, n.updated_by, n.deleted_at,
         (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
         coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere
       FROM pakshi_entries n WHERE n.collection = ${literal(name)}

@@ -42,6 +42,8 @@ export interface StoredImage {
   readonly alt: string;
   readonly width: number;
   readonly height: number;
+  /** The point to keep in view when the picture is cut, from 0 to 1, from the left and the top. */
+  readonly focus: { readonly x: number; readonly y: number };
 }
 export interface StoredFile {
   readonly id: string;

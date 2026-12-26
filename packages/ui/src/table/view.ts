@@ -22,7 +22,7 @@ export type Filter = {
   | {
       readonly kind: "days";
       /** What people ask for often, such as "From today". */
-      readonly presets?: readonly { readonly label: string; readonly days: OpenDays }[];
+      readonly presets?: readonly Choice[];
     }
   /** The bounds are in the smallest unit of the currency. */
   | { readonly kind: "amount"; readonly currency: string }
@@ -39,6 +39,8 @@ export type FilterValue =
   | { readonly choices: readonly string[] }
   | { readonly picked: readonly Found[] }
   | { readonly days: OpenDays }
+  /** One of the presets, which means other days tomorrow. */
+  | { readonly period: string }
   | { readonly from: number | null; readonly to: number | null };
 
 export interface Sort {

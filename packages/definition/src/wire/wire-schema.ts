@@ -25,6 +25,7 @@ export const WireImage = Schema.Struct({
     alt: Schema.String,
     width: Schema.Finite,
     height: Schema.Finite,
+    focus: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
   }),
 });
 

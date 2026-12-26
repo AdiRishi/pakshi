@@ -14,6 +14,7 @@ const Progress = Schema.Struct({
   share: Schema.Finite,
   piece_seconds: Schema.Int,
   expected_at: Schema.Int,
+  round: Schema.String,
 });
 
 /** How far a recording is written down. `undefined` if nobody has asked for it. */
@@ -22,7 +23,7 @@ export const readProgress = Effect.fnUntraced(function* (recording: string) {
   const read = SqlSchema.findAll({
     Request: Schema.String,
     Result: Progress,
-    execute: (id) => sql`SELECT status, why, at, byte, share, piece_seconds, expected_at
+    execute: (id) => sql`SELECT status, why, at, byte, share, piece_seconds, expected_at, round
       FROM transcripts
       WHERE file_id = ${id}`,
   });

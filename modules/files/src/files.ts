@@ -19,6 +19,19 @@ export interface FileOwner {
   readonly collection: string;
   /** Its ID, or that of a part of it, such as `<ID of the record>/<field>`. */
   readonly id: string;
+  /** It wants the file to be there, and staff may still delete it, such as an earlier version. */
+  readonly isWeak?: boolean;
+}
+
+/** A file as it is shown. */
+export interface DescribedFile extends StoredFile, Pick<StoredImage, "width" | "height" | "focus"> {
+  /** What a picture shows, by language, for a place that doesn't say it itself. */
+  readonly alt: { readonly [language: string]: string };
+  /** Whether it belongs to the website, and to no record, form or private field. */
+  readonly isInLibrary: boolean;
+  readonly addedAt: number;
+  /** When somebody uploaded what is behind its ID now, or `null` if it is the first. */
+  readonly replacedAt: number | null;
 }
 
 /** Photos and documents that staff and visitors upload. */
@@ -46,9 +59,14 @@ export class Files extends Context.Service<
     /**
      * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
      * uses any more is deleted a day later. An unknown ID stops the batch with `RuleBroken` of the
-     * kind "foreign".
+     * kind "foreign". `addresses` are public addresses of files that somebody wrote, and one that
+     * opens nothing counts for nothing.
      */
-    readonly use: (owner: FileOwner, ids: readonly string[]) => readonly Statement<object>[];
+    readonly use: (
+      owner: FileOwner,
+      ids: readonly string[],
+      addresses?: readonly string[],
+    ) => readonly Statement<object>[];
     /** These are gone, with all of their parts: owners whose ID starts with theirs and a `/`. */
     readonly forget: (collection: string, ids: readonly string[]) => Statement<object>;
     /**
@@ -67,6 +85,16 @@ export class Files extends Context.Service<
       collection: string,
       ids: Statement<{ id: string }>,
     ) => Effect.Effect<readonly Statement<object>[], never, Call>;
+    /**
+     * Puts files into the library, where they stay until staff delete them. What a picture shows, by
+     * language, is kept where nobody has described it there yet.
+     */
+    readonly keep: (
+      files: readonly {
+        readonly id: string;
+        readonly alt: { readonly [language: string]: string };
+      }[],
+    ) => Statement<object>;
     /** What uses these files now. */
     readonly usersOf: (
       ids: readonly string[],
@@ -79,10 +107,8 @@ export class Files extends Context.Service<
     readonly describe: (
       ids: readonly string[],
       options: { readonly private: boolean },
-    ) => Effect.Effect<
-      ReadonlyMap<string, StoredFile & Pick<StoredImage, "width" | "height">>,
-      SqlError,
-      Call
-    >;
+    ) => Effect.Effect<ReadonlyMap<string, DescribedFile>, SqlError, Call>;
+    /** The IDs of the files whose public address these links are, now or before a replacement. */
+    readonly idsAt: (links: readonly string[]) => Effect.Effect<ReadonlyMap<string, string>>;
   }
 >()("@repo/files/Files") {}

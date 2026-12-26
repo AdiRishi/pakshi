@@ -4,12 +4,13 @@ export const migrations: Migrations = [
   [
     /* How far each recording is written down. The next piece starts at the second `at`, and in an MP3
        at `byte`, and has `piece_seconds`. `why` tells staff what is in the way. Without news after
-       `expected_at`, nobody is working on it any more. */
+       `expected_at`, nobody is working on it any more. After the file was replaced, `round` is another
+       one, so that a job which still has the last file changes nothing. */
     `CREATE TABLE transcripts (
       file_id TEXT PRIMARY KEY REFERENCES files (id) ON DELETE CASCADE,
       status TEXT NOT NULL CHECK (status IN ('writing', 'failed', 'done')), why TEXT,
       at REAL NOT NULL, byte INTEGER NOT NULL, share REAL NOT NULL, piece_seconds INTEGER NOT NULL,
-      expected_at INTEGER NOT NULL) STRICT`,
+      expected_at INTEGER NOT NULL, round TEXT NOT NULL) STRICT`,
     /* What was said in each piece. A piece that is written twice breaks the key. */
     `CREATE TABLE transcripts_pieces (
       file_id TEXT NOT NULL REFERENCES transcripts (file_id) ON DELETE CASCADE,

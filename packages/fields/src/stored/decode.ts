@@ -1,10 +1,12 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import type { Json, StoredFile, StoredImage } from "@repo/definition/wire";
+import type { Json } from "@repo/definition/wire";
+import type { Accepts, DescribedFile } from "@repo/files";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { amountsOf, keptAmounts } from "../money.ts";
-import { changeParts, partsIn } from "../text/rich-text.ts";
+import { changeLinks, changeParts, linkedFile, linkedFiles, partsIn } from "../text/rich-text.ts";
+import { acceptsOf, anImage, anyFile } from "./accepts.ts";
 import { keyOf } from "./keys.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
@@ -21,16 +23,27 @@ const readLines = Schema.Array(
 export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
 export const readItems = orNothing(Schema.Array(Schema.JsonObject));
 
-export type FoundFile = StoredFile & Pick<StoredImage, "width" | "height">;
+export type FoundFile = Omit<DescribedFile, "isInLibrary">;
 
 export interface FileUse {
   readonly id: string;
   readonly private: boolean;
+  /** What else could stand here. Anything can be the end of a link. */
+  readonly accepts: Accepts;
+  /** What a picture shows, as somebody described it here. */
+  readonly alt?: string;
 }
 
 /** The value of a field, or what stands in for it in an entry that was saved without it. */
 export const storedOr = (name: string, field: FieldDefinition, stored: Stored): Json =>
   stored[keyOf(name, field)] ?? (isOptional(field) ? null : (fallbackOf(field) ?? null));
+
+const pictureUse = (value: Json, isPrivate: boolean): readonly FileUse[] => {
+  const [id, alt] = readImage(value) ?? [];
+  return id === undefined
+    ? []
+    : [{ id, private: isPrivate, accepts: anImage, ...(alt !== undefined && { alt }) }];
+};
 
 /** The files that these values name. */
 export function filesIn(fields: Fields, stored: Stored, isPrivate = false): readonly FileUse[] {
@@ -42,17 +55,18 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
       itemsIn(field, value).flatMap((item) => filesIn(item.fields, item.values, hidden));
     switch (field.kind) {
       case "file":
-        return [{ id: textOf(value), private: hidden }];
+        return [{ id: textOf(value), private: hidden, accepts: acceptsOf(field) }];
       case "image":
-        return [{ id: readImage(value)?.[0] ?? "", private: hidden }];
+        return pictureUse(value, hidden);
       case "transcript":
-        return [{ id: readTranscript(value)?.[0] ?? "", private: hidden }];
+        return [{ id: readTranscript(value)?.[0] ?? "", private: hidden, accepts: anyFile }];
       case "richText":
         return [
           ...partsIn(documentIn(value)).flatMap((part) => {
-            const id = part.type === "image" && readImage(part.attrs.image)?.[0];
-            return id ? [{ id, private: hidden }] : [];
+            return part.type === "image" ? pictureUse(part.attrs.image, hidden) : [];
           }),
+          // A link has the public address, wherever it stands.
+          ...linkedFiles(documentIn(value)).map((id) => ({ id, private: false, accepts: anyFile })),
           ...inItems(),
         ];
       default:
@@ -102,10 +116,45 @@ export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] 
   }
 }
 
-/** A picture in wire form. */
-export const describeImage = ({ id, url, width, height }: FoundFile, alt: string): Json => ({
-  $image: { id, url, alt, width, height },
-});
+/**
+ * A picture in wire form. Where the place doesn't say what it shows, the library does, in the first
+ * of these languages that it has.
+ */
+export const describeImage = (
+  { id, url, width, height, focus, alt }: FoundFile,
+  own: string,
+  languages: readonly string[] = [],
+): Json => {
+  const said = [own, ...languages.map((one) => alt[one] ?? "")].find((one) => one.trim()) ?? "";
+  return { $image: { id, url, alt: said, width, height, focus: { ...focus } } };
+};
+
+type FileOf = (use: Pick<FileUse, "id" | "private">) => FoundFile | undefined;
+const isHidden = (field: FieldDefinition) => "private" in field && field.private === true;
+
+/** Whether subtitles are of what their recording was before somebody replaced it. */
+export function isOutdated(
+  fields: Fields,
+  field: FieldDefinition,
+  stored: Stored,
+  value: Json,
+  fileOf: FileOf,
+  isPrivate = false,
+) {
+  if (field.kind !== "transcript" || field.from === undefined) return false;
+  const source = fields[field.from];
+  const recording =
+    source &&
+    fileOf({
+      id: textOf(stored[keyOf(field.from, source)] ?? null),
+      private: isPrivate || isHidden(source),
+    });
+  const words = fileOf({
+    id: readTranscript(value)?.[0] ?? "",
+    private: isPrivate || isHidden(field),
+  });
+  return Boolean(words && recording?.replacedAt && words.addedAt < recording.replacedAt);
+}
 
 interface Decoding {
   readonly withPrivate: boolean;
@@ -114,7 +163,9 @@ interface Decoding {
    * text is always there, as the site's types say.
    */
   readonly whole: boolean;
-  readonly fileOf: (use: FileUse) => FoundFile | undefined;
+  /** For visitors, who get the description of the library where the page has none of its own. */
+  readonly languages?: readonly string[];
+  readonly fileOf: FileOf;
   /**
    * The currency in which a price is read, for a page. A price that has no amount in it comes in
    * the first currency of its field that it has one in. Without it, a price has every amount that is
@@ -130,18 +181,25 @@ export function decode(
   options: Decoding,
   isPrivate = false,
 ): Values {
-  const { withPrivate, whole, fileOf } = options;
+  const { withPrivate, whole, languages, fileOf } = options;
 
   const decodeImage = (value: Json, hidden: boolean): Json => {
     const [id = "", alt = ""] = readImage(value) ?? [];
     const file = fileOf({ id, private: hidden });
-    return file ? describeImage(file, alt) : null;
+    return file ? describeImage(file, alt, languages) : null;
   };
   const decodeFile = (id: string, hidden: boolean): Json => {
     const file = fileOf({ id, private: hidden });
     if (!file) return null;
     const { url, name, type, bytes } = file;
     return { $stored: { id, url, name, type, bytes } };
+  };
+  /** A file that is gone leaves the words of its link. */
+  const addressOf = (link: string) => {
+    const linked = linkedFile(link);
+    if (!linked) return link;
+    const file = fileOf({ id: linked.id, private: false });
+    return file && `${file.url}${linked.ending}`;
   };
   const decodeInside = (fields: Fields, values: Stored, hidden: boolean) =>
     decode(fields, values, { ...options, whole: true }, hidden);
@@ -150,7 +208,7 @@ export function decode(
     value: Json,
     hidden: boolean,
   ) =>
-    changeParts(value, ({ type, attrs }) =>
+    changeParts(changeLinks(value, addressOf), ({ type, attrs }) =>
       type === "image"
         ? { image: decodeImage(attrs.image, hidden) }
         : { ...attrs, values: decodeInside(blocks[attrs.block] ?? {}, attrs.values, hidden) },
@@ -202,7 +260,16 @@ export function decode(
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
     const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
     if ((isSecret && !withPrivate) || (field.kind === "transcript" && !whole)) return [];
-    const value = storedOr(name, field, stored);
+    const value = isOutdated(
+      fields,
+      field,
+      stored,
+      stored[keyOf(name, field)] ?? null,
+      fileOf,
+      isPrivate,
+    )
+      ? null
+      : storedOr(name, field, stored);
     if (value !== null) return [[name, decodeValue(field, value, isPrivate || isSecret)]];
     // Nobody has to ask whether a list is there before going through it.
     return [[name, field.kind === "list" || field.kind === "blocks" ? [] : null]];

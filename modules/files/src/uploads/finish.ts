@@ -23,6 +23,7 @@ export const finishUpload = Effect.fn("files.finishUpload")(function* ({
     if (parts.length < countOf(upload.bytes))
       return yield* staffRefusal("condition", forStaff.said("upload.unfinished"));
     const { name, type, bytes } = upload;
+    const now = yield* Clock.currentTimeMillis;
     // First, so that the clean-up finds the file if this stops halfway.
     yield* sql`INSERT INTO files ${sql.insert({
       id,
@@ -32,7 +33,10 @@ export const finishUpload = Effect.fn("files.finishUpload")(function* ({
       bytes,
       width: 0,
       height: 0,
-      unused_since: yield* Clock.currentTimeMillis,
+      object: id,
+      added_at: now,
+      uploaded_at: now,
+      unused_since: now,
     })} ON CONFLICT DO NOTHING`;
     yield* storage.joinParts(id, upload.r2_upload, parts);
     if (upload.is_image) yield* preparePicture(upload);

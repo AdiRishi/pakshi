@@ -66,6 +66,8 @@ export interface Snapshot {
   readonly clash: { readonly by: string | null; readonly keys: readonly string[] } | null;
   /** What a colleague changed since this person last looked, as it was before. */
   readonly news: { readonly by: string | null; readonly before: Values } | null;
+  /** What a colleague did meanwhile with where it stands, such as taking it offline. */
+  readonly step: EntryState["lastStep"];
 }
 
 /** Whether a colleague has deleted it. */
@@ -98,6 +100,7 @@ export class Draft {
       error: null,
       clash: null,
       news: null,
+      step: null,
     };
   }
 
@@ -242,9 +245,12 @@ export class Draft {
   #take(opened: Opened, isMine = false) {
     const { state, saved, edits, clash, news, error } = this.#now;
     const theirs = flatten(this.#options.fields, opened);
+    const last = opened.state?.lastStep;
+    const isNew = state && last && !last.isYours && last.at !== state.lastStep?.at;
+    const step = isNew && !isMine ? last : this.#now.step;
     // The same text, perhaps with new addresses for its files, or planned or sent back by a colleague.
     if (opened.state && opened.state.revision === state?.revision) {
-      this.#set({ saved: theirs, state: opened.state });
+      this.#set({ saved: theirs, state: opened.state, step });
       return;
     }
     // It was read before the last save, so it isn't newer.
@@ -265,11 +271,14 @@ export class Draft {
       clash: keys.length ? { by, keys } : null,
       news: before.length && !isMine ? { by, before: Object.fromEntries(before) } : null,
       error: isGone(error) ? null : error,
+      step,
     });
   }
 
   /** This person has looked at what their colleague changed. */
   readonly look = () => this.#set({ news: null });
+
+  readonly dismissStep = () => this.#set({ step: null });
 
   /** After a publication or another step that answers with where the entry stands now. */
   readonly moveOn = (state: EntryState) => {

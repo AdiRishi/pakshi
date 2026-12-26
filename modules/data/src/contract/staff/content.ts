@@ -76,6 +76,27 @@ export const EntryState = Schema.Struct({
       }),
     ]),
   ),
+  /** Who last changed where it stands, for somebody who had it open meanwhile. */
+  lastStep: Schema.NullOr(
+    Schema.Struct({
+      /** `due` for a plan whose time came. */
+      did: Schema.Literals([
+        "publish",
+        "due",
+        "unpublish",
+        "schedule",
+        "unschedule",
+        "replace_picture",
+        "replace_file",
+        "change_picture",
+        "change_file",
+      ]),
+      /** The name of a colleague, or `null` if nobody pressed a button. */
+      by: Schema.NullOr(Schema.String),
+      isYours: Schema.Boolean,
+      at: Time,
+    }),
+  ),
   /** Why Pakshi couldn't publish it when its time came. It stays until somebody publishes it. */
   problem: Schema.NullOr(Schema.String),
   updatedAt: Time,
@@ -153,6 +174,8 @@ export const contentCalls = [
   call("content.open", {
     input: entry,
     output: Schema.Struct({
+      /** What the library says that the pictures here show, by their ID and then by language. */
+      described: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
       /** `null` for a single that nobody has saved yet. Save it with the revision `null`. */
       state: Schema.NullOr(EntryState),
       ...DraftContent,
@@ -204,7 +227,7 @@ export const contentCalls = [
     many,
     thing: "entry",
   }),
-  /** Takes it off the site in these languages. The draft stays. */
+  /** Takes it off the site in these languages. The draft stays, and a plan for them ends. */
   call("content.unpublish", {
     input: { ...entry, languages: Schema.Array(Schema.String), revision: revisionSeen },
     output: EntryState,

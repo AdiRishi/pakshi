@@ -15,6 +15,7 @@ export { problemsIn } from "./checking/check.ts";
 export {
   type FileUse,
   type FoundFile,
+  isOutdated,
   decode,
   describeImage,
   filesIn,
@@ -24,6 +25,7 @@ export {
   storedOr,
 } from "./stored/decode.ts";
 export { encode } from "./stored/encode.ts";
+export { misfit } from "./stored/accepts.ts";
 export {
   type Filtered,
   type Test,
@@ -58,4 +60,4 @@ export {
 } from "./stored/scalars.ts";
 export { toSlug } from "./text/slugs.ts";
 export { readAll, readGiven } from "./checking/read.ts";
-export { canNameFiles, namedFiles } from "./stored/named-files.ts";
+export { addressesIn, canNameFiles, namedFiles, withoutFiles } from "./stored/named-files.ts";

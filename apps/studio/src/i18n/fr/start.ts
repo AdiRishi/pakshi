@@ -38,6 +38,7 @@ export const start: typeof english = {
     categories: "Catégories",
     stock: "Stock",
     codes: "Codes de réduction",
+    media: "Images et fichiers",
     people: "Personnes",
     payments: "Paiements",
     settings: "Réglages",

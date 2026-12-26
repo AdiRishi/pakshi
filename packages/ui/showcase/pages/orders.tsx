@@ -140,8 +140,8 @@ export function OrdersPage() {
             label: "Paid between",
             kind: "days",
             presets: [
-              { label: "Last 7 days", days: ["2026-12-20", "2026-12-26"] },
-              { label: "This month", days: ["2026-12-01", "2026-12-31"] },
+              { label: "Last 7 days", value: "lastWeek" },
+              { label: "This month", value: "thisMonth" },
             ],
           },
           { name: "total", label: "Total", kind: "amount", currency: "INR" },

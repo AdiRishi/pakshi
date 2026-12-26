@@ -5,6 +5,7 @@ import { type Json } from "@repo/definition/wire";
 import { asText, holdsMany, isOptional, textOf, type Stored } from "@repo/fields";
 import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 import { valueOf } from "../conditions/sql.ts";
 import { draftsOf, type WhichDrafts } from "../publishing/summary.ts";
@@ -118,23 +119,44 @@ export function titleReader(
 }
 const wordsOf = ({ own, of }: Title): FieldDefinition => (of ? wordsOf(of.title) : own.field);
 
-/** The same for values that aren't in the database, such as those of a draft. */
-export const titleOfValues = Effect.fnUntraced(function* (
+/**
+ * The same for values that aren't in the database, such as those of drafts, in their order. It asks
+ * once for the titles of all that they point at.
+ */
+export const titlesOfValues = Effect.fnUntraced(function* (
+  collections: ShownCollections,
+  entries: readonly ({ readonly name: string; readonly values: Stored } | undefined)[],
+  language: string,
+  clock: Clock,
+) {
+  const all = entries.map((entry) => {
+    const collection = entry && collections.get(entry.name);
+    const title = collection && titleOf(collections, collection);
+    if (!title) return "";
+    const value = entry.values[title.own.key];
+    return title.of
+      ? { to: title.of.collection.name, id: textOf(value) }
+      : titleReader(collections, collection, clock)(value);
+  });
+  const references = all.flatMap((one) => (Predicate.isString(one) ? [] : [one]));
+  const found = yield* titlesOf(collections, references, language, clock);
+  return all.map((one) =>
+    Predicate.isString(one)
+      ? one
+      : (found.find(({ collection, id }) => collection === one.to && id === one.id)?.title ?? ""),
+  );
+});
+export const titleOfValues = (
   collections: ShownCollections,
   name: string,
   values: Stored,
   language: string,
   clock: Clock,
-) {
-  const collection = collections.get(name);
-  const title = collection && titleOf(collections, collection);
-  if (!title) return "";
-  const value = values[title.own.key];
-  if (!title.of) return titleReader(collections, collection, clock)(value);
-  const to = title.of.collection.name;
-  const [found] = yield* titlesOf(collections, [{ to, id: textOf(value) }], language, clock);
-  return found?.title ?? "";
-});
+) =>
+  Effect.map(
+    titlesOfValues(collections, [{ name, values }], language, clock),
+    ([title = ""]) => title,
+  );
 
 /** What to read titles from: the drafts of content, because staff know an entry by those. */
 export const titleSource = (collection: ShownCollection, language: string, which?: WhichDrafts) =>

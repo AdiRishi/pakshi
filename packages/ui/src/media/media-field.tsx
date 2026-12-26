@@ -21,7 +21,7 @@ interface MediaFieldProps extends FieldProps<readonly Medium[]> {
   accept?: string;
   /** In bytes. */
   maxSize?: number;
-  /** How many there can be. One if nothing is here. */
+  /** How many there can be, or `Infinity`. One if nothing is here. */
   max?: number;
 }
 
@@ -88,28 +88,31 @@ export function MediaField({
           multiple={max > 1}
           accept={accept}
           maxSize={maxSize}
-          maxFiles={max > 1 ? room : undefined}
+          maxFiles={max > 1 && Number.isFinite(room) ? room : undefined}
           onValueChange={(files) => {
             setRefused(undefined);
             uploads.start(files);
           }}
-          onReject={(rejected) =>
+          onReject={(rejected) => {
+            const isTooMany = ({ reasons }: (typeof rejected)[number]) =>
+              reasons.includes("too-many-files");
+            const tooMany = rejected.filter(isTooMany).map(({ file }) => file.name);
+            const wrong = rejected.filter((one) => !isTooMany(one)).map(({ file }) => file.name);
             setRefused(
-              rejected
-                .map(({ file, reasons }) =>
-                  reasons.includes("too-many-files")
-                    ? texts.media.full(file.name, max)
-                    : texts.media.refused(file.name),
-                )
+              [
+                tooMany.length > 0 && texts.media.full(tooMany, max),
+                wrong.length > 0 && texts.media.refused(wrong),
+              ]
+                .filter(Boolean)
                 .join(" "),
-            )
-          }
+            );
+          }}
           announcement={({ added }) => (added.length ? texts.media.added(added.length) : null)}
         >
           <FileInputDropzone className="flex flex-wrap items-center gap-2">
             <FileInputTrigger>
               <UploadIcon aria-hidden />
-              {texts.media.choose}
+              {max > 1 ? texts.media.choose : texts.media.chooseOne}
             </FileInputTrigger>
             {library && (
               <Button
@@ -119,8 +122,12 @@ export function MediaField({
                 onAction={() => setIsChoosing(true)}
               />
             )}
-            <span className="text-muted-foreground pointer-coarse:hidden">{texts.media.drop}</span>
-            {max > 1 && <span className="text-muted-foreground">{texts.media.atMost(max)}</span>}
+            <span className="text-muted-foreground pointer-coarse:hidden">
+              {max > 1 ? texts.media.drop : texts.media.dropOne}
+            </span>
+            {max > 1 && Number.isFinite(max) && (
+              <span className="text-muted-foreground">{texts.media.atMost(max)}</span>
+            )}
           </FileInputDropzone>
         </FileInput>
       </Field>
@@ -167,11 +174,17 @@ interface RunningProps {
   onRemove: () => void;
 }
 
-/** A form doesn't send while a file is on its way, because it would go without it. */
+/**
+ * A form doesn't send while a file is on its way, because it would go without it. One that was
+ * refused says why, and keeps none of the others back.
+ */
 function Running({ upload: { file, progress, error }, onRetry, onRemove }: RunningProps) {
   const { texts, explain } = useUi();
   return (
-    <div data-unreadable className="border-border flex items-center gap-3 border p-2">
+    <div
+      data-unreadable={!error || undefined}
+      className="border-border flex items-center gap-3 border p-2"
+    >
       <div className="min-w-0 flex-1">
         <p className="truncate">{file.name}</p>
         {error ? (

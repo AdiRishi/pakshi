@@ -3,25 +3,53 @@ import { Button } from "@repo/ui";
 
 import { nameOf, type Titles } from "../fields/describe.ts";
 import { readObject, type Values } from "../fields/values.ts";
+import { words as ofFields } from "../fields/words.ts";
 import { useWords } from "../i18n/words.ts";
 import { isSame } from "../saving/merge.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { ChangeOf, Inside } from "./change-of.tsx";
-import { partsOf, shared } from "./draft.ts";
+import { partsOf, shared, type Opened } from "./draft.ts";
 import { words } from "./editor-words.ts";
 
 /** What `before` says in another way than `now`. */
 export const changedKeys = (before: Values, now: Values) =>
   Object.keys(before).filter((key) => !isSame(before[key], now[key]));
 
+/**
+ * The same values with the web address that an entry has. A draft only has one that somebody wrote,
+ * and the others are made from the title when it goes online.
+ */
+export const withAddresses = (
+  fields: Fields,
+  values: Values,
+  addresses: Opened["addresses"],
+): Values =>
+  Object.fromEntries(
+    Object.entries(values).map(([key, value]) => {
+      const { language, name } = partsOf(key);
+      if (value !== null || fields[name]?.kind !== "slug") return [key, value];
+      const own = addresses.find(
+        (one) => one.isCurrent && one.field === name && (one.language ?? language) === language,
+      );
+      return [key, own?.slug ?? null];
+    }),
+  );
+
 /** Gives a function that names a part of an entry, such as "Title (French)". */
 export function useKeyName(fields: Fields) {
   const text = useWords(words);
+  const { address } = useWords(ofFields);
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
   return (key: string) => {
     const { language, name } = partsOf(key);
-    const what = fields[name] ? nameOf(name, fields[name]) : text.sharing;
+    const field = fields[name];
+    const what =
+      field?.kind === "slug"
+        ? (field.label ?? address)
+        : field
+          ? nameOf(name, field)
+          : text.sharing;
     return language === shared || languages.length === 1
       ? what
       : `${what} (${languageName(language)})`;

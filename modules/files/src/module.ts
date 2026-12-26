@@ -10,6 +10,7 @@ import { Files } from "./files.ts";
 import { Addresses } from "./serving/addresses.ts";
 import { cleanUp, cleanUpJob } from "./storing/clean-up.ts";
 import { filesServiceLayer } from "./storing/library.ts";
+import { shelfLayer } from "./storing/shelf.ts";
 import { Storage } from "./storing/storage.ts";
 import { migrations } from "./tables.ts";
 import { cancelUpload, finishUpload } from "./uploads/finish.ts";
@@ -25,7 +26,8 @@ export const filesModule: Module = {
   backup: {
     // Uploads that aren't finished are only in the old bucket.
     without: ["files_deleted", "files_uploads", "files_upload_parts"],
-    files: `SELECT 'files/' || id AS key, bytes FROM files`,
+    files: `SELECT 'files/' || object AS key, bytes FROM files
+      UNION ALL SELECT 'files/' || object, bytes FROM files_former`,
   },
   jobs: FileJobs,
   schedules: () => [
@@ -71,6 +73,6 @@ export const filesLayer = ({ bucket, images, secret }: FilesOptions) =>
     StaffLayer,
     FileJobs.toLayer({ "files.clean_up": () => Effect.orDie(cleanUp) }),
   ).pipe(
-    Layer.provideMerge(filesServiceLayer),
+    Layer.provideMerge(Layer.merge(filesServiceLayer, shelfLayer)),
     Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket, images), Addresses.layer(secret))),
   );

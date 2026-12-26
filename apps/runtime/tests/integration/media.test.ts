@@ -1,0 +1,430 @@
+import type { Json } from "@repo/definition/wire";
+import { expect, it } from "vitest";
+
+import {
+  advanceTo,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  siteOf,
+  type Studio,
+} from "../support/studio.ts";
+
+const translated = true;
+const newspaper = siteOf({
+  languages: ["en", "fr"],
+  roles: { reporter: { label: "Reporter", can: ["articles.edit"] } },
+  collections: {
+    articles: {
+      made: "content",
+      path: "/$language/news/$slug",
+      fields: {
+        title: { kind: "text", translated },
+        slug: { kind: "slug", from: "title", translated },
+        photo: { kind: "image", optional: true },
+        body: { kind: "richText", optional: true },
+        letter: { kind: "file", optional: true, types: ["application/pdf"] },
+        scan: { kind: "file", optional: true, private: true },
+        menu: { kind: "text", format: "url", optional: true },
+        talk: { kind: "file", optional: true },
+        words: { kind: "transcript", from: "talk", optional: true },
+      },
+    },
+    /** The minutes of the board, which only some may read. */
+    board: {
+      made: "content",
+      fields: { subject: { kind: "text" }, photo: { kind: "image", optional: true } },
+    },
+    lost: {
+      made: "records",
+      fields: { what: { kind: "text" }, photo: { kind: "image", optional: true } },
+    },
+  },
+});
+
+const pixel =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const upload = async (studio: Studio, name: string) =>
+  studio.upload(new File([Uint8Array.fromBase64(pixel)], name, { type: "image/png" }), {
+    accepts: { image: true, types: null, maxMb: null },
+  });
+
+const uploadPdf = async (studio: Studio, name: string) =>
+  studio.upload(new File(["%PDF-1.4"], name, { type: "application/pdf" }), {
+    accepts: { image: false, types: null, maxMb: null },
+  });
+const focus = { x: 0.5, y: 0.5 };
+
+const nameOf = (id: string) => ({ collection: "articles", id });
+const save = async (
+  studio: Studio,
+  id: string,
+  values: { readonly [name: string]: Json },
+  revision: string | null = null,
+) =>
+  studio.call("content.save_draft", {
+    ...nameOf(id),
+    language: "en",
+    values,
+    seo: null,
+    revision,
+  });
+const wanted = {
+  search: null,
+  kind: "all",
+  show: "all",
+  orderBy: "newest",
+  limit: 50,
+  cursor: null,
+} as const;
+
+it("deletes a picture only when no page needs it, and an earlier version loses it", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  const photo = { $image: { id: owl, alt: "An owl at night" } };
+  const first = await save(olga, "birds", { title: "Birds", photo });
+  const online = await olga.call("content.publish", {
+    ...nameOf("birds"),
+    languages: ["en"],
+    revision: first.revision,
+  });
+  // The draft lets go of it, and visitors still see it.
+  const draft = await save(olga, "birds", { photo: null }, online.revision);
+  const remove = () => olga.call("media.delete", { ids: [owl] });
+  await expect(remove()).rejects.toMatchObject({
+    code: "in_use",
+    message: 'This is still needed in "Birds". Take it out there first.',
+  });
+  expect(await olga.call("media.open", { id: owl })).toMatchObject({
+    medium: { name: "owl.png", alt: { en: "An owl at night" }, isUsed: true },
+    uses: [{ title: "Birds", state: "online" }],
+    isInVersions: true,
+  });
+
+  await olga.call("content.publish", {
+    ...nameOf("birds"),
+    languages: ["en"],
+    revision: draft.revision,
+  });
+  const unused = await olga.call("media.list", { ...wanted, show: "unused" });
+  expect(unused.items.map(({ id }) => id)).toEqual([owl]);
+  await remove();
+  expect((await olga.call("media.list", wanted)).items).toEqual([]);
+  const { state } = await olga.call("content.open", nameOf("birds"));
+  await olga.call("content.restore_version", {
+    ...nameOf("birds"),
+    number: 1,
+    revision: state?.revision ?? "",
+  });
+  const { languages } = await olga.call("content.open", nameOf("birds"));
+  expect(languages[0]?.values).toMatchObject({ title: "Birds", photo: null });
+});
+
+it("keeps a picture for a deleted entry that can still come back", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  const { revision } = await save(olga, "birds", {
+    title: "Birds",
+    photo: { $image: { id: owl, alt: "" } },
+  });
+  await olga.call("content.delete", { ...nameOf("birds"), revision });
+  await expect(olga.call("media.delete", { ids: [owl] })).rejects.toMatchObject({ code: "in_use" });
+  await advanceTo(Date.now() + 31 * 86_400_000);
+  const later = await openAsOwner("Oscar");
+  await later.call("media.delete", { ids: [owl] });
+  expect((await later.call("media.list", wanted)).items).toEqual([]);
+});
+
+it("replaces a picture on every page, and gives each former one back that staff choose", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  const photo = { $image: { id: owl, alt: "" } };
+  const { revision } = await save(olga, "birds", { title: "Birds", photo });
+  await olga.call("content.publish", { ...nameOf("birds"), languages: ["en"], revision });
+  const replace = async (name: string, alt: string) =>
+    olga.call("media.replace", { id: owl, by: (await upload(olga, name)).id, alt: { en: alt } });
+  await olga.call("media.change", { id: owl, name: "owl.png", alt: { en: "An owl" }, focus });
+  await replace("kite.png", "A kite");
+  await replace("crow.png", "A crow");
+  const now = await olga.call("media.open", { id: owl });
+  expect(now).toMatchObject({
+    medium: { name: "crow.png", alt: { en: "A crow" } },
+    former: [{ name: "kite.png" }, { name: "owl.png" }],
+    // The page says nothing of its own, so it says what the library says.
+    uses: [{ title: "Birds", state: "online", alt: [], follows: true }],
+  });
+  const former = now.former.at(-1)?.id ?? "";
+  await olga.call("media.bring_back", { id: owl, former });
+  expect(await olga.call("media.open", { id: owl })).toMatchObject({
+    medium: { name: "owl.png", alt: { en: "An owl" } },
+    former: [{ name: "crow.png" }, { name: "kite.png" }],
+  });
+  const page = await olga.call("content.open", nameOf("birds"));
+  expect(page.languages[0]?.values).toMatchObject({
+    photo: { $image: { id: owl, url: expect.stringContaining("owl.png") } },
+  });
+});
+
+it("changes nothing that visitors see for somebody who may not publish", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  const { id: owl } = await upload(olga, "owl.png");
+  const photo = { $image: { id: owl, alt: "" } };
+  const draft = await save(olga, "birds", { title: "Birds", photo });
+  const attempts = [
+    async () => wes.call("media.change", { id: owl, name: "CLOSED.png", alt: {}, focus }),
+    async () => {
+      const { id: by } = await upload(wes, "crow.png");
+      return wes.call("media.replace", { id: owl, by, alt: {} });
+    },
+    async () => {
+      const { former } = await wes.call("media.open", { id: owl });
+      return wes.call("media.bring_back", { id: owl, former: former[0]?.id ?? "" });
+    },
+  ];
+  // It is only a draft, and he writes drafts.
+  for (const attempt of attempts) await attempt();
+  const { state } = await olga.call("content.open", nameOf("birds"));
+  const revision = state?.revision ?? draft.revision;
+  const languages = ["en"];
+  const refused = async () => {
+    expect(await wes.call("media.open", { id: owl })).toMatchObject({ canChange: false });
+    for (const attempt of attempts)
+      await expect(attempt()).rejects.toMatchObject({ code: "not_allowed" });
+  };
+  await wes.call("content.ask_review", { ...nameOf("birds"), languages, revision });
+  await refused();
+  await olga.call("content.schedule", {
+    ...nameOf("birds"),
+    languages,
+    revision,
+    at: Date.now() + 86_400_000,
+  });
+  await refused();
+  await olga.call("content.publish", { ...nameOf("birds"), languages, revision });
+  await refused();
+});
+
+it("lets nobody publish a picture that a colleague has replaced since they looked", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  const { id: owl } = await upload(olga, "owl.png");
+  const photo = { $image: { id: owl, alt: "" } };
+  const { revision } = await save(olga, "birds", { title: "Birds", photo });
+  const { id: by } = await upload(wes, "crow.png");
+  await wes.call("media.replace", { id: owl, by, alt: {} });
+  const publish = async (seen: string) =>
+    olga.call("content.publish", { ...nameOf("birds"), languages: ["en"], revision: seen });
+  await expect(publish(revision)).rejects.toMatchObject({ code: "condition" });
+  const { state } = await olga.call("content.open", nameOf("birds"));
+  expect(state?.lastStep).toMatchObject({ did: "replace_picture", by: "Wes", isYours: false });
+  await publish(state?.revision ?? "");
+});
+
+const linkTo = (href: string) => ({
+  $text: {
+    document: {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: "The menu", marks: [{ type: "link", attrs: { href } }] }],
+        },
+      ],
+    },
+    plain: "",
+  },
+});
+
+it("counts a link in a text as a use, and leads it to the file that replaced the first", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: menu } = await uploadPdf(olga, "menu.pdf");
+  await olga.call("media.add", { ids: [menu] });
+  const { medium } = await olga.call("media.open", { id: menu });
+  const body = linkTo(`https://studio.example${medium.url}#page=4`);
+  await save(olga, "lunch", { title: "Lunch", body });
+  await expect(olga.call("media.delete", { ids: [menu] })).rejects.toThrow('needed in "Lunch"');
+
+  const { id: by } = await uploadPdf(olga, "new-menu.pdf");
+  await olga.call("media.replace", { id: menu, by, alt: {} });
+  const opened = await olga.call("content.open", nameOf("lunch"));
+  const [english] = opened.languages;
+  expect(JSON.stringify(english?.values.body)).toContain('new-menu.pdf#page=4"');
+  // The same text again, as the editor sends it, still holds the file.
+  await save(olga, "lunch", { body: english?.values.body ?? null }, opened.state?.revision ?? null);
+  expect(await olga.call("media.open", { id: menu })).toMatchObject({ uses: [{ title: "Lunch" }] });
+});
+
+it("counts the address of a file in a field for a web address as a use", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id } = await uploadPdf(olga, "menu.pdf");
+  await olga.call("media.add", { ids: [id] });
+  const { medium } = await olga.call("media.open", { id });
+  const menu = `https://studio.example${medium.url}`;
+  const { revision } = await save(olga, "lunch", { title: "Lunch", menu });
+  await expect(olga.call("media.delete", { ids: [id] })).rejects.toThrow('needed in "Lunch"');
+  await save(olga, "lunch", { menu: "https://example.com/menu.pdf" }, revision);
+  await olga.call("media.delete", { ids: [id] });
+});
+
+it("takes the subtitles away with the recording that they are of, and brings them back with it", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const record = async (name: string) =>
+    olga.upload(new File(["sound"], name, { type: "audio/mpeg" }), {
+      accepts: { image: false, types: null, maxMb: null },
+    });
+  const { id: talk } = await record("talk.mp3");
+  const lines = [{ at: 0, end: 2, text: "Good evening" }];
+  await save(olga, "talk", {
+    title: "Talk",
+    talk: { $stored: { id: talk } },
+    words: { $lines: lines },
+  });
+  const words = async () => {
+    const { languages } = await olga.call("content.open", nameOf("talk"));
+    return languages[0]?.values.words;
+  };
+  expect(await words()).toMatchObject({ $transcript: { lines } });
+  await olga.call("media.replace", { id: talk, by: (await record("new.mp3")).id, alt: {} });
+  expect(await words()).toBeNull();
+  const { former } = await olga.call("media.open", { id: talk });
+  await olga.call("media.bring_back", { id: talk, former: former[0]?.id ?? "" });
+  expect(await words()).toMatchObject({ $transcript: { lines } });
+});
+
+it("only takes a new file that fits each place, and names the one that it doesn't fit", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: menu } = await uploadPdf(olga, "menu.pdf");
+  await save(olga, "lunch", { title: "Lunch", letter: { $stored: { id: menu } } });
+  const { id: owl } = await upload(olga, "owl.png");
+  await expect(olga.call("media.replace", { id: menu, by: owl, alt: {} })).rejects.toThrow(
+    'Only this kind of file fits in "Lunch": application/pdf.',
+  );
+  expect(await olga.call("media.open", { id: menu })).toMatchObject({
+    accepts: { image: false, types: ["application/pdf"], maxMb: null },
+  });
+});
+
+it("hides a file from somebody who may read none of the pages that have it", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: secret } = await upload(olga, "secret.png");
+  const inBoard = { collection: "board", id: "march" };
+  const written = { language: "en", seo: null, revision: null };
+  const values = { subject: "The headmaster", photo: { $image: { id: secret, alt: "" } } };
+  const draft = await olga.call("content.save_draft", { ...inBoard, ...written, values });
+  const rae = await openAsColleague(olga, "Rae", "reporter");
+  expect((await rae.call("media.list", wanted)).items).toEqual([]);
+  for (const attempt of [
+    rae.call("media.open", { id: secret }),
+    rae.call("media.change", { id: secret, name: "x.png", alt: {}, focus }),
+    rae.call("media.delete", { ids: [secret] }),
+  ])
+    await expect(attempt).rejects.toMatchObject({ code: "not_found" });
+
+  // Once a page of hers has it too, she sees it, and not what the other one is called.
+  await save(olga, "birds", { title: "Birds", photo: { $image: { id: secret, alt: "" } } });
+  expect(await rae.call("media.open", { id: secret })).toMatchObject({
+    uses: [{ title: "Birds" }],
+    hidden: 1,
+  });
+  await expect(rae.call("media.delete", { ids: [secret] })).rejects.toThrow(
+    "a page that your role doesn't show",
+  );
+
+  // Once no page has it, it is still a picture of both.
+  const { state } = await olga.call("content.open", nameOf("birds"));
+  await olga.call("content.save_draft", {
+    ...inBoard,
+    ...written,
+    values: { photo: null },
+    revision: draft.revision,
+  });
+  await save(olga, "birds", { photo: null }, state?.revision ?? null);
+  expect((await rae.call("media.list", wanted)).items).toHaveLength(1);
+
+  const { id: other } = await upload(olga, "other.png");
+  const march = await olga.call("content.open", inBoard);
+  const withOther = await olga.call("content.save_draft", {
+    ...inBoard,
+    ...written,
+    values: { photo: { $image: { id: other, alt: "" } } },
+    revision: march.state?.revision ?? null,
+  });
+  await olga.call("content.save_draft", {
+    ...inBoard,
+    ...written,
+    values: { photo: null },
+    revision: withOther.revision,
+  });
+  // Only the board has ever had this one.
+  expect((await rae.call("media.list", wanted)).items).toHaveLength(1);
+  await expect(rae.call("media.open", { id: other })).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("shows no file of a record or of a private field, and changes none that a record has", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  const { id: scarf } = await upload(olga, "scarf.png");
+  const lost = async (file: string) =>
+    olga.call("records.create", {
+      collection: "lost",
+      id: crypto.randomUUID(),
+      values: { what: "A thing", photo: { $image: { id: file, alt: "" } } },
+    });
+  await lost(scarf);
+  await save(olga, "birds", { title: "Birds", photo: { $image: { id: owl, alt: "" } } });
+  const { items, size } = await olga.call("media.list", wanted);
+  expect(items.map(({ id }) => id)).toEqual([owl]);
+  expect(size.files).toBe(1);
+
+  await lost(owl);
+  const { id: kite } = await upload(olga, "kite.png");
+  await expect(olga.call("media.replace", { id: owl, by: kite, alt: {} })).rejects.toMatchObject({
+    code: "in_use",
+  });
+});
+
+it("takes no file onto a page that a record or a private field has", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: scarf } = await upload(olga, "scarf.png");
+  const { id: passport } = await upload(olga, "passport.png");
+  await olga.call("records.create", {
+    collection: "lost",
+    id: crypto.randomUUID(),
+    values: { what: "A scarf", photo: { $image: { id: scarf, alt: "" } } },
+  });
+  const { revision } = await save(olga, "birds", {
+    title: "Birds",
+    scan: { $stored: { id: passport } },
+  });
+  for (const id of [scarf, passport]) {
+    const photo = { $image: { id, alt: "" } };
+    await expect(save(olga, "birds", { photo }, revision)).rejects.toMatchObject({
+      code: "invalid",
+      problems: [{ field: "photo", message: expect.stringContaining("isn't public") }],
+    });
+    const seo = { title: null, description: null, image: photo };
+    await expect(
+      olga.call("content.save_draft", {
+        ...nameOf("bees"),
+        language: "en",
+        values: {},
+        seo,
+        revision: null,
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  }
+  expect((await olga.call("media.list", wanted)).items).toEqual([]);
+});
