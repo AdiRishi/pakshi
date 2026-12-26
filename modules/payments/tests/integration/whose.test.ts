@@ -93,13 +93,14 @@ it("opens a course in the account that the bill names, whoever pays", async () =
   expect(await father.payment(bill.id)).toMatchObject({ status: "paid", buyer: null });
   expect(await site.has("member", "videos")).toBe(true);
 
-  // Nobody has signed in with this address yet, so it waits for whoever does.
+  // Ann has never signed in, and the course waits there for her.
   const other = await business(site).start({ ...sale, ...typed("ann") });
-  expect((await father.get(other.url)).location).toContain("/pakshi/sign-in?returnTo=");
-  expect(await browserOf(site, "eve").get(other.url)).toMatchObject({ status: 403 });
-  await browserOf(site, "ann").payAt(other.url);
-  expect(await site.has("ann", "videos")).toBe(true);
+  const eve = browserOf(site, "eve");
+  await eve.payAt(other.url);
+  expect(await eve.payment(other.id)).toMatchObject({ status: "paid", buyer: null });
   expect(await site.has("eve", "videos")).toBe(false);
+  expect(await site.has("ann", "videos")).toBe(true);
+  expect(await browserOf(site, "ann").payment(other.id)).toMatchObject({ accountId: "ann" });
 });
 
 it("tells whoever tried to pay that their bank said no", async () => {

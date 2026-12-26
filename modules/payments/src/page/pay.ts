@@ -14,7 +14,7 @@ import { cancelRenewal } from "../renewing/cancel.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { payUrl } from "../starting/addresses.ts";
-import { needsAccount } from "../starting/buyer.ts";
+import { needsAccount, needsSignIn } from "../starting/buyer.ts";
 import { currentPerson, personOf } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
@@ -86,15 +86,14 @@ const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
 
 /**
  * The payment as this visitor would pay it, with their account. It answers with a page if they can't
- * go on: what it opens needs an account, and it names none yet. Nothing is saved before they agree.
+ * go on, because it needs an account and has none yet. Nothing is saved before they agree.
  */
 const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const person = yield* currentPerson;
-  const needsOne = yield* needsAccount(saleOf(payment));
   const { buyerEmail } = payment;
   const isForThem =
     buyerEmail === null || buyerEmail.toLowerCase() === person?.email?.toLowerCase();
-  if (needsOne && payment.accountId === null && !(person && isForThem)) {
+  if (!(person && isForThem) && (yield* needsSignIn(payment))) {
     const { say } = yield* writingFor(visit);
     const signIn = yield* signInFor(visit, payment);
     if (!person) return { page: yield* goOn(visit, signIn) };
@@ -123,7 +122,7 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     cookies,
     payment: { ...theirs, buyerName: theirs.buyerName ?? name },
     /** What it opens goes to the account of somebody else, or of somebody who isn't signed in here. */
-    goesToAnother: needsOne && !isSamePerson(theirs, payer),
+    goesToAnother: (yield* needsAccount(saleOf(payment))) && !isSamePerson(theirs, payer),
   };
 });
 

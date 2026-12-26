@@ -6,10 +6,12 @@ import { readerOf } from "@repo/definition/texts";
 import { ask, Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import type { Payment } from "../books/rows.ts";
 import type { Purchaser, Sale } from "../rules/purchase.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { forVisitors } from "../texts/index.ts";
 import { currentPerson, personOf } from "./people.ts";
+import { saleOf } from "./sale.ts";
 
 /** Who buys, as far as anybody knows before they pay. */
 export interface KnownBuyer {
@@ -33,6 +35,17 @@ export const needsAccount = Effect.fnUntraced(function* (
   return [...sale.creates, ...record].some(
     ({ collection }) => collections[collection]?.owned === true,
   );
+});
+
+/**
+ * Whether somebody has to sign in before anybody can pay this. What a payment opens can wait for the
+ * person whose address is on it, but a new plan belongs to whoever has the card, and a record gets its
+ * owner when it is made.
+ */
+export const needsSignIn = Effect.fnUntraced(function* (payment: Payment) {
+  if (payment.accountId !== null) return false;
+  const canWait = payment.every === null && payment.buyerEmail !== null;
+  return yield* needsAccount({ ...saleOf(payment), ...(canWait && { opens: null }) });
 });
 
 const onlyBusiness = (collection: string) =>

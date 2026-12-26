@@ -1,4 +1,5 @@
 import { Access } from "@repo/access";
+import { accounts } from "@repo/accounts/contract";
 import { records } from "@repo/data/contract";
 import { ask, tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -47,6 +48,17 @@ const attemptIsPaid = Effect.fnUntraced(function* ({ attempt, at, reference }: A
 });
 
 /**
+ * What a payment opens needs somebody who has it. If the business sold it to an address that the site
+ * doesn't know, the person is added, as staff do it, and it waits until they sign in.
+ */
+const withAccount = Effect.fnUntraced(function* (payment: Payment) {
+  const { accountId, opens, buyerEmail: email, buyerName: name, language } = payment;
+  if (accountId !== null || opens === null || email === null) return payment;
+  const { id } = yield* ask(accounts, "find_or_add", { email, name, phone: null, language });
+  return { ...payment, accountId: id, guest: null };
+});
+
+/**
  * Everything that happens when a payment is paid, all of it or nothing: the money is written down,
  * records are saved, access opens and plans change. The payment gets its buyer from whoever paid.
  * `arrived` is `null` if there was nothing to charge, and then `found` has its buyer already.
@@ -57,17 +69,20 @@ export const deliver = Effect.fnUntraced(function* (
   deal: Deal | null,
 ) {
   const { sql, payments, holdings, note } = yield* Books;
-  const payment = asPaidBy(found, arrived?.attempt.payer ?? null);
-  if (payment.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
-  if (payment.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
-  if (arrived && arrived.attempt.terms !== payment.terms)
+  if (found.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
+  if (found.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
+  if (arrived && arrived.attempt.terms !== found.terms)
     return yield* new NotAsAgreed({ because: "terms_changed" });
+  const payer = arrived?.attempt.payer ?? null;
+  const bought = asPaidBy(found, payer);
+  const forAnother = isForAnother(bought, payer);
+  const payment = yield* withAccount(bought);
 
   const amount = arrived?.attempt.amount ?? 0;
   const paidAt = arrived?.at ?? (yield* Clock.currentTimeMillis);
   if (arrived) yield* attemptIsPaid(arrived);
   if (amount > 0) yield* holdings.add(payment.id, payment.id, amount);
-  const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal);
+  const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal, forAnother);
   if (payment.goods !== null)
     yield* tell(contract, "paid", { order: payment.goods, payment: payment.id, paidAt });
   if (payment.creates.length) yield* ask(records, "keep", { records: payment.creates, hold: null });
@@ -110,13 +125,13 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   payment: Payment,
   arrived: Arrived | null,
   deal: Deal | null,
+  forAnother: boolean,
 ) {
   if (payment.every === null) {
     yield* openOnce(payment);
     return null;
   }
   if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
-  const forAnother = isForAnother(payment, arrived?.attempt.payer ?? null);
   const collector = arrived && {
     provider: arrived.attempt.provider,
     account: arrived.attempt.account,
