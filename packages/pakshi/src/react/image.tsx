@@ -20,7 +20,8 @@ export function Image({
   const smaller = imageWidths
     .filter((copy) => copy < width)
     .map((copy) => `${inWidth(url, copy)} ${copy}w`);
-  return (
+  const isMoved = focus && (focus.x !== 0.5 || focus.y !== 0.5);
+  const picture = (
     <img
       src={url}
       srcSet={smaller.length ? [...smaller, `${url} ${width}w`].join(", ") : undefined}
@@ -32,14 +33,32 @@ export function Image({
       fetchPriority={priority ? "high" : undefined}
       decoding="async"
       className={className}
-      // Where `object-fit: cover` cuts the picture, the point that staff chose stays in view.
-      style={{
-        ...(focus && { objectPosition: `${focus.x * 100}% ${focus.y * 100}%` }),
-        ...style,
-      }}
+      {...(isMoved && { "data-pakshi-focus": "" })}
+      style={isMoved ? { ...pointAt(`${focus.x * 100}% ${focus.y * 100}%`), ...style } : style}
     />
   );
+  return isMoved ? (
+    <>
+      <style href="pakshi-focus" precedence="low">
+        {inView}
+      </style>
+      {picture}
+    </>
+  ) : (
+    picture
+  );
 }
+
+interface Kept extends CSSProperties {
+  readonly "--pakshi-focus": string;
+}
+const pointAt = (position: string): Kept => ({ "--pakshi-focus": position });
+/**
+ * Where `object-fit: cover` cuts the picture, the point that staff chose stays in view. An inline
+ * style would win against the site's own classes. This rule loses against all of them, and with
+ * Tailwind it stands in the layer below the utilities.
+ */
+const inView = `@layer base{:where(img[data-pakshi-focus]){object-position:var(--pakshi-focus)}}`;
 
 /** A private picture has a signature in its address already. */
 const inWidth = (url: string, width: number) =>
