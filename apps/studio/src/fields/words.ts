@@ -35,6 +35,16 @@ export const words = inLanguages({
     needsAttention: "Something is missing in here",
     isUnfinished: "Unfinished",
 
+    table: "Table",
+    rowBelow: "Add a row below",
+    rowAbove: "Add a row above",
+    columnAfter: "Add a column after this one",
+    columnBefore: "Add a column before this one",
+    headingRow: "First row is a heading, or not",
+    removeRow: "Remove this row",
+    removeColumn: "Remove this column",
+    removeTable: "Remove the table",
+
     heading: "Heading",
     smallHeading: "Smaller heading",
     notDescribed: "Without a description",
@@ -74,6 +84,16 @@ export const words = inLanguages({
     undo: "Annuler",
     needsAttention: "Il manque quelque chose ici",
     isUnfinished: "À finir",
+
+    table: "Tableau",
+    rowBelow: "Ajouter une ligne en dessous",
+    rowAbove: "Ajouter une ligne au-dessus",
+    columnAfter: "Ajouter une colonne après celle-ci",
+    columnBefore: "Ajouter une colonne avant celle-ci",
+    headingRow: "Première ligne en titre, ou non",
+    removeRow: "Retirer cette ligne",
+    removeColumn: "Retirer cette colonne",
+    removeTable: "Retirer le tableau",
 
     heading: "Titre",
     smallHeading: "Petit titre",
