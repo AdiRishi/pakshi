@@ -1848,7 +1848,7 @@ Object literal may only specify known properties, and 'family' does not exist in
 ## 190. A button that doesn't say who may press it
 
 ```ts
-school.action("finishedLessons", "undo", { label: "Undo", run: () => {} });
+school.studio.button("finishedLessons", "undo", { label: "Undo", run: () => {} });
 ```
 
 ```text

@@ -29,7 +29,7 @@ site.job("first-of-the-month", {
   },
 });
 
-site.report("months", {
+site.studio.report("months", {
   label: "Month by month",
   help: "Members who came and went, and the money, for the last twelve months.",
   needs: "payments.read",
@@ -51,7 +51,7 @@ site.report("months", {
   },
 });
 
-site.report("quiet-students", {
+site.studio.report("quiet-students", {
   label: "Not practised for three weeks",
   needs: "progress.read",
   help: "People with a course who opened no lesson and sent no homework.",

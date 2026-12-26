@@ -2,7 +2,7 @@ import { field } from "pakshi";
 
 import { site } from "../site";
 
-site.action("visits", "confirm", {
+site.studio.button("visits", "confirm", {
   label: "Confirm a day",
   needs: "visits.edit",
   when: { status: "Waiting" },
@@ -16,7 +16,7 @@ site.action("visits", "confirm", {
   },
 });
 
-site.action("visits", "decline", {
+site.studio.button("visits", "decline", {
   label: "Decline",
   needs: "visits.edit",
   when: { status: "Waiting" },
@@ -26,7 +26,7 @@ site.action("visits", "decline", {
   },
 });
 
-site.tile("visits-waiting", {
+site.studio.tile("visits-waiting", {
   label: "Visits without a day",
   needs: "visits.read",
   async run() {
@@ -36,7 +36,7 @@ site.tile("visits-waiting", {
   },
 });
 
-site.report("visits-by-month", {
+site.studio.report("visits-by-month", {
   label: "Visits by month",
   needs: "visits.read",
   help: "How many families have come, or are going to.",

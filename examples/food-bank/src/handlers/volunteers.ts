@@ -1,6 +1,6 @@
 import { site } from "../site";
 
-site.action("volunteers", "take-on", {
+site.studio.button("volunteers", "take-on", {
   label: "Take on, and send an invitation",
   needs: "volunteers.edit",
   confirm: "They can then see today's parcels and vans.",

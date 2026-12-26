@@ -24,7 +24,7 @@ interface WhoMayAsk {
   readonly business?: true;
   readonly modules?: true;
   /** @deprecated */
-  readonly staff?: Problem<"Studio has no pages of a module yet, so staff can't ask. Leave `who` out, and let the site ask in a button of its own with site.action.">;
+  readonly staff?: Problem<"Studio has no pages of a module yet, so staff can't ask. Leave `who` out, and let the site ask in a button of its own with site.studio.button.">;
 }
 
 /** The same without `staff`, which nobody can write anyway. */

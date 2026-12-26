@@ -49,7 +49,7 @@ export const sendCallLinks = site.workflow("call-links", {
 const howToReach = (person: Pick<Person, "name" | "phone"> | null | undefined) =>
   [person?.name ?? "Somebody", person?.phone ?? "no phone number"].join(", ");
 
-site.action("classes", "call-off", {
+site.studio.button("classes", "call-off", {
   label: "Call off one day",
   needs: "payments.refund",
   confirm: "Everybody who booked gets an email, and the money or the free place back.",
@@ -84,7 +84,7 @@ site.action("classes", "call-off", {
   },
 });
 
-site.action("lessons", "cancel", {
+site.studio.button("lessons", "cancel", {
   label: "Cancel and give the money back",
   needs: "payments.refund",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
@@ -105,7 +105,7 @@ site.action("lessons", "cancel", {
   },
 });
 
-site.action("openHours", "repeat", {
+site.studio.button("openHours", "repeat", {
   label: "Repeat every week",
   needs: "openHours.edit",
   input: { weeks: field.number({ min: 1, max: 12, default: 4, label: "For how many weeks?" }) },

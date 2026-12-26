@@ -24,7 +24,7 @@ const giveBackLater = site.workflow("give-back", {
       site.system.payments.refund({ bookings: input.bookingId }),
     ),
 });
-site.action("bookings", "cancel", {
+site.studio.button("bookings", "cancel", {
   label: "Cancel and give the money back",
   needs: "bookings.edit",
   async run({ record }) {
@@ -32,7 +32,7 @@ site.action("bookings", "cancel", {
     return "Cancelled.";
   },
 });
-site.action("bookings", "refund", {
+site.studio.button("bookings", "refund", {
   label: "Give the money back",
   needs: "payments.refund",
   async run({ record }) {
@@ -40,7 +40,7 @@ site.action("bookings", "refund", {
     return "Cancelled.";
   },
 });
-site.action("bookings", "cancel-later", {
+site.studio.button("bookings", "cancel-later", {
   label: "Cancel tonight",
   needs: "bookings.edit",
   run: ({ record }) => giveBackLater.start({ bookingId: record.id }, { id: record.id }),
@@ -53,7 +53,7 @@ const confirmLater = site.workflow("confirm", {
       await site.system.data.bookings.update(input.bookingId, { name: "Asha, confirmed" });
     }),
 });
-site.action("bookings", "confirm", {
+site.studio.button("bookings", "confirm", {
   label: "Confirm",
   needs: "bookings.edit",
   async run({ record }) {
@@ -63,7 +63,7 @@ site.action("bookings", "confirm", {
   },
 });
 
-site.tile("asked", {
+site.studio.tile("asked", {
   label: "Bookings",
   needs: "bookings.read",
   run: async () => ({
@@ -71,17 +71,17 @@ site.tile("asked", {
     to: { collection: "bookings" },
   }),
 });
-site.tile("held", {
+site.studio.tile("held", {
   label: "Not paid out yet",
   needs: "bookings.read",
   run: () => ({ value: money(12.5, "GBP") }),
 });
-site.tile("owed", {
+site.studio.tile("owed", {
   label: "Debts",
   needs: "any staff",
   run: () => ({ value: 3, to: { collection: "debts" } }),
 });
-site.tile("money", {
+site.studio.tile("money", {
   label: "This month",
   needs: "payments.read",
   run: () => ({ value: money(300, "GBP") }),

@@ -65,7 +65,7 @@ site.check("letters", ({ entry, language, refuse }) => {
   if (entry.from === "Nobody") return refuse("We don't print letters without a name.");
 });
 const later = site.system;
-site.action("sessions", "discount", {
+site.studio.button("sessions", "discount", {
   label: "Half price",
   needs: "sessions.edit",
   async run({ record }) {

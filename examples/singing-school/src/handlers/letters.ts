@@ -3,7 +3,7 @@ import { field } from "pakshi";
 import { sendSome } from "../letters";
 import { site } from "../site";
 
-site.action("letters", "try", {
+site.studio.button("letters", "try", {
   label: "Send it to me first",
   needs: "letters.edit",
   async run({ record: { subject, text }, staff }) {
@@ -25,7 +25,7 @@ const sendLetter = site.workflow("letter", {
   },
 });
 
-site.action("letters", "send", {
+site.studio.button("letters", "send", {
   label: "Send to my students",
   needs: "letters.edit",
   when: { sentAt: null },

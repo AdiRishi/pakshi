@@ -4,7 +4,7 @@ import { showUseBy } from "../calendar";
 import { findShortages, findUseSoon, readStock } from "../server/stock";
 import { site } from "../site";
 
-site.action("lots", "write-off", {
+site.studio.button("lots", "write-off", {
   label: "Thrown away",
   needs: "lots.edit",
   when: { left: { gt: 0 } },
@@ -15,7 +15,7 @@ site.action("lots", "write-off", {
   },
 });
 
-site.report("shelves", {
+site.studio.report("shelves", {
   label: "What is on the shelves",
   needs: "lots.read",
   help: "Food past its date isn't counted.",
@@ -40,7 +40,7 @@ site.report("shelves", {
   },
 });
 
-site.report("use-soon", {
+site.studio.report("use-soon", {
   label: "Use within ten days",
   needs: "lots.read",
   help: "Also what is past its date. Press Thrown away on it under Stock.",

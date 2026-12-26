@@ -357,7 +357,7 @@ site.job("remind", {
   },
 });
 
-site.action("bookings", "cancel", {
+site.studio.button("bookings", "cancel", {
   label: "Cancel and give the money back",
   needs: "payments.refund",
   confirm: "Their place goes to someone else.",

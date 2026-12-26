@@ -46,7 +46,7 @@ it("writes the definition down as data, with the secrets of its email provider",
   });
   inHandlers(() => {
     site.job("remind", { cron: "0 6 * * *", run: () => {} });
-    site.action("bookings", "move", {
+    site.studio.button("bookings", "move", {
       label: "Move",
       needs: "bookings.edit",
       run: () => {},

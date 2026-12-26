@@ -126,28 +126,6 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       listed.jobs.push({ name: nameWithOwner(name, extension), cron });
     },
 
-    action(collection: string, name: string, options: WrittenAction) {
-      const { label, when, confirm, needs, input, run } = options;
-      const { fullName } = collectionOf(scope, collection);
-      registry.add("action", `${collection}.${name}`, extension, async (call): Promise<Json> => {
-        try {
-          return { message: (await run({ ...call, staff: whoAsks(call) })) ?? null };
-        } catch (error) {
-          if (isRefusal(error)) return { refused: { ...error.cause } };
-          throw error;
-        }
-      });
-      listed.actions.push({
-        collection: fullName,
-        name: nameWithOwner(name, extension),
-        label,
-        input: fieldDefinitions(input, extension),
-        ...(confirm !== undefined && { confirm }),
-        needs: needsIn(scope, needs),
-        ...(when && { when: encodeFilter(collection, when) }),
-      });
-    },
-
     check(collection: string, run: WrittenCheck) {
       const { fullName } = collectionOf(scope, collection);
       registry.add("check", collection, extension, async ({ entries }) =>
@@ -159,46 +137,70 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       listed.checks.push(fullName);
     },
 
-    report(name: string, { label, help, needs, columns, rows }: WrittenReport) {
-      const fields = fieldDefinitions(columns, extension);
-      registry.add("report", name, extension, async () =>
-        (await rows()).map((row) => encodeInput(name, fields, row)),
-      );
-      listed.reports.push({
-        name: nameWithOwner(name, extension),
-        label,
-        columns: fields,
-        ...(help !== undefined && { help }),
-        needs: needsIn(scope, needs),
-      });
-    },
+    studio: {
+      button(collection: string, name: string, options: WrittenAction) {
+        const { label, when, confirm, needs, input, run } = options;
+        const { fullName } = collectionOf(scope, collection);
+        registry.add("action", `${collection}.${name}`, extension, async (call): Promise<Json> => {
+          try {
+            return { message: (await run({ ...call, staff: whoAsks(call) })) ?? null };
+          } catch (error) {
+            if (isRefusal(error)) return { refused: { ...error.cause } };
+            throw error;
+          }
+        });
+        listed.actions.push({
+          collection: fullName,
+          name: nameWithOwner(name, extension),
+          label,
+          input: fieldDefinitions(input, extension),
+          ...(confirm !== undefined && { confirm }),
+          needs: needsIn(scope, needs),
+          ...(when && { when: encodeFilter(collection, when) }),
+        });
+      },
 
-    tile(name: string, { label, needs, run }: WrittenTile) {
-      registry.add("tile", name, extension, async (call) => {
-        const { value, to } = await run({ staff: whoAsks(call) });
-        if (typeof value === "number" && !Number.isFinite(value))
-          throw new Error(`The tile "${name}" worked out ${value}, which isn't a number.`);
-        const report = to && "report" in to ? nameWithOwner(to.report, extension) : undefined;
-        if (report !== undefined && !listed.reports.some((one) => one.name === report))
-          throw new Error(`The tile "${name}" leads to a report "${report}", and there is none.`);
-        return {
-          value: typeof value === "number" ? value : wireMoney(value.minorUnits, value.currency),
-          to:
-            to === undefined
-              ? null
-              : "report" in to
-                ? { report: nameWithOwner(to.report, extension) }
-                : {
-                    collection: collectionOf(scope, to.collection).fullName,
-                    where: encodeFilter(to.collection, to.where ?? {}),
-                  },
-        };
-      });
-      listed.tiles.push({
-        name: nameWithOwner(name, extension),
-        label,
-        needs: needsIn(scope, needs),
-      });
+      report(name: string, { label, help, needs, columns, rows }: WrittenReport) {
+        const fields = fieldDefinitions(columns, extension);
+        registry.add("report", name, extension, async () =>
+          (await rows()).map((row) => encodeInput(name, fields, row)),
+        );
+        listed.reports.push({
+          name: nameWithOwner(name, extension),
+          label,
+          columns: fields,
+          ...(help !== undefined && { help }),
+          needs: needsIn(scope, needs),
+        });
+      },
+
+      tile(name: string, { label, needs, run }: WrittenTile) {
+        registry.add("tile", name, extension, async (call) => {
+          const { value, to } = await run({ staff: whoAsks(call) });
+          if (typeof value === "number" && !Number.isFinite(value))
+            throw new Error(`The tile "${name}" worked out ${value}, which isn't a number.`);
+          const report = to && "report" in to ? nameWithOwner(to.report, extension) : undefined;
+          if (report !== undefined && !listed.reports.some((one) => one.name === report))
+            throw new Error(`The tile "${name}" leads to a report "${report}", and there is none.`);
+          return {
+            value: typeof value === "number" ? value : wireMoney(value.minorUnits, value.currency),
+            to:
+              to === undefined
+                ? null
+                : "report" in to
+                  ? { report: nameWithOwner(to.report, extension) }
+                  : {
+                      collection: collectionOf(scope, to.collection).fullName,
+                      where: encodeFilter(to.collection, to.where ?? {}),
+                    },
+          };
+        });
+        listed.tiles.push({
+          name: nameWithOwner(name, extension),
+          label,
+          needs: needsIn(scope, needs),
+        });
+      },
     },
 
     workflow(name: string, { input, run }: WrittenWorkflow) {

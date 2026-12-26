@@ -35,10 +35,8 @@ type Own<D extends Collections, E extends Record<string, Fields>, N extends Need
   | "url"
   | "on"
   | "job"
-  | "action"
+  | "studio"
   | "check"
-  | "report"
-  | "tile"
 > &
   // Its own events come to the site. So it can send them, and not hear them.
   Pick<Host<D, N, E>, "batch" | "emit"> & {

@@ -199,7 +199,7 @@ const rentLocker = (name: string, email: string) =>
 ```ts title="src/handlers/horses.ts"
 import { site } from "../site";
 
-site.action("horses", "monthly-fee", {
+site.studio.button("horses", "monthly-fee", {
   label: "Email the link for the monthly fee",
   needs: "horses.edit",
   async run({ record: { id, name, monthly, ownerEmail } }) {

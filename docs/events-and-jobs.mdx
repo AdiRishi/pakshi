@@ -11,7 +11,7 @@ Code that isn't for a page goes into a file in `src/handlers`. Pakshi loads ever
 | Let a page answer at once, and do the rest afterwards | [`site.emit`](#send-an-event-of-your-own) |
 | Do something every morning, or remind people the day before | `site.job` |
 | Do something now, and again in two days | `site.workflow` |
-| Give staff a button | [`site.action`](./studio.mdx) |
+| Give staff a button | [`site.studio.button`](./studio.mdx) |
 
 ```ts title="src/site.ts"
 import { content, defineSite, field, form, records } from "pakshi";

@@ -4,7 +4,7 @@ import { listSilent, readGuests, sendLink } from "../households";
 import { site } from "../site";
 import { ages } from "../wedding";
 
-site.action("households", "add-guests", {
+site.studio.button("households", "add-guests", {
   label: "Add the people",
   needs: "households.edit",
   input: {
@@ -27,7 +27,7 @@ site.action("households", "add-guests", {
   },
 });
 
-site.action("households", "send-link", {
+site.studio.button("households", "send-link", {
   label: "Send them their link",
   needs: "households.edit",
   when: { email: { not: null } },
@@ -38,7 +38,7 @@ site.action("households", "send-link", {
   },
 });
 
-site.action("households", "seat", {
+site.studio.button("households", "seat", {
   label: "Put them at a table",
   needs: "households.edit",
   input: { tableId: field.reference({ to: "tables", label: "Which table?" }) },
@@ -51,7 +51,7 @@ site.action("households", "seat", {
   },
 });
 
-site.action("home", "send-invitations", {
+site.studio.button("home", "send-invitations", {
   label: "Send the invitations",
   needs: "home.edit",
   confirm: "Every household that has an email address and no invitation yet gets its link.",

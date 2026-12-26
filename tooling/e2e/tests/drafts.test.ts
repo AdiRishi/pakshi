@@ -24,7 +24,7 @@ const site = defineSite({
     releases: records({ fields: { headline: field.text() } }),
   },
 });
-site.action("releases", "prepare", {
+site.studio.button("releases", "prepare", {
   label: "Prepare",
   needs: "any staff",
   async run({ record }) {

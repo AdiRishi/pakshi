@@ -5,7 +5,7 @@ import { unpack } from "../server/parcels";
 import { withVan } from "../server/referrals";
 import { site } from "../site";
 
-site.action("referrals", "plan", {
+site.studio.button("referrals", "plan", {
   label: "Yes, plan it",
   needs: "referrals.edit",
   when: { status: { in: [waiting, "Cancelled"] } },
@@ -16,7 +16,7 @@ site.action("referrals", "plan", {
   },
 });
 
-site.action("referrals", "move", {
+site.studio.button("referrals", "move", {
   label: "Move to another day",
   needs: "referrals.edit",
   when: { status: { in: [waiting, "To pack", "Packed", "Nobody home", "Didn't come"] } },
@@ -31,7 +31,7 @@ site.action("referrals", "move", {
   },
 });
 
-site.action("referrals", "handed-over", {
+site.studio.button("referrals", "handed-over", {
   label: "They have it",
   needs: "referrals.edit",
   when: { status: { in: ["Packed", "Nobody home", "Didn't come"] } },
@@ -41,7 +41,7 @@ site.action("referrals", "handed-over", {
   },
 });
 
-site.action("referrals", "unpack", {
+site.studio.button("referrals", "unpack", {
   label: "Put the food back into the stock",
   needs: "referrals.edit",
   when: { status: { in: ["Packed", "Nobody home", "Didn't come"] } },
@@ -52,7 +52,7 @@ site.action("referrals", "unpack", {
   },
 });
 
-site.action("referrals", "cancel", {
+site.studio.button("referrals", "cancel", {
   label: "Cancel this parcel",
   needs: "referrals.edit",
   when: { status: { in: [waiting, "To pack"] } },
@@ -63,7 +63,7 @@ site.action("referrals", "cancel", {
   },
 });
 
-site.report("unfinished", {
+site.studio.report("unfinished", {
   label: "Parcels from earlier days",
   needs: "referrals.read",
   help: "Nobody said what happened to these. Open them under Families and parcels.",

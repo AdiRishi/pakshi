@@ -98,7 +98,7 @@ Studio has the answers as a table, with search, filters and a file for Excel. Th
 ```ts title="src/handlers/call-back.ts"
 import { site } from "../site";
 
-site.action("enquiries", "ask-for-a-call", {
+site.studio.button("enquiries", "ask-for-a-call", {
   label: "Ask them to call",
   needs: "enquiries.edit",
   async run({ record }) {

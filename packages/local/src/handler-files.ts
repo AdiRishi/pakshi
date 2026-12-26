@@ -10,8 +10,8 @@ export const handlerFilesGlob = "/src/handlers/**/*.{js,jsx,mjs,mts,ts,tsx}";
 /** The same files, and tests, which can add handlers to a site that they define themselves. */
 const canHaveHandlers = /\/src\/handlers\/.+\.m?[jt]sx?$|\.(?:test|spec)\.m?[jt]sx?$/u;
 
-const methods = ["on", "job", "action", "report", "workflow"];
-const mayAddSome = /\.\s*(?:on|job|action|report|workflow)\s*\(/u;
+const methods = ["on", "job", "check", "workflow", "studio.button", "studio.report", "studio.tile"];
+const mayAddSome = /\.\s*(?:on|job|check|workflow|button|report|tile)\s*\(/u;
 
 /** What the file calls the site: the import of it, or what `src/site.ts` itself exports. */
 async function nameOfSite({ body }: ESTree.Program, isSite: (from: string) => Promise<boolean>) {
@@ -25,16 +25,23 @@ async function nameOfSite({ body }: ESTree.Program, isSite: (from: string) => Pr
   return null;
 }
 
+/** What the code asks the site for, such as "studio.button" for `site.studio.button`. */
+function memberOf(site: string, one: ESTree.Expression | ESTree.Super): string | undefined {
+  if (one.type !== "MemberExpression" || one.computed || one.property.type !== "Identifier")
+    return undefined;
+  const { object, property } = one;
+  if (object.type === "Identifier") return object.name === site ? property.name : undefined;
+  const outer = memberOf(site, object);
+  return outer === undefined ? undefined : `${outer}.${property.name}`;
+}
+
 /** The first call that adds a handler, such as `site.on(...)`. */
 function findHandler(program: ESTree.Program, site: string) {
   const found: { readonly method: string; readonly start: number }[] = [];
   new Visitor({
     CallExpression({ callee, start }) {
-      if (callee.type !== "MemberExpression" || callee.computed) return;
-      const { object, property } = callee;
-      if (object.type !== "Identifier" || object.name !== site) return;
-      if (property.type === "Identifier" && methods.includes(property.name))
-        found.push({ method: property.name, start });
+      const method = memberOf(site, callee);
+      if (method !== undefined && methods.includes(method)) found.push({ method, start });
     },
   }).visit(program);
   return found[0];

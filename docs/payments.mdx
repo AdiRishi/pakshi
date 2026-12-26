@@ -339,7 +339,7 @@ import { site } from "../site";
 const month = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
 const nothing = money.zero("GBP");
 
-site.report("months", {
+site.studio.report("months", {
   label: "Money by month",
   needs: "payments.read",
   columns: {

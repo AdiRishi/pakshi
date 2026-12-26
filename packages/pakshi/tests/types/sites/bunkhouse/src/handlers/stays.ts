@@ -46,7 +46,7 @@ site.job("ask-for-the-rest", {
   },
 });
 
-site.action("dorms", "phone-booking", {
+site.studio.button("dorms", "phone-booking", {
   label: "Book by phone",
   needs: "dorms.edit",
   input: {
@@ -75,7 +75,7 @@ site.on("subscription.ended", {
   },
 });
 
-site.report("arrivals", {
+site.studio.report("arrivals", {
   label: "Who arrives",
   needs: "any staff",
   columns: {

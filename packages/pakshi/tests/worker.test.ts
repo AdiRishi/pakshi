@@ -159,12 +159,12 @@ it("runs a handler for the Runtime alone, without a visitor and with the name of
 it("tells staff why an action was refused, and hides nothing from the log when it broke", async () => {
   const site = makeSite();
   inHandlers(() => {
-    site.action("notes", "move", {
+    site.studio.button("notes", "move", {
       label: "Move",
       needs: "any staff",
       run: () => void site.at("2027-03-28", "01:30"),
     });
-    site.action("notes", "break", {
+    site.studio.button("notes", "break", {
       label: "Break",
       needs: "any staff",
       run: () => {

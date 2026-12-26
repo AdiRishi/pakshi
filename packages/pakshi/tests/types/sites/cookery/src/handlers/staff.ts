@@ -17,7 +17,7 @@ site.on("payment.paid", {
   },
 });
 
-site.action("bookings", "cancel", {
+site.studio.button("bookings", "cancel", {
   label: "Cancel and give the money back",
   needs: "payments.refund",
   confirm: "Their place goes to someone else.",
@@ -27,7 +27,7 @@ site.action("bookings", "cancel", {
   },
 });
 
-site.action("bookings", "move", {
+site.studio.button("bookings", "move", {
   label: "Move to another class",
   needs: "bookings.edit",
   input: { classId: field.reference({ to: "classes" }) },
@@ -37,7 +37,7 @@ site.action("bookings", "move", {
   },
 });
 
-site.action("classes", "send-recipe", {
+site.studio.button("classes", "send-recipe", {
   label: "Email the recipe to everyone who came",
   needs: "classes.edit",
   async run({ record }) {
@@ -62,7 +62,7 @@ site.action("classes", "send-recipe", {
   },
 });
 
-site.report("club-years-ending", {
+site.studio.report("club-years-ending", {
   label: "Club years that end in the next 30 days",
   needs: "any staff",
   columns: {

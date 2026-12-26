@@ -133,7 +133,7 @@ import { field } from "pakshi";
 
 import { site } from "../site";
 
-site.action("bookings", "came", {
+site.studio.button("bookings", "came", {
   label: "They are here",
   needs: "bookings.edit",
   when: { came: false },
@@ -143,7 +143,7 @@ site.action("bookings", "came", {
   },
 });
 
-site.action("bookings", "move", {
+site.studio.button("bookings", "move", {
   label: "Move to another class",
   needs: "bookings.edit",
   input: { classId: field.reference({ to: "classes", label: "To which class?" }) },
@@ -159,7 +159,7 @@ site.action("bookings", "move", {
   },
 });
 
-site.action("bookings", "cancel", {
+site.studio.button("bookings", "cancel", {
   label: "Cancel and give the money back",
   needs: "payments.refund",
   confirm: "Their place goes to someone else.",
@@ -233,7 +233,7 @@ import { field, money } from "pakshi";
 
 import { site } from "../site";
 
-site.report("next-classes", {
+site.studio.report("next-classes", {
   label: "Next classes",
   help: "How full they are, and what they bring in.",
   needs: "bookings.read",
@@ -271,7 +271,7 @@ A tile is one number that says how the business is doing. Your code works it out
 ```ts title="src/handlers/tiles.ts"
 import { site } from "../site";
 
-site.tile("came", {
+site.studio.tile("came", {
   label: "Cooks who came",
   needs: "bookings.read",
   async run() {
@@ -334,7 +334,7 @@ const riding = defineSite({
 
 | Message | What to do |
 | --- | --- |
-| `There are two of the action "bookings.move"` | Give one of them another name. |
+| `There are two of site.studio.button with the name "bookings.move"` | Give one of them another name. |
 | `This button can't give money back` | Add `needs: "payments.refund"` to the button. |
 | `needs of the button move has "booking.edit", and this site has no such permission` | Use the name of the collection, as in `"bookings.edit"`. |
 | `"orders" is the name of a part of Pakshi` | A collection can't have the name of one of Pakshi's parts, because their permissions would be the same. Choose another one. |

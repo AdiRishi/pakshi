@@ -1,14 +1,14 @@
 import { pack } from "../packing";
 import { site } from "../site";
 
-site.action("parcels", "pack", {
+site.studio.button("parcels", "pack", {
   label: "Mark as packed",
   needs: "parcels.edit",
   when: { packed: false },
   run: ({ record }) => pack(record),
 });
 
-site.action("referrals", "collected", {
+site.studio.button("referrals", "collected", {
   label: "Mark as collected",
   needs: "referrals.edit",
   when: { status: "packed" },

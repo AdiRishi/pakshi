@@ -29,7 +29,7 @@ site.on("subscription.payment_failed", {
   },
 });
 
-site.action("horses", "monthly-fee", {
+site.studio.button("horses", "monthly-fee", {
   label: "Email the link for the monthly fee",
   needs: "horses.edit",
   async run({ record: { id, name, monthly, ownerName, ownerEmail } }) {
@@ -50,7 +50,7 @@ site.action("horses", "monthly-fee", {
   },
 });
 
-site.action("horses", "bill", {
+site.studio.button("horses", "bill", {
   label: "Send a bill",
   needs: "horses.edit",
   input: { what: field.text(), amount: field.money({ currency: "GBP" }) },
@@ -72,7 +72,7 @@ site.action("horses", "bill", {
   },
 });
 
-site.action("lessons", "sorry", {
+site.studio.button("lessons", "sorry", {
   label: "Give £10 back",
   needs: "payments.refund",
   async run({ record }) {

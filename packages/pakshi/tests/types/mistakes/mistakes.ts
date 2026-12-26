@@ -112,7 +112,7 @@ records({ fields: { email: field.text() }, unique: ["emial"] });
 // @ts-expect-error
 refused(new Error(), "conflict");
 // 24. A field that a report doesn't have
-school.report("x", {
+school.studio.report("x", {
   label: "X",
   needs: "any staff",
   columns: { name: field.text() },
@@ -826,7 +826,7 @@ defineSite({
   search: { posts: [] },
 });
 // 148. A question for staff about a collection that isn't there
-school.action("finishedLessons", "move", {
+school.studio.button("finishedLessons", "move", {
   needs: "finishedLessons.edit",
   label: "Move",
   // @ts-expect-error
@@ -1008,16 +1008,16 @@ await food.system.data.referrals.list({ filter: { family: "Okafor" }, limit: 5 }
 // 190 to 193: what staff may do
 // 190. A button that doesn't say who may press it
 // @ts-expect-error
-school.action("finishedLessons", "undo", { label: "Undo", run: () => {} });
+school.studio.button("finishedLessons", "undo", { label: "Undo", run: () => {} });
 // 191. A name that Pakshi doesn't have
-school.action("finishedLessons", "undo", {
+school.studio.button("finishedLessons", "undo", {
   label: "Undo",
   // @ts-expect-error
   needs: "money",
   run: () => {},
 });
 // 192. The same in the code of a button
-school.action("finishedLessons", "undo", {
+school.studio.button("finishedLessons", "undo", {
   label: "Undo",
   needs: ["finishedLessons.edit", "payments.refund"],
   // @ts-expect-error
@@ -1034,14 +1034,14 @@ defineSite({
 });
 
 // 194. A permission with a letter missing, among several
-school.action("finishedLessons", "check", {
+school.studio.button("finishedLessons", "check", {
   label: "Check",
   // @ts-expect-error
   needs: ["finishedLessons.edit", "finishedLesson.read"],
   run: () => {},
 });
 // 195. A report for a role, which is no permission
-school.report("totals", {
+school.studio.report("totals", {
   label: "Totals",
   // @ts-expect-error
   needs: "bookkeeper",

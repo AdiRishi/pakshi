@@ -12,7 +12,7 @@ site.job("give-out-runtimes", {
   },
 });
 
-site.action("runtimes", "try", {
+site.studio.button("runtimes", "try", {
   label: "Try it on a project",
   needs: "runtimes.edit",
   input: { projectId: field.reference({ to: "projects", label: "Project" }) },
@@ -20,7 +20,7 @@ site.action("runtimes", "try", {
   run: ({ record, input }) => tryRuntime(record, input.projectId),
 });
 
-site.action("runtimes", "release", {
+site.studio.button("runtimes", "release", {
   label: "Give it to all projects",
   needs: "runtimes.edit",
   when: { isOlder: false },
@@ -32,7 +32,7 @@ site.action("runtimes", "release", {
   },
 });
 
-site.action("runtimes", "go-back", {
+site.studio.button("runtimes", "go-back", {
   label: "Go back to it",
   needs: "runtimes.edit",
   when: { isOlder: true },

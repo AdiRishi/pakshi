@@ -22,6 +22,17 @@ type Lists = { -readonly [Kind in keyof Handlers]-?: NonNullable<Handlers[Kind]>
 
 /** Another version of the site can have it, while two of them share the visitors. */
 export class UnknownHandler extends Error {}
+/** How a site's code adds each of them, after `site.`. */
+const methods = {
+  event: "on",
+  job: "job",
+  action: "studio.button",
+  check: "check",
+  report: "studio.report",
+  tile: "studio.tile",
+  workflow: "workflow",
+  provider: "email or site.payments",
+} as const satisfies { readonly [Kind in HandlerKind]: string };
 
 /** Everything that the Runtime can ask the site's code to do, for the site and its extensions. */
 export class HandlerRegistry {
@@ -42,12 +53,10 @@ export class HandlerRegistry {
   add(kind: Exclude<HandlerKind, "event">, name: string, extension: string | null, run: Run) {
     if (name.includes("/"))
       throw new Error(`"${name}" can't name a handler. Write it without a slash.`);
-    this.#set(
-      kind,
-      handlerName(kind, name, extension),
-      extension,
-      run,
-      () => `There are two of the ${kind} "${name}". Give one of them another name.`,
+    this.#set(kind, handlerName(kind, name, extension), extension, run, () =>
+      kind === "check"
+        ? `There are two of site.check("${name}"). Write both rules into one.`
+        : `There are two of site.${methods[kind]} with the name "${name}". Give one of them another name.`,
     );
   }
 
@@ -72,7 +81,7 @@ export class HandlerRegistry {
     describeSecond: () => string,
   ) {
     // An extension adds its own while `defineSite` runs, and so does a provider.
-    if (extension === null && kind !== "provider") refuseElsewhere(kind === "event" ? "on" : kind);
+    if (extension === null && kind !== "provider") refuseElsewhere(methods[kind]);
     if (this.#runs.has(handler)) throw new Error(describeSecond());
     this.#runs.set(handler, run);
   }

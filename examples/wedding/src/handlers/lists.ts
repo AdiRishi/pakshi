@@ -5,7 +5,7 @@ import { listSilent } from "../households";
 import { site } from "../site";
 import { barnHolds, seatsOnBus } from "../wedding";
 
-site.report("numbers", {
+site.studio.report("numbers", {
   label: "How many come",
   needs: "guests.read",
   columns: {
@@ -34,7 +34,7 @@ site.report("numbers", {
   },
 });
 
-site.report("silent", {
+site.studio.report("silent", {
   label: "Who hasn't answered",
   needs: "guests.read",
   help: "Households in which somebody hasn't said yes or no to everything that they are invited to.",
@@ -54,14 +54,14 @@ site.report("silent", {
   },
 });
 
-site.report("dinners", {
+site.studio.report("dinners", {
   label: "For the caterer: dinners",
   needs: "guests.read",
   columns: { dinner: field.text({ label: "Dinner" }), count: field.number({ label: "How many" }) },
   rows: async () => (await readDinners()).dinners,
 });
 
-site.report("allergies", {
+site.studio.report("allergies", {
   label: "For the caterer: allergies",
   needs: "guests.read",
   columns: {

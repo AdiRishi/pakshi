@@ -98,7 +98,7 @@ const sendLetter = site.workflow("send-letter", {
   },
 });
 
-site.action("letters", "send", {
+site.studio.button("letters", "send", {
   label: "Send to everybody",
   needs: "letters.edit",
   confirm: "Everybody who wants letters gets it. It can't be taken back.",
@@ -108,7 +108,7 @@ site.action("letters", "send", {
   },
 });
 
-site.action("letters", "try", {
+site.studio.button("letters", "try", {
   label: "Send it only to me",
   needs: "letters.edit",
   async run({ record, staff }) {

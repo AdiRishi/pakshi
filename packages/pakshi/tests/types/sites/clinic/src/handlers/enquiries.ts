@@ -31,7 +31,7 @@ site.on("form.submitted", {
   },
 });
 
-site.action("enquiries", "invite", {
+site.studio.button("enquiries", "invite", {
   label: "Make them a patient",
   needs: "enquiries.edit",
   async run({ record: { email, name } }) {

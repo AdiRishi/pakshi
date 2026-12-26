@@ -29,7 +29,7 @@ const action = (name: string) => `
 import { site } from "../site";
 import { word } from "../word";
 
-site.action("home", "${name}", { label: word, needs: "home.edit", run: () => word });
+site.studio.button("home", "${name}", { label: word, needs: "home.edit", run: () => word });
 `;
 const wordRoute = `
 import { createFileRoute } from "@tanstack/react-router";
@@ -79,7 +79,7 @@ it("serves a site while its files change, and the addresses that it prints", asy
   await save("handlers/again.ts", action("greet"));
   await expect
     .poll(async () => (await open("/word")).text)
-    .toContain('There are two of the action \\"home.greet\\"');
+    .toContain('There are two of site.studio.button with the name \\"home.greet\\"');
   await save("handlers/again.ts", action("wave"));
   await expect.poll(() => open("/word")).toEqual({ status: 200, text: "two" });
 });

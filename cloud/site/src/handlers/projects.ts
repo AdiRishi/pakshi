@@ -30,7 +30,7 @@ site.job("end-old-previews", { cron: "*/5 * * * *", run: endOldPreviews });
 
 site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 
-site.action("projects", "suspend", {
+site.studio.button("projects", "suspend", {
   label: "Suspend",
   needs: "projects.edit",
   when: { suspended: false },
@@ -42,7 +42,7 @@ site.action("projects", "suspend", {
   },
 });
 
-site.action("projects", "bring-back", {
+site.studio.button("projects", "bring-back", {
   label: "End the suspension",
   needs: "projects.edit",
   when: { suspended: true },
@@ -55,7 +55,7 @@ site.action("projects", "bring-back", {
 
 // These two are for a project whose record and Cloudflare say different things.
 
-site.action("projects", "write-down", {
+site.studio.button("projects", "write-down", {
   label: "Write down what visitors get",
   needs: "projects.edit",
   when: { trouble: { not: null }, run: null },
@@ -69,7 +69,7 @@ site.action("projects", "write-down", {
     }),
 });
 
-site.action("projects", "make-as-recorded", {
+site.studio.button("projects", "make-as-recorded", {
   label: "Make Cloudflare as the record says",
   needs: "projects.edit",
   when: { trouble: { not: null }, run: null },
@@ -82,7 +82,7 @@ site.action("projects", "make-as-recorded", {
     }),
 });
 
-site.action("teams", "take-from-cloudflare", {
+site.studio.button("teams", "take-from-cloudflare", {
   label: "Take a project from Cloudflare",
   needs: "teams.edit",
   confirm:

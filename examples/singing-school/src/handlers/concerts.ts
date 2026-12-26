@@ -1,6 +1,6 @@
 import { site } from "../site";
 
-site.action("tickets", "arrived", {
+site.studio.button("tickets", "arrived", {
   label: "They are here",
   needs: "tickets.edit",
   when: { arrived: false },

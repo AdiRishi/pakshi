@@ -5,7 +5,7 @@ import { markDifferences, reportDifferences, writeDownAll } from "../operator/re
 import { lookForRestore, tellLeads } from "../operator/restores";
 import { site } from "../site";
 
-site.report("cloudflare", {
+site.studio.report("cloudflare", {
   label: "Compare with Cloudflare",
   needs: "restores.read",
   help: "What the records and Cloudflare don't agree about. It changes nothing.",
@@ -23,7 +23,7 @@ site.job("look-for-a-restore", { cron: "* * * * *", run: lookForRestore });
 
 site.job("compare-with-cloudflare", { cron: "17 4 * * *", run: markDifferences });
 
-site.action("restores", "write-down-all", {
+site.studio.button("restores", "write-down-all", {
   label: "Write down what visitors get, for all projects",
   needs: "restores.edit",
   confirm: "Each record says then what Cloudflare has now. Nothing changes for visitors.",
@@ -34,7 +34,7 @@ site.action("restores", "write-down-all", {
     }),
 });
 
-site.action("restores", "tell-leads", {
+site.studio.button("restores", "tell-leads", {
   label: "Tell the leads",
   needs: "restores.edit",
   when: { toldAt: null },

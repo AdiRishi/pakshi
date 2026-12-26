@@ -19,7 +19,7 @@ site.on("access.started", {
 
 const day = 24 * 60 * 60 * 1000;
 
-site.report("quiet-learners", {
+site.studio.report("quiet-learners", {
   label: "Learners who stopped",
   needs: "any staff",
   help: "They can open a course, but haven't finished a lesson for three weeks.",

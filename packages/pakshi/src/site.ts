@@ -98,6 +98,75 @@ type PathsIn<F> = {
     | K
     | (F[K] extends { readonly kind: "list" | "blocks" | "group" } ? `${K}.${string}` : never);
 }[keyof F & string];
+/** Buttons, reports and tiles, for the staff of the site. */
+export interface StudioOf<S extends SiteDefinition> {
+  /** Adds a button to each record in Studio. Staff see the text that `run` returns. If a refusal stops it, they see why, as in "This class is full". */
+  button<
+    const N extends keyof S["data"] & string,
+    const I extends Fields = {},
+    const W extends WhereOf<S["data"][N]> = WhereOf<S["data"][N]>,
+    const P extends string | readonly string[] = "any staff",
+  >(
+    collection: N,
+    name: string,
+    options: {
+      label: string;
+      /** Shows the button only on records that match. Pakshi checks it again before it runs. */
+      when?: W & Checked<W, WhereOf<S["data"][N]>>;
+      /** What staff must agree to first. */
+      confirm?: string;
+      /**
+       * What staff need to press it, such as "bookings.edit". Your code then has the rights of the
+       * business, so this is what keeps a person out. Studio hides the button from everybody else.
+       * Several names in a list must all be theirs, and "any staff" is for whoever sees the record.
+       * A button that gives money back needs "payments.refund", which asks for a code from their
+       * phone. Without it, `site.payments.refund` refuses in the middle of the button's code.
+       */
+      needs: P & NeedsOf<S, P>;
+      /** What staff fill in first. */
+      input?: FieldsBeside<S["data"], I>;
+      run: (call: {
+        readonly record: ReadOne<S["data"][N], true, Language<S>>;
+        readonly input: Filled<I>;
+        readonly staff: StaffMember<PermissionOf<S>>;
+        /** The language that staff were looking at. */
+        readonly language: Language<S>;
+      }) => Awaitable<string | void>;
+    },
+  ): void;
+  /**
+   * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.
+   * `needs` says who sees it, such as "payments.read" for sums, or "any staff". An amount in it stays
+   * hidden from whoever lacks "payments.read".
+   */
+  report<const F extends Fields, const P extends string | readonly string[] = "any staff">(
+    name: string,
+    options: {
+      label: string;
+      help?: string;
+      needs: P & NeedsOf<S, P>;
+      columns: F;
+      rows: () => Awaitable<readonly New<F>[]>;
+    },
+  ): void;
+  /**
+   * Adds a number to the first page of Studio, which your code works out each time staff open it:
+   * `run: async () => ({ value: await site.system.data.alerts.count({ where: { status: "Open" } }) })`.
+   * `to` says which list or report it leads to. `needs` says who sees it. An amount stays hidden from
+   * whoever lacks "payments.read".
+   */
+  tile<const P extends string | readonly string[] = "any staff">(
+    name: string,
+    options: {
+      label: string;
+      needs: P & NeedsOf<S, P>;
+      run: (call: { readonly staff: StaffMember<PermissionOf<S>> }) => Awaitable<{
+        readonly value: number | Money;
+        readonly to?: TargetIn<S["data"]> | { readonly report: string };
+      }>;
+    },
+  ): void;
+}
 
 export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
@@ -180,40 +249,8 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
     name: string,
     options: { cron: string; run: (job: { readonly now: Date }) => Awaitable<void> },
   ): void;
-  /** Adds a button to each record in Studio. Staff see the text that `run` returns. If a refusal stops it, they see why, as in "This class is full". */
-  action<
-    const N extends keyof S["data"] & string,
-    const I extends Fields = {},
-    const W extends WhereOf<S["data"][N]> = WhereOf<S["data"][N]>,
-    const P extends string | readonly string[] = "any staff",
-  >(
-    collection: N,
-    name: string,
-    options: {
-      label: string;
-      /** Shows the button only on records that match. Pakshi checks it again before it runs. */
-      when?: W & Checked<W, WhereOf<S["data"][N]>>;
-      /** What staff must agree to first. */
-      confirm?: string;
-      /**
-       * What staff need to press it, such as "bookings.edit". Your code then has the rights of the
-       * business, so this is what keeps a person out. Studio hides the button from everybody else.
-       * Several names in a list must all be theirs, and "any staff" is for whoever sees the record.
-       * A button that gives money back needs "payments.refund", which asks for a code from their
-       * phone. Without it, `site.payments.refund` refuses in the middle of the button's code.
-       */
-      needs: P & NeedsOf<S, P>;
-      /** What staff fill in first. */
-      input?: FieldsBeside<S["data"], I>;
-      run: (call: {
-        readonly record: ReadOne<S["data"][N], true, Language<S>>;
-        readonly input: Filled<I>;
-        readonly staff: StaffMember<PermissionOf<S>>;
-        /** The language that staff were looking at. */
-        readonly language: Language<S>;
-      }) => Awaitable<string | void>;
-    },
-  ): void;
+  /** What your code adds to Studio, each at the top of a file in `src/handlers`. */
+  readonly studio: StudioOf<S>;
   /**
    * A rule of your own for what people save in a collection. It runs before something changes for
    * visitors, once for each language that changes, before staff save a record, and before the answer
@@ -245,38 +282,6 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
             },
       ) => never;
     }) => Awaitable<void>,
-  ): void;
-  /**
-   * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.
-   * `needs` says who sees it, such as "payments.read" for sums, or "any staff". An amount in it stays
-   * hidden from whoever lacks "payments.read".
-   */
-  report<const F extends Fields, const P extends string | readonly string[] = "any staff">(
-    name: string,
-    options: {
-      label: string;
-      help?: string;
-      needs: P & NeedsOf<S, P>;
-      columns: F;
-      rows: () => Awaitable<readonly New<F>[]>;
-    },
-  ): void;
-  /**
-   * Adds a number to the first page of Studio, which your code works out each time staff open it:
-   * `run: async () => ({ value: await site.system.data.alerts.count({ where: { status: "Open" } }) })`.
-   * `to` says which list or report it leads to. `needs` says who sees it. An amount stays hidden from
-   * whoever lacks "payments.read".
-   */
-  tile<const P extends string | readonly string[] = "any staff">(
-    name: string,
-    options: {
-      label: string;
-      needs: P & NeedsOf<S, P>;
-      run: (call: { readonly staff: StaffMember<PermissionOf<S>> }) => Awaitable<{
-        readonly value: number | Money;
-        readonly to?: TargetIn<S["data"]> | { readonly report: string };
-      }>;
-    },
   ): void;
   /** Code that can wait for days and continues after a restart. Export it to start it from other files. */
   workflow<const I extends Fields>(

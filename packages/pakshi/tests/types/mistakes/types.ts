@@ -614,7 +614,7 @@ const sumOf = <C extends "INR" | "GBP">(first: Money<C>, second: Money<C>) =>
 look(sumOf);
 
 // A price that staff fill in for a button has every amount, and goes into a record like that.
-priced.action("courses", "reprice", {
+priced.studio.button("courses", "reprice", {
   label: "Change the price",
   needs: "courses.edit",
   input: { price: field.price({ currencies: ["INR", "GBP"] }) },
