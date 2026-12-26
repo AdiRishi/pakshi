@@ -13,6 +13,9 @@ import { Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { nameOf, titleIn } from "../fields/describe.ts";
 import { linkClass, Reference } from "../fields/show.tsx";
 import { formatMoment } from "../format/dates.ts";
+import { useNow } from "../format/now.ts";
+import { useWords } from "../i18n/words.ts";
+import { words } from "../invoices/words.ts";
 import { Detail, Details } from "../layout/details.tsx";
 import { Page, Section } from "../layout/page.tsx";
 import { useCan } from "../shell/me.ts";
@@ -122,6 +125,35 @@ function SendBill({ payment, link }: { payment: Payment; link: string }) {
   );
 }
 
+const aMinute = 60_000;
+
+/** The invoice of a payment, and its credit notes. One comes a moment after the money goes back. */
+function Invoices({ payment: { id, refunds } }: { payment: Payment }) {
+  const { title } = useWords(words);
+  const { invoices } = useSite();
+  const now = useNow();
+  const { data } = useQuery({
+    ...ask("invoices.about", { source: "payments", sourceId: id }),
+    enabled: invoices,
+    refetchInterval: refunds.some(({ at }) => now - at < aMinute) ? 2_000 : false,
+  });
+  if (!data?.length) return null;
+  return (
+    <Detail label={title}>
+      {data.map(({ id: document, number }) => (
+        <Link
+          key={document}
+          to="/payments/invoices/$id"
+          params={{ id: document }}
+          className={`${linkClass} block w-fit`}
+        >
+          {number}
+        </Link>
+      ))}
+    </Detail>
+  );
+}
+
 function PaymentDetails({ payment }: { payment: Payment }) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
@@ -162,6 +194,7 @@ function PaymentDetails({ payment }: { payment: Payment }) {
           <Records records={[payment.for]} titles={titles} />
         </Detail>
       )}
+      <Invoices payment={payment} />
       {payment.order !== null && (
         <Detail label={t("orders.order")}>
           <Link to="/shop/orders/$id" params={{ id: payment.order }} className={linkClass}>

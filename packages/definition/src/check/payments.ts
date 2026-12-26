@@ -17,7 +17,7 @@ export function checkProvider(id: string, secrets: readonly string[]): readonly 
     ...googleKeys,
     ...Object.values(paymentCompanies).flatMap(({ keys }) => keys),
   ];
-  if (taken.some((name) => name.startsWith(start)))
+  if (id === "pakshi" || taken.some((name) => name.startsWith(start)))
     return [`"${id}" can't be the id of a payment provider, because Pakshi uses it itself.`];
   return [
     ...checkSecrets({ secrets }),

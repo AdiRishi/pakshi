@@ -3,7 +3,7 @@ import { orderHeaders } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { lookAt } from "./deploy/look.ts";
-import { openRuntime, signKey } from "./deploy/runtime-client.ts";
+import { keyFor, openRuntime } from "./deploy/runtime-client.ts";
 import { Refused } from "./outcome.ts";
 import { type Project, studioAddress } from "./platform.ts";
 
@@ -34,6 +34,12 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
   return yield* (yield* openLive(project)).runtime.linkForAccount(email);
 });
 
+/** Gives the site another key for what it signs. Everybody has to sign in again. */
+export const renewKey = Effect.fn("renewKey")(function* (project: Project) {
+  yield* (yield* openLive(project)).runtime.renewKey;
+  return {};
+});
+
 export type DoorPurpose = Exclude<DeployerPurpose, "everything">;
 
 /**
@@ -44,6 +50,6 @@ export type DoorPurpose = Exclude<DeployerPurpose, "everything">;
 export const openDoor = Effect.fn("openDoor")(function* (project: Project, purpose: DoorPurpose) {
   const { runtime } = yield* lookAt(project);
   if (!runtime) return yield* notDeployed();
-  const key = yield* signKey(project, purpose);
+  const key = yield* keyFor(project, purpose);
   return { url: yield* studioAddress(project), headers: orderHeaders(key) };
 });

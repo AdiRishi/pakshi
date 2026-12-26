@@ -91,7 +91,10 @@ export const accountsModule = defineModule(accounts, {
   chooses: {
     "accounts.list": choosing(Schema.Struct(listing), chooseAccounts),
   },
-  backup: { without: ["accounts_sessions", "accounts_codes"] },
+  backup: {
+    without: ["accounts_sessions", "accounts_codes"],
+    withoutKey: ["DELETE FROM accounts_codes"],
+  },
   things: { account: accountThing, sent_email: emailThing },
   jobs: [doing(tidyJob, () => tidy), doing(dropUnusedJob, () => dropUnused)],
   prepare: prepareAccounts,

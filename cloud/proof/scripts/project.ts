@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { openCloud, type Installation, type Project, type Wish } from "@repo/cloud-projects";
+import { newDeployerKey } from "@repo/definition/hosting";
 import { backupCalls, databaseCalls, type packBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
@@ -11,12 +12,11 @@ export type Packed = ReturnType<typeof packBuild>;
 
 export interface Place {
   readonly installation: Installation;
-  readonly masterSecret: string;
   readonly passOn: typeof fetch;
 }
 
 /** One project, as the later Cloud site will know it: its record, and what may be asked of it. */
-export function openProject({ installation, masterSecret, passOn }: Place, name: string) {
+export function openProject({ installation, passOn }: Place, name: string) {
   const project: Project = { id: randomUUID(), name };
   let wanted: Wish = { state: "offline", goesAt: null };
   let known = 0;
@@ -25,7 +25,6 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     installation,
     account,
     token,
-    masterSecret,
     bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
     fetch: (input, init) => {
       if (new Request(input, init).url.startsWith("https://api.cloudflare.com/")) calls += 1;
@@ -63,9 +62,23 @@ export function openProject({ installation, masterSecret, passOn }: Place, name:
     cloud,
     converge,
     openRuntime,
-    /** Reads the project's database, which only its Runtime can open. Gives a list for each row. */
+    /**
+     * Reads the project's database, which only its Runtime can open. Gives a list for each row. No
+     * command gets a key for this, so it leaves the file of one where the platform does.
+     */
     async query(sql: string) {
-      const { askDatabase } = await openRuntime("restore");
+      const { key, file } = await newDeployerKey(Date.now());
+      const place = encodeURIComponent(`projects/${project.id}/${file}`);
+      const left = await passOn(
+        `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${installation.builds}/objects/${place}`,
+        { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: "" },
+      );
+      if (!left.ok) throw new Error(`The file of a key gave ${left.status}.`);
+      const { askDatabase } = databaseCalls({
+        who: "The Runtime",
+        url: `https://${name}.${installation.studioDomain}`,
+        headers: Effect.succeed({ Authorization: `Bearer ${key}` }),
+      });
       const [rows = []] = await onComputer(askDatabase([{ sql }]), passOn);
       return rows;
     },

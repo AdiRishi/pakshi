@@ -79,7 +79,6 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       installation,
       account: accountId,
       token: account.token,
-      masterSecret: "master",
       bucketKeys: { id: "key", secret: "secret" },
       fetch,
       clock: account.clock,
@@ -144,9 +143,10 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     },
     /** Sets the proof in the DNS, and connects a domain as its owner. */
     async connect(hostname: string) {
-      const { records } = foundBy(await cloud.domainRecords(project, hostname));
+      const domain = { hostname, proof: `of-${project.name}` };
+      const { records } = foundBy(await cloud.domainRecords(project, domain));
       account.texts.set(records.proof.name, records.proof.value);
-      return cloud.setDomain(project, hostname);
+      return cloud.setDomain(project, domain);
     },
     /** Gives the wanted build another main address. */
     wantDomain: (domain: string) => {

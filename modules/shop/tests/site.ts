@@ -75,7 +75,7 @@ const definition: SiteDefinition = {
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   payments: {
     currencies: { GBP: "pretend" },
-    tax: { name: "VAT", percent: 20, number: "GB123456789" },
+    tax: { name: "VAT", percent: 20 },
   },
   shop,
   collections: shopCollections(shop, "GBP"),

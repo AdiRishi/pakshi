@@ -139,6 +139,8 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 | `"refuse"` | The account stays while it has a record here. The visitor and staff read that there is something left in the collection, by its `label`. Delete the record, and the account can go. | A tool that is still on loan |
 | `"refuseIfUsed"` | The records go with the account, and the account stays only while others need one of them. That is a `field.reference` to it with `whenDeleted: "refuse"`, which is the default. The visitor and staff read which collection still needs something, by its `label`. | A room that somebody has booked |
 
+Invoices stay too, with the name and the address that were on them, because the law asks a business to keep them. Pakshi deletes them once that time is over.
+
 A kept record still has what the person wrote into it. Keep only what the business needs there, and nothing that names them beyond that.
 
 ### Name another person in a record

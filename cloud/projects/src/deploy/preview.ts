@@ -1,10 +1,7 @@
-import { randomUUID } from "node:crypto";
-
 import { nothingToPreview } from "@repo/cloud-contract/preview";
 import { entrypoints, newPreviewName } from "@repo/cloud-edge/names";
 import { type BuildManifest, openPage, siteBindings, testRelease } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { deleteObject, readObject, writeObject } from "../account/bucket.ts";
@@ -55,21 +52,21 @@ const writeDown = Effect.fnUntraced(function* (project: Project, placed: typeof 
   yield* writeObject(placeOf(project), new TextEncoder().encode(text));
 });
 
-/** It has no secret, no workflows, and only the door of the Runtime that changes nothing. */
+/**
+ * It has no secret, no workflows, and only the door of the Runtime that changes nothing. No Runtime
+ * is bound to it, so nobody can run a handler of the build.
+ */
 const previewSettings = Effect.fnUntraced(function* (
   project: Project,
   { definition }: BuildManifest,
 ) {
   const toEdge = yield* edgeOf(project);
-  // Nobody else has it, so nobody can run a handler of the build.
-  const secret = Redacted.make(randomUUID());
   return settingsOf((release, version) =>
     siteBindings(definition, {
       PAKSHI: toEdge(entrypoints.previewToRuntime, { release }),
       WORKFLOWS: null,
       PREVIEW: { type: "plain_text", text: "yes" },
       VERSION: { type: "json", json: { id: version } },
-      PAKSHI_SECRET: { type: "secret_text", text: secret },
     }),
   );
 });

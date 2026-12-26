@@ -2,6 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 import { Banknote } from "lucide-react";
 
 import { readView } from "../listing/view.ts";
+import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { useWaiting } from "../shell/waiting.ts";
@@ -49,4 +50,17 @@ const membership = createRoute({
   component: lazyPage(() => import("./membership-page.tsx"), "MembershipPage"),
 });
 
-export const moneyRoute = root.addChildren([list, memberships, membership, one]);
+const invoices = createRoute({
+  getParentRoute: () => root,
+  path: "invoices",
+  validateSearch: readAddress,
+  component: lazyPage(() => import("../invoices/list-page.tsx"), "InvoicesPage"),
+});
+
+const invoice = createRoute({
+  getParentRoute: () => root,
+  path: "invoices/$id",
+  component: lazyPage(() => import("../invoices/invoice-page.tsx"), "InvoicePage"),
+});
+
+export const moneyRoute = root.addChildren([list, memberships, membership, invoices, invoice, one]);

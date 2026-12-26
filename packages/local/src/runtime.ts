@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { workerCompatibility } from "@repo/definition/hosting";
 import {
   Miniflare,
@@ -18,14 +16,12 @@ interface Options {
   readonly studioFiles?: string;
   /** Keeps the data in this folder. Without it, everything is gone at the end. */
   readonly storage?: string;
-  /** Runs the site's handlers. */
+  /** Reaches the site as the Runtime does, and has to say so: see `SiteCaller`. */
   readonly site: (request: Request) => Promise<Response>;
   /** Where visitors open the site. */
   readonly address: string;
   /** Without it, or if something else uses it, any port that is free. */
   readonly port?: number | undefined;
-  /** What the site and the Runtime share. */
-  readonly secret?: string;
   /** Lets a site in another process ask it under this name, as the one that Vite runs. */
   readonly sharedAs?: string;
 }
@@ -33,7 +29,6 @@ interface Options {
 export interface LocalRuntime extends RuntimeClient {
   readonly url: string;
   readonly studio: string;
-  readonly secret: string;
   /** Asks what only the site may ask. */
   readonly ask: (request: Request) => Promise<Response>;
   readonly stop: () => Promise<void>;
@@ -62,8 +57,6 @@ const oneFile = (contents: string) => ({
 
 /** What a Runtime on this computer has as text, here and in the tests of a site. */
 export const simulatedTexts = {
-  // The same at every start, so that a developer stays signed in to Studio.
-  PAKSHI_KEY: "only for development on this computer",
   PAKSHI_VERSION: "local",
   SIMULATED: "true",
 };
@@ -80,7 +73,6 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const door = sharedAs ?? "pakshi-door";
   const name = `${door}-runtime`;
   const studio = `${door}-studio`;
-  const secret = options.secret ?? randomBytes(32).toString("hex");
   const runtime: MiniflareWorkerConfig = {
     name,
     ...workerCompatibility,
@@ -96,7 +88,6 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       },
       SITE_ADDRESS: text(address),
       STUDIO_ADDRESS: text(url),
-      PAKSHI_SECRET: text(secret),
       ...Object.fromEntries(
         Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
       ),
@@ -156,7 +147,6 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     ...client,
     url,
     studio: studioOf(url),
-    secret,
     async ask(request) {
       const { method, url: address, headers } = request;
       const answer = await sitesDoor.fetch(address, {

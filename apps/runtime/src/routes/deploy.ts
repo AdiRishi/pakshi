@@ -13,10 +13,10 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
-import { Bindings, Versions } from "../bindings.ts";
+import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
-import { modules, whenLive } from "../modules.ts";
+import { backupRules, modules, whenLive } from "../modules.ts";
 import { simulationMigrations } from "../simulation/queue.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
@@ -113,6 +113,20 @@ const activate = Effect.fnUntraced(function* (release: number) {
   return { live: release };
 }, orRefuse);
 
+/** What the old key has locked can't be opened with another one, so it goes. */
+const renewKey = Effect.gen(function* () {
+  if (!(yield* hasTable("pakshi_releases")))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "This site has no data yet, so nobody can have its key.",
+    });
+  const { storage, renewKey: renew } = yield* SiteObject;
+  storage.transactionSync(() => {
+    for (const statement of backupRules.withoutKey) storage.sql.exec(statement);
+    renew();
+  });
+}).pipe(orRefuse);
+
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
     .handle("status", () => status)
@@ -128,6 +142,7 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
         orRefuse,
       ),
     )
+    .handle("renewKey", () => renewKey)
     .handle("linkForOwner", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForOwner(payload.email))),
     )

@@ -1,4 +1,4 @@
-import { newDeployerKey } from "@repo/definition/hosting";
+import { fromPakshi, newDeployerKey } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, money, records } from "pakshi";
@@ -96,10 +96,9 @@ async function openDeployer() {
 }
 
 async function readDefinition() {
-  const headers = { Authorization: "Bearer shared" };
-  const bindings = { PAKSHI: { fetch: async () => new Response() }, PAKSHI_SECRET: "shared" };
-  const asked = new Request("https://site/pakshi/definition", { headers });
-  return (await worker.fetch(asked, bindings)).text();
+  const bindings = { PAKSHI: { fetch: async () => new Response() } };
+  const asked = new Request("https://site/pakshi/definition");
+  return (await worker.fetch(asked, bindings, fromPakshi)).text();
 }
 
 type Order = Awaited<ReturnType<typeof openDeployer>>;
@@ -129,6 +128,79 @@ async function readAll(order: Order) {
   );
 }
 
+const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "", country: "GB" };
+/** An invoice without lines, because only modules can issue a real one. */
+const invoice = {
+  id: "invoice",
+  once: "test:1",
+  secret: "secret",
+  source: "test",
+  sourceId: "1",
+  issuerId: "walks",
+  prefix: "W",
+  count: 1,
+  issuedAt: 0,
+  keepUntil: "2100-01-01",
+  document: {
+    kind: "invoice",
+    number: "W1",
+    issuedOn: "2026-12-26",
+    suppliedOn: "2026-12-26",
+    currency: "GBP",
+    language: "en",
+    seller: {
+      legalName: "Walks Ltd",
+      legalForm: "",
+      place: nowhere,
+      taxNumberName: "VAT",
+      taxNumber: "",
+      otherNumbers: [],
+      footer: "",
+    },
+    buyer: { name: "Asha", place: null, taxNumber: null },
+    place: { country: "GB", region: "" },
+    corrects: [],
+    lines: [],
+    net: 0,
+    taxes: [],
+    gross: 0,
+  },
+  written: {
+    language: "en",
+    direction: "ltr",
+    paper: "A4",
+    title: "Invoice",
+    asInLaw: null,
+    number: "W1",
+    seller: { name: "Walks Ltd", lines: [] },
+    facts: [],
+    buyer: null,
+    columns: [],
+    rows: [],
+    totals: [],
+    gross: ["Total", "£0.00"],
+    reasons: [],
+    footer: "",
+    registered: { label: "Registered", code: "Code" },
+  },
+};
+const addInvoice = (order: Order) =>
+  order(
+    "database",
+    JSON.stringify({
+      batch: [
+        {
+          sql: `INSERT INTO invoices_documents (id, once, secret, kind, issuer_id, prefix, count,
+              number, source, source_id, issued_at, issued_on, keep_until, issuer_name, buyer_name,
+              currency, net, gross, content, is_late, registering)
+            VALUES ('invoice', 'test:1', 'secret', 'invoice', 'walks', 'W', 1, 'W1', 'test', '1', 0,
+              '2026-12-26', '2100-01-01', 'Walks Ltd', 'Asha', 'GBP', 0, 0, ?, 0, 0)`,
+          params: [JSON.stringify(invoice)],
+        },
+      ],
+    }),
+  );
+
 /** The project "walks" with release 1 online, and release 2 as its preview. */
 export async function openWalks() {
   const order = await openDeployer();
@@ -145,11 +217,11 @@ export async function openWalks() {
     SITES_DOMAIN: "sites.example",
     STUDIO_DOMAIN: "studio.example",
     SITES: fakeNamespace({
-      walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live, PAKSHI_SECRET: "shared" }),
+      walks: (request) => worker.fetch(request, { PAKSHI: PAKSHI.live }),
     }),
     PREVIEWS: fakeNamespace({
       "walks--0123456789ab": (request) =>
-        worker.fetch(request, { PAKSHI: PAKSHI.preview, PAKSHI_SECRET: "another", PREVIEW: "1" }),
+        worker.fetch(request, { PAKSHI: PAKSHI.preview, PREVIEW: "1" }),
     }),
   };
   const ask = (host: string, path = "/", init?: RequestInit) =>
@@ -189,6 +261,8 @@ export async function openWalks() {
       });
       return headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
     },
+    /** Its ID is "invoice". */
+    addInvoice: () => addInvoice(order),
     /** Everything that is in the project's database. */
     readAll: () => readAll(order),
   };

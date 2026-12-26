@@ -14,8 +14,6 @@ const Label = Schema.Struct({
   format: Schema.optionalKey(Schema.FiniteFromString),
   /** How often the secrets were changed before this version. */
   secrets: Schema.FiniteFromString,
-  /** Names the secret that the site and the Runtime share, without telling it. */
-  pair: Schema.String,
 });
 export type Label = typeof Label.Type;
 

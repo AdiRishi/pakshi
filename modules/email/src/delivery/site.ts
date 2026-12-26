@@ -17,9 +17,10 @@ export const siteDelivery = Layer.effect(
   Effect.gen(function* () {
     const site = yield* Site;
     return Delivery.of({
-      deliver: Effect.fnUntraced(function* ({ from, ...email }) {
+      deliver: Effect.fnUntraced(function* ({ from, attachments, ...email }) {
+        const files = attachments.map((file) => ({ ...file }));
         const answer = yield* site
-          .run(handler, { ...email, from: { ...from } })
+          .run(handler, { ...email, from: { ...from }, attachments: files })
           .pipe(Effect.mapError(({ message }) => new DeliveryFailed({ message })));
         const outcome = yield* Schema.decodeUnknownEffect(Outcome)(answer).pipe(
           Effect.mapError(

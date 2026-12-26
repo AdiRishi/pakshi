@@ -4,14 +4,15 @@ import { noFiles } from "@repo/files/pretend";
 import { attentionLayer, attentionModule } from "@repo/kernel";
 import type { AttentionCalls } from "@repo/kernel/contract";
 import type { OperationsOf } from "@repo/module/contract";
-import { defineEmail, Site } from "@repo/module/runtime";
+import { Bucket, defineEmail, Site } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { email as contract } from "../src/contract/index.ts";
-import { Email, StaffAddresses, type StaffReader } from "../src/index.ts";
+import { type Attachment, Email, StaffAddresses, type StaffReader } from "../src/index.ts";
 import {
   cloudflareDelivery,
   emailModule,
@@ -21,6 +22,14 @@ import {
   simulatedEmails,
   siteDelivery,
 } from "../src/runtime.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+    }
+  }
+}
 
 const definition: SiteDefinition = {
   format: 4,
@@ -107,9 +116,7 @@ const email = emailModule<never>(() => [parcel, code]);
 export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   const outside = answer
     ? siteDelivery.pipe(
-        Layer.provide(
-          Site.layer({ send: answer, secret: "secret", address: "https://site.example" }),
-        ),
+        Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
       )
     : binding
       ? cloudflareDelivery(binding)
@@ -138,6 +145,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
               ),
           }),
           noFiles,
+          Layer.succeed(Bucket, env.FILES),
         ),
       ),
     ),
@@ -160,10 +168,18 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     },
     during,
     /** What another module does when a parcel leaves. */
-    tell: ({ to, number }: { readonly to: string; readonly number: string }) =>
+    tell: ({
+      to,
+      number,
+      attachments = [],
+    }: {
+      readonly to: string;
+      readonly number: string;
+      readonly attachments?: readonly Attachment[];
+    }) =>
       during(
         Effect.flatMap(Email, ({ tell }) =>
-          tell(parcel, { number }, { to, reader: readerOf("en", {}), secret: false }),
+          tell(parcel, { number }, { to, reader: readerOf("en", {}), secret: false, attachments }),
         ),
       ),
     /** What Studio asks for. */

@@ -17,10 +17,10 @@ type Domain = RecordOf<typeof site.data.domains>;
 
 async function describe(
   project: Project,
-  { id, hostname, state, problem }: Domain,
+  { id, hostname, proof, state, problem }: Domain,
   mainId: string | null,
 ): Promise<ProjectDomain> {
-  const { records } = foundIn(await openPlatform().domainRecords(project, hostname));
+  const { records } = foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
   return {
     hostname,
     main: id === mainId,
@@ -62,8 +62,10 @@ const useAsMain = (projectId: string, main: Pick<Domain, "id"> | null) =>
   start(projectId, { mainDomainId: main?.id ?? null, mainSeenAt: site.now() });
 
 /** Asks Cloudflare how far a domain is, brings it one step further, and writes that down. */
-async function look(project: Project, { id, hostname, state: before }: Domain) {
-  const { state, problem, isRenewing } = foundIn(await openPlatform().setDomain(project, hostname));
+async function look(project: Project, { id, hostname, proof, state: before }: Domain) {
+  const { state, problem, isRenewing } = foundIn(
+    await openPlatform().setDomain(project, { hostname, proof }),
+  );
   // Visitors still get the certificate before.
   const isStillReady = before === "ready" && isRenewing;
   return site.data.domains.update(id, { state: isStillReady ? "ready" : state, problem });
@@ -74,10 +76,14 @@ async function findOrAdd(project: Project, hostname: string) {
   const key = { projectId: project.id, hostname };
   const known = await site.data.domains.get(key);
   if (known) return { domain: known, isNew: false };
+  const proof = crypto.randomUUID().replaceAll("-", "");
   // Refuses a name that can't be a domain.
-  foundIn(await openPlatform().domainRecords(project, hostname));
+  foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
   try {
-    return { domain: await site.data.domains.create({ ...key, state: "unproven" }), isNew: true };
+    return {
+      domain: await site.data.domains.create({ ...key, proof, state: "unproven" }),
+      isNew: true,
+    };
   } catch (error) {
     if (refused(error, "duplicate"))
       throw new Refused({ reason: "Somebody else has just added it." });

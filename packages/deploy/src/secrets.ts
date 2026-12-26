@@ -3,8 +3,7 @@ import type * as Redacted from "effect/Redacted";
 
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
-import { checkOwner, lookAtSite } from "./site/finding/look.ts";
-import { isOwnSecret } from "./site/versions/bindings.ts";
+import { checkOwner, lookAtLiveSite, lookAtSite } from "./site/finding/look.ts";
 import { copyVersion, secretNames } from "./site/versions/copy-version.ts";
 import { writeLabel } from "./site/versions/label.ts";
 import { replaceLive } from "./site/versions/replace-live.ts";
@@ -71,9 +70,14 @@ const hasSecret = (worker: { readonly live: ClaimedWorker["live"] | null } | nul
 
 export const listSecrets = Effect.fn("listSecrets")(function* (site: string) {
   const found = yield* openWorkers(site);
-  const namesIn = (worker: typeof found.site) =>
-    worker?.live ? secretNames(worker.live).filter((name) => !isOwnSecret(name)) : [];
+  const namesIn = (worker: typeof found.site) => (worker?.live ? secretNames(worker.live) : []);
   return { site: namesIn(found.site), runtime: namesIn(found.runtime) };
+});
+
+/** Gives the live site another key for what it signs itself. Everybody has to sign in again. */
+export const renewKey = Effect.fn("renewKey")(function* (name: string) {
+  const { runtime, bucket } = yield* lookAtLiveSite(name);
+  yield* (yield* openRuntime(runtime, bucket))().renewKey;
 });
 
 /** `false` if there was no such secret. */

@@ -1,9 +1,6 @@
-import { createHmac } from "node:crypto";
-
 import { embedding } from "@repo/definition/hosting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 /** What `cloud/infra` made, and prints at its end. */
@@ -32,13 +29,9 @@ export const Installation = Schema.Struct({
 export type Installation = typeof Installation.Type;
 
 /** One installation of Pakshi Cloud. */
-export class Platform extends Context.Service<
-  Platform,
-  Installation & {
-    /** All secrets of all projects follow from it. Whoever loses it signs everybody out. */
-    readonly masterSecret: Redacted.Redacted;
-  }
->()("@repo/cloud-projects/Platform") {}
+export class Platform extends Context.Service<Platform, Installation>()(
+  "@repo/cloud-projects/Platform",
+) {}
 
 export interface Project {
   /**
@@ -50,17 +43,6 @@ export interface Project {
   /** Checked with `refuseProjectName`. The Workers and the addresses have this name. */
   readonly name: string;
 }
-
-/** The project's own secret for one purpose. It is the same each time, so nobody has to store it. */
-export const deriveSecret = (
-  purpose: "PAKSHI_SECRET" | "PAKSHI_KEY" | `DOMAIN ${string}`,
-  { id }: Project,
-) =>
-  Effect.map(Platform, ({ masterSecret }) =>
-    Redacted.make(
-      createHmac("sha256", Redacted.value(masterSecret)).update(`${purpose} ${id}`).digest("hex"),
-    ),
-  );
 
 const markStart = "pakshi:";
 

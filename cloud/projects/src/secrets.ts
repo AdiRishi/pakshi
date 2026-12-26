@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { companiesOf } from "@repo/definition";
-import { findMissingSecrets, isOwnSecret, SecretName } from "@repo/deploy/shared";
+import { findMissingSecrets, SecretName } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -82,8 +82,7 @@ export const listSecrets = Effect.fn("listSecrets")(function* (project: Project)
     [Scripts.listSecretNames(scripts.siteCandidate), Scripts.listSecretNames(scripts.runtime)],
     { concurrency: "unbounded" },
   );
-  const own = (name: string) => !isOwnSecret(name);
-  return { site: site.filter(own), runtime: runtime.filter(own) };
+  return { site, runtime };
 });
 
 const needsOf = Effect.fnUntraced(function* (

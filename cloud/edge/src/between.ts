@@ -1,3 +1,4 @@
+import { fromPakshi } from "@repo/definition/hosting";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
@@ -27,12 +28,12 @@ export class PreviewToRuntime extends WorkerEntrypoint<
 
 export class ToSite extends WorkerEntrypoint<Bindings, ProjectProps> {
   override fetch(request: Request) {
-    return siteOf(this.env.SITES, this.ctx.props.project).fetch(request);
+    return siteOf(this.env.SITES, this.ctx.props.project, fromPakshi).fetch(request);
   }
 }
 
 export class ToCandidate extends WorkerEntrypoint<Bindings, ProjectProps> {
   override fetch(request: Request) {
-    return siteOf(this.env.SITE_CANDIDATES, this.ctx.props.project).fetch(request);
+    return siteOf(this.env.SITE_CANDIDATES, this.ctx.props.project, fromPakshi).fetch(request);
   }
 }

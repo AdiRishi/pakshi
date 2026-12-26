@@ -6,6 +6,7 @@ declare namespace Cloudflare {
     readonly RUNTIMES: DispatchNamespace;
     /** The bucket of that project, where a deployer leaves the file of its key. */
     readonly FILES: R2Bucket;
+    readonly BUILDS: R2Bucket;
   }
   interface GlobalProps {
     readonly mainModule: typeof import("../src/worker.ts");

@@ -20,6 +20,11 @@ export const en = {
   besideStop: "Stop it on {day}",
   besideKeep: "Keep both",
   besideMissing: "Choose one of the two.",
+  country: "Where are you?",
+  regionIn: "{region} ({country})",
+  regionMissing: "Choose where you are. If you're in another country, choose that one.",
+  regionWhy:
+    "Only if you're in that country. The tax depends on it, and it stands on your invoice.",
   email: "Email address",
   emailHelp: "For your receipt.",
   emailWrong: "Write an email address, such as asha@example.com.",
@@ -90,10 +95,20 @@ export const en = {
   "mail.paid": 'We received {amount} for "{title}" on {day}.',
   "mail.nothing": '"{title}" is yours. There was nothing to pay today.',
   "mail.credit": "The time you hadn't used took {amount} off the price.",
-  "mail.tax": "The amount includes {percent}% {tax}. Our number is {number}.",
+  "mail.tax": "The amount includes {percent}% {tax}.",
+  "mail.invoice": "Open invoice {number}",
+  "mail.creditNote": "Open credit note {number}",
   "mail.renews": "It is paid until {day}. Then we charge {amount} {every}.",
   "mail.renewsByLink":
     "It is paid until {day}. Before that, we'll email you a link to pay the next {amount}.",
+  "mail.lateInvoice": "Invoice {number} for {title}",
+  "mail.lateInvoiceHeading": "Your invoice",
+  "mail.lateInvoiceWhy":
+    'This is the invoice for "{title}". It comes after your receipt, because it had to wait until our books were ready for it.',
+  "mail.lateCredit": "Credit note {number} for {title}",
+  "mail.lateCreditHeading": "Your credit note",
+  "mail.lateCreditWhy":
+    'This is the credit note for "{title}". It comes after the email about your money, because it had to wait until our books were ready for it.',
   "mail.receiptHeading": "We have your payment",
   "mail.freeHeading": "It's yours",
   "mail.total": "You paid",
@@ -134,4 +149,9 @@ export const en = {
   "mail.stoppedWhy": "It lasts until {day}, and nothing more will be charged.",
   "mail.over": '"{title}" has ended',
   "mail.overWhy": "We couldn't collect the last payment, so it has ended. You owe nothing.",
+  name: "Your name",
+  nameWhy: "It stands on your invoice.",
+  nameMissing: "Write your name.",
+  withhold: "I'd rather not say my address",
+  withholdWhy: "Then your invoice has only your name and your country.",
 } as const;

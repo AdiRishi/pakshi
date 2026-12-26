@@ -1,5 +1,6 @@
 import type {
   Ai,
+  BrowserRun,
   DurableObjectLocationHint,
   DurableObjectNamespace,
   Fetcher,
@@ -12,6 +13,7 @@ import type {
 import type { JobQueue } from "@repo/module/host";
 import * as Context from "effect/Context";
 import * as Predicate from "effect/Predicate";
+import type * as Redacted from "effect/Redacted";
 
 import type { Host as ObjectHost } from "./shell.ts";
 
@@ -21,16 +23,21 @@ export interface Bound {
   readonly OBJECT: DurableObjectNamespace;
   readonly FILES: R2Bucket;
   readonly IMAGES: ImagesBinding;
+  /** On Pakshi Cloud, where the files for its keys are. Elsewhere they are in `FILES`. */
+  readonly DEPLOYERS?: Pick<R2Bucket, "head">;
   /** A local Runtime keeps its jobs in the database instead. */
   readonly JOBS?: JobQueue;
   /** Workers AI. A local Runtime has none, so it looks only for words and listens to nothing. */
   readonly AI?: Ai;
+  /** Cloudflare Browser Run, which makes the PDFs of invoices. */
+  readonly BROWSER?: BrowserRun;
   /** Vectorize, on a site with a search. */
   readonly VECTORS?: Vectorize;
   /** How long a site on Pakshi Cloud may let the AI listen to recordings. */
   readonly HOURS_HEARD_A_DAY?: string;
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
+  /** Each says `fromPakshi`, so that the site runs what the Runtime asks for. */
   readonly SITE: Fetcher;
   /** On Pakshi Cloud, the site that a deployment tests before visitors get it. */
   readonly CANDIDATE?: Fetcher;
@@ -44,10 +51,6 @@ export interface Bound {
   readonly SITE_ADDRESS: string;
   /** The address of this Worker, where staff open Studio. No request to the site says it. */
   readonly STUDIO_ADDRESS: string;
-  /** The site and the Runtime both have it, and nobody else. */
-  readonly PAKSHI_SECRET: string;
-  /** Signs what lasts, such as sessions. A deployment makes it once and never changes it. */
-  readonly PAKSHI_KEY: string;
   /** "true" on a developer's computer and in tests. Nothing then leaves the computer. */
   readonly SIMULATED?: string;
 }
@@ -68,7 +71,9 @@ export class Versions extends Context.Service<
 /** What only the object itself can do with its database. */
 export class SiteObject extends Context.Service<
   SiteObject,
-  Pick<ObjectHost<Bound>, "storage" | "restart">
+  Pick<ObjectHost<Bound>, "storage" | "restart" | "renewKey"> & {
+    readonly key: Redacted.Redacted;
+  }
 >()("@repo/runtime/SiteObject") {}
 
 /** The bindings, for the code that runs inside the site's object. */
