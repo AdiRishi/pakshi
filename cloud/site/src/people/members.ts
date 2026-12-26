@@ -69,7 +69,8 @@ interface Invitation {
  */
 async function openAccountFor(email: string, removal: Removal | null) {
   if (removal && (await block(removal.person))) return removal.person;
-  return (await site.system.accounts.add({ email }, { isSomebodyElse: true })).id;
+  const somebodyElse = { isSomebodyElse: true };
+  return (await site.system.accounts.add({ email, hasArrived: true }, somebodyElse)).id;
 }
 
 /** Lets anybody in, also from outside, and also somebody who was removed. Only for an administrator. */
@@ -78,6 +79,7 @@ export async function invitePerson(by: By | null, { email, isAdministrator, team
   if (by && !(await holds(by.right))) throw new AdministratorNeeded();
   if (team && !(await site.system.data.teams.get({ id: team.id }))) throw new NoTeam();
   const removal = await findOwnRemoval(email);
+  if (!removal) await giveAway(email);
   const accountId = await openAccountFor(email, removal);
   const [known, membership] = await Promise.all([
     site.system.data.administrators.get({ accountId }),
@@ -95,7 +97,6 @@ export async function invitePerson(by: By | null, { email, isAdministrator, team
       noteIn(data, by.actor, { what: "administrator.made", about: email });
   });
   if (removal) await endRemoval(removal);
-  else await giveAway(email);
   await site.system.accounts.update(accountId, { hasArrived: true });
   if (before === "lead" && team?.role !== "lead") await endKeysOf(accountId);
   await emailInvitation({

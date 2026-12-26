@@ -1,3 +1,4 @@
+import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
 import { listDeeds } from "../src/deeds/list";
@@ -20,6 +21,22 @@ const {
   findRemoved,
   linesAbout,
 } = await openInstallation();
+
+/** Gives an account another address on Pakshi's own page, with the code that goes there. */
+async function changeAddress(visitor: TestVisitor, email: string) {
+  const origin = await visitor.run(async () => new URL(site.url("/")).origin);
+  const post = (path: `/${string}`, body: Record<string, string>) =>
+    visitor.fetch(path, {
+      method: "POST",
+      body: new URLSearchParams(body),
+      headers: { Origin: origin },
+    });
+  await post("/pakshi/account/email", { email });
+  await local.advance("0 minutes");
+  const sent = (await local.emails()).findLast(({ to }) => to === email);
+  const code = /\d{4} \d{4}/u.exec(sent?.text ?? "")?.[0] ?? "";
+  await post("/pakshi/account/email/code", { email, code });
+}
 
 it("keeps somebody out who comes with another address of their mailbox, or after their account was erased", async () => {
   // As long as there is one team, a newcomer gets into it.
@@ -105,18 +122,7 @@ it("invites whoever has the address now, and leaves a removed person out who had
   const lead = await invite("desk");
   await lead.deploy("one");
   const max = await join(lead, "web@example.com", "lead");
-  const origin = await max.visitor.run(async () => new URL(site.url("/")).origin);
-  const post = (path: `/${string}`, body: Record<string, string>) =>
-    max.visitor.fetch(path, {
-      method: "POST",
-      body: new URLSearchParams(body),
-      headers: { Origin: origin },
-    });
-  await post("/pakshi/account/email", { email: "max.b@home.example" });
-  await local.advance("0 minutes");
-  const sent = (await local.emails()).findLast(({ to }) => to === "max.b@home.example");
-  const code = /\d{4} \d{4}/u.exec(sent?.text ?? "")?.[0] ?? "";
-  await post("/pakshi/account/email/code", { email: "max.b@home.example", code });
+  await changeAddress(max.visitor, "max.b@home.example");
   await remove(max.id);
 
   const by = await asAdministrator();
@@ -148,6 +154,52 @@ it("removes one of two people who share a mailbox, and names the other", async (
     name: "shares-site",
   });
   await expect(local.visitor({ email: "office+new@example.com" })).rejects.toThrow("blocked");
+});
+
+it("lets in whoever was in the mailbox before, also if they open the website later than the removal", async () => {
+  const lead = await invite("shared");
+  const ann = await join(lead, "desk+ann@example.com", "developer");
+  // Somebody added him in the website's own Studio, and he has never come.
+  const ben = await local.visitor({ email: "desk+ben@example.com" });
+  await ada.run(() =>
+    site.system.data.memberships.create({
+      accountId: ben.accountId ?? "",
+      teamId: lead.teamId,
+      role: "lead",
+    }),
+  );
+  await remove(ann.id);
+  expect(await ben.run(() => findVisitor())).toMatchObject({ signedIn: true });
+  expect(await ben.run(() => openProjects())).toMatchObject({ teams: [{ isLead: true }] });
+  expect((await findRemoved("desk+ann@example.com"))?.id).toBe(ann.id);
+});
+
+it("gives an address to nobody else while the earlier account can still open a Studio", async () => {
+  const lead = await invite("silent");
+  await lead.deploy("one");
+  const max = await join(lead, "info@example.com", "lead");
+  await changeAddress(max.visitor, "max.s@home.example");
+  await lead.setStaff("info@example.com", "owner@example.com");
+  const works = globalThis.fetch;
+  globalThis.fetch = async (input, init) =>
+    new Request(input).url.includes("silent-site.studio")
+      ? new Response("no", { status: 500 })
+      : works(input, init);
+  await remove(max.id);
+  const by = await asAdministrator();
+  const inviteNew = () =>
+    ada.run(() =>
+      invitePerson(by, {
+        email: "info@example.com",
+        isAdministrator: false,
+        team: { id: lead.teamId, role: "developer" },
+      }),
+    );
+  await expect(inviteNew()).rejects.toThrow("on the staff of silent-site");
+  globalThis.fetch = works;
+  await local.advance("6 minutes");
+  await inviteNew();
+  expect(await lead.isOnStaff("info@example.com")).toBe(false);
 });
 
 it("doesn't go on with a deployment that was stopped while a colleague set its secret", async () => {

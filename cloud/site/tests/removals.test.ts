@@ -20,24 +20,25 @@ const {
   linesAbout,
 } = await openInstallation();
 
-/** What a removal leaves behind if the process ends right after its first write. */
-const removeAndDie = async ({ id }: Person, email: string, { teamId }: Lead) =>
-  ada.run(async () => {
-    const membership = await site.system.data.memberships.get({ accountId: id, teamId });
-    await site.system.batch((data) => {
-      if (membership) data.memberships.delete(membership.id, { forever: true });
-      data.removals.create({
-        person: id,
-        name: null,
-        addresses: [{ email }],
-        accounts: [{ account: id }],
-        teams: [{ team: teamId }],
-        isEverywhere: false,
-        by: "ada@acme.example",
-        at: site.now(),
-      });
+/** The first write of a removal, after which the process can end. */
+async function writeRemoval({ id }: Person, email: string, { teamId }: Lead) {
+  const membership = await site.system.data.memberships.get({ accountId: id, teamId });
+  await site.system.batch((data) => {
+    if (membership) data.memberships.delete(membership.id, { forever: true });
+    data.removals.create({
+      person: id,
+      name: null,
+      addresses: [{ email }],
+      accounts: [{ account: id }],
+      teams: [{ team: teamId }],
+      isEverywhere: false,
+      by: "ada@acme.example",
+      at: site.now(),
     });
   });
+}
+const removeAndDie = async (person: Person, email: string, lead: Lead) =>
+  ada.run(() => writeRemoval(person, email, lead));
 
 it("finishes a removal whose process ended after its first write", async () => {
   const lead = await invite("crash");
@@ -60,6 +61,18 @@ it("finishes a removal whose process ended after its first write", async () => {
   expect((await fetch(address)).status).not.toBe(200);
   expect(await max.visitor.run(() => site.accounts.current())).toBeNull();
   expect((await findRemoved("max@example.com"))?.open).toBeNull();
+});
+
+it("stops a deployment in the middle of a round, if the removal ended after its first write", async () => {
+  const lead = await invite("middle");
+  await lead.deploy("one");
+  const ann = await join(lead, "ann.m@example.com", "developer");
+  const build = await lead.upload("two");
+  before("/deploy/prepare", () => writeRemoval(ann, "ann.m@example.com", lead));
+  await ann.ask((cloud) => cloud.project.deploy({ params: lead.params, payload: { build } }));
+  await local.advance("6 minutes");
+  expect(await lead.page()).toBe("one");
+  expect((await findRemoved("ann.m@example.com"))?.open).toBeNull();
 });
 
 it("takes every address that somebody had off the staff, also if the removal stopped halfway", async () => {

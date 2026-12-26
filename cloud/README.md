@@ -42,7 +42,7 @@ The record has two pairs of a build and a version of the Runtime. `wantedBuildId
 
 One installation is one organization. `src/organization.ts` has its name, the domains whose people can sign in, and the address of its emails. A project belongs to a team, and a person can be in several. The first team is made with the installation. As long as it is the only one, whoever comes for the first time gets into it. Later, they are in no team, and a lead or an administrator adds them. A lead can only add somebody with an address of the organization, or whom an administrator has invited.
 
-The secret `ADMINISTRATOR` names the first administrator. `src/people/beginning.ts` gives the role once for each address, so another address in the secret is the way back in. Nobody can remove themselves or end their own role as an administrator, so there always is one, also when two remove each other at the same moment.
+The secret `ADMINISTRATOR` names the first administrator. `src/people/beginning.ts` gives the role once for each address, so another address in the secret is the way back in, also if somebody has blocked the last administrator in the website's own Studio. Nobody can remove themselves or end their own role as an administrator, so there always is one, also when two remove each other at the same moment.
 
 A change is saved in one batch with `onlyWith`, which holds only while whoever asked still has the role. Somebody can be removed in the moment between the question and the write, and then the batch is refused. What is made outside of our records, such as a key or a link, goes through `handOut`, which looks at the role once more before anybody gets it. A deploy key ends with the lead role of whoever made it, because that person may have kept a copy.
 

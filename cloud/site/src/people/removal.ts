@@ -10,6 +10,7 @@ import { closePreviews, listOpenPreviews } from "../projects/previews";
 import { stopDeploymentsOf } from "../projects/wanted";
 import { site } from "../site";
 import { type By, hasChanged, save } from "./save";
+import { listOpenStudios } from "./studios";
 
 // A removal is a record that says what is still to do. `finishRemoval` goes through it: right after
 // somebody pressed the button, in the workflow, and in a job until nothing is left.
@@ -218,27 +219,41 @@ export async function endRemoval({ id, person }: Removal) {
   await site.system.data.removals.delete(id, { forever: true });
 }
 
-/** From now on, this address is somebody else's, and no removal takes it off a staff any more. */
+/**
+ * From now on, an address that a removed person had before is somebody else's, and no removal takes it
+ * off a staff any more. So that waits until each Studio has let the old account go.
+ */
 export async function giveAway(email: string) {
-  for (const { id, addresses } of await findRemovals(email)) {
-    const left = addresses.filter((one) => one.email !== email);
-    if (left.length < addresses.length)
-      await site.system.data.removals.update(id, { addresses: left });
-  }
+  const theirs = (await findRemovals(email)).filter(({ addresses }) =>
+    addresses.some((one) => one.email === email),
+  );
+  if (!theirs.length) return;
+  const studiosFor = await listOpenStudios();
+  const open = theirs.flatMap(({ blockedAt }) => studiosFor(blockedAt));
+  if (open.length)
+    throw new Refused({
+      reason: `${email} belonged to somebody who was removed, and can still be on the staff of ${[...new Set(open.map(({ name }) => name))].join(", ")}. Their page says when nothing is open any more. Invite this address again then.`,
+    });
+  for (const { id, addresses } of theirs)
+    await site.system.data.removals.update(id, {
+      addresses: addresses.filter((one) => one.email !== email),
+    });
 }
 
 /**
  * Removes somebody who comes back as a new person, because their account was erased since. `false` for
- * everybody else.
+ * everybody else, also for somebody who was in the same mailbox before.
  */
 export async function keepOut({ id, email }: { readonly id: string; readonly email: string }) {
-  const [removal] = await findRemovals(email);
-  if (!removal) return false;
-  await site.system.data.removals.update(removal.id, {
-    person: id,
-    accounts: [...removal.accounts, { account: id }],
-    blockedAt: null,
-  });
-  await goOn(removal.id);
-  return true;
+  for (const removal of await findRemovals(email)) {
+    if (await block(removal.person)) continue;
+    await site.system.data.removals.update(removal.id, {
+      person: id,
+      accounts: [...removal.accounts, { account: id }],
+      blockedAt: null,
+    });
+    await goOn(removal.id);
+    return true;
+  }
+  return false;
 }
