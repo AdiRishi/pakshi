@@ -15,6 +15,11 @@ export function inStaffWords(site: Site, text: (typeof words)["en"]): Site {
     ["variants", text.variants],
     ["categoryIds", text.categories],
   ]);
+  const ofCategory = new Map(Object.entries(text.category));
+  const inCategories = (fields: Fields): Fields =>
+    Object.fromEntries(
+      Object.entries(fields).map(([name, field]) => [name, { ...field, ...ofCategory.get(name) }]),
+    );
   const ofVariant = new Map(Object.entries(text.variant));
   const inEachVariant = (fields: Fields): Fields =>
     Object.fromEntries(
@@ -41,7 +46,7 @@ export function inStaffWords(site: Site, text: (typeof words)["en"]): Site {
         return {
           ...collection,
           label: names["categories"] ?? text.categories,
-          fields: named(fields),
+          fields: inCategories(fields),
         };
       return collection;
     }),

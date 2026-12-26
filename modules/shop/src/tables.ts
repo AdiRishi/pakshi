@@ -20,11 +20,13 @@ export const migrations: Migrations = [
       once TEXT NOT NULL, variant TEXT NOT NULL, from_stock INTEGER, to_stock INTEGER,
       at INTEGER NOT NULL, by TEXT, PRIMARY KEY (variant, once)) STRICT, WITHOUT ROWID`,
 
-    /* What a product is found by: the words of its short texts, and the IDs of its categories. */
+    /* What a product is found by: the words of its short texts, and the IDs of its categories and of
+       those above them. "place" is when it was published, and the highest is first. One that staff put
+       first in a category has a higher place there than any time. */
     `CREATE TABLE shop_terms (
-      language TEXT NOT NULL, term TEXT NOT NULL, published_at INTEGER NOT NULL,
+      language TEXT NOT NULL, term TEXT NOT NULL, place INTEGER NOT NULL,
       product TEXT NOT NULL,
-      PRIMARY KEY (language, term, published_at, product)) STRICT, WITHOUT ROWID`,
+      PRIMARY KEY (language, term, place, product)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_terms_product ON shop_terms (product, language, term)`,
     /* The products that changed since their terms were written. One that changes again gets a higher
        number, so whoever finishes the change before doesn't cross it off. */
