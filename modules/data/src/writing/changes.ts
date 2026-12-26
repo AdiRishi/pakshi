@@ -23,6 +23,9 @@ export interface Edit {
   readonly values: Stored;
   /** Added to what is stored, by the name of a number field. */
   readonly add: ReadonlyMap<string, number>;
+  /** Whom the record belongs to from now on. Without it, that stays. */
+  readonly accountId?: string | null;
+  /** What it changes, for the rules that look at that, with `accountId` among them. */
   readonly fields: readonly string[];
 }
 

@@ -131,17 +131,21 @@ export const checkFindable = ({
     : staffRefusal("invalid", forStaff.said("person.nameless"));
 
 /**
- * Saves somebody new. With an address they have an account from now on, and otherwise their required
- * fields can wait. Whoever has this address already comes back as they are.
+ * Saves somebody new. With an address they have an account from now on, unless `hasAccount` is false.
+ * Without one, their required fields can wait. Whoever has this address already comes back as they are.
  */
 export const addPerson = Effect.fnUntraced(function* (
   values: Values,
-  { needsEmail }: { readonly needsEmail: boolean },
+  {
+    needsEmail,
+    hasAccount = true,
+  }: { readonly needsEmail: boolean; readonly hasAccount?: boolean },
 ) {
   const { definition } = (yield* Call).release;
   const own = accountFields(definition);
   const { email: written, ...others } = values;
   const email = writtenEmail(written);
+  const maySignIn = email !== null && hasAccount;
   // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readAll(
     { ...aboutFields(definition), ...own },
@@ -152,7 +156,7 @@ export const addPerson = Effect.fnUntraced(function* (
     ...(email !== null && !isEmailAddress(email)
       ? [problemWithEmail({ is: "badly written", format: "email" })]
       : []),
-    ...problems.filter(({ reason }) => email !== null || reason.is !== "required"),
+    ...problems.filter(({ reason }) => maySignIn || reason.is !== "required"),
   ]);
   const { about, fields } = splitAbout(stored);
   yield* checkLocked(own, {}, fields, { mayBring: true });
@@ -170,7 +174,7 @@ export const addPerson = Effect.fnUntraced(function* (
         ...person,
         fields,
         email_proven: false,
-        may_sign_in: email !== null,
+        may_sign_in: maySignIn,
         joined_at: null,
       });
       yield* batch(statements);
