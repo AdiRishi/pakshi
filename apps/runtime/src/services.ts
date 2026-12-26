@@ -13,6 +13,7 @@ import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { attentionLayer, SiteLayer } from "@repo/kernel";
 import {
+  Bucket,
   Database,
   Events,
   Jobs,
@@ -55,6 +56,7 @@ import { Bindings, type Bound, settingValues } from "./bindings.ts";
 import { Releases } from "./calling.ts";
 import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
+import { printer } from "./printer.ts";
 import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 
@@ -73,6 +75,8 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
     Studio.layer(bound.STUDIO_ADDRESS),
     Events.layer.pipe(Layer.provideMerge(Jobs.layer(bound.JOBS ?? simulatedQueue(storage)))),
     FetchHttpClient.layer,
+    Layer.succeed(Bucket, bound.FILES),
+    printer(bound),
     Layer.succeed(
       WorkersAi,
       bound.AI

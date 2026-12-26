@@ -7,6 +7,7 @@ import type { Email } from "@repo/email";
 import { type Delivery, emailModule } from "@repo/email/runtime";
 import type { Files, Shelf } from "@repo/files";
 import { filesModule } from "@repo/files/runtime";
+import { invoicesModule, type Printer } from "@repo/invoices/runtime";
 import {
   activityModule,
   allBackupRules,
@@ -19,6 +20,7 @@ import {
   whenLiveOf,
 } from "@repo/kernel";
 import type {
+  Bucket,
   Database,
   Events,
   Jobs,
@@ -41,6 +43,7 @@ import { findProvider } from "./providers.ts";
 
 type Services =
   | Books
+  | Bucket
   | Accounts
   | CurrentAccount
   | Database
@@ -52,6 +55,7 @@ type Services =
   | Jobs
   | Limits
   | Modules
+  | Printer
   | Site
   | Studio
   | WorkersAi
@@ -71,6 +75,7 @@ const parts: readonly Module<Services>[] = [
   dataModule,
   accountsModule,
   accessModule,
+  invoicesModule,
   paymentsModule(findProvider),
   shopModule,
   searchModule,

@@ -7,6 +7,7 @@ export const ownBindings = [
   "IMAGES",
   "EMAIL",
   "AI",
+  "BROWSER",
   "VECTORS",
   "HOURS_HEARD_A_DAY",
   "SITE",

@@ -3,6 +3,7 @@ import { formRoutes, onlyPreviewRoute, previewRoutes, sitemapRoutes } from "@rep
 import { deployPath, restoringTable } from "@repo/definition/hosting";
 import { onlyPreviewPath } from "@repo/definition/wire";
 import { fileRoutes } from "@repo/files/runtime";
+import { invoiceRoutes } from "@repo/invoices/runtime";
 import { asStaff, Call } from "@repo/module/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
@@ -83,6 +84,7 @@ export function open(host: ObjectHost<Bound>) {
     releaseRoute,
     sitemapRoutes,
     accountPages,
+    invoiceRoutes,
     paymentRoutes,
     checkoutRoutes,
     noticeRoute,

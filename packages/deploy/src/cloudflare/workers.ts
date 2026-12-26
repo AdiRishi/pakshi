@@ -77,7 +77,7 @@ export type NewBinding =
       readonly class_name: string;
     }
   | {
-      readonly type: "ai" | "assets" | "images" | "send_email" | "version_metadata";
+      readonly type: "ai" | "assets" | "browser" | "images" | "send_email" | "version_metadata";
       readonly name: string;
     };
 
