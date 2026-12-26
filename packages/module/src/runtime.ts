@@ -10,6 +10,7 @@ export {
   type Waiting,
 } from "./attention/attention.ts";
 export type { BackupRules } from "./backup.ts";
+export { Bucket } from "./bucket.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
 export {
