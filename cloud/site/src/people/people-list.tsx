@@ -1,9 +1,9 @@
 import type { PersonRole } from "@repo/cloud-contract";
-import { useHydrated, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useHydrated } from "@tanstack/react-router";
+import { ActionForm, useAction } from "pakshi/react";
+import type { ComponentProps, ReactNode } from "react";
 
-import { Action, Field, Problem, Sure, typedIn, useChange } from "../components";
+import { Action, Field, Problem, Sure, whyNot } from "../components";
 import type { Member } from "./members";
 import { invite, type Place, remove, setRole } from "./people-pages";
 
@@ -31,10 +31,9 @@ function Person({
   me,
   isAdmin,
 }: Omit<PeopleProps, "members"> & { readonly member: Member }) {
-  const saveRole = useServerFn(setRole);
-  const end = useServerFn(remove);
-  const navigate = useNavigate();
-  const { change, isBusy, problem } = useChange();
+  const changing = useAction(setRole);
+  const removing = useAction(remove);
+  const isBusy = changing.pending || removing.pending;
   const isReady = useHydrated() && !isBusy;
   const isMe = accountId === me;
   return (
@@ -55,11 +54,11 @@ function Person({
               value={role}
               disabled={!isReady}
               onChange={({ target }) =>
-                change(() =>
-                  saveRole({
-                    data: { place, id, role: target.value === "admin" ? "admin" : "developer" },
-                  }),
-                )
+                changing.run({
+                  ...place,
+                  id,
+                  role: target.value === "admin" ? "admin" : "developer",
+                })
               }
             >
               <option value="developer">{words.developer}</option>
@@ -73,13 +72,7 @@ function Person({
               label={isMe ? "Leave" : "Remove"}
               yes={isMe ? "Leave" : `Remove ${email}`}
               isBusy={isBusy}
-              onYes={() =>
-                change(async () => {
-                  const refusal = await end({ data: { place, id } });
-                  if (isMe && refusal === undefined) await navigate({ to: "/projects" });
-                  return refusal;
-                })
-              }
+              onYes={() => removing.run({ ...place, id })}
             >
               {isMe ? "You" : "They"} can do nothing here from then on, and the deploy keys that{" "}
               {isMe ? "you" : "they"} made stop working. An account in the Studio of a website
@@ -88,83 +81,64 @@ function Person({
           )}
         </div>
       </div>
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(changing.refused ?? removing.refused)}</Problem>
     </li>
   );
 }
 
-export function Invite({ place, label }: { readonly place: Place; readonly label: string }) {
-  const send = useServerFn(invite);
-  const [invited, setInvited] = useState<string>();
-  const { change, isBusy, problem } = useChange();
-  return (
-    <form
-      className="mt-10 max-w-md"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const { email = "", role } = typedIn(form);
-        change(async () => {
-          setInvited(undefined);
-          const refusal = await send({
-            data: { place, email, role: role === "admin" ? "admin" : "developer" },
-          });
-          if (refusal === undefined) {
-            setInvited(email);
-            form.reset();
-          }
-          return refusal;
-        });
-      }}
-    >
-      <h2>{label}</h2>
-      <div className="mt-4 space-y-5">
-        <Field id="email" label="Email address" type="email" />
-        <fieldset className="space-y-3">
-          <legend className="mb-1 font-semibold">Role</legend>
-          <RoleChoice value="developer">
-            Deploys, rolls back and sees everything. Whoever can deploy can also read all data of
-            the website, because their code can.
-          </RoleChoice>
-          <RoleChoice value="admin">
-            The same, and invites people, changes domains and secrets, makes deploy keys and
-            deletes.
-          </RoleChoice>
-        </fieldset>
-      </div>
-      <Problem>{problem}</Problem>
-      {invited !== undefined && (
-        <output className="mt-3 block">{invited} gets an email that says how to sign in.</output>
-      )}
-      <div className="mt-5">
-        <Action isBusy={isBusy}>Invite</Action>
-      </div>
-    </form>
-  );
-}
+export const Invite = ({ place, label }: { readonly place: Place; readonly label: string }) => (
+  <ActionForm
+    action={invite}
+    values={{ organization: null, project: null, ...place }}
+    className="mt-10 max-w-md"
+  >
+    {(form) => (
+      <>
+        <h2>{label}</h2>
+        <div className="mt-4 space-y-5">
+          <Field
+            {...form.field("email")}
+            label="Email address"
+            error={form.errors.email}
+            help="They get an email that says how to sign in."
+          />
+          <fieldset className="space-y-3">
+            <legend className="mb-1 font-semibold">Role</legend>
+            <RoleChoice {...form.option("role", "developer")} label={words.developer}>
+              Deploys, rolls back and sees everything. Whoever can deploy can also read all data of
+              the website, because their code can.
+            </RoleChoice>
+            <RoleChoice {...form.option("role", "admin")} label={words.admin}>
+              The same, and invites people, changes domains and secrets, makes deploy keys and
+              deletes.
+            </RoleChoice>
+          </fieldset>
+        </div>
+        <Problem>{form.refused?.message}</Problem>
+        <div className="mt-5">
+          <Action isBusy={form.pending}>Invite</Action>
+        </div>
+      </>
+    )}
+  </ActionForm>
+);
 
 const RoleChoice = ({
-  value,
+  label,
   children,
-}: {
-  readonly value: PersonRole;
-  readonly children: string;
-}) => (
+  ...input
+}: ComponentProps<"input"> & { readonly label: string; readonly children: ReactNode }) => (
   <div className="flex gap-3">
     <input
-      type="radio"
-      name="role"
-      id={value}
-      aria-describedby={`${value}-help`}
+      {...input}
+      aria-describedby={`${input.id}-help`}
       className="accent-accent mt-1 size-5 shrink-0"
-      value={value}
-      defaultChecked={value === "developer"}
     />
     <div>
-      <label htmlFor={value} className="block font-medium">
-        {words[value]}
+      <label htmlFor={input.id} className="block font-medium">
+        {label}
       </label>
-      <p id={`${value}-help`} className="text-muted">
+      <p id={`${input.id}-help`} className="text-muted">
         {children}
       </p>
     </div>

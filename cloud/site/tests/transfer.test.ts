@@ -12,7 +12,7 @@ import {
 } from "../src/people/members";
 import { listOrganizations } from "../src/people/people";
 import { addProject } from "../src/projects/projects";
-import { findOfferFor, takeOver } from "../src/projects/transfer";
+import { openOffer, take } from "../src/projects/transfer-pages";
 import { cancelDeletion } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { commandOf, invite, local, login } from "./cloud";
@@ -26,26 +26,15 @@ const projectOf = ({ projectId, organizationId, params }: Giver) => ({
 const offer = ({ ask, params }: Giver, email: string) =>
   ask((cloud) => cloud.transfer.offer({ params, payload: { email } }));
 
-/** What the page does for whoever presses its button. */
-const take = (
+const takeOver = (
   visitor: TestVisitor,
   { params }: Giver,
   until: Date,
   choices: { readonly organizationId?: string; readonly keepsGiver?: boolean } = {},
-) =>
-  visitor.run(async () =>
-    takeOver(await site.accounts.require(), params.project, {
-      until,
-      organizationId: null,
-      keepsGiver: false,
-      ...choices,
-    }),
-  );
-const canTake = (visitor: TestVisitor, { params }: Giver) =>
-  visitor.run(async () => {
-    const { id } = await site.accounts.require();
-    return (await findOfferFor(id, params.project)) !== null;
-  });
+) => visitor.run(() => take({ name: params.project, until, ...choices }));
+const canTake = async (visitor: TestVisitor, { params }: Giver) =>
+  (await visitor.run(() => openOffer({ name: params.project }))).offer !== null;
+const says = (words: string) => ({ ok: false, message: expect.stringContaining(words) });
 
 it("offers a project to one person, and gives nothing to anybody else with the link", async () => {
   const anna = await invite("anna");
@@ -59,7 +48,7 @@ it("offers a project to one person, and gives nothing to anybody else with the l
     await local.visitor({ email: "ben-has-the-link@example.com" }),
   ];
   expect([await canTake(dora, anna), await canTake(ben, anna)]).toEqual([true, false]);
-  await expect(take(ben, anna, until)).rejects.toThrow("has changed");
+  expect(await takeOver(ben, anna, until)).toMatchObject(says("has changed"));
   // Nothing moves before Dora says so.
   expect(await anna.status()).toMatchObject({ name: "anna-site" });
   await expect(
@@ -87,7 +76,7 @@ it("moves a project at once, and leaves nobody of the earlier organization in it
 
   const { until } = await offer(carl, "emma@example.com");
   const emma = await local.visitor({ email: "emma@example.com" });
-  await take(emma, carl, until);
+  await takeOver(emma, carl, until);
 
   const { ask } = await login(emma, "a laptop");
   // Only an admin gets this one.
@@ -119,11 +108,11 @@ it("counts for whoever takes it, and changes nothing if they have no room", asyn
   const { until } = await offer(emil, "fay@example.com");
   await setLimit(1);
   const choices = { organizationId, keepsGiver: true };
-  await expect(take(fay.visitor, emil, until, choices)).rejects.toThrow("as many projects");
+  expect(await takeOver(fay.visitor, emil, until, choices)).toMatchObject(says("as many projects"));
   expect(await emil.status()).toMatchObject({ name: "emil-site" });
 
   await setLimit(2);
-  await take(fay.visitor, emil, until, choices);
+  await takeOver(fay.visitor, emil, until, choices);
   // The box was ticked, so Emil can still deploy, and nothing more.
   await emil.deploy("one");
   await expect(emil.ask((cloud) => cloud.deletion.start({ params: emil.params }))).rejects.toThrow(
@@ -144,7 +133,7 @@ it("ends an offer that is taken back, replaced, a week old or from somebody who 
   ];
   const { until: replaced } = await offer(gus, "hana@example.com");
   await offer(gus, "ivan@example.com");
-  await expect(take(hana, gus, replaced)).rejects.toThrow("has changed");
+  expect(await takeOver(hana, gus, replaced)).toMatchObject(says("has changed"));
   await gus.ask((cloud) => cloud.transfer.cancel({ params: gus.params }));
   expect(await canTake(ivan, gus)).toBe(false);
 
@@ -186,7 +175,7 @@ it("has one winner if the same person takes a project twice", async () => {
   const lea = await invite("lea");
   const milo = await local.visitor({ email: "milo@example.com" });
   const { until } = await offer(lea, "milo@example.com");
-  const both = await Promise.allSettled([take(milo, lea, until), take(milo, lea, until)]);
-  expect(both.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
+  const both = await Promise.all([takeOver(milo, lea, until), takeOver(milo, lea, until)]);
+  expect(both.filter(({ ok }) => ok)).toHaveLength(1);
   expect(await milo.run(() => listOrganizations(milo.accountId ?? ""))).toHaveLength(1);
 });

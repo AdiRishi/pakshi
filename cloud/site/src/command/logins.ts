@@ -112,7 +112,6 @@ export async function openLogin(token: string) {
 export const endLogin = (id: string) => site.system.data.logins.delete(id, { forever: true });
 
 export async function listComputers() {
-  await site.accounts.require();
   const logins = await site.data.logins.all({ orderBy: { usedAt: "desc" } });
   return logins.filter(({ usedAt }) => !isOver(usedAt));
 }

@@ -3,7 +3,7 @@ import { createFileRoute, Link, Outlet, useMatchRoute } from "@tanstack/react-ro
 import { openProject } from "../pages";
 
 export const Route = createFileRoute("/projects/$name")({
-  loader: ({ params }) => openProject({ data: params }),
+  loader: ({ params }) => openProject(params),
   head: ({ params }) => ({ meta: [{ title: `${params.name} | Pakshi Cloud` }] }),
   component: Project,
 });
