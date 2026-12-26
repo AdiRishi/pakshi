@@ -67,6 +67,7 @@ it("serves a site while its files change, and the addresses that it prints", asy
     const response = await fetch(address + path);
     return { status: response.status, text: await response.text() };
   };
+  expect((await open("/")).text).toContain("Welcome");
   expect(await open("/word")).toEqual({ status: 200, text: "one" });
 
   // A page can keep a request open for as long as somebody looks at it.

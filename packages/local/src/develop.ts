@@ -117,12 +117,19 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
 
   const listen = server.listen.bind(server);
   /** Vite prints the addresses after this, so by then they have to answer. */
-  server.listen = async (...args) => {
-    await listen(...args);
+  server.listen = async (requestedPort, isRestart) => {
+    await listen(requestedPort, isRestart);
     if (!httpServer) return server;
     // SAFETY: Vite listens on a port, and only a socket file gives a string here.
     const { port } = httpServer.address() as AddressInfo;
-    await pakshi.moveTo(`http://localhost:${port}`);
+    if (await pakshi.moveTo(`http://localhost:${port}`)) {
+      // The site Worker still holds the old binding. During a restart Vite queues the next one
+      // and returns the current restart's promise, which is waiting for this listener.
+      const restart = server.restart();
+      if (isRestart) restart.catch((error: Error) => server.config.logger.error(error.message));
+      else await restart;
+      return server;
+    }
     loaded = useDefinition();
     await waitForChanges();
     if (isApp) {
