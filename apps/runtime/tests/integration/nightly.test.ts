@@ -44,7 +44,7 @@ it("keeps one moment across pages while visitors add, edit and delete rows", asy
   });
 });
 
-it("keeps seven nights, publishes only after the last file, and clears the warning on recovery", async () => {
+it("keeps seven nights and reports a missing object once without stopping backups", async () => {
   await openSite(siteOf({}));
   const owner = await openAsOwner();
   const warning = expect.objectContaining({
@@ -53,7 +53,10 @@ it("keeps seven nights, publishes only after the last file, and clears the warni
   });
   const home = () => owner.call("attention.list", {});
   expect(await home()).not.toContainEqual(warning);
-  await rows("INSERT INTO pakshi_backups VALUES (?,NULL)", Date.now() - 3 * 86400000);
+  await rows(
+    "INSERT INTO pakshi_backups (began,completed) VALUES (?,NULL)",
+    Date.now() - 3 * 86400000,
+  );
   expect(await home()).toContainEqual(warning);
   await advanceTo(Date.now() + 86400000);
   expect((await readEmails()).some((message) => message.text.includes("no complete backup"))).toBe(
@@ -65,20 +68,26 @@ it("keeps seven nights, publishes only after the last file, and clears the warni
   await env.FILES.put(nights + "2026-12-20.json", "previous");
   const night = { day: "2026-12-26", id: "one" };
   const run = () => copyNight((_, action) => sendBackup(env, night, action));
-  await expect(run()).rejects.toThrow("A file is missing or has the wrong size.");
-  expect(await env.FILES.head(nights + "2026-12-26.json")).toBeNull();
+  await run();
+  expect(await env.FILES.head(nights + "2026-12-26.json")).not.toBeNull();
+  expect(
+    await (await env.FILES.get(nights + "2026-12-26/one/database.json"))?.json(),
+  ).toMatchObject({ missing: ["files/original"] });
+  expect(await home()).not.toContainEqual(warning);
+  const lost = expect.objectContaining({ title: "Some files are missing from the site." });
+  expect(await home()).toContainEqual(lost);
+  await advanceTo(Date.now() + 2 * 86400000);
+  await run();
+  await advanceTo(Date.now() + 3 * 86400000);
+  expect(
+    (await readEmails()).filter((message) => message.text.includes("Some files are missing")),
+  ).toHaveLength(1);
   expect(await env.FILES.head(nights + "2026-12-19/incomplete")).toBeNull();
   expect(await env.FILES.head(nights + "2026-12-20.json")).not.toBeNull();
-  expect(await home()).toContainEqual(warning);
   await env.FILES.put("files/original", "photo");
   await run();
-  expect(await (await env.FILES.get(nights + "2026-12-26/one/files/files/original"))?.text()).toBe(
-    "photo",
-  );
-  expect(await (await env.FILES.get(nights + "2026-12-26.json"))?.json()).toMatchObject({
-    files: 1,
-  });
-  expect(await home()).not.toContainEqual(warning);
+  expect((await env.FILES.list({ prefix: nights + "2026-12-26/one/files/" })).objects).toEqual([]);
+  expect(await home()).not.toContainEqual(lost);
 });
 
 it("keeps a person erased when their old account is restored and the address is reused", async () => {
@@ -90,7 +99,9 @@ it("keeps a person erased when their old account is restored and the address is 
   await rows("CREATE TABLE earlier AS SELECT * FROM accounts");
   await owner.call("accounts.delete", { id });
   const deployer = await openDeployer();
-  expect(await (await deployer.get("/deploy/backup/erased")).json()).toContain(id);
+  expect(await (await deployer.get("/deploy/backup/erased")).json()).toMatchObject({
+    accounts: [id],
+  });
   await rows("INSERT INTO accounts SELECT * FROM earlier");
   await rows("CREATE TABLE pakshi_restored (id TEXT)");
   await openSite(definition);
@@ -101,5 +112,7 @@ it("keeps a person erased when their old account is restored and the address is 
 it("still reports erasures when only the source bucket survives", async () => {
   const deployer = await openDeployer();
   await env.FILES.put(erasedAccounts + "removed", "");
-  expect(await (await deployer.get("/deploy/backup/erased")).json()).toEqual(["removed"]);
+  expect(await (await deployer.get("/deploy/backup/erased")).json()).toMatchObject({
+    accounts: ["removed"],
+  });
 });

@@ -72,7 +72,7 @@ export async function moveData({ editions, runtimes, open, say }: Tools) {
     const source = await walks.openRuntime("backup");
     await onComputer(
       Effect.flatMap(openBackup(folder), (backup) =>
-        fillSite(runtime, backup, () => source.erased),
+        Effect.flatMap(source.erased, (erased) => fillSite(runtime, backup, erased)),
       ),
       moved.passOn,
     );

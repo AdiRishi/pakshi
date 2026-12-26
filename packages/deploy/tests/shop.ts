@@ -175,7 +175,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     restoreSite(
       { name, visitors: null, build, runtime: runtimeOf("new"), services: {} },
       folder,
-      () => Effect.succeed([]),
+      () => Effect.succeed({ accounts: [], files: [] }),
     );
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;

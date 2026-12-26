@@ -11,9 +11,11 @@ import type { BackupCalls } from "../site/asking/runtime-client.ts";
 import { BackupFailed, type KnownError } from "./errors.ts";
 import { otherStatements, tableStatements } from "./tables.ts";
 
-const Marker = Schema.Struct({ id: Schema.String, pages: Schema.Int, files: Schema.Int });
+const Marker = Schema.Struct({ id: Schema.String, pages: Schema.Int });
 const Header = Schema.Struct({
   ...AboutRuntime.fields,
+  files: Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int })),
+  missing: Schema.Array(Schema.String),
   release: Schema.Int,
   takenAt: Schema.Int,
   schema: Schema.Array(
@@ -90,7 +92,7 @@ export const takeNight = Effect.fnUntraced(
     db.exec("COMMIT; PRAGMA foreign_keys = ON");
     if (db.prepare("PRAGMA foreign_key_check").get())
       return yield* new BackupFailed({ detail: "Some records point to missing rows." });
-    return { ...header, files: marker.files, prefix: prefix + "files/" };
+    return header;
   },
   Effect.scoped,
   Effect.catchTag("SchemaError", () =>

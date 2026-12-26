@@ -72,14 +72,18 @@ it("copies one moment of a site that people go on using", async () => {
   expect(copy.prepare("SELECT id FROM work").all()).toEqual([{ id: "in a year" }]);
 });
 
-it("refuses to publish or restore a backup with a missing file", async () => {
+it("keeps the last good folder after an absent night or a failed replacement", async () => {
   const shop = await openBusyShop(5);
   const folder = await openFolder();
   await shop.backUp(folder);
+  await expect(shop.backUp(folder, "2026-10-20")).rejects.toThrow("no complete backup");
   shop.sql.exec("INSERT INTO photos VALUES ('files/lost',5)");
   await expect(shop.backUp(folder)).rejects.toThrow("files do not match");
-  await expect(openShop(shop.account, "copy").restore(folder, buildOf("copy"))).rejects.toThrow(
-    "no complete backup",
+  const copy = openShop(shop.account, "copy");
+  await copy.restore(folder, buildOf("copy"));
+  expect(count(databaseOf(shop.account, "copy"), "photos")).toBe(2);
+  expect(shop.account.files.get("copy-files/files/a")).toEqual(
+    new Uint8Array(Buffer.from("photo")),
   );
 });
 
@@ -348,7 +352,7 @@ it("puts no site online with half of a backup", async () => {
   expect(contentOf(databaseOf(account, "second"))).toBe(contentOf(shop.sql));
 });
 
-it("restores the records and file of a chosen night after the live file has gone", async () => {
+it("restores a chosen night from its immutable object and names files already missing", async () => {
   const shop = await openBusyShop(5);
   const root = "shop-files/pakshi/backups/2026-12-26";
   const folder = await openFolder();
@@ -367,6 +371,11 @@ it("restores the records and file of a chosen night after the live file has gone
   const write = (key: string, value: Json) =>
     shop.account.files.set(root + key, Buffer.from(JSON.stringify(value)));
   write("/first/database.json", {
+    files: [
+      { key: "files/old", bytes: 4 },
+      { key: "files/lost", bytes: 2 },
+    ],
+    missing: ["files/lost"],
     version: "nightly",
     migrations: { shop: 1 },
     release: 1,
@@ -388,19 +397,23 @@ it("restores the records and file of a chosen night after the live file has gone
   });
   write("/first/records/0", [0, [1, JSON.stringify(build.definition), 1, 1, null]]);
   write("/first/records/1", [1, ["files/old", 4]]);
-  shop.account.files.set(root + "/first/files/files/old", Buffer.from("then"));
+  write("/first/records/2", [1, ["files/lost", 2]]);
+  shop.account.files.set("shop-files/files/old", Buffer.from("then"));
   await expect(shop.backUp(folder, "2026-12-26")).rejects.toThrow("no complete backup");
-  write(".json", { id: "first", pages: 2, files: 1 });
+  write(".json", { id: "first", pages: 3 });
   expect(await shop.backUp(folder, "2026-12-26")).toMatchObject({
     files: 1,
     takenAt: 12345,
+    missing: ["files/lost"],
     workflows: ["remind"],
   });
   await openShop(shop.account, "restored").restore(folder, build);
   expect(shop.account.files.get("restored-files/files/old")).toEqual(
     new Uint8Array(Buffer.from("then")),
   );
-  expect(databaseOf(shop.account, "restored").prepare("SELECT * FROM photos").all()).toEqual([
-    { key: "files/old", bytes: 4 },
-  ]);
+  expect(
+    databaseOf(shop.account, "restored")
+      .prepare("SELECT * FROM photos WHERE key='files/old'")
+      .all(),
+  ).toEqual([{ key: "files/old", bytes: 4 }]);
 });

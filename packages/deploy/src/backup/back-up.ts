@@ -30,6 +30,8 @@ const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });
 type WantedFile = typeof WantedFile.Type;
 
 const InCopy = Schema.Struct({
+  source: Schema.NullOr(Schema.String),
+  hasPeople: Schema.Boolean,
   wanted: Schema.Array(WantedFile),
   definition: Schema.fromJsonString(SiteDefinitionSchema),
 });
@@ -45,7 +47,6 @@ const downloadFiles = Effect.fnUntraced(function* <E, R>(
   { fileOf }: BackupFolder,
   runtime: Pick<BackupCalls<E, R>, "readFile">,
   wanted: readonly WantedFile[],
-  prefix = "",
 ) {
   const fs = yield* FileSystem.FileSystem;
   const sizeOf = (key: string) =>
@@ -60,7 +61,7 @@ const downloadFiles = Effect.fnUntraced(function* <E, R>(
       done += 1;
       if (Option.contains(yield* sizeOf(key), bytes)) return [];
       if (done % 100 === 0) yield* report(`Downloading file ${done} of ${wanted.length}`);
-      if (!(yield* runtime.readFile(prefix + key, fileOf(key)))) return [key];
+      if (!(yield* runtime.readFile(key, fileOf(key)))) return [key];
       if (!Option.contains(yield* sizeOf(key), bytes))
         return yield* new BackupFailed({ detail: `The file ${key} didn't arrive whole.` });
       return [];
@@ -88,7 +89,7 @@ const removeOthers = Effect.fnUntraced(function* (
 export interface SiteToBackUp<E, R, CopyE = E, CopyR = R> {
   /** What the backup says about where it is from. */
   readonly from: Pick<Backup, "account" | "site" | "release" | "secrets">;
-  readonly runtime: Pick<BackupCalls<E, R>, "about" | "listFiles" | "readFile"> &
+  readonly runtime: Pick<BackupCalls<E, R>, "about" | "listFiles" | "readFile" | "erased"> &
     Pick<DatabaseCalls<E, R>, "momentNow">;
   /**
    * Saves Cloudflare's own export of the site's object at a bookmark as a file: a ZIP with the
@@ -222,8 +223,8 @@ export const backUp = Effect.fn("backUp")(
   ) {
     if (night !== null && !/^\d{4}-\d{2}-\d{2}$/u.test(night))
       return yield* new BackupFailed({ detail: "Give --night a UTC date such as 2026-12-26." });
-    const at = yield* openFolder(folder);
-    yield* claimFolder(at, site.from);
+    const target = yield* openFolder(folder);
+    const at = yield* claimFolder(target, site.from);
     const unfinished = `${at.database}.part`;
     yield* Effect.acquireRelease(removeCopies(unfinished), () =>
       Effect.ignore(removeCopies(unfinished)),
@@ -236,13 +237,20 @@ export const backUp = Effect.fn("backUp")(
       yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
       yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
       const takenAt = yield* takeExport(site, unfinished);
-      return { ...about, takenAt, release: site.from.release, prefix: "", files: null };
+      return { ...about, takenAt, release: site.from.release, missing: [], files: null };
     });
-    const { version, migrations, rules, takenAt, release, prefix, files } = yield* night === null
-      ? current
-      : takeNight(site.runtime, unfinished, night);
+    const {
+      version,
+      migrations,
+      rules,
+      takenAt,
+      release,
+      missing: knownMissing,
+      files,
+    } = yield* night === null ? current : takeNight(site.runtime, unfinished, night);
     const id = randomUUID();
-    const { wanted, definition } = yield* Effect.gen(function* () {
+    const erasures = "accounts" in migrations ? yield* site.runtime.erased : null;
+    const { wanted, definition, source, hasPeople } = yield* Effect.gen(function* () {
       const copy = yield* openCopy(unfinished);
       // What is deleted here must not stay in the file.
       copy.exec("PRAGMA secure_delete = ON");
@@ -260,6 +268,16 @@ export const backUp = Effect.fn("backUp")(
       for (const table of rules.without) copy.exec(`DELETE FROM ${quoted(table)}`);
       // The rules read there which time the copy shows.
       copy.prepare("INSERT INTO pakshi_restores VALUES (?, ?, 0)").run(id, takenAt);
+      const source =
+        "backups" in migrations
+          ? (copy.prepare("SELECT source FROM pakshi_backups").get()?.["source"] ?? null)
+          : null;
+      const hasPeople =
+        "accounts" in migrations && !!copy.prepare("SELECT 1 FROM accounts LIMIT 1").get();
+      if (erasures) {
+        const save = copy.prepare("INSERT OR IGNORE INTO accounts_erased VALUES (?)");
+        for (const id of erasures.accounts) save.run(id);
+      }
       for (const sql of [...rules.afterwards, ...rules.withoutKey]) copy.exec(sql);
       const found = rules.files.flatMap((sql) => copy.prepare(sql).all());
       const stored = copy
@@ -267,17 +285,29 @@ export const backUp = Effect.fn("backUp")(
         .get(release);
       // Without the room that the deleted rows had.
       copy.exec("VACUUM");
-      return { wanted: found, definition: stored?.["definition"] };
+      return { source, hasPeople, wanted: found, definition: stored?.["definition"] };
     }).pipe(
       Effect.scoped,
       Effect.flatMap(Schema.decodeUnknownEffect(InCopy)),
       Effect.catchTag("SchemaError", Effect.die),
     );
     yield* report("Downloading files that were new");
-    const missing = yield* downloadFiles(at, site.runtime, wanted, prefix);
-    if (missing.length || (files !== null && files !== wanted.length))
-      return yield* new BackupFailed({ detail: "The files do not match the records." });
-    yield* removeOthers(at, wanted);
+    const erased = new Set(erasures?.files);
+    const erasedFiles = wanted.filter(({ key }) => erased.has(key)).map((file) => file.key);
+    const named = new Map(files?.map(({ key, bytes }) => [key, bytes]));
+    if (
+      files &&
+      (wanted.length !== files.length || wanted.some(({ key, bytes }) => named.get(key) !== bytes))
+    )
+      return yield* new BackupFailed({ detail: "The file list does not match the records." });
+    const available = wanted.filter(({ key }) => !erased.has(key));
+    const missing = yield* downloadFiles(at, site.runtime, available);
+    const expected = new Set<string>(knownMissing);
+    if (missing.some((key) => !expected.has(key)))
+      return yield* new BackupFailed({
+        detail: "The files do not match the records. Missing: " + missing.join(", ") + ".",
+      });
+    yield* removeOthers(at, available);
 
     const backup: Backup = {
       format: 1,
@@ -287,10 +317,14 @@ export const backUp = Effect.fn("backUp")(
       takenAt,
       runtime: version,
       migrations,
-      files: wanted.length,
+      source,
+      hasPeople,
+      missing,
+      erasedFiles,
+      files: available.length - missing.length,
       workflows: definition.handlers.workflows.map((workflow) => workflow.name),
     };
-    yield* finishBackup(at, backup);
+    yield* finishBackup(at, backup, target);
     return backup;
   },
   Effect.scoped,

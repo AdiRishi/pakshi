@@ -17,12 +17,14 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   project: CloudProject,
   buildSite: Effect.Effect<SiteBuild, E, R>,
   folder: string,
+  confirm: string | null,
 ) {
   const { cloud, params } = project;
   // Before the build, which takes long, so that a wrong name or folder shows at once.
   yield* cloud.project.status({ params });
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
+  const erased = yield* erasedSince(folder, confirm)(backup.about);
   const build = yield* upload(project, yield* Effect.flatMap(buildSite, pack));
   yield* report("Saving the source");
   const { commit, problem } = yield* saveSource(project, build);
@@ -37,14 +39,15 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
       reason: `Something else was wanted for ${project.name} while this command waited. Run it again.`,
     });
 
-  yield* fillSite(
+  const files = yield* fillSite(
     yield* openBackupCalls(patiently(cloud.data.openRestoreDoor({ params }))),
     backup,
-    erasedSince,
+    erased,
   );
   yield* cloud.data.finishRestore({ params });
   const { address, release } = yield* waitUntilLive(project, build);
   return {
+    ...files,
     address,
     release,
     takenAt,

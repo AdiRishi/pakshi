@@ -49,7 +49,29 @@ const write = Effect.fnUntraced(function* (
 export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls) =>
   calls
     .handle("about", () => about)
-    .handle("erased", () => Effect.orDie(erasedIds))
+    .handle("erased", () =>
+      Effect.gen(function* () {
+        const {
+          storage: { sql },
+        } = yield* SiteObject;
+        const tables = new Set(
+          sql
+            .exec<{ name: string }>("SELECT name FROM sqlite_schema WHERE type='table'")
+            .toArray()
+            .map((row) => row.name),
+        );
+        const source = tables.has("pakshi_backups")
+          ? sql.exec<{ source: string }>("SELECT source FROM pakshi_backups").toArray()[0]?.source
+          : null;
+        const files = tables.has("files_erased")
+          ? sql
+              .exec<{ id: string }>("SELECT id FROM files_erased")
+              .toArray()
+              .map(({ id }) => "files/" + id)
+          : [];
+        return { source: source ?? null, accounts: yield* Effect.orDie(erasedIds), files };
+      }),
+    )
     .handle("listFiles", () => listFiles)
     .handle("knownFiles", ({ payload }) => findKnown(payload))
     .handle("readFile", ({ query }) => read(query.key))

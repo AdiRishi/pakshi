@@ -53,7 +53,9 @@ export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) 
     backUp: (folder: string) =>
       run(Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder))),
     restore: (folder: string, build: SiteBuild) =>
-      run(restoreSite(deploymentOf(build), folder, () => Effect.succeed([]))),
+      run(
+        restoreSite(deploymentOf(build), folder, () => Effect.succeed({ accounts: [], files: [] })),
+      ),
     page: async () => readPage(await account.visit(`https://${name}.try.workers.dev`)),
   };
 }

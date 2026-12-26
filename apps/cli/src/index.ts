@@ -400,7 +400,7 @@ const backup = Command.make(
 
 const restore = Command.make(
   "restore",
-  { folder },
+  { folder, confirm },
   answerWith(() => import("./commands/restore.ts").then(({ restore }) => restore)),
 ).pipe(Command.withDescription("Put the site online as a new one, with the data of a backup"));
 

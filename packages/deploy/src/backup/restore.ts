@@ -135,8 +135,10 @@ const keysAtOnce = 200;
 const uploadFiles = Effect.fnUntraced(function* <E, R>(
   runtime: Pick<BackupCalls<E, R>, "knownFiles" | "writeFile">,
   at: BackupFolder,
+  erased: ReadonlySet<string>,
 ) {
-  const keys = yield* fileKeys(at);
+  const all = yield* fileKeys(at);
+  const keys = all.filter((key) => !erased.has(key));
   for (let start = 0; start < keys.length; start += keysAtOnce) {
     const some = keys.slice(start, start + keysAtOnce);
     yield* report(`Uploading files, ${start} of ${keys.length} done`);
@@ -147,6 +149,7 @@ const uploadFiles = Effect.fnUntraced(function* <E, R>(
       { concurrency: 8, discard: true },
     );
   }
+  return all.filter((key) => erased.has(key));
 });
 
 /** A new site can have a newer Pakshi than the backup, but not an older one. */
@@ -199,12 +202,17 @@ export type OpenedBackup = Effect.Success<ReturnType<typeof openBackup>>;
 export type NewSite<E, R> = Pick<BackupCalls<E, R>, "about" | "knownFiles" | "writeFile"> &
   Pick<DatabaseCalls<E, R>, "askDatabase">;
 
+export interface Erasures {
+  readonly accounts: readonly string[];
+  readonly files: readonly string[];
+}
+
 /** Puts the records and the files of a backup into a new site. It can stop anywhere and run again. */
 export const fillSite = Effect.fn("fillSite")(
-  function* <E extends KnownError, R, ReadE extends KnownError, ReadR>(
+  function* <E extends KnownError, R>(
     runtime: NewSite<E, R>,
     backup: OpenedBackup,
-    erasedSince: (source: Backup) => Effect.Effect<readonly string[], ReadE, ReadR>,
+    erased: Erasures,
   ) {
     const ask = runtime.askDatabase;
     const about = yield* runtime.about;
@@ -214,12 +222,9 @@ export const fillSite = Effect.fn("fillSite")(
       progress.kind === "whole"
         ? null
         : yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
-    yield* uploadFiles(runtime, backup.at);
-    if (
-      "accounts" in backup.about.migrations &&
-      (yield* ask([{ sql: "SELECT 1 FROM accounts LIMIT 1" }]))[0]?.length
-    ) {
-      const ids = yield* erasedSince(backup.about);
+    const omitted = yield* uploadFiles(runtime, backup.at, new Set(erased.files));
+    if (backup.about.hasPeople) {
+      const ids = erased.accounts;
       for (let i = 0; i < ids.length; i += 1000)
         yield* ask([
           {
@@ -244,6 +249,10 @@ export const fillSite = Effect.fn("fillSite")(
         { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
       ]);
     }
+    return {
+      erasedFiles: [...backup.about.erasedFiles, ...omitted],
+      missing: backup.about.missing,
+    };
   },
   Effect.catchTag("PlatformError", unreadable),
 );
@@ -259,18 +268,24 @@ export const secretsToSet = ({ about: { secrets } }: OpenedBackup, known: readon
 export const restoreSite = Effect.fn("restoreSite")(function* <E extends KnownError, R>(
   deployment: Deployment,
   folder: string,
-  erasedSince: (source: Backup) => Effect.Effect<readonly string[], E, R>,
+  erasedSince: (source: Backup) => Effect.Effect<Erasures, E, R>,
 ) {
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
+  const erased = yield* erasedSince(backup.about);
   const plan = yield* planDeployment(deployment);
   // Before anything is made for it.
   const { runtime: there, bucket } = plan.found;
   if (there?.label && bucket !== null)
     yield* readProgress((yield* openRuntime(there, bucket))().askDatabase, id);
 
-  const deployed = yield* deploySite(plan, (client) => fillSite(client, backup, erasedSince));
+  let files = { erasedFiles: backup.about.erasedFiles, missing: backup.about.missing };
+  const deployed = yield* deploySite(plan, (client) =>
+    Effect.map(fillSite(client, backup, erased), (found) => {
+      files = found;
+    }),
+  );
   const { site, runtime } = yield* lookAtLiveSite(deployment.name);
   const known = [...secretNames(site.live), ...secretNames(runtime.live)];
-  return { ...deployed, takenAt, workflows, missingSecrets: secretsToSet(backup, known) };
+  return { ...deployed, ...files, takenAt, workflows, missingSecrets: secretsToSet(backup, known) };
 });

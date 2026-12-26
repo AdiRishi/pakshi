@@ -106,9 +106,10 @@ async function restore(
       want({ state: "restoring", build, runtime, visitors, backup: backup.about.id });
       const ready = yield* Effect.promise(bring);
       if (ready.status !== "done") return ready;
-      yield* fillSite(yield* openRuntime({ cloud, project }, "restore"), backup, () =>
-        Effect.succeed([]),
-      );
+      yield* fillSite(yield* openRuntime({ cloud, project }, "restore"), backup, {
+        accounts: [],
+        files: [],
+      });
       return null;
     }),
     fetch,
