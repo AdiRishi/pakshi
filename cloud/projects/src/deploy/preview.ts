@@ -17,7 +17,7 @@ import { readRuntime } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
 import { holding } from "../lease.ts";
 import { Refused } from "../outcome.ts";
-import { Platform, type Project } from "../platform.ts";
+import { addressAt, Platform, type Project } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
@@ -45,7 +45,7 @@ const scriptOf = (name: string) =>
   }));
 /** Where people find a preview. */
 export const addressOf = (name: string) =>
-  Effect.map(Platform, ({ sitesDomain }) => `https://${name}.${sitesDomain}`);
+  Effect.map(Platform, ({ sitesDomain }) => addressAt(name, sitesDomain));
 
 /** What a project is now, for a record that should say the same. */
 export const findLive = Effect.fn("findLive")(function* (project: Project) {

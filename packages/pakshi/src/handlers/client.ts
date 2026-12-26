@@ -4,7 +4,7 @@ import { type Json, nameWithOwner, wireMoney } from "@repo/definition/wire";
 import type { Fields, Money, ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
-import { currentContext, workflowsOf } from "../calling/context.ts";
+import { currentContext, isInCheck, runAsCheck, workflowsOf } from "../calling/context.ts";
 import { previewRedirect } from "../calling/redirect.ts";
 import { encodeFilter, encodeInput } from "../data/encode.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
@@ -33,6 +33,11 @@ export interface WrittenAction {
   readonly input?: Fields;
   readonly run: (call: { readonly staff: StaffMember }) => Awaitable<string | void>;
 }
+/** One sentence, or one for each field, by its path. */
+type Sentences = string | { readonly [path: string]: string | undefined };
+export type WrittenCheck = (call: {
+  readonly refuse: (why: Sentences) => never;
+}) => Awaitable<void>;
 export interface WrittenReport {
   readonly label: string;
   readonly help?: string;
@@ -53,6 +58,34 @@ export interface WrittenTile {
 export interface WrittenWorkflow {
   readonly input: Fields;
   readonly run: RunWorkflow;
+}
+
+/** What a rule says, without the fields that it has nothing to say about. */
+function sentencesIn(collection: string, why: Sentences) {
+  const all = typeof why === "string" ? { "": why } : why;
+  const said = Object.entries(all).flatMap(([path, text]) =>
+    text === undefined ? [] : [[path, text] as const],
+  );
+  if (!said.length || said.some(([, text]) => !text.trim()))
+    throw new Error(
+      `site.check("${collection}") calls refuse() without a sentence, so nobody would read why. Write one, as in refuse("This day is a holiday.").`,
+    );
+  return typeof why === "string" ? why : Object.fromEntries(said);
+}
+
+/** Asks a rule about one entry. `refuse` ends it, so nobody can forget to return. */
+async function verdictOf(collection: string, run: WrittenCheck, entry: ValueObject): Promise<Json> {
+  let refused: ReturnType<typeof sentencesIn> | undefined;
+  const refuse = (why: Sentences): never => {
+    refused ??= sentencesIn(collection, why);
+    throw new Error(`site.check("${collection}") refuses this.`);
+  };
+  try {
+    await runAsCheck(() => run({ ...entry, refuse }));
+  } catch (error) {
+    if (refused === undefined) throw error;
+  }
+  return refused === undefined ? null : { refused };
 }
 
 /** Cloudflare's code for an ID that another run has. */
@@ -115,6 +148,17 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       });
     },
 
+    check(collection: string, run: WrittenCheck) {
+      const { fullName } = collectionOf(scope, collection);
+      registry.add("check", collection, extension, async ({ entries }) =>
+        Promise.all(
+          // SAFETY: The Runtime sends one for each language, also for a record.
+          (entries as readonly ValueObject[]).map((one) => verdictOf(collection, run, one)),
+        ),
+      );
+      listed.checks.push(fullName);
+    },
+
     report(name: string, { label, help, needs, columns, rows }: WrittenReport) {
       const fields = fieldDefinitions(columns, extension);
       registry.add("report", name, extension, async () =>
@@ -173,6 +217,10 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       return {
         async start(values: ValueObject, { id }: { readonly id: string }) {
           const context = currentContext();
+          if (isInCheck())
+            throw new Error(
+              `A site.check() only looks, so it can't start the workflow ${name}. Start it in site.on(), once the entry is saved.`,
+            );
           if (context.onlyLooks) throw previewRedirect(context);
           const params = {
             workflow,

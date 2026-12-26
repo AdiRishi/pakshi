@@ -60,13 +60,27 @@ const definition: SiteDefinition = {
         shelfId: { kind: "reference", to: "shelves", optional: true },
       },
     },
-    shelves: { made: "records", staff: "hidden", fields: { name: { kind: "text" } } },
+    shelves: {
+      made: "records",
+      staff: "hidden",
+      fields: {
+        name: { kind: "text" },
+        belowId: { kind: "reference", to: "shelves", optional: true },
+      },
+    },
     visits: { made: "records", fields: { day: { kind: "date" } } },
+    quotes: {
+      made: "records",
+      moderated: true,
+      unique: [["words"]],
+      fields: { words: { kind: "text" } },
+    },
   },
   pages: {},
   secrets: [],
   handlers: {
     events: [{ event: "content.published", name: "Send the news" }],
+    checks: ["guides", "shelves"],
     jobs: [],
     actions: [],
     reports: [],
@@ -79,8 +93,14 @@ const runtime = await startLocalRuntime({
   worker: await runtimeWorker(),
   address: "http://localhost:3000",
   site: async (request) => {
-    heard.push(await request.text());
-    return Response.json({ ok: null });
+    const text = await request.text();
+    heard.push(text);
+    const { handler, input } = JSON.parse(text);
+    if (handler === "check:shelves") return Response.json({ ok: input.entries.map(() => null) });
+    if (handler !== "check:guides") return Response.json({ ok: null });
+    const refuse = ({ entry }: { entry: { title: string } }) =>
+      entry.title.startsWith("Secret") ? { refused: { title: "Not for visitors." } } : null;
+    return Response.json({ ok: input.entries.map(refuse) });
   },
 });
 afterAll(() => runtime.stop());
@@ -339,6 +359,15 @@ it("gives each entry its own address, and the one that a file names to that entr
   expect(new Set(addresses).size).toBe(60);
 });
 
+it("names what a rule of the site refuses before it imports anything", async () => {
+  await writeEntry("guides/tides", { fields: { title: "Tides" } });
+  await writeEntry("guides/cave", { fields: { title: "Secret cave" } });
+  await writeEntry("guides/hut", { fields: { title: "Secret hut" } });
+  const { stderr } = await folder.pakshi("import", "guides", "guides", "--publish", "--local");
+  for (const name of ["cave", "hut"])
+    expect(stderr).toContain(`${name}.json: title is refused by the site: Not for visitors.`);
+});
+
 it("publishes a page after the one above it, also when they are far apart in the folder", async () => {
   await writeEntry("guides/a-crew", { fields: { title: "Crew", parentId: "z-boats" } });
   for (let number = 1; number <= 60; number += 1)
@@ -481,11 +510,29 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   expect(Object.fromEntries(after)).toEqual({ 'Beans; "red"': 12, Rice: 1, Milk: 8 });
 });
 
+it("approves records only if whoever imports them says so", async () => {
+  await folder.write("sheets/quotes.csv", "words\nA gem\nSo kind\n");
+  const countOnline = () => ask("data.count", { collection: "quotes", language: null, where: {} });
+  expect(await run("quotes", "sheets")).toMatchObject({ new: ["A gem", "So kind"], published: [] });
+  expect(await countOnline()).toBe(0);
+  expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: { length: 2 } });
+  expect(await countOnline()).toBe(2);
+  expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: [] });
+});
+
 it("finds what a row points at, also where staff don't see it", async () => {
   await folder.write("shelves/shelves.csv", "id,name\ntop,Top\n");
   await folder.write("stored/supplies.csv", "name,left,fresh,shelfId\nTea,4,yes,top\n");
   expect(await run("shelves", "shelves")).toMatchObject({ new: ["top"] });
   expect(await run("supplies", "stored")).toMatchObject({ new: ["Tea"] });
+});
+
+it("saves rows that point at each other together, also when the site has a rule about each", async () => {
+  await folder.write(
+    "stairs/shelves.csv",
+    "id,name,belowId\nfirst,First,third\nalone,Alone,\nthird,Third,first\n",
+  );
+  expect(await run("shelves", "stairs")).toMatchObject({ new: ["first", "alone", "third"] });
 });
 
 it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {

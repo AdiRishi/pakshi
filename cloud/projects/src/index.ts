@@ -48,7 +48,7 @@ import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./s
 import { askGit, type ChangedFile, findChanges, openSource } from "./source.ts";
 
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
-export type { Wanted, Wish } from "./deploy/step.ts";
+export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
 export type { Reconciled, Seen };
 export type { BuildsBucket, DirectoryNamespace, Outcome, OwnRuntime };

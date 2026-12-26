@@ -6,11 +6,12 @@ import { headOf, keepHeads } from "./heads-in-browser.ts";
 import { fillHeads } from "./heads.ts";
 import { keepPage } from "./keep-page.ts";
 import { onlyLanguages } from "./only-languages.ts";
+import { keepSite, type SiteInPage } from "./site-in-browser.ts";
 
 /** What the router of the server hands over to the one of the browser. */
 export interface HandedOver {
   readonly pakshi?: {
-    readonly languages: readonly string[];
+    readonly site: SiteInPage;
     /** About the page that the server made, if it is the one of an entry. */
     readonly head: HeadAt | undefined;
   };
@@ -24,7 +25,9 @@ export const prepareRouter =
     const { hydrate } = router.options;
     router.options.hydrate = async (data: HandedOver | undefined) => {
       if (data?.pakshi) {
-        const { languages, head } = data.pakshi;
+        const { site, head } = data.pakshi;
+        const { languages } = site;
+        keepSite(site);
         if (head) keepHeads([head]);
         if (languages.length > 1) {
           onlyLanguages(router, languages);

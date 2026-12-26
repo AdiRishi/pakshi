@@ -105,6 +105,8 @@ export interface SiteDefinition {
     join: "anyone" | "invited" | { domains: readonly [string, ...string[]] };
     /** The default is ["email"], a code by email. */
     signInWith?: readonly ("email" | "google")[];
+    /** Pakshi keeps a name and a phone number for each person. Name those that everybody has to give. */
+    required?: readonly ("name" | "phone")[];
     /** What else you keep about each account. The sign-in page asks for the required ones, unless they say `visitor: "read"` or `"hidden"`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */
     fields?: Fields;
   };
@@ -112,6 +114,12 @@ export interface SiteDefinition {
   payments?: {
     /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. Another company needs a provider from `definePaymentProvider` in `@pakshi/module` or a package that uses it. */
     currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" | PaymentProvider };
+    /**
+     * The field of `accounts` that says in which of them somebody gets prices, as in "paysIn". It is a
+     * `field.select` whose options are currencies. Whoever is signed in and has one there gets every
+     * price of a page in it, whatever `currency` the read asks for.
+     */
+    currencyFrom?: string;
     /** Prices include it, and every payment gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. */
     tax?: { name: string; percent: number };
   };

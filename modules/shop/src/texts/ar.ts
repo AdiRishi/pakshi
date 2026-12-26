@@ -72,5 +72,6 @@ export const ar = translation<typeof en>()({
   "mail.readyHeading": "طلبك جاهز",
   "mail.to": "يُرسل إلى",
   "mail.at": "استلمه من هنا",
+  "mail.tracking": "رقم التتبع",
   "mail.track": "تتبّع طلبك",
 });

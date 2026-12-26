@@ -9,7 +9,7 @@ import {
   type SavedView,
 } from "@repo/ui";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import {
@@ -49,9 +49,16 @@ type Read<Row, Show> = (
 type MoneyList<Show> = SavedView & { readonly show: Show };
 
 interface Options<Row, Show> {
-  readonly operation: "money.payments" | "money.memberships";
-  /** The first one opens. */
+  readonly operation: "money.payments" | "money.memberships" | "orders.list";
   readonly lists: readonly [MoneyList<Show>, ...MoneyList<Show>[]];
+  /** The one that opens, and else the first. */
+  readonly opens?: Show;
+  /** The one that isn't narrowed, and else the first. A list that the team saved can start from it. */
+  readonly everything?: Show;
+  /** Which currencies the amounts can have, for somebody who may see them. Else those of the site. */
+  readonly currencies?: readonly string[];
+  /** What the address of a row ends with, if that isn't its ID. */
+  readonly nameOf?: (row: Row) => string;
   /** What it can be narrowed by, beside the amounts. */
   readonly filters: readonly Filter[];
   readonly fields: Fields;
@@ -62,9 +69,8 @@ interface Options<Row, Show> {
 }
 
 /** A filter for the amounts in each currency, because £10 is neither more nor less than Rs 500. */
-function useAmounts() {
+function useAmounts(currencies: readonly string[]) {
   const { amount, amountIn } = useWords(words);
-  const { currencies } = useSite();
   const all = currencies.map((currency) => ({
     name: `amount${currency}`,
     label: currencies.length > 1 ? amountIn(currency) : amount,
@@ -87,15 +93,20 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
   read,
   search,
   onAddress,
+  opens,
+  everything,
+  currencies,
+  nameOf = ({ id }) => id,
   ...options
 }: Options<Row, Show>) {
   const clock = useClock();
   const whileHere = useWhileHere();
-  const amounts = useAmounts();
+  const site = useSite();
+  const amounts = useAmounts(currencies ?? site.currencies);
   const filters = [...options.filters, ...amounts.filters];
   const fields: Fields = { ...options.fields, ...amounts.fields, amount: { kind: "number" } };
   const list = { fields, filters: [...filters.map(({ name }) => name), "amount"], owned: false };
-  const [first] = lists;
+  const first = lists.find(({ show }) => show === opens) ?? lists[0];
 
   const askedOf = ({ show }: MoneyList<Show>, { search: typed, filters, sort }: KeptView) =>
     ({
@@ -110,7 +121,7 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
     operation,
     collection: null,
     lists,
-    everything: first,
+    everything: lists.find(({ show }) => show === everything) ?? lists[0],
     askedOf,
     countOf: async (question, signal) =>
       (await read({ ...question, limit: 1, cursor: null, total: true }, { signal })).total ?? 0,
@@ -138,9 +149,12 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
   const total = counted?.total ?? undefined;
 
   const address = withKnownColumns(asks, columns);
+  const keep = useEffectEvent((shown: readonly Row[]) =>
+    keepWay(operation, { address, ids: shown.map(nameOf) }),
+  );
   useEffect(() => {
-    if (rows) keepWay(operation, { address, ids: rows.map(({ id }) => id) });
-  }, [operation, address, rows]);
+    if (rows) keep(rows);
+  }, [address, rows]);
 
   return {
     /** Which of the page's own lists it is, or which one a saved list started from. */

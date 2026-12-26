@@ -8,9 +8,10 @@ import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { firstCurrency } from "./currencies.ts";
 import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
-import { parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
+import { moderationOf, parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
 import type { Selected } from "./select.ts";
 
 export interface Shown {
@@ -27,15 +28,9 @@ export interface Shown {
   readonly whole: boolean;
   /** Which fields somebody asks for. Without it, all of them. */
   readonly needs?: Selected["needs"] | undefined;
-  /** The currency in which to give a price, as `currencyOf` reads it. */
-  readonly currency?: string | undefined;
+  /** The currencies in which to give a price, as `currenciesFor` finds them. Without it, the first one of the site. */
+  readonly currencies?: readonly string[] | undefined;
 }
-
-/** The currency in which the site reads prices: the one that it asks for, or the first that it collects. */
-export const currencyOf = Effect.fnUntraced(function* (asked: string | undefined) {
-  const [first = ""] = Object.keys((yield* Call).release.definition.payments?.currencies ?? {});
-  return asked ?? first;
-});
 
 const withoutLinks = (fields: Fields, values: Row): Row =>
   Object.fromEntries(
@@ -73,9 +68,10 @@ export const present = Effect.fnUntraced(function* (
   const { needs = () => true } = shown;
   const { languages, name: siteName } = (yield* Call).release.definition;
   // The site gets one amount of a price, never all of them as staff edit them.
-  const currency = yield* currencyOf(shown.currency);
+  const currencies = shown.currencies ?? [yield* firstCurrency];
   const all = fieldsOf(definition);
-  const isPrivate = !isContent(definition);
+  // Everybody sees the pictures of what staff have approved, as those of content.
+  const isPrivate = !isContent(definition) && !collection.latest;
   const withSeo = needs("seo");
   const looked = Object.fromEntries(Object.entries(all).filter(([name]) => withSeo || needs(name)));
   const entries = rows.map((row) => ({
@@ -103,6 +99,10 @@ export const present = Effect.fnUntraced(function* (
     entries.map(({ stored }) => Object.fromEntries(keys.map((key) => [key, stored[key] ?? null]))),
   );
 
+  const howItStands = (row: SavedRow) => {
+    const { state, isOnline, note } = moderationOf(row);
+    return { moderation: { state, isOnline, note } };
+  };
   return entries.map(({ row, stored, seo }): Row => {
     const fileOf = isTheirs(row) ? theirs : given;
     const language = textOf(row.language);
@@ -120,7 +120,7 @@ export const present = Effect.fnUntraced(function* (
         languages: heard,
         fileOf,
         leadsTo,
-        currency,
+        currencies,
         locale,
         needs,
       },
@@ -140,6 +140,7 @@ export const present = Effect.fnUntraced(function* (
         updatedAt: wireDate(new Date(Number(row.updated_at))),
         ...(definition.owned ? { accountId: row.account_id ?? null } : undefined),
         ...(definition.made === "records" ? { paymentId: row.payment_id ?? null } : undefined),
+        ...(collection.approved && howItStands(row)),
         ...values,
       };
 
@@ -151,6 +152,9 @@ export const present = Effect.fnUntraced(function* (
       id: row.id ?? "",
       ...opened,
       publishedAt: wireDate(new Date(Number(row.published_at))),
+      updatedAt: wireDate(
+        new Date(Math.max(Number(row.changed_at ?? 0), Number(row.published_at))),
+      ),
       language,
       languages: published.map(([one]) => one),
       ...values,
@@ -166,7 +170,7 @@ export const present = Effect.fnUntraced(function* (
       languages: heard,
       fileOf,
       leadsTo,
-      currency,
+      currencies,
       locale,
     });
     const image = seo.image && fileOf({ id: seo.image[0], private: false });

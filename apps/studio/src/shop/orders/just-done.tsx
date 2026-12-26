@@ -1,0 +1,108 @@
+import { Notice, TextLink, toast, useFormat, useUi } from "@repo/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+
+import { api } from "../../api.ts";
+import { useWords } from "../../i18n/words.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
+import { inTurns } from "./turns.ts";
+import { words } from "./words.ts";
+
+/** A step that somebody has just taken with one order or many, before they went on to another page. */
+interface JustDone {
+  /** With what people call each of them. */
+  readonly orders: readonly { readonly id: string; readonly name: string }[];
+  readonly step: "sent" | "ready";
+  readonly at: number;
+}
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Only the page that came after it says so, and none that somebody opens later. */
+    justDone?: JustDone;
+  }
+}
+
+type Refused = readonly { readonly order: JustDone["orders"][number]; readonly why: string }[];
+
+/** The buyer hears of a step after half a minute. The way back ends a little before that. */
+const mindChanges = 25_000;
+
+/**
+ * Says what was done to the orders before, with a way back for some seconds. It stands in the page, because
+ * a message above it would cover the number of the order that somebody packs now.
+ */
+export function JustDoneNotice() {
+  const done = useLocation({ select: ({ state }) => state.justDone });
+  return (
+    <output className="block empty:hidden">{done && <Done key={done.at} done={done} />}</output>
+  );
+}
+
+function Done({ done: { orders, step, at } }: { done: JustDone }) {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [isOver, setIsOver] = useState(() => Date.now() > at + mindChanges);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsOver(true), at + mindChanges - Date.now());
+    return () => clearTimeout(timer);
+  }, [at]);
+  const { explain } = useUi();
+  /** Those that didn't come back, with why. */
+  const [refused, setRefused] = useState<Refused>([]);
+  const [first, ...others] = orders;
+  if (!first) return null;
+  const [name, count] = [first.name, number(orders.length)];
+  const isOne = !others.length;
+  if (refused.length) {
+    const back = orders.length - refused.length;
+    return (
+      <Notice tone="bad" title={text.notTakenBack(refused.length, number(refused.length))}>
+        {back > 0 && <p>{text.areTakenBack(back, number(back))}</p>}
+        <ul>
+          {refused.map(({ order, why }) => (
+            <li key={order.id}>
+              <TextLink link={<Link to="/orders/$order" params={{ order: order.name }} />}>
+                {order.name}
+              </TextLink>
+              : {why}
+            </li>
+          ))}
+        </ul>
+      </Notice>
+    );
+  }
+  return (
+    <Notice
+      tone="good"
+      actions={[
+        {
+          label: text.takeBack,
+          about: isOne ? text.order(name) : text.sendManyTitle(orders.length, count),
+          // It stays in its place, so that nothing moves under a finger.
+          isDisabled: isOver,
+          onAction: async () => {
+            const failed = await inTurns(orders, async ({ id }) => {
+              await api.call("orders.step_back", { id, from: step });
+            });
+            await refreshShopAndMoney(client);
+            if (failed.size)
+              return setRefused([...failed].map(([order, why]) => ({ order, why: explain(why) })));
+            toast.success(isOne ? text.isTakenBack(name) : text.areTakenBack(orders.length, count));
+            await (isOne
+              ? navigate({ to: "/orders/$order", params: { order: name } })
+              : navigate({ to: "/orders", search: { list: "to_send" } }));
+          },
+        },
+      ]}
+    >
+      {!isOne
+        ? text.areSent(orders.length, count)
+        : step === "sent"
+          ? text.isSent(name)
+          : text.isReady(name)}
+    </Notice>
+  );
+}

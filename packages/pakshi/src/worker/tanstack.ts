@@ -65,8 +65,8 @@ const find = (path: string | undefined) =>
   currentContext().heads.findLast(({ href }) => pathOf(href) === path);
 
 /**
- * Puts what staff wrote about an entry into the head of its page, and tells the browser what its router
- * needs. The other half is in `page/router-in-browser.ts`.
+ * Puts what staff wrote about an entry into the head of its page, waits for what they wrote for its
+ * forms, and tells the browser what its router needs. The other half is in `page/router-in-browser.ts`.
  */
 export const prepareRouter =
   <One extends AnyRouter>(getRouter: () => One | Promise<One>) =>
@@ -77,14 +77,17 @@ export const prepareRouter =
       return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
-    const { languages } = currentContext().site.definition;
+    const { languages, timeZone } = currentContext().site.definition;
     if (languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
+    // After the queries of the page, and before it renders.
     router.options.dehydrate = async () => {
+      const context = currentContext();
+      context.words = (await context.wordsAsked) ?? context.words;
       const head = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { languages, head },
+        pakshi: { site: { languages, timeZone }, head },
       } satisfies HandedOver;
     };
     return router;

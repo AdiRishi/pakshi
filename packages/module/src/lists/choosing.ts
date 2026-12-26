@@ -19,6 +19,8 @@ export interface Chosen extends Pick<PageAsked, "from" | "where" | "order"> {
   /** When it came into this list, and when somebody last changed it, as SQL. */
   readonly addedAt: string;
   readonly changedAt?: string;
+  /** The same two for what somebody reads there before they decide about it. */
+  readonly reads?: { readonly version: string; readonly changedAt: string };
   /** What somebody has to be allowed to read to know the question, because it names some of it. */
   readonly names: readonly Permission[];
 }

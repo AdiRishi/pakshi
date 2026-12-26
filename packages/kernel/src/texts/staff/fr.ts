@@ -8,6 +8,13 @@ export const fr = translation<typeof en>()({
   "added.silentWhy": "La raison est dans les journaux. Prévenez la personne qui a créé le site.",
   "did.jobs.dismiss": "A retiré de la liste : {thing}",
   "did.jobs.run_again": "A relancé : {thing}",
+  "did.notes.delete": "A supprimé une note sur {thing}",
+  "did.notes.write": "A écrit une note sur {thing}",
+  "note.empty": "Écrivez d'abord quelque chose.",
+  "note.gone": "Cette note n'existe plus.",
+  "note.long": "Une note a au plus {most} lettres.",
+  "note.nothing": "Ce que concerne cette note n'existe plus.",
+  "note.notTheirs": "Seule la personne qui a écrit une note peut la supprimer, ou un propriétaire.",
   "job.locked":
     "Le site a reçu une autre clé avant que ce soit fait, et seule l'ancienne permet de l'ouvrir.",
   "job.cutOff": "Cela durait trop longtemps et a été arrêté à chaque fois.",

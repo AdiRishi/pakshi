@@ -16,7 +16,7 @@ export const bringBackEntry = Effect.fn("data.bringBackEntry")(function* (entry:
   const [found] = yield* batch([
     sql`UPDATE pakshi_entries SET deleted_at = NULL, live = '{}',
       ${sql.literal(staysOnline)}, changed = '[]', rewritten = '[]', lacking = '[]', revision = ${crypto.randomUUID()},
-      updated_at = ${now}
+      updated_at = ${now}, is_staffs = 1
     WHERE collection = ${name} AND id = ${entry.id} AND deleted_at IS NOT NULL RETURNING id`,
     ...(yield* Files).use(ownerOf.online(entry), []),
     ...(yield* Files).use(ownerOf.plan(entry), []),

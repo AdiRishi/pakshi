@@ -15,12 +15,17 @@ import {
 import { addressOfPage, openForm } from "#form-page";
 
 import type { Returned } from "../page/call.ts";
+import { holdsText } from "../page/holds-text.ts";
+import { formMissing } from "../page/offline.ts";
 import { actionParameter, hiddenText, parts as inputs } from "../page/pack.ts";
 import type { Action, Answer } from "../page/types.ts";
 import { takeBack, withoutGoOn } from "../page/waiting.ts";
 import { type Filled, filledWith, formOf, putFiles } from "./filled.ts";
 import { type AnyFormParts, type FormChildren, partsOf } from "./form-parts.ts";
 import { rememberPlace } from "./keep-place.ts";
+import { sayLostInputs } from "./lost-inputs.ts";
+import type { OpenedForm } from "./opened-form.ts";
+import { OwnInputs, sayTimeOpen } from "./own-inputs.tsx";
 import { Paragraphs } from "./paragraphs.tsx";
 import { servedBy } from "./served.ts";
 import { Unseen } from "./unseen.tsx";
@@ -46,31 +51,10 @@ function goToMistake(
   else button?.focus();
 }
 
-/**
- * A form that runs an action. It works without JavaScript. On a mistake it keeps what the visitor typed,
- * says what is wrong with each input, and goes to the first one. If the visitor has to sign in first, it
- * goes on by itself afterwards.
- *
- * ```tsx
- * <ActionForm action={book} values={{ classId }} thanks="See you there!">
- *   {(form) => (
- *     <>
- *       <input {...form.field("note")} aria-label="A note for the teacher" />
- *       {form.errors.note}
- *       <button disabled={form.pending}>Book</button>
- *     </>
- *   )}
- * </ActionForm>
- * ```
- */
-export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
-  action,
-  values,
-  thanks,
-  showThanks = (text) => text,
-  children,
-  ...props
-}: Omit<ComponentProps<"form">, "action" | "method" | "onSubmit" | "children" | "id"> & {
+type ActionFormProps<I, V, C extends string, F extends Partial<I>> = Omit<
+  ComponentProps<"form">,
+  "action" | "method" | "onSubmit" | "children" | "id"
+> & {
   /** What it runs. */
   action: Action<I, V, C>;
   /**
@@ -88,18 +72,55 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   showThanks?: (text: ReactNode) => ReactNode;
   /** Your inputs and the button, as a function that gets `form`. */
   children: FormChildren<Omit<I, keyof F>, C>;
-}): ReactNode {
+};
+
+/**
+ * A form that runs an action. It works without JavaScript. On a mistake it keeps what the visitor typed,
+ * says what is wrong with each input, and goes to the first one. If the visitor has to sign in first, it
+ * goes on by itself afterwards.
+ *
+ * ```tsx
+ * <ActionForm action={book} values={{ classId }} thanks="See you there!">
+ *   {(form) => (
+ *     <>
+ *       <input {...form.field("note")} aria-label="A note for the teacher" />
+ *       {form.errors.note}
+ *       <button disabled={form.pending}>Book</button>
+ *     </>
+ *   )}
+ * </ActionForm>
+ * ```
+ */
+export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>(
+  props: ActionFormProps<I, V, C, F>,
+): ReactNode {
   const id = useId();
-  const router = useRouter();
+  const { action, values } = props;
   const served = servedBy(action);
-  const { url, send, comeBack } = served;
+  // SAFETY: The input of an action is made of fields, and those are such values.
+  const fixed = values ? hiddenText(values as ValueObject) : "";
+  const [opening] = useState(() => openForm(served, { id, fixed }));
+  const opened = opening instanceof Promise ? use(opening) : opening;
+  if (!opened) return <Unseen messages={[formMissing()]} />;
+  return <OpenActionForm {...props} id={id} opened={opened} />;
+}
+
+function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
+  action,
+  values,
+  thanks,
+  showThanks = (text) => text,
+  children,
+  id,
+  opened,
+  ...props
+}: ActionFormProps<I, V, C, F> & { readonly id: string; readonly opened: OpenedForm }): ReactNode {
+  const router = useRouter();
+  const { url, send, comeBack } = servedBy(action);
   // SAFETY: The input of an action is made of fields, and those are such values.
   const given = values as ValueObject | undefined;
   const fixed = given ? hiddenText(given) : "";
   const known = `${url} ${fixed}`;
-
-  const [opening] = useState(() => openForm(served, { id, fixed }));
-  const opened = opening instanceof Promise ? use(opening) : opening;
   const [answer, setAnswer] = useState<AnyAnswer | null>(opened.posted?.answer ?? null);
   const [filled, setFilled] = useState<Filled | null>(
     opened.posted && { typed: opened.posted.typed, files: [] },
@@ -154,6 +175,8 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     if (pressed.current) rememberPlace(thanked.current ?? pressed.current)();
   }, [answer]);
 
+  useEffect(() => sayLostInputs(element.current, "An <ActionForm>", opened.inputs));
+
   const isDone = answer ? answer.ok : opened.isDone;
   if (isDone && thanks !== undefined)
     return (
@@ -170,7 +193,10 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     const form = new FormData(event.currentTarget, submitter);
     const kept = [...form].filter(([name]) => name === inputs.values || name in opened.inputs);
     if (send)
-      show(() => send(form, { known, inputs: kept }))
+      show(async () => {
+        if (holdsText(form, opened.inputs)) await sayTimeOpen(form);
+        return send(form, { known, inputs: kept });
+      })
         // Its row can be gone by now, and then no effect of this form runs any more.
         .then(goBack)
         .catch(console.error);
@@ -203,6 +229,8 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       onSubmit={submit}
       data-form={JSON.stringify(opened)}
     >
+      {/* A browser can have filled in the hidden one. After a refusal it's empty again. */}
+      <OwnInputs key={answer ? "again" : "first"} />
       {given && <input type="hidden" name={inputs.values} value={fixed} />}
       {/* Inputs only look at their start when they are new. */}
       <Fragment key={filled ? "filled" : "empty"}>{content}</Fragment>

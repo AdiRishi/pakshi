@@ -2,6 +2,7 @@ import { Files } from "@repo/files";
 import {
   Database,
   forgetOldReleases,
+  forgetThings,
   isOneOf,
   letOthersIn,
   rowsOf,
@@ -17,6 +18,7 @@ import { forgetDrafts } from "./publishing/versions.ts";
 import { forgetPastRetain } from "./retaining.ts";
 import { dropUnused } from "./schema/drop-unused.ts";
 import { collectionOf } from "./schema/layout.ts";
+import { findLateComers } from "./writing/moderation.ts";
 
 const keepDeleted = 30 * 86_400_000;
 const atOnce = 100;
@@ -36,6 +38,12 @@ const recordTables = Effect.gen(function* () {
   return tables.map(({ name }) => name);
 });
 
+const forgetEntriesOf = Effect.fnUntraced(function* (collection: string, ids: readonly string[]) {
+  const { sql } = yield* Database;
+  const listed = sql<object>`SELECT value FROM json_each(${JSON.stringify(ids)})`;
+  return yield* forgetThings({ kind: "entry", collection, ids: listed, staysInLog: true });
+});
+
 const forgetRecords = Effect.fnUntraced(function* (table: string, now: number) {
   const { sql } = yield* Database;
   const files = yield* Files;
@@ -50,6 +58,7 @@ const forgetRecords = Effect.fnUntraced(function* (table: string, now: number) {
     yield* transaction(
       Effect.gen(function* () {
         yield* files.forget(collection, ids);
+        for (const statement of yield* forgetEntriesOf(collection, ids)) yield* statement;
         yield* sql`DELETE FROM ${sql(table)} WHERE ${isOneOf(sql, "id", ids)}`;
       }),
     );
@@ -69,6 +78,7 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
       yield* transaction(
         Effect.gen(function* () {
           yield* files.forget(collection, [id]);
+          for (const statement of yield* forgetEntriesOf(collection, [id])) yield* statement;
           yield* sql`DELETE FROM pakshi_versions WHERE ${isIts}`;
           yield* sql`DELETE FROM pakshi_addresses WHERE ${isIts}`;
           yield* sql`DELETE FROM pakshi_old_paths WHERE ${isIts}`;
@@ -104,13 +114,17 @@ export const tidy = Effect.fn("data.tidy")(function* () {
   const now = yield* Clock.currentTimeMillis;
   const tables = yield* recordTables;
   const started = yield* Effect.result(forgetPastRetain);
-  yield* eachForItself([
+  const work = [
     ...tables.map((table) => forgetRecords(table, now)),
     forgetEntries(now),
     forgetOldDrafts(now),
     sql`DELETE FROM pakshi_previews WHERE ends_at < ${now}`,
     forgetOldReleases,
+    findLateComers,
     dropUnused(),
-  ]);
+  ];
+  yield* eachForItself<Effect.Error<(typeof work)[number]>, Effect.Services<(typeof work)[number]>>(
+    work,
+  );
   if (Result.isFailure(started)) return yield* started.failure;
 });

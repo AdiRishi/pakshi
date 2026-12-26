@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 /** The owner's personal account. The proof never touches another one. */
 export const account = "34c911069f69b7cc1f38573958c3db45";
-export const prefix = "pakshi-try-cloud";
+export const prefix = "pakshitrycloud";
 
 const readJson = <A>(text: string, schema: Schema.Codec<A, unknown>) =>
   Schema.decodeUnknownSync(schema)(JSON.parse(text));

@@ -5,7 +5,8 @@ export const migrations: Migrations = [
     /* Only the public address contains public_id, so knowing the id of a private file opens nothing.
        Only images have a size, and the others have zeros. "object" is the name in the bucket, which is
        another one after a file was replaced, and "uploaded_at" is of that one. What is in the library stays until staff delete it, and
-       "alt" has a description of it for each language. */
+       "alt" has a description of it for each language. "sent" is a hash of what somebody uploaded, before
+       Pakshi cleaned it, if that was in memory. */
     `CREATE TABLE files (
       id TEXT PRIMARY KEY, public_id TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL,
@@ -13,7 +14,7 @@ export const migrations: Migrations = [
       object TEXT NOT NULL UNIQUE, added_at INTEGER NOT NULL,
       in_library INTEGER NOT NULL DEFAULT 0, alt TEXT NOT NULL DEFAULT '{}',
       focus_x REAL NOT NULL DEFAULT 0.5, focus_y REAL NOT NULL DEFAULT 0.5,
-      uploaded_at INTEGER NOT NULL) STRICT`,
+      uploaded_at INTEGER NOT NULL, sent TEXT) STRICT`,
     `CREATE INDEX files_library ON files (added_at, id) WHERE in_library`,
     /* What a file was before somebody replaced it. Its public address still opens it for a while, and
        from then on leads to what stands in its place, by "files_moved". */

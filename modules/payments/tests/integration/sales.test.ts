@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 
 import type { PaymentProvider } from "../../src/provider/index.ts";
-import { browserOf, checkBooks, createRecord, listOf, notify } from "../people.ts";
+import { browserOf, business, checkBooks, createRecord, listOf, notify } from "../people.ts";
 import { day, definition, money, openSite, type TestSite } from "../site.ts";
 
 const place = { creates: { bookings: [{ day: "2027-04-01" }] } };
@@ -312,6 +312,77 @@ it.each([
   const page = await response.text();
   expect(page).toContain(pays);
   expect(page).toContain(from);
+});
+
+it("speaks the language of whoever reads it, for a payment, a bill and a subscription", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  // Her account says French.
+  const chloe = browserOf(site, "chloe");
+  const { start } = business(site);
+  const languageAt = async (url: string, browser = "en-GB") => {
+    const headers = { "Accept-Language": browser };
+    const page = await site.fetchPage(
+      new Request(new URL(url, "https://school.example"), { headers }),
+      {
+        visitor: guest.visitor,
+      },
+    );
+    return /<html lang="([^"]+)"/u.exec(await page.text())?.[1];
+  };
+  const toChloe = { email: "chloe@home.example", amount: 3000 };
+  const toRavi = { email: "ravi@home.example", amount: 3000 };
+
+  // What the code says comes first.
+  const said = await start({ ...toChloe, title: "Said", language: "en-GB" });
+  expect(await languageAt(said.url, "fr")).toBe("en-GB");
+  // Then the page that the buyer is on, whatever their account says or they read before.
+  const own = await chloe.start({ title: "Own", amount: 3000, cameFrom: "/en-GB/lessons" });
+  expect(await languageAt(own.url, "fr")).toBe("en-GB");
+  const lesson = { title: "Lesson", email, amount: 2500 };
+  const first = await guest.start({ ...lesson, cameFrom: "/en-GB/lessons" });
+  const second = await guest.start({ ...lesson, cameFrom: "/fr/lessons" });
+  expect(second.id).toBe(first.id);
+  expect(await languageAt(second.url)).toBe("fr");
+  // Then what the payment has already, if the page has no language in its address.
+  await guest.start({ ...lesson, cameFrom: "/lessons" });
+  expect(await languageAt(second.url)).toBe("fr");
+  // Then the account, for the buyer on such a page, for a link and for a bill of staff.
+  const other = await chloe.start({ title: "Other", amount: 3000, cameFrom: "/lessons" });
+  expect(await languageAt(other.url)).toBe("fr");
+  expect(await languageAt((await start({ ...toChloe, title: "Sent" })).url)).toBe("fr");
+  const ask = (once: string, to: string) =>
+    site.staff("money.ask", {
+      title: "Piano",
+      amount: money(4000),
+      buyer: { name: null, email: to },
+      language: null,
+      due: null,
+      sends: false,
+      once,
+    });
+  expect(await languageAt((await ask("one", toChloe.email)).url)).toBe("fr");
+  // Then the browser. The page of a teacher who presses a button says nothing about the buyer.
+  const sent = await start({ ...toRavi, title: "Sent", cameFrom: "/fr/teachers" });
+  const bill = await ask("two", toRavi.email);
+  for (const { url } of [sent, bill]) {
+    expect(await languageAt(url)).toBe("en-GB");
+    expect(await languageAt(url, "fr")).toBe("fr");
+  }
+
+  const club = { title: "Club", every: "month", email, amount: 1000 } as const;
+  const plan = await guest.start({ ...club, cameFrom: "/fr/club" });
+  await guest.payAt(plan.url);
+  const [one] = await site.rows("SELECT secret FROM payments_subscriptions");
+  expect(await languageAt(`/pakshi/subscriptions/${String(one?.["secret"])}`)).toBe("fr");
+});
+
+it("speaks no language that the site has given up", async () => {
+  const site = await openSite({ definition: { ...definition, languages: ["en-GB"] } });
+  const { url } = await browserOf(site, "chloe").start({ title: "Own", amount: 3000 });
+  const headers = { "Accept-Language": "fr" };
+  const page = await site.fetchPage(new Request(url, { headers }), { visitor: null });
+  expect(await page.text()).toContain('<html lang="en-GB"');
 });
 
 it("never lets a buyer's own hold stand in their way", async () => {

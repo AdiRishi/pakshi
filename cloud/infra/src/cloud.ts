@@ -17,7 +17,16 @@ const settings = Config.all({
    * Starts the name of everything, also of each project's data. The longest is that of a search
    * index, which can have 64 characters with the project's ID in it.
    */
-  prefix: Config.schema(Schema.String.check(Schema.isMaxLength(17)), "CLOUD_NAME"),
+  prefix: Config.schema(
+    Schema.String.check(
+      Schema.isMaxLength(17),
+      Schema.isPattern(/^[a-z0-9]+$/u, {
+        message:
+          "CLOUD_NAME can only have small letters and digits. With a hyphen, the data of `acme-test` would look like that of `acme` in the same account",
+      }),
+    ),
+    "CLOUD_NAME",
+  ),
   /** Projects are at `<name>.<domain>`. */
   sitesDomain: Config.String("SITES_DOMAIN"),
   /** Another registrable domain. A site must never be "the same site" as Studio for a browser. */
