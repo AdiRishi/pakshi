@@ -23,8 +23,11 @@ export interface OpenedSignIn {
   readonly waits: { readonly says: string; readonly deleteAt: string } | null;
   /** What `signInWith` in your definition allows. */
   readonly ways: readonly ("email" | "google")[];
-  /** With "anyone", the first sign-in also makes the account. */
-  readonly join: "anyone" | "invited";
+  /**
+   * Whose first sign-in also makes the account: that of anyone, of whoever has an address at one of
+   * these domains, or of nobody.
+   */
+  readonly join: "anyone" | "invited" | { readonly domains: readonly string[] };
 }
 
 interface ReturnTo {

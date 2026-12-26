@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { accounts } from "../contract/index.ts";
 import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
 import { asAccount } from "../people/create.ts";
+import { canSignIn } from "../people/may-sign-in.ts";
 import { findPerson } from "../people/rows.ts";
 import { letIn } from "./let-in.ts";
 
@@ -31,9 +32,7 @@ export const enter = Effect.fnUntraced(function* (accountId: string, language: s
   return yield* transaction(
     Effect.gen(function* () {
       const person = yield* findPerson(accountId);
-      // The site can have closed its doors since they began.
-      const mayEnter = person?.may_sign_in || release.definition.accounts?.join === "anyone";
-      if (!person || !mayEnter) return "over";
+      if (!person || !(yield* canSignIn(person))) return "over";
       const needsDetails = Object.keys(missingFields(fields, person.fields)).length > 0;
       if (needsDetails && !person.may_sign_in) {
         yield* sql`UPDATE accounts SET unfinished_since = ${yield* Clock.currentTimeMillis}

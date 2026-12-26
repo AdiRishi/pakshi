@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { Join, SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { expect, vi } from "vitest";
 
@@ -6,10 +6,7 @@ import type { Browser } from "./browser.ts";
 import { openSite } from "./site.ts";
 
 /** A site whose visitors can come with Google. `google` is what Google says about the next one. */
-export async function openWithGoogle(
-  join: "anyone" | "invited" = "anyone",
-  pages: SiteDefinition["pages"] = {},
-) {
+export async function openWithGoogle(join: Join = "anyone", pages: SiteDefinition["pages"] = {}) {
   let google = { email: "" };
   const asked: URLSearchParams[] = [];
   const part = (value: Json) =>
@@ -58,8 +55,8 @@ export async function openWithGoogle(
       google = { email };
     },
     /** Goes there and back as somebody with this address. */
-    comeWithGoogle: async (browser: Browser, email: string, hd?: string) => {
-      google = { email, ...(hd !== undefined && { hd }) };
+    comeWithGoogle: async (browser: Browser, email: string, hd?: string, sub?: string) => {
+      google = { email, ...(hd !== undefined && { hd }), ...(sub !== undefined && { sub }) };
       return comeBack(browser, await goToGoogle(browser));
     },
   };

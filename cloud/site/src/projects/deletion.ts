@@ -1,14 +1,15 @@
 import { describeLeftWebhooks, type LeftWebhooks } from "@repo/cloud-projects";
 
-import { listAdmins } from "../people/members";
+import { endDeed } from "../deeds/note";
+import { listLeads } from "../people/members";
 import { mainAddressOf } from "../platform";
 import { site } from "../site";
 import type { Project } from "./projects";
 
-/** Whoever deleted it, or the admins if that person has left. */
-async function findReaders(project: Project, deletedBy: string | null) {
+/** Whoever deleted it, or the leads if that person has left. */
+async function findReaders({ teamId }: Project, deletedBy: string | null) {
   const account = deletedBy === null ? null : await site.system.accounts.get({ id: deletedBy });
-  return account ? [account.email] : listAdmins(project);
+  return account ? [account.email] : listLeads(teamId);
 }
 
 /**
@@ -43,4 +44,6 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
     });
     data.projects.delete(projectId);
   });
+  // The line of a rewind has its ID.
+  for (const id of [project.rewindId, project.wantedDeed]) await endDeed(id, "failed");
 }

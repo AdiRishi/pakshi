@@ -1,5 +1,4 @@
 import {
-  AdminNeeded,
   CloudApi,
   CommandTooOld,
   CurrentCaller,
@@ -8,6 +7,7 @@ import {
   DeployKeyRefused,
   FromCommand,
   type GitUse,
+  LeadNeeded,
   LoginNeeded,
   NeedsRole,
   NoProject,
@@ -46,9 +46,9 @@ import {
 } from "../projects/projects";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { askGit, findSource, openSource } from "../projects/source";
-import { cancelOffer, offerProject } from "../projects/transfer";
+import { cancelOffer, transferProject } from "../projects/transfer";
 import { deleteProject, deploy, rewind, rollBack } from "../projects/wanted";
-import { accountIdOf, noteUse, openCaller } from "./keys";
+import { noteUse, openCaller } from "./keys";
 import { endLogin, finishLogin } from "./logins";
 
 // What the `pakshi` command asks. All that it does is plain code, which the pages use as well.
@@ -119,7 +119,7 @@ const onProject = Layer.succeed(
       const found = yield* answer(
         () => openProjectFor("keyId" in caller ? caller : caller.account, project, needed),
         NoProject,
-        AdminNeeded,
+        LeadNeeded,
         DeployKeyRefused,
       );
       if ("keyId" in caller) yield* answer(() => noteUse(caller));
@@ -143,19 +143,15 @@ const account = HttpApiBuilder.group(CloudApi, "account", (calls) =>
     ),
 );
 
-/** Does something with the project in the address, for whoever may do that. */
+/**
+ * Does something with the project in the address, for whoever may do that. Their role can end in the
+ * moment between, which is `NoProject` as well.
+ */
 const forProject = <A, const Refusals extends readonly AnyError[]>(
-  work: (
-    project: typeof CurrentProject.Service,
-    caller: typeof CurrentCaller.Service,
-  ) => Promise<A>,
+  work: (project: typeof CurrentProject.Service) => Promise<A>,
   ...refusals: Refusals
 ) =>
-  Effect.gen(function* () {
-    const project = yield* CurrentProject;
-    const caller = yield* CurrentCaller;
-    return yield* answer(() => work(project, caller), ...refusals);
-  });
+  Effect.flatMap(CurrentProject, (project) => answer(() => work(project), NoProject, ...refusals));
 
 const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
   calls
@@ -166,16 +162,7 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("plan", ({ payload }) =>
       forProject((project) => planDeployment(project, payload.manifest), Refused, NotNow),
     )
-    .handle("deploy", ({ payload }) =>
-      forProject(
-        (project, caller) =>
-          deploy(project, payload, {
-            accountId: accountIdOf(caller),
-            deployKey: "keyId" in caller ? caller.name : null,
-          }),
-        Refused,
-      ),
-    )
+    .handle("deploy", ({ payload }) => forProject((project) => deploy(project, payload), Refused))
     .handle("rollBack", ({ payload }) =>
       forProject((project) => rollBack(project, payload.release), Refused),
     )
@@ -239,11 +226,8 @@ const domains = HttpApiBuilder.group(CloudApi, "domains", (calls) =>
 
 const transfer = HttpApiBuilder.group(CloudApi, "transfer", (calls) =>
   calls
-    .handle("offer", ({ payload }) =>
-      forProject(
-        (project, caller) => offerProject(project, payload.email, accountIdOf(caller)),
-        Refused,
-      ),
+    .handle("start", ({ payload }) =>
+      forProject((project) => transferProject(project, payload.team), Refused),
     )
     .handle("cancel", () => forProject(cancelOffer)),
 );
@@ -251,8 +235,8 @@ const transfer = HttpApiBuilder.group(CloudApi, "transfer", (calls) =>
 const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
   calls.handle("start", () =>
     forProject(
-      async (project, caller) => ({
-        dataGoesAt: await deleteProject(project, accountIdOf(caller)),
+      async (project) => ({
+        dataGoesAt: await deleteProject(project),
       }),
       Refused,
     ),
@@ -281,22 +265,14 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
       ),
     )
     .handle("startRestore", ({ payload }) =>
-      forProject(
-        (project, caller) => startRestore(project, payload, accountIdOf(caller)),
-        Refused,
-        NotNow,
-      ),
+      forProject((project) => startRestore(project, payload), Refused, NotNow),
     )
     .handle("openRestoreDoor", () =>
       forProject((project) => openDoor(project, "restore"), Refused, NotNow),
     )
     .handle("finishRestore", () => forProject(finishRestore, Refused, NotNow))
     .handle("rewind", ({ payload }) =>
-      forProject(
-        (project, caller) => rewind(project, payload, accountIdOf(caller)),
-        Refused,
-        NotNow,
-      ),
+      forProject((project) => rewind(project, payload), Refused, NotNow),
     ),
 );
 

@@ -20,45 +20,29 @@ const words = {
 };
 
 function Projects() {
-  const { organizations, alone, sitesDomain, place } = Route.useLoaderData();
-  const hasProjects = alone.length > 0 || organizations.some(({ projects }) => projects.length);
-  const own = organizations.filter(({ isAdmin }) => isAdmin);
-  const open = own.filter(({ isFull }) => !isFull);
+  const { organization, hasTeams, teams, leads, sitesDomain, place } = Route.useLoaderData();
+  const own = teams.filter(({ isLead }) => isLead);
   return (
     <main className="page py-8 sm:py-12">
-      <h1>{hasProjects || !own.length ? "Projects" : "Make your first project"}</h1>
-      {!organizations.length && !alone.length && (
+      <h1>{hasTeams || !teams.length ? "Projects" : `Projects of ${organization}`}</h1>
+      {!teams.length && (
         <p className="mt-4 max-w-xl">
-          You aren’t in any organization now. To see projects here again, ask an admin of one to
-          invite you.
+          You aren’t in a team yet, so there is nothing here for you. These people can add you:{" "}
+          {leads.join(", ")}
         </p>
       )}
-      {organizations.map(({ id, name, projects }) => (
+      {teams.map(({ id, name, projects }) => (
         <section key={id} className="mt-8">
           <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-            <h2 className="break-words">{name}</h2>
-            <Link to="/organizations/$id" params={{ id }} className="link">
+            <h2 className="break-words">{hasTeams && name}</h2>
+            <Link to="/teams/$id" params={{ id }} className="link">
               People
             </Link>
           </div>
           {projects.length > 0 && <ProjectList projects={projects} sitesDomain={sitesDomain} />}
         </section>
       ))}
-      {alone.length > 0 && (
-        <section className="mt-8">
-          <h2>Projects of others</h2>
-          <ProjectList projects={alone} sitesDomain={sitesDomain} />
-        </section>
-      )}
-      {open.length > 0 ? (
-        <NewProject sitesDomain={sitesDomain} place={place} organizations={open} />
-      ) : (
-        own.length > 0 && (
-          <p className="text-muted mt-8">
-            Your organization has as many projects as it can have. Write to us if you need more.
-          </p>
-        )
-      )}
+      {own.length > 0 && <NewProject sitesDomain={sitesDomain} place={place} teams={own} />}
     </main>
   );
 }
@@ -99,16 +83,16 @@ const ProjectList = ({
 function NewProject({
   sitesDomain,
   place,
-  organizations,
+  teams,
 }: {
   readonly sitesDomain: string;
   /** Where this person is, if somebody knows. */
   readonly place: Place | null;
   /** Those in which this person can make one. */
-  readonly organizations: readonly { readonly id: string; readonly name: string }[];
+  readonly teams: readonly { readonly id: string; readonly name: string }[];
 }) {
-  const [first] = organizations;
-  const isChoice = organizations.length > 1;
+  const [first] = teams;
+  const isChoice = teams.length > 1;
   return (
     <ActionForm action={createProject} className="mt-12 max-w-md">
       {(form) => (
@@ -159,11 +143,11 @@ function NewProject({
           </p>
           {isChoice ? (
             <>
-              <label htmlFor={form.field("organization").id} className="mt-5 block font-semibold">
-                Organization
+              <label htmlFor={form.field("team").id} className="mt-5 block font-semibold">
+                Team
               </label>
-              <select {...form.field("organization")} className="input mt-1.5">
-                {organizations.map(({ id, name }) => (
+              <select {...form.field("team")} className="input mt-1.5">
+                {teams.map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
@@ -171,7 +155,7 @@ function NewProject({
               </select>
             </>
           ) : (
-            <input {...form.field("organization")} type="hidden" defaultValue={first?.id} />
+            <input {...form.field("team")} type="hidden" defaultValue={first?.id} />
           )}
           <div className="mt-5">
             <Action isBusy={form.pending}>Make the project</Action>

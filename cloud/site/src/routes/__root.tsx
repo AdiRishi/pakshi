@@ -59,7 +59,7 @@ function Shell({ children }: { children: ReactNode }) {
 const item = "text-muted hover:text-ink data-[status=active]:text-ink py-2 font-medium";
 
 function Everything() {
-  const { signedIn } = Route.useLoaderData();
+  const { signedIn, isAdministrator } = Route.useLoaderData();
   return (
     <>
       <header className="page flex items-center justify-between gap-4 py-4">
@@ -73,6 +73,11 @@ function Everything() {
               <Link to="/projects" className={item}>
                 Projects
               </Link>
+              {isAdministrator && (
+                <Link to="/people" className={item}>
+                  People
+                </Link>
+              )}
               <Link to="/account" className={item}>
                 Account
               </Link>

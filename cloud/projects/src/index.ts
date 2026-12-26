@@ -34,6 +34,7 @@ import {
   linkForAccount,
   linkForOwner,
   openDoor,
+  removePeople,
   renewKey,
 } from "./live-runtime.ts";
 import { outcomeOf } from "./outcome.ts";
@@ -158,9 +159,13 @@ export function openCloud(settings: CloudSettings) {
     setDomain: (project: Project, domain: ClaimedDomain) => answer(setDomain(project, domain)),
     removeDomain: (project: Project, hostname: string) => answer(removeDomain(project, hostname)),
     /** See `live-runtime.ts`. */
-    openDoor: (project: Project, purpose: DoorPurpose) => answer(openDoor(project, purpose)),
-    linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),
+    openDoor: (project: Project, purpose: DoorPurpose, holder: string) =>
+      answer(openDoor(project, purpose, holder)),
+    linkForOwner: (project: Project, asked: Parameters<typeof linkForOwner>[1]) =>
+      answer(linkForOwner(project, asked)),
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
+    removePeople: (project: Project, people: Parameters<typeof removePeople>[1]) =>
+      answer(removePeople(project, people)),
     /** Gives the project's site another key, which signs everybody out there. */
     renewKey: (project: Project) => answer(renewKey(project)),
     /** See `backup.ts`. */

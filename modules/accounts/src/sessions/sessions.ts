@@ -6,6 +6,8 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Fragment } from "effect/sql/Statement";
 
+import { isAccount } from "../people/may-sign-in.ts";
+
 const day = 86_400_000;
 /** Somebody who comes back within this time stays signed in. */
 export const sessionLasts = 90 * day;
@@ -73,7 +75,7 @@ export const sessionCondition = Effect.gen(function* () {
   if (mine === null) return null;
   const { sql } = yield* Database;
   return sql`${mine} AND EXISTS (SELECT 1 FROM accounts
-    WHERE accounts.id = accounts_sessions.account_id AND accounts.may_sign_in = 1)`;
+    WHERE accounts.id = accounts_sessions.account_id AND ${yield* isAccount})`;
 });
 
 const readSession = Effect.fnUntraced(function* (mine: Fragment | null) {

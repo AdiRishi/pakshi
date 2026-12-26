@@ -32,7 +32,7 @@ export const destroy = ({ confirm }: { readonly confirm: string | null }) =>
       yield* waitUntilDone(project);
       const until = dataGoesAt.toISOString();
       return {
-        text: `${name} is offline. Its data goes on ${until.slice(0, 10)}. Until then, an admin can bring it back on the project's page. If a webhook stays at a payment provider after that, you get an email that says which.`,
+        text: `${name} is offline. Its data goes on ${until.slice(0, 10)}. Until then, a lead of its team can bring it back on the project's page. If a webhook stays at a payment provider after that, you get an email that says which.`,
         data: { deleted: [], dataGoesAt: until },
       };
     }),

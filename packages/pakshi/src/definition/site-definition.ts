@@ -83,8 +83,12 @@ export interface SiteDefinition {
   data: Collections;
   /** Visitors can sign in. Adds `site.accounts` and `site.access`. */
   accounts?: {
-    /** "anyone" can make an account, or only people whom staff "invited". */
-    join: "anyone" | "invited";
+    /**
+     * "anyone" can make an account, or only people whom staff "invited". With
+     * `{ domains: ["school.example"] }`, it's everybody with an email address there, and whom staff invite.
+     * Take a domain out, and its people are signed out.
+     */
+    join: "anyone" | "invited" | { domains: readonly [string, ...string[]] };
     /** The default is ["email"], a code by email. */
     signInWith?: readonly ("email" | "google")[];
     /** What else you keep about each account. The sign-in page asks for the required ones, unless they say `visitor: "read"` or `"hidden"`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */

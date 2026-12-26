@@ -41,7 +41,7 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (text: strin
   if (!made)
     return yield* new Refusal({
       code: "not_found",
-      message: `${email} has no account at ${name}, where only people who were invited can sign in.`,
+      message: `${email} can't sign in at ${name}, which isn't open to everybody.`,
       fix: "Add them in Studio under People, and try again.",
     });
   const account = yield* findAccountByEmail(email);

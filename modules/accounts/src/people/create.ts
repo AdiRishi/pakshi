@@ -25,6 +25,7 @@ import { aboutFields, accountFields, splitAbout } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { needsInvitation } from "./may-sign-in.ts";
 import {
   cleanEmail,
   describeRow,
@@ -45,11 +46,20 @@ export const tellCreated = Effect.fnUntraced(function* (account: AccountRow) {
   return yield* (yield* Events).save("account.created", { account: yield* describeRow(account) });
 });
 
+export const refuseBlocked = staffRefusal("not_allowed", forStaff.said("person.blocked"));
+
 /** The person and what saves them. The batch breaks the rule `accounts.email` if there is one. */
 export const newPerson = Effect.fnUntraced(function* (
   person: Omit<
     PersonRow,
-    "id" | "created_at" | "updated_at" | "version" | "invited_at" | "unfinished_since"
+    | "id"
+    | "created_at"
+    | "updated_at"
+    | "version"
+    | "invited_at"
+    | "is_exception"
+    | "blocked_at"
+    | "unfinished_since"
   >,
 ) {
   const { sql } = yield* Database;
@@ -61,17 +71,19 @@ export const newPerson = Effect.fnUntraced(function* (
     updated_at: now,
     version: 1,
     invited_at: null,
+    is_exception: person.may_sign_in && (yield* needsInvitation(person.email)),
+    blocked_at: null,
     unfinished_since: null,
   };
   const { id, email, name, phone, language, fields } = row;
-  const { email_proven, may_sign_in, created_at, joined_at } = row;
+  const { email_proven, may_sign_in, is_exception, created_at, joined_at } = row;
   const statements: readonly Statement<object>[] = [
     sql`INSERT INTO accounts
-        (id, email, name, phone, language, fields, email_proven, may_sign_in, created_at,
-          updated_at, joined_at)
+        (id, email, name, phone, language, fields, email_proven, may_sign_in, is_exception,
+          created_at, updated_at, joined_at)
       VALUES (${id}, ${email}, ${name}, ${phone}, ${language}, ${yield* encodeFields(fields)},
-        ${Number(email_proven)}, ${Number(may_sign_in)}, ${created_at}, ${created_at},
-        ${joined_at})`,
+        ${Number(email_proven)}, ${Number(may_sign_in)}, ${Number(is_exception)}, ${created_at},
+        ${created_at}, ${joined_at})`,
     ...(yield* useFiles(id, fields)),
     ...(may_sign_in ? yield* tellCreated(yield* asAccount(row)) : []),
   ];

@@ -44,11 +44,11 @@ export class NoProject extends Schema.TaggedError<NoProject, { readonly brand: u
   }
 }
 
-export class AdminNeeded extends Schema.TaggedError<AdminNeeded, { readonly brand: unique symbol }>(
-  "@repo/cloud-contract/AdminNeeded",
-)("AdminNeeded", {}, { httpApiStatus: 403 }) {
+export class LeadNeeded extends Schema.TaggedError<LeadNeeded, { readonly brand: unique symbol }>(
+  "@repo/cloud-contract/LeadNeeded",
+)("LeadNeeded", {}, { httpApiStatus: 403 }) {
   override get message() {
-    return "Only an admin can do this. Ask one of the organization.";
+    return "Only a lead of the team can do this. Ask one of them.";
   }
 }
 
@@ -63,7 +63,7 @@ export class DeployKeyRefused extends Schema.TaggedError<
 ) {
   override get message() {
     return this.reason === "ended"
-      ? "This deploy key doesn't work any more. Somebody ended it, or whoever made it isn't an admin of the project any more. An admin makes a new one on the project's page."
+      ? "This deploy key doesn't work any more. Somebody ended it, or whoever made it doesn't lead the team any more. A lead makes a new one on the project's page."
       : "A deploy key can only deploy, which also saves the source, make a preview, roll back and read the status. Run this on a computer with `npx pakshi login`.";
   }
 }

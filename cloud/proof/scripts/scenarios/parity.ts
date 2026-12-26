@@ -69,7 +69,7 @@ async function sendNotices(note: string, send: Send) {
 
 /** Publishes a talk with what `pakshi import` uses. */
 async function importTalk({ cloud, project, passOn }: OpenProject) {
-  const { url, headers } = foundBy(await cloud.openDoor(project, "import"));
+  const { url, headers } = foundBy(await cloud.openDoor(project, "import", "proof"));
   const staff = createStaffClient({
     send: (path, init) => passOn(`${url}/deploy${path}`, { ...init, headers }),
   });
@@ -101,7 +101,7 @@ async function importTalk({ cloud, project, passOn }: OpenProject) {
     collection: "talks",
     entries: [{ id, languages, publishedAt: null }],
   });
-  const forBackup = foundBy(await cloud.openDoor(project, "backup"));
+  const forBackup = foundBy(await cloud.openDoor(project, "backup", "proof"));
   const backup = await passOn(`${url}/deploy/backup`, { headers: forBackup.headers });
   return { saved, published, backup: backup.status };
 }
