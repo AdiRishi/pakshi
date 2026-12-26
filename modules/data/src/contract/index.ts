@@ -110,6 +110,31 @@ export const data = contract("data", {
       reads: true,
       who,
     }),
+    tally: operation({
+      says: "How many fit and what a field adds up to, for each group that there is.",
+      input: {
+        ...reading,
+        where: Filter,
+        /** Names of fields, or a part of a day or a moment, as it is in the time zone of the site. */
+        by: Schema.Array(
+          Schema.Union([
+            Schema.String,
+            Schema.Struct({
+              part: Schema.Literals(["day", "week", "month", "year"]),
+              of: Schema.String,
+            }),
+          ]),
+        ),
+        /** The field to add up. */
+        sum: Schema.NullOr(Schema.String),
+        withPrivate: Schema.Boolean,
+      },
+      output: Schema.Array(
+        Schema.Struct({ group: Row, count: Schema.Int, sum: Schema.NullOr(Schema.Json) }),
+      ),
+      reads: true,
+      who,
+    }),
     left: operation({
       says: "How many places are free, by the capacity of the collection.",
       input: {

@@ -118,6 +118,84 @@ it("brings only what select names, with what include and the address of a page n
     await expect(listed(select)).rejects.toMatchObject({ code: "invalid" });
 });
 
+it("counts and adds up for each group, with the days of the site's time zone", async () => {
+  const money = (minor: number, currency: string) => ({ $money: [minor, currency] });
+  const siteWith = (currencies: readonly string[]) =>
+    siteOf(
+      {
+        bookings: collection(
+          "records",
+          {
+            status: { kind: "select", options: ["booked", "cancelled"] },
+            at: { kind: "datetime", optional: true },
+            day: { kind: "date" },
+            paid: { kind: "money", currency: "GBP", optional: true },
+            tip: { kind: "amount", currencies, optional: true },
+            cost: { kind: "number", private: true, default: 2 },
+          },
+          { owned: true },
+        ),
+      },
+      { timeZone: "Europe/London" },
+    );
+  const site = await openSite(siteWith(["GBP", "EUR"]));
+  const [asha, tom] = [signedInAs("asha"), signedInAs("tom")];
+  const book = (at: string | null, more: Record<string, Json>, who = asha) =>
+    site.create(
+      "bookings",
+      { status: "booked", at: at === null ? null : { $date: at }, day: "2027-03-28", ...more },
+      who,
+    );
+  // It is April there an hour before midnight in Greenwich, because the clocks changed on 28 March.
+  await book("2027-03-31T23:30:00.000Z", { paid: money(1000, "GBP"), tip: money(100, "EUR") });
+  // And January, because they haven't yet.
+  await book("2027-01-31T23:30:00.000Z", { paid: money(500, "GBP"), tip: money(50, "GBP") });
+  await book("2027-04-02T10:00:00.000Z", { status: "cancelled", tip: money(25, "EUR") });
+  await book(null, { paid: money(70, "GBP"), day: "2027-03-29" }, tom);
+
+  expect(await site.tally({ by: [{ part: "month", of: "at" }], sum: "paid" })).toEqual([
+    { group: { month: null }, count: 1, sum: money(70, "GBP") },
+    { group: { month: "2027-01" }, count: 1, sum: money(500, "GBP") },
+    { group: { month: "2027-04" }, count: 2, sum: money(1000, "GBP") },
+  ]);
+  // A Sunday belongs to the week of the Monday before.
+  const weeks = await site.tally({ by: [{ part: "week", of: "day" }, "status"], sum: null });
+  expect(weeks.map(({ group, count }) => [group["week"], group["status"], count])).toEqual([
+    ["2027-03-22", "booked", 2],
+    ["2027-03-22", "cancelled", 1],
+    ["2027-03-29", "booked", 1],
+  ]);
+  expect(await site.tally({ sum: "tip" })).toEqual([
+    { group: {}, count: 4, sum: [money(50, "GBP"), money(125, "EUR")] },
+  ]);
+  expect(await site.tally({ sum: "paid", where: { status: "none" } })).toEqual([
+    { group: {}, count: 0, sum: money(0, "GBP") },
+  ]);
+  expect(await site.tally({ sum: "tip", where: { status: "none" } })).toEqual([
+    { group: {}, count: 0, sum: [] },
+  ]);
+
+  // A visitor adds up only their own.
+  expect(await site.tally({ by: ["accountId"], sum: "paid" }, tom)).toEqual([
+    { group: { accountId: "tom" }, count: 1, sum: money(70, "GBP") },
+  ]);
+  await expect(site.tally({ sum: "cost" })).rejects.toMatchObject({ fields: ["cost"] });
+  expect(await site.tally({ sum: "cost", withPrivate: true })).toMatchObject([{ sum: 8 }]);
+  for (const by of [
+    ["at"],
+    ["status", "status"],
+    [{ part: "month", of: "status" }],
+    ["stauts"],
+  ] as const)
+    await expect(site.tally({ by })).rejects.toMatchObject({ code: "invalid" });
+
+  // Money that somebody gave in a currency of before is in the report too.
+  await site.release(siteWith(["GBP"]));
+  expect(await site.tally({ sum: "tip" })).toMatchObject([
+    { sum: [money(50, "GBP"), money(125, "EUR")] },
+  ]);
+});
+
 it("brings private fields to a visitor only for what they may open", async () => {
   const site = await openSite(
     siteOf({

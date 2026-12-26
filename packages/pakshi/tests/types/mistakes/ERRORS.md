@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 280 mistakes.
-- 161 answer with a sentence of Pakshi's in the first line.
+- 283 mistakes.
+- 163 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
-- 110 are TypeScript's own message.
+- 111 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -1609,7 +1609,7 @@ form({ fields: request, todo: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf$1<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "ed…'.
+Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf$2<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "ed…'.
 ```
 
 ## 165. The cart without a language, on a site with several
@@ -2878,4 +2878,34 @@ await cookery.data.recipes.all({ fields: { title: true } });
 
 ```text
 Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Use select, as in select: { title: true }.">'.
+```
+
+## 353. A sum of a text
+
+```ts
+await bunkhouse.system.data.stays.sum("name");
+```
+
+```text
+Argument of type '"name"' is not assignable to parameter of type '"name" & Problem<"sum adds up a number or an amount. To count entries by something, use count({ by: [...] }).">'.
+```
+
+## 354. Groups as in another library
+
+```ts
+await bunkhouse.system.data.stays.groupBy({ by: ["dormId"] });
+```
+
+```text
+Object literal may only specify known properties, and 'by' does not exist in type 'Problem<"Use count({ by: [\"status\"] }), or sum(\"total\", { by: [\"status\"] }).">'.
+```
+
+## 355. A row for each moment instead of each month
+
+```ts
+await bunkhouse.system.data.stays.count({ by: ["createdAt"] });
+```
+
+```text
+Type '"createdAt"' is not assignable to type '"arrives" | "dormId" | "email" | "leaves" | "name" | "people" | { readonly day?: "arrives" | "createdAt" | "leaves" | "updatedAt" | undefined; readonly month?: …'.
 ```
