@@ -121,6 +121,8 @@ const Saved = Schema.Struct({
   revision: Schema.String,
 });
 
+const readPayload = Schema.decodeSync(Schema.fromJsonString(Schema.Json));
+
 const idOf = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${key}`;
 
 const make = Effect.fnUntraced(function* (queue: JobQueue) {
@@ -153,7 +155,7 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
       });
       if (!fitting.length) return;
       yield* enqueue(
-        fitting.map(({ id, name, payload }) => ({ id, name, payload: JSON.parse(payload) })),
+        fitting.map(({ id, name, payload }) => ({ id, name, payload: readPayload(payload) })),
       );
       // It may have been saved again under its ID in the meantime, and that one must stay.
       yield* sql`DELETE FROM pakshi_jobs_saved
