@@ -40,5 +40,10 @@ export function History({ order }: { order: Order }) {
     }),
     ...event(cancelledAt, t("orders.story.cancelled")),
   ];
-  return <Story story={story.toSorted((one, other) => one.at - other.at)} />;
+  return (
+    <Story
+      story={story.toSorted((one, other) => one.at - other.at)}
+      about={{ kind: "order", collection: null, id: order.id }}
+    />
+  );
 }

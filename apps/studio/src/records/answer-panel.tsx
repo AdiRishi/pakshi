@@ -18,6 +18,7 @@ import { useDescribe } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank, readItems, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
+import { Notes } from "../notes/notes.tsx";
 import { useSite, type Collection } from "../shell/site.ts";
 import { recordQuery } from "./data.ts";
 import { useDeleting } from "./delete.ts";
@@ -150,6 +151,7 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
           ),
         ]}
       />
+      <Notes about={{ kind: "entry", collection: collection.name, id: record.id }} />
       {actions.dialog}
     </>
   );
