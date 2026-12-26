@@ -1,4 +1,4 @@
-import { Call, CodesADay, Database, Limits, rowsOf, sign } from "@repo/module/runtime";
+import { Call, CodesADay, Database, Limits, networkOf, rowsOf, sign } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -18,6 +18,9 @@ export const mostOpen = [
   { codes: 1_000, minutes: day },
 ] as const;
 
+/** How many of them one network can have in an hour, so that it takes three to use up those of the site. */
+const mostOpenInNetwork = { codes: 100, minutes: 60 };
+
 /**
  * A stranger can own a domain with any number of addresses, and type every code. So where the host sends
  * only so many in a day, a quarter is for people who had an account before.
@@ -35,21 +38,35 @@ export const takeOfHost = Effect.gen(function* () {
   return yield* (yield* Limits).take(yield* allOf);
 }).pipe(Effect.orDie);
 
-/** In how many minutes there can be one more, or `null` if there can be now. */
-export const minutesUntilOpen = Effect.fnUntraced(function* ({
-  codes,
-  minutes,
-}: (typeof mostOpen)[number]) {
+/** In how many minutes there can be one more, of the site or of one network. `null` if there can be now. */
+export const minutesUntilOpen = Effect.fnUntraced(function* (
+  { codes, minutes }: { readonly codes: number; readonly minutes: number },
+  network: string | null = null,
+) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const [first] = yield* readTime(sql`SELECT asked_at AS askedAt FROM accounts_open_codes
-    WHERE asked_at > ${now - minutes * minute} ORDER BY asked_at DESC LIMIT 1 OFFSET ${codes - 1}`);
+    WHERE asked_at > ${now - minutes * minute} AND ${network === null ? sql`1` : sql`network = ${network}`}
+    ORDER BY asked_at DESC LIMIT 1 OFFSET ${codes - 1}`);
   return first ? Math.ceil((first.askedAt + minutes * minute - now) / minute) : null;
 });
 
 const markOf = Effect.fnUntraced(function* (email: string, browser: string) {
   return sign((yield* Auth).key, JSON.stringify(["open code", email, browser]));
 });
+
+const networkMark = Effect.gen(function* () {
+  const { visitor } = yield* Call;
+  return sign(
+    (yield* Auth).key,
+    JSON.stringify(["open code in", networkOf(visitor?.address ?? null)]),
+  );
+});
+
+/** In how many minutes this network can ask for one more, or `null`. Whoever types theirs makes room. */
+export const minutesUntilNetwork = Effect.gen(function* () {
+  return yield* minutesUntilOpen(mostOpenInNetwork, yield* networkMark);
+}).pipe(Effect.orDie);
 
 /**
  * Counts one more code that this browser asks for, or says for whom there are none now, and until when.
@@ -62,6 +79,7 @@ export const openCode = Effect.fnUntraced(function* (email: string, browser: str
   }
   const { sql, transaction } = yield* Database;
   const mark = yield* markOf(email, browser);
+  const network = yield* networkMark;
   const now = yield* Clock.currentTimeMillis;
   return yield* transaction(
     Effect.gen(function* () {
@@ -70,8 +88,8 @@ export const openCode = Effect.fnUntraced(function* (email: string, browser: str
         const minutes = yield* minutesUntilOpen(limit);
         if (minutes !== null) return { notFor: "strangers", minutes } as const;
       }
-      yield* sql`INSERT INTO accounts_open_codes (id, mark, asked_at)
-        VALUES (${crypto.randomUUID()}, ${mark}, ${now})`;
+      yield* sql`INSERT INTO accounts_open_codes (id, mark, network, asked_at)
+        VALUES (${crypto.randomUUID()}, ${mark}, ${network}, ${now})`;
       return null;
     }),
   );

@@ -76,9 +76,10 @@ export const migrations: Migrations = [
       PRIMARY KEY (account_id, place)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_places_last_at ON accounts_places (last_at)`,
     /* The codes of the last day that nobody has typed. "mark" is of the address and of the browser that
-       asked, so nobody can read either. */
+       asked, and "network" of its network, so nobody can read them. */
     `CREATE TABLE accounts_open_codes (
-      id TEXT PRIMARY KEY, mark TEXT NOT NULL, asked_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+      id TEXT PRIMARY KEY, mark TEXT NOT NULL, network TEXT NOT NULL,
+      asked_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_open_codes_asked_at ON accounts_open_codes (asked_at)`,
     `CREATE INDEX accounts_open_codes_mark ON accounts_open_codes (mark)`,
   ],

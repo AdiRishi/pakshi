@@ -466,10 +466,18 @@ it("says the same to everybody when strangers ask for too many codes, and sends 
 it("lets a whole school in on its first morning, because a code that is typed no longer waits", async () => {
   const site = await openSite();
   for (let pupil = 0; pupil < 320; pupil++) {
-    const browser = site.browser(`203.0.113.${pupil % 8}`);
+    const browser = site.browser("203.0.113.1");
     await signIn(site, browser, `pupil${pupil}@school.example`);
     expect(visitorOf(browser).session).not.toBeNull();
   }
+  // A stranger there types none, and gets fewer.
+  const ask = async (one: number) => {
+    const browser = site.browser("203.0.113.2");
+    const email = `stranger${one}@far.example`;
+    return browser.submit(await browser.open(signInPage), signInPage, { email });
+  };
+  for (let one = 0; one < 100; one++) expect((await ask(one)).status).toBe(200);
+  expect((await ask(100)).status).toBe(429);
 });
 
 it("keeps codes for those who had an account before, also if a stranger types every one of theirs", async () => {

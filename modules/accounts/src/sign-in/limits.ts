@@ -25,7 +25,7 @@ const ofPlace = (
   what: "code" | "guess",
   whose: string,
   { address, browser }: From,
-  /** For a whole network in an hour. A whole school can be behind one address. */
+  /** For a whole network in an hour. */
   most: number,
 ): readonly Limit[] => {
   const place = browser === null ? ["network", networkOf(address)] : ["browser", browser];
@@ -42,7 +42,12 @@ const ofPlace = (
  * one more, or says in how many minutes there can be one.
  */
 export const codesFor = (email: string, from: From) => ({
-  takeFromHere: takeAll(ofPlace("code", email, from, 100)),
+  /**
+   * A school, or thousands of people with one mobile provider, can be behind one address. Whoever types
+   * 400 codes in an hour needs as many mailboxes, and `openCode` keeps enough for those who have an
+   * account. Of the codes that nobody types, a network has far fewer: see `mostOpenInNetwork`.
+   */
+  takeFromHere: takeAll(ofPlace("code", email, from, 400)),
   /**
    * Three networks together can use these up for the address of somebody else. For the rest of the day
    * its owner then gets no code on a new phone in a network where they have never signed in. A passkey,

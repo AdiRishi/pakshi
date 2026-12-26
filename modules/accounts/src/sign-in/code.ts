@@ -16,7 +16,7 @@ import { Auth } from "./auth.ts";
 import type { OfBrowser } from "./browser.ts";
 import { codeLasts, issueCode } from "./issue-code.ts";
 import { codesFor, guessing } from "./limits.ts";
-import { closeCodes, openCode, takeOfHost } from "./open-codes.ts";
+import { closeCodes, minutesUntilNetwork, openCode, takeOfHost } from "./open-codes.ts";
 import { isKnownHere } from "./places.ts";
 
 /** Whether somebody with this address can sign in here at all, once they have proven it. */
@@ -95,7 +95,9 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
   const known = yield* isKnownHere(person?.id ?? null);
   const from = { address: visitor?.address ?? null, browser: known.inBrowser ? guest : null };
   const codes = codesFor(email, from);
-  const tooMany = yield* codes.takeFromHere;
+  // What others in a network leave open doesn't stop somebody in a browser where they have signed in.
+  const tooMany =
+    (known.inBrowser ? null : yield* minutesUntilNetwork) ?? (yield* codes.takeFromHere);
   if (tooMany !== null) return { is: "too_many", minutes: tooMany } as const;
   const ofAddress = yield* codes.takeFromAll;
   const ofSite = ofAddress === null ? yield* openCode(email, guest) : null;
