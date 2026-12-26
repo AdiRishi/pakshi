@@ -14,7 +14,7 @@ export const followDelivery = `
     if (!chosen) return;
     for (const [part, id] of ${JSON.stringify(Object.entries(ofDelivery))})
       document.getElementById(id).textContent = chosen.dataset[part];
-    form.elements.namedItem("total").value = chosen.dataset.amount;
+    form.elements.namedItem("seen").value = chosen.dataset.seen;
   };
   form.addEventListener("change", showTotal);
   // A browser remembers what was chosen when somebody comes back to the page.

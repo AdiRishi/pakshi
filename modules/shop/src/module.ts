@@ -27,6 +27,7 @@ import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
 import { presentProducts } from "./catalogue/product.ts";
 import { followCatalogue, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
+import { openCheckout, placeFromSite } from "./checkout/own-page.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
@@ -138,6 +139,8 @@ const CallsLayer = ShopCalls.toLayer(
     "shop.cart.set": handle(setQuantity),
     "shop.cart.applyCode": handle(applyCode),
     "shop.checkout": handle(startCheckout),
+    "shop.open_checkout": handle(openCheckout),
+    "shop.place_order": handle(placeFromSite),
     "shop.orders.get": handle(getOrder),
     "shop.orders.mine": handle(listMine),
   })),

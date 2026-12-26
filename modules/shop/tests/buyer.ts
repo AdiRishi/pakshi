@@ -86,12 +86,11 @@ export function browserOf(
     const next = await send(url, hiddenIn((await get(url)).html));
     return { next, bank: bankOn(next) };
   };
-  /** Chooses a delivery on the page, whose script then writes the total of it into the form. */
+  /** Chooses a delivery on the page, whose script then writes into the form what the buyer sees. */
   const choose = ({ html }: SeenPage, form: Form) => ({
     ...form,
-    total:
-      new RegExp(`value="${form["delivery"]}"[^>]* data-amount="(\\d+)"`, "u").exec(html)?.[1] ??
-      "",
+    seen:
+      new RegExp(`value="${form["delivery"]}"[^>]* data-seen="(\\w+)"`, "u").exec(html)?.[1] ?? "",
   });
   /**
    * Presses the button of the checkout, and goes on to the bank. There is none for an order that costs

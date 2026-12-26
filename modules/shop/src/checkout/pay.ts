@@ -11,7 +11,7 @@ import { holdOrder } from "../orders/holds.ts";
 import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/rows.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { forVisitors } from "../texts/index.ts";
-import { type Quote, totalWith } from "./quote.ts";
+import type { Quote } from "./quote.ts";
 import { checkoutPath } from "./start.ts";
 
 /** What the buyer typed, once nothing is missing. */
@@ -101,7 +101,7 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
     once: null,
     // The number comes with the money, and so does a title that has it.
     title: say("yourOrder"),
-    amount: totalWith(quote, delivery),
+    amount: delivery.total,
     currency,
     buyer: { accountId: order.account_id, guest: order.guest, name, email },
     language,

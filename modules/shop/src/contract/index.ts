@@ -1,3 +1,4 @@
+import { partsOfPlace } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
 import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
@@ -201,6 +202,98 @@ export type Product = typeof Product.Type;
 /** `null` on a site with one language. */
 const language = Text;
 
+/** What a buyer types or chooses at the checkout. What is missing is as it was, or as their account says. */
+const Typed = Schema.Struct({
+  email: Schema.optionalKey(Schema.String),
+  name: Schema.optionalKey(Schema.String),
+  phone: Schema.optionalKey(Schema.String),
+  country: Schema.optionalKey(Schema.String),
+  line1: Schema.optionalKey(Schema.String),
+  line2: Schema.optionalKey(Schema.String),
+  city: Schema.optionalKey(Schema.String),
+  region: Schema.optionalKey(Schema.String),
+  postcode: Schema.optionalKey(Schema.String),
+  delivery: Schema.optionalKey(Schema.String),
+});
+
+const Choice = Schema.Struct({ value: Schema.String, label: Schema.String });
+
+/** Everything that a page of the site shows of a checkout. */
+const OpenedCheckout = Schema.Struct({
+  /** What can be bought now. Empty if everything is sold out or gone. */
+  lines: Schema.Array(
+    Schema.Struct({
+      title: Schema.String,
+      options: Options,
+      image: Schema.NullOr(WireImage),
+      quantity: Schema.Int,
+      note: Text,
+      total: WireMoney,
+    }),
+  ),
+  /** What isn't as the buyer left it in the cart, each as a sentence. */
+  changes: Schema.Array(Schema.String),
+  discount: Schema.NullOr(Discount),
+  codeProblem: Text,
+  /** Where the shop delivers. */
+  countries: Schema.Array(Choice),
+  country: Schema.String,
+  /** The parts of an address there, in the order of the post. */
+  address: Schema.Array(
+    Schema.Struct({
+      name: Schema.Literals(partsOfPlace),
+      label: Schema.String,
+      required: Schema.Boolean,
+      /** What is wrong with what the buyer has typed, such as a postcode that no place there has. */
+      problem: Text,
+      /** It shares its row with the next one or the one before. */
+      isShort: Schema.Boolean,
+      /** For the attributes of an input. */
+      autoComplete: Schema.String,
+      inputMode: Schema.Literals(["text", "numeric"]),
+      /** The states of the country. Empty for whatever is typed. */
+      choices: Schema.Array(Choice),
+    }),
+  ),
+  phoneRequired: Schema.Boolean,
+  deliveries: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      help: Schema.String,
+      /** The buyer comes for it, so nobody needs their address. */
+      collects: Schema.Boolean,
+      price: WireMoney,
+      /** Of the whole order with this delivery. */
+      total: WireMoney,
+      /** Send back that of the delivery whose total the buyer has read. */
+      seen: Schema.String,
+    }),
+  ),
+  /** The one that is chosen. `null` if there is none. */
+  deliveryId: Text,
+  /**
+   * Why nobody brings it to the buyer, who may still collect it: some things aren't taken there, the
+   * order is too heavy or costs too much for whatever goes there, the buyer first has to say their state
+   * or their postcode, or nothing goes to this address, or to this country.
+   */
+  noDelivery: Schema.NullOr(
+    Schema.Literals(["not_taken", "too_much", "say_where", "not_there", "not_in_country"]),
+  ),
+  /** The names of the things that aren't taken. */
+  notTaken: Schema.Array(Schema.String),
+  /** Pakshi's page for the same order, which works without scripts. */
+  pakshiPage: Schema.String,
+  /** What is known of the buyer. What isn't is empty. */
+  typed: Schema.Struct({
+    email: Schema.String,
+    name: Schema.String,
+    phone: Schema.String,
+    ...PlaceSchema.fields,
+  }),
+});
+export type OpenedCheckout = typeof OpenedCheckout.Type;
+
 /** What `site.shop` asks the Runtime for. */
 export const ShopCalls = calls(
   call("shop.products.get", {
@@ -253,6 +346,28 @@ export const ShopCalls = calls(
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
       cameFrom: Schema.String,
     },
+    output: Schema.Struct({ url: Schema.String }),
+    log: "never",
+  }),
+  /**
+   * What a checkout shows for what the buyer has chosen. `null` if it isn't theirs. `ended` is the page of
+   * the order once it is placed.
+   */
+  call("shop.open_checkout", {
+    input: {
+      language,
+      /** The secret in the address of the checkout. */
+      checkout: Schema.String,
+      chosen: Typed,
+      /** The country of the visitor as Cloudflare says it, such as "IN". */
+      from: Text,
+    },
+    output: Schema.NullOr(Schema.Union([OpenedCheckout, Schema.Struct({ ended: Schema.String })])),
+    reads: true,
+  }),
+  call("shop.place_order", {
+    input: { language, checkout: Schema.String, seen: Schema.String, typed: Typed },
+    /** Where the buyer pays, or their order if they have. */
     output: Schema.Struct({ url: Schema.String }),
     log: "never",
   }),

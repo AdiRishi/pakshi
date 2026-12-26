@@ -38,6 +38,8 @@ export interface Context {
   readonly page: string;
   /** The page of the site that they were on before this one. */
   readonly cameFrom: string | null;
+  /** The country that a visitor is probably in, as Cloudflare says it: "IN". */
+  readonly country: string | null;
   /** The languages that the visitor reads, as a browser writes them. */
   readonly reads: string;
   /** `null` in a handler. */
@@ -87,6 +89,7 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   isOpened: false,
   page: "/",
   cameFrom: null,
+  country: null,
   reads: "",
   visitor: null,
   words: { questions: {}, thanks: null },

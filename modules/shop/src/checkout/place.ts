@@ -1,0 +1,46 @@
+import { readerFor } from "@repo/module/runtime";
+import { payAtOnce } from "@repo/payments";
+import * as Effect from "effect/Effect";
+
+import { orderUrl } from "../order-page/url.ts";
+import type { OrderRow } from "../orders/rows.ts";
+import { forVisitors } from "../texts/index.ts";
+import { check } from "./answers.ts";
+import type { Look } from "./draft.ts";
+import { sayNone } from "./no-delivery.ts";
+import { askForMoney } from "./pay.ts";
+
+/**
+ * Asks for the money of an order, once nothing is missing and the buyer has seen what it costs. `seen`
+ * is that of the delivery that the page showed. It gives the address where the buyer goes on, or the
+ * mistakes, or `trouble`, which says why nothing was charged.
+ */
+export const placeOrder = Effect.fnUntraced(function* (
+  order: OrderRow,
+  { quote, typed, place }: Look,
+  seen: string,
+) {
+  const reader = yield* readerFor(order.language);
+  const { said } = forVisitors;
+  const checked = check(typed, quote, place, forVisitors.in(reader));
+  if ("mistakes" in checked)
+    return Object.keys(checked.mistakes).length ? checked : { trouble: sayNone(quote, reader) };
+  const { delivery } = checked.answers;
+  if (seen !== delivery.seen) {
+    // Without scripts, a page has the total of the delivery that was chosen before.
+    const isOther = quote.deliveries.some((way) => way.seen === seen);
+    const amount = { minorUnits: delivery.total, currency: quote.currency };
+    const now = said("totalNow", { delivery: delivery.name, amount });
+    return { trouble: isOther ? now : said("changed") };
+  }
+  const payment = yield* askForMoney(order, quote, checked.answers).pipe(
+    Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
+  );
+  // They have paid it in another tab.
+  if (payment === null) return { url: yield* orderUrl(order) };
+  // Somebody else was faster, or a provider doesn't take so little.
+  if (!("id" in payment))
+    return { trouble: said(payment.code === "invalid" ? "tooLittle" : "changed") };
+  const paying = yield* payAtOnce({ id: payment.id, amount: delivery.total });
+  return "trouble" in paying ? paying : { url: new URL(paying.url) };
+});

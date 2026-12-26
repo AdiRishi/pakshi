@@ -86,6 +86,7 @@ const inputs = (booking: string, account: string) => ({
   "shop.cart.get": { language: null },
   "shop.categories": { language: null },
   "shop.orders.get": { link: "1" },
+  "shop.open_checkout": { checkout: "1", language: null, chosen: {}, from: null },
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, ...firstPage, language: null },

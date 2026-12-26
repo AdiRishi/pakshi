@@ -1,0 +1,122 @@
+import { autoComplete, isNumber, type PlaceForm } from "@repo/addresses";
+import { chooseLanguage } from "@repo/data";
+import { inEnglish, type Said } from "@repo/definition/texts";
+import { wireMoney } from "@repo/definition/wire";
+import { readerFor, Refusal, Site } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { explainCode } from "../cart/explain-code.ts";
+import type { OpenedCheckout, ShopInput } from "../contract/index.ts";
+import { orderUrl } from "../order-page/url.ts";
+import { forVisitors } from "../texts/index.ts";
+import { fields, type Mistakes } from "./answers.ts";
+import { tellDifference } from "./differences.ts";
+import { type Draft, findCheckout, lookAt } from "./draft.ts";
+import { nameOfCountry, whyNone } from "./no-delivery.ts";
+import { placeOrder } from "./place.ts";
+import { deliveryOf } from "./quote.ts";
+import { pageOf } from "./start.ts";
+
+/** The checkout in the language of the page, which the order then keeps. */
+const open = Effect.fnUntraced(function* (secret: string, asked: string | null) {
+  const { order, draft } = yield* findCheckout(secret);
+  const language = yield* chooseLanguage(asked);
+  const mine: Draft | null = draft && { ...draft, order: { ...draft.order, language } };
+  return { order, draft: mine, reader: yield* readerFor(language) };
+});
+
+const partsOf = ({ rows, labels, needs, regions, postcode }: PlaceForm, mistakes: Mistakes) =>
+  rows.flatMap((row) =>
+    row.map((name) => ({
+      name,
+      label: labels[name],
+      problem: mistakes[name] ?? null,
+      required: needs.includes(name),
+      isShort: row.length > 1,
+      autoComplete: autoComplete[name],
+      inputMode:
+        name === "postcode" && postcode && isNumber(postcode)
+          ? ("numeric" as const)
+          : ("text" as const),
+      choices:
+        name === "region" ? regions.map(({ code, name: label }) => ({ value: code, label })) : [],
+    })),
+  );
+
+export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
+  checkout,
+  language,
+  chosen,
+  from,
+}: ShopInput<"shop.open_checkout">) {
+  const { order, draft, reader } = yield* open(checkout, language);
+  if (order && order.status !== "draft") return { ended: (yield* orderUrl(order)).href };
+  if (!draft) return null;
+  const { quote, typed, place, countries, mistakes } = yield* lookAt(draft, {
+    typed: chosen,
+    // What was typed belongs to the country beside it, and what is known perhaps to the one before.
+    fieldsOf: chosen.postcode === undefined ? undefined : chosen.country,
+    from,
+  });
+  const { things, code, currency, country } = quote;
+  const noDelivery = whyNone(quote);
+  const money = (amount: number) => wireMoney(amount, currency);
+  const { country: _, delivery, ...about } = typed;
+  return {
+    lines: things.map(({ title, options, image, quantity, note, price }) => ({
+      title,
+      options,
+      image,
+      quantity,
+      note: note || null,
+      total: money(price * quantity),
+    })),
+    changes: quote.differences.map((one) => tellDifference(one, forVisitors.in(reader), currency)),
+    discount: code.takes && { code: code.name, amount: money(quote.discount) },
+    codeProblem: code.problem && (yield* explainCode(code.problem, currency, reader)),
+    countries: countries.map((one) => ({ value: one, label: nameOfCountry(one, reader) })),
+    country,
+    address: partsOf(place, mistakes),
+    phoneRequired: place.needsPhone,
+    deliveries: quote.deliveries.map(({ id, name, help, collects, price, total, seen }) => ({
+      id,
+      name,
+      help,
+      collects,
+      seen,
+      price: money(price),
+      total: money(total),
+    })),
+    deliveryId: deliveryOf(quote, delivery)?.id ?? null,
+    pakshiPage: new URL(pageOf(checkout), (yield* Site).address).href,
+    noDelivery,
+    notTaken: noDelivery === "not_taken" ? quote.notTaken : [],
+    typed: { ...about, country },
+  } satisfies OpenedCheckout;
+});
+
+/** Shows the buyer the sentence of the checkout in place of a general one. */
+const refuse = (code: Refusal["code"], says: Said) =>
+  new Refusal({ code, message: inEnglish(says), says });
+
+export const placeFromSite = Effect.fn("shop.place_order")(function* ({
+  checkout,
+  language,
+  seen,
+  typed,
+}: ShopInput<"shop.place_order">) {
+  const { order, draft } = yield* open(checkout, language);
+  if (order && order.status !== "draft") return { url: (yield* orderUrl(order)).href };
+  if (!draft) return yield* refuse("not_found", forVisitors.said("lost"));
+  const shown = yield* lookAt(draft, { typed, from: null, fieldsOf: typed.country });
+  if (!shown.quote.things.length) return yield* refuse("condition", forVisitors.said("nothing"));
+  const placed = yield* placeOrder(draft.order, shown, seen);
+  if ("trouble" in placed) return yield* refuse("condition", placed.trouble);
+  if ("url" in placed) return { url: placed.url.href };
+  const { mistakes } = placed;
+  const problems = fields.flatMap((field) => {
+    const message = mistakes[field];
+    return message === undefined ? [] : [{ field, path: field, label: field, message }];
+  });
+  return yield* new Refusal({ code: "invalid", message: problems[0]?.message ?? "", problems });
+});

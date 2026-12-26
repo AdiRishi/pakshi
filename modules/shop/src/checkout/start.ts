@@ -1,6 +1,7 @@
 import { chooseLanguage } from "@repo/data";
 import { newSecret } from "@repo/definition/values";
 import { Call, Database, Refusal, Site } from "@repo/module/runtime";
+import { inLanguage } from "@repo/pages";
 import { checkKeys, holdFor } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -14,11 +15,17 @@ import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
 import { shopOfSite } from "../site.ts";
 
+/** Pakshi's page for this checkout, which every site has. */
+export const pageOf = (secret: string) => `/pakshi/checkout/${secret}`;
+
 /** The page for the address and the delivery, as a path. It can be on a page of the site's own. */
-export const checkoutPath = Effect.fnUntraced(function* ({ secret }: Pick<OrderRow, "secret">) {
+export const checkoutPath = Effect.fnUntraced(function* ({
+  secret,
+  language,
+}: Pick<OrderRow, "secret" | "language">) {
   const { checkout: own } = (yield* Call).release.definition.pages;
-  if (own === undefined) return `/pakshi/checkout/${secret}`;
-  const url = new URL(own, (yield* Site).address);
+  if (own === undefined) return pageOf(secret);
+  const url = yield* inLanguage(new URL(own, (yield* Site).address), language);
   url.searchParams.set("checkout", secret);
   return `${url.pathname}${url.search}`;
 });
@@ -88,5 +95,5 @@ const open = Effect.fnUntraced(function* (
     sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,
     ...(yield* holdThings(order, items, now + holdFor)),
   ]);
-  return order;
+  return { secret: order.secret, language };
 });

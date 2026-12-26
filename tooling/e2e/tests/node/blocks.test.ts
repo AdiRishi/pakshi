@@ -16,6 +16,8 @@ const blocks = await Promise.all(
     "sign-in-actions.ts",
     "account.tsx",
     "account-actions.ts",
+    "checkout.tsx",
+    "checkout-actions.ts",
     "order.tsx",
     "order-queries.ts",
   ].map(
@@ -36,7 +38,7 @@ export const site = defineSite({
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
   shop: { deliverTo: ["GB"] },
-  pages: { signIn: "/welcome", account: "/you", order: "/order" },
+  pages: { signIn: "/welcome", account: "/you", checkout: "/checkout", order: "/order" },
   data: {
     home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     pots: records({ owned: true, whenAccountDeleted: "delete", fields: { glaze: field.text() } }),
@@ -60,7 +62,7 @@ export const buy = action({
   input: { variant: field.text() },
   run: async ({ input }) => {
     await site.shop.cart.add(input.variant, 2);
-    return site.shop.checkout();
+    return site.shop.checkout.start();
   },
 });
 `,
@@ -98,6 +100,16 @@ export const Route = createFileRoute("/buy/$variant")({
       {() => <button>Buy it</button>}
     </ActionForm>
   ),
+});
+`,
+  "src/routes/checkout.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { Checkout } from "../blocks/checkout";
+import { openCheckout } from "../blocks/checkout-actions";
+
+export const Route = createFileRoute("/checkout")({
+  loader: () => openCheckout(),
+  component: () => <Checkout checkout={Route.useLoaderData()} />,
 });
 `,
   "src/routes/order.tsx": `
@@ -307,17 +319,19 @@ it("leads whoever has paid to the page of their order, which opens on another de
     once: "first",
     changes: [{ product: entry.id, variant, revision: 0, from: 0, to: 5 }],
   });
-  await staff.call("shop.save_delivery", {
-    id: "post",
-    name: { [language]: "Royal Mail" },
-    help: {},
-    goesTo: ["GB"],
-    notTo: [],
-    collects: false,
-    price: { by: "order", price: { $money: [395, "GBP"] } },
-    freeFrom: null,
-    notFor: [],
-  });
+  const postFor = (pence: number) =>
+    staff.call("shop.save_delivery", {
+      id: "post",
+      name: { [language]: "Royal Mail" },
+      help: {},
+      goesTo: ["GB"],
+      notTo: [],
+      collects: false,
+      price: { by: "order", price: { $money: [pence, "GBP"] } },
+      freeFrom: null,
+      notFor: [],
+    });
+  await postFor(395);
 
   await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Buy it" }).click();
@@ -329,7 +343,22 @@ it("leads whoever has paid to the page of their order, which opens on another de
     Postcode: "LS1 1AA",
   }))
     await page.getByLabel(label, { exact: true }).fill(text);
+  await postFor(495);
   await page.getByRole("button", { name: "Pay £39.95" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Something in your order has changed since you opened this page. Please look at it again.",
+  );
+
+  const withoutScripts = await browser.newContext({
+    javaScriptEnabled: false,
+    storageState: await page.context().storageState(),
+  });
+  const plain = await withoutScripts.newPage();
+  await plain.goto(page.url());
+  await plain.getByRole("link", { name: "Check out on a page without it" }).click();
+  await expect(plain.getByRole("button", { name: "Pay £40.95" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Pay £40.95" }).click();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
 
@@ -339,4 +368,4 @@ it("leads whoever has paid to the page of their order, which opens on another de
   await expect(elsewhere.getByText("Celadon bowl")).toBeVisible();
   // The data of the page is in its HTML too.
   expect(await elsewhere.content()).not.toContain("emily@home.example");
-});
+}, 60_000);
