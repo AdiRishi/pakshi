@@ -97,7 +97,7 @@ export const ImportCalls = calls(
           Schema.Struct({
             /** `null` if no field is to blame. */
             field: Schema.NullOr(Schema.String),
-            /** Such as "news.title is required." */
+            /** Such as "title is required." */
             text: Schema.String,
           }),
         ),

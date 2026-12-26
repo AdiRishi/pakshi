@@ -55,7 +55,7 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     </p>`;
     return yield* message(visit, say("onItsWay"), say("onItsWayWhy"), { more });
   }
-  if (payment.state !== "closed") return yield* toReturn(visit, payment);
+  if (payment.state !== "closed" && !payment.mistaken) return yield* toReturn(visit, payment);
   const back = html`<p>
     <a class="button second" href="${(yield* cameFrom(payment)).href}" target="_top"
       >${say("goneBack")}</a

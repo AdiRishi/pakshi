@@ -1,4 +1,5 @@
 import { placeForm } from "@repo/addresses/world";
+import { Records } from "@repo/data";
 import type { Said } from "@repo/definition/texts";
 import { dayOf, isDay, isEmailAddress } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
@@ -8,7 +9,8 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { newAttempt, type Payment } from "../books/rows.ts";
+import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
+import { runTheirs } from "../books/theirs.ts";
 import type { money } from "../contract/staff.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
@@ -16,7 +18,7 @@ import { announce } from "../receipts/announce.ts";
 import { askFirst } from "../refunding/ask-first.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { undoRecord } from "../refunding/mistake.ts";
-import { closeUnpaid } from "../refunding/refund.ts";
+import { checkLeft, closeUnpaid, leftOf } from "../refunding/refund.ts";
 import { takenByHand, wayOf } from "../rules/by-hand.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
@@ -91,10 +93,10 @@ const whoPaid = Effect.fnUntraced(function* (
   const typed = { ...place, name, withheld };
   const read = readTyped(missing, typed, payment, yield* staffReader);
   const [wrong] = Object.entries(read.mistakes);
-  if (wrong)
-    return yield* staffRefusal("invalid", wrong[1], {
-      fields: [wrong[0] === "name" ? "name" : "place"],
-    });
+  if (wrong) {
+    const field = wrong[0] === "name" ? "name" : "place";
+    return yield* staffRefusal("invalid", said(`record.no_${field}`), { fields: [field] });
+  }
   return { buyerName: read.name, buyerPlace: read.place };
 });
 
@@ -171,15 +173,24 @@ export const recordPayment = Effect.fnUntraced(function* ({
   );
 });
 
+/** They pressed it twice, or a colleague was faster and chose the same. */
+const sameOutcome = ({ instead }: Payment, outcome: "owed" | "cancel") => {
+  const chosen = instead === null ? "cancel" : "owed";
+  return chosen === outcome
+    ? Effect.succeed({ instead })
+    : refuse(said(`mistake.chosen_${chosen}`));
+};
+
 /** There never was any money. Staff say whether the buyer still has to pay. */
 export const recordWasAMistake = Effect.fnUntraced(function* ({
   payment: id,
+  left,
   reason,
   outcome,
 }: InputOf<typeof money, "was_a_mistake">) {
   const payment = yield* paymentOf(id);
   if (!(yield* recordOf(payment))) return yield* refuse(said("mistake.notByHand"));
-  if (payment.mistaken) return { instead: payment.instead };
+  if (payment.mistaken) return yield* sameOutcome(payment, outcome);
   yield* askFirst(yield* readFacts({ payment }));
   const staff = yield* staffName;
   const call = yield* Call;
@@ -188,7 +199,9 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
       const latest = yield* paymentOf(id);
       const attempt = yield* recordOf(latest);
       if (!attempt) return yield* refuse(said("mistake.notByHand"));
-      if (latest.mistaken) return { instead: latest.instead };
+      if (latest.mistaken) return yield* sameOutcome(latest, outcome);
+      const facts = yield* readFacts({ payment: latest });
+      yield* checkLeft(leftOf(facts, id), left, latest.currency);
       const mistake = { payment: latest, attempt, staff, reason, outcome };
       return { instead: yield* undoRecord(mistake) };
     }),
@@ -225,11 +238,18 @@ export const askForMoney = Effect.fnUntraced(function* ({
 
 export const takeBillBack = Effect.fnUntraced(function* ({
   payment: id,
+  cancels = false,
 }: InputOf<typeof money, "take_bill_back">) {
   const payment = yield* paymentOf(id);
   if (payment.bill === null) return yield* refuse(said("bill.ofTheSite"));
   if (payment.state === "closed") return;
   yield* checkOpen(payment);
   if (yield* closePages(payment)) return yield* refuse(said("record.paid"));
-  yield* closeUnpaid(id);
+  const record = recordFor(payment);
+  yield* transaction(
+    Effect.gen(function* () {
+      yield* closeUnpaid(id);
+      if (cancels && record) yield* runTheirs((yield* Records).delete([record]));
+    }),
+  );
 });

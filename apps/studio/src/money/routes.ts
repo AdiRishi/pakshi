@@ -1,7 +1,6 @@
 import { createRoute } from "@tanstack/react-router";
 import { Banknote } from "lucide-react";
 
-import { readView } from "../listing/view.ts";
 import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
@@ -27,7 +26,7 @@ const root = createRoute({
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: readView,
+  validateSearch: readAddress,
   component: lazyPage(() => import("./payments-page.tsx"), "PaymentsPage"),
 });
 
@@ -40,7 +39,7 @@ const one = createRoute({
 const memberships = createRoute({
   getParentRoute: () => root,
   path: "memberships",
-  validateSearch: readView,
+  validateSearch: readAddress,
   component: lazyPage(() => import("./memberships-page.tsx"), "MembershipsPage"),
 });
 

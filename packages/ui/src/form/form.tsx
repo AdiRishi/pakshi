@@ -19,6 +19,7 @@ import {
   ReceivingContext,
   TriedContext,
 } from "./unreadable.tsx";
+import { useEnter } from "./use-enter.ts";
 import type { FormHandle } from "./use-form.ts";
 
 interface FormProps {
@@ -59,8 +60,7 @@ export function FormElement({
   children,
 }: FormElementProps) {
   const element = useRef<HTMLFormElement>(null);
-  /** While somebody holds Enter down anywhere but on the button, which can send a form too. */
-  const isByEnter = useRef(false);
+  const { watch, leadsToButton } = useEnter();
   const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
   const [files, setFiles] = useState(0);
@@ -89,28 +89,16 @@ export function FormElement({
     if (refusals) element.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [refusals]);
 
-  useEffect(() => {
-    const form = element.current;
-    const press = ({ key, target }: KeyboardEvent) => {
-      const isOnButton = target instanceof HTMLButtonElement && target.type === "submit";
-      isByEnter.current = key === "Enter" && !isOnButton;
-    };
-    const release = () => {
-      isByEnter.current = false;
-    };
-    form?.addEventListener("keydown", press);
-    form?.addEventListener("keyup", release);
-    form?.addEventListener("pointerdown", release);
-    return () => {
-      form?.removeEventListener("keydown", press);
-      form?.removeEventListener("keyup", release);
-      form?.removeEventListener("pointerdown", release);
-    };
-  }, []);
-
+  const hold = useCallback(
+    (form: HTMLFormElement | null) => {
+      element.current = form;
+      return watch(form);
+    },
+    [watch],
+  );
   return (
     <form
-      ref={element}
+      ref={hold}
       id={id}
       tabIndex={-1}
       noValidate
@@ -119,9 +107,7 @@ export function FormElement({
         event.preventDefault();
         // A form in a dialog lies in the form that opened it, as React sees it.
         event.stopPropagation();
-        const { submitter } = event.nativeEvent;
-        if (isSerious && isByEnter.current && submitter instanceof HTMLElement) submitter.focus();
-        else onSubmit(complete);
+        if (!isSerious || !leadsToButton(event.nativeEvent)) onSubmit(complete);
       }}
     >
       <ReceivingContext value={receive}>

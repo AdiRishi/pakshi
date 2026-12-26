@@ -11,6 +11,8 @@ import { FormDialog } from "../../components/dialog.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { Group } from "../../fields/group.tsx";
+import { useWords } from "../../i18n/words.ts";
+import { useMoney } from "../../money/names.ts";
 import {
   amountBack,
   RefundAmount,
@@ -19,7 +21,7 @@ import {
   type TypedAmount,
 } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
-import { useMoney } from "../../money/words.ts";
+import { words as ofMoney } from "../../money/words.ts";
 import { useCan, useHasSecondStep } from "../../shell/me.ts";
 import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
@@ -31,6 +33,7 @@ import { Counter } from "./counter.tsx";
 export function TakeBack({ order, onClose }: { order: Order; onClose: () => void }) {
   const { t } = useTranslation();
   const explain = useExplain();
+  const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const describe = useThings();
   const sayRefund = useRefundWords();
@@ -59,7 +62,11 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const isAll = lines.every(({ id: line, left }) => counts.get(line) === left);
 
   const canRefund = can("payments.refund") && status !== "cancelled";
-  const prepared = useQuery({ ...ask("money.prepare_refund", { payment }), enabled: canRefund });
+  const prepared = useQuery({
+    ...ask("money.prepare_refund", { payment, left: null }),
+    staleTime: 0,
+    enabled: canRefund,
+  });
   const currency = useSite().shop?.currency ?? "";
   const [none, most = none] = [wireMoney(0, currency), prepared.data?.left];
   const isEmpty = prepared.isSuccess && most.$money[0] === 0;
@@ -153,7 +160,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
         />
       )}
       <output className="bg-wash block rounded-xl px-4 py-3 text-pretty">
-        <span className="sr-only">{t("refund.summary")}: </span>
+        <span className="sr-only">{ofPayments.summary}: </span>
         {things.length === 0
           ? t("takeBack.nothing")
           : [

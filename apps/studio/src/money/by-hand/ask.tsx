@@ -8,37 +8,37 @@ import {
   TextField,
   toast,
   useForm,
+  type Action,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { HandCoins } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../../api.ts";
-import { Button } from "../../components/button.tsx";
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import { useSite, useSiteLanguageName } from "../../shell/site.ts";
-import { providersQuery } from "../data.ts";
+import { providersQuery, refreshShopAndMoney } from "../data.ts";
 import { words } from "./words.ts";
 
-/** Writes a bill for anything, for whoever may write payments down. */
-export function AskForMoney() {
+/** Lets whoever may write payments down write a bill for anything. */
+export function useAskForMoney() {
   const text = useWords(words);
   const [isOpen, setIsOpen] = useState(false);
   const mayAsk = useCan()("payments.record");
   const { data } = useQuery({ ...providersQuery, enabled: mayAsk });
   const currencies = [...new Set(data?.flatMap((one) => one.currencies))];
-  if (!currencies.length) return null;
-  return (
-    <>
-      <Button icon={<HandCoins aria-hidden />} onClick={() => setIsOpen(true)}>
-        {text.ask}
-      </Button>
-      {isOpen && <Bill currencies={currencies} onClose={() => setIsOpen(false)} />}
-    </>
-  );
+  const action: Action = {
+    label: text.ask,
+    icon: <Plus aria-hidden />,
+    onAction: () => setIsOpen(true),
+  };
+  return {
+    action: currencies.length ? action : undefined,
+    dialog: isOpen && <Bill currencies={currencies} onClose={() => setIsOpen(false)} />,
+  };
 }
 
 interface BillProps {
@@ -90,8 +90,8 @@ function Bill({ currencies, onClose }: BillProps) {
           sends,
           once,
         });
-        await client.invalidateQueries();
         toast.success(text.askDone);
+        await refreshShopAndMoney(client);
         await navigate({ to: "/payments/$id", params: { id } });
       }),
   });

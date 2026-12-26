@@ -19,7 +19,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { refundAlert } from "./link.ts";
 import { refundOnce } from "./refund.ts";
 
-/** So long an order keeps its things while its buyer is asked for the money again. */
+/** So long an order or a booking waits while its buyer is asked for the money again. */
 const keepsFor = 30 * 86_400_000;
 
 interface Mistake {
@@ -157,7 +157,8 @@ const sameThing = Effect.fnUntraced(function* (
   return {
     opens,
     opensUntil,
-    ...(isOne && { forCollection: made.collection, forId: made.id }),
+    // Nobody else can have its place meanwhile, so it doesn't wait for ever.
+    ...(isOne && { forCollection: made.collection, forId: made.id, heldUntil: now + keepsFor }),
   };
 });
 

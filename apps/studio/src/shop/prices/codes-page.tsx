@@ -10,7 +10,7 @@ import { Empty } from "../../components/states.tsx";
 import { nameDay } from "../../format/dates.ts";
 import { ListPage } from "../../listing/list-page.tsx";
 import type { ListView } from "../../listing/view.ts";
-import { useMoney } from "../../money/words.ts";
+import { useMoney } from "../../money/names.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite, type Site } from "../../shell/site.ts";
 import { codesQuery, type Code } from "../data.ts";

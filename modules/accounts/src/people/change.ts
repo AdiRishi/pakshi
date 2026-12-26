@@ -88,6 +88,12 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
           now: email,
         });
       yield* batch([
+        ...(before.email !== null && email !== before.email
+          ? [
+              sql`INSERT INTO accounts_former_addresses VALUES (${id}, ${before.email})
+                ON CONFLICT DO NOTHING`,
+            ]
+          : []),
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)},
           may_sign_in = ${Number(may_sign_in)},
