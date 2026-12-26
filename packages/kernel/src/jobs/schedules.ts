@@ -33,8 +33,8 @@ const startedMeanwhile = "schedules.started";
 const keepFailures = 30 * 86_400_000;
 
 /**
- * Runs every minute. It starts the schedules that are due and sends what was left behind. It
- * compares what is stored with what the live release wants, so a release needs no step of its own.
+ * Saves a job for each schedule that is due. It compares what is stored with what the live release
+ * wants, so a release needs no step of its own, only this once.
  */
 export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
   const { sql, batch, guard } = yield* Database;
@@ -83,5 +83,4 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
   for (const { name } of wanted) known.delete(name);
   for (const name of known.keys()) yield* sql`DELETE FROM pakshi_schedules WHERE name = ${name}`;
   yield* sql`DELETE FROM pakshi_jobs_failed WHERE failed_at < ${now - keepFailures}`;
-  yield* jobs.sweep;
 });

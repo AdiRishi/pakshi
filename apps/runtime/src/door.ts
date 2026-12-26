@@ -14,8 +14,6 @@ export type Door =
       readonly door: "preview";
       readonly release: number;
     }
-  /** Whoever has the queue and the clock: this Worker itself, or Pakshi Cloud for all projects. */
-  | { readonly door: "platform" }
   /** The Runtime's own address, where staff work and a deployment reaches it. */
   | { readonly door?: undefined };
 

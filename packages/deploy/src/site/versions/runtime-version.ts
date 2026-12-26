@@ -67,7 +67,7 @@ export function runtimeVersion(
         searchIndex,
         address,
         studioAddress,
-        JOBS: { type: "queue", queue_name: names.jobs },
+        JOBS_A_MINUTE: null,
         EMAIL: { type: "send_email" },
         SITE: { type: "service", service: names.site, props: fromPakshi },
         CANDIDATE: null,
