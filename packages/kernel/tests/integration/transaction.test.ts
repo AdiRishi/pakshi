@@ -1,5 +1,7 @@
 import { Database, Refusal } from "@repo/module/runtime";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Scheduler from "effect/Scheduler";
 import { expect, it } from "vitest";
 
 import { openKitchen } from "../kitchen.ts";
@@ -62,4 +64,14 @@ it("stops a transaction that would wait, at once and for good", async () => {
   await scheduler.wait(150);
   expect(waited).toBe(false);
   expect(await kitchen.rows(dishes)).toEqual([]);
+});
+
+it("goes on without a pause, however long the work is and whichever service does it", async () => {
+  const kitchen = await openKitchen();
+  // The services of the Runtime bring one along, and nobody empties its queue in a transaction.
+  const theirs = Context.make(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"));
+  const cook = Effect.forEach(Array.from({ length: 5000 }), () => Effect.succeed("dal"));
+  const work = Effect.all([cook, Effect.provideContext(cook, theirs), order("rice")]);
+  await kitchen.run(transaction(work));
+  expect(await kitchen.rows(dishes)).toEqual([{ dish: "rice" }]);
 });

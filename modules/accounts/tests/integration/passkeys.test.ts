@@ -79,7 +79,7 @@ it("adds a passkey only for somebody who has just signed in", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
   const site = await openSite({ pages: { signIn: "/welcome" } });
   const browser = site.browser();
-  const first = { status: 200, to: "/welcome?returnTo=%2Fyou" };
+  const first = { status: 200, to: "/welcome?returnTo=%2Fyou&language=en-GB" };
   expect(await new Phone().add(browser)).toEqual(first);
   await signIn(site, browser, asha);
   vi.setSystemTime(new Date("2027-01-01T09:11:00Z"));
@@ -199,7 +199,9 @@ it("lets nobody in with a passkey who was blocked, or who comes with a new accou
   expect(await phone.signIn(site.browser())).toEqual(refused);
   const second = site.browser();
   await signIn(site, second, "asha+2@home.example");
-  expect(await new Phone().add(second)).toMatchObject({ to: "/welcome?returnTo=%2Fyou" });
+  expect(await new Phone().add(second)).toMatchObject({
+    to: "/welcome?returnTo=%2Fyou&language=en-GB",
+  });
 
   // Their phone can be somebody else's by the time that they are let in again.
   await site.ask("accounts.unblock", { id: id ?? "" });

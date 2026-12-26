@@ -23,6 +23,10 @@ const reading = {
   collection: Schema.String,
   /** `null` on a site with one language. */
   language: Schema.NullOr(Schema.String),
+  /** Whether an entry that isn't published in this language may come in another one. */
+  fallback: Schema.optionalKey(Schema.Boolean),
+  /** Of records that staff approve, the latest versions, also those that wait. */
+  latest: Schema.optionalKey(Schema.Boolean),
 };
 const shaping = {
   /** Names of references without their `Id`, such as "course". */
@@ -277,6 +281,21 @@ export const events = contract("events", {
 /** What staff changed in a form, for its page. */
 export const forms = contract("forms", {
   operations: {
+    check_sender: operation({
+      says: "Refuses a form of the site that a program has filled in, by what the page added to it.",
+      input: {
+        /** Each one is counted by itself. */
+        action: Schema.String,
+        isTrapped: Schema.Boolean,
+        waited: Schema.NullOr(Schema.Finite),
+        opened: Schema.NullOr(Schema.Finite),
+      },
+      output: Schema.Null,
+      who: { visitor: true },
+      // It keeps its count when it refuses, so nothing around it may take that back.
+      waits: true,
+      log: "never",
+    }),
     questions: operation({
       says: "What staff ask in these forms, for `<Form>`.",
       input: { forms: Schema.Array(Schema.String) },

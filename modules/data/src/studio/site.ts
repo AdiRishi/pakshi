@@ -7,7 +7,6 @@ import {
   type Permission,
   permissionOn,
   opensPage,
-  permissionToSee,
   shopCurrency,
   type StudioMenuEntry,
   type StudioMenuItem,
@@ -23,6 +22,7 @@ import { actionsOn } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";
+import { isModerated } from "../writing/moderation.ts";
 import { neededToSeeAll } from "../writing/readers.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, isForContent, isForStaff } from "./find.ts";
@@ -99,6 +99,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         filters: filtersFor(collection, seesAmounts(call)),
         todo: definition.todo ?? null,
         views: definition.views ?? [],
+        moderated: isModerated(collection),
         can: canDo(collection, has),
         actions: actionsOn(collection, handlers).flatMap(
           ({ name, label, confirm = null, needs, input }) =>
@@ -118,18 +119,18 @@ export const openStudio = Effect.fn("studio.open")(function* () {
                 ([, one]) => seesAmounts(call) || !isMoney(one),
               ),
             ),
+            required: accounts.required ?? [],
             hasMemberships: payments !== undefined,
             filters: Object.entries(accounts.fields).flatMap(([field, one]) =>
               isComparable(one) && (seesAmounts(call) || !holdsMoney(one)) ? [field] : [],
             ),
-            opens: [...all.values()]
+            opens: theirs
               .filter(
                 (one) => !["single", "form"].includes(one.definition.made) && !isOfShop(one.name),
               )
               .map(({ name: collection, definition }) => ({
                 collection,
                 label: labelOf(collection, definition),
-                canGive: has(permissionToSee(release.definition, collection)),
               })),
           }
         : null,
@@ -177,7 +178,8 @@ function canDo(collection: Collection, has: (needs: Needs) => boolean) {
     change: change && edits,
     delete: remove && edits,
     changeQuestions: changeQuestions && edits,
-    publish: isForContent(collection) && has(permissionOn(name, "publish")),
+    publish:
+      (isForContent(collection) || isModerated(collection)) && has(permissionOn(name, "publish")),
   };
 }
 

@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, inputsOf, type InputsOfForm } from "@repo/definition";
 import type { Value, ValueObject } from "@repo/module/site";
 
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
@@ -26,10 +26,22 @@ export interface Served {
   readonly serve: (data: ValueObject | FormData | undefined) => Promise<Returned>;
 }
 
-/** On the server, a form also finds the fields there. They aren't in `Served`, whose types a site gets. */
-export interface ServedWithFields extends Served {
-  readonly fields: Fields;
+/** On the server, a form also finds its inputs there. They aren't in `Served`, whose types a site gets. */
+export interface ServedWithInputs extends Served {
+  readonly inputs: InputsOfForm;
 }
+
+/**
+ * The inputs for the fields of an action. With `signedIn`, a guest gets no further than the sign-in
+ * page, and a program neither, so nobody has to look who wrote into them.
+ */
+export const inputsOfAction = (fields: Fields, signedIn: boolean): InputsOfForm => {
+  const inputs = inputsOf(fields);
+  if (!signedIn) return inputs;
+  return Object.fromEntries(
+    Object.entries(inputs).map(([name, { isFree: _isFree, ...input }]) => [name, input]),
+  );
+};
 
 /** The fields of an `input`. A file stands beside a list, because the page sends it by its name. */
 export function fieldsOfInput(input: WrittenInput = {}): Fields {
@@ -38,6 +50,10 @@ export function fieldsOfInput(input: WrittenInput = {}): Fields {
   for (const [name, field] of Object.entries(fields)) {
     if (!(field instanceof Object) || !("kind" in field) || typeof field.kind !== "string")
       throw new Error(`Describe ${name} in input with field, as in { ${name}: field.text() }.`);
+    if ("visitor" in field && field.visitor !== "edit" && field.visitor !== undefined)
+      throw new Error(
+        `${name} in input has visitor: "${field.visitor}", but whoever calls it decides what they send. Leave ${name} out of input, and set it in run.`,
+      );
     const inside = field.kind === "list" || field.kind === "group" ? field.fields : {};
     const file = Object.entries(inside).find(([, { kind }]) => kind === "file" || kind === "image");
     if (file)

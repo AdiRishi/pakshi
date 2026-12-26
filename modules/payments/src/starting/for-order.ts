@@ -68,18 +68,13 @@ export const startPayment = Effect.fnUntraced(function* (input: ForOrder) {
   if (settled) return { id: settled.id, url: yield* returnUrl(returnTo, settled) };
 
   const now = yield* Clock.currentTimeMillis;
-  const asked = {
-    buyer: { ...buyer, place: null },
-    language,
-    returnTo,
-    cameFrom,
-    metadata: {},
-  };
+  const spoken = { language, followsBrowser: false };
+  const asked = { buyer: { ...buyer, place: null }, returnTo, cameFrom, metadata: {}, ...spoken };
   const known = { ...buyer, place: null, emailIsGiven: true, nameIsGiven: true };
   const row = {
     ...(open
       ? nextTerms(open, asked, sale, known)
-      : newPayment(asked, sale, known, { purchase, extension: null, createdAt: now, language })),
+      : newPayment(asked, sale, known, { purchase, extension: null, createdAt: now, ...spoken })),
     heldUntil: now + holdFor,
   };
   if (open) {

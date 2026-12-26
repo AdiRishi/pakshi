@@ -1,5 +1,5 @@
 import type { InputOfField, InputsOfForm } from "@repo/definition";
-import type { Fields } from "@repo/module/site";
+import type { Fields, KeptAs } from "@repo/module/site";
 import type { ReactNode } from "react";
 
 import type { Passed } from "../page/input.ts";
@@ -103,7 +103,7 @@ export type FormName = {
 }[keyof Data & string];
 export type FormInput<N> = N extends keyof Data
   ? Data[N] extends { readonly fields: infer F extends Fields }
-    ? Passed<F>
+    ? Passed<Omit<F, KeptAs<"hidden", F>>>
     : never
   : never;
 
@@ -147,7 +147,7 @@ export function partsOf({ id, inputs, fixed, typed, errors, refused, pending, do
       throw new Error(
         `"${name}" is in values, for what nobody types. To begin with a text in the input, leave it out there and write defaultValue on the input.`,
       );
-    const { start: _start, multiple: _multiple, ...rest } = known;
+    const { start: _start, multiple: _multiple, isFree: _isFree, ...rest } = known;
     const error = errors[name];
     return {
       ...rest,

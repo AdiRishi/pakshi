@@ -60,7 +60,7 @@ export const changeAddress = Effect.fn("accounts.change_address")(function* ({
   if (done.after.may_sign_in && definition.email)
     yield* (yield* Email).tell(
       givenAddressEmail,
-      { site: definition.name, link: yield* signInLink },
+      { site: definition.name, link: yield* signInLink(person) },
       { to: address, reader, secret: false },
     );
   return yield* showPerson(done.after);

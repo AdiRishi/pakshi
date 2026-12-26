@@ -62,29 +62,32 @@ const sayUnused: Compare = (path, own, entry) => {
 
 /** What the queries of this request have read about the entry with this address. */
 const find = (path: string | undefined) =>
-  currentContext().heads.findLast(({ url }) => pathOf(url) === path);
+  currentContext().heads.findLast(({ href }) => pathOf(href) === path);
 
 /**
- * Puts what staff wrote about an entry into the head of its page, and tells the browser what its router
- * needs. The other half is in `page/router-in-browser.ts`.
+ * Puts what staff wrote about an entry into the head of its page, waits for what they wrote for its
+ * forms, and tells the browser what its router needs. The other half is in `page/router-in-browser.ts`.
  */
 export const prepareRouter =
   <One extends AnyRouter>(getRouter: () => One | Promise<One>) =>
   async () => {
     const router = await getRouter();
     const headOf = (path: string) => {
-      const seo = find(path);
-      return seo && seoHead(seo);
+      const head = find(path);
+      return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
     const { languages } = currentContext().site.definition;
     if (languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
+    // After the queries of the page, and before it renders.
     router.options.dehydrate = async () => {
-      const seo = find(pathOfPage(router.state.matches));
+      const context = currentContext();
+      context.words = (await context.wordsAsked) ?? context.words;
+      const head = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { languages, seo },
+        pakshi: { languages, head },
       } satisfies HandedOver;
     };
     return router;

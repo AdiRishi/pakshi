@@ -232,7 +232,9 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await expect(page.getByText("Everything in After-school clubs")).toBeVisible();
   await page.getByRole("button", { name: /^End access/u }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "End access" }).click();
-  await expect(page.getByText("Nothing beyond what everybody can open.")).toBeVisible();
+  await expect(
+    page.getByText("Nobody has given them access, and they haven't paid for any."),
+  ).toBeVisible();
 
   await openPage(page, "Day to day", "Absences");
   await page.getByRole("link", { name: "New entry" }).first().click();

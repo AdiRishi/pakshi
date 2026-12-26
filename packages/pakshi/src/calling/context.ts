@@ -6,7 +6,7 @@ import type { Seo, Value } from "@repo/module/site";
 import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";
-import type { QuestionsByForm, Thanks } from "../worker/questions.ts";
+import type { WordsOfStaff } from "../worker/questions.ts";
 import type { Answer } from "./calls.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
 import type { NewCookie } from "./cookies.ts";
@@ -41,10 +41,10 @@ export interface Context {
   readonly visitor: Visitor | null;
   /** Whose session it is, once a query of the page has asked. */
   account?: Promise<Answer<"accounts.current">>;
-  /** What staff ask in the forms of the site. */
-  readonly questions: QuestionsByForm;
-  /** What staff say to a visitor who has just sent a form without JavaScript. */
-  readonly thanks: Thanks | null;
+  /** What staff write for the forms of the site. It is there when the page renders. */
+  words: WordsOfStaff;
+  /** The same while the queries of the page run. `prepareRouter` waits for it before the page renders. */
+  readonly wordsAsked?: Promise<WordsOfStaff>;
   /** Whether the Runtime kept something under the ID of a visitor who isn't signed in. */
   guestIsUsed: boolean;
   /** Whether `<NoScripts />` is on the page, so the browser gets no JavaScript. */
@@ -59,7 +59,7 @@ export interface Context {
   readonly signingIn: string | null;
   readonly waiting: string | null;
   /** What the entries say about their pages that the queries of this request have read. */
-  readonly heads: Seo[];
+  readonly heads: HeadAt[];
   /** What the answer leaves in the browser. A text is a whole `Set-Cookie` header of the Runtime. */
   readonly newCookies: (NewCookie | string)[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
@@ -82,8 +82,7 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   cameFrom: null,
   reads: "",
   visitor: null,
-  questions: {},
-  thanks: null,
+  words: { questions: {}, thanks: null },
   guestIsUsed: false,
   hasNoScripts: false,
   posted: null,
@@ -102,25 +101,45 @@ const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
 
 interface PageFunction {
-  readonly kind: "query" | "action";
+  readonly kind: "query" | "action" | "check";
   /** What the entries that it read say about their pages. */
-  readonly heads: Seo[];
+  readonly heads: HeadAt[];
 }
 const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<PageFunction>();
 
 /**
  * Runs the author's part of a query or an action. An action that a query calls still only reads, because
- * a link of anybody can lead to a page that asks it.
+ * a link of anybody can lead to a page that asks it. So does all that a rule of the site calls.
  */
-export const runAs = <Result>(kind: PageFunction["kind"], work: () => Result, heads: Seo[] = []) =>
-  pageFunctions.run({ kind: isInQuery() ? "query" : kind, heads }, work);
+export const runAs = <Result>(
+  kind: "query" | "action",
+  work: () => Result,
+  heads: HeadAt[] = [],
+) => {
+  const around = isInCheck() ? "check" : isInQuery() ? "query" : kind;
+  return pageFunctions.run({ kind: around, heads }, work);
+};
 export const isInQuery = () => pageFunctions.getStore()?.kind === "query";
-/** Hands on what staff wrote about the page of an entry that has an address, for the query that reads it. */
-export function noteHeadOf(entry: Value) {
-  if (!(entry instanceof Object) || !("seo" in entry)) return;
-  // SAFETY: The Runtime gives this to what has an address, and no field may have its name.
-  pageFunctions.getStore()?.heads.push(entry["seo"] as Value & Seo);
+/** What staff wrote about an entry, and the address of the page that shows it. */
+export interface HeadAt {
+  readonly href: string;
+  readonly seo: Seo;
 }
+
+/**
+ * Hands on what staff wrote about the page of an entry that has an address, for the query that reads it.
+ * `asked` is the address that it was read by, which can be another one than its `url`.
+ */
+export function noteHeadOf(entry: Value, asked?: string) {
+  if (!(entry instanceof Object) || !("seo" in entry)) return;
+  // SAFETY: The Runtime gives both to what has an address, and no field may have their names.
+  const { seo, url } = entry as Value & HeadAt["seo"] & { seo: Seo; url: string };
+  pageFunctions.getStore()?.heads.push({ href: asked ?? url, seo });
+}
+/** A rule of the site, which only looks at what somebody wants to save. */
+export const runAsCheck = <Result>(work: () => Result) =>
+  pageFunctions.run({ kind: "check", heads: [] }, work);
+export const isInCheck = () => pageFunctions.getStore()?.kind === "check";
 /** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
 export const isPressed = () =>
   pageFunctions.getStore()?.kind === "action" || (!isInQuery() && !currentContext().isOpened);
