@@ -60,7 +60,7 @@ const setMainAddress = Effect.fnUntraced(function* (
     tag: writeLabel(runtime.label),
   });
   yield* replaceLive(runtime, version);
-  const live = (yield* openRuntime(runtime, bucket))();
+  const live = yield* openRuntime(runtime, bucket);
   yield* live.runs(version);
   yield* live.activateAgain;
 });
@@ -113,7 +113,7 @@ export const addDomain = Effect.fn("addDomain")(function* (
   const before = mainOf(state);
   const next = ready && becomesMain ? addressOf(hostname) : before;
   if (next === before) return { hostname, ready, main: before, passkeys: null };
-  const live = (yield* openRuntime(state.runtime, state.bucket))();
+  const live = yield* openRuntime(state.runtime, state.bucket);
   const people = yield* live.countPasskeys;
   yield* setMainAddress(state, next);
   return { hostname, ready, main: next, passkeys: people ? { people, address: before } : null };

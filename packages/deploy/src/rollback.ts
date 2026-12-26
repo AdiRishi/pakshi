@@ -19,11 +19,11 @@ import { switchTo } from "./site/versions/switch.ts";
  */
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
   const { site, runtime, bucket, release: live } = yield* lookAtLiveSite(name);
-  const open = yield* openRuntime(runtime, bucket);
-  const { releases, runtimes } = yield* open().status;
+  const client = yield* openRuntime(runtime, bucket);
+  const { releases, runtimes } = yield* client.status;
   const versionOf = (release: number) => releases.find((one) => one.release === release)?.version;
   if (wanted === live) {
-    yield* open().activate(live);
+    yield* client.activate(live);
     return { release: live, from: live, hasOtherModules: false };
   }
 
@@ -48,7 +48,7 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
 
   const { release, format, label } = target;
   const own = versionOf(release);
-  const { accepts } = yield* open(own ?? undefined).status;
+  const { accepts } = yield* client.atVersion(own ?? undefined).status;
   const refused = refuseFormat(format, accepts);
   if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
   const sameSecrets = label.secrets === site.label.secrets;
@@ -60,7 +60,7 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
         change: new Map(),
         tag: writeLabel({ ...label, secrets: site.label.secrets }),
       });
-  yield* switchTo(site, { version, release }, open());
+  yield* switchTo(site, { version, release }, client);
   const hasOtherModules = !own && partsOfVersion(runtimes.live).added !== null;
   return { release, from: live, hasOtherModules };
 });

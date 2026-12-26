@@ -57,7 +57,7 @@ const disconnect = Effect.fnUntraced(function* ({
   if (!runtime?.label || bucket === null) return [];
   yield* report("Looking for webhooks at payment providers");
   return yield* openRuntime(runtime, bucket).pipe(
-    Effect.flatMap((open) => open().disconnect),
+    Effect.flatMap((client) => client.disconnect),
     Effect.orElseSucceed(() => null),
   );
 });
