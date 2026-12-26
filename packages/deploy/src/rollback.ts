@@ -1,6 +1,7 @@
 import { refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
+import { partsOfVersion } from "./build/runtime-build.ts";
 import { listLiveVersions, listVersions } from "./cloudflare/workers.ts";
 import { report } from "./progress.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
@@ -12,14 +13,15 @@ import { switchTo } from "./site/versions/switch.ts";
 
 /**
  * Goes back to an earlier release, or to the one before the live one. Data stays as it is, because
- * a release only ever adds to the database.
+ * a release only ever adds to the database. So do the modules by other authors, which are part of the
+ * Runtime: `keepsModules` says that there are some.
  */
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
   const { site, runtime, bucket, release: live } = yield* lookAtLiveSite(name);
   const client = (yield* openRuntime(runtime, bucket))();
   if (wanted === live) {
     yield* client.activate(live);
-    return { release: live, from: live };
+    return { release: live, from: live, keepsModules: false };
   }
 
   const [all, wereLive] = yield* Effect.all([listVersions(name), listLiveVersions(name)], {
@@ -42,7 +44,8 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   if (!target) return yield* new NoSuchRelease({ release: wanted, available });
 
   const { release, format, label } = target;
-  const refused = refuseFormat(format, (yield* client.status).accepts);
+  const { accepts, version: runtimeVersion } = yield* client.status;
+  const refused = refuseFormat(format, accepts);
   if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
   const sameSecrets = label.secrets === site.label.secrets;
   if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);
@@ -54,5 +57,5 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
         tag: writeLabel({ ...label, secrets: site.label.secrets }),
       });
   yield* switchTo(site, { version, release }, client);
-  return { release, from: live };
+  return { release, from: live, keepsModules: partsOfVersion(runtimeVersion).added !== null };
 });

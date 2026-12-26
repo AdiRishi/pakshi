@@ -295,6 +295,7 @@ export async function fakeRuntime(
       database.isResting = false;
       database.sql.exec(`DROP TABLE IF EXISTS ${restoredTable}`);
       database.live = release;
+      database.liveRuntime = own;
       database.activatedBy = version.id;
       return Response.json({ live: release });
     }

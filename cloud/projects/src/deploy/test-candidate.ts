@@ -1,4 +1,5 @@
-import { readRelease, releasePath, testRelease } from "@repo/deploy/shared";
+import { whichReleasePath } from "@repo/definition/hosting";
+import { readRelease, testRelease } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { findTags, type Script } from "../account/scripts.ts";
@@ -27,8 +28,8 @@ export const testCandidate = Effect.fn("testCandidate")(function* (
     last = answer.text;
     if (answer.status !== 200) return answer;
     const isOurs =
-      path === releasePath
-        ? (yield* readRelease(answer)) === release
+      path === whichReleasePath
+        ? (yield* readRelease(answer, release)) === release
         : answer.version === versionOf(label);
     if (isOurs) return answer;
     // A server that is behind catches up. A run that came later has put its own candidate here.

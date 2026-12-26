@@ -1,3 +1,4 @@
+import { whichReleasePath } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -11,7 +12,7 @@ import { report } from "./progress.ts";
 import { AskHostname } from "./site/asking/ask-hostname.ts";
 import { keepAsking, NotYet } from "./site/asking/keep-asking.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
-import { readRelease, releasePath } from "./site/asking/test-release.ts";
+import { readRelease } from "./site/asking/test-release.ts";
 import { type LiveSite, lookAtLiveSite } from "./site/finding/look.ts";
 import { addressBinding } from "./site/versions/bindings.ts";
 import { copyVersion } from "./site/versions/copy-version.ts";
@@ -36,7 +37,7 @@ const addressOf = (hostname: string) => `https://${hostname}`;
 /** Fails until visitors of a hostname get this site. It needs a DNS record and a certificate first. */
 const askAt = Effect.fnUntraced(function* (hostname: string, servers: readonly string[]) {
   const ask = yield* AskHostname;
-  const answer = yield* ask(hostname, releasePath, servers);
+  const answer = yield* ask(hostname, whichReleasePath, servers);
   if (!answer) return yield* new NotYet({ last: "nothing" });
   yield* readRelease(answer);
   return true;
