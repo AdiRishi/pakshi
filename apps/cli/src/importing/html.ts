@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition/wire";
+import { isSafeLink, type Json } from "@repo/definition/wire";
 import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
 
 type Html = DefaultTreeAdapterTypes.ChildNode;
@@ -83,10 +83,6 @@ const headingOf =
   (level: number): MakeLine =>
   (content) => ({ type: "heading", attrs: { level }, content });
 
-/** What Studio's editor lets a link open. Anything else, such as `javascript:`, could run code. */
-const isSafeAddress = (address: string) =>
-  /^(?:https?:\/\/|mailto:|tel:|\/(?!\/)|#)/iu.test(address);
-
 /**
  * Turns the HTML of an article into formatted text as staff write it in Studio: paragraphs, two
  * levels of headings, lists, quotes, pictures, bold, italic and links.
@@ -110,7 +106,7 @@ export function readHtml(html: string, { pictureOf, report }: Reading): Json {
       case "a": {
         const href = attributeOf(element, "href").trim();
         if (!href) return around;
-        if (isSafeAddress(href)) return add({ type: "link", attrs: { href } });
+        if (isSafeLink(href)) return add({ type: "link", attrs: { href } });
         reportOnce(`links to ${href}. Start the address with https:// or /.`);
         return around;
       }

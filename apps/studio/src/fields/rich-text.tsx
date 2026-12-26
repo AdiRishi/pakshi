@@ -1,5 +1,5 @@
 import { blockLabelOf } from "@repo/definition";
-import { type Json } from "@repo/definition/wire";
+import { isSafeLink, type Json } from "@repo/definition/wire";
 import {
   ActionMenu,
   Button,
@@ -50,7 +50,7 @@ import { applyChange } from "./change.ts";
 import { FieldList, useOwn, type EditProps } from "./edit.tsx";
 import { useEditing, useProblem } from "./editing.ts";
 import { changeImage, Picture } from "./files.tsx";
-import { completeAddress, isSafeAddress } from "./links.ts";
+import { completeAddress } from "./links.ts";
 import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
 import { words } from "./words.ts";
 
@@ -121,7 +121,7 @@ const extensions = [
     link: {
       openOnClick: false,
       defaultProtocol: "https",
-      isAllowedUri: isSafeAddress,
+      isAllowedUri: isSafeLink,
       HTMLAttributes: { target: null, rel: null },
     },
   }),

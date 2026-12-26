@@ -38,6 +38,26 @@ export function partsIn(document: Json): readonly Part[] {
   return (Option.getOrUndefined(readHolder(document))?.content ?? []).flatMap(partsIn);
 }
 
+const readMarks = Schema.decodeUnknownOption(
+  Schema.Struct({ marks: Schema.Array(Schema.JsonObject) }),
+);
+const readAddress = Schema.decodeUnknownOption(Schema.Struct({ href: Schema.String }));
+
+/**
+ * Where the links of a document lead, with an empty address for one that leads nowhere. Those in the
+ * site's own blocks belong to the fields there.
+ */
+export function linksIn(document: Json): readonly string[] {
+  if (Option.isSome(readPart(document))) return [];
+  const marks = Option.getOrUndefined(readMarks(document))?.marks ?? [];
+  return [
+    ...marks
+      .filter(({ type }) => type === "link")
+      .map(({ attrs }) => Option.getOrUndefined(readAddress(attrs))?.href ?? ""),
+    ...(Option.getOrUndefined(readHolder(document))?.content ?? []).flatMap(linksIn),
+  ];
+}
+
 /**
  * The same document with other attributes for its parts, which it asks for in their order. A part
  * that gets none is left out.
