@@ -138,6 +138,13 @@ export const offerFor = Effect.fnUntraced(function* (
 const withValues = (creates: readonly RecordName[]) =>
   creates.map((record) => ({ ...record, values: {} }));
 
+/**
+ * Whether only the owner of a plan can agree to this. Without money, somebody else would help nobody,
+ * and the plan would begin without a card.
+ */
+export const needsOwner = ({ isForAnother, due, deal }: Offer) =>
+  isForAnother && (due === 0 || deal?.waits === true);
+
 /** Two offers with the same text are the same for the buyer. */
 export const textOf = ({ terms, due, credit, deal, beside, asksToStop, isForAnother }: Offer) =>
   JSON.stringify([

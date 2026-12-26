@@ -2,7 +2,8 @@ import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import { publish, saveDraft, unpublish } from "@repo/data";
-import { dataLayer, dataModule } from "@repo/data/runtime";
+import { Collections } from "@repo/data";
+import { dataModule } from "@repo/data/runtime";
 import {
   productsCollection,
   shopCollections,
@@ -175,7 +176,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     ],
     layer: shopLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
-      Layer.provideMerge(dataLayer),
+      Layer.provideMerge(Collections.layer),
       Layer.provideMerge(Layer.mergeAll(providers, Books.layer)),
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),

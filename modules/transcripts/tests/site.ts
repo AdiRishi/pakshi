@@ -1,5 +1,6 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { dataLayer, dataModule } from "@repo/data/runtime";
+import { Collections } from "@repo/data";
+import { dataModule } from "@repo/data/runtime";
 import { type SiteDefinition, withWhatComes, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
@@ -148,7 +149,7 @@ export async function openSite(
     definition,
     clock,
     modules: [filesModule, dataModule, transcriptsModule],
-    layer: dataLayer.pipe(
+    layer: Collections.layer.pipe(
       Layer.provideMerge(nobody),
       Layer.provideMerge(listening),
       Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),

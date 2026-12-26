@@ -24,6 +24,7 @@ const stable = siteOf({
     workflows: [],
   },
   collections: {
+    courses: { made: "content", fields: { title: { kind: "text" } } },
     horses: {
       made: "records",
       owned: true,
@@ -140,4 +141,25 @@ it("takes back every bill of staff that somebody has chosen, and none of the web
   expect(taken).toMatchObject({ done: 1, refused: [{ name: "Shoes" }] });
   const { items } = await olga.call("money.payments", { ...list, show: "bills", cursor: null });
   expect(items.map(({ title }) => title)).toEqual(["Shoes"]);
+});
+
+it("keeps a course for somebody who has never signed in and whose bill another one pays", async () => {
+  await openSite(stable);
+  const olga = await openAsOwner("Olga");
+  const { ok } = await startPlace({
+    every: null,
+    opens: { courses: "all" },
+    buyer: { name: "Ann", email: "Ann@home.example", place: null },
+  });
+  const people = async () =>
+    (await olga.call("accounts.list", { search: null, cursor: null })).items;
+  // An address on a bill that nobody pays makes nobody.
+  expect(await people()).toEqual([]);
+  const deployer = await openDeployer(studioAddress);
+  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
+  const [ann] = await people();
+  expect(ann).toMatchObject({ name: "Ann", email: "ann@home.example" });
+  expect(await olga.call("access.list", { accountId: ann?.id ?? "" })).toMatchObject([
+    { collection: "courses", opens: "all", because: "payment" },
+  ]);
 });

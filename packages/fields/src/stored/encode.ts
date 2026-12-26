@@ -233,6 +233,12 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       }
       case "image":
         return yield* encodeImage(value, place);
+      case "link": {
+        // A draft can hold one that nobody has finished typing, and `problemsIn` stops it later.
+        if (!Predicate.isString(value)) return undefined;
+        const id = (yield* (yield* Files).idsAt([value])).get(value);
+        return id === undefined ? value : linkTo(id, value);
+      }
       case "file": {
         if (upload) return yield* saveAt(place, upload.$file, acceptsOf(field));
         const file = Option.getOrUndefined(readFile(value))?.$stored;

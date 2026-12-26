@@ -11,9 +11,11 @@ import {
   storedOr,
   type StoredValue,
 } from "@repo/fields";
+import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Row } from "../contract/index.ts";
+import { readLinks } from "../reading/links.ts";
 
 /**
  * Checks values that somebody gives to one of the site's handlers, and gives them back as the handler
@@ -43,7 +45,9 @@ export const readFields = Effect.fnUntraced(function* (fields: Fields, given: Ro
 /** The same values for whoever asks, with files that open for them. */
 export const showFields = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
   const fileOf = yield* findFiles(all.flatMap((stored) => filesIn(fields, stored, true)));
+  const { staff, release } = yield* Call;
+  const leadsTo = (yield* readLinks(all))(staff?.language ?? release.definition.languages[0]);
   return all.map((stored) =>
-    decode(fields, stored, { withPrivate: true, whole: true, fileOf }, true),
+    decode(fields, stored, { withPrivate: true, whole: true, fileOf, leadsTo }, true),
   );
 });

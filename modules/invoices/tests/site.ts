@@ -1,6 +1,6 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
-import { attentionLayer, attentionModule } from "@repo/kernel";
-import type { AttentionCalls } from "@repo/kernel/contract";
+import { attentionModule } from "@repo/kernel";
+import type { attention, jobs } from "@repo/kernel/contract";
 import { contract, type InputOf, type OperationsOf } from "@repo/module/contract";
 import {
   answerTo,
@@ -17,7 +17,6 @@ import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { invoices, type IssuerForm } from "../src/contract/index.ts";
 import { invoiceRoutes } from "../src/page/routes.ts";
@@ -168,11 +167,7 @@ export async function openSite({ registers = false, definition: site = definitio
     address: "https://rangrez.example",
     clock,
     modules: [...all, attentionModule(all)],
-    layer: attentionLayer(all).pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(printer, Layer.succeed(Bucket, breakable(env.FILES, bucket))),
-      ),
-    ),
+    layer: Layer.mergeAll(printer, Layer.succeed(Bucket, breakable(env.FILES, bucket))),
     onFailedJob: ({ name }) => problems.push(name),
   });
   const { asking, context, during, rows, serve, settle } = opened;
@@ -182,7 +177,7 @@ export async function openSite({ registers = false, definition: site = definitio
   );
   const fetchPage = serve(web.handler);
   const askInvoices = asking<OperationsOf<typeof invoices>>();
-  const askAttention = asking<RpcGroup.Rpcs<typeof AttentionCalls>>();
+  const askAttention = asking<OperationsOf<typeof attention | typeof jobs>>();
   const asStaff = { staff: bookkeeper };
 
   return {

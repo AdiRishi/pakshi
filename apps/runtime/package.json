@@ -25,6 +25,7 @@
     "@repo/kernel": "workspace:*",
     "@repo/mips": "workspace:*",
     "@repo/module": "workspace:*",
+    "@repo/modules": "workspace:*",
     "@repo/pages": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/razorpay": "workspace:*",
@@ -32,7 +33,6 @@
     "@repo/shop": "workspace:*",
     "@repo/staff": "workspace:*",
     "@repo/stripe": "workspace:*",
-    "@repo/transcripts": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

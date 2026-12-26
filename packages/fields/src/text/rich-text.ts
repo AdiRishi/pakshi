@@ -70,7 +70,7 @@ export const linkedFiles = (document: Json): readonly string[] =>
  * The same document with other addresses for its links. One that gets none is no link any more, and
  * its words stay.
  */
-export function changeLinks(document: Json, change: (link: string) => string | undefined): Json {
+export function changeLinks(document: Json, change: (link: string) => Json | undefined): Json {
   const changeMark = (mark: Node) => {
     const link = mark.type === "link" ? Option.getOrUndefined(readAddress(mark.attrs)) : undefined;
     if (!link) return [mark];

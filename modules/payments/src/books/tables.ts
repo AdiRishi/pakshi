@@ -226,4 +226,9 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_attempts_of_account ON payments_attempts (payer ->> 'accountId')
       WHERE payer ->> 'accountId' IS NOT NULL`,
   ],
+  [
+    /* Whether the name was written for this sale. Any other is from the account of the buyer. */
+    `ALTER TABLE payments ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];

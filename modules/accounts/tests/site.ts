@@ -32,7 +32,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { accounts } from "../src/contract/index.ts";
-import { CurrentAccount } from "../src/index.ts";
+import { Accounts as Directory, CurrentAccount } from "../src/index.ts";
 import {
   accountPages,
   accountsModule,
@@ -199,6 +199,9 @@ export async function openSite({
     /** Who somebody is that another module has an order of. */
     findOrAdd: async (person: InputOf<typeof accounts, "find_or_add">) =>
       (await during(ask(accounts, "find_or_add", person))).id,
+    /** Whose address this is, if they have signed in with it. */
+    provenOwnerOf: (email: string) =>
+      during(Effect.flatMap(Directory, (all) => all.findByEmail(email, { proven: true }))),
     settle: site.settle,
     tick: site.tick,
     /** What the command line prints: a link, or why there is none. */

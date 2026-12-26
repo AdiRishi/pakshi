@@ -9,7 +9,7 @@ import type { SavedRecord } from "../../contract/staff/records.ts";
 import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../../schema/layout.ts";
-import { referencesIn } from "../../titles/references.ts";
+import { namedBy } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titlesAndNames } from "../../titles/title.ts";
 
 /** What `showRecords` needs of a row `e`. */
@@ -72,6 +72,6 @@ export const showRecords = Effect.fnUntraced(function* (
       actions: fittingIn(row.fitting),
     };
   });
-  const references = all.flatMap(({ stored }) => referencesIn(fields, stored));
+  const references = all.flatMap(({ stored }) => namedBy(fields, stored));
   return { records, titles: yield* titlesAndNames(collections, references, languages[0]) };
 });

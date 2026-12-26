@@ -3,12 +3,13 @@ import { accounts } from "@repo/accounts/contract";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { files } from "@repo/files/contract";
-import { call, calls } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import {
   nightly,
   answerTo,
   choosing,
-  inModule,
+  defineModule,
+  doing,
   type Database,
   type Events,
   type Jobs,
@@ -21,11 +22,9 @@ import {
 import { team } from "@repo/staff/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 
 import { left } from "./capacity/left.ts";
-import { DataCalls } from "./contract/index.ts";
-import { DataStaffCalls } from "./contract/staff.ts";
+import { data, events, forms, menus } from "./contract/index.ts";
 import { DeletedAsked, EntriesAsked } from "./contract/staff/content.ts";
 import { RecordsAsked } from "./contract/staff/records.ts";
 import { emit } from "./emit.ts";
@@ -35,7 +34,6 @@ import { questionsOf } from "./forms/questions.ts";
 import { reply, replyJob } from "./forms/reply.ts";
 import { formRoutes } from "./forms/routes.ts";
 import { forgetAddress, formThing, thanksFor } from "./forms/settings.ts";
-import { importHandlers } from "./importing/handlers.ts";
 import { readInput } from "./input/read-input.ts";
 import { sayWhy } from "./input/say-why.ts";
 import { getMenu } from "./menus/get.ts";
@@ -50,6 +48,7 @@ import { count, list } from "./reading/list.ts";
 import { findMoved } from "./reading/moved.ts";
 import { opensFile } from "./reading/opened.ts";
 import { publishedModule } from "./reading/published.ts";
+import { tally } from "./reading/tally.ts";
 import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
 import { foldEmails } from "./schema/emails.ts";
@@ -61,7 +60,7 @@ import { dataAttention, explainDataJob, findWaiting } from "./studio/attention.t
 import { chooseDeleted } from "./studio/entries/deleted.ts";
 import { chooseEntries } from "./studio/entries/list.ts";
 import { findCollections } from "./studio/finds.ts";
-import { staffHandlers } from "./studio/handlers.ts";
+import { staffModules } from "./studio/handlers.ts";
 import { mediumThing } from "./studio/media.ts";
 import { oldAddressThing } from "./studio/old-addresses.ts";
 import { chooseRecords } from "./studio/records/list.ts";
@@ -71,8 +70,7 @@ import { eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.
 import { recordsModule } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
-const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
-const DataJobs = calls(publishJob, unpublishJob, notifyJob, replyJob, tidyJob, forgetJob);
+const tidyJob = job("data.tidy", {});
 
 type Services =
   | Database
@@ -88,15 +86,50 @@ type Services =
   | Site
   | Studio;
 
+/** Only what the site reads shows a preview. Whatever it writes is about what is published. */
+const reading =
+  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E, R>) =>
+  (input: Input) =>
+    Effect.provideServiceEffect(run(input), Collections, collectionsToRead);
+
+/** What the site's own code asks for. */
+const siteModules = [
+  defineModule(data, {
+    migrations: [],
+    handlers: {
+      get: reading(get),
+      list: reading(list),
+      count: reading(count),
+      tally: reading(tally),
+      left,
+      write,
+      preview: () => currentPreview,
+      find_moved: findMoved,
+      read_input: readInput,
+      say_why: sayWhy,
+    },
+  }),
+  defineModule(menus, { migrations: [], handlers: { get: reading(getMenu) } }),
+  defineModule(events, { migrations: [], handlers: { emit } }),
+  defineModule(forms, { migrations: [], handlers: { questions: questionsOf, thanks: thanksFor } }),
+];
+
 /** Content, singles, records and forms: everything in `data` of a site. */
 export const dataModule: Module<Services> = {
   id: "data",
   migrations: dataMigrations,
   backup: { without: ["pakshi_previews"] },
-  calls: DataCalls,
-  staff: DataStaffCalls,
-  operations: [...recordsModule.operations, ...publishedModule.operations],
-  jobs: DataJobs,
+  operations: [...siteModules, ...staffModules, recordsModule, publishedModule].flatMap(
+    (one) => one.operations,
+  ),
+  work: [
+    doing(publishJob, publishDue),
+    doing(unpublishJob, unpublishDue),
+    doing(notifyJob, notify),
+    doing(replyJob, reply),
+    doing(tidyJob, tidy),
+    doing(forgetJob, forgetSome),
+  ],
   answers: [
     answerTo(accounts, "erased", eraseRecords),
     answerTo(accounts, "readdressed", renewLinks),
@@ -132,43 +165,3 @@ export const dataModule: Module<Services> = {
   },
   schedules: (site) => [nightly(tidyJob, site)],
 };
-
-/** Only what the site reads shows a preview. Whatever it writes is about what is published. */
-const reading =
-  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E, R>) =>
-  (input: Input) =>
-    Effect.provideServiceEffect(run(input), Collections, collectionsToRead);
-
-const CallsLayer = DataCalls.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "data.get": handle(reading(get)),
-    "data.list": handle(reading(list)),
-    "data.count": handle(reading(count)),
-    "data.left": handle(left),
-    "data.write": handle((input) => write(input)),
-    "data.preview": handle(() => currentPreview),
-    "data.find_moved": handle(findMoved),
-    "menus.get": handle(reading(getMenu)),
-    "events.emit": handle(emit),
-    "data.read_input": handle(readInput),
-    "data.say_why": handle(sayWhy),
-    "forms.questions": handle(questionsOf),
-    "forms.thanks": handle(thanksFor),
-  })),
-);
-
-const JobsLayer = DataJobs.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "data.publish": handle(publishDue),
-    "data.unpublish": handle(unpublishDue),
-    "data.notify": handle(notify),
-    "data.reply": handle(reply),
-    "data.tidy": handle(tidy),
-    "data.forget": handle(forgetSome),
-  })),
-);
-
-/** Answers the calls and jobs, and gives `Collections` to other modules. */
-export const dataLayer = Layer.mergeAll(CallsLayer, staffHandlers, importHandlers, JobsLayer).pipe(
-  Layer.provideMerge(Collections.layer),
-);

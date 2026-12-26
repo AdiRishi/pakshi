@@ -1,22 +1,22 @@
 import type { Json } from "@repo/definition/wire";
-import { call, decodeInput } from "@repo/module/contract";
+import { decodeInput, job } from "@repo/module/contract";
 import { Call, Jobs, type Module } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const job = call("release.live", { input: { module: Schema.String }, output: Schema.Void });
-const decodeJob = decodeInput(job.payloadSchema);
+const liveJob = job("release.live", { module: Schema.String });
+const decodeJob = decodeInput(liveJob.payloadSchema);
 
 /** Runs `goesLive` of all modules with the switch, and `whenLive` of each in a job of its own. */
 export function whenLiveOf<Services>(modules: readonly Module<Services>[]) {
   const interested = modules.filter(({ whenLive }) => whenLive);
   return {
-    job: job._tag,
+    job: liveJob._tag,
     /** For the batch that makes a release live. */
     save: Effect.gen(function* () {
       const jobs = yield* Jobs;
       const saved = yield* Effect.forEach(interested, ({ id }) =>
-        jobs.save(job, { module: id }, { key: id }),
+        jobs.save(liveJob, { module: id }, { key: id }),
       );
       const { definition } = (yield* Call).release;
       const together = yield* Effect.forEach(
