@@ -77,10 +77,7 @@ const issue = Effect.fnUntraced(function* (
   payment: Payment,
   document: Pick<InputOf<typeof invoices, "issue">, "once" | "kind" | "suppliedAt" | "lines">,
 ) {
-  const { id: sourceId, currency, language, buyerPlace } = payment;
-  // Elsewhere the law takes the place of the seller for what is sold here, wherever the buyer is.
-  const isAsked = (yield* ask(invoices, "needs_place", {}))?.region === true;
-  const { country, region } = buyerPlace ?? { country: "", region: "" };
+  const { id: sourceId, currency, language } = payment;
   const issuing = ask(invoices, "issue", {
     ...document,
     source,
@@ -89,7 +86,7 @@ const issue = Effect.fnUntraced(function* (
     currency,
     language,
     buyer: yield* buyerOf(payment),
-    place: isAsked && country ? { country, region } : null,
+    place: null,
   });
   yield* (yield* Database).transaction(issuing);
   return yield* ask(invoices, "attach", { once: document.once });
