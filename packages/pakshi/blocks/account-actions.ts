@@ -1,0 +1,28 @@
+import { action, field, go, query } from "pakshi";
+
+import { site } from "../site";
+
+/** What the page shows of the visitor. Add the fields of your own that they should see. */
+export const openAccount = query({
+  signedIn: true,
+  run: ({ account: { email, name, phone } }) => ({ email, name, phone }),
+});
+
+export const saveDetails = action({
+  signedIn: true,
+  input: {
+    name: field.text({ optional: true, maxLength: 200 }),
+    phone: field.text({ optional: true, format: "phone" }),
+  },
+  run: async ({ input }) => {
+    await site.accounts.save(input);
+  },
+});
+
+export const signOut = action({
+  input: { everywhere: field.boolean() },
+  run: async ({ input }) => {
+    await site.accounts.signOut(input);
+    return go("/");
+  },
+});

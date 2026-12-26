@@ -1,9 +1,9 @@
 ---
 title: "Finished parts of a page"
-description: "Copy a header into your site, change what you like, and still get later corrections."
+description: "Copy a header, a sign-in page or an account page into your site, change what you like, and still get later corrections."
 ---
 
-A block is a finished part of a page, such as the header with the menu and "Sign in". One command copies its files into your site. They are yours then, so change them as you like. Blocks work with Tailwind CSS and without it.
+A block is a finished part of a page, such as the header with the menu, or the form for signing in. One command copies its files into your site. They are yours then, so change them as you like. Blocks work with Tailwind CSS and without it.
 
 ```sh
 npx pakshi add
@@ -111,11 +111,71 @@ export const Route = createFileRoute("/concerts")({
 
 On a site without accounts, leave out `account`, the loader and the query.
 
+## Signing in and the account
+
+These two take the place of Pakshi's own pages, in the look of your site:
+
+```sh
+npx pakshi add sign-in account
+```
+
+Add their addresses to the definition of your site: `pages: { signIn: "/welcome", account: "/you" }`. Then make the two pages:
+
+```tsx title="src/routes/welcome.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+
+import { SignIn } from "../blocks/sign-in";
+import { openSignIn } from "../blocks/sign-in-actions";
+
+export const Route = createFileRoute("/welcome")({
+  validateSearch: (search: { returnTo?: string }) => search,
+  loaderDeps: ({ search: { returnTo } }) => ({ returnTo }),
+  loader: ({ deps }) => openSignIn(deps),
+  head: () => ({ meta: [{ title: "Sign in: The Harbour Choir" }] }),
+  component: () => (
+    <main>
+      <h1>Sign in</h1>
+      <SignIn signIn={Route.useLoaderData()} />
+    </main>
+  ),
+});
+```
+
+```tsx title="src/routes/you.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+
+import { Account } from "../blocks/account";
+import { openAccount } from "../blocks/account-actions";
+
+export const Route = createFileRoute("/you")({
+  loader: () => openAccount(),
+  head: () => ({ meta: [{ title: "Your account: The Harbour Choir" }] }),
+  component: () => (
+    <main>
+      <h1>Your account</h1>
+      <Account account={Route.useLoaderData()} />
+    </main>
+  ),
+});
+```
+
+- **People go back to where they were.** The address of the sign-in page keeps it in `?returnTo=`. A link needs nothing for that: `<Link to="/welcome">Sign in</Link>`. If you use the header, write your two addresses into `header.tsx`.
+- **A form that somebody sent before they signed in** [goes on afterwards](./actions.mdx#somebody-has-to-sign-in-first). The page says so, and lets them delete it.
+- **The page still asks for the code after a reload,** which phones often do while somebody reads their email. It then shows only a part of the address, because somebody else can be at the same computer.
+- **The button for Google** is there if `signInWith` in your definition has `"google"`.
+- **If your account fields include required ones,** Pakshi asks for them on a page of its own after the code.
+- **To let people change a field of your own,** such as their voice, add it to `openAccount` and to `input` of `saveDetails`, and give it an input in `account.tsx`.
+- **The email address, payments and deleting the account** are links to Pakshi's pages.
+- **Load no scripts of other companies on the sign-in page,** such as adverts, a chat or statistics. They could read the code while somebody types it.
+
+Both work without JavaScript.
+
 ## What the command writes
 
 | File | What it is |
 | --- | --- |
 | `src/blocks/header.tsx` | The block. Its words stand at the top, in English. Write yours there. |
+| `src/blocks/sign-in-actions.ts` | What the forms of a block do. The header has none. It takes `site` from `src/site.ts`. |
 | `src/blocks/parts.ts` | The classes that several blocks use. Change a button here, and it changes in all of them. |
 | `src/blocks/header.css` | What these classes mean. Your stylesheet imports it. It changes nothing outside of the block. |
 | `pakshi.blocks.json` | How each file looked when you copied it. Commit it. |
@@ -126,7 +186,7 @@ The command never writes over a file that you have already.
 
 - **With Tailwind,** change the classes in `header.tsx`. Your own classes always win over `header.css`, which only fills in what your Tailwind doesn't have.
 - **Without Tailwind,** change the rules in `header.css`.
-- **Lines, corners and the shade under the pointer** take `--border`, `--input`, `--radius` and `--muted`, if your stylesheet has them in `:root`. They are the names of shadcn/ui, and each colour holds only a colour, such as `#b9c9c4`. Without them, they are mixed from the colour of your text. Letters and their colour are those of your page.
+- **Lines, corners and the shade under the pointer** take `--border`, `--input`, `--radius` and `--muted`, if your stylesheet has them in `:root`. The main button takes `--primary` and `--primary-foreground`, and a mistake `--destructive`. They are the names of shadcn/ui, and each colour holds only a colour, such as `#b9c9c4`. Without them, lines and shades are mixed from the colour of your text, and the main button is dark grey. Letters and their colour are those of your page.
 
 ## Later corrections
 

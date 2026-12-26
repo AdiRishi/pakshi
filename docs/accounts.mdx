@@ -121,7 +121,9 @@ function Mine() {
 
 Link to them with `<a href>`, because the router doesn't know them. `pages.look` in the definition gives them [your colours and fonts](./pages.mdx#the-look-of-the-pages-that-pakshi-serves).
 
-To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it. Both are a frame with Pakshi's own page in it, as high as its content. Your stylesheet doesn't reach into it, but `pages.look` does.
+For a page of your own in the look of your site, copy the blocks [`sign-in` and `account`](./blocks.mdx#signing-in-and-the-account).
+
+To show Pakshi's page inside one of yours without a block, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it. Both are a frame with Pakshi's own page in it, as high as its content. Your stylesheet doesn't reach into it, but `pages.look` does.
 
 After signing in, people go back to the page where they followed the link. To send them somewhere else, add `?returnTo=` with a path of your site, as in `/pakshi/sign-in?returnTo=/book` or `/welcome?returnTo=/book`.
 
@@ -133,7 +135,7 @@ These three belong to the visitor who asks. All of them but `signIn.open` change
 
 - **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`. A field that is only `private` belongs to the person, so they can change it.
 - **`site.accounts.signOut()`** signs them out. With `{ everywhere: true }`, it does so on all their phones and computers.
-- **`site.accounts.signIn`** has the steps of a sign-in page: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
+- **`site.accounts.signIn`** has the steps of a sign-in page, which the block [`sign-in`](./blocks.mdx#signing-in-and-the-account) uses: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
 
 ```ts title="src/account.ts"
 import { action, field, go } from "pakshi";
