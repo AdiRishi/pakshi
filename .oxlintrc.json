@@ -133,6 +133,7 @@
     "effecttsgo/unstable-api-usage": "off",
     "react/react-in-jsx-scope": "off",
     "typescript/ban-ts-comment": ["error", { "ts-expect-error": true }],
+    "typescript/no-explicit-any": "error",
     // Workers can be terminated after a response, so unhandled asynchronous
     // work is a correctness error rather than a stylistic preference.
     "typescript/no-deprecated": "error",
@@ -150,16 +151,8 @@
   },
   "overrides": [
     {
-      "files": [
-        "apps/**",
-        "cloud/**",
-        "modules/**",
-        "tooling/**",
-        "examples/**",
-        "docs/**",
-        "packages/*/tests/**"
-      ],
-      "rules": { "typescript/no-explicit-any": "error" }
+      "files": ["packages/module/src/site/**", "packages/pakshi/src/**"],
+      "rules": { "typescript/no-explicit-any": "off" }
     },
     {
       "files": ["**/tests/**"],
@@ -186,6 +179,7 @@
       "rules": { "eslint/no-restricted-properties": "off" }
     },
     {
+      // These fixtures use deprecated names and await their results on purpose.
       // checkMistakes strips bare directives and verifies the resulting diagnostics.
       "files": [
         "packages/pakshi/tests/types/mistakes/mistakes.ts",
