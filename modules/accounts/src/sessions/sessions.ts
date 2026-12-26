@@ -30,7 +30,7 @@ export function tokenIn(cookie: string, key: Redacted.Redacted) {
   const written = Buffer.from(signature, "base64").toString("base64url");
   return isSignedBy(visitorKey(key), written, token) ? token : null;
 }
-function readEscaped(text: string) {
+export function readEscaped(text: string) {
   try {
     return decodeURIComponent(text);
   } catch {

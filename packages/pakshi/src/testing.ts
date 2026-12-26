@@ -102,7 +102,8 @@ export interface TestSite<S extends AnySite> {
     ? TestShop<DefinitionOf<S>>
     : TurnedOff<Say<"shop">>;
   /**
-   * What the buyer does on the payment page. It returns when the handlers have run. With the `url`
+   * What the buyer does on the payment page, at the `url` of a payment or where an action leads with
+   * `go`. It returns when the handlers have run. With the `url`
    * of `site.shop.checkout` they first give an address in the first country of the shop, and take
    * the cheapest delivery.
    */
@@ -379,7 +380,7 @@ export async function startTestSite<S extends AnySite>(
     emails: runtime.emails,
     async pay(url, outcome = "paid") {
       await bank;
-      const answer = await runtime.pay(url, outcome);
+      const answer = await runtime.pay(new URL(url, address).href, outcome);
       await settle();
       return answer;
     },

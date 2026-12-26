@@ -54,6 +54,14 @@ export const mark = action({
     return `${pot.mark} by ${account.email}`;
   },
 });
+export const claim = action({
+  input: { mark: field.text() },
+  refusals: { duplicate: "Somebody has this mark." },
+  run: async ({ input }) => {
+    await site.system.data.pots.create({ mark: input.mark });
+    return site.payments.start({ title: "A mark", amount: money(5, "GBP"), returnTo: "/" });
+  },
+});
 /** Gives back what a test puts here. */
 let found: Parameters<typeof structuredClone>[0];
 export const hand = query(() => found);
@@ -61,7 +69,10 @@ export const seldom = action({ limit: { times: 1, per: "hour" }, run: () => "Onc
 
 const shop = await startTestSite(site);
 const guest = await shop.visitor();
-const ana = await shop.visitor({ email: "ana@home.example" });
+const ana = await shop.visitor(
+  { email: "ana@home.example" },
+  { headers: { "Accept-Language": "en-GB,en;q=0.9" } },
+);
 const inFrench = await shop.visitor(
   { email: "luc@home.example" },
   { headers: { "Accept-Language": "fr-FR,fr;q=0.9" } },
@@ -126,6 +137,8 @@ it("says all that is wrong at once, beside each input", async () => {
       people: 9,
       weight: 1.25,
       day: "2027-02-30",
+      // The clocks go forward in this hour. SAFETY: A form sends a text.
+      starts: "2027-03-28T01:30" as never,
       photo,
       home: { line1: "1 High Street", city: "", country: "GB" },
     }),
@@ -136,7 +149,17 @@ it("says all that is wrong at once, beside each input", async () => {
     message: "Please correct this and send it again.",
   });
   expect(Object.keys(answer.ok ? {} : answer.fields).toSorted()).toEqual(
-    ["day", "email", "home.city", "home.postcode", "name", "people", "photo", "weight"].toSorted(),
+    [
+      "day",
+      "email",
+      "home.city",
+      "home.postcode",
+      "name",
+      "people",
+      "photo",
+      "starts",
+      "weight",
+    ].toSorted(),
   );
   // Whoever writes a request by hand can send anything.
   const gift = (minorUnits: number | bigint | string | null) =>
@@ -151,6 +174,15 @@ it("says all that is wrong at once, beside each input", async () => {
     expect(await guest.run(() => look({ name: "Ana", gift: wrong as never }))).toMatchObject({
       fields: { gift: expect.any(String) },
     });
+  // A comma stands between thousands in English, and before the cents in French.
+  const written = async (visitor: typeof ana, text: string) => {
+    // SAFETY: A form sends a text.
+    const answer = await visitor.run(() => look({ name: "Ana", gift: text as never }));
+    return answer.ok ? answer.value.gift?.minorUnits : answer.fields["gift"];
+  };
+  expect(await written(ana, "£1,250")).toBe(125_000);
+  expect(await written(inFrench, "1.250,50 GBP")).toBe(125_050);
+  expect(await written(inFrench, "1,250")).toContain("sans signe entre les milliers");
   const right = await gift(500);
   const nothing = await gift(-0);
   expect(nothing.ok && nothing.value.gift?.text).toBe("£0.00");
@@ -192,6 +224,18 @@ it("does nothing for somebody who has to sign in, and answers in words of the vi
   expect(await answer(ana, "glaze")).toMatchObject({
     code: "invalid",
     message: expect.stringContaining("Glaze"),
+    fields: {},
+  });
+});
+
+it("leads to a payment that it returns, and uses the site's own words for a refusal of Pakshi", async () => {
+  const first = await guest.run(() => claim({ mark: "Kiln" }));
+  expect(first).toMatchObject({ ok: true, go: expect.stringContaining("/pakshi/") });
+  if (first.ok && first.go) await shop.pay(first.go);
+  expect(await guest.run(() => claim({ mark: "Kiln" }))).toEqual({
+    ok: false,
+    code: "duplicate",
+    message: "Somebody has this mark.",
     fields: {},
   });
 });

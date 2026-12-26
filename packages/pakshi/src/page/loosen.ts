@@ -4,11 +4,16 @@ import { fromMinor, type Currency, type Value, type ValueObject } from "@repo/mo
 
 import { isRefusal } from "../refusal.ts";
 import { at } from "../time.ts";
+import { languagesIn } from "./languages.ts";
 
 /** One with too many decimals goes on, so that the visitor hears how many there can be. */
 const tooExact = /^-?\d+\.\d*[1-9]$/u;
 
+const withZone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
+
+/** A moment as `toISOString` writes it, or as an input for it does: a time where the business is. */
 function momentOf(text: string, timeZone: string) {
+  if (withZone.test(text)) return new Date(text);
   const [, day, time] = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?$/u.exec(text) ?? [];
   if (day === undefined || time === undefined) return text;
   try {
@@ -26,12 +31,21 @@ export const isObject = (value: Value): value is ValueObject =>
   value !== null &&
   !(Array.isArray(value) || value instanceof Date || value instanceof File);
 
-function loosenOne(field: FieldDefinition, value: Value, timeZone: string): Value {
-  if (field.kind === "group" && isObject(value)) return loosen(field.fields, value, timeZone);
+/** How somebody writes, and where the business is. */
+export interface Writer {
+  /** The languages that the visitor reads, as a browser writes them. */
+  readonly reads: string;
+  readonly timeZone: string;
+}
+
+/** The number in what somebody wrote as an amount: "£1,250" or "1250 GBP". */
+const withoutCurrency = (text: string, currency: string) =>
+  text.replaceAll(/\p{Sc}/gu, "").replace(new RegExp(`^${currency}|${currency}$`, "iu"), "");
+
+function loosenOne(field: FieldDefinition, value: Value, writer: Writer): Value {
+  if (field.kind === "group" && isObject(value)) return loosen(field.fields, value, writer);
   if (field.kind === "list" && Array.isArray(value))
-    return value.map((item: Value) =>
-      isObject(item) ? loosen(field.fields, item, timeZone) : item,
-    );
+    return value.map((item: Value) => (isObject(item) ? loosen(field.fields, item, writer) : item));
   // The router makes a number of `?code=2027`, and `true` of a word.
   if (field.kind === "text" && (typeof value === "number" || typeof value === "boolean"))
     return String(value);
@@ -55,14 +69,20 @@ function loosenOne(field: FieldDefinition, value: Value, timeZone: string): Valu
       );
     case "money": {
       if (!text) return null;
-      const units = readDecimal(text, decimalsOf(field.currency))?.units;
+      const { currency } = field;
+      const [language] = languagesIn(writer.reads);
+      const units = readDecimal(
+        withoutCurrency(text, currency),
+        decimalsOf(currency),
+        language,
+      )?.units;
       return units !== undefined && isMinorUnits(units)
         ? // SAFETY: The definition of the site only takes these currencies.
-          fromMinor(units, field.currency as Currency)
+          fromMinor(units, currency as Currency)
         : text;
     }
     case "datetime":
-      return text ? momentOf(text, timeZone) : null;
+      return text ? momentOf(text, writer.timeZone) : null;
     default:
       return value;
   }
@@ -72,10 +92,10 @@ function loosenOne(field: FieldDefinition, value: Value, timeZone: string): Valu
  * Reads values as their fields mean them. An address and a form only have texts, and a text that can't
  * be read goes on as it is, so that the check says what is wrong with it.
  */
-export const loosen = (fields: Fields, values: ValueObject, timeZone: string): ValueObject =>
+export const loosen = (fields: Fields, values: ValueObject, writer: Writer): ValueObject =>
   Object.fromEntries(
     Object.entries(values).map(([name, value]) => {
       const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
-      return [name, field ? loosenOne(field, value, timeZone) : value];
+      return [name, field ? loosenOne(field, value, writer) : value];
     }),
   );

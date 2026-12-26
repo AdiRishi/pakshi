@@ -37,7 +37,6 @@ export interface Action<
 /** Where the visitor goes next. Return it from an action. */
 export interface Go {
   readonly [kind]: "go";
-  readonly to: string;
 }
 
 export type PageRefusalCode =
@@ -135,10 +134,20 @@ export interface ActionOptions<I, R, X, G> extends OtherNames {
    * anybody else: they sign in, and the action is done with what they typed.
    */
   signedIn?: G;
-  /** Reasons of your own to say no, each with the sentence for the visitor: `{ too_late: "Bookings close an hour before." }`. */
+  /**
+   * Reasons of your own to say no, each with the sentence for the visitor:
+   * `{ too_late: "Bookings close an hour before." }`. With one of Pakshi's codes, it stands in place of
+   * Pakshi's sentence: `{ full: "The last place has just gone." }`. That for `sign_in` stands on the
+   * sign-in page and says what goes on afterwards: `{ sign_in: "Sign in, and your place is booked." }`.
+   */
   refusals?: X;
   /** How often one visitor may do it. More is refused as "too_many". */
   limit?: { readonly times: number; readonly per: "minute" | "hour" | "day" };
+  /**
+   * Say `false` for something that the page doesn't show, such as how far somebody has watched. The page
+   * then keeps its data. Otherwise it reads everything again.
+   */
+  refresh?: boolean;
   run: (
     call: { readonly input: InputOf<FieldsOf<I>>; readonly refuse: Refuse<X> } & Signed<G>,
   ) => Awaitable<R | NotFoundError>;
