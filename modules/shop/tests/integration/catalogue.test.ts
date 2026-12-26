@@ -56,6 +56,39 @@ const listOf = async (
   return titles;
 };
 
+it("copies what tax and delivery need of a variant whenever its product is published", async () => {
+  const shop = await openShop();
+  const book = { id: "paper", options: [{ name: "Format", value: "Paper" }], price: pounds(900) };
+  const audio = { id: "audio", options: [{ name: "Format", value: "Audio" }], price: pounds(700) };
+  const facts = { barcode: "9780306406157", grams: 310, hsCode: "4901.99", taxClass: "books" };
+  const known = () =>
+    shop.rows(`SELECT id, on_sale, barcode, grams, hs_code, tax_class FROM shop_variants
+      ORDER BY id DESC`);
+  const paper = {
+    id: "paper",
+    on_sale: 1,
+    barcode: "9780306406157",
+    grams: 310,
+    hs_code: "4901.99",
+    tax_class: "books",
+  };
+  const none = { barcode: null, grams: null, hs_code: null, tax_class: null };
+  const first = await shop.publishProduct(
+    {},
+    { title: "Moor tales", variants: [{ ...book, ...facts }, audio] },
+  );
+  expect(await known()).toEqual([paper, { id: "audio", on_sale: 1, ...none }]);
+
+  await shop.publishProduct(first, {
+    title: "Moor tales",
+    variants: [{ ...audio, taxClass: "audio" }],
+  });
+  expect(await known()).toEqual([
+    { ...paper, on_sale: 0 },
+    { id: "audio", on_sale: 1, ...none, tax_class: "audio" },
+  ]);
+});
+
 it("gives a product with its choices, its page and the site's own fields", async () => {
   const shop = await openShop();
   await addCategory(shop, "knits", "Knitwear");

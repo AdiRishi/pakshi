@@ -22,7 +22,8 @@ export const dataMigrations: Migrations = [
        the words of an item are missing there. "planned" is the draft as it was when somebody planned to
        publish it, and "plan_is_old" says that the draft has changed since. "last_step" is
        who last published it, planned that or took it offline. At "offline_at" it goes offline by
-       itself. At "stopped_at" it should have been published, and "publish_problem" stopped that. */
+       itself. "is_staffs" says that somebody of the staff has written in the draft at any time, so the
+       site's code doesn't begin with it again. At "stopped_at" it should have been published, and "publish_problem" stopped that. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
@@ -30,7 +31,7 @@ export const dataMigrations: Migrations = [
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       lacking TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
-      updated_by_id TEXT, dated_at INTEGER,
+      updated_by_id TEXT, is_staffs INTEGER NOT NULL DEFAULT 0, dated_at INTEGER,
       publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, stopped_at INTEGER,
       review TEXT,
       planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0, last_step TEXT,
@@ -157,6 +158,11 @@ export const dataMigrations: Migrations = [
     /* Whom the cells of a row named, by the names of the fields. The addresses are hashed with the key
        below. */
     "ALTER TABLE pakshi_imported ADD COLUMN people TEXT",
+    /* The references of an account that a row about a person has named, such as their family, as a JSON
+       list of fields. If staff take somebody out of it, no import puts them back. */
+    "ALTER TABLE pakshi_imported ADD COLUMN filled TEXT",
+    `CREATE INDEX pakshi_imported_people ON pakshi_imported (account_id)
+      WHERE account_id IS NOT NULL`,
     /* What the ID of a row is made with. Without it, whoever sees the ID of a record could test
        whether it belongs to an address. It is in every copy of the data, or the next import there would
        bring everything in again. */

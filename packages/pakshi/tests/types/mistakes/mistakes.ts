@@ -1640,3 +1640,9 @@ defineSite({
   // @ts-expect-error
   payments: { currencies: { GBP: "stripe" }, currencyFrom: "plan" },
 });
+// 370. Code publishes its draft
+// @ts-expect-error
+await school.system.data.courses.drafts.publish("id");
+// 371. A visitor's page writes a draft
+// @ts-expect-error
+await school.data.courses.drafts.create({ title: "Raag Yaman" });

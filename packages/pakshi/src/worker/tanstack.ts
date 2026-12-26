@@ -77,7 +77,7 @@ export const prepareRouter =
       return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
-    const { languages } = currentContext().site.definition;
+    const { languages, timeZone } = currentContext().site.definition;
     if (languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
     // After the queries of the page, and before it renders.
@@ -87,7 +87,7 @@ export const prepareRouter =
       const head = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { languages, head },
+        pakshi: { site: { languages, timeZone }, head },
       } satisfies HandedOver;
     };
     return router;

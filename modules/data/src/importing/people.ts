@@ -69,14 +69,24 @@ export const openPeople = Effect.gen(function* () {
 
 const readAccounts = rowsOf(Schema.Struct({ account: Schema.String }));
 
+const readFields = rowsOf(Schema.Struct({ field: Schema.String }));
+/** The references of a person that some import has named already, whatever became of them since. */
+const findFilled = Effect.fnUntraced(function* (account: string) {
+  const { sql } = yield* Database;
+  const found = yield* readFields(sql`SELECT DISTINCT f.value AS field
+    FROM pakshi_imported i, json_each(i.filled) f WHERE i.account_id = ${account}`);
+  return new Set(found.map(({ field }) => field));
+});
+
 /**
  * Saves the person of a row, and gives their ID. A row that was imported before is still about whom it
  * was about then, whatever address they and others have by now. `isSame` says that nothing changed
- * about them.
+ * about them, and `filled` which references they got from this row or an earlier one.
  */
 export const savePerson = Effect.fnUntraced(function* ({ id, languages: [row] }: ImportedEntry) {
   const { sql } = yield* Database;
   const { bringIn, describe, versionOf } = yield* Accounts;
+  const fields = (yield* Call).release.definition.accounts?.fields ?? {};
   const [known] = yield* readAccounts(sql`SELECT account_id AS account FROM pakshi_imported
     WHERE collection = ${people} AND entry = ${id}`);
   if (known && !(yield* describe([known.account])).has(known.account))
@@ -85,8 +95,21 @@ export const savePerson = Effect.fnUntraced(function* ({ id, languages: [row] }:
       message: "Somebody has deleted this person since they were imported, so they stay away.",
     });
   const before = known ? yield* versionOf(known.account) : null;
-  const account = yield* bringIn(row?.values ?? {}, known?.account);
-  return { account, isSame: before !== null && before === (yield* versionOf(account)) };
+  const values = Object.entries(row?.values ?? {});
+  const isReference = ([name]: (typeof values)[number]) => fields[name]?.kind === "reference";
+  const account = yield* bringIn(
+    Object.fromEntries(values.filter((one) => !isReference(one))),
+    known?.account,
+  );
+  // A reference can open something, such as what a family has. If it is empty now, somebody took it away.
+  const filled = yield* findFilled(account);
+  const named = values.filter((one) => isReference(one) && one[1] !== null && !filled.has(one[0]));
+  if (named.length) yield* bringIn(Object.fromEntries(named), account);
+  return {
+    account,
+    filled: [...filled, ...named.map(([name]) => name)],
+    isSame: before !== null && before === (yield* versionOf(account)),
+  };
 });
 
 export const savePeople = Effect.fnUntraced(function* (
@@ -95,11 +118,12 @@ export const savePeople = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   for (const { entry, source } of toSave) {
-    const { account } = yield* savePerson(entry);
-    yield* sql`INSERT INTO pakshi_imported (collection, entry, source, saved_at, account_id)
-      VALUES (${people}, ${entry.id}, ${source}, ${now}, ${account})
+    const { account, filled } = yield* savePerson(entry);
+    yield* sql`INSERT INTO pakshi_imported
+        (collection, entry, source, saved_at, account_id, filled)
+      VALUES (${people}, ${entry.id}, ${source}, ${now}, ${account}, ${JSON.stringify(filled)})
       ON CONFLICT DO UPDATE SET source = excluded.source, saved_at = excluded.saved_at,
-        account_id = excluded.account_id`;
+        account_id = excluded.account_id, filled = excluded.filled`;
   }
 });
 

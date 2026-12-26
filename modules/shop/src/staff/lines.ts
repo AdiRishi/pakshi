@@ -1,5 +1,5 @@
 import { wireMoney } from "@repo/definition/wire";
-import { isOneOf } from "@repo/module/runtime";
+import { Database, findNoted, isOneOf } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
@@ -15,12 +15,20 @@ export const refundedOf = Effect.fnUntraced(function* (orders: readonly OrderRow
   return (order: OrderRow) => refunded.get(order.payment_id ?? "") ?? 0;
 });
 
+/** Says which of these orders staff have written a note about. */
+export const notedAmong = Effect.fnUntraced(function* (orders: readonly string[]) {
+  const { sql } = yield* Database;
+  const ids = sql<object>`SELECT value FROM json_each(${JSON.stringify(orders)})`;
+  return yield* findNoted({ kind: "order", ids });
+});
+
 /** An order as every list of staff has it. */
 export const orderLine = (
   order: OrderRow,
   lines: readonly LineRow[],
   refunded: number,
   missingOf: (line: LineRow) => number,
+  hasNotes: boolean,
 ): ListedOrder => {
   const { total, delivery } = costOf(lines);
   return {
@@ -28,6 +36,7 @@ export const orderLine = (
     number: order.number === null ? null : String(order.number),
     status: statusOf(order),
     missing: lines.reduce((sum, line) => sum + missingOf(line), 0),
+    hasNotes,
     buyer: { name: order.name ?? "", email: order.email ?? "" },
     things: stillTheirs(lines).map(({ title, options, quantity }) => ({
       title,
