@@ -25,7 +25,7 @@ import { withoutScripts } from "./worker/no-scripts.ts";
 import { isPage, languagesReadBy, pageOf } from "./worker/page.ts";
 import { answerPostedForm, isPostedForm, pageOfForm } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
-import { questionsFor, thanksOn } from "./worker/questions.ts";
+import { askForWords } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 
@@ -139,16 +139,12 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     const onlyLooks = context.onlyLooks || draft !== null;
     const isPosted = isPostedForm(request);
     const asked = isPosted ? pageOfForm(request) : request;
-    const [questions, thanks] = await runIn({ ...context, visitor }, () =>
-      Promise.all([questionsFor(asked, definition, ask), thanksOn(asked, definition, ask)]),
-    );
     const done = isPage(request) ? readCookie(request, "done") : null;
     const visit: Context = {
       ...context,
       isOpened: request.method === "GET" || request.method === "HEAD",
       visitor,
-      questions,
-      thanks,
+      wordsAsked: runIn({ ...context, visitor }, () => askForWords(asked, definition, ask)),
       onlyLooks,
       done,
       lastAccount: readCookie(request, "last"),

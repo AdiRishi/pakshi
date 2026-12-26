@@ -8,14 +8,14 @@ import { now } from "./time.ts";
 import { nameOfForm } from "./worker/posted-form.ts";
 
 export function sentForm(form: string): SentForm | Promise<SentForm> {
-  const { questions, site } = currentContext();
+  const { words, site } = currentContext();
   const { fields = {} } = site.definition.collections[form] ?? {};
-  return { questions: questions[form] ?? [], inputs: inputsOf(fields) };
+  return { questions: words.questions[form] ?? [], inputs: inputsOf(fields) };
 }
 
 /** What staff say in the place of the page, once a visitor has sent this form. */
 export function thanksOf(form: string) {
-  const { thanks } = currentContext();
+  const { thanks } = currentContext().words;
   return thanks?.form === form ? thanks.text : null;
 }
 
