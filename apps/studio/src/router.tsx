@@ -9,7 +9,7 @@ import { moneyRoute } from "./money/routes.ts";
 import { oldAddressesRoute } from "./old-addresses/routes.ts";
 import { peopleRoute } from "./people/routes.ts";
 import { recordsRoute } from "./records/routes.ts";
-import { reportsRoute } from "./reports/routes.ts";
+import { reportsRoute, visitsRoute } from "./reports/routes.ts";
 import { settingsRoute } from "./settings/routes.ts";
 import { Crash } from "./shell/crash.tsx";
 import { elsewhereRoute, rootRoute, shellRoute, signOutRoute } from "./shell/route.ts";
@@ -31,6 +31,7 @@ const routeTree = rootRoute.addChildren([
     recordsRoute,
     moneyRoute,
     peopleRoute,
+    visitsRoute,
     reportsRoute,
     settingsRoute,
     meRoute,
