@@ -28,7 +28,6 @@ import {
 } from "@repo/payments/pretend";
 import {
   aboutWith,
-  afterDeletingLayer,
   type FindProvider,
   paymentRoutes,
   paymentsModule,
@@ -177,7 +176,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     layer: shopLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
+      Layer.provideMerge(Layer.mergeAll(providers, Books.layer)),
       Layer.provideMerge(followProducts),
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),
