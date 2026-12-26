@@ -41,7 +41,7 @@ it("runs a prepared release's job once its module goes live", async (context) =>
   expect(await ask(added, "deliveries")).toEqual([{ runtime: "second", release: added }]);
 });
 
-it("goes back and forth between releases, each with its own Runtime", async (context) => {
+it("runs a waiting job on the restored release even with a newer Runtime available", async (context) => {
   // The second release adds the module, and the third takes it out.
   const site = await openRuntimes(context, { first: false, second: true, third: false });
   const release = { first: 0, second: 0, third: 0 };
@@ -51,8 +51,11 @@ it("goes back and forth between releases, each with its own Runtime", async (con
   }
   await site.activate(release.first);
   expect(await site.works(release.second)).toBe(true);
+  expect(await site.ask(release.second, "queue")).toBe("second");
   await site.activate(release.second);
-  expect(await site.ask(release.second)).toBe("second");
+  await expect
+    .poll(() => site.ask(release.second, "deliveries"))
+    .toEqual([{ runtime: "second", release: release.second }]);
 });
 
 it("refuses a release whose Runtime is gone, if the live one lacks its module", async (context) => {
