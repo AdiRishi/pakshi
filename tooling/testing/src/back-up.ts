@@ -10,7 +10,8 @@ export async function backUpSite(clock: { readonly now: number }, except: readon
     sql
       .exec<{ name: string }>(
         `SELECT name FROM sqlite_master WHERE type = 'table'
-          AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'`,
+          AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'
+          AND name NOT LIKE 'pakshi\\_folded\\_%' ESCAPE '\\'`,
       )
       .toArray()
       .filter(({ name }) => !except.includes(name))
