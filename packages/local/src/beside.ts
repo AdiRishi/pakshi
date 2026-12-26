@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
 import { localProofHeader, noAddedModules } from "@repo/definition/hosting";
+import { parseSiteDefinition } from "@repo/definition/schema";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 
@@ -211,7 +212,7 @@ export async function runBeside(options: Options) {
       if (response.headers.get(localProofHeader) === "false") throw new AnotherCopy();
       if (response.status === 404 && options.notJoined !== null) throw new Error(options.notJoined);
       if (!response.ok) return null;
-      const definition: SiteDefinition = JSON.parse(text);
+      const definition = parseSiteDefinition(text);
       const { code, sources } = await buildAddedModules(options.root, definition.modules);
       const hasNewRuntime = code !== development.added;
       if (hasNewRuntime) development = await startAt(options, development.address, code);

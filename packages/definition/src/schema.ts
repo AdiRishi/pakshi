@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
 
 import { Name, Names, PermissionSchema } from "./shared-schema.ts";
+import { SiteDefinitionSchema } from "./site/site-schema.ts";
+import type { SiteDefinition } from "./site/site.ts";
 import type { Said, Value } from "./texts/said.ts";
 import type { EmailPart, EmailPurpose, OutgoingEmail, SiteEmailPart } from "./wire/email.ts";
 
@@ -9,12 +11,20 @@ export { PermissionSchema } from "./shared-schema.ts";
 export {
   JoinSchema,
   RecordsViewSchema,
-  SiteDefinitionSchema,
   SiteTextsSchema,
   StudioMenuEntry,
 } from "./site/site-schema.ts";
 export { describeIssue, strictly } from "./strictly.ts";
 export { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
+
+export { SiteDefinitionSchema };
+
+/** The release name depends on the order of the keys the site sent. */
+export function parseSiteDefinition(text: string): SiteDefinition {
+  const definition: unknown = JSON.parse(text);
+  Schema.asserts(SiteDefinitionSchema, definition);
+  return definition;
+}
 
 const optional = Schema.optionalKey;
 
