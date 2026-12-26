@@ -12,6 +12,8 @@ export const site = defineSite({
   name: "Singing School",
   timeZone: "Asia/Kolkata",
   languages: ["en", "hi"],
+  email: { from: "hello@school.example" },
+  accounts: { join: "anyone" },
   data: {
     home: single({ path: "/$language", fields: { title: field.text({ translated: true }) } }),
     courses: content({
@@ -28,7 +30,7 @@ import { site } from "./site";
 
 export const openHome = query(async () => (await site.data.home.get()).title);
 export const listCourses = query(async () =>
-  (await site.data.courses.all()).map(({ title }) => title).join(),
+  (await site.data.courses.all({ orderBy: { title: "asc" } })).map(({ title }) => title).join(),
 );
 export const prepare = query(async () => {
   await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -36,7 +38,10 @@ export const prepare = query(async () => {
 });
 export const openCourse = query({
   input: { slug: field.text() },
-  run: async ({ input }) => (await site.data.courses.get(input))?.title ?? notFound(),
+  run: async ({ input }) => {
+    const course = await site.data.courses.get(input, { fallback: true, select: { title: true } });
+    return course?.title ?? notFound();
+  },
 });
 /** Whoever changes to Hindi must not wait for the English one. */
 export const readSlowly = query(async () => {
@@ -68,8 +73,10 @@ export const Route = createFileRoute("/_school")({
       <Link to="/$language/courses/$slug" params={{ language: "en", slug: "raga" }} preload="intent">
         Raga in English
       </Link>
+      <a href="/pakshi/sign-in">Sign in</a>
       <Link to="/$language/slow" params={{ language: "en" }}>Slow in English</Link>
       <Link to="/$language/slow" params={{ language: "hi" }}>Slow in Hindi</Link>
+      <Link to="/$language/courses/$slug" params={{ language: "hi", slug: "breath" }}>Breath</Link>
       <Outlet />
     </main>
   ),
@@ -161,6 +168,7 @@ it("shows everything on a page in the language of its address, also while anothe
     en: { title: "Raga", slug: "raga" },
     hi: { title: "राग", slug: "raga" },
   });
+  await publish("courses", crypto.randomUUID(), { en: { title: "Breath", slug: "breath" } });
 
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
@@ -177,7 +185,7 @@ it("shows everything on a page in the language of its address, also while anothe
 
   await page.goto(`${address}/en`, { waitUntil: "networkidle" });
   await expect(title).toHaveText("Welcome");
-  await expect(courses).toHaveText("Raga");
+  await expect(courses).toHaveText("Breath,Raga");
   const isLoaded = page.waitForResponse("**/_serverFn/**");
   await link("हिन्दी").hover();
   await isLoaded;
@@ -188,13 +196,22 @@ it("shows everything on a page in the language of its address, also while anothe
   await page.getByRole("button", { name: "Say" }).click();
   await expect(page.getByRole("status")).toHaveText("स्वागत hi");
 
+  // Nobody has translated it, and the page says where it belongs.
+  const html = await (await fetch(`${address}/hi/courses/breath`)).text();
+  expect(html).toContain("<title>Breath</title>");
+  await link("Breath").click();
+  await expect(title).toHaveText("Breath");
+  await expect(page).toHaveTitle("Breath");
+  const canonical = page.locator('link[rel="canonical"]');
+  await expect(canonical).toHaveAttribute("href", `${address}/en/courses/breath`);
+
   // Somebody looks at the other language, and then opens a page in their own.
   await link("English").click();
   await expect(title).toHaveText("Welcome");
   await link("हिन्दी").hover();
   await link("Raga in English").click();
   await expect(title).toHaveText("Raga");
-  await expect(courses).toHaveText("Raga");
+  await expect(courses).toHaveText("Breath,Raga");
 
   // A page still loads in English when somebody changes to Hindi.
   await page.goto(`${address}/en`, { waitUntil: "networkidle" });
@@ -205,7 +222,12 @@ it("shows everything on a page in the language of its address, also while anothe
   await expect(title).toHaveText("स्वागत");
   await link("Raga in English").click();
   await expect(title).toHaveText("Raga");
-  await expect(courses).toHaveText("Raga");
+  await expect(courses).toHaveText("Breath,Raga");
+
+  // Pakshi's own page goes on in the language of the page, and not in that of the browser.
+  await link("Sign in").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.goBack({ waitUntil: "networkidle" });
 
   const isAsked = page.waitForRequest("**/_serverFn/**");
   await link("Slow in English").click();

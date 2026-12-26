@@ -17,7 +17,7 @@ Each module describes its calls in `src/contract`, and `Ask` in `src/calling/cal
 
 - `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
-- For the actor "visitor", `data` has published content and the visitor's own records. `include` and a filter through a reference stop there too. Any other records are refused, except for `data.get` by a private link, and `data.left`. For the actor "business", `data` has everything.
+- For the actor "visitor", `data` has published content, the visitor's own records, and in a collection with `moderated` what staff approved. `include` and a filter through a reference stop there too. Any other records are refused, except for `data.get` by a private link, and `data.left`. For the actor "business", `data` has everything.
 - For the actor "visitor", `payments` and `shop` have what the visitor paid or ordered. About a record of their own, `payments.list` also says that somebody else paid, with `buyer: null`. `payments.refund` answers `not_found` for anything that isn't theirs.
 - `include: ["account"]` names the owner of a record: with the ID and the name for a visitor, and whole for the business.
 - `actor` says for whom the site asks: the visitor with `site`, the business with `site.system`. An operation that isn't for visitors is then refused. `data`, whose calls have no `contract()` yet, looks at it for each collection.
@@ -35,6 +35,8 @@ The site asks for `data.find_moved` when no page of its own answers.
 The site asks for `forms.thanks` before it renders a page with `?sent=<form>`. It is what staff say there in Studio, or `null` for the words of the site.
 
 The site asks for `forms.questions` before it renders a page, if a form in the definition has `staffQuestions`.
+
+The site asks for `forms.check_sender` before it runs an action for an `<ActionForm>`, if nobody is signed in and something is typed in the form. It refuses with `invalid` what a program has filled in, and with `too_many` what comes too often from one network.
 
 ## Addresses that browsers use
 

@@ -8,13 +8,12 @@ import type { Sale } from "../rules/purchase.ts";
 import type { KnownBuyer } from "./buyer.ts";
 
 /** What a sale says besides its terms. */
-export interface Asked extends Pick<
+export type Asked = Pick<
   InputOf<typeof payments, "start">,
   "buyer" | "returnTo" | "cameFrom" | "metadata"
-> {
-  /** Without it, the browser of whoever pays says it. */
-  readonly language?: string;
-}
+>;
+/** The language of the page for paying and of the emails, and whether nobody knows it yet. */
+export type Spoken = Pick<Payment, "language" | "followsBrowser">;
 
 /** Whether a buyer who sees the page of this payment would agree to the same. */
 export const hasSameTerms = (
@@ -39,12 +38,13 @@ const ownerOf = (known: Payment, buyer: KnownBuyer) => {
 /** The payment as it is once the sale has other terms. */
 export const nextTerms = (
   known: Payment,
-  { returnTo, cameFrom, metadata, language = known.language }: Omit<Asked, "buyer">,
+  { returnTo, cameFrom, metadata, language, followsBrowser }: Omit<Asked, "buyer"> & Spoken,
   sale: Sale,
   buyer: KnownBuyer,
 ): Payment => ({
   ...known,
   language,
+  followsBrowser,
   title: sale.title,
   taxCode: sale.taxCode,
   price: sale.amount.minorUnits,
@@ -70,7 +70,7 @@ export const newPayment = (
   { returnTo, cameFrom, metadata }: Asked,
   sale: Sale,
   buyer: KnownBuyer,
-  more: Pick<Payment, "purchase" | "extension" | "createdAt" | "language">,
+  more: Pick<Payment, "purchase" | "extension" | "createdAt"> & Spoken,
 ): Payment => ({
   ...more,
   id: crypto.randomUUID(),

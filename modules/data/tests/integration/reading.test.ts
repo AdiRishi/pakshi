@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import type { Row } from "../../src/contract/index.ts";
 import { publish, saveDraft } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
-import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
+import { type Asker, collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 it("leaves private fields out of every answer until somebody asks", async () => {
   const secret = { kind: "text", private: true, optional: true } as const;
@@ -584,6 +584,44 @@ it("gives and sorts a price in the currency that a page asks for, and refuses a 
   ).rejects.toMatchObject({ code: "invalid", fields: ["paid"] });
 });
 
+it("shows and sorts prices in the currency of whoever is signed in, where they have one", async () => {
+  const pricedIn = (...currencies: string[]) =>
+    collection("records", { price: { kind: "price", currencies } }, { owned: true });
+  const site = await openSite(
+    siteOf(
+      { lessons: pricedIn("GBP", "INR"), shirts: pricedIn("EUR", "GBP") },
+      {
+        accounts: {
+          join: "anyone",
+          signInWith: ["email"],
+          fields: { paysIn: { kind: "select", options: ["GBP", "INR"], optional: true } },
+        },
+        payments: {
+          currencies: { GBP: "stripe", EUR: "stripe", INR: "razorpay" },
+          currencyFrom: "paysIn",
+        },
+      },
+    ),
+  );
+  const ravi = signedInAs("ravi");
+  const money = (amount: number, currency: string) => ({ $money: [amount, currency] });
+  const create = (name: string, price: Row) => site.create(name, { price }, ravi);
+  // The first is cheaper in pounds, and dearer in rupees.
+  await create("lessons", { GBP: money(100, "GBP"), INR: money(900, "INR") });
+  await create("lessons", { GBP: money(200, "GBP"), INR: money(800, "INR") });
+  await create("shirts", { EUR: money(12, "EUR"), GBP: money(10, "GBP") });
+  const pricesOf = async (name: string, asker?: Asker) => {
+    const asked = { currency: "GBP", orderBy: [["price", "asc"]] } as const;
+    const { items } = await site.list(name, asked, asker);
+    return items.map(({ price }) => price);
+  };
+
+  expect(await pricesOf("lessons", ravi)).toEqual([money(800, "INR"), money(900, "INR")]);
+  expect(await pricesOf("shirts", ravi)).toEqual([money(10, "GBP")]);
+  // The business may look at the records of somebody whose currency is another one.
+  expect(await pricesOf("lessons")).toEqual([money(100, "GBP"), money(200, "GBP")]);
+});
+
 it("reads a price as its field is now, after the site dropped a currency or took a new one", async () => {
   const siteWith = (currencies: string[]) =>
     siteOf(
@@ -757,4 +795,94 @@ it("filters by a start, by one of several lines, and through a reference", async
       code: "invalid",
       message: expect.stringContaining(why),
     });
+});
+
+it("brings what isn't published in a language in the first one that it has", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        sections: collection("content", { name: { kind: "text", translated: true } }),
+        stories: collection(
+          "content",
+          {
+            title: { kind: "text", translated: true },
+            slug: { kind: "slug", from: "title", translated: true },
+            sectionId: { kind: "reference", to: "sections" },
+          },
+          { path: "/$language/news/$slug" },
+        ),
+        front: collection(
+          "single",
+          { welcome: { kind: "text", translated: true } },
+          { path: "/$language" },
+        ),
+      },
+      { languages: ["fr", "en", "hi"] },
+    ),
+  );
+  const add = async (name: string, id: string, texts: Record<string, Record<string, Json>>) => {
+    const entry = { collection: name, id };
+    let revision: string | null = null;
+    for (const [language, values] of Object.entries(texts))
+      ({ revision } = await site.during(saveDraft({ ...entry, language, values, revision })));
+    await site.during(
+      publish({ ...entry, languages: Object.keys(texts), revision: revision ?? "" }),
+    );
+  };
+  await add("sections", "port", { fr: { name: "Port" } });
+  const story = (title: string) => ({ title, sectionId: "port" });
+  await add("stories", "quay", { fr: story("Quai"), en: story("Quay"), hi: story("Ghat") });
+  await add("stories", "boat", { fr: story("Bateau"), hi: story("Naav") });
+  await add("stories", "wave", { hi: story("Lahar") });
+  await add("front", "front", { hi: { welcome: "Namaste" } });
+
+  const inEnglish = { language: "en", fallback: true, orderBy: [["title", "asc"] as const] };
+  const all = await site.list("stories", { ...inEnglish, include: ["section"], total: true });
+  expect(all).toMatchObject({
+    total: 3,
+    items: [
+      { title: "Bateau", language: "fr", languages: ["fr", "hi"], section: { name: "Port" } },
+      { title: "Lahar", language: "hi", languages: ["hi"] },
+      { title: "Quay", language: "en", languages: ["fr", "en", "hi"], section: { language: "fr" } },
+    ],
+  });
+  const first = await site.list("stories", { ...inEnglish, limit: 2 });
+  const second = await site.list("stories", { ...inEnglish, limit: 2, cursor: first.nextCursor });
+  expect(second.items).toMatchObject([{ title: "Quay" }]);
+  const inPort = { ...inEnglish, where: { section: { name: "Port" } } };
+  expect((await site.list("stories", inPort)).items).toHaveLength(3);
+  expect((await site.list("stories", { ...inPort, fallback: false })).items).toEqual([]);
+
+  // Two of them can have the same slug, and each has an address in English that opens it.
+  await add("stories", "first-budget", { en: { ...story("Vote"), slug: "budget" } });
+  await add("stories", "other-budget", { fr: { ...story("Budget"), slug: "budget" } });
+  const { items } = await site.list("stories", inEnglish);
+  const urls = new Map(items.map(({ id, url }) => [id, url]));
+  expect(urls.get("first-budget")).toEqual({ $path: "/en/news/budget" });
+  expect(urls.get("other-budget")).toEqual({ $path: "/en/news/other-budget" });
+  expect(
+    await site.get("stories", { slug: "other-budget" }, { language: "en", fallback: true }),
+  ).toMatchObject({
+    title: "Budget",
+    seo: { url: { $path: "/fr/news/budget" } },
+  });
+
+  // The address of another language also finds it, and then it comes in the language asked for.
+  const find = async (slug: string, fallback: boolean) =>
+    site.get("stories", { slug }, { language: "en", fallback });
+  expect(await find("bateau", true)).toMatchObject({ id: "boat", language: "fr" });
+  expect(await find("ghat", true)).toMatchObject({ id: "quay", title: "Quay", language: "en" });
+  expect(await find("bateau", false)).toBeNull();
+
+  expect(await site.get("front", "front", { language: "en", fallback: true })).toMatchObject({
+    welcome: "Namaste",
+    language: "hi",
+    // The page has more on it than these words, so it is no copy of the Hindi one.
+    url: { $path: "/en" },
+    seo: { url: { $path: "/en" } },
+  });
+  expect(await site.get("front", "front", { language: "en" })).toMatchObject({
+    welcome: null,
+    language: "en",
+  });
 });

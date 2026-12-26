@@ -126,7 +126,8 @@ export function permissionsIn({
       [permissionOn(name, "read"), []],
       [permissionOn(name, "edit"), [permissionOn(name, "read")]],
     );
-    if (isContent(collection))
+    // Somebody approves the records that visitors write, as content is published.
+    if (isContent(collection) || collection.moderated)
       all.push([permissionOn(name, "publish"), [permissionOn(name, "edit")]]);
   }
   for (const name of Object.keys(permissions)) if (isPermissionName(name)) all.push([name, []]);

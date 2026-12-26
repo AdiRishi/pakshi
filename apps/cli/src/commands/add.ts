@@ -48,12 +48,13 @@ export const add = Effect.fnUntraced(function* ({
     files: new Map([...copied.files, ...added]),
   });
   const paths = added.map(([path]) => path);
+  const hasPages = names.includes("sign-in") || names.includes("account");
   yield* importStyles(
     stylesheet,
     paths.filter((path) => path.endsWith(".css")),
   );
   return {
-    text: `Copied ${paths.join(", ")}. ${stylesheet.path} imports the styles. The files are yours, so change what you like, and the guide in node_modules/pakshi/docs/blocks.md shows how to use them. Commit pakshi.blocks.json too. With it, \`npx pakshi update\` can join later corrections with your changes.`,
+    text: `Copied ${paths.join(", ")}. ${stylesheet.path} imports the styles. The files are yours, so change what you like. Import the parts into your pages, and the comments on their props say what each one needs.${hasPages ? ' Name your pages for them in src/site.ts, as in `pages: { signIn: "/welcome", account: "/you" }`.' : ""} Commit pakshi.blocks.json too. With it, \`npx pakshi update\` can join later corrections with your changes.`,
     data: { files: paths, stylesheet: stylesheet.path },
   } satisfies Answer;
 });

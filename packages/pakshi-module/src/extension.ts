@@ -36,6 +36,7 @@ type Own<D extends Collections, E extends Record<string, Fields>, N extends Need
   | "on"
   | "job"
   | "action"
+  | "check"
   | "report"
   | "tile"
 > &

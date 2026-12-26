@@ -119,6 +119,8 @@ export interface CallMessage {
   readonly actor: "visitor" | "business";
   /** A query asks, which only reads. */
   readonly inQuery?: boolean;
+  /** A rule of the site asks, which only looks, also for the business. */
+  readonly inCheck?: boolean;
 }
 
 export type CallAnswer =
@@ -147,7 +149,15 @@ export type HandleAnswer =
       readonly isUnknown?: true;
     };
 
-export type HandlerKind = "event" | "job" | "action" | "report" | "tile" | "workflow" | "provider";
+export type HandlerKind =
+  | "event"
+  | "job"
+  | "action"
+  | "check"
+  | "report"
+  | "tile"
+  | "workflow"
+  | "provider";
 
 /**
  * The name of a collection or a handler in a definition. That of an extension has its ID in front, as

@@ -80,6 +80,27 @@ export class SecretsMissing extends Schema.TaggedError<
   }
 }
 
+export class ServiceMissing extends Schema.TaggedError<
+  ServiceMissing,
+  { readonly brand: unique symbol }
+>("@repo/deploy/ServiceMissing")("ServiceMissing", {
+  binding: Schema.String,
+  worker: Schema.String,
+}) {
+  override get message() {
+    return `pakshi.json binds ${this.binding} to the Worker "${this.worker}", and this account has none with this name. Nothing was changed. Deploy that Worker first, or correct its name under "services".`;
+  }
+}
+
+export class NameUsedTwice extends Schema.TaggedError<
+  NameUsedTwice,
+  { readonly brand: unique symbol }
+>("@repo/deploy/NameUsedTwice")("NameUsedTwice", { secret: Schema.String }) {
+  override get message() {
+    return `${this.secret} is a secret of the site, and pakshi.json has it under "services" too. Nothing was changed. Give one of them another name.`;
+  }
+}
+
 export class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: unique symbol }>(
   "@repo/deploy/NoAnswer",
 )("NoAnswer", {

@@ -39,7 +39,7 @@ export const site = defineSite({
       wantsLetters: field.boolean({ default: true, label: "Send me Asha’s letters" }),
     },
   },
-  payments: { currencies: { INR: "razorpay", GBP: "stripe" } },
+  payments: { currencies: { INR: "razorpay", GBP: "stripe" }, currencyFrom: "paysIn" },
   pages: {
     signIn: "/come-in",
     account: "/you/details",

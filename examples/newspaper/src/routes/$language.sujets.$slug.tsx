@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { seoHead } from "pakshi/react";
 
 import { StoryList } from "../components/story-list";
 import { afterCursor } from "../heads";
@@ -9,7 +8,7 @@ export const Route = createFileRoute("/$language/sujets/$slug")({
   validateSearch: afterCursor,
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => openTopic({ ...params, ...deps }),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
+  head: ({ loaderData }) => ({ links: loaderData && [{ rel: "canonical", href: loaderData.url }] }),
   component: TopicPage,
 });
 

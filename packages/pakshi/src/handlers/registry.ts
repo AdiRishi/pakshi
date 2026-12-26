@@ -30,6 +30,7 @@ export class HandlerRegistry {
     events: [],
     jobs: [],
     actions: [],
+    checks: [],
     reports: [],
     tiles: [],
     workflows: [],

@@ -26,11 +26,11 @@ import { mostAtOnce } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
-import { useWaiting } from "../shell/waiting.ts";
+import { useWaitingIn } from "../shell/waiting.ts";
 import { AnswerPanel } from "./answer-panel.tsx";
-import { useColumns, type Row } from "./columns.tsx";
+import { useColumns, whatWaits, type Row } from "./columns.tsx";
 import { recordsQuery } from "./data.ts";
-import { useFilters, useLists, type List } from "./filters.ts";
+import { reviewList, useFilters, useLists, type List } from "./filters.ts";
 import { boardField, calendarFields, lookedAt, looksOf, type RecordsAddress } from "./look.ts";
 import { useManyRecords } from "./many.tsx";
 import { RecordsBoard } from "./records-board.tsx";
@@ -48,13 +48,14 @@ export function RecordsPage() {
 }
 
 /** The list that opens first: what waits, or all of them if nothing does. */
-function useFirstList({ name, todo }: Collection) {
-  const count = useWaiting([{ place: "collection", collection: name }]);
-  const isKnown = !todo || count !== undefined;
+function useFirstList({ name, todo, moderated }: Collection) {
+  const counts = useWaitingIn(name);
+  const isKnown = !(todo || moderated) || counts !== undefined;
   // It stays while somebody works through what waits, also when that was the last one.
   const [first, setFirst] = useState<string>();
-  if (first === undefined && isKnown) setFirst(count && todo ? "waiting" : "all");
-  return { first, count };
+  if (first === undefined && isKnown)
+    setFirst(counts?.review ? reviewList : counts?.todo ? "waiting" : "all");
+  return { first, counts };
 }
 
 function Records({ collection }: { collection: Collection }) {
@@ -65,7 +66,7 @@ function Records({ collection }: { collection: Collection }) {
   const { name, label, made, can } = collection;
   const isForm = made === "form";
   const canSet = useCan()("settings.edit");
-  const { first, count } = useFirstList(collection);
+  const { first, counts } = useFirstList(collection);
 
   const search = route.useSearch();
   const isDeleted = can.delete && search.list === "deleted";
@@ -80,7 +81,7 @@ function Records({ collection }: { collection: Collection }) {
   const askedOf = (list: List, { search: words, filters, sort }: KeptView) =>
     ({
       collection: name,
-      show: isDeleted ? "deleted" : "all",
+      show: isDeleted ? "deleted" : list.id === reviewList ? "for_review" : "all",
       search: words.trim() || null,
       where: {
         ...list.where,
@@ -100,7 +101,7 @@ function Records({ collection }: { collection: Collection }) {
   } = useTeamViews({
     operation: "records.list",
     collection: name,
-    ...useLists(collection, count, isDeleted),
+    ...useLists(collection, counts, isDeleted),
     askedOf,
     countOf: async (question, signal) => {
       const input = { ...question, limit: 1, cursor: null, total: true };
@@ -143,6 +144,7 @@ function Records({ collection }: { collection: Collection }) {
     titles: query.data?.titles ?? [],
     playing,
     isDeleted,
+    isForReview: list.id === reviewList,
   });
   const address = lookedAt(withKnownColumns(asks, columns), search);
   const linkTo = ({ id }: Pick<Row, "id">) =>
@@ -207,6 +209,13 @@ function Records({ collection }: { collection: Collection }) {
     titles: query.data?.titles ?? [],
     rows: rows ?? [],
     isDeleted,
+    canApprove:
+      collection.moderated &&
+      can.publish &&
+      list.id === reviewList &&
+      // A list never has the words of a recording, so somebody reads those on the page.
+      !Object.values(collection.fields).some(({ kind }) => kind === "transcript") &&
+      (asks.columns?.includes(whatWaits) ?? true),
   });
 
   return (
