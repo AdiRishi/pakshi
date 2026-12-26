@@ -79,6 +79,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
           }
         : null,
     payments: has("payments.read") && payments !== undefined,
+    invoices: payments?.tax !== undefined,
     shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,
     reports: handlers.reports.flatMap((report) =>
       has(report.needs)

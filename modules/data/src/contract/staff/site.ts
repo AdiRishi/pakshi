@@ -90,6 +90,8 @@ export const siteCalls = [
       ),
       /** The site takes money, and this person sees amounts. */
       payments: Schema.Boolean,
+      /** Its payments have a tax, so each gets an invoice. */
+      invoices: Schema.Boolean,
       /** `null` without a shop. The currency and the countries are the only ones that it has. */
       shop: Schema.NullOr(
         Schema.Struct({ currency: Schema.String, deliverTo: Schema.Array(Schema.String) }),

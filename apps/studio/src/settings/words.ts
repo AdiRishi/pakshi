@@ -5,6 +5,7 @@ export const words = inLanguages({
     title: "Settings",
     pages: {
       payments: "Payments",
+      invoices: "Invoices",
       delivery: "Delivery",
       emails: "Emails",
       team: "Team",
@@ -15,6 +16,7 @@ export const words = inLanguages({
     works: (provider: string, state: string) => `${provider}: ${state}`,
     nobodyCanPay: "Nobody can pay",
     nobodyCanOrder: "Nobody can order",
+    nobodyIssues: "Nobody issues them yet",
     howMany: (people: number, invited: number) =>
       [`${people} ${people === 1 ? "person" : "people"}`, invited && `${invited} invited`]
         .filter(Boolean)
@@ -72,6 +74,7 @@ export const words = inLanguages({
     title: "Réglages",
     pages: {
       payments: "Paiements",
+      invoices: "Factures",
       delivery: "Livraison",
       emails: "E-mails",
       team: "Équipe",
@@ -82,6 +85,7 @@ export const words = inLanguages({
     works: (provider, state) => `${provider} : ${state}`,
     nobodyCanPay: "Personne ne peut payer",
     nobodyCanOrder: "Personne ne peut commander",
+    nobodyIssues: "Personne ne les émet encore",
     howMany: (people, invited) =>
       [
         `${people} ${people === 1 ? "personne" : "personnes"}`,
