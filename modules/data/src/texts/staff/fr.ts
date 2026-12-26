@@ -21,6 +21,7 @@ export const fr = translation<typeof en>()({
   "did.content.delete": "A supprimé {thing}",
   "did.content.free_address": "A libéré une ancienne adresse de {thing}",
   "did.content.publish": "A publié {thing}",
+  "did.content.repeat": "A répété {thing} à d'autres dates",
   "did.content.restore_version": "A repris une version plus ancienne de {thing}",
   "did.content.run_action": "A cliqué sur « {button} » pour {thing}",
   "did.content.save_draft": "A écrit sur {thing}",
@@ -53,6 +54,7 @@ export const fr = translation<typeof en>()({
   onlySite: "Seul le site lui-même peut modifier cela.",
   "preview.noPage": "Ceci n'a pas de page à soi, il n'y a donc rien à montrer.",
   "publish.chooseLanguage": "Choisissez une langue.",
+  "publish.tooMany": "C'est trop à la fois. Choisissez-en moins.",
   "publish.timePassed": "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
   "questions.changed":
     "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",
@@ -66,6 +68,7 @@ export const fr = translation<typeof en>()({
   "needed.more": "Le site en a aussi besoin en {languages}. À remplir, puis à publier.",
   "publish.stopped": "La mise en ligne n'a pas marché. {why}",
   "publish.languages": "En {languages}.",
+  "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",
   rowsAtMost:
     "Un fichier peut avoir {most} lignes. Réduisez la liste avec un filtre, par exemple par date.",
   "notify.title": "{form} : {name}",

@@ -6,6 +6,7 @@ import { api } from "../api.ts";
 import { FormDialog } from "../components/dialog.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
+import { wayOf } from "../lists/way.ts";
 import { refreshLists } from "./data.ts";
 
 interface DeleteEntryProps {
@@ -26,6 +27,7 @@ export function DeleteEntry({ entry, title, onClose }: DeleteEntryProps) {
       await navigate({
         to: "/content/$collection",
         params: { collection: entry.collection },
+        search: wayOf(entry.collection)?.address ?? {},
         ignoreBlocker: true,
       });
       await refreshLists(client);

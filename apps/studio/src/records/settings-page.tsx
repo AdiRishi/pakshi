@@ -22,10 +22,10 @@ import { useState } from "react";
 import { api, ask, type Answer } from "../api.ts";
 import { nameOf } from "../fields/describe.ts";
 import { useWords } from "../i18n/words.ts";
+import { wayOf } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useCollection, type Collection } from "../shell/site.ts";
-import { wayOf } from "./data.ts";
 import { asKind, kindNames, kindOf, optionsIn, type Question } from "./questions.ts";
 import { words } from "./words.ts";
 

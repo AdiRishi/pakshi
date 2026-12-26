@@ -6,14 +6,16 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
+import { recordingIn } from "../lists/field-columns.tsx";
+import { PlayingNow, usePlaying } from "../lists/playing.tsx";
+import { keepWay } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
 import { AnswerPanel } from "./answer-panel.tsx";
-import { recordingIn, useColumns, type Row } from "./columns.tsx";
-import { keepWay, recordsQuery, useWaitingCount } from "./data.ts";
+import { useColumns, type Row } from "./columns.tsx";
+import { recordsQuery, useWaitingCount } from "./data.ts";
 import { useFilters, useLists } from "./filters.ts";
-import { PlayingNow, usePlaying } from "./playing.tsx";
-import { stillThere, toAddress, toView, whereOf } from "./view.ts";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/records/$collection/");
@@ -45,10 +47,10 @@ function Records({ collection }: { collection: Collection }) {
   const { first, count } = useFirstList(collection);
 
   const search = route.useSearch();
-  const isDeleted = search.list === "deleted";
+  const isDeleted = can.delete && search.list === "deleted";
   const lists = useLists(collection, count, isDeleted);
-  const address = stillThere(search, collection, lists);
-  const view = toView(address, first ?? "all");
+  const asks = stillThere(search, collection, lists);
+  const view = toView(asks, first ?? "all");
   const list = lists.find(({ id }) => id === view.id);
   const { cursor, pages } = useCursorPages(view);
   const asked = {
@@ -60,7 +62,7 @@ function Records({ collection }: { collection: Collection }) {
   } as const;
   const query = useQuery({
     ...recordsQuery({ ...asked, limit: pageSize, cursor }),
-    enabled: address.list !== undefined || first !== undefined,
+    enabled: asks.list !== undefined || first !== undefined,
     placeholderData: keepPreviousData,
   });
   const rows = query.data?.items;
@@ -72,6 +74,7 @@ function Records({ collection }: { collection: Collection }) {
     playing,
     isDeleted,
   });
+  const address = withKnownColumns(asks, columns);
   const linkTo = ({ id }: Pick<Row, "id">) =>
     isForm ? (
       <Link
@@ -147,7 +150,7 @@ function Records({ collection }: { collection: Collection }) {
         columns={columns}
         filters={isDeleted ? [] : filters}
         search={text.search}
-        view={view}
+        view={toView(address, first ?? "all")}
         onView={show}
         views={lists}
         pages={pages(query.data?.nextCursor)}

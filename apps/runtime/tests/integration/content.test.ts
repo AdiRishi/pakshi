@@ -144,6 +144,10 @@ it("shows where each article stands, and says what is missing in words for staff
   ).resolves.toMatchObject({ items: [{ title: "Tempête" }] });
   const inFrench = await olga.call("content.list", { ...articles, language: "fr" });
   expect(inFrench.items.map(({ title }) => title)).toEqual(["Tempête", "Cricket"]);
+  const missing = await olga.call("content.list", { ...articles, show: { missingIn: "fr" } });
+  expect(missing.items.map(({ title }) => title)).toEqual(["Storm over"]);
+  const inEnglish = await olga.call("content.list", { ...articles, show: { missingIn: "en" } });
+  expect(inEnglish.items).toEqual([]);
   const shown = async (show: "draft" | "published" | "changed", search: string | null = null) => {
     const { items } = await olga.call("content.list", { ...articles, show, search });
     return items.map(({ title }) => title);

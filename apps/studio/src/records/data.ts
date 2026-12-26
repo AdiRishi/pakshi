@@ -1,7 +1,6 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
-import type { ListAddress } from "./view.ts";
 
 export type SavedRecord = Answer<"records.open">["record"];
 
@@ -29,13 +28,3 @@ export const refreshRecords = (client: QueryClient) =>
   client.invalidateQueries({
     predicate: ({ queryKey }) => lists.some((one) => one === queryKey[0]),
   });
-
-interface Way {
-  readonly address: ListAddress;
-  readonly ids: readonly string[];
-}
-const ways = new Map<string, Way>();
-
-/** What somebody saw of a list last, so that Back, previous and next stay in it. */
-export const keepWay = (collection: string, way: Way) => ways.set(collection, way);
-export const wayOf = (collection: string) => ways.get(collection);

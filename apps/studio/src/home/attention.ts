@@ -44,6 +44,6 @@ export function linkOf({ opens }: Item, { collections }: Site): LinkProps | unde
   return {
     to: "/content/$collection",
     params: { collection: name },
-    search: opens.show === "all" ? {} : { show: opens.show },
+    search: { list: opens.show },
   };
 }

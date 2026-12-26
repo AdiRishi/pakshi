@@ -20,19 +20,20 @@ import { nameOf } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
+import { searchPeople } from "../lists/filters.ts";
+import { wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { nameOfPerson } from "../people/data.ts";
 import { clashesOf } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useCollection, type Collection } from "../shell/site.ts";
-import { recordQuery, refreshRecords, wayOf } from "./data.ts";
+import { recordQuery, refreshRecords } from "./data.ts";
 import { useDeleting } from "./delete.ts";
-import { searchPeople } from "./filters.ts";
 import { RecordFields } from "./record-fields.tsx";
 import { Related } from "./related.tsx";
 import { RepeatRecord } from "./repeat-record.tsx";
-import { hasDay } from "./repeat.ts";
+import { datesIn } from "./repeat.ts";
 import { useSiteActions } from "./site-actions.tsx";
 import { editable, isSetBySite, startsOf, useRecordForm } from "./use-record-form.ts";
 import { words } from "./words.ts";
@@ -116,7 +117,7 @@ function Record({ collection, opened }: RecordProps) {
       ignoreBlocker: true,
     }),
   );
-  const canRepeat = can.create && !isDeleted && hasDay(fields, record.values);
+  const canRepeat = can.create && !isDeleted && datesIn(fields, record.values).length > 0;
 
   const ids = wayOf(name)?.ids ?? [];
   const at = ids.indexOf(record.id);

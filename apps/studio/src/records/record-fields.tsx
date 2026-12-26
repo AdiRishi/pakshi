@@ -34,8 +34,8 @@ import {
 } from "../fields/values.ts";
 import { fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
+import { useChoices } from "../lists/filters.ts";
 import { useClock, useSite } from "../shell/site.ts";
-import { useChoices } from "./filters.ts";
 import type { RecordForm } from "./use-record-form.ts";
 import { words } from "./words.ts";
 
@@ -65,7 +65,7 @@ function RecordField({ name, field, days = [], ...props }: RecordFieldProps) {
   const clock = useClock();
   const { language } = useUi();
   const { fromRecord, isEmpty } = useWords(words);
-  const choices = useChoices({ name: collection });
+  const choices = useChoices(collection, "records");
   const { value, onChange, error, isRequired = false, onTakeTheirs } = form.field(name);
   const own = {
     label: nameOf(name, field),

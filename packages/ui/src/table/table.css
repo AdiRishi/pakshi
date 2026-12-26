@@ -176,6 +176,11 @@
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
+
+      /* Nobody sees where the focus is. The filter has the same orders. */
+      [data-slot="button"] {
+        display: none;
+      }
     }
     thead th[data-agent-hidden] {
       display: flex;
@@ -248,8 +253,13 @@
 
         overflow-wrap: anywhere;
 
+        /* It stays a cell, or the ones after it get the names of other columns. */
         &:empty {
-          display: none;
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
         }
       }
       &[data-phone="hidden"] {

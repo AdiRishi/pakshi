@@ -1,4 +1,5 @@
 import { productsCollection } from "@repo/definition";
+import type { Column } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Copy } from "lucide-react";
@@ -12,7 +13,6 @@ import { refreshLists } from "../../content/data.ts";
 import { useExplain } from "../../errors.ts";
 import type { EditProps } from "../../fields/edit.tsx";
 import type { Values } from "../../fields/values.ts";
-import type { Column } from "../../listing/table.tsx";
 import { loadPart } from "../../shell/part.ts";
 import { useStockColumn } from "./stock-column.ts";
 

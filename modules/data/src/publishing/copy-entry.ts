@@ -15,16 +15,20 @@ export const copyEntry = Effect.fn("data.copyEntry")(function* (
 ) {
   const collection = yield* findContent(original.collection);
   const { draft } = yield* findEntry(original);
+  yield* storeDrafts(collection, [{ id, draft: copyDraft(collection, draft) }]);
+});
+
+/** What a copy starts with. */
+export function copyDraft(collection: Collection, { shared, languages }: Draft): Draft {
   const copy = copyValues(collection);
-  const copied: Draft = {
-    shared: copy(draft.shared),
+  return {
+    shared: copy(shared),
     languages: Object.fromEntries(
-      Object.entries(draft.languages).map(([language, values]) => [language, copy(values)]),
+      Object.entries(languages).map(([language, values]) => [language, copy(values)]),
     ),
     seo: {},
   };
-  yield* storeDrafts(collection, [{ id, draft: copied }]);
-});
+}
 
 type Values = Draft["shared"];
 
