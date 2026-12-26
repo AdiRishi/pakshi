@@ -210,6 +210,20 @@ function convertValue(
       });
       return { $text: { document } };
     }
+    case "group": {
+      const values = Option.getOrUndefined(readObject(value));
+      return values
+        ? convertFields(field.fields, values, conversion, `${path}.`)
+        : needs(`an object with ${Object.keys(field.fields).join(", ")}`);
+    }
+    case "address":
+      return Option.isSome(readObject(value))
+        ? value
+        : needs(
+            'an address, such as { "line1": "12 MG Road", "city": "Bengaluru", "country": "IN" }',
+          );
+    case "json":
+      return { $json: value };
     case "list":
       return items((item, place) => {
         const values = Option.getOrUndefined(readObject(item));

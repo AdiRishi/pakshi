@@ -152,7 +152,7 @@ The records are there at once, because records have no drafts. So there is no `-
 
 An amount with more decimals than its currency has is refused, because `1.250` EUR usually means 1250. Write `1250`.
 
-Lists and sections don't fit into a cell, so leave those columns out. Records with `owned: true` can't be imported, because each belongs to an account. A row can't point at another row of the same file.
+Lists, sections, groups, addresses and JSON don't fit into a cell, so leave those columns out. Records with `owned: true` can't be imported, because each belongs to an account. A row can't point at another row of the same file.
 
 ## What a file can say
 
@@ -179,6 +179,9 @@ Lists and sections don't fit into a cell, so leave those columns out. Records wi
 | `file` | `{ "file": "menu.pdf" }` |
 | `reference` | The name of a file from the import of that collection, without `.json`. For an entry that staff wrote, its ID. With `many`, a list of them. |
 | `richText` | HTML |
+| `group` | An object with its fields |
+| `address` | `{ "line1": "12 MG Road", "city": "Bengaluru", "postcode": "560001", "country": "IN" }`, and also `name`, `line2`, `region` and `phone` |
+| `json` | Any JSON |
 | `list` | A list of objects with the fields of an item |
 | `blocks` | A list of objects with a `"type"` and the fields of that type |
 

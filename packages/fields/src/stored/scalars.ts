@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { partsOfAddress } from "../address.ts";
 import type { StoredValue } from "./values.ts";
 
 /** A value that fits in a column. */
@@ -112,6 +113,10 @@ export function describeValue(field: FieldDefinition): string {
     case "list":
     case "blocks":
       return "a list";
+    case "group":
+      return `an object with ${Object.keys(field.fields).join(", ")}`;
+    case "address":
+      return `an address, as in { line1: "12 MG Road", city: "Bengaluru", postcode: "560001", country: "IN" }. Its parts are ${partsOfAddress.join(", ")}`;
     default:
       return "a text";
   }
@@ -140,6 +145,9 @@ export function fallbackOf(field: FieldDefinition): StoredValue | undefined {
     case "list":
     case "blocks":
       return [];
+    // What is missing in it is asked for by itself.
+    case "group":
+      return [{}];
     default:
       return undefined;
   }

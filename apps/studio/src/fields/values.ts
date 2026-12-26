@@ -70,6 +70,26 @@ export function readPrice(currencies: readonly string[], value: Json | undefined
   };
 }
 
+const Parts = z.object({
+  name: z.string(),
+  line1: z.string(),
+  line2: z.string(),
+  city: z.string(),
+  region: z.string(),
+  postcode: z.string(),
+  country: z.string(),
+  phone: z.string(),
+});
+/** An address without its lines, which Pakshi writes. */
+export const readAddress = reader(Parts);
+const readAddressLines = reader(z.object({ lines: z.array(z.string()) }));
+/** An address as the post of its country writes it. */
+export const readLines = (value: Json | undefined) => readAddressLines(value)?.lines ?? [];
+
+const readKept = reader(z.object({ $json: Json }));
+/** What the site's code keeps in a field of its own. */
+export const readJson = (value: Json | undefined) => readKept(value)?.$json;
+
 const readTextValue = reader(z.object({ $text: z.object({ document: Json, plain: z.string() }) }));
 export const readRichText = (value: Json | undefined) => readTextValue(value)?.$text;
 
@@ -102,7 +122,7 @@ export const readItems = (value: Json | undefined): readonly Item[] => readItemL
 /** Whether somebody has to fill it in. A box to tick and an empty list say something already. */
 export const isNeeded = (field: FieldDefinition) =>
   !("optional" in field && field.optional) &&
-  !["boolean", "list", "blocks", "slug", "transcript"].includes(field.kind) &&
+  !["boolean", "list", "blocks", "group", "slug", "transcript"].includes(field.kind) &&
   !("many" in field && field.many);
 
 /** What a new item or block starts with. */
@@ -114,6 +134,7 @@ export function daysIn(fields: Fields, values: Values): readonly string[] {
   const days = Object.entries(fields).flatMap(([name, field]): readonly string[] => {
     const value = values[name];
     if (field.kind === "date") return readText(value) ? [readText(value) ?? ""] : [];
+    if (field.kind === "group") return daysIn(field.fields, readObject(value) ?? {});
     return field.kind === "list"
       ? readItems(value).flatMap((item) => daysIn(field.fields, item))
       : [];
@@ -129,13 +150,17 @@ export function hidesAmounts(value: Json | undefined): boolean {
   return "$money" in inside ? inside["$money"] === null : Object.values(inside).some(hidesAmounts);
 }
 
-/** Nothing to see: no text, an empty list, or a formatted text without words or parts. */
-export function isBlank(value: Json | undefined) {
+/** Nothing to see: no text, an empty list or group, or a formatted text without words or parts. */
+export function isBlank(value: Json | undefined): boolean {
   if (value === null || value === undefined) return true;
   if (readText(value)?.trim() === "") return true;
   if (Array.isArray(value)) return value.length === 0;
   const text = readRichText(value);
-  return text !== undefined && !text.plain.trim() && !hasParts(text.document);
+  if (text) return !text.plain.trim() && !hasParts(text.document);
+  const group = readObject(value);
+  if (!group) return false;
+  // What begins with a dollar says what kind of value it is.
+  return Object.entries(group).every(([name, part]) => !name.startsWith("$") && isBlank(part));
 }
 
 const readNode = reader(z.object({ content: z.optional(z.array(JsonObject)) }));

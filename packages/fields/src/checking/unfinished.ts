@@ -32,6 +32,8 @@ function withoutParts(field: FieldDefinition, value: StoredValue): StoredValue {
       return (readItems(value) ?? [])
         .map((item) => finishedItem(insideOf(field, item), item))
         .filter((item) => item !== undefined);
+    case "group":
+      return (readItems(value) ?? []).map((group) => withoutUnfinished(field.fields, group));
     case "richText": {
       const [document = null, plain = ""] = readText(value) ?? [];
       const cleaned = changeParts(document, ({ type, attrs }) => {

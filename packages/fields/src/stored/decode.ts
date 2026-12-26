@@ -1,9 +1,11 @@
+import { addressLines } from "@repo/addresses/world";
 import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import type { Accepts, DescribedFile } from "@repo/files";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { readAddress } from "../address.ts";
 import { amountsOf, keptAmounts } from "../money.ts";
 import { changeLinks, changeParts, linkedFile, linkedFiles, partsIn } from "../text/rich-text.ts";
 import { acceptsOf, anImage, anyFile } from "./accepts.ts";
@@ -78,9 +80,9 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
 const documentIn = (value: Json) => readText(value)?.[0] ?? null;
 
 export const insideOf = (
-  field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
+  field: Extract<FieldDefinition, { kind: "list" | "blocks" | "group" }>,
   item: Values,
-): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));
+): Fields => (field.kind === "blocks" ? (field.types[textOf(item.type)] ?? {}) : field.fields);
 
 interface Inside {
   /** What tells it from the others. It stays the same while staff move it or change what it has. */
@@ -89,13 +91,15 @@ interface Inside {
   readonly values: Stored;
 }
 
-/** The items of a list, or the blocks of a page or a text, each with the fields that it has. */
+/** The items of a list, the blocks of a page or a text, or a group, each with the fields that it has. */
 export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] {
   switch (field.kind) {
     case "list":
     case "blocks":
+    case "group":
       return (readItems(value) ?? []).map((item) => ({
-        id: textOf(item.id),
+        // There is only one in a group.
+        id: field.kind === "group" ? "group" : textOf(item.id),
         fields: insideOf(field, item),
         values: item,
       }));
@@ -172,6 +176,8 @@ interface Decoding {
    * kept, as staff edit them, also one in a currency that the site has dropped.
    */
   readonly currency?: string;
+  /** In whose language an address names its country. */
+  readonly locale?: string;
 }
 
 /** Turns stored values into those of the wire. It never fails, whatever an old release saved. */
@@ -181,7 +187,7 @@ export function decode(
   options: Decoding,
   isPrivate = false,
 ): Values {
-  const { withPrivate, whole, languages, fileOf } = options;
+  const { withPrivate, whole, languages, fileOf, locale = "en" } = options;
 
   const decodeImage = (value: Json, hidden: boolean): Json => {
     const [id = "", alt = ""] = readImage(value) ?? [];
@@ -217,7 +223,7 @@ export function decode(
           },
     );
 
-  const decodeValue = (field: FieldDefinition, value: Json, hidden: boolean): Json => {
+  const decodeValue = (field: FieldDefinition, value: StoredValue, hidden: boolean): Json => {
     switch (field.kind) {
       case "image":
         return decodeImage(value, hidden);
@@ -243,6 +249,14 @@ export function decode(
           const { id = "", type = "" } = item;
           return field.kind === "list" ? { id, ...inside } : { id, type, ...inside };
         });
+      case "group":
+        return decodeInside(field.fields, readItems(value)?.[0] ?? {}, hidden);
+      case "address": {
+        const address = readAddress(value);
+        return address && { ...address, lines: addressLines(address, locale) };
+      }
+      case "json":
+        return { $json: Array.isArray(value) ? (value[0] ?? null) : null };
       case "amount":
         return amountsOf(field, value)[0] ?? null;
       case "price": {

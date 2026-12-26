@@ -2,10 +2,13 @@ import { type FieldDefinition, type Fields } from "@repo/definition";
 import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
+  AddressField,
   Button,
   CheckField,
   ChecksField,
   DateField,
+  FieldRow,
+  FieldsInside,
   LongTextField,
   MomentField,
   MoneyField,
@@ -23,7 +26,7 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { loadPart } from "../shell/part.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
-import type { Change } from "./change.ts";
+import { applyChange, type Change } from "./change.ts";
 import { nameOf } from "./describe.ts";
 import { useEditing, useProblem } from "./editing.ts";
 import { FileField, ImageField } from "./files.tsx";
@@ -33,11 +36,14 @@ import { ReferenceField } from "./reference.tsx";
 import { Show } from "./show.tsx";
 import { TranscriptField } from "./transcript.tsx";
 import {
+  isBlank,
   isNeeded,
+  readAddress,
   readBoolean,
   readMoment,
   readMoney,
   readNumber,
+  readObject,
   readPrice,
   readText,
   readTexts,
@@ -157,6 +163,13 @@ function Input({ beside, ...props }: EditPropsBeside) {
       return <FileField {...props} field={field} />;
     case "transcript":
       return <TranscriptField {...props} field={field} beside={beside} />;
+    case "group":
+      return <GroupEdit {...props} field={field} />;
+    case "address":
+      return <AddressEdit {...props} field={field} />;
+    // Only the site's code writes it, so it never gets here.
+    case "json":
+      return null;
     case "list":
     case "blocks":
       return <ItemsField {...props} field={field} />;
@@ -167,6 +180,70 @@ function Input({ beside, ...props }: EditPropsBeside) {
         </Suspense>
       );
   }
+}
+
+/** The fields of a group, one below the other. */
+function GroupEdit({ value, onChange, ...props }: EditProps<"group">) {
+  const { fields, optional = false } = props.field;
+  return (
+    <FieldsInside {...useOwn(props)}>
+      <FieldList
+        fields={fields}
+        values={readObject(value) ?? {}}
+        prefix={`${props.path}.`}
+        onChange={(name, change) =>
+          onChange((now) => {
+            const before = readObject(now) ?? {};
+            const values = { ...before, [name]: applyChange(change, before[name]) };
+            return optional && isBlank(values) ? null : values;
+          })
+        }
+      />
+    </FieldsInside>
+  );
+}
+
+const noAddress = {
+  name: "",
+  line1: "",
+  line2: "",
+  city: "",
+  region: "",
+  postcode: "",
+  country: "",
+  phone: "",
+};
+
+/** An address with the parts of its country, and who is there. */
+function AddressEdit({ value, onChange, ...props }: EditProps<"address">) {
+  const text = useWords(words);
+  const { problems } = useEditing();
+  const address = readAddress(value) ?? noAddress;
+  const change = (next: typeof noAddress) =>
+    onChange(Object.values(next).some(Boolean) ? next : null);
+  return (
+    <div className="grid gap-4">
+      <AddressField
+        {...useOwn(props)}
+        value={address}
+        onChange={change}
+        mistakeAt={(part) => problems.get(`${props.path}.${part}`)?.message}
+      />
+      <FieldRow>
+        <TextField
+          label={text.addressName}
+          value={address.name}
+          onChange={(name) => change({ ...address, name })}
+        />
+        <TextField
+          type="tel"
+          label={text.addressPhone}
+          value={address.phone}
+          onChange={(phone) => change({ ...address, phone })}
+        />
+      </FieldRow>
+    </div>
+  );
 }
 
 /** What every field here takes: its name, its help, what is wrong with it, and who else changed it. */

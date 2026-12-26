@@ -1,8 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { type FieldDefinition, type SiteDefinition } from "@repo/definition";
 import { localeFor, type Clock } from "@repo/definition/values";
-import { type Json } from "@repo/definition/wire";
-import { asText, holdsMany, isOptional, textOf, type Stored } from "@repo/fields";
+import { asText, holdsMany, isOptional, textOf, type Stored, type StoredValue } from "@repo/fields";
 import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -114,7 +113,7 @@ export function titleReader(
 ) {
   const title = titleOf(collections, collection);
   const field = title && wordsOf(title);
-  return (value: Json | undefined) =>
+  return (value: StoredValue | undefined) =>
     field ? asText(field, value ?? null, { ...clock, nameOf: () => undefined }) : "";
 }
 const wordsOf = ({ own, of }: Title): FieldDefinition => (of ? wordsOf(of.title) : own.field);

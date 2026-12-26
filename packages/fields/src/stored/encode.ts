@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { toAddress } from "../address.ts";
 import {
   inside,
   itemOf,
@@ -34,6 +35,7 @@ import type { Stored, StoredValue, Values } from "./values.ts";
 
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
+const readKept = Schema.decodeUnknownOption(Schema.Struct({ $json: Schema.Json }));
 const readUpload = Schema.decodeUnknownOption(Schema.Struct({ $file: Schema.Int }));
 const readImage = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -219,6 +221,16 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       case "list":
       case "blocks":
         return yield* encodeItems(field, value, place);
+      case "group": {
+        const given = Option.getOrUndefined(readObject(value));
+        return given && [yield* encodeFields(field.fields, given, place)];
+      }
+      case "address":
+        return toAddress(value);
+      case "json": {
+        const kept = Option.getOrUndefined(readKept(value));
+        return kept && [kept.$json];
+      }
       case "image":
         return yield* encodeImage(value, place);
       case "file": {

@@ -13,7 +13,7 @@ const documentOf = (value: Json) => (Array.isArray(value) ? (value[0] ?? null) :
 
 /** Whether the value under this key can name files. */
 export const canNameFiles = (key: string) =>
-  ["image", "file", "transcript", "richText", "list", "blocks"].includes(kindIn(key));
+  ["image", "file", "transcript", "richText", "list", "blocks", "group"].includes(kindIn(key));
 
 /**
  * The IDs of all files that some stored values name. It reads the keys and asks no definition, so
@@ -38,6 +38,7 @@ export function namedFiles(stored: Stored): readonly string[] {
         ];
       case "list":
       case "blocks":
+      case "group":
         return (Array.isArray(value) ? value : []).flatMap((item: Json) =>
           namedFiles(storedInside(item)),
         );
@@ -60,6 +61,7 @@ export function addressesIn(stored: Stored): readonly string[] {
         );
       case "list":
       case "blocks":
+      case "group":
         return (Array.isArray(value) ? value : []).flatMap((item: Json) =>
           addressesIn(storedInside(item)),
         );
@@ -94,6 +96,7 @@ export function withoutFiles(stored: Stored, gone: ReadonlySet<string>): Stored 
       }
       case "list":
       case "blocks":
+      case "group":
         return (Array.isArray(value) ? value : []).map((item: Json) =>
           withoutFiles(storedInside(item), gone),
         );

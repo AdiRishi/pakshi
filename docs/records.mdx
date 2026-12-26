@@ -396,11 +396,30 @@ const requests = records({
 
 A [form](./forms.mdx) has no `todo`. If staff have to decide something about what visitors send, write records from a server function, and give them a field for the state.
 
+## Keep what another service answered
+
+`field.json()` holds a value that only your code reads and writes. Say what it is:
+
+```ts
+const quizzes = records({
+  staff: "read",
+  fields: {
+    email: field.text({ format: "email" }),
+    scores: field.json<{ sleep: number; stress: number }>(),
+  },
+});
+```
+
+- **Pakshi doesn't look into it.** The type is what you say, so check what another service sent before you save it. A write replaces all of it.
+- **It keeps plain data:** texts, numbers, `true` and `false`, `null`, lists and objects. A `Date` would come back as a text, so the compiler refuses it.
+- **Staff see it as text** and can't change it. With `staff: "hidden"` they don't see it at all.
+- **Nothing filters, sorts or searches by it.** What you filter by needs a field of its own. For fields that you know, use `field.group`, which staff can fill in.
+
 ## Rules that cost people time
 
 - **Formatted text comes from staff.** Your code can't make a value for `field.richText`, so use `field.text({ multiline: true })` for what code or visitors write.
 - **Records can't be translated and have no drafts.** If staff write it for visitors to read, it is [content](./content.mdx).
-- **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. It works on a collection and on a single field. Mark a field with `staff: "read"` if only your code changes it. With `staff: "hidden"`, Studio never gets the field: no list, search, title or download has it. A hidden collection also gives no names: a record that points at one shows its own first value instead. A hidden field can't be inside a list.
+- **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. It works on a collection and on a single field. Mark a field with `staff: "read"` if only your code changes it. With `staff: "hidden"`, Studio never gets the field: no list, search, title or download has it. A hidden collection also gives no names: a record that points at one shows its own first value instead. A hidden field can't be inside a list or a group.
 - **A field that staff can't fill in needs a default or `optional: true`** if staff can add records.
 - **`unique` compares texts letter by letter,** so "A12" and "a12" are two records. Only a text with `format: "email"` is kept and found in small letters, however somebody typed it.
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.

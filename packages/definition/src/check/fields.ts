@@ -42,6 +42,7 @@ export function checkFields(
             ]
           : []),
         ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
+        ...(field.kind === "group" ? visit(field.fields, place, "inside a group") : []),
         ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
         ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
       ];
@@ -49,7 +50,7 @@ export function checkFields(
   return visit(all, name, made === null ? "outside a collection" : null);
 }
 
-type Where = "inside a list" | "inside a text" | "outside a collection";
+type Where = "inside a list" | "inside a group" | "inside a text" | "outside a collection";
 
 /** Who gives these fields their values: a person for their account, staff, or the site's code. */
 const ownerOf = (name: string, made: CollectionDefinition["made"] | null) =>
@@ -86,6 +87,16 @@ function checkField(
       if (made === "form")
         problems.push(
           `${place} names an account, and nobody types its ID into a form. Remove it, or make the collection with records().`,
+        );
+      break;
+    case "group":
+      if (!Object.keys(field.fields).length)
+        problems.push(`${place} is a group without fields, so it could hold nothing. Add them.`);
+      break;
+    case "json":
+      if (made === "form")
+        problems.push(
+          `${place} is for your code, and nobody types JSON into a form. Remove it, or make the collection with records().`,
         );
       break;
     case "slug":
@@ -179,7 +190,7 @@ function checkWhoMay(
     return [
       `${place} has staff: "${staff}", and only staff write this, so nobody could fill it in. Keep it in a collection made with records().`,
     ];
-  return staff === "hidden" && (where === "inside a list" || where === "inside a text")
+  return staff === "hidden" && where !== null && where !== "outside a collection"
     ? [
         `${place} is hidden from staff ${where}, and staff save that as a whole, so its value would be lost. Put the field beside it.`,
       ]
@@ -223,6 +234,10 @@ function checkLanguagesOf(
     if (where === "inside a text")
       return [
         `${place} is translated inside a text. Remove translated here, and add it to the text, so that each language has its own blocks.`,
+      ];
+    if (where === "inside a group")
+      return [
+        `${place} is translated inside a group, and a group is the same in every language. Put the field beside the group.`,
       ];
     if (where)
       return [

@@ -1900,6 +1900,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../addresses
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition

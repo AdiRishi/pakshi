@@ -39,14 +39,18 @@ export function isMoney({ kind }: FieldDefinition): boolean {
     case "privateLink":
     case "list":
     case "blocks":
+    case "group":
+    case "address":
+    case "json":
       return false;
   }
 }
 
-/** The fields of a list's items, of each kind of section, or of each block in a formatted text. */
+/** The fields of a group, of a list's items, of each kind of section, or of each block in a text. */
 export function fieldsWithin(field: FieldDefinition): readonly Fields[] {
   switch (field.kind) {
     case "list":
+    case "group":
       return [field.fields];
     case "blocks":
       return Object.values(field.types);
@@ -70,6 +74,7 @@ export function changeWithin(
     Object.fromEntries(Object.entries(inside).map(([type, fields]) => [type, change(fields)]));
   switch (field.kind) {
     case "list":
+    case "group":
       return { ...field, fields: change(field.fields) };
     case "blocks":
       return { ...field, types: each(field.types) };

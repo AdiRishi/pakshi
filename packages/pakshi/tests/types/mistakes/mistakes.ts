@@ -1180,3 +1180,50 @@ form({
     gift: field.money({ currency: ["INR", "GBP"] }),
   },
 });
+
+const shops = defineSite({
+  ...plain,
+  data: {
+    shops: records({
+      fields: {
+        hours: field.group({ fields: { opens: field.time(), closes: field.time() } }),
+        address: field.address(),
+        answer: field.json<{ score: number }>({ optional: true }),
+      },
+    }),
+  },
+}).data.shops;
+const headrow = { line1: "1 The Headrow", city: "Leeds", country: "GB" };
+// 217. A group without one of its fields
+await shops.create({
+  // @ts-expect-error
+  hours: { opens: "09:00" },
+  address: headrow,
+});
+// 218. An address without a country
+await shops.create({
+  hours: { opens: "09:00", closes: "17:00" },
+  // @ts-expect-error
+  address: { line1: "1 The Headrow", city: "Leeds" },
+});
+// 219. A filter by a part of an address
+// @ts-expect-error
+await shops.list({ where: { address: { city: "Leeds" } } });
+// 220. A Date in a JSON value
+records({
+  fields: {
+    // @ts-expect-error
+    answer: field.json<{ asked: Date }>(),
+  },
+});
+// 221. JSON in a form, where nobody could type it
+form({
+  fields: {
+    name: field.text(),
+    // @ts-expect-error
+    answer: field.json(),
+  },
+});
+// 222. A group by the name that it has elsewhere
+// @ts-expect-error
+records({ fields: { hours: field.object({ opens: field.time() }) } });

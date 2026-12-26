@@ -44,6 +44,13 @@ export function loggedFields(
           `${key}.${amount.$money[1]}`,
           { label: `${label} (${amount.$money[1]})`, value: amount, ...(of && { of }) },
         ]);
+      if (field.kind === "group")
+        return Object.entries(
+          loggedFields(field.fields, rowsOf(value)[0] ?? {}, reading, {
+            path: `${key}.`,
+            of: label,
+          }),
+        );
       if (field.kind === "list" && holdsMoney(field))
         return rowsOf(value).flatMap((item, index) => {
           const place = {

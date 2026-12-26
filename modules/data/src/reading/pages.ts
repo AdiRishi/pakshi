@@ -50,6 +50,11 @@ function* partsOf(
       yield { long: text?.plain ?? "" };
       yield* imagesIn(text?.document ?? null);
     }
+    if (field.kind === "group")
+      yield* partsOf(
+        field.fields,
+        Option.getOrElse(readObject(value), () => ({})),
+      );
     if (field.kind === "list" || field.kind === "blocks")
       for (const item of Option.getOrElse(readRows(value), () => []))
         yield* partsOf(

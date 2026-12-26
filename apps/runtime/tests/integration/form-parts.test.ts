@@ -1,0 +1,61 @@
+import { expect, it } from "vitest";
+
+import { onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+
+it("reads a group and an address from inputs that are called after their parts", async () => {
+  await openSite(
+    siteOf({
+      collections: {
+        repairs: {
+          made: "form",
+          fields: {
+            item: {
+              kind: "group",
+              fields: { what: { kind: "text" }, bought: { kind: "date", optional: true } },
+            },
+            sendTo: { kind: "address" },
+          },
+        },
+      },
+    }),
+  );
+  const send = (inputs: { [name: string]: string }) => {
+    const body = new FormData();
+    for (const [name, value] of Object.entries(inputs)) body.set(name, value);
+    body.set("pakshi.waited", "60000");
+    const headers = { Accept: "application/json" };
+    return onSite("/pakshi/forms/repairs", { method: "POST", body, headers });
+  };
+  const address = {
+    "sendTo.line1": "12 MG Road",
+    "sendTo.city": "Bengaluru",
+    "sendTo.country": "IN",
+  };
+  const refused = await send({ ...address, "sendTo.postcode": "56" });
+  expect(await refused.json()).toMatchObject({
+    errors: {
+      "item.what": "Please fill this in.",
+      "sendTo.postcode": expect.stringContaining("Check this again."),
+    },
+  });
+
+  await send({ ...address, "sendTo.postcode": "560 001", "item.what": "Rain jacket" });
+  const olga = await openAsOwner();
+  const { items } = await olga.call("records.list", {
+    collection: "repairs",
+    show: "all",
+    search: null,
+    where: {},
+    orderBy: [],
+    limit: 10,
+    cursor: null,
+  });
+  const { record } = await olga.call("records.open", {
+    collection: "repairs",
+    id: items[0]?.id ?? "",
+  });
+  expect(record.values).toMatchObject({
+    item: { what: "Rain jacket", bought: null },
+    sendTo: { region: "KA", lines: ["12 MG Road", "Bengaluru 560001", "Karnataka", "India"] },
+  });
+});

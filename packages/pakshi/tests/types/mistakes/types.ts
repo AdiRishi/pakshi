@@ -595,3 +595,31 @@ priced.action("courses", "reprice", {
     return `It costs ${price.GBP.text} now.`;
   },
 });
+
+// A group reads as one object, an address has its lines, and JSON is what the site says it is.
+const shops = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  data: {
+    shops: records({
+      fields: {
+        hours: field.group({
+          fields: { id: field.text(), opens: field.time(), code: field.text({ private: true }) },
+        }),
+        address: field.address({ optional: true }),
+        answer: field.json<readonly { score: number }[]>(),
+      },
+      staff: "read",
+    }),
+  },
+}).data.shops;
+const shop = await shops.create({
+  hours: { id: "main", opens: "09:00", code: "1234" },
+  answer: [{ score: 3 }],
+});
+is<Same<typeof shop.hours, { readonly id: string; readonly opens: string }>>();
+is<Same<NonNullable<typeof shop.address>["lines"], readonly string[]>>();
+is<Same<typeof shop.answer, readonly { score: number }[]>>();
+await shops.update(shop.id, { address: shop.address, hours: { ...shop.hours, code: "5678" } });

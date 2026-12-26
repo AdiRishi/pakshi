@@ -95,6 +95,12 @@ const Field = Schema.Union([
   /** A person with an account, by their ID. */
   kind("account", forAccount),
   kind("privateLink", { ...named, path: Path }),
+  /** Where somebody lives or a parcel goes. */
+  kind("address", common),
+  /** Whatever the site's code keeps there. Nobody types it. */
+  kind("json", common),
+  /** Fields that belong together, with one value each. */
+  kind("group", { ...common, fields: FieldsSchema }),
   kind("list", {
     ...common,
     fields: FieldsSchema,

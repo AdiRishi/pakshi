@@ -2,11 +2,12 @@ import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
+import { readAddress, wrongPartsOf } from "../address.ts";
 import { amountsOf } from "../money.ts";
 import { readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { isOptional, textOf } from "../stored/scalars.ts";
-import { type Stored, storedInside } from "../stored/values.ts";
+import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
 import { partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
@@ -63,7 +64,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
 
   const checkValue = (
     field: FieldDefinition,
-    value: Json,
+    value: StoredValue,
     place: Place,
     report: (reason: Reason) => void,
   ) => {
@@ -98,6 +99,17 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         const has = amountsOf(field, value).map(({ $money: [, currency] }) => currency);
         const missing = field.currencies.filter((currency) => !has.includes(currency));
         if (missing.length) report({ is: "no amount", currencies: missing });
+        return;
+      }
+      case "group":
+        visit(field.fields, readItems(value)?.[0] ?? {}, place);
+        return;
+      case "address": {
+        const address = readAddress(value);
+        for (const { part, label, says, why } of address ? wrongPartsOf(address) : [])
+          problems.push(
+            problemAt([...place, { name: part, label }], { is: "wrong part", says, why }),
+          );
         return;
       }
       case "list":

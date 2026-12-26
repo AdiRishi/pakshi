@@ -107,6 +107,23 @@ type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hid
 type ForAccounts<K, X> = X extends { visitor: "read" | "hidden" }
   ? `visitor belongs to a field of accounts. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
   : never;
+type Special =
+  | Date
+  | File
+  | Blob
+  | bigint
+  | Map<any, any>
+  | Set<any>
+  | ((...given: never[]) => void);
+type IsSpecial<V> = NonNullable<V> extends infer X ? (X extends Special ? true : never) : never;
+/** Whether a value has something that isn't JSON. It looks two levels deep, because a type can hold itself. */
+type NotPlain<V> = 0 extends 1 & V
+  ? never
+  : IsSpecial<V> | (V extends readonly (infer One)[] ? SpecialIn<One> : SpecialIn<V>);
+type SpecialIn<V> =
+  | IsSpecial<V>
+  | (V extends object ? { [K in keyof V]: IsSpecial<V[K]> }[keyof V] : never);
+
 /** What the one input that a form has for a field can't send. */
 type NotInForm<M extends Made, K, X> = M extends "form"
   ? X extends { kind: "amount" | "price" }
@@ -115,9 +132,23 @@ type NotInForm<M extends Made, K, X> = M extends "form"
       ? `Nobody types the ID of an account into a form. Remove ${K & string}, or write records() from your own code.`
       : never
   : never;
+/** Only the first of these, because the second would be wrong advice. */
+type JsonProblem<M extends Made, K, X, Staff> = M extends "form"
+  ? `Nobody types JSON into a form. Remove ${K & string}, or write records() from your own code.`
+  : X extends Field<"json", infer V, any, any, any, any, any>
+    ? [NotPlain<V>] extends [never]
+      ? M extends "content" | "single"
+        ? NobodyFills<M, K, X, Staff>
+        : Staff extends "read" | "hidden"
+          ? never
+          : X extends { optional: true }
+            ? never
+            : `Only your code writes ${K & string}, so staff couldn't add a record. Set staff: "read" on the collection, or optional: true here.`
+      : `${K & string} keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().`
+    : never;
 /** Staff save a list and a text as a whole, so what they don't get would be lost. */
 type LostInList<K, X> = X extends { staff: "hidden" }
-  ? `${K & string} is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.`
+  ? `${K & string} is hidden from staff inside a list, a group or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.`
   : never;
 /** The fields that have a name which Pakshi fills in itself, each with its sentence. */
 export type Taken<F, Names> = {
@@ -134,7 +165,7 @@ type InItems<M extends Made, G, Staff, Names> =
   | Taken<G, Names>;
 /** The same for what is inside a list, a block or a text. */
 type Inside<M extends Made, X, Staff> = X extends { fields: infer G extends Fields }
-  ? InItems<M, G, Staff, "id">
+  ? InItems<M, G, Staff, X extends { kind: "group" } ? never : "id">
   : X extends { types: infer B extends Record<string, Fields> }
     ? { [T in keyof B]: InItems<M, B[T], Staff, "id" | "type"> }[keyof B]
     : X extends { kind: "richText"; blocks: infer B extends Record<string, Fields> }
@@ -178,8 +209,9 @@ type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
       : never)
   | FromWrong<F, K>
   | ForAccounts<K, F[K]>
-  | NotInForm<M, K, F[K]>
-  | NobodyFills<M, K, F[K], Staff>
+  | (F[K] extends { kind: "json" }
+      ? JsonProblem<M, K, F[K], Staff>
+      : NotInForm<M, K, F[K]> | NobodyFills<M, K, F[K], Staff>)
   | Inside<M, F[K], Staff>;
 /**
  * Checks each field by itself, so that the compiler points at the field and starts with the sentence.

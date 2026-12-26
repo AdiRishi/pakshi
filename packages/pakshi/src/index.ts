@@ -2,7 +2,13 @@ export { content, form, records, single } from "@repo/module/site";
 export type { BatchOf, ChangesOf, RecordOf } from "./data/client-types.ts";
 export { field } from "@repo/module/site";
 export { money, type Currency, type Money } from "@repo/module/site";
-export type { FileValue, ImageValue, RichTextValue, TranscriptValue } from "@repo/module/site";
+export type {
+  Address,
+  FileValue,
+  ImageValue,
+  RichTextValue,
+  TranscriptValue,
+} from "@repo/module/site";
 export { defineSite } from "./define-site.ts";
 export type { DataCheck } from "./definition/mistakes.ts";
 export type {

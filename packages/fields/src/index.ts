@@ -1,6 +1,7 @@
 /** What the value of a field may be, and how it is stored: for collections, accounts and products. */
 export { loggedFields } from "./text/logged.ts";
 export { asText, textIn } from "./text/as-text.ts";
+export { partsOfAddress } from "./address.ts";
 export { checkLocked, refuseUnseenAmounts, withHiddenAmounts } from "./locks.ts";
 export {
   amountsOf,

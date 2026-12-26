@@ -40,6 +40,31 @@ export interface TranscriptValue {
   readonly url: string;
 }
 
+/** Where somebody lives or a parcel goes. What they left out is an empty text. */
+export interface Address {
+  readonly name: string;
+  /** The street and the number. */
+  readonly line1: string;
+  readonly line2: string;
+  readonly city: string;
+  /** A state, province or county, as its code where the country has codes: "RJ", "OR", "VIC". */
+  readonly region: string;
+  readonly postcode: string;
+  /** Such as "IN". */
+  readonly country: string;
+  readonly phone: string;
+  /** All of it as the post there writes it, with the name and the country, for a page or a label. */
+  readonly lines: readonly string[];
+}
+
+/** What your code writes for an address. The country says what else it needs. */
+export interface NewAddress extends Partial<Address> {
+  readonly line1: string;
+  readonly city: string;
+  /** Its code, such as "IN" or "GB". */
+  readonly country: string;
+}
+
 export interface PrivateLink {
   /** The secret part. Look the record up with it. */
   readonly token: string;

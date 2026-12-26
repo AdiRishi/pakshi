@@ -86,7 +86,9 @@ export type WireValue =
   | { readonly $stored: StoredFile }
   | { readonly $link: PrivateLink }
   | { readonly $text: RichText }
-  | { readonly $transcript: Transcript };
+  | { readonly $transcript: Transcript }
+  /** What the site's code keeps in a `field.json`, where a `$` means nothing. */
+  | { readonly $json: Json };
 
 /**
  * What the site sends to the Runtime, as `POST https://runtime/call`. With files, it is the part
