@@ -4,7 +4,7 @@ import { Call, Database, isOneOf, type Refusal, rowsOf } from "@repo/module/runt
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { refusalOf } from "../checks/ask-site.ts";
+import { hadNoAnswer, refusalOf } from "../checks/ask-site.ts";
 import { findRefused } from "../checks/content.ts";
 import type { ImportedEntry, ImportInput, ImportOutput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
@@ -14,10 +14,11 @@ import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { referencesIn, type Reference } from "../titles/references.ts";
+import { people, referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
 import { checkOldPaths } from "./old-paths.ts";
-import { checkRecord, findRefusedRow } from "./records.ts";
+import { savePerson } from "./people.ts";
+import { checkRecord, findRefusedRows, undone } from "./records.ts";
 import { draftOf } from "./save.ts";
 import { listImported } from "./standing.ts";
 
@@ -118,22 +119,34 @@ const checkEntries = Effect.fnUntraced(function* (
 const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: ImportedEntry) {
   const [known] = yield* listImported(collection, [entry.id]);
   // It stays as it is, whatever the file says.
-  if (known?.isStaffs) return { ...nothingFound, isStaffs: true, isThere: true };
+  if (known?.isStaffs) return { ...nothingFound, isStaffs: true };
   const fields = fieldsOf(collection.definition);
   const values = entry.languages[0]?.values ?? {};
   const { stored } = yield* readGiven(fields, values);
-  const references = referencesIn(fields, stored);
+  // A person is named by their address, and whoever isn't there yet comes along with the record.
+  const references = referencesIn(fields, stored).filter(({ to }) => to !== people);
   const missing = references.filter(yield* findMissing(references));
   // The database would only say again that it points at nothing.
   const check = missing.length
     ? readNew(collection, { id: entry.id, values, accountId: null })
-    : checkRecord(collection, entry, known !== undefined);
+    : checkRecord(collection, entry);
   const problems = yield* check.pipe(
     Effect.as<readonly Problem[]>([]),
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(problemsOf(refusal))),
   );
-  return { ...nothingFound, problems, missing, isStaffs: false, isThere: known !== undefined };
+  return { ...nothingFound, problems, missing, isStaffs: false };
 });
+
+/** The site has no rule of its own for people. */
+const checkPerson = Effect.fnUntraced(
+  function* (entry: ImportedEntry) {
+    const { isSame } = yield* undone(savePerson(entry));
+    return { ...nothingFound, isSame };
+  },
+  Effect.catchTag("Refusal", (refusal) =>
+    Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
+  ),
+);
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
@@ -161,6 +174,17 @@ const findMissing = Effect.fnUntraced(function* (references: readonly Reference[
   return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
 });
 
+/** What the rule of the site says about a row. If it doesn't answer, nobody can say that all is right. */
+const askAbout = Effect.fnUntraced(
+  function* (collection: Collection, entry: ImportedEntry) {
+    const [refused = []] = yield* findRefusedRows(collection, [entry]);
+    return refused.length ? problemsOf(yield* refusalOf(collection, refused)) : [];
+  },
+  Effect.catchTag("Refusal", (refusal) =>
+    hadNoAnswer(refusal) ? Effect.fail(refusal) : Effect.succeed(problemsOf(refusal)),
+  ),
+);
+
 const checkRows = Effect.fnUntraced(function* (
   collection: Collection,
   entries: readonly ImportedEntry[],
@@ -174,7 +198,6 @@ const checkRows = Effect.fnUntraced(function* (
             ...nothingFound,
             problems: problemsOf(refusal),
             isStaffs: false,
-            isThere: false,
           }),
         ),
       ),
@@ -183,11 +206,8 @@ const checkRows = Effect.fnUntraced(function* (
   const looked: Checked[] = [];
   for (const [at, one] of checked.entries()) {
     const entry = entries[at];
-    const refused =
-      entry && !one.problems.length && !one.isStaffs
-        ? yield* findRefusedRow(collection, entry, one.isThere)
-        : [];
-    const own = refused.length ? problemsOf(yield* refusalOf(collection, refused)) : [];
+    const own =
+      entry && !one.problems.length && !one.isStaffs ? yield* askAbout(collection, entry) : [];
     looked.push({
       remarks: one.remarks,
       missing: one.missing,
@@ -204,6 +224,8 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
   files: announced,
   publish,
 }: ImportInput<"import.check">) {
+  if (name === people)
+    return yield* Effect.forEach(entries, checkPerson, { concurrency: queriesAtOnce });
   const collection = yield* findCollection(name);
   const files = yield* Files;
   const coming = new Map(

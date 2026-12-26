@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "address.hadBySeveral":
+    "Plusieurs personnes avaient l'adresse {email} auparavant. Écrivez celle que chacune a maintenant.",
   "address.proven":
     "Cette personne s'est déjà connectée. Pour lui donner une autre adresse, il faut un code, avec « Changer l'adresse ».",
   "address.taken": "Quelqu'un ici a déjà cette adresse.",
