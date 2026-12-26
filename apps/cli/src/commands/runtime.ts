@@ -1,3 +1,4 @@
+import { placeOf } from "@repo/definition/hosting";
 import {
   checkLiveFormat,
   createVectors,
@@ -25,7 +26,7 @@ const withAlchemy = `Add the Worker in ${folder} to alchemy.run.ts, as the guide
 export const runtime = () =>
   withOwnSite(
     Effect.fnUntraced(function* (site) {
-      const { account, name, visitors = null, address, studio } = site;
+      const { account, name, visitors, address, studio } = site;
       const code = yield* readRuntime;
       // The files can be made without a sign-in, such as in a CI that only builds.
       yield* checkLiveFormat(name, code.accepts).pipe(
@@ -35,15 +36,15 @@ export const runtime = () =>
       // Before the build, which only then gives the site its real names.
       if (!site.ownTool) yield* saveProject({ ...site, ownTool: true });
       const { definition, added } = yield* buildSite({ again: true });
-      const search = definition.search !== undefined;
-      if (search) yield* createVectors(names.searchIndex, names.mark);
+      const hasSearch = definition.search !== undefined;
+      if (hasSearch) yield* createVectors(names.searchIndex, names.mark);
       const settings = {
         account,
         name,
-        place: visitors,
+        place: visitors ?? placeOf(definition.timeZone),
         address: address ?? (yield* workersAddress(name)),
         studioAddress: studio ?? (yield* workersAddress(names.runtime)),
-        hasSearch: search,
+        hasSearch,
       };
       yield* writeFinishedRuntime(folder, withModules(code, added), settings);
       const fs = yield* FileSystem.FileSystem;

@@ -122,7 +122,7 @@ it("lets another command give orders to the live Runtime", async () => {
 it("makes the database near most visitors once, and says so when they are somewhere else later", async () => {
   const shop = openShop();
   expect(await shop.warnings(buildOf("one"), null)).toEqual([
-    expect.stringContaining("doesn't say where most visitors"),
+    expect.stringMatching(/near visitors in Asia, by the site's time zone Asia\/Kolkata/u),
   ]);
   await shop.deploy(buildOf("one"), "first", "africa");
   expect(shop.settingOfRuntime("LOCATION_HINT")).toBe("afr");
