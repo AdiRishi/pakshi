@@ -118,7 +118,7 @@ export const invoicesModule = defineModule(invoices, {
     download: downloadAddress,
   },
   jobs: [
-    // The queue brings each of them again, for hours.
+    // Each of them is tried again, for hours.
     doing(keepJob, (work) =>
       Effect.catchTag(keep(work), ["PrintFailed", "BucketDown"], Effect.die),
     ),

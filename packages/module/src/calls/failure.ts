@@ -10,7 +10,7 @@ export type Failure = Refusal | RuleBroken | SqlError | Schema.SchemaError;
 
 /**
  * Keeps a refusal, and makes a defect of the rest, which the dispatcher logs. A failure of the
- * database or the queue is nothing that a caller can expect, and a broken rule that no write
+ * database is nothing that a caller can expect, and a broken rule that no write
  * explained is a mistake of ours.
  */
 export const onlyRefusals = <Output, Services>(work: Effect.Effect<Output, Failure, Services>) =>

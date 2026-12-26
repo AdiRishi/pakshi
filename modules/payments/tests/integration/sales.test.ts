@@ -388,7 +388,7 @@ it("gives back money for the old price, and for paying the same page twice", asy
   await booksAgree(site);
 });
 
-it("tells the site once when the queue brings a job twice", async () => {
+it("tells the site once when a job runs twice", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
   const { url } = await guest.start({ title: "A gift", email });

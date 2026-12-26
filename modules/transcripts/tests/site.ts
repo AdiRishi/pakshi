@@ -194,7 +194,7 @@ export async function openSite(
     look: (recording: string, staff: Partial<Staff> = {}) =>
       ask("transcripts.look", { recording }, { staff: { ...editor, ...staff } }),
     write: (recording: string) => ask("transcripts.write", { recording }),
-    /** The queue brings the jobs again that failed. */
+    /** Tries the jobs again that failed. */
     async tryAgain() {
       for (const message of failed.splice(0)) await site.deliver(message, 2);
       await site.settle();

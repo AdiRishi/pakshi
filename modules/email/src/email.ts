@@ -68,7 +68,7 @@ export class Email extends Context.Service<
   Email,
   {
     /**
-     * Saves the email, and the queue sends it. In a job or an event that runs again, the same email
+     * Saves the email, and a job sends it. In a job or an event that runs again, the same email
      * isn't sent a second time.
      */
     readonly send: (email: NewEmail) => Effect.Effect<void, Refusal, Call>;

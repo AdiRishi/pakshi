@@ -68,8 +68,8 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
 });
 
 /**
- * Refuses names that belong to somebody else. A bucket and a queue have no tags, so they
- * count as Pakshi's if one of the two Workers is. The site's Worker is made first and deleted last.
+ * Refuses names that belong to somebody else. A bucket has no tags, so it counts as
+ * Pakshi's if one of the two Workers is. The site's Worker is made first and deleted last.
  */
 export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
   const { names, site, runtime, bucket, workflows } = state;

@@ -197,7 +197,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
         await rows("SELECT * FROM pakshi_jobs_failed"),
         await rows("SELECT * FROM email_once"),
       ]),
-    /** Runs one job. `false` means that the queue will bring it again. */
+    /** Runs one job. `false` means that there will be another attempt. */
     deliver,
     deliverAll,
     rows,

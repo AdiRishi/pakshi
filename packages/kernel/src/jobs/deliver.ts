@@ -17,7 +17,7 @@ export const retryDelay = (attempts: number) => firstRetrySeconds * 2 ** (attemp
 export interface Delivery {
   readonly message: JobMessage;
   readonly attempts: number;
-  /** The queue has given up and won't bring it again. */
+  /** It had all its attempts, so this only says that it was given up. */
   readonly dead: boolean;
 }
 
@@ -39,7 +39,7 @@ const requestOf = Effect.fnUntraced(function* ({ message, attempts }: Delivery) 
 });
 
 /**
- * Runs one job from the queue. `false` asks the queue to bring it again. Staff can see a job that
+ * Runs one job. `false` asks for another attempt. Staff can see a job that
  * failed, with the error in words, from its first failure until it succeeds.
  */
 export const deliver = Effect.fn("deliver")(

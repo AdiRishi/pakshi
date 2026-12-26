@@ -30,7 +30,7 @@ export const searchModule: Module<Services> = {
   jobs: SearchJobs,
   whenLive: ({ search }) =>
     search ? Effect.orDie(Jobs.use(({ send }) => send(workJob, {}))) : Effect.void,
-  // For what a job left behind when the queue gave it up. It costs a few small queries if there is
+  // For what a job left behind when it was given up. It costs a few small queries if there is
   // nothing. A site that no longer has a search needs it once a day, until its index is empty.
   schedules: ({ search }) => [
     {
