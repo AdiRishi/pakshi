@@ -31,7 +31,7 @@ export function useColumns({ collection, titles, playing, isDeleted }: Options) 
           {
             name: "accountId",
             label: text.belongsTo,
-            cell: ({ account }: Row) => (account ? nameOfPerson(account) : ""),
+            cell: ({ account }: Row) => (account ? nameOfPerson(account) || text.ownerUnnamed : ""),
           },
         ]
       : []),

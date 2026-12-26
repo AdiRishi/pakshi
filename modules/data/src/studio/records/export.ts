@@ -1,7 +1,7 @@
 import { Accounts, nameOf } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import { asText, type Stored } from "@repo/fields";
-import { letOthersIn, staffRefusal } from "@repo/module/runtime";
+import { letOthersIn, mayDo, rightsBehind, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
@@ -55,6 +55,7 @@ export const exportRecords = Effect.fn("records.export")(function* (
   );
   const owners = rows.flatMap(({ account_id: id }) => (id == null ? [] : String(id)));
   const accounts = yield* (yield* Accounts).describe([...new Set(owners)]);
+  const seesPeople = mayDo(yield* rightsBehind, "people.read");
   const time = (at: SavedRow[string] | undefined) =>
     asText({ kind: "datetime" }, at ?? null, words);
 
@@ -68,7 +69,8 @@ export const exportRecords = Effect.fn("records.export")(function* (
             cell: (row: SavedRow) => {
               const id = String(row.account_id ?? "");
               const owner = accounts.get(id);
-              return owner ? (owner.email ?? nameOf(owner)) : id;
+              if (!owner) return id;
+              return seesPeople ? (owner.email ?? nameOf(owner)) : (owner.name ?? "");
             },
           },
         ]

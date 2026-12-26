@@ -1,6 +1,6 @@
 import { Accounts } from "@repo/accounts";
 import { decode, filesIn, findFiles } from "@repo/fields";
-import { Call } from "@repo/module/runtime";
+import { Call, mayDo, rightsBehind } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
@@ -45,6 +45,7 @@ export const showRecords = Effect.fnUntraced(function* (
   const fileOf = yield* findFiles(all.flatMap(({ stored }) => filesIn(fields, stored, true)));
   const owners = [...new Set(rows.flatMap(({ account_id: id }) => (id == null ? [] : String(id))))];
   const accounts = yield* (yield* Accounts).describe(owners);
+  const seesPeople = mayDo(yield* rightsBehind, "people.read");
 
   const records = all.map(({ row, stored }): typeof SavedRecord.Type => {
     const account = row.account_id == null ? null : String(row.account_id);
@@ -62,8 +63,8 @@ export const showRecords = Effect.fnUntraced(function* (
           : {
               id: account,
               name: known?.name ?? null,
-              email: known?.email ?? null,
-              phone: known?.phone ?? null,
+              email: (seesPeople && known?.email) || null,
+              phone: (seesPeople && known?.phone) || null,
             },
       paymentId: row.payment_id == null ? null : String(row.payment_id),
       deletedAt: timeOf(row.deleted_at),

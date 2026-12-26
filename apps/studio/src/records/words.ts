@@ -12,6 +12,7 @@ export const words = inLanguages({
     sentOn: (moment: string) => `Sent ${moment}`,
     details: "Details",
     belongsTo: "Belongs to",
+    ownerUnnamed: "Somebody without a name",
 
     new: "New entry",
     newIn: (list: string) => `New in ${list}`,
@@ -109,6 +110,7 @@ export const words = inLanguages({
     sentOn: (moment) => `Envoyé ${moment}`,
     details: "Détails",
     belongsTo: "Appartient à",
+    ownerUnnamed: "Une personne sans nom",
 
     new: "Ajouter",
     newIn: (list) => `Nouveau dans ${list}`,
