@@ -1,4 +1,13 @@
-import { partOf, type TaxEntry } from "@repo/invoices/rules";
+import {
+  partOf,
+  regionalNames,
+  shares,
+  type TaxEntry,
+  taxTotal,
+  type WhyNoTax,
+} from "@repo/invoices/rules";
+
+import { areaOf, isLeftOut, placeKey, type TaxPlace, taxPlaceOf } from "./tax-area.ts";
 
 /** One named part of a rate, such as VAT at 20%. */
 export interface TaxPart {
@@ -7,18 +16,52 @@ export interface TaxPart {
   readonly ppm: number;
 }
 
-const million = 1_000_000;
+/** What one kind of goods is taxed with in one place. Goods without any part are exempt. */
+export interface Rate {
+  readonly parts: readonly TaxPart[];
+  /** For a piece that costs at most this without the tax, as for clothes in India. */
+  readonly cheaper: {
+    readonly upTo: number;
+    readonly currency: string;
+    readonly parts: readonly TaxPart[];
+  } | null;
+}
 
-/** The parts of a rate from a percentage with up to four decimals, as the site's code has it. */
-export const partsOf = (tax: { readonly name: string; readonly percent: number } | null) =>
-  tax ? [{ name: tax.name, ppm: Math.round(tax.percent * 10_000) }] : [];
+/** One tax registration of the business, with the places where it collects tax. */
+export interface Registration {
+  readonly id: string;
+  readonly place: TaxPlace;
+  readonly collects: readonly CollectsAt[];
+}
+
+interface CollectsAt {
+  /** A country, such as "FR", or one region of it, such as "US-WA". */
+  readonly place: string;
+  /** Whose rates count there. */
+  readonly ratesOf: TaxPlace;
+  readonly goodsUpTo: number | null;
+}
+
+/**
+ * The row that says whose tax a buyer pays. A business in the EU without a row for another of its
+ * countries charges the tax of its own there, as one that sells little abroad does.
+ */
+function rowFor({ place: home, collects }: Registration, to: TaxPlace): CollectsAt | undefined {
+  const rowOf = (place: TaxPlace) =>
+    collects.find((one) => one.place === placeKey(place)) ??
+    (isLeftOut(place) ? undefined : collects.find((one) => one.place === place.country));
+  return rowOf(to) ?? (areaOf(to) === "EU" && areaOf(home) === "EU" ? rowOf(home) : undefined);
+}
+
+const million = 1_000_000;
+const wholeOf = (parts: readonly TaxPart[]) => parts.reduce((sum, { ppm }) => sum + ppm, 0);
 
 /**
  * The tax that an amount includes. Each part is rounded by itself, so two equal parts are always equal,
  * as CGST and SGST must be. What is left after all parts is the price without tax.
  */
-export function taxIn(amount: number, parts: readonly TaxPart[]): readonly TaxEntry[] {
-  const of = parts.reduce((sum, { ppm }) => sum + ppm, 0);
+const taxInside = (amount: number, parts: readonly TaxPart[]): readonly TaxEntry[] => {
+  const of = wholeOf(parts);
   return parts.map(({ name, ppm }) => ({
     name,
     ppm,
@@ -26,4 +69,119 @@ export function taxIn(amount: number, parts: readonly TaxPart[]): readonly TaxEn
     base: amount,
     amount: partOf(amount, ppm, million + of),
   }));
+};
+
+/** The limit is about the price of a piece without the lower tax, and nothing here is rounded. */
+const partsFor = (
+  { parts, cheaper }: Rate,
+  { value, quantity }: TaxedLine,
+  currency: string,
+): readonly TaxPart[] =>
+  cheaper?.currency === currency &&
+  BigInt(value) * BigInt(million) <=
+    BigInt(cheaper.upTo) * BigInt(quantity) * BigInt(million + wholeOf(cheaper.parts))
+    ? cheaper.parts
+    : parts;
+
+/** The kind that delivery is, in places that tax it in a way of its own. */
+export const deliveryKind = "delivery" as const;
+
+/** A line of an order before its tax. */
+export interface TaxedLine {
+  readonly isGoods: boolean;
+  /** `null` for what most goods are. */
+  readonly kind: string | null;
+  readonly quantity: number;
+  /** Before the discount. */
+  readonly amount: number;
+  /** What the buyer pays for it. */
+  readonly value: number;
+}
+
+export interface LineTax {
+  readonly taxes: readonly TaxEntry[];
+  /** Why there are none. */
+  readonly noTax: WhyNoTax | null;
+}
+
+interface Order {
+  /** Who sends it. `null` for a business that is registered nowhere. */
+  readonly from: Registration | null;
+  /** `null` if the buyer comes for it, so that the tax is due where the business is. */
+  readonly to: TaxPlace | null;
+  readonly currency: string;
+  readonly lines: readonly TaxedLine[];
+  /**
+   * The rate of a kind of goods for a buyer, or `null` if nobody has said one. `ratesOf` is the place
+   * whose rates count.
+   */
+  readonly rateFor: (kind: string | null, ratesOf: TaxPlace, to: TaxPlace) => Rate | null;
+}
+
+const sameParts = (parts: readonly TaxPart[]) =>
+  parts.map(({ name, ppm }) => `${name}@${ppm}`).join("+");
+
+/**
+ * The tax in each line of an order, in the same order. This is the only place that works one out. `null`
+ * if the business collects tax there and nobody has said how much, because then nothing can be sold.
+ *
+ * - The business collects tax where it is registered. Elsewhere there is none, and only what leaves the
+ *   area of its tax is an export.
+ * - A delivery is taxed like the goods that it brings, in the same proportions, unless the place has a
+ *   rate for deliveries. If a discount made the goods free, what they cost before counts.
+ */
+export function taxIn({
+  from,
+  to: buyer,
+  currency,
+  lines,
+  rateFor,
+}: Order): readonly LineTax[] | null {
+  const without = (noTax: WhyNoTax) => lines.map((): LineTax => ({ taxes: [], noTax }));
+  if (!from) return without("not_registered");
+  const to = taxPlaceOf(buyer ?? from.place);
+  const row = rowFor(from, to);
+  if (!row) return without(areaOf(to) === areaOf(from.place) ? "not_registered" : "export");
+
+  const { ratesOf, goodsUpTo } = row;
+  const partsOf = (rate: Rate, line: TaxedLine) => {
+    const parts = partsFor(rate, line, currency);
+    return ratesOf.country === from.place.country ? regionalNames(parts, from.place, to) : parts;
+  };
+  const taxWith = (value: number, parts: readonly TaxPart[]): LineTax => ({
+    taxes: taxInside(value, parts),
+    noTax: parts.length ? null : "exempt",
+  });
+
+  const usual = rateFor(null, ratesOf, to);
+  if (!usual) return null;
+  const goods = lines
+    .filter(({ isGoods }) => isGoods)
+    .map((line) => ({ line, parts: partsOf(rateFor(line.kind, ratesOf, to) ?? usual, line) }));
+  if (goodsUpTo !== null) {
+    const net = goods.reduce(
+      (sum, { line, parts }) => sum + line.value - taxTotal(taxInside(line.value, parts)),
+      0,
+    );
+    if (net > goodsUpTo) return without("export");
+  }
+
+  const groups = [...Map.groupBy(goods, ({ parts }) => sameParts(parts)).values()];
+  const weigh = (by: "value" | "amount") =>
+    groups.map((group) => group.reduce((sum, { line }) => sum + line[by], 0));
+  const isFree = weigh("value").every((weight) => weight === 0);
+  const weights = weigh(isFree ? "amount" : "value");
+  const ofDelivery = rateFor(deliveryKind, ratesOf, to);
+  const likeTheGoods = (line: TaxedLine): LineTax => {
+    if (weights.every((weight) => weight === 0)) return taxWith(line.value, partsOf(usual, line));
+    const parts = shares(line.value, weights);
+    const taxes = groups.flatMap(([one], index) => taxInside(parts[index] ?? 0, one?.parts ?? []));
+    return { taxes, noTax: taxes.length ? null : "exempt" };
+  };
+
+  const taxed = goods.values();
+  return lines.map((line) => {
+    if (line.isGoods) return taxWith(line.value, taxed.next().value?.parts ?? []);
+    return ofDelivery ? taxWith(line.value, partsOf(ofDelivery, line)) : likeTheGoods(line);
+  });
 }

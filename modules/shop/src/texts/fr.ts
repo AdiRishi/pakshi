@@ -84,6 +84,8 @@ export const fr = translation<typeof en>()({
   "mail.tracking": "Numéro de suivi",
   "mail.later": "Ceci arrive dans un autre colis :",
   "mail.track": "Suivre le colis",
+  "mail.tax": "{amount} de {name} ({percent})",
+  "mail.taxes": "Le total comprend {taxes}.",
   "page.thanks": "Merci, {name}",
   "page.thanksWhy":
     "Nous avons reçu votre commande {number} et votre paiement. Nous vous écrirons quand elle sera en route.",

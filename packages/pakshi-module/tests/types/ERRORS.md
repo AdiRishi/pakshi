@@ -69,7 +69,7 @@ Property 'add' does not exist on type 'Omit<AccountsSystem<{ name: string; timeZ
 ## 128. An extension that sends emails without asking for it
 
 ```ts
-hello: () => own.system.email.send({ to: "staff", subject: "x", text: "x" }),
+hello: () => own.system.email.send({ to: { staff: "people.read" }, subject: "x", text: "x" }),
 ```
 
 ```text

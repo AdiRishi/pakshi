@@ -11,11 +11,7 @@ import * as Schema from "effect/Schema";
 /** The name of the filter of `content.list` that finds products by their stock. */
 export const stockFilter = "shop.stock";
 /** What it takes. A product fits if one of its sizes does. */
-export const ProductsWithStock = Schema.Union([
-  Schema.Literals(["sold_out", "uncounted"]),
-  /** At most this many are left. */
-  Schema.Struct({ atMost: Schema.Int }),
-]);
+export const ProductsWithStock = Schema.Literals(["sold_out", "low", "uncounted"]);
 
 /** What staff do with products beside their texts. */
 export const ProductCalls = calls(

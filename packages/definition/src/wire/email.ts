@@ -1,10 +1,10 @@
 /** A line with what it says and what that is, such as "Total" and "₹1,800". */
 export type EmailRow = readonly [label: string, value: string];
-interface EmailLink {
+type EmailLink = {
   readonly label: string;
   /** A whole address. A path means nothing in an email. */
   readonly url: string;
-}
+};
 
 /**
  * A text of an email. What is an `address` becomes a link if it leads to the site. An address in any
@@ -12,18 +12,25 @@ interface EmailLink {
  */
 export type EmailText = string | readonly (string | { readonly address: string })[];
 
+type DesignPart =
+  | { readonly heading: string }
+  | { readonly button: EmailLink }
+  /** A whole address and the words to show when pictures are off. */
+  | { readonly picture: { readonly url: string; readonly alt: string } };
+
+/** The parts a site's code can write. Leave an empty line between paragraphs. */
+export type SiteEmailPart = DesignPart | { readonly text: string };
+
 /**
  * What an email shows, one part after the other. The designed version and the plain one are both made
  * of it. All of it is text, so nothing in it can be HTML.
  */
 export type EmailPart =
-  | { readonly heading: string }
+  | DesignPart
   /** Paragraphs with an empty line between them. */
   | { readonly text: EmailText }
   /** The same in small letters, for what only some readers need. */
   | { readonly small: string }
-  /** What the reader should press. An email has at most one. */
-  | { readonly button: EmailLink }
   | { readonly link: EmailLink }
   /** Something to type or copy. */
   | { readonly code: string }

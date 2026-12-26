@@ -2,13 +2,13 @@ import { readerOf } from "@repo/definition/texts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { type Attachment, Email } from "./email.ts";
+import { type Attachment, Email, type NewEmail } from "./email.ts";
 import { plainText } from "./writing/plain-text.ts";
 import { writeEmail } from "./writing/write.ts";
 
 /** What a test sees of an email. */
 export interface Written {
-  readonly to: string;
+  readonly to: NewEmail["to"];
   readonly subject: string;
   readonly text: string;
   readonly once: string | undefined;

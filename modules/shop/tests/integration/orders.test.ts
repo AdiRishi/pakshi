@@ -417,23 +417,6 @@ it("asks staff about an unpaid order that is packed already", async () => {
   expect(await shop.rows("SELECT status FROM shop_orders")).toEqual([{ status: "placed" }]);
 });
 
-it("keeps the tax of an order when a later release has another rate", async () => {
-  const shop = await openShop();
-  await addDeliveries(shop);
-  const jumper = await addProduct(shop, { sizes: { S: [1200, 9] } });
-  const asha = browserOf(shop, "asha");
-  const buy = async () => {
-    await asha.add(jumper.ids["S"] ?? "");
-    return asha.buy({ delivery: "collect" });
-  };
-  const first = await buy();
-  await shop.changeTax(5);
-  const second = await buy();
-  const taxOf = async (id: string) => (await shop.staff("orders.get", { order: id })).tax;
-  expect(await taxOf(first)).toEqual(pounds(200));
-  expect(await taxOf(second)).toEqual(pounds(57));
-});
-
 it("forgets whose order it was a month after its bill was taken back, and not on its last day", async () => {
   const { shop, bill, orders } = await openUnpaid();
   await shop.staff("money.take_bill_back", { payment: bill, cancels: false });

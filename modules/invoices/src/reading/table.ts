@@ -1,9 +1,9 @@
+import { placeInWords } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { type Cell, toCsv } from "@repo/module/runtime";
 
 import type { Document, DocumentLine } from "../contract/index.ts";
-import { placeInWords } from "../page/words.ts";
 import { byRate } from "../rules/taxes.ts";
 import { forStaff } from "../texts/staff/index.ts";
 

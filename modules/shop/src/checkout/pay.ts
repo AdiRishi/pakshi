@@ -10,10 +10,8 @@ import { carryOut } from "../orders/carry-out.ts";
 import { holdOrder } from "../orders/holds.ts";
 import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/rows.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
-import { taxIn } from "../rules/tax.ts";
 import { forVisitors } from "../texts/index.ts";
 import { type Quote, totalWith } from "./quote.ts";
-import { currentRate } from "./rates.ts";
 import { checkoutPath } from "./start.ts";
 
 /** What the buyer typed, once nothing is missing. */
@@ -27,25 +25,24 @@ export interface Answers {
 }
 
 /** The lines of an order, with the delivery as the last one. Each has its tax by itself. */
-const linesFor = Effect.fnUntraced(function* (
+const linesFor = (
   order: string,
-  { things, lines }: Quote,
-  delivery: Answers["delivery"],
-) {
-  const rate = yield* currentRate;
+  { things, lines, hsCodes }: Quote,
+  { name: title, price, taxes: taxed }: Answers["delivery"],
+) => {
   const line = (position: number, value: number) => {
-    const taxes = writeTaxes(taxIn(value, rate));
+    const taxes = writeTaxes(taxed[position]?.taxes ?? []);
     return {
       id: crypto.randomUUID(),
       order_id: order,
       position,
       value,
       taxes,
+      no_tax: taxed[position]?.noTax ?? null,
       unbilled_value: value,
       unbilled_taxes: taxes,
     };
   };
-  const { name: title, price } = delivery;
   return [
     ...things.map(({ product, variant, title, options, sku, note, quantity, price }, position) => {
       const amount = price * quantity;
@@ -58,6 +55,7 @@ const linesFor = Effect.fnUntraced(function* (
         title,
         options: writeOptions(options),
         sku,
+        hs_code: hsCodes[position] ?? null,
         note,
         quantity,
         price,
@@ -73,6 +71,7 @@ const linesFor = Effect.fnUntraced(function* (
       title,
       options: writeOptions({}),
       sku: null,
+      hs_code: null,
       note: "",
       quantity: 1,
       price,
@@ -80,7 +79,7 @@ const linesFor = Effect.fnUntraced(function* (
       discount: 0,
     },
   ];
-});
+};
 
 /**
  * Saves the draft with its payment, so that both always have the same price. `null` if the buyer was
@@ -110,7 +109,7 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
     cameFrom: yield* checkoutPath(order),
   };
   yield* ask(orderMoney, "prepare", payment);
-  const lines = yield* linesFor(order.id, quote, delivery);
+  const lines = linesFor(order.id, quote, delivery);
   return yield* transaction(
     Effect.gen(function* () {
       if ((yield* orderById(order.id))?.status !== "draft") return null;
@@ -126,6 +125,7 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
           delivery_id: delivery.id,
           collects: Number(delivery.collects),
           currency,
+          issuer_id: quote.issuer,
           code: code.takes ? code.name : null,
           updated_at: now,
         })} WHERE id = ${order.id}`,

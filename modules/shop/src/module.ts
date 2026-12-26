@@ -6,7 +6,15 @@ import { productsCollection } from "@repo/definition";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
-import { nightly, answerTo, inModule, Refusal, type Module } from "@repo/module/runtime";
+import {
+  doing,
+  type Studio,
+  nightly,
+  answerTo,
+  inModule,
+  Refusal,
+  type Module,
+} from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
@@ -19,7 +27,6 @@ import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
 import { presentProducts } from "./catalogue/product.ts";
 import { followCatalogue, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
-import { keepRate } from "./checkout/rates.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
@@ -39,8 +46,10 @@ import { products } from "./parts/products.ts";
 import { sales } from "./parts/sales.ts";
 import type { Services } from "./parts/services.ts";
 import { stock } from "./parts/stock.ts";
+import { taxes } from "./parts/taxes.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
 import { findOrders } from "./staff/finds.ts";
+import { lowStockEmail, lowStockJob, tellLowStock } from "./stock/email.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { tidy, tidyJob } from "./tidy.ts";
@@ -51,20 +60,27 @@ export const shopPages = Layer.mergeAll(checkoutRoutes, orderRoutes);
 const ShopJobs = calls(termsJob, tellBuyerJob, closeUnpaidJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<PaymentsServices | Collections | Files | Email> = {
+export const shopModule: Module<PaymentsServices | Collections | Files | Email | Studio> = {
   id: "shop",
   migrations,
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,
+  operations: [
+    ...(orders.operations ?? []),
+    ...(stock.operations ?? []),
+    ...(taxes.operations ?? []),
+  ],
   things: {
     ...orders.things,
     ...products.things,
     ...stock.things,
     ...codes.things,
     ...deliveries.things,
+    ...taxes.things,
   },
   jobs: ShopJobs,
+  work: [doing(lowStockJob, () => tellLowStock)],
   answers: [
     answerTo(accounts, "moved", moveCart),
     answerTo(accounts, "readdressed", readdressOrders),
@@ -84,7 +100,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
   finds: findOrders,
   waits: findWaiting,
   attention: findAttention,
-  emails: [orderSent, orderReady, orderUnpaid, orderLink],
+  emails: [orderSent, orderReady, orderUnpaid, orderLink, lowStockEmail],
   prepare: ({ shop }) => {
     const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
     return unknown.length
@@ -95,10 +111,10 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
       : Effect.void;
   },
   whenLive: (site) =>
-    Effect.andThen(keepRate(site), renewTerms(site)).pipe(
-      Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die }),
-    ),
+    renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
   explainJob: (name) => {
+    if (name === lowStockJob._tag)
+      return { needs: "stock.edit", title: forStaff.said("stock.job") };
     if (name === tellBuyerJob._tag)
       return { needs: "orders.read", title: forStaff.said("job.tellBuyer") };
     if (name === closeUnpaidJob._tag)
@@ -106,7 +122,10 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
     return { needs: "products.publish", title: forStaff.said("job.follow") };
   },
   // Also without a shop, because an earlier release may have left carts behind.
-  schedules: (site) => [nightly(tidyJob, site)],
+  schedules: (site) => [
+    nightly(tidyJob, site),
+    ...(site.shop && site.email ? [nightly(lowStockJob, site)] : []),
+  ],
 };
 
 const CallsLayer = ShopCalls.toLayer(
@@ -137,7 +156,6 @@ export const shopLayer = Layer.mergeAll(
   CallsLayer,
   JobsLayer,
   products.layer,
-  stock.layer,
   codes.layer,
   deliveries.layer,
   sales.layer,

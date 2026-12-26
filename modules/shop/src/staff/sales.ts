@@ -5,13 +5,18 @@ import {
   Call,
   type Cell,
   Database,
+  inSteps,
+  quarterOf,
   readerFor,
+  rowsOf,
   staffRefusal,
   toCsv,
   checkDownload,
 } from "@repo/module/runtime";
 import { sumLost } from "@repo/payments";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
 
 import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
@@ -59,6 +64,10 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
 
 const mostThings = 50;
 
+/** The orders that count for a time. */
+const soldIn = (sql: SqlClient, from: number, until: number) =>
+  sql`paid_at >= ${from} AND paid_at < ${until} AND status <> 'cancelled'`;
+
 /** The database adds them up, because a month can have more orders than fit into the memory. */
 export const showSales = Effect.fn("shop.sales")(function* ({
   from,
@@ -66,7 +75,7 @@ export const showSales = Effect.fn("shop.sales")(function* ({
 }: StaffInput<"shop.sales">) {
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
-  const sold = sql`paid_at >= ${from} AND paid_at < ${until} AND status <> 'cancelled'`;
+  const sold = soldIn(sql, from, until);
   const [sums] = yield* sql<{ orders: number; total: number; delivery: number }>`
     SELECT count(DISTINCT l.order_id) AS orders, coalesce(sum(l.value), 0) AS total,
       coalesce(sum(iif(l.kind = 'delivery', l.value, 0)), 0) AS delivery
@@ -100,6 +109,30 @@ export const showSales = Effect.fn("shop.sales")(function* ({
       total: wireMoney(total, currency),
     })),
   };
+});
+
+const readSums = rowsOf(Schema.Struct({ at: Schema.Int, orders: Schema.Int, total: Schema.Int }));
+
+export const showSalesOverTime = Effect.fn("shop.salesOverTime")(function* ({
+  steps,
+  until,
+}: StaffInput<"shop.sales_over_time">) {
+  const { sql } = yield* Database;
+  const { currency } = yield* shopOfSite;
+  const [from = until] = steps;
+  const sums = yield* readSums(sql`SELECT o.at, count(DISTINCT o.id) AS orders,
+      coalesce(sum(l.value), 0) AS total
+    FROM (SELECT id, ${sql.literal(quarterOf("paid_at"))} AS at FROM shop_orders
+      WHERE ${soldIn(sql, from, until)}) o
+      JOIN shop_order_lines l ON l.order_id = o.id
+    GROUP BY o.at`);
+  return inSteps(steps, sums).map((some) => ({
+    orders: some.reduce((sum, { orders }) => sum + orders, 0),
+    total: wireMoney(
+      some.reduce((sum, { total }) => sum + total, 0),
+      currency,
+    ),
+  }));
 });
 
 export const exportOrders = Effect.fn("shop.exportOrders")(function* (

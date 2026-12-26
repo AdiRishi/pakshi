@@ -1,10 +1,10 @@
-import { addressLines } from "@repo/addresses/world";
+import { addressLines, placeInWords } from "@repo/addresses/world";
 import { directionOf, readerOf } from "@repo/definition/texts";
 
 import type { Document, DocumentLine, WhyNoTax } from "../contract/index.ts";
 import { rulesOf } from "../rules/countries.ts";
 import { taxTotal } from "../rules/taxes.ts";
-import { placeInWords, titlesOf, withName, writing } from "./words.ts";
+import { titlesOf, withName, writing } from "./words.ts";
 import type { Written } from "./written.ts";
 
 type Writing = ReturnType<typeof writing>;

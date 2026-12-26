@@ -30,9 +30,6 @@ import {
 } from "./values.ts";
 import { words } from "./words.ts";
 
-export const linkClass =
-  "text-accent decoration-accent/40 underline underline-offset-4 wrap-anywhere";
-
 interface ShowProps {
   field: FieldDefinition;
   value: Json | undefined;

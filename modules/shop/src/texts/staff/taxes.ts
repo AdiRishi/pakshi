@@ -1,0 +1,62 @@
+import { translation } from "@repo/definition/texts";
+
+const en = {
+  "did.taxes.delete_rate": "Took away the tax rate {thing}",
+  "did.taxes.save_rate": "Wrote the tax rate {thing}",
+  "home.noRate": "The shop has no tax rate for {place}",
+  "home.noRateWhy":
+    "It collects tax there, and nobody has said how much. So buyers there can't order until you write the rate.",
+  "log.cheaper": "For cheap pieces",
+  "log.place": "Place",
+  "log.rate": "Rate",
+  "log.startsOn": "From",
+  "tax.day": "Choose the day from which the rate counts.",
+  "tax.exempt": "No tax",
+  "tax.gone": "This rate isn't there any more.",
+  "tax.kind.books": "Printed books",
+  "tax.kind.childrens_clothes": "Clothes and shoes for children under 11",
+  "tax.kind.clothes": "Clothes",
+  "tax.kind.delivery": "Delivery",
+  "tax.kind.shoes": "Shoes",
+  "tax.kind.usual": "Most goods",
+  "tax.kindIsUsed":
+    "Products in the shop are of the kind “{kind}”. Give them another kind first, or write another rate.",
+  "tax.kindUnknown":
+    "There is no kind of goods “{kind}”. Write one of these words, or leave it empty for what most goods are: {kinds}.",
+  "tax.name": "Give the tax a name, such as VAT.",
+  "tax.percent": "A rate is between 0 and 100 percent, with at most four decimals.",
+  "tax.place": "Choose a country, and one of its regions if the rate is only for that.",
+  "tax.upTo": "Write up to which price the lower rate counts, in the currency of the shop.",
+} as const;
+
+const fr = translation<typeof en>()({
+  "did.taxes.delete_rate": "A retiré le taux de taxe {thing}",
+  "did.taxes.save_rate": "A écrit le taux de taxe {thing}",
+  "home.noRate": "La boutique n'a pas de taux de taxe pour ce lieu : {place}",
+  "home.noRateWhy":
+    "Elle y collecte la taxe, et personne n'a indiqué combien. Les acheteurs ne peuvent donc pas y commander tant que vous n'avez pas écrit le taux.",
+  "log.cheaper": "Pour les pièces peu chères",
+  "log.place": "Lieu",
+  "log.rate": "Taux",
+  "log.startsOn": "À partir du",
+  "tax.day": "Choisissez le jour à partir duquel le taux s'applique.",
+  "tax.exempt": "Sans taxe",
+  "tax.gone": "Ce taux n'existe plus.",
+  "tax.kind.books": "Livres imprimés",
+  "tax.kind.childrens_clothes": "Vêtements et chaussures pour les moins de 11 ans",
+  "tax.kind.clothes": "Vêtements",
+  "tax.kind.delivery": "Livraison",
+  "tax.kind.shoes": "Chaussures",
+  "tax.kind.usual": "La plupart des articles",
+  "tax.kindIsUsed":
+    "Des articles de la boutique sont du type « {kind} ». Donnez-leur d'abord un autre type, ou écrivez un autre taux.",
+  "tax.kindUnknown":
+    "Il n'y a pas de type d'article « {kind} ». Écrivez un de ces mots, ou laissez vide pour la plupart des articles : {kinds}.",
+  "tax.name": "Donnez un nom à la taxe, par exemple TVA.",
+  "tax.percent": "Un taux est entre 0 et 100 pour cent, avec quatre décimales au plus.",
+  "tax.place": "Choisissez un pays, et une de ses régions si le taux ne vaut que pour elle.",
+  "tax.upTo":
+    "Indiquez jusqu'à quel prix le taux réduit s'applique, dans la devise de la boutique.",
+});
+
+export const taxes = { en, fr };
