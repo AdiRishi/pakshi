@@ -1,6 +1,11 @@
 import { orRefuse } from "@repo/data";
 import { type EntryName, published, type Row } from "@repo/data/contract";
-import { productsCollection, type Fields, type SiteDefinition } from "@repo/definition";
+import {
+  type Fields,
+  productsCollection,
+  type SiteDefinition,
+  variantFacts,
+} from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
 import { keyOf, textOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
@@ -43,15 +48,22 @@ export const followProducts = Effect.fnUntraced(function* ({
     collection: productsCollection,
     list: "variants",
     ids: products,
+    fields: Object.keys(variantFacts),
   });
+  const listed = JSON.stringify(shown);
   const taking = yield* takeVariants(
     sql`SELECT value ->> 'entry' AS product, value ->> 'item' AS variant
-      FROM json_each(${JSON.stringify(shown)})`,
+      FROM json_each(${listed})`,
   );
   yield* Effect.catchTag(batch(taking), "RuleBroken", orRefuse);
   const variants = shown.map(({ item }) => item);
   yield* sql`UPDATE shop_variants SET on_sale = ${isOneOf(sql, "id", variants)}
     WHERE ${isOneOf(sql, "product", products)}`;
+  // One that isn't on sale any more keeps what it had, for the orders that have it.
+  yield* sql`UPDATE shop_variants AS v SET barcode = n.value -> 'values' ->> 'barcode',
+      grams = n.value -> 'values' ->> 'grams', hs_code = n.value -> 'values' ->> 'hsCode',
+      tax_class = n.value -> 'values' ->> 'taxClass'
+    FROM json_each(${listed}) n WHERE v.id = n.value ->> 'item'`;
   yield* sql`INSERT OR REPLACE INTO shop_changed (product)
     SELECT value FROM json_each(${JSON.stringify(products)})`;
   yield* yield* (yield* Jobs).save(termsJob, {}, { key: "changes" });
