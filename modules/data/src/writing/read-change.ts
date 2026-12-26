@@ -16,6 +16,7 @@ import type { Change, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { readStored } from "./lost-private.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";
+import { checkReaders } from "./readers.ts";
 import { targeted } from "./steps.ts";
 
 /** Takes `accountId` out of the values, where the site writes it for a record of an account. */
@@ -76,6 +77,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       const mine = definition.made === "form" ? yield* namesOnlyOf : account;
       const record = yield* readNew(collection, { id: asked.id, values, accountId }, mine);
       yield* checkLocked(fields, {}, record.values, { mayBring: true });
+      yield* checkReaders(collection, {}, record.values);
       return {
         change: { change: "create", collection, record, mine } satisfies Change,
         saved: target,
@@ -86,8 +88,11 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       const before = (yield* Call).staff ? yield* readStored(collection, target) : {};
       const values = yield* withHiddenAmounts(fields, asked.values, before);
       const edit = yield* readEdit(collection, values, account);
-      if ((yield* Call).staff)
-        yield* checkLocked(fields, before, { ...before, ...edit.values }, { mayBring: true });
+      if ((yield* Call).staff) {
+        const after = { ...before, ...edit.values };
+        yield* checkLocked(fields, before, after, { mayBring: true });
+        yield* checkReaders(collection, before, after);
+      }
       const condition = yield* readCondition(collection, asked.if);
       return {
         change: {

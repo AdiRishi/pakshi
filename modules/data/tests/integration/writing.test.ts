@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Change, Row } from "../../src/contract/index.ts";
 import { submit } from "../../src/forms/submit.ts";
 import { findCollection } from "../../src/schema/collections.ts";
+import { recordsOpened } from "../../src/writing/for-accounts.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -272,6 +273,83 @@ it("lets a visitor reach nothing of somebody else, also behind a reference", asy
   );
   expect(await site.get("partners", { link: String(token) }, {}, signedInAs(null))).toMatchObject({
     name: "St Mary's",
+  });
+});
+
+it("lets the people whom a record names in readers read it, and only its owner write it", async () => {
+  const cookId = { kind: "account" } as const;
+  const site = await openSite(
+    siteOf({
+      meals: collection(
+        "records",
+        {
+          day: { kind: "date" },
+          cookId,
+          note: { kind: "text", private: true, optional: true },
+          link: { kind: "privateLink", path: "/meals/$token" },
+        },
+        { owned: true, unique: [["accountId", "day"]], readers: ["cookId"] },
+      ),
+      shifts: collection("records", { cookId }, { readers: ["cookId"] }),
+      plates: collection(
+        "records",
+        { mealId: { kind: "reference", to: "meals" }, cookId },
+        { readers: ["cookId"] },
+      ),
+      remarks: collection(
+        "records",
+        { mealId: { kind: "reference", to: "meals" } },
+        { owned: true },
+      ),
+    }),
+  );
+  const [asha, tom, eve] = [signedInAs("asha"), signedInAs("tom"), signedInAs("eve")];
+  const day = "2027-01-01";
+  const meal = await site.create("meals", { day, cookId: "tom", note: "No nuts" }, asha);
+  await site.create("meals", { day, cookId: "asha" }, tom);
+
+  const opened = { withPrivate: true } as const;
+  expect(await site.get("meals", meal.id, opened, tom)).toMatchObject({
+    opened: true,
+    note: "No nuts",
+    // With it, he could still read the meal once he isn't its cook any more.
+    link: null,
+  });
+  expect(await site.get("meals", meal.id, opened, asha)).toMatchObject({
+    link: { $link: { url: expect.stringContaining("/meals/") } },
+  });
+  expect((await site.list("meals", {}, tom)).items).toHaveLength(2);
+  expect(await site.count("meals", {}, eve)).toBe(0);
+  expect(await site.get("meals", meal.id, {}, eve)).toBeNull();
+  // By a day, everybody means their own.
+  expect(await site.get("meals", { day }, {}, tom)).toMatchObject({ accountId: "tom" });
+  const change = { collection: "meals", id: meal.id, if: null } as const;
+  for (const write of [
+    { ...change, change: "update", values: { note: "x" } },
+    { ...change, change: "delete" },
+  ] as const)
+    await expect(site.write([write], tom)).rejects.toMatchObject({ code: "not_found" });
+
+  // He may point at what he reads, and Eve can't.
+  await site.create("remarks", { mealId: meal.id }, tom);
+  await expect(site.create("remarks", { mealId: meal.id }, eve)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["mealId"],
+  });
+
+  // Whoever gives Tom another address could read them as him, so they need to see them in Studio.
+  expect(await site.during(recordsOpened({ account: "tom" }))).toMatchObject([
+    { needs: "meals.read" },
+    { needs: "remarks.read" },
+  ]);
+
+  await site.create("plates", { mealId: meal.id, cookId: "eve" });
+  const [plate] = (await site.list("plates", { include: ["meal"] }, eve)).items;
+  expect(plate).toMatchObject({ mealId: meal.id, meal: null });
+  await site.create("shifts", { cookId: "tom" });
+  expect((await site.list("shifts", {}, tom)).items).toHaveLength(1);
+  await expect(site.create("shifts", { cookId: "tom" }, tom)).rejects.toMatchObject({
+    message: "shifts has no owner, so only the business writes its records.",
   });
 });
 

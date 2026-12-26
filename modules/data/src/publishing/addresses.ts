@@ -1,7 +1,8 @@
 import { isTranslated, type Fields } from "@repo/definition";
 import { keyOf, type Stored, textOf, toSlug } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -20,7 +21,14 @@ export interface Address {
   readonly language: string;
   readonly slug: string;
 }
-type SavedAddress = Omit<Address, "field">;
+const readSaved = rowsOf(
+  Schema.Struct({
+    entry: Schema.String,
+    key: Schema.String,
+    language: Schema.String,
+    slug: Schema.String,
+  }),
+);
 interface ChosenAddress extends Address {
   /** Pakshi made it, so it can make another if somebody else has just taken this one. */
   readonly isMade: boolean;
@@ -43,10 +51,10 @@ export const chooseAddresses = Effect.fnUntraced(function* (
   const slugs = slugFields(fieldsOf(collection.definition));
   if (!slugs.length) return [];
   const own = Map.groupBy(
-    yield* sql<SavedAddress>`SELECT entry, key, language, slug FROM pakshi_addresses
+    yield* readSaved(sql`SELECT entry, key, language, slug FROM pakshi_addresses
       WHERE collection = ${name}
         AND entry IN (SELECT value FROM json_each(${JSON.stringify(entries.map(({ id }) => id))}))
-      ORDER BY since DESC`,
+      ORDER BY since DESC`),
     ({ entry }) => entry,
   );
 
@@ -75,10 +83,10 @@ export const chooseAddresses = Effect.fnUntraced(function* (
     slug === undefined ? [{ key, base }] : [],
   );
   const taken = toMake.length
-    ? yield* sql<SavedAddress>`SELECT DISTINCT a.entry, a.key, a.language, a.slug
+    ? yield* readSaved(sql`SELECT DISTINCT a.entry, a.key, a.language, a.slug
         FROM json_each(${JSON.stringify(toMake)}) w CROSS JOIN pakshi_addresses a
         ON a.collection = ${name} AND a.key = w.value ->> 'key'
-          AND a.slug >= w.value ->> 'base' AND a.slug < (w.value ->> 'base') || '.'`
+          AND a.slug >= w.value ->> 'base' AND a.slug < (w.value ->> 'base') || '.'`)
     : [];
 
   const known = wanted.flatMap(({ entry, key, language, slug }) =>

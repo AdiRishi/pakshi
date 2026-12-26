@@ -89,7 +89,7 @@ export const writeTerms = Effect.fn("shop.writeTerms")(function* () {
   while (yield* again(writeSome)) yield* letOthersIn;
 });
 
-/** A value of a statement can have 2 MB. */
+/** A value of a statement can have a few MB at most. */
 const listedAtOnce = 10_000;
 
 /** Puts every product on the list if a release finds them by other texts, or by none. */

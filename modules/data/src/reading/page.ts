@@ -9,7 +9,7 @@ import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
 import { amountIn, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
 import { currencyOf } from "./present.ts";
-import type { SavedRow } from "./rows.ts";
+import { checkSaved } from "./rows.ts";
 import type { Condition } from "./scope.ts";
 
 type OrderBy = DataInput<"data.list">["orderBy"];
@@ -118,9 +118,9 @@ export const readPageOf = Effect.fnUntraced(function* ({
   ...asked
 }: PageAsked) {
   const { collection, list, wanted, orderBy } = asked;
-  const rows = yield* rowsOf(asked);
-  return yield* readPage<SavedRow>({
-    ...rows,
+  const all = yield* rowsOf(asked);
+  const page = yield* readPage({
+    ...all,
     columns,
     limit,
     cursor,
@@ -135,7 +135,8 @@ export const readPageOf = Effect.fnUntraced(function* ({
       ...list,
       wanted.text,
       [...orderBy],
-      rows.order.map(({ value }) => value),
+      all.order.map(({ value }) => value),
     ],
   });
+  return { ...page, rows: yield* checkSaved(page.rows) };
 });

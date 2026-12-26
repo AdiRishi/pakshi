@@ -108,7 +108,7 @@ A **query** reads what a page shows. An **action** does what a button or a form 
 | | `site` | `site.system` |
 | --- | --- | --- |
 | Content | What staff published | The same |
-| Records with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own | Everybody's |
+| Records with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own, and those that name them in [`readers`](./accounts.mdx#let-that-person-read-the-record) | Everybody's |
 | Other records, and the answers of a form | Aren't there. Whoever has a [private link](./records.mdx#give-somebody-without-an-account-a-link) can read that record. | All of them |
 | `include: { account: true }` and [other people](./accounts.mdx#name-another-person-in-a-record) | Their `id` and `name` | The whole account |
 | `accounts` | `current()` | Anybody's account: `get`, `list`, `all`, `add`, `update` |

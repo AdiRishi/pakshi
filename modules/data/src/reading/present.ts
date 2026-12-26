@@ -1,4 +1,4 @@
-import { fieldsIn } from "@repo/definition";
+import { type Fields, fieldsIn } from "@repo/definition";
 import { localeFor } from "@repo/definition/values";
 import { wireDate } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles, textOf } from "@repo/fields";
@@ -18,6 +18,8 @@ export interface Shown {
    * each says so in `opened`.
    */
   readonly opens?: ((id: string) => boolean) | undefined;
+  /** Whether they get the private link of one that they open. */
+  readonly hasLink?: ((id: string) => boolean) | undefined;
   readonly whole: boolean;
   /** The currency in which to give a price, as `currencyOf` reads it. */
   readonly currency?: string | undefined;
@@ -28,6 +30,14 @@ export const currencyOf = Effect.fnUntraced(function* (asked: string | undefined
   const [first = ""] = Object.keys((yield* Call).release.definition.payments?.currencies ?? {});
   return asked ?? first;
 });
+
+const withoutLinks = (fields: Fields, values: Row): Row =>
+  Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      fields[name]?.kind === "privateLink" ? null : value,
+    ]),
+  );
 
 const parseSeo = Schema.decodeUnknownSync(Schema.fromJsonString(Seo));
 
@@ -61,12 +71,16 @@ export const present = Effect.fnUntraced(function* (
     const heard = [language, languages[0]];
     const locale = localeFor(language || languages[0], languages);
     const withPrivate = shown.opens?.(textOf(row.id)) ?? shown.withPrivate;
-    const values = decode(
+    const decoded = decode(
       fields,
       stored,
       { withPrivate, whole: shown.whole, languages: heard, fileOf, currency, locale },
       isPrivate,
     );
+    const values =
+      withPrivate && shown.hasLink?.(textOf(row.id)) === false
+        ? withoutLinks(fields, decoded)
+        : decoded;
     const opened = shown.opens && { opened: withPrivate };
     if (!isContent(definition))
       return {

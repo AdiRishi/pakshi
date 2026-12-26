@@ -8,6 +8,7 @@ import * as Predicate from "effect/Predicate";
 import { overfull, takesNothing } from "../capacity/guards.ts";
 import { capacitiesOf, type Capacity } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
+import { readersOf } from "../reading/scope.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { contentsIn, type Objects } from "../schema/contents.ts";
 import { isContent, type Collection, type StoredField } from "../schema/layout.ts";
@@ -227,9 +228,10 @@ const referenceRules = (collections: SiteCollections, collection: Collection): S
       const { name } = collection;
       const target = collections.get(reference.to);
       if (!target) return [];
-      // A visitor may only name what is their own. It sounds as if the other one didn't exist, so
+      // A visitor may only name what they may read. It sounds as if the other one didn't exist, so
       // that nobody learns that it does.
-      const own = target.definition.owned ? " AND (t.mine IS NULL OR o.account_id = t.mine)" : "";
+      const people = readersOf(target, "o").map((one) => `${one} = t.mine`);
+      const own = people.length ? ` AND (${["t.mine IS NULL", ...people].join(" OR ")})` : "";
       const [source, id] = holdsMany(reference)
         ? [`${from}, json_each(${value}) one`, "one.value"]
         : [from, value];

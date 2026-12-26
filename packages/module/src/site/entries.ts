@@ -104,11 +104,21 @@ export type Actor = "visitor" | "business";
 /** Content is for everybody, and of the rest a visitor reads their own. */
 type MayRead<A, C> = A extends "business"
   ? true
-  : C extends Collection<infer M, any, any, infer O>
+  : C extends Collection<infer M, any, any, infer O, any, any, any, any, infer Shared>
     ? M extends "content" | "single"
       ? true
-      : O
+      : true extends O | Shared
+        ? true
+        : false
     : false;
+/** Everybody whom a visitor meets there is themselves, unless others share records with them. */
+type HidesOwner<A, C> = A extends "visitor"
+  ? C extends Collection<any, any, any, any, any, any, any, any, infer Shared>
+    ? Shared extends true
+      ? false
+      : true
+    : true
+  : false;
 /** Follows a reference, as in `{ course: { level: "beginner" } }`. */
 type Through<D extends Collections, F extends Fields, A> = {
   readonly [
@@ -121,7 +131,7 @@ type Through<D extends Collections, F extends Fields, A> = {
 };
 type Line<D extends Collections, C, A> =
   C extends Collection<any, infer F, any, any>
-    ? (A extends "visitor" ? Omit<LineOf<C>, "accountId"> : LineOf<C>) &
+    ? (HidesOwner<A, C> extends true ? Omit<LineOf<C>, "accountId"> : LineOf<C>) &
         Through<D, F, A> &
         FilterById<F, "account">
     : never;
