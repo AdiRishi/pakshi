@@ -6,6 +6,7 @@ import * as z from "zod/mini";
 
 import { api } from "../api.ts";
 import { inLanguages, useWords } from "../i18n/words.ts";
+import { linkToRecord } from "../records/link.ts";
 import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useSite } from "../shell/site.ts";
@@ -15,8 +16,14 @@ import frameUrl from "./frame.tsx?worker&url";
 
 const route = getRouteApi("/studio/own/$page");
 const words = inLanguages({
-  en: { failed: "The site's page couldn't load. You can still use the rest of Studio." },
-  fr: { failed: "La page du site n'a pas pu se charger. Le reste de Studio reste disponible." },
+  en: {
+    invalid: "The page sent an invalid query. Check the filters and try again.",
+    failed: "The site's page couldn't load. You can still use the rest of Studio.",
+  },
+  fr: {
+    invalid: "La requête de la page est incorrecte. Vérifiez les filtres et réessayez.",
+    failed: "La page du site n'a pas pu se charger. Le reste de Studio reste disponible.",
+  },
 });
 
 const message = z.discriminatedUnion("kind", [
@@ -104,7 +111,10 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
   };
   const receive = ({ data: value, ports }: MessageEvent<unknown>) => {
     const parsed = message.safeParse(value);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      ports[0]?.postMessage({ error: text.invalid });
+      return;
+    }
     const request = parsed.data;
     if (request.kind === "failed") return fail();
     if (request.kind === "size") {
@@ -112,13 +122,9 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
       return;
     }
     if (request.kind === "open") {
-      const { collection, id } = request;
-      if (
-        site.collections.some(
-          (one) => one.name === collection && (one.made === "records" || one.made === "form"),
-        )
-      )
-        navigate({ to: "/records/$collection/$id", params: { collection, id } }).catch(reportError);
+      const collection = site.collections.find((one) => one.name === request.collection);
+      if (collection && (collection.made === "records" || collection.made === "form"))
+        navigate(linkToRecord(collection, request.id)).catch(reportError);
       return;
     }
     const [port] = ports;
@@ -131,7 +137,7 @@ function Frame({ data, title, name, language, scheme, retry }: FrameProps) {
       call !== "content.list" &&
       !(name.includes("/") && call.startsWith(`${owner}.`))
     ) {
-      port.postMessage({ error: text.failed });
+      port.postMessage({ error: text.invalid });
       return;
     }
     api.pageQuery(name, call, input).then(

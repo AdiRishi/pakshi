@@ -80,3 +80,58 @@ it("shows a site's page and an installed module's own staff query in isolated fr
   await page.getByRole("link", { name: "Today", exact: true }).click();
   await expect(inside.getByText("7 patients")).toBeVisible();
 }, 90_000);
+
+it("opens a form answer from an unfiltered page and reports a malformed filter", async () => {
+  const site = await copySite("examples/starter", "tooling/e2e");
+  const folder = join(site, "src/studio");
+  await mkdir(folder);
+  await writeFile(
+    join(site, "src/site.ts"),
+    `
+    import { defineSite, field, form } from "pakshi";
+    export const site = defineSite({
+      name: "Food bank", timeZone: "Europe/London", languages: ["en-GB"],
+      data: { volunteers: form({ fields: { name: field.text(), message: field.text() } }) },
+    });
+  `,
+  );
+  await writeFile(
+    join(folder, "offers.tsx"),
+    `
+    import type { StudioPage } from "pakshi/studio";
+    export default {
+      label: "Offers", needs: "volunteers.read",
+      component({ ui, useList, openRecord }) {
+        const list = useList("volunteers", { where: { name: undefined } });
+        const invalid = useList("volunteers", { where: { name: NaN } });
+        return <>
+          <ui.Loaded from={list}>{({ items }) => items.map(({ id, title }) =>
+            <ui.Button key={id} label={title} onAction={() => openRecord("volunteers", id)} />
+          )}</ui.Loaded>
+          <ui.Loaded from={invalid}>{() => "Unexpected results"}</ui.Loaded>
+        </>;
+      },
+    } satisfies StudioPage;
+  `,
+  );
+  const { address, studio } = await startDev(site);
+  const response = await fetch(`${address}/pakshi/forms/volunteers`, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    body: new URLSearchParams({
+      name: "Nora",
+      message: "Free on Fridays",
+      "pakshi.waited": "9000",
+    }),
+  });
+  if (!response.ok) throw new Error(await response.text());
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(studio);
+  await page.getByRole("link", { name: "Offers", exact: true }).click();
+  const inside = page.frameLocator("main iframe");
+  await expect(inside.getByRole("alert")).toContainText("Check the filters");
+  await inside.getByRole("button", { name: "Nora" }).click();
+  await expect(page.getByRole("dialog", { name: "Nora" })).toContainText("Free on Fridays");
+}, 90_000);

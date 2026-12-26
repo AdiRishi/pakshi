@@ -69,7 +69,7 @@ export interface StudioProps {
       readonly limit?: number;
       readonly total?: boolean;
       readonly language?: RegisteredDefinition["languages"][number];
-      readonly where?: Partial<Record<keyof Data[N]["fields"], Json>>;
+      readonly where?: Partial<Record<keyof Data[N]["fields"], Json | undefined>>;
       readonly orderBy?: readonly (readonly [keyof Data[N]["fields"], "asc" | "desc"])[];
     },
   ): Query<List<N>>;

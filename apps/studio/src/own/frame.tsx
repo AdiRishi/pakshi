@@ -6,6 +6,8 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
 
+import type { Question } from "../api.ts";
+
 declare const pakshiPage: { component: React.ComponentType<object> };
 
 export interface Start {
@@ -19,6 +21,11 @@ export interface Start {
   readonly collections: Record<string, string>;
   readonly firstLanguage: string;
 }
+
+const defined = (values: Readonly<Record<string, Json | undefined>>) =>
+  Object.fromEntries(
+    Object.entries(values).filter((entry): entry is [string, Json] => entry[1] !== undefined),
+  );
 
 function startPage(start: Start, port: MessagePort) {
   const { language, timeZone, permissions, name } = start;
@@ -50,18 +57,25 @@ function startPage(start: Start, port: MessagePort) {
       {
         enabled = true,
         language = start.firstLanguage,
+        where = {},
         ...options
-      }: { enabled?: boolean; language?: string } = {},
+      }: Partial<
+        Pick<Question<"records.list">, "limit" | "search" | "total" | "cursor" | "orderBy">
+      > & {
+        enabled?: boolean;
+        language?: string;
+        where?: Readonly<Record<string, Json | undefined>>;
+      } = {},
     ) {
       const call = start.collections[collection];
       const input = {
         show: "all",
         search: null,
         cursor: null,
-        where: {},
+        where: defined(where),
         orderBy: [],
         ...(call === "content.list" && { language }),
-        ...options,
+        ...defined(options),
         collection,
       };
       return useQuery({
