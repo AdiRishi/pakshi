@@ -68,17 +68,22 @@ export const conditionOf = (collection: Collection, where: Where, alias: string)
   allOf(
     conditionsOf(testsOf(collection, where), (name) => valueOf(collection, name, alias), {
       ...asText,
-      letters: lettersOf(collection, alias, false),
+      letters: lettersOf(collection, alias),
     }),
   );
 
 /** A filter that somebody asks for. `values` belong to the question marks in `text`. */
-export const filterOf = (collection: Collection, tests: readonly Test[], alias: string) =>
-  boundFilter(
+export function filterOf(collection: Collection, tests: readonly Test[], alias: string) {
+  let byRow = false;
+  const filter = boundFilter(
     tests,
     (name) => valueOf(collection, name, alias),
-    lettersOf(collection, alias, true),
+    lettersOf(collection, alias, () => {
+      byRow = true;
+    }),
   );
+  return { ...filter, byRow };
+}
 
 /** A default can match even where nobody has ever saved it. */
 export function defaultMatches(field: FieldDefinition, word: string) {
@@ -100,21 +105,26 @@ export function candidates(
   bind: (value: string) => string,
 ) {
   const phrase = searchPhrase(word);
-  if (collection.isPreview || !phrase) return "1";
+  if (collection.isPreview || !phrase) return undefined;
   const index = identifier(foldedIn(collection.isDrafts ? "pakshi_entries" : collection.table));
   const row = collection.isDrafts || collection.readIn ? "row" : "rowid";
   return `${alias}.${row} IN (SELECT rowid FROM ${index} WHERE folded MATCH ${bind(phrase)})`;
 }
 
 const lettersOf =
-  (collection: Collection, alias: string, indexed: boolean): NonNullable<TestWriter["letters"]> =>
+  (
+    collection: Collection,
+    alias: string,
+    indexed?: () => void,
+  ): NonNullable<TestWriter["letters"]> =>
   (name, text, starts, bind) => {
     const word = foldText(text);
     const field = collection.fields.get(name)?.field;
     const narrow =
       indexed && field && field.kind !== "slug" && !defaultMatches(field, word)
         ? candidates(collection, alias, word, bind)
-        : "1";
+        : undefined;
+    if (narrow) indexed?.();
     const value = valueOf(collection, name, alias, true);
-    return `(${narrow} AND instr(${value}, ${bind(word)}) ${starts ? "= 1" : "> 0"})`;
+    return `(${narrow ?? "1"} AND instr(${value}, ${bind(word)}) ${starts ? "= 1" : "> 0"})`;
   };

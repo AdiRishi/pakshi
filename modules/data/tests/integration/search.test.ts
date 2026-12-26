@@ -114,3 +114,29 @@ it("reads only a few rows to find a rare name or the cheapest prices", async () 
     expect(row).toBe("École de Montmartre");
   expect(read).toBeLessThan(100);
 });
+
+it("looks up a rare title before sorting drafts or published pages by date", async () => {
+  let read = 0;
+  const site = await openSite(siteOf({ schools: collection("content", { name: text }) }), (real) =>
+    watched(real, {
+      after: ({ rowsRead }) => {
+        read += rowsRead;
+      },
+    }),
+  );
+  for (let index = 0; index < 120; index += 1) {
+    const page = { collection: "schools", id: `course-${index}` };
+    const name = index === 1 ? "École de Montmartre" : `London ${index}`;
+    const { revision } = await site.during(
+      saveDraft({ ...page, revision: null, values: { name }, language: "en" }),
+    );
+    await site.during(publish({ ...page, revision, languages: ["en"] }));
+  }
+  read = 0;
+  const search = "montmartre";
+  const studio = await site.during(listEntries({ ...listing, language: "en", search }));
+  const online = await site.list("schools", { where: { name: { contains: search } } });
+  expect(studio.items.map(({ title }) => title)).toEqual(["École de Montmartre"]);
+  expect(online.items.map(({ name }) => name)).toEqual(["École de Montmartre"]);
+  expect(read).toBeLessThan(100);
+});

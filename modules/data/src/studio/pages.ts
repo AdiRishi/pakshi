@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { draftsOf } from "../publishing/summary.ts";
+import { sourceFor } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import type { ShownCollection } from "../schema/layout.ts";
 import { readersClock, titleColumn, titleReader } from "../titles/title.ts";
@@ -109,7 +110,7 @@ const findIn = Effect.fnUntraced(function* (
     // The ones with the words in the title first, or a page could end before it comes to them.
     return readFound(
       sql.unsafe(
-        `SELECT e.id, ${title} AS title, e.updated_at FROM ${drafts.source} e WHERE ${found.text}
+        `SELECT e.id, ${title} AS title, e.updated_at FROM ${sourceFor(drafts, found)} e WHERE ${found.text}
           ORDER BY instr(coalesce(${titleColumn(collections, drafts, "e", language, true)}, ''), ?) > 0 DESC, e.updated_at DESC LIMIT ?`,
         [...found.values, foldText(search), most],
       ),

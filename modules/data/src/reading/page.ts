@@ -10,7 +10,7 @@ import type { DataInput } from "../contract/index.ts";
 import { priceOrder, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
 import { firstCurrency } from "./currencies.ts";
 import { checkSaved } from "./rows.ts";
-import type { Condition } from "./scope.ts";
+import { sourceFor, type Condition } from "./scope.ts";
 
 type OrderBy = DataInput<"data.list">["orderBy"];
 
@@ -99,7 +99,7 @@ const isText = (field: FieldDefinition | undefined) =>
 export const rowsOf = Effect.fnUntraced(function* (asked: ListAsked) {
   const { collection, wanted, narrowed = wanted, orderBy } = asked;
   return {
-    from: `${collection.source} e`,
+    from: `${sourceFor(collection, wanted)} e`,
     where: narrowed,
     order: yield* orderOf(collection, orderBy, asked),
   };

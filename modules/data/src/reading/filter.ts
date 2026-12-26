@@ -19,6 +19,7 @@ import {
   type InLanguage,
   readableTo,
   seenIn,
+  sourceFor,
 } from "./scope.ts";
 
 interface Reader {
@@ -31,6 +32,7 @@ const readLines = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readLine = Schema.decodeUnknownOption(Schema.JsonObject);
 
 const joined = (conditions: readonly Condition[], how: "AND" | "OR"): Condition => ({
+  byRow: how === "AND" ? conditions.some((one) => one.byRow) : conditions.every((one) => one.byRow),
   text: conditions.map(({ text }) => `(${text})`).join(` ${how} `),
   values: conditions.flatMap(({ values }): readonly Scalar[] => values),
 });
@@ -120,7 +122,8 @@ const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where,
       (tests): Condition => filterOf(collection, tests, "e"),
     );
   });
-  return parts.length ? joined(parts, "AND") : ({ text: "1", values: [] } satisfies Condition);
+  const all: Condition = { text: "1", values: [] };
+  return parts.length ? joined(parts, "AND") : all;
 });
 
 /** Follows a reference to what the reader could read there. Of several, one has to match. */
@@ -151,7 +154,7 @@ const through = Effect.fnUntraced(function* (
   yield* checkFields(target, Object.keys(line));
   const reachable = yield* readableTo(target, "t");
   const filter = filterOf(target, yield* Effect.fromResult(readWhere(target, line)), "t");
-  const found = `SELECT t.id FROM ${target.source} t
+  const found = `SELECT t.id FROM ${sourceFor(target, filter)} t
     WHERE ${visible(target, "t")} AND ${reachable.text} AND ${filter.text}`;
   const value = valueOf(collection, name, "e");
   return {

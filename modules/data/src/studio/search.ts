@@ -79,12 +79,12 @@ export function searchFor(
   let scan = true;
   const tests = words.map(foldText).map((word) => {
     const outside = inherited || fields.some(({ field }) => defaultMatches(field, word));
-    const narrow = outside ? "1" : candidates(collection, "e", word, bind);
-    if (narrow !== "1") scan = false;
+    const narrow = outside ? undefined : candidates(collection, "e", word, bind);
+    if (narrow) scan = false;
     values.push(...parts.map(() => word));
-    return `(${narrow} AND (${hasWord}))`;
+    return `(${narrow ?? "1"} AND (${hasWord}))`;
   });
-  return { text: tests.join(" AND "), values, scan };
+  return { text: tests.join(" AND "), values, scan, byRow: !scan };
 }
 
 export interface Asked {
@@ -132,6 +132,7 @@ export const narrow = Effect.fnUntraced(function* (
   const all = [{ text: `(${scope})`, values: [] }, found, filter, ...ofOthers];
   return {
     scan: found.scan,
+    byRow: found.byRow || filter.byRow,
     text: all.map(({ text }) => text).join(" AND "),
     values: all.flatMap(({ values }) => values),
   };

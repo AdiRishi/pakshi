@@ -12,7 +12,11 @@ import { visible } from "./rows.ts";
 export interface Condition {
   readonly text: string;
   readonly values: readonly Scalar[];
+  readonly byRow?: boolean;
 }
+
+export const sourceFor = (collection: Collection, condition: Condition) =>
+  condition.byRow && collection.byRow ? collection.byRow : collection.source;
 
 /** Whether somebody asks for themselves. The business and staff reach the records of everybody. */
 export const asksForThemselves = Effect.map(Call, ({ actor }) => actor === "visitor");
@@ -145,15 +149,23 @@ export const seenIn = Effect.fnUntraced(function* (
   if (!isContent(collection.definition)) return version;
   const { source: everyLanguage } = collection;
   const languages = yield* languagesFor(asked);
-  const parts = languages.map((language, index, all) => {
-    const before = all.slice(0, index).map(literal).join(", ");
-    const isFirst = `NOT EXISTS (SELECT 1 FROM ${everyLanguage} b
+  const from = (hint: string) => {
+    const parts = languages.map((language, index, all) => {
+      const before = all.slice(0, index).map(literal).join(", ");
+      const isFirst = `NOT EXISTS (SELECT 1 FROM ${everyLanguage} b
       WHERE b.id = o.id AND b.language IN (${before}))`;
-    return `SELECT ${collection.isPreview ? "" : "o.rowid AS row,"} o.* FROM ${everyLanguage} o
+      return `SELECT ${collection.isPreview ? "" : "o.rowid AS row,"} o.* FROM ${everyLanguage} o${hint}
       WHERE o.language = ${literal(language)}${before && ` AND ${isFirst}`}`;
-  });
-  const source = `(${parts.join(" UNION ALL ")})`;
-  return { ...collection, source, everyLanguage, readIn: languages[0] };
+    });
+    return `(${parts.join(" UNION ALL ")})`;
+  };
+  return {
+    ...collection,
+    source: from(""),
+    byRow: from(" NOT INDEXED"),
+    everyLanguage,
+    readIn: languages[0],
+  };
 });
 
 /** Which rows somebody may see at all. Every read of the site starts with this. */

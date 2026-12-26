@@ -14,7 +14,7 @@ import type { Collection } from "../schema/layout.ts";
 import { conditionsOf } from "./list.ts";
 import { offsetIn } from "./local-time.ts";
 import type { Condition } from "./scope.ts";
-import { isForEverybody, asksForThemselves, seenIn } from "./scope.ts";
+import { isForEverybody, asksForThemselves, seenIn, sourceFor } from "./scope.ts";
 
 type By = DataInput<"data.tally">["by"][number];
 type Part = Exclude<By, string>["part"];
@@ -141,7 +141,7 @@ export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">
   const mostRows = mostGroups * (isMixed ? currencies.length + 2 : 1);
   const rows = yield* readRows(
     sql.unsafe(
-      `SELECT ${columns.join(", ")} FROM ${collection.source} e WHERE ${wanted.text}
+      `SELECT ${columns.join(", ")} FROM ${sourceFor(collection, wanted)} e WHERE ${wanted.text}
         ${keys.length ? `GROUP BY ${keys.join(", ")} ORDER BY ${keys.join(", ")}` : ""}
         LIMIT ${mostRows + 1}`,
       wanted.values,
@@ -202,7 +202,7 @@ const localTimeOf = Effect.fnUntraced(function* (
   const [range] = yield* readRange(
     sql.unsafe(
       `SELECT min(${value}) AS first, max(${value}) AS last
-        FROM ${collection.source} e WHERE ${wanted.text}`,
+        FROM ${sourceFor(collection, wanted)} e WHERE ${wanted.text}`,
       wanted.values,
     ),
   );
