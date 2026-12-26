@@ -109,7 +109,16 @@ function Taken() {
 
 function Studio() {
   const { name } = Route.useParams();
-  const { run, pending, refused } = useAction(becomeOwner);
+  const { run, pending, refused, value } = useAction(becomeOwner);
+  if (value)
+    return (
+      <output>
+        <a href={value.url} className="link font-semibold">
+          Open Studio and choose a password
+        </a>
+        <span className="text-muted block">This link works once. Give it to nobody.</span>
+      </output>
+    );
   return (
     <>
       <Action isBusy={pending} onClick={() => run({ name })}>

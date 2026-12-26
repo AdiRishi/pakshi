@@ -107,7 +107,7 @@ export const openTaken = query({
   },
 });
 
-/** Opens Studio for the person themselves, who then chooses a password there. */
+/** For the person themselves, who then chooses a password in Studio. */
 export const becomeOwner = action({
   signedIn: true,
   input: one,
@@ -116,6 +116,6 @@ export const becomeOwner = action({
     const { url } = await orRefuse(refuse, async () =>
       linkForOwner(await openProjectFor(account, input.name, "admin"), account.email),
     );
-    return go(url);
+    return { url };
   },
 });
