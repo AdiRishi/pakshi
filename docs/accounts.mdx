@@ -160,7 +160,20 @@ const meals = records({
 - **Staff choose the person in Studio** by name, or by email address or phone number if they gave no name. Only staff who may see people read an address or a number there, and only they can choose somebody. So a role that adds such records needs `people.read` too.
 - **The ID stays when the account is deleted.** `cook` then reads as `null`.
 - **Put it beside the lists of a collection, not into one.** Inside a list nothing checks the ID, and `include` doesn't reach it.
-- It gives the person no right to read the record. Read it with `site.system`, and check `cookId` against `site.accounts.current()` in your own code.
+- **The person can't read the record yet.** Name the field in `readers`, and they can:
+
+```ts
+const shared = records({
+  owned: true,
+  whenAccountDeleted: "delete",
+  fields: { dish: field.text(), allergies: field.text({ private: true, optional: true }), cookId: field.account() },
+  readers: ["cookId"],
+});
+```
+
+`site.data.meals` then has this meal for its owner and for the cook, with its private fields and files. Only the owner changes or deletes it: for the cook, a write is refused with `not_found`. If the cook may do more, such as saying that the meal is ready, find the record with `site.data` first, and then change it with `site.system`.
+
+`readers` names fields and no conditions. Without `owned: true`, the people in `readers` read the records, and only the business writes them. For somebody who sees the records of many people, such as a manager, read with `site.system`, and check who is asking.
 
 ## People without an account
 
