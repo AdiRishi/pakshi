@@ -34,6 +34,7 @@ import { count, list } from "./reading/list.ts";
 import { Published } from "./reading/published.ts";
 import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
+import { foldEmails } from "./schema/emails.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
 import { prepare } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
@@ -59,6 +60,7 @@ export const dataModule: Module<Accounts | Database | Collections | Files | Site
   staff: DataStaffCalls,
   jobs: DataJobs,
   prepare,
+  goesLive: () => foldEmails,
   leavesBehind,
   finds: findCollections,
   chooses: {

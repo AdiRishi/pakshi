@@ -6,7 +6,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { readWhere } from "../conditions/tests.ts";
 import { openCollections, readPlaces, type SiteCollections } from "./collections.ts";
-import { foldEmails } from "./emails.ts";
+import { refuseSharedEmails } from "./emails.ts";
 import { indexesOf } from "./indexes.ts";
 import {
   assignment,
@@ -49,7 +49,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
   for (const collection of current.values()) yield* checkFilters(collection);
   const there = new Map([...current].filter(([, { table }]) => tables.has(table)));
   yield* refuseBrokenPromises(next, there);
-  yield* foldEmails(there);
+  yield* refuseSharedEmails(there);
 
   const added = placesFor(current, known);
   const wanted = openCollections(

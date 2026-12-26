@@ -570,6 +570,9 @@ it("turns saved addresses into small letters when a text becomes an email, or na
     });
   const site = await openSite(members());
   const ann = await site.create("members", { email: "Ann@Example.com" });
+  // A release that is only prepared leaves the live one what it saved.
+  await site.prepareRelease(members("email"));
+  expect(await site.get("members", { email: "Ann@Example.com" })).toMatchObject({ id: ann.id });
   await site.release(members("email"));
   expect(await site.get("members", { email: "ANN@example.com" })).toMatchObject({
     id: ann.id,
