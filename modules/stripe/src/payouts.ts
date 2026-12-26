@@ -1,0 +1,78 @@
+import type { Payouts, Settled } from "@repo/payments/provider";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+
+import type { StripeApi } from "./api.ts";
+import { ours } from "./currencies.ts";
+import { BalanceTransaction, Payout } from "./objects.ts";
+
+/** Each payout is a question of its own, so one run asks about so many, or more to get any further. */
+const mostAtOnce = 10;
+
+function settledIn(
+  { id: payout, arrival_date }: typeof Payout.Type,
+  { id, amount, fee, currency, description, source }: typeof BalanceTransaction.Type,
+): Settled {
+  const payment = source?.payment_intent ?? null;
+  const isPayment = source?.object === "charge";
+  const code = currency.toUpperCase();
+  return {
+    id,
+    kind: payment === null ? "other" : isPayment ? "payment" : "back",
+    payment,
+    refund:
+      payment === null || isPayment
+        ? null
+        : (source?.metadata?.["pakshi_refund"] ?? source?.id ?? null),
+    amount: ours(amount, code),
+    fee: ours(fee, code).minorUnits,
+    title: payment === null ? description : null,
+    payout: { id: payout, at: new Date(arrival_date * 1000) },
+  };
+}
+
+/** What was in the payouts that Stripe made by itself. https://docs.stripe.com/payouts/reconciliation */
+export const payouts = (api: StripeApi) =>
+  Effect.fn("Stripe.payouts")(function* ({
+    since,
+    beyond,
+  }: {
+    readonly since: Date;
+    readonly beyond: Date;
+  }) {
+    const now = yield* Clock.currentTimeMillis;
+    const all = yield* Stream.runCollect(
+      api.list("payouts", Payout, {
+        status: "paid",
+        "arrival_date[gte]": Math.floor(since.getTime() / 1000),
+      }),
+    );
+    const automatic = all
+      .filter((one) => one.automatic)
+      .toSorted((one, other) => one.arrival_date - other.arrival_date);
+    // Those of one day stay together, because the next run begins with a day.
+    const last =
+      automatic.find(
+        ({ arrival_date }, index) =>
+          index >= mostAtOnce - 1 && arrival_date * 1000 > beyond.getTime(),
+      )?.arrival_date ?? Infinity;
+    const next = automatic.filter(({ arrival_date }) => arrival_date <= last);
+    const settled = yield* Effect.forEach(next, (payout) =>
+      api
+        .list("balance_transactions", BalanceTransaction, {
+          payout: payout.id,
+          "expand[]": "data.source",
+        })
+        .pipe(
+          // The payout is among them too.
+          Stream.filter(({ type }) => type !== "payout"),
+          Stream.map((one) => settledIn(payout, one)),
+          Stream.runCollect,
+        ),
+    );
+    return {
+      settled: settled.flat(),
+      until: new Date(next.length < automatic.length ? last * 1000 : now),
+    } satisfies Payouts;
+  });
