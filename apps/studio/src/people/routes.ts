@@ -16,7 +16,14 @@ const root = createRoute({
         : [],
     beginnings: ({ site, can, names }) =>
       site.accounts && can("people.edit")
-        ? [{ label: names.person, icon: UserPlus, link: () => ({ to: "/people/new" }) }]
+        ? [
+            {
+              id: "person",
+              label: names.person,
+              icon: UserPlus,
+              link: () => ({ to: "/people/new" }),
+            },
+          ]
         : [],
   },
 });

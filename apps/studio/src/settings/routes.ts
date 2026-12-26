@@ -44,7 +44,12 @@ const delivery = createRoute({
   staticData: {
     isHere: isPageHere.delivery,
     beginnings: ({ names }) => [
-      { label: names.delivery, icon: Plus, link: () => ({ to: "/settings/delivery/new" }) },
+      {
+        id: "delivery",
+        label: names.delivery,
+        icon: Plus,
+        link: () => ({ to: "/settings/delivery/new" }),
+      },
     ],
   },
 });
@@ -121,6 +126,7 @@ const team = createRoute({
     isHere: isPageHere.team,
     beginnings: ({ names }) => [
       {
+        id: "colleague",
         label: names.colleague,
         icon: UserPlus,
         link: () => ({ to: "/settings/team", search: { invites: true } }),
@@ -135,7 +141,7 @@ const roles = createRoute({
   staticData: {
     isHere: isPageHere.roles,
     beginnings: ({ names }) => [
-      { label: names.role, icon: Plus, link: () => ({ to: "/settings/roles/new" }) },
+      { id: "role", label: names.role, icon: Plus, link: () => ({ to: "/settings/roles/new" }) },
     ],
   },
 });

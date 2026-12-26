@@ -39,7 +39,7 @@ export interface PaletteGroup {
 }
 
 interface CommandPaletteProps {
-  /** What is always there: the pages, and what somebody can begin. */
+  /** What is always there, with the pages before what somebody can begin. */
   groups: readonly PaletteGroup[];
   /** Asks the server for records, such as orders and customers. */
   search: (text: string, options: { readonly signal: AbortSignal }) => Promise<PaletteGroup[]>;
@@ -83,18 +83,32 @@ function Palette({
   const [query, setQuery] = useState("");
   const found = useAsyncOptions(search, { minLength: 2 });
   const words = plain(query).split(/\s+/u).filter(Boolean);
-  const beginsWith = ({ items }: PaletteGroup) =>
-    words.length > 0 && items.some(({ label }) => plain(label).startsWith(words.join(" ")));
-  const fixed = groups
+  /** 2 if it begins with what somebody typed, and 1 if it has all of it, in whole words. */
+  const fit = ({ label }: PaletteItem) => {
+    const own = ` ${plain(label)} `;
+    if (own.startsWith(` ${words.join(" ")} `)) return 2;
+    return words.every((word) => own.includes(` ${word} `)) ? 1 : 0;
+  };
+  const begins = ({ items: [item] }: Pick<PaletteGroup, "items">) =>
+    item !== undefined && fit(item) === 2;
+  const [first, ...others] = groups
     .map(({ label, items }) => ({
       label,
-      items: items.filter(({ label: own }) => words.every((word) => plain(own).includes(word))),
+      items: items
+        .filter(({ label: own }) => words.every((word) => plain(own).includes(word)))
+        .toSorted((one, other) => fit(other) - fit(one)),
     }))
     .filter(({ items }) => items.length > 0)
-    // Whoever types "news" wants the page with that name before "New in News".
-    .toSorted((one, other) => Number(beginsWith(other)) - Number(beginsWith(one)));
-  // Records stand first, because somebody who types a name looks for one.
-  const shown = [...found.items.filter(({ items }) => items.length > 0), ...fixed];
+    // "New" is how an action begins, and "tickets" is only somewhere in one.
+    .toSorted((one, other) => Number(begins(other)) - Number(begins(one)));
+  const records = found.items.filter(({ items }) => items.length > 0);
+  const isNamed = first?.items[0] !== undefined && fit(first.items[0]) > 0;
+  // The word can be the name of a page. Otherwise somebody who types a name looks for a record.
+  const shown = first
+    ? isNamed
+      ? [first, ...records, ...others]
+      : [...records, first, ...others]
+    : records;
   const failed = found.items.filter(({ hasFailed }) => hasFailed).map(({ label }) => label);
   const isAnswered = found.status === "idle" && found.query === query && query.trim().length >= 2;
   if (!shown.length && !failed.length && isAnswered && onNothing)

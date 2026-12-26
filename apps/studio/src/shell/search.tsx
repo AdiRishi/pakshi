@@ -71,15 +71,6 @@ export function Search() {
       }
       groups={[
         {
-          label: begin,
-          items: beginnings.map((one) => ({
-            id: `begin ${one.label}`,
-            label: one.label,
-            icon: <one.icon aria-hidden />,
-            onAction: () => go(linkToBegin(one)),
-          })),
-        },
-        {
           label: goTo,
           items: [
             ...items.map((item) => ({
@@ -96,6 +87,15 @@ export function Search() {
               onAction: () => go(link),
             })),
           ],
+        },
+        {
+          label: begin,
+          items: beginnings.map((one) => ({
+            id: `begin ${one.id}`,
+            label: one.label,
+            icon: <one.icon aria-hidden />,
+            onAction: () => go(linkToBegin(one)),
+          })),
         },
       ]}
     />

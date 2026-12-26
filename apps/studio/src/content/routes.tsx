@@ -30,6 +30,7 @@ const root = createRoute({
       site.collections
         .filter(({ made, can }) => made === "content" && can.create)
         .map(({ name, label }) => ({
+          id: `in ${name}`,
           label: names.newIn(label),
           icon: Plus,
           link: () => ({

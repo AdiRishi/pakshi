@@ -583,6 +583,19 @@ it("begins something from the search, with only the keyboard", async () => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "New in School visits" })).toBeVisible();
 
+  const family = page.getByRole("textbox", { name: "Family" });
+  await family.fill("Adeyemi");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("visits new");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Leave" }).click();
+  await expect(family).toHaveValue("");
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("school");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "School visits", exact: true })).toBeVisible();
+
   await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type("invite");
   await page.keyboard.press("Enter");

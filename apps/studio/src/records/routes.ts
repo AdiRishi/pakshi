@@ -26,6 +26,7 @@ const root = createRoute({
       site.collections
         .filter(({ made, can }) => made === "records" && can.create)
         .map(({ name, label }) => ({
+          id: `in ${name}`,
           label: names.newIn(label),
           icon: Plus,
           link: () => ({ to: "/records/$collection/new", params: { collection: name } }),

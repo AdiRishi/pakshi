@@ -54,6 +54,8 @@ export interface MenuContext extends PageContext {
 
 /** Something that somebody can begin from anywhere, such as a new booking. */
 export interface Beginning {
+  /** Never the label, because a site can choose the same words for two lists. */
+  readonly id: string;
   readonly label: string;
   readonly icon: LucideIcon;
   /** Asked at the moment that somebody begins, because a new entry gets an ID of its own. */

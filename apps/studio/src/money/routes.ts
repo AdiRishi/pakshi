@@ -32,6 +32,7 @@ const root = createRoute({
       can("payments.record")
         ? [
             {
+              id: "payment",
               label: names.payment,
               icon: Banknote,
               link: () => ({ to: "/payments", search: { asks: true } }),
