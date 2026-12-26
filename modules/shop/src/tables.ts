@@ -176,4 +176,11 @@ export const migrations: Migrations = [
       id TEXT PRIMARY KEY, name TEXT NOT NULL, countries TEXT NOT NULL,
       regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
   ],
+  [
+    /* Whose order it is for staff, once it is placed. A guest is a person too. Only "account_id" says who
+       sees it on the website, because anybody can type the address of somebody else. */
+    `ALTER TABLE shop_orders ADD COLUMN person_id TEXT`,
+    `CREATE INDEX shop_orders_person ON shop_orders (person_id, placed_at)
+      WHERE person_id IS NOT NULL`,
+  ],
 ];

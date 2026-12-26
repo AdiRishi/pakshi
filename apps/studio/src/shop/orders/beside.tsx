@@ -9,13 +9,22 @@ import { PaymentMark } from "../../money/marks.tsx";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
+import { linkToOrdersOf } from "./of-person.tsx";
 import { words } from "./words.ts";
+
+/** Nobody can place an order without an address for emails, so its buyer was deleted since. */
+export const isErased = ({ buyer, status }: Order) => !buyer.email && status !== "started";
+
+const Erased = () => {
+  const text = useWords(words);
+  return <Section title={text.buyer}>{text.erased}</Section>;
+};
 
 /** What people look up: where it goes, whose it is, and how it was paid. */
 export const Beside = ({ order, payment }: { order: Order; payment: Payment | undefined }) => (
   <>
-    <Destination order={order} />
-    <Buyer order={order} />
+    {!isErased(order) && <Destination order={order} />}
+    {isErased(order) ? <Erased /> : <Buyer order={order} />}
     {payment && <Paid order={order} payment={payment} />}
   </>
 );
@@ -41,16 +50,17 @@ function Destination({ order: { address, delivery, phone } }: { order: Order }) 
   );
 }
 
-function Buyer({ order: { buyer, phone, accountId } }: { order: Order }) {
+function Buyer({ order: { buyer, phone, personId } }: { order: Order }) {
   const text = useWords(words);
   const seesPeople = useCan()("people.read");
   const { name, email } = buyer;
+  const person = seesPeople && personId !== null && { id: personId, name: name || email };
   return (
     <Section title={text.buyer}>
       <div className="grid justify-items-start gap-1">
-        {accountId !== null && seesPeople ? (
-          <TextLink link={<Link to="/people/$id" params={{ id: accountId }} />}>
-            {name || email}
+        {person ? (
+          <TextLink link={<Link to="/people/$id" params={{ id: person.id }} />}>
+            {person.name}
           </TextLink>
         ) : (
           name
@@ -61,7 +71,15 @@ function Buyer({ order: { buyer, phone, accountId } }: { order: Order }) {
           </TextLink>
         )}
         <TextLink link={<Anchor href={`mailto:${email}`} />}>{email}</TextLink>
-        <TextLink link={<Link to="/orders" search={{ list: "all", q: email }} />}>
+        <TextLink
+          link={
+            person ? (
+              linkToOrdersOf(person)
+            ) : (
+              <Link to="/orders" search={{ list: "all", q: email }} />
+            )
+          }
+        >
           {text.allOf(name || email)}
         </TextLink>
       </div>

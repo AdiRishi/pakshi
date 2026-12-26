@@ -23,6 +23,8 @@ const outcomes: Outcomes = {
   "content.run_action": pressed,
   "accounts.invite": are("invited"),
   "accounts.delete": are("deleted"),
+  "groups.join": are("in the group now"),
+  "groups.leave": are("out of the group"),
   "access.give": (count, shown) =>
     `${shown} ${count === 1 ? "has" : "have"} access now. Opening it takes an account`,
   "access.end": (count, shown) => `What ${shown} ${count === 1 ? "was" : "were"} given has ended`,
@@ -48,6 +50,8 @@ const issues: Outcomes = {
   "content.run_action": appuye,
   "accounts.invite": sont("invité", "invités"),
   "accounts.delete": sont("supprimé", "supprimés"),
+  "groups.join": sont("dans le groupe maintenant", "dans le groupe maintenant"),
+  "groups.leave": sont("hors du groupe", "hors du groupe"),
   "access.give": (count, shown) =>
     `${shown} ${count === 1 ? "a" : "ont"} l'accès maintenant. Il faut un compte pour l'ouvrir`,
   "access.end": (count, shown) =>

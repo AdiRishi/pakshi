@@ -23,7 +23,7 @@ const about = {
   categories: ["shop", "products.read"],
   stock: ["shop", "stock.edit"],
   codes: ["shop", "prices.edit"],
-  people: ["accounts", "people.read"],
+  people: ["accounts or shop", "people.read"],
   payments: ["payments", "payments.read"],
   media: ["content", null],
   menus: ["menus", "website.read"],
@@ -48,7 +48,8 @@ const isContent = ({ made }: Seen["collections"][number]) =>
   made === "content" || made === "single";
 const has = {
   shop: ({ shop }: Seen) => Boolean(shop),
-  accounts: ({ accounts }: Seen) => Boolean(accounts),
+  // Whoever buys is a person too, also where nobody signs in.
+  "accounts or shop": ({ accounts, shop }: Seen) => Boolean(accounts) || Boolean(shop),
   payments: ({ payments }: Seen) => Boolean(payments),
   menus: ({ menus = {} }: Seen) => Object.keys(menus).length > 0,
   content: ({ collections }: Seen) => collections.some(isContent),

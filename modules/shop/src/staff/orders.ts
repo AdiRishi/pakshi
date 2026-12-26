@@ -75,6 +75,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     phone: order.phone,
     address: presentAddress(order.address, order.name, (yield* staffReader).locale),
     accountId: order.account_id,
+    personId: order.person_id,
     lines: itemsIn(lines).map((line) => ({
       id: line.id,
       product: line.product ?? "",

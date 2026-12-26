@@ -46,8 +46,17 @@ export const fr = translation<typeof en>()({
     "Votre rôle ne montre pas les montants, donc vous ne pouvez pas chercher avec l'un d'eux.",
   "person.opensMore":
     "Cette personne a quelque chose dans {things} que votre rôle ne montre pas. Demandez à quelqu'un qui peut le voir.",
+  "person.noSet": "Votre rôle ne montre pas ce dont dépend cette liste.",
   "person.noEmail":
     "Ajoutez d'abord une adresse e-mail. Personne ne peut se connecter sans adresse.",
+  "did.groups.create": "A créé le groupe {thing}",
+  "did.groups.rename": "A renommé le groupe {thing}",
+  "did.groups.delete": "A supprimé le groupe {thing}",
+  "did.groups.join": "A mis {thing} dans le groupe « {note} »",
+  "did.groups.leave": "A retiré {thing} du groupe « {note} »",
+  "group.gone": "Ce groupe n'existe plus.",
+  "group.nameless": "Donnez au groupe un nom de 60 lettres au plus.",
+  "group.taken": "Un groupe porte déjà ce nom.",
   "email.code": "Code de connexion",
   "email.codeWhen": "Quand quelqu'un se connecte avec son adresse e-mail.",
   "email.newAddress": "Code pour une nouvelle adresse",

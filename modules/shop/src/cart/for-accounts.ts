@@ -1,4 +1,5 @@
 import { Database, keepThingsOf } from "@repo/module/runtime";
+import { Books } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -67,20 +68,33 @@ interface Readdressed extends Owner {
   readonly before: string;
   readonly now: string;
 }
-/** Emails about an order go to the new address, with a new link, and staff find the order by it. */
+/**
+ * Emails about an order go to the new address, with a new link, and staff find the order by it. If staff
+ * correct what a guest typed, that holds for the orders of this person too, and for their payments. These
+ * still belong to no account, because nobody has proven either address.
+ */
 export const readdressOrders = Effect.fnUntraced(function* ({
   before: old,
   now,
   ...owner
 }: Readdressed) {
   const { sql, batch } = yield* Database;
+  const { payments } = yield* Books;
   const before = old.toLowerCase();
   const moving = sql`${yield* theirs(owner)} AND lower(email) = ${before}`;
+  const ofGuest = sql`person_id = ${owner.account} AND account_id IS NULL AND lower(email) = ${before}`;
   yield* batch([
+    payments.updateAll(
+      sql`lower(buyer_email) = ${before}
+        AND id IN (SELECT payment_id FROM shop_orders WHERE ${ofGuest})`,
+      { buyerEmail: now },
+    ),
     sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
-      WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders WHERE ${moving})`,
+      WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders
+        WHERE (${moving}) OR (${ofGuest}))`,
     sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account}, link = ${newLink(sql)}
       WHERE ${moving}`,
+    sql`UPDATE shop_orders SET email = ${now}, link = ${newLink(sql)} WHERE ${ofGuest}`,
     ...(yield* keepThingsOf(owner.account, {
       kind: "order",
       ids: sql`SELECT id FROM shop_orders WHERE account_id = ${owner.account}`,
@@ -88,25 +102,14 @@ export const readdressOrders = Effect.fnUntraced(function* ({
   ]);
 });
 
-interface Erased {
-  readonly account: string;
-  readonly addresses: readonly string[];
-}
-/**
- * The cart goes. Orders stay, as payments do, and what staff wrote about them goes with the person. No
- * link in an old email opens them any more.
- */
-export const forgetCart = Effect.fnUntraced(function* ({ account, addresses }: Erased) {
+/** The cart goes with its owner. */
+export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
   const { sql, batch } = yield* Database;
-  const ids = sql<object>`SELECT id FROM shop_orders WHERE account_id = ${account}
-    OR (account_id IS NULL AND lower(email) IN (SELECT value FROM json_each(${JSON.stringify(addresses)})))`;
   yield* batch([
-    ...(yield* keepThingsOf(account, { kind: "order", ids })),
     sql`DELETE FROM shop_holds WHERE order_id IN
         (SELECT order_id FROM shop_carts WHERE owner = ${account})`,
     sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,
     sql`DELETE FROM shop_carts WHERE owner = ${account}`,
-    sql`UPDATE shop_orders SET link = ${newLink(sql)} WHERE id IN (${ids})`,
   ]);
 });
 
