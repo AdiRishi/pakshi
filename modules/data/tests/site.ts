@@ -8,6 +8,7 @@ import {
 } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
+import { noShelf } from "@repo/files/pretend";
 import { Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
@@ -79,6 +80,7 @@ function filesInMemory() {
         // `apps/runtime` and the files' own module test what becomes of the files themselves.
         forgetUnnamed: (_, owners) => sql<object>`SELECT count(*) FROM (${owners})`,
         erase: () => Effect.succeed([]),
+        keep: () => sql<object>`SELECT 1`,
         usersOf: (ids) =>
           Effect.succeed(
             [...uses].flatMap(([id, used]) =>
@@ -100,10 +102,16 @@ function filesInMemory() {
                   bytes: 1,
                   width: 40,
                   height: 30,
+                  focus: { x: 0.5, y: 0.5 },
+                  alt: {},
+                  isInLibrary: false,
+                  addedAt: 0,
+                  replacedAt: null,
                 },
               ]),
             ),
           ),
+        idsAt: () => Effect.succeed(new Map()),
       }),
     ),
   );
@@ -163,7 +171,7 @@ export async function openSite(
     definition: first,
     modules: [dataModule],
     layer: dataLayer.pipe(
-      Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
+      Layer.provideMerge(Layer.mergeAll(files.layer, noShelf, accountsInMemory, noEmails)),
     ),
     caller: {
       staff: {

@@ -15,6 +15,8 @@ interface VersionsProps {
   entry: { collection: string; id: string };
   fields: Fields;
   now: Values;
+  /** Adds the web addresses to what somebody wrote. */
+  complete: (values: Values) => Values;
   /** Otherwise they only look. */
   canChange: boolean;
   onPutBack: (values: Values) => void;
@@ -77,6 +79,7 @@ function Version({
   fields,
   now,
   number,
+  complete,
   canChange,
   onPutBack,
   onRestore,
@@ -87,13 +90,14 @@ function Version({
   return (
     <Loaded from={query}>
       {(version) => {
-        const before = flatten(fields, version);
+        const old = flatten(fields, version);
+        const before = complete(old);
         const changed = changedKeys(before, now);
         const own = version.languages
           .map(({ language }) => language)
           .filter((language) => changed.some((key) => partsOf(key).language === language));
         const pick = (keys: readonly string[]) =>
-          onPutBack(Object.fromEntries(keys.map((key) => [key, before[key] ?? null])));
+          onPutBack(Object.fromEntries(keys.map((key) => [key, old[key] ?? null])));
         if (!changed.length) return <p className="py-3">{text.isTheSame}</p>;
         return (
           <div className="grid gap-3 py-3">

@@ -1,22 +1,23 @@
 import { Accounts } from "@repo/accounts";
 import { wireDate } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { checkLimit, Database, readPage } from "@repo/module/runtime";
+import { checkLimit, Database, isOneOf, readPage, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { access } from "./contract/index.ts";
 import { checkCollection } from "./opens.ts";
 import { openAt } from "./union.ts";
 
-const Row = Schema.Struct({
-  account_id: Schema.String,
-  entry: Schema.String,
-  since: Schema.Int,
-  until: Schema.NullOr(Schema.Int),
-});
+const readRows = rowsOf(
+  Schema.Struct({
+    account_id: Schema.String,
+    entry: Schema.String,
+    since: Schema.Int,
+    until: Schema.NullOr(Schema.Int),
+  }),
+);
 
 /** One page of the people who may open something in a collection now, in the order of their IDs. */
 export const listHolders = Effect.fnUntraced(function* ({
@@ -41,15 +42,10 @@ export const listHolders = Effect.fnUntraced(function* ({
     list: ["access.holders", collection],
   });
   const ids = rows.map(({ account_id }) => account_id);
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Row,
-    execute: () => sql`SELECT account_id, entry, since, until FROM access_grants
-      WHERE collection = ${collection} AND ${openAt(sql, now)}
-        AND account_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
-      ORDER BY account_id, since, entry`,
-  });
-  const grants = Map.groupBy(yield* read(), ({ account_id }) => account_id);
+  const reasonsOf = yield* readRows(sql`SELECT account_id, entry, since, until FROM access_grants
+    WHERE collection = ${collection} AND ${openAt(sql, now)} AND ${isOneOf(sql, "account_id", ids)}
+    ORDER BY account_id, since, entry`);
+  const grants = Map.groupBy(reasonsOf, ({ account_id }) => account_id);
   const accounts = yield* (yield* Accounts).describe(ids);
   const items = [...grants].flatMap(([id, reasons]) => {
     const account = accounts.get(id);

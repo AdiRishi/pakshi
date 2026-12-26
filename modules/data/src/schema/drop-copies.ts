@@ -1,4 +1,3 @@
-import { canNameFiles } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -42,21 +41,25 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, keys: read
   const { sql } = yield* Database;
   const files = yield* Files;
   const { name, isContent } = collectionOf(table);
-  const canHaveFiles = keys.filter(canNameFiles);
   const owners = isContent
     ? sql<{ owner: string; names: string }>`
         SELECT id || '/draft' AS owner, draft AS names FROM pakshi_entries
           WHERE collection = ${name}
         UNION ALL SELECT id || '/planned', planned FROM pakshi_entries
           WHERE collection = ${name} AND planned IS NOT NULL
+        UNION ALL SELECT entry || '/online', group_concat(draft) FROM pakshi_versions
+          WHERE collection = ${name} AND (entry, number) IN (
+            SELECT v.entry, max(v.number) FROM pakshi_versions v, json_each(v.languages) l
+            WHERE v.collection = ${name} AND v.published_at IS NOT NULL GROUP BY v.entry, l.value)
+          GROUP BY entry
         UNION ALL SELECT entry || '/version/' || id, draft FROM pakshi_versions
           WHERE collection = ${name}`
     : sql.unsafe<{ owner: string; names: string }>(
         `SELECT e.id || '/' || k.value AS owner, '' AS names
           FROM ${identifier(table)} e, json_each(?) k`,
-        [JSON.stringify(canHaveFiles)],
+        [JSON.stringify(keys)],
       );
-  const letGo = canHaveFiles.length ? [files.forgetUnnamed(name, owners)] : [];
+  const letGo = [files.forgetUnnamed(name, owners)];
   if (!isContent) return letGo;
   const patch = withoutKeys(keys);
   const gone = JSON.stringify(keys);

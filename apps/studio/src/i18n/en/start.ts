@@ -37,6 +37,7 @@ export const start = {
     categories: "Categories",
     stock: "Stock",
     codes: "Discount codes",
+    media: "Pictures and files",
     people: "People",
     payments: "Payments",
     settings: "Settings",

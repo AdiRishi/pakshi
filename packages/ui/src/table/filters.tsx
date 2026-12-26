@@ -82,12 +82,7 @@ function FilterField({ filter, value, onChange }: FilterFieldProps) {
   }
   if (filter.kind === "days") {
     return (
-      <DaysFilter
-        label={label}
-        presets={filter.presets ?? []}
-        value={value && "days" in value ? value.days : null}
-        onChange={(days) => onChange(days && { days })}
-      />
+      <DaysFilter label={label} presets={filter.presets ?? []} value={value} onChange={onChange} />
     );
   }
   const { from, to } = value && "from" in value ? value : { from: null, to: null };
@@ -118,9 +113,9 @@ function FilterField({ filter, value, onChange }: FilterFieldProps) {
 
 interface DaysFilterProps {
   label: string;
-  presets: readonly { readonly label: string; readonly days: OpenDays }[];
-  value: OpenDays | null;
-  onChange: (days: OpenDays | undefined) => void;
+  presets: readonly Choice[];
+  value: FilterValue | undefined;
+  onChange: (value: FilterValue | undefined) => void;
 }
 
 const otherDays = "other";
@@ -129,23 +124,20 @@ const otherDays = "other";
 function DaysFilter({ label, presets, value, onChange }: DaysFilterProps) {
   const { texts } = useUi();
   const [isOther, setIsOther] = useState(false);
-  const preset = presets.findIndex(({ days }) => isSame(days, value));
-  const isOpen = isOther || (value !== null && preset < 0);
-  const [first, last] = value ?? [null, null];
-  const change = (next: OpenDays) => onChange(next[0] || next[1] ? next : undefined);
+  const hasDays = value !== undefined && "days" in value;
+  const isOpen = isOther || hasDays;
+  const [first, last] = hasDays ? value.days : [null, null];
+  const change = (days: OpenDays) => onChange(days[0] || days[1] ? { days } : undefined);
   return (
     <>
       <SelectField
         label={label}
         none={texts.table.all}
-        choices={[
-          ...presets.map((one, at) => ({ value: String(at), label: one.label })),
-          { value: otherDays, label: texts.table.otherDays },
-        ]}
-        value={isOpen ? otherDays : value === null ? null : String(preset)}
+        choices={[...presets, { value: otherDays, label: texts.table.otherDays }]}
+        value={isOpen ? otherDays : value && "period" in value ? value.period : null}
         onChange={(next) => {
           setIsOther(next === otherDays);
-          if (next !== otherDays) onChange(next === null ? undefined : presets[Number(next)]?.days);
+          if (next !== otherDays) onChange(next === null ? undefined : { period: next });
         }}
       />
       {isOpen && (
@@ -181,6 +173,10 @@ function describe(filter: Filter, value: FilterValue, { language, texts }: UiSet
             .map(({ label }) => label)
         : choices;
     return either.format(labels);
+  }
+  if ("period" in value) {
+    const presets = filter.kind === "days" ? filter.presets : [];
+    return presets?.find((one) => one.value === value.period)?.label ?? "";
   }
   if ("days" in value) {
     const format = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" });

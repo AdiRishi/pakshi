@@ -20,6 +20,7 @@ import {
   Events,
   Jobs,
   Limits,
+  Modules,
   Site,
   Studio,
   type Module,
@@ -36,7 +37,7 @@ import * as Schema from "effect/Schema";
 import { atTime } from "./clock.ts";
 import { inObject } from "./site-object.ts";
 
-type Kernel = Database | Events | Jobs | Limits | Site | Studio;
+type Kernel = Database | Events | Jobs | Limits | Modules | Site | Studio;
 type Caller = Partial<Omit<Call["Service"], "after" | "release">> & {
   /** The number of a release that isn't live. */
   readonly release?: number;
@@ -117,6 +118,7 @@ export async function openModules<Services, E>({
     ),
     Layer.provideMerge(
       Layer.mergeAll(
+        Modules.layer(modules, { areAll: false }),
         Limits.layer(Redacted.make("secret")),
         Studio.layer("https://studio.example"),
         site

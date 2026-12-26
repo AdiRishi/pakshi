@@ -57,6 +57,7 @@ export function Sharing({ language, seo, fallback, onChange }: SharingProps) {
           <Picture
             image={readImage(seo.image)}
             readOnly={false}
+            library={language}
             onChange={(change) =>
               onChange((now) => {
                 const next = change(readImage(now.image));

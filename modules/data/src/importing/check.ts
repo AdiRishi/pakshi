@@ -1,6 +1,5 @@
-import type { StoredFile, StoredImage } from "@repo/definition/wire";
 import { readGiven, type Stored } from "@repo/fields";
-import { Files } from "@repo/files";
+import { type DescribedFile, Files } from "@repo/files";
 import { Call, Database, type Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -162,9 +161,18 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
   const collection = yield* findCollection(name);
   const files = yield* Files;
   const coming = new Map(
-    announced.map((file): [string, StoredFile & Pick<StoredImage, "width" | "height">] => [
+    announced.map((file): [string, DescribedFile] => [
       file.id,
-      { ...file, url: "", name: file.id },
+      {
+        ...file,
+        url: "",
+        name: file.id,
+        focus: { x: 0.5, y: 0.5 },
+        alt: {},
+        isInLibrary: false,
+        addedAt: 0,
+        replacedAt: null,
+      },
     ]),
   );
   const check = isContent(collection.definition)

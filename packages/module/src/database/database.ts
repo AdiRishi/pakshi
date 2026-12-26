@@ -11,6 +11,7 @@ import { classifySqliteError, SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { Pending } from "../activity/alongside.ts";
+import { rowsOf } from "./rows.ts";
 
 /** A rule of the database stopped a write. Nothing of its batch was saved. */
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>(
@@ -41,7 +42,7 @@ export class Database extends Context.Service<
     /**
      * Saves everything that `work` writes, or nothing of it if it fails. It runs in one go, so
      * nobody else reads or writes in between, and a rule is a read and an `if`. Work that would
-     * have to wait, for a bank or a hash, dies instead: do that before. One inside another is
+     * have to wait, for a bank or the bucket, dies instead: do that before. One inside another is
      * undone alone. Work that waited is interrupted after the transaction was undone, so what its
      * `ensuring` or `onInterrupt` writes, or a fiber that it forked, is saved outside of it.
      */
@@ -81,9 +82,9 @@ export class Database extends Context.Service<
                 }),
               ),
           });
-        return Database.of({
+        const database = Database.of({
           sql: client,
-          transaction: (work) => inOneGo(storage, work),
+          transaction: (work) => inOneGo(storage, withTheLine(database, work)),
           batch: <const Statements extends readonly Statement<object>[]>(
             statements: Statements,
           ) => {
@@ -101,6 +102,7 @@ export class Database extends Context.Service<
           guard: (rule, broken) =>
             client`INSERT INTO pakshi_guard (rule) SELECT ${rule} WHERE EXISTS (${broken})`,
         });
+        return database;
       }),
     ).pipe(Layer.provide(SqliteClient.layer({ db: storage.sql })));
 }
@@ -111,6 +113,33 @@ export class Database extends Context.Service<
  * the nightly tidying, does this between two steps. Inside a transaction it can't.
  */
 export const letOthersIn = Effect.promise(() => scheduler.wait(0));
+
+/** Whether a transaction is open, so that nothing can wait. */
+export const InTransaction = Context.Reference<boolean>("@repo/module/InTransaction", {
+  defaultValue: () => false,
+});
+
+const readTotal = rowsOf(Schema.Struct({ total: Schema.Int }));
+
+/**
+ * The outermost transaction saves the line of the activity log too, as its last step, if it changed
+ * something. One inside another can be undone alone, and must not take the line with it.
+ */
+const withTheLine = <A, E, R>(database: Database["Service"], work: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const line = yield* Pending;
+    const inside = Effect.provideService(work, InTransaction, true);
+    if (!line || (yield* InTransaction)) return yield* inside;
+    const changes = Effect.map(
+      Effect.orDie(readTotal(database.sql`SELECT total_changes() AS total`)),
+      ([row]) => row?.total,
+    );
+    const before = yield* changes;
+    const done = yield* Effect.provideService(inside, Pending, null);
+    if ((yield* changes) !== before)
+      yield* Effect.orDie(Effect.provideService(line.saveNow, Database, database));
+    return done;
+  });
 
 const undo = Symbol("undo");
 

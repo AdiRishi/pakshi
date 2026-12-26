@@ -21,6 +21,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
   let number = isNew ? 0 : 1;
   let savedBy = "Olga";
   let loses = false;
+  let lastStep: EntryState["lastStep"] = null;
   let { shared, en, fr } = first;
   const sent: Entry[] = [];
   const state = (): EntryState => ({
@@ -31,6 +32,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     scheduled: null,
     review: null,
     problem: null,
+    lastStep,
     updatedAt: number,
     updatedBy: savedBy,
   });
@@ -43,6 +45,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     ],
     addresses: [],
     actions: [],
+    described: {},
     titles: [],
   });
   const save = (language: string, values: Entry, by = "Olga") => {
@@ -90,6 +93,10 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     sent,
     read,
     colleagueSaves: (language: string, values: Entry) => save(language, values),
+    colleagueTakesOffline: () => {
+      number += 1;
+      lastStep = { did: "unpublish", by: "Wren", isYours: false, at: number };
+    },
     /** The Runtime saves the next one, and the connection drops before it says so. */
     loseNextAnswer: () => {
       loses = true;
@@ -229,4 +236,14 @@ it("remembers what a colleague changed until this person has looked at it", asyn
   expect(draft.read().news).toEqual({ by: "Olga", before: { "fr/title": "Jardinage" } });
   draft.look();
   expect(draft.read().news).toBeNull();
+});
+
+it("says that a colleague took it offline, and not that they changed the text", async () => {
+  const { draft, colleagueTakesOffline } = openEntry(start);
+  colleagueTakesOffline();
+  draft.change("en/title", "Gardening for all");
+  expect(await draft.save()).toBe(true);
+  expect(draft.read()).toMatchObject({ news: null, step: { did: "unpublish", by: "Wren" } });
+  draft.dismissStep();
+  expect(draft.read().step).toBeNull();
 });

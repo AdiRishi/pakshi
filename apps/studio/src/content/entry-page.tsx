@@ -25,6 +25,7 @@ import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
+import { Described } from "../fields/files.tsx";
 import type { Values } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
@@ -36,7 +37,13 @@ import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { Addresses } from "./addresses.tsx";
 import { entryQuery } from "./data.ts";
-import { changedKeys, Differences, useKeyName, useSharingFields } from "./differences.tsx";
+import {
+  changedKeys,
+  Differences,
+  useKeyName,
+  useSharingFields,
+  withAddresses,
+} from "./differences.tsx";
 import {
   isGone,
   keyFor,
@@ -96,13 +103,15 @@ function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
     return <NotFound />;
   if (query.data || isEmpty)
     return (
-      <Entry
-        collection={collection}
-        id={id}
-        opened={query.data}
-        isNew={isNew}
-        isDeleted={isMissing}
-      />
+      <Described value={query.data?.described ?? {}}>
+        <Entry
+          collection={collection}
+          id={id}
+          opened={query.data}
+          isNew={isNew}
+          isDeleted={isMissing}
+        />
+      </Described>
     );
   if (isMissing && !isNew) return <NotFound />;
   return (
@@ -164,7 +173,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const [isSending, setIsSending] = useState(false);
 
   const editing = useDraft({ collection, id, opened, isNew });
-  const { draft, saved, edits, state, error, clash, news, isSaving } = editing;
+  const { draft, saved, edits, state, error, clash, news, step, isSaving } = editing;
   const isLost = state !== null && (isDeleted || isGone(error));
   const runStep = useSteps(draft, entry);
   const now = { ...saved, ...edits };
@@ -189,7 +198,9 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const title = made === "single" ? label : ownTitle || (state ? text.untitled : text.newIn(label));
 
   const online = useOnline(entry, fields, state);
-  const changed = online ? changedKeys(online.values, now) : [];
+  const complete = (all: Values) => withAddresses(fields, all, opened?.addresses ?? []);
+  const nowSeen = complete(now);
+  const changed = online ? changedKeys(complete(online.values), nowSeen) : [];
   const nameOfKey = useKeyName(fields);
   const sharing = useSharingFields();
   const isOnline = Boolean(state?.published.length);
@@ -230,7 +241,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
       if (problem instanceof NotSaved) return false;
       if (problem instanceof StaffRefusal && problem.code === "condition") {
         // The page has what a colleague did now, and says what to look at.
-        if (!draft.read().news) toast.error(explain(problem));
+        const { news: changes, step: taken } = draft.read();
+        if (!changes && !taken) toast.error(explain(problem));
         return false;
       }
       if (!(problem instanceof StaffRefusal) || !problem.problems.length) throw problem;
@@ -465,6 +477,18 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               {can.delete ? text.isDeletedWhy : text.isDeletedCopy}
             </Notice>
           )}
+          {step && !isLost && (
+            <Notice
+              title={
+                step.did === "due"
+                  ? text.wentOnlineAsPlanned
+                  : text.steps[step.did](step.by ?? text.somebody)
+              }
+              actions={[{ label: text.gotIt, onAction: draft.dismissStep }]}
+            >
+              {null}
+            </Notice>
+          )}
           {news && !isLost && (
             <Notice
               tone="waiting"
@@ -637,7 +661,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         <Versions
           entry={entry}
           fields={fields}
-          now={now}
+          now={nowSeen}
+          complete={complete}
           canChange={can.change}
           onPutBack={putBack}
           onRestore={restore}
@@ -657,8 +682,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         >
           <Differences
             fields={fields}
-            before={news.before}
-            now={now}
+            before={complete(news.before)}
+            now={nowSeen}
             titles={titles}
             beforeName={text.before}
             canPutBack={can.change}
@@ -676,8 +701,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         >
           <Differences
             fields={fields}
-            before={online.values}
-            now={now}
+            before={complete(online.values)}
+            now={nowSeen}
             titles={[...online.titles, ...titles]}
             beforeName={text.online}
             canPutBack={can.change}

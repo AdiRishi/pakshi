@@ -8,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { Stored } from "../storing/library.ts";
+import { Stored, storedColumns } from "../storing/library.ts";
 import { Storage } from "../storing/storage.ts";
 import { Addresses, Proof } from "./addresses.ts";
 import { storedBody } from "./in-front.ts";
@@ -53,18 +53,37 @@ export const fileRoutes = HttpRouter.use(
     const storage = yield* Storage;
     const addresses = yield* Addresses;
 
+    const columns = sql.literal(storedColumns);
     const find = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: Stored,
-      execute: (id) => sql`SELECT id, public_id, name, type, bytes, width, height FROM files
-      WHERE id = ${id} OR public_id = ${id}`,
+      // Emails and pages that a browser kept can still have the address of what somebody replaced.
+      execute: (id) => sql`SELECT id, ${columns} FROM files WHERE id = ${id} OR public_id = ${id}
+        UNION ALL SELECT file_id, ${columns} FROM files_former WHERE public_id = ${id}`,
+    });
+
+    /** What stands in the place of a file whose own time is over. */
+    const findNext = Effect.fnUntraced(function* (id: string) {
+      const [next] = yield* sql<{ public_id: string; name: string }>`
+        SELECT f.public_id, f.name FROM files_moved m JOIN files f ON f.id = m.file_id
+        WHERE m.public_id = ${id}`;
+      return next && addresses.makePublic(next);
     });
 
     const serve = Effect.gen(function* () {
-      const { headers } = yield* HttpServerRequest.HttpServerRequest;
+      const { headers, url } = yield* HttpServerRequest.HttpServerRequest;
       const { id = "" } = yield* HttpRouter.params;
       const found = yield* find(id).pipe(Effect.orDie);
-      if (Option.isNone(found)) return say(404, "There is no such file.");
+      if (Option.isNone(found)) {
+        const next = yield* findNext(id).pipe(Effect.orDie);
+        if (next === undefined) return say(404, "There is no such file.");
+        // Somebody can replace it again, so a browser has to ask each time.
+        const [, query] = url.split("?");
+        return HttpServerResponse.redirect(query === undefined ? next : `${next}?${query}`, {
+          status: 302,
+          headers: { "Cache-Control": "no-cache" },
+        });
+      }
       const file = found.value;
 
       const isPublic = file.public_id === id;
@@ -94,11 +113,11 @@ export const fileRoutes = HttpRouter.use(
 
       // A small image isn't made larger, and a copy of a GIF could lose its movement.
       const smaller = width !== undefined && width < file.width && file.type !== "image/gif";
-      // The bytes of a file never change, so its ID and the width say everything.
-      const tag = `"${file.id}${smaller ? `-${width}` : ""}"`;
+      // An object in the bucket never changes, so its name and the width say everything.
+      const tag = `"${file.object}${smaller ? `-${width}` : ""}"`;
       if (headers["if-none-match"]?.includes(tag)) return respond(304, { ETag: tag });
 
-      const original = storage.keyOf(file.id);
+      const original = storage.keyOf(file.object);
       if (smaller) return respond(200, { ...storedBody({ key: original, width }), ETag: tag });
 
       const fresh = headers["if-range"] === undefined || headers["if-range"] === tag;

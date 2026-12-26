@@ -7,6 +7,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { useWords } from "../i18n/words.ts";
 import type { Titles } from "./describe.ts";
 import type { Line, Run } from "./lines.ts";
+import { plainAddress } from "./lookalikes.ts";
 import { ShowAll } from "./show.tsx";
 import { words } from "./words.ts";
 
@@ -91,7 +92,7 @@ function ShowRun({ run: { text, isBold, isItalic, href, isChanged } }: { run: Ru
         ) : (
           said
         )}{" "}
-        <span className="text-muted-foreground">({href})</span>
+        <span className="text-muted-foreground">({plainAddress(href)})</span>
       </>
     );
   return isChanged ? <mark className="bg-warning/20 text-inherit">{said}</mark> : said;

@@ -43,6 +43,7 @@ const picture = {
   alt: "The bay",
   width: 800,
   height: 600,
+  focus: { x: 0.25, y: 0.5 },
 };
 const text = (words: string) => ({ type: "text", text: words });
 const article = {
@@ -142,6 +143,7 @@ it("shows an article from the server, with its data in a form that the browser c
   expect(html).toContain('src="https://saanjh.example/pakshi/files/f1/a.jpg"');
   expect(html).toContain("/pakshi/files/f1/a.jpg?width=640 640w");
   expect(html).not.toContain("width=1280");
+  expect(html).toContain("--pakshi-focus:25% 50%");
   expect(html).toContain('<h2>The night</h2><p><a href="/tides">Read this</a> or that</p>');
   expect(html).toContain("<q>Stay in. 2026</q>");
   expect(html).toMatch(/<b>Rs\s?25\.00<\/b>/u);

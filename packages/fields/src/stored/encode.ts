@@ -16,9 +16,18 @@ import {
   type Problem,
 } from "../checking/problems.ts";
 import { storedPrice } from "../money.ts";
-import { changeParts, linksIn, partsIn, plainText, type Part } from "../text/rich-text.ts";
+import {
+  changeLinks,
+  changeParts,
+  linkTo,
+  linksIn,
+  partsIn,
+  plainText,
+  type Part,
+} from "../text/rich-text.ts";
 import { toSlug } from "../text/slugs.ts";
 import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../text/subtitles.ts";
+import { acceptsOf, anImage, anyFile, misfit } from "./accepts.ts";
 import { keyOf } from "./keys.ts";
 import { toAmount, toScalar } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
@@ -53,18 +62,6 @@ const readText = Schema.decodeUnknownOption(
   Schema.Struct({ $text: Schema.Struct({ document: Schema.JsonObject }) }),
 );
 
-const anImage: Accepts = { image: true };
-const anyFile: Accepts = { image: false };
-
-const accepts = (field: FieldDefinition): Accepts =>
-  field.kind === "file"
-    ? {
-        ...anyFile,
-        ...(field.types ? { types: field.types } : undefined),
-        ...(field.maxMb === undefined ? undefined : { maxMb: field.maxMb }),
-      }
-    : anImage;
-
 const uploaded = Effect.fnUntraced(function* (place: number) {
   const file = (yield* Call).files[place];
   if (file) return file;
@@ -82,14 +79,17 @@ const wrongFiles = Effect.fnUntraced(function* (named: readonly NamedFile[]) {
   if (!named.length) return [];
   const ids = [...new Set(named.map(({ id }) => id))];
   const found = yield* (yield* Files).describe(ids, { private: false });
-  return named.flatMap(({ id, place, accepts: { image, types, maxMb = Infinity } }) => {
+  return named.flatMap(({ id, place, accepts }) => {
     const file = found.get(id);
-    const problem = (what: string) => [problemAt(place, { is: "other", what })];
     if (!file) return [problemAt(place, { is: "file gone" })];
-    if (image && !file.width) return problem("needs a picture.");
-    if (types && !types.includes(file.type))
-      return problem(`needs a file of the type ${types.join(" or ")}.`);
-    return file.bytes > maxMb * 1024 * 1024 ? problem(`can have a file of ${maxMb} MB.`) : [];
+    const why = misfit(file, accepts);
+    if (!why) return [];
+    const what = {
+      picture: "needs a picture.",
+      type: `needs a file of the type ${accepts.types?.join(" or ")}.`,
+      size: `can have a file of ${accepts.maxMb} MB.`,
+    }[why];
+    return [problemAt(place, { is: "other", what })];
   });
 });
 
@@ -222,10 +222,10 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       case "image":
         return yield* encodeImage(value, place);
       case "file": {
-        if (upload) return yield* saveAt(place, upload.$file, accepts(field));
+        if (upload) return yield* saveAt(place, upload.$file, acceptsOf(field));
         const file = Option.getOrUndefined(readFile(value))?.$stored;
         if (!file) return undefined;
-        named.push({ id: file.id, accepts: accepts(field), place });
+        named.push({ id: file.id, accepts: acceptsOf(field), place });
         return file.id;
       }
       case "transcript": {
@@ -242,12 +242,19 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       case "richText": {
         const text = Option.getOrUndefined(readText(value))?.$text;
         if (!text) return undefined;
-        if (!linksIn(text.document).every(isSafeLink))
+        const links = linksIn(text.document);
+        if (!links.every(isSafeLink))
           problems.push(problemAt(place, { is: "badly written", format: "url" }));
         const parts = yield* Effect.forEach(partsIn(text.document), (part, index) =>
           encodePart(field, part, partOf(place, index, field, part)),
         );
-        const document = changeParts(text.document, (_, index) => parts[index] ?? null);
+        // By its ID, a file counts as used here, and the link still opens it after a replacement.
+        const files = yield* (yield* Files).idsAt(links);
+        const linked = changeLinks(text.document, (link) => {
+          const id = files.get(link);
+          return id === undefined ? link : linkTo(id, link);
+        });
+        const document = changeParts(linked, (_, index) => parts[index] ?? null);
         return [document, plainText(document)];
       }
       case "amount": {

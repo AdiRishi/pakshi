@@ -5,7 +5,7 @@ import type { Collections, Published } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
 import { type Delivery, emailModule } from "@repo/email/runtime";
-import type { Files } from "@repo/files";
+import type { Files, Shelf } from "@repo/files";
 import { filesModule } from "@repo/files/runtime";
 import {
   activityModule,
@@ -24,6 +24,7 @@ import type {
   Jobs,
   Limits,
   Module,
+  Modules,
   ShownEmail,
   Site,
   Studio,
@@ -47,8 +48,10 @@ type Services =
   | Email
   | Events
   | Files
+  | Shelf
   | Jobs
   | Limits
+  | Modules
   | Site
   | Studio
   | WorkersAi

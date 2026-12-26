@@ -26,6 +26,8 @@ export const writeJob = job("transcripts.write_piece", {
   name: Schema.String,
   /** Of whoever sees that it failed. */
   needs: PermissionSchema,
+  /** The file can be replaced while this waits. */
+  round: Schema.String,
   at: Schema.Finite,
 });
 export type Work = typeof writeJob.payloadSchema.Type;
@@ -77,7 +79,7 @@ const tookTooLong = { cause: new Error("It took too long.") };
 
 /** Saves where a piece stands. A second job that comes late changes nothing. */
 const report = Effect.fnUntraced(function* (
-  { recording, at }: Work,
+  { recording, round, at }: Work,
   status: "writing" | "failed",
   why: Said | null,
   quietFor: number,
@@ -85,7 +87,7 @@ const report = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   return sql`UPDATE transcripts SET status = ${status}, why = ${why && JSON.stringify(why)},
       expected_at = ${(yield* Clock.currentTimeMillis) + quietFor}
-    WHERE file_id = ${recording} AND at = ${at} AND status <> 'done'`;
+    WHERE file_id = ${recording} AND round = ${round} AND at = ${at} AND status <> 'done'`;
 });
 
 /**
@@ -94,13 +96,14 @@ const report = Effect.fnUntraced(function* (
  */
 export const stillWaits = Effect.fnUntraced(function* ({
   recording,
+  round,
   at,
-}: Pick<Work, "recording" | "at">) {
+}: Pick<Work, "recording" | "round" | "at">) {
   const { sql, guard } = yield* Database;
   return guard(
     "transcripts.piece_waits",
     sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM transcripts
-      WHERE file_id = ${recording} AND at = ${at} AND status <> 'done')`,
+      WHERE file_id = ${recording} AND round = ${round} AND at = ${at} AND status <> 'done')`,
   );
 });
 
@@ -116,13 +119,14 @@ const postpone = Effect.fnUntraced(function* (work: Work, why: Said | null, wait
 });
 
 const writeNext = Effect.fnUntraced(function* (work: Work) {
-  const { recording, at } = work;
+  const { recording, round, at } = work;
   const { sql, batch } = yield* Database;
   const { save } = yield* Jobs;
   const started = yield* Clock.currentTimeMillis;
   const progress = yield* readProgress(recording);
   // The queue can bring a job twice, and this piece is written already.
-  if (!progress || progress.status === "done" || progress.at !== at) return;
+  if (!progress || progress.status === "done" || progress.at !== at || progress.round !== round)
+    return;
 
   const file = (yield* (yield* Files).describe([recording], { private: true })).get(recording);
   if (!file) return yield* gone();
@@ -144,6 +148,7 @@ const writeNext = Effect.fnUntraced(function* (work: Work) {
   const next = piece.placeAt(end);
   const nextAt = toMilliseconds(next.at);
   yield* batch([
+    yield* stillWaits(work),
     sql`INSERT INTO transcripts_pieces (file_id, at, lines)
       VALUES (${recording}, ${at}, ${JSON.stringify(linesUntil(end, heard, at + piece.delay))})`,
     sql`UPDATE transcripts SET status = ${isLast ? "done" : "writing"}, why = NULL,
@@ -152,7 +157,7 @@ const writeNext = Effect.fnUntraced(function* (work: Work) {
       WHERE file_id = ${recording}`,
     ...(isLast ? [] : [yield* save(writeJob, { ...work, at: nextAt }, { key: recording })]),
   ]).pipe(
-    // Another job was faster with this piece and goes on, or somebody has deleted the recording.
+    // Another job was faster with this piece and goes on, or the recording is gone or another one.
     Effect.catchTag("RuleBroken", () => Effect.void),
   );
 });

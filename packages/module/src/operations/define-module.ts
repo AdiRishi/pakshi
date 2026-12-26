@@ -1,9 +1,12 @@
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
-import type { Failure } from "../calls/failure.ts";
+import { decodeInput } from "../calls/dispatch.ts";
+import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import type { Module } from "../module.ts";
+import type { HookAnswer } from "./hook.ts";
 import type { AnyOperation, AnyOperations, Contract } from "./operation.ts";
 import { type Runnable, runnable } from "./run.ts";
 
@@ -29,15 +32,24 @@ interface AnyWork {
   readonly name: string;
   readonly run: object;
 }
-type ServicesOfWork<Work> = Work extends Runnable<infer Services> ? Services : never;
+/** The same for what `answerTo` gives. */
+interface AnyHookAnswer {
+  readonly hook: string;
+  readonly run: object;
+}
+type ServicesOfWork<Work> = Work extends Runnable<infer Services> | HookAnswer<infer Services>
+  ? Services
+  : never;
 
-type Parts<Services, Done, Work> = Omit<
+type Parts<Services, Done, Work, Answers> = Omit<
   Module<Services>,
-  "id" | "operations" | "work" | "calls" | "staff" | "jobs"
+  "id" | "operations" | "work" | "calls" | "staff" | "jobs" | "answers"
 > & {
   readonly handlers: Done;
   /** Its work for later, as in `doing(sendJob, send)`. */
   readonly jobs?: Work;
+  /** What it does at the hooks of others, as in `answerTo(accounts, "erased", forget)`. */
+  readonly answers?: Answers;
 };
 
 type Defined<Services> = Module<Services> & Required<Pick<Module<Services>, "operations" | "work">>;
@@ -54,14 +66,16 @@ export function defineModule<
   const Operations extends AnyOperations,
   Done extends Handlers<Operations>,
   const Work extends readonly AnyWork[] = [],
+  const Answers extends readonly AnyHookAnswer[] = [],
 >(
   contract: Contract<Id, Operations>,
   parts: Parts<
-    ServicesOf<Done> | ServicesOfWork<Work[number]>,
+    ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]>,
     Done & { readonly [Name in Exclude<keyof Done, keyof Operations>]: Unknown<Name> },
-    Work
+    Work,
+    Answers
   >,
-): Defined<ServicesOf<Done> | ServicesOfWork<Work[number]>>;
+): Defined<ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]>>;
 export function defineModule<Name extends string, Services>(
   { id, operations }: Contract<string, Readonly<Record<Name, AnyOperation>>>,
   {
@@ -71,15 +85,21 @@ export function defineModule<Name extends string, Services>(
   }: Parts<
     Services,
     Readonly<Record<Name, Handler<AnyOperation, Services>>>,
-    readonly Runnable<Services>[]
+    readonly Runnable<Services>[],
+    readonly HookAnswer<Services>[]
   >,
 ): Defined<Services> {
   const all = Record.map(
     operations,
-    ({ says, who, reads, waits, logging, many, ...schemas }, name) => ({
-      about: { says, who, reads, waits, logging, ...(many && { many }) },
-      ...runnable(`${id}.${name}`, schemas, handlers[name]),
-    }),
+    ({ says, who, reads, waits, logging, many, ...schemas }, name) => {
+      // Another module gives values and no JSON, and they have to fit all the same.
+      const check = decodeInput(Schema.toType(schemas.input));
+      return {
+        about: { says, who, reads, waits, logging, ...(many && { many }) },
+        ...runnable(`${id}.${name}`, schemas, handlers[name]),
+        runValues: (input: never) => onlyRefusals(Effect.flatMap(check(input), handlers[name])),
+      };
+    },
   );
   return { ...rest, id, operations: Object.values(all), work: jobs ?? [] };
 }

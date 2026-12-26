@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useDescribe, type Titles } from "../fields/describe.ts";
 import { Formatted } from "../fields/formatted.tsx";
 import { linesOf, type Line } from "../fields/lines.ts";
+import { isLookalike } from "../fields/lookalikes.ts";
 import { Show, ShowAll } from "../fields/show.tsx";
 import {
   isBlank,
@@ -134,6 +135,12 @@ function LineChanges({ field, before, now, titles, beforeName }: LineChangesProp
         return (
           <div key={place} className="grid gap-1 pb-3">
             <Sides beforeName={beforeName} before={side(old)} now={side(own)} />
+            {hasLookalike(linksOf(change.before), linksOf(change.now)) && (
+              <p className="text-destructive font-medium">{text.addressLookalike}</p>
+            )}
+            {isLookalike(wordsOf(change.before), wordsOf(change.now)) && (
+              <p className="text-destructive font-medium">{text.wordsLookalike}</p>
+            )}
             {wordsOf(change.now) !== "" && wordsOf(change.before) === wordsOf(change.now) && (
               <p className="text-muted-foreground">{text.onlyLooks}</p>
             )}
@@ -143,6 +150,13 @@ function LineChanges({ field, before, now, titles, beforeName }: LineChangesProp
     </div>
   );
 }
+
+const linksOf = (lines: readonly Line[]) =>
+  lines.flatMap((line) =>
+    line.kind === "words" ? line.runs.flatMap(({ href }) => href ?? []) : [],
+  );
+const hasLookalike = (before: readonly string[], now: readonly string[]) =>
+  now.some((one) => !before.includes(one) && before.some((other) => isLookalike(one, other)));
 
 const wordsOf = (lines: readonly Line[]) =>
   lines

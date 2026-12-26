@@ -1,5 +1,5 @@
 import { Accounts } from "@repo/accounts";
-import { Database, Refusal, type RuleBroken } from "@repo/module/runtime";
+import { Database, Refusal, type RuleBroken, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -55,10 +55,14 @@ export const refuseWithoutAccount = Effect.map(
 export const refusalOf = ({ rule }: RuleBroken): Refusal | undefined =>
   Option.getOrUndefined(read(rule));
 
+/** Only files are named by a key of another table, and staff can delete one in this moment. */
+const fileGone = () => staffRefusal("not_found", forStaff.said("media.gone"));
+
 /** Fails with the refusal of a guard. Any other rule that breaks is a mistake in this module. */
 export const orRefuse = (broken: RuleBroken): Effect.Effect<never, Refusal> => {
   const refusal = refusalOf(broken);
-  return refusal ? Effect.fail(refusal) : Effect.die(broken);
+  if (refusal) return Effect.fail(refusal);
+  return broken.kind === "foreign" ? fileGone() : Effect.die(broken);
 };
 
 /** Why `retain` leaves a record that is old enough. Staff read this one. */

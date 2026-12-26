@@ -6,8 +6,9 @@ import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 
-import { Database, RuleBroken } from "../database/database.ts";
+import { RuleBroken } from "../database/database.ts";
 import { doneOnce } from "../lists/selection.ts";
+import { inOneGo } from "../operations/in-one-go.ts";
 import type { Runnable, RunnableOperation } from "../operations/run.ts";
 import { Refusal, staffRefusal } from "../refusal.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -68,13 +69,15 @@ export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
  * between. One that only reads needs no transaction. One that waits can't have one around it, and
  * opens its own. A job is no operation: it waits for whatever it likes.
  */
-const inOneGo = <Services>({ run, ...rest }: Runnable<Services> | RunnableOperation<Services>) =>
-  "about" in rest && !rest.about.reads && !rest.about.waits
-    ? (input: Json) => Effect.flatMap(Database, ({ transaction }) => transaction(run(input)))
+const partOf = (name: string) => ({ module: name.split(".")[0] ?? name, doing: name });
+const asItSays = <Services>({ run, ...one }: Runnable<Services> | RunnableOperation<Services>) =>
+  "about" in one && !one.about.reads && !one.about.waits
+    ? (input: Json) => inOneGo(partOf(one.name), run(input))
     : run;
 
 /**
- * Finds operations, jobs and calls by name, and runs them. Effect's own RpcServer isn't used, because
+ * Finds operations, jobs and calls by name, and runs them, for one of the doors or the queue. So it
+ * leaves out the operations that are only for other modules. Effect's own RpcServer isn't used, because
  * its format can change with Effect, while a site that is live keeps the format it was built with.
  */
 export const dispatcherOf = <Services = never>(
@@ -82,7 +85,11 @@ export const dispatcherOf = <Services = never>(
   runnables: readonly (Runnable<Services> | RunnableOperation<Services>)[] = [],
 ) => {
   const known = new Map(groups.flatMap(({ requests }) => [...requests]));
-  const named = new Map(runnables.map((one) => [one.name, inOneGo(one)]));
+  const named = new Map(
+    runnables
+      .filter((one) => !("about" in one && one.about.who.modules))
+      .map((one) => [one.name, asItSays(one)]),
+  );
 
   /** `group.toLayer` puts each handler into the context, under the key of its call. */
   const handlerOf = ({ key, _tag }: AnyCall) =>

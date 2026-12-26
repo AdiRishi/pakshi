@@ -38,6 +38,10 @@ export const pages: typeof english = {
     removePicture: "Retirer l'image",
     dropPicture: "Ou déposez-en une ici.",
     alt: "Ce que montre l'image",
+    altFromLibrary:
+      "Ceci vient de la médiathèque. Ce que vous écrivez ici ne compte que sur cette page.",
+    altOwn:
+      "Cette page le dit avec ses propres mots. La médiathèque dit « {{said}} ». Videz ce champ pour l'utiliser.",
     altHelp: "Les personnes qui ne voient pas l'image l'entendent.",
     altLater:
       "Les personnes qui ne voient pas l'image l'entendent. Vous pouvez l'ajouter plus tard.",

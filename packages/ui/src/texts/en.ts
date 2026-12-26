@@ -2,6 +2,12 @@ import type { ReorderMessage, SpansMessage, TransferMessage } from "@ui-sdk/core
 import type { ListAnnouncement } from "@ui-sdk/core/select";
 
 const write = (count: number) => count.toLocaleString("en");
+const inEnglish = new Intl.ListFormat("en");
+/** A few names, and how many more there are. */
+const some = (names: readonly string[]) =>
+  inEnglish.format(
+    names.length > 3 ? [...names.slice(0, 2), `${write(names.length - 2)} others`] : names,
+  );
 
 /**
  * Every word that the components say themselves. Another language has the same names, so TypeScript
@@ -185,16 +191,24 @@ export const english = {
   },
   media: {
     choose: "Choose files",
+    chooseOne: "Choose a file",
     drop: "or drop them here",
+    dropOne: "or drop it here",
     library: "Choose from the library",
     search: "Search in the library",
     more: "Show more",
+    focusAt: (label: string, left: number, top: number) =>
+      `${label}: ${left} % from the left, ${top} % from the top. Move it with the arrow keys.`,
     pick: (count: number) => (count > 1 ? `Use ${write(count)} files` : "Use this file"),
     chosen: (count: number, most: number) => `${write(count)} of up to ${write(most)} chosen`,
     remove: (name: string) => `Remove ${name}`,
     atMost: (count: number) => `Up to ${write(count)} files.`,
-    full: (name: string, most: number) => `${name} is one too many. Up to ${write(most)} fit here.`,
-    refused: (name: string) => `${name} is too large, or isn't a kind of file that goes here.`,
+    full: (names: readonly string[], most: number) =>
+      `${some(names)} ${names.length === 1 ? "is one too many" : "are too many"}. Up to ${write(most)} fit here.`,
+    refused: (names: readonly string[]) =>
+      names.length === 1
+        ? `${some(names)} is too large, or isn't a kind of file that goes here.`
+        : `${some(names)} are too large, or aren't kinds of files that go here.`,
     uploading: (name: string) => `Uploading ${name}`,
     added: (count: number) => (count === 1 ? "1 file added" : `${write(count)} files added`),
   },

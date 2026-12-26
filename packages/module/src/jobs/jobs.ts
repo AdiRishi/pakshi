@@ -11,6 +11,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
+import { isOneOf } from "../database/rows.ts";
 
 /** A job on its way. It can arrive twice, so every job must allow that. */
 export interface JobMessage {
@@ -211,7 +212,7 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
     forgetFailure: (job, { key }) =>
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,
     runAgain: Effect.fnUntraced(function* (ids) {
-      const these = sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+      const these = isOneOf(sql, "id", ids);
       const revision = crypto.randomUUID();
       yield* batch([
         sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)

@@ -40,7 +40,14 @@ const makeSite = () =>
     },
   });
 
-const picture = { id: "f1", url: "/pakshi/files/f1/a.jpg", alt: "A raag", width: 800, height: 600 };
+const picture = {
+  id: "f1",
+  url: "/pakshi/files/f1/a.jpg",
+  alt: "A raag",
+  width: 800,
+  height: 600,
+  focus: { x: 0.5, y: 0.5 },
+};
 const course = {
   id: "c1",
   title: "Raag Yaman",

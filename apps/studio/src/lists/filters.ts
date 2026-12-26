@@ -1,15 +1,13 @@
 import type { FieldDefinition } from "@repo/definition";
-import { dayOf } from "@repo/definition/values";
 import type { Filter, SearchFound } from "@repo/ui";
 
 import { api } from "../api.ts";
 import { nameOf } from "../fields/describe.ts";
-import { addDays } from "../format/clock.ts";
-import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { nameOfPerson } from "../people/data.ts";
-import { useClock, useSite, type Collection } from "../shell/site.ts";
+import { useSite, type Collection } from "../shell/site.ts";
 import { nothing, takesOne } from "./address.ts";
+import { anyPeriods, pastPeriods, type Period } from "./periods.ts";
 import { words } from "./words.ts";
 
 /** Whom something can belong to. Two people can have the same name, so the address or the phone number stands beside it. */
@@ -44,36 +42,12 @@ export function useChoices(name: string, area: ListArea) {
     };
 }
 
-const firstOfMonth = (day: string, months: number) => {
-  const date = new Date(`${day.slice(0, 7)}-01T00:00Z`);
-  date.setUTCMonth(date.getUTCMonth() + months);
-  return date.toISOString().slice(0, 10);
-};
-
-/** Days that people ask for often. */
+/** Days that people ask for often, as the presets of a filter. */
 export function usePeriods() {
-  const text = useWords(words);
-  const clock = useClock();
-  const today = dayOf(useNow(), clock.timeZone);
-  const quarter = firstOfMonth(today, -((Number(today.slice(5, 7)) - 1) % 3));
-  const ended = [
-    {
-      label: text.lastMonth,
-      days: [firstOfMonth(today, -1), addDays(firstOfMonth(today, 0), -1)],
-    },
-    { label: text.lastQuarter, days: [firstOfMonth(quarter, -3), addDays(quarter, -1)] },
-    { label: text.thisYear, days: [`${today.slice(0, 4)}-01-01`, `${today.slice(0, 4)}-12-31`] },
-  ] as const;
-  return {
-    past: [{ label: text.lastWeek, days: [addDays(today, -6), today] }, ...ended] as const,
-    any: [
-      { label: text.fromToday, days: [today, null] },
-      { label: text.untilToday, days: [null, today] },
-      { label: text.today, days: [today, today] },
-      { label: text.nextWeek, days: [today, addDays(today, 6)] },
-      ...ended,
-    ] as const,
-  };
+  const { periods } = useWords(words);
+  const named = (names: readonly Period[]) =>
+    names.map((value) => ({ value, label: periods[value] }));
+  return { past: named(pastPeriods), any: named(anyPeriods) };
 }
 
 /** A filter for each field that the server can compare. */

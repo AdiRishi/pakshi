@@ -1,13 +1,14 @@
 import type { SiteDefinition } from "@repo/definition";
-import { Database, type Staff } from "@repo/module/runtime";
+import { type Call, Database, type Refusal, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import type { SqlError } from "effect/sql/SqlError";
 
-import { Files, type Accepts, type FileOwner } from "../src/index.ts";
+import { Files, Shelf, type Accepts, type FileOwner } from "../src/index.ts";
 import { fileRoutes, filesLayer, filesModule, withStoredBody } from "../src/runtime.ts";
 
 declare global {
@@ -95,6 +96,11 @@ export async function openSite() {
           yield* batch((yield* Files).use(owner, ids));
         }),
       ),
+    keep: (id: string) =>
+      during(Effect.flatMap(Files, (files) => files.keep([{ id, alt: { en: "An owl" } }]))),
+    shelf: <Answer>(
+      ask: (shelf: Shelf["Service"]) => Effect.Effect<Answer, Refusal | SqlError, Call>,
+    ) => during(Effect.flatMap(Shelf, ask)),
     cleanUp: () => runJob("files.clean_up", {}),
   };
 }

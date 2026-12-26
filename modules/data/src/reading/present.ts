@@ -52,7 +52,13 @@ export const present = Effect.fnUntraced(function* (
   return entries.map(({ row, stored, seo }): Row => {
     const language = textOf(row.language);
     const fields = isPrivate ? all : fieldsIn(all, language);
-    const values = decode(fields, stored, { ...shown, fileOf, currency }, isPrivate);
+    const heard = [language, languages[0]];
+    const values = decode(
+      fields,
+      stored,
+      { ...shown, languages: heard, fileOf, currency },
+      isPrivate,
+    );
     if (!isContent(definition))
       return {
         id: row.id ?? "",
@@ -76,11 +82,17 @@ export const present = Effect.fnUntraced(function* (
     };
     if (definition.path === undefined) return entry;
     const address: PublishedIn = addresses.find(([one]) => one === language) ?? [language];
-    const open = decode(fields, stored, { withPrivate: false, whole: false, fileOf, currency });
+    const open = decode(fields, stored, {
+      withPrivate: false,
+      whole: false,
+      languages: heard,
+      fileOf,
+      currency,
+    });
     const image = seo.image && fileOf({ id: seo.image[0], private: false });
     const written = {
       ...seo,
-      image: image ? describeImage(image, seo.image?.[1] ?? "") : null,
+      image: image ? describeImage(image, seo.image?.[1] ?? "", heard) : null,
     };
     return {
       ...entry,

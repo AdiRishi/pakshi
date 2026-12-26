@@ -13,11 +13,15 @@ export interface RunningUpload {
   readonly error?: Error;
 }
 
-/** Sends files at the same time. Each one is given to `onDone` as soon as it is stored. */
+const atOnce = 4;
+
+/** Sends a few files at the same time. Each one is given to `onDone` as soon as it is stored. */
 export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
   const [running, setRunning] = useState<readonly RunningUpload[]>([]);
   const stops = useRef(new Map<string, AbortController>());
   const started = useRef(0);
+  const busy = useRef(0);
+  const waiting = useRef<(() => void)[]>([]);
   const done = useLatest(onDone);
   useEffect(() => {
     const { current } = stops;
@@ -25,6 +29,19 @@ export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
       for (const stop of current.values()) stop.abort();
     };
   }, []);
+
+  /** Waits for its turn, and gives it to the next one at the end. */
+  async function inTurn(send: () => Promise<void>) {
+    if (busy.current < atOnce) busy.current += 1;
+    else await new Promise<void>((resolve) => waiting.current.push(resolve));
+    try {
+      await send();
+    } finally {
+      const next = waiting.current.shift();
+      if (next) next();
+      else busy.current -= 1;
+    }
+  }
 
   const remove = (id: string) => {
     stops.current.get(id)?.abort();
@@ -39,6 +56,16 @@ export function useUploads(upload: Upload, onDone: (medium: Medium) => void) {
       setRunning((now) => now.map((one) => (one.id === id ? { ...one, ...change } : one)));
     stops.current.set(id, stop);
     setRunning((now) => [...now, { id, file, progress: 0 }]);
+    await inTurn(() => send(id, file, stop, update));
+  }
+
+  async function send(
+    id: string,
+    file: File,
+    stop: AbortController,
+    update: (change: Partial<RunningUpload>) => void,
+  ) {
+    if (stop.signal.aborted) return;
     try {
       const medium = await upload(file, {
         signal: stop.signal,

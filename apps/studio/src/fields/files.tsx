@@ -1,14 +1,15 @@
 import type { Json, StoredImage } from "@repo/definition/wire";
 import clsx from "clsx";
 import { FileText, ImagePlus, Trash2, Upload } from "lucide-react";
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { createContext, use, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 import { TextField } from "../components/field.tsx";
 import { useExplain } from "../errors.ts";
 import { formatBytes } from "../format/bytes.ts";
-import { useClock } from "../shell/site.ts";
+import { FromLibrary } from "../media/from-library.tsx";
+import { useClock, useSite } from "../shell/site.ts";
 import { useFrame, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
@@ -27,10 +28,12 @@ interface DropProps {
   children?: ReactNode;
   /** Takes away what is there. */
   remove?: ReactNode;
+  /** Chooses what the library has already. */
+  library?: ReactNode;
 }
 
 /** A place to drop a file on, or to choose one. */
-export function Drop({ accept, action, hint, icon, upload, children, remove }: DropProps) {
+export function Drop({ accept, action, hint, icon, upload, children, remove, library }: DropProps) {
   const { t, i18n } = useTranslation();
   const explain = useExplain();
   const input = useRef<HTMLInputElement>(null);
@@ -65,6 +68,7 @@ export function Drop({ accept, action, hint, icon, upload, children, remove }: D
             <Button icon={icon} onClick={() => input.current?.click()}>
               {action}
             </Button>
+            {library}
             {children ? remove : <p className="text-muted-foreground text-sm">{hint}</p>}
           </>
         ) : (
@@ -106,18 +110,30 @@ export function Drop({ accept, action, hint, icon, upload, children, remove }: D
   );
 }
 
+type Descriptions = Readonly<Record<string, string>>;
+/** What the library says about the pictures of the entry that somebody has open, by their ID. */
+export const Described = createContext<Readonly<Record<string, Descriptions>>>({});
+
 /** A picture with the words that stand in for it. */
 export function Picture({
   image,
   readOnly,
+  library,
   onChange,
 }: {
   image: StoredImage | undefined;
   readOnly: boolean;
+  /** Offers the library, whose descriptions are in this language. `null` for a private picture. */
+  library: string | null;
   /** Gets how to make the picture from the one that is there by then. */
   onChange: (change: (now: StoredImage | undefined) => StoredImage | null) => void;
 }) {
   const { t } = useTranslation();
+  const [first] = useSite().languages;
+  const described = use(Described);
+  const [picked, setPicked] = useState<{ id: string; alt: Descriptions }>();
+  const alts = image && (picked?.id === image.id ? picked.alt : described[image.id]);
+  const said = library === null ? undefined : (alts?.[library] ?? alts?.[first]);
   const upload = useUpload({ image: true, types: null, maxMb: null }, (file) =>
     onChange(() => ({
       id: file.id,
@@ -125,6 +141,7 @@ export function Picture({
       width: file.width,
       height: file.height,
       alt: "",
+      focus: { x: 0.5, y: 0.5 },
     })),
   );
   if (!image && readOnly) return <p className="text-muted-foreground">{t("fields.nothing")}</p>;
@@ -137,6 +154,17 @@ export function Picture({
           hint={t("files.dropPicture")}
           icon={<ImagePlus aria-hidden />}
           upload={upload}
+          library={
+            library !== null && (
+              <FromLibrary
+                wanted={{ kind: "picture" }}
+                onPick={({ id, url, width, height, focus, alt }) => {
+                  setPicked({ id, alt });
+                  onChange(() => ({ id, url, width, height, focus, alt: "" }));
+                }}
+              />
+            )
+          }
           remove={
             <Button
               variant="quiet"
@@ -161,7 +189,14 @@ export function Picture({
       {image && (
         <TextField
           label={t("files.alt")}
-          help={t(image.alt ? "files.altHelp" : "files.altLater")}
+          help={
+            image.alt
+              ? said
+                ? t("files.altOwn", { said })
+                : t("files.altHelp")
+              : t(said ? "files.altFromLibrary" : "files.altLater")
+          }
+          placeholder={said}
           value={image.alt}
           readOnly={readOnly}
           onChange={({ target }) => onChange((now) => (now ? { ...now, alt: target.value } : null))}
@@ -179,13 +214,21 @@ export const changeImage =
     return image && { $image: { ...image } };
   };
 
+/** The language of the library's descriptions, for a field whose files visitors may see. */
+export function useLibraryIn({ field }: Pick<EditProps, "field">) {
+  const { area, language } = useEditing();
+  return area === "content" && !("private" in field && field.private) ? language : null;
+}
+
 export function ImageField(props: EditProps<"image">) {
   const { readOnly } = useEditing();
+  const library = useLibraryIn(props);
   return (
     <Group {...useFrame(props)}>
       <Picture
         image={readImage(props.value)}
         readOnly={readOnly}
+        library={library}
         onChange={(change) => props.onChange(changeImage(change))}
       />
     </Group>
@@ -198,6 +241,7 @@ export function FileField(props: EditProps<"file">) {
   const { locale } = useClock();
   const { types, maxMb } = props.field;
   const file = readFile(props.value);
+  const library = useLibraryIn(props);
   const upload = useUpload(
     { image: false, types: types ?? null, maxMb: maxMb ?? null },
     ({ id, url, name, type, bytes }) => props.onChange({ $stored: { id, url, name, type, bytes } }),
@@ -214,6 +258,20 @@ export function FileField(props: EditProps<"file">) {
         }
         icon={<Upload aria-hidden />}
         upload={upload}
+        library={
+          library !== null && (
+            <FromLibrary
+              wanted={{
+                kind: "all",
+                ...(types && { types }),
+                ...(maxMb !== undefined && { maxBytes: maxMb * 1024 * 1024 }),
+              }}
+              onPick={({ id, url, name, type, bytes }) =>
+                props.onChange({ $stored: { id, url, name, type, bytes } })
+              }
+            />
+          )
+        }
       >
         {file && (
           <div className="bg-wash flex items-center gap-3 rounded-xl px-4 py-2">
