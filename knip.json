@@ -11,7 +11,7 @@
     "cloud/site": { "entry": ["src/handlers/*.ts", "scripts/*.ts"] },
     "cloud/proof": { "entry": ["driver/*.ts", "scripts/*.ts"] },
     "examples/*": { "entry": ["src/handlers/*.ts", "tools/*.ts"] },
-    "tooling/e2e": { "entry": ["scripts/*.ts"] },
+    "tooling/e2e": { "entry": ["scripts/*.ts", "earlier/built/*.js"] },
     "packages/pakshi": { "entry": ["blocks/*.{tsx,css}", "tests/types/**/*.{ts,tsx}"] },
     "packages/ui": { "entry": ["showcase/main.tsx", "showcase/vite.config.ts"] },
     "packages/*": { "entry": ["tests/types/**/*.{ts,tsx}"] }

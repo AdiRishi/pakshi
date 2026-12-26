@@ -30,6 +30,8 @@ const besideASite = (own: { readonly [name: string]: string }, main = "./src/wor
 export default defineConfig({
   test: {
     projects: [
+      // What sites and commands of other versions ask, compared with what is written down of it.
+      { test: { name: "promise", include: ["tests/promise/**/*.test.ts"] } },
       mergeConfig(besideASite({ SIMULATED: "true" }), {
         test: { name: "simulated", exclude: ["tests/versions/**", "tests/cut-off/**"] },
       }),

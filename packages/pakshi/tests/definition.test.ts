@@ -1,3 +1,4 @@
+import { siteFormat } from "@repo/definition";
 import { content, defineSite, field, records } from "pakshi";
 import { expect, it } from "vitest";
 
@@ -52,7 +53,7 @@ it("writes the definition down as data, with the secrets of its email provider",
 
   expect(await openSite(site).readDefinition()).toEqual({
     ...basics,
-    format: 4,
+    format: siteFormat,
     email: { from: "hello@saanjh.example", provider: "site" },
     collections: {
       classes: {
