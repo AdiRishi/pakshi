@@ -159,7 +159,8 @@ export function openCloud(settings: CloudSettings) {
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
     /** See `backup.ts`. */
     planBackup: (project: Project) => answer(planBackup(project)),
-    exportDatabase: (project: Project) => answer(exportDatabase(project)),
+    exportDatabase: (project: Project, bookmark: string) =>
+      answer(exportDatabase(project, bookmark)),
     /** See `rewind.ts`. */
     findMoment: (project: Project, at: Date) => answer(findMoment(project, at)),
     rewind: (

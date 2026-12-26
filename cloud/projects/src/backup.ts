@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 import { findObjectNamespace } from "./account/scripts.ts";
 import { scriptsOf } from "./deploy/look.ts";
 import { openLive } from "./live-runtime.ts";
-import { Refused } from "./outcome.ts";
+import { Later, Refused } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 import { listSecrets } from "./secrets.ts";
 
@@ -25,15 +25,21 @@ export const planBackup = Effect.fn("planBackup")(function* (project: Project) {
 });
 
 /**
- * Cloudflare's own copy of the project's database, as the bytes of a ZIP. The project doesn't notice
- * it, however large it is. Cloudflare starts ten of these a minute for the whole account.
+ * Cloudflare's own copy of the project's database at a bookmark, as the bytes of a ZIP. The project
+ * doesn't notice it, however large it is. Cloudflare has a moment about two minutes after it was,
+ * and starts ten of these a minute for the whole account.
  */
-export const exportDatabase = Effect.fn("exportDatabase")(function* (project: Project) {
+export const exportDatabase = Effect.fn("exportDatabase")(function* (
+  project: Project,
+  bookmark: string,
+) {
   yield* openLive(project);
   const { runtime } = yield* scriptsOf(project);
   const namespace = yield* findObjectNamespace(runtime, siteObjectClass);
   if (namespace === null)
     return yield* new Refused({ reason: `${project.name} has no database yet.` });
-  const { stream } = yield* exportObject(namespace);
-  return { body: Stream.toReadableStream(stream) };
+  const copy = yield* exportObject(namespace, bookmark);
+  if (!copy)
+    return yield* new Later({ reason: "Cloudflare doesn't have this moment in its own copy yet." });
+  return { body: Stream.toReadableStream(copy.stream) };
 });

@@ -36,11 +36,12 @@ export async function planBackup(project: Project) {
 }
 
 /** Cloudflare's own copy of the project's database, which it starts ten times a minute for everybody. */
-export async function exportDatabase(project: Project) {
+export async function exportDatabase(project: Project, bookmark: string) {
   await openWithData(project);
-  await limitTo(2, "backup-database", project.id, "minute");
-  await limitTo(10, "backup-database", project.id);
-  return foundIn(await openPlatform().exportDatabase(project)).body;
+  // A command asks each minute until Cloudflare has the moment.
+  await limitTo(3, "backup-database", project.id, "minute");
+  await limitTo(30, "backup-database", project.id);
+  return foundIn(await openPlatform().exportDatabase(project, bookmark)).body;
 }
 
 /** Makes a project ready for the data of a backup. The site goes online after `finishRestore`. */

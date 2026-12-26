@@ -262,7 +262,7 @@ export function fakeAccount() {
     if (kind === "durable_objects") {
       const database = databases.get(keyOfNamespace(part ?? ""));
       if (id !== "export" || !database) return notFound();
-      return exportOf(database);
+      return exportOf(database, url.searchParams.get("bookmark") ?? "") ?? notFound();
     }
     const body = <A>(schema: Schema.Codec<A, unknown>) =>
       request.json().then(Schema.decodeUnknownPromise(schema));

@@ -20,8 +20,8 @@ export interface FakeDatabase {
   readonly sql: DatabaseSync;
   /** Its earlier states, oldest first. The place in this list is the bookmark. */
   readonly past: { readonly at: number; readonly content: Uint8Array }[];
-  /** Somebody asked for the moment of now, and Cloudflare's own copy doesn't have it yet. */
-  exportIsBehind?: boolean;
+  /** The newest moment that somebody asked for, while Cloudflare's own copy doesn't have it yet. */
+  notExportedYet?: number | null;
   readonly releases: SiteDefinition[];
   live: number | null;
   /** The row of the site's object that names the version of the Runtime for visitors. */
@@ -172,11 +172,9 @@ export async function fakeRuntime(
       return runBatch(database, await Schema.decodeUnknownPromise(Batch)(await request.json()));
     case "/deploy/database/now": {
       const { past, sql } = database;
-      database.exportIsBehind = true;
-      return Response.json({
-        bookmark: bookmarkOf(past.push({ at: Infinity, content: sql.serialize() }) - 1),
-        at: Date.now(),
-      });
+      const index = past.push({ at: Infinity, content: sql.serialize() }) - 1;
+      database.notExportedYet = index;
+      return Response.json({ bookmark: bookmarkOf(index), at: Date.now() });
     }
     case "/deploy/database/moment": {
       const found = database.past.findLastIndex(({ at }) => at <= Number(searchParams.get("at")));

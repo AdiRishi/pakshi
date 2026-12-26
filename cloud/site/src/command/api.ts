@@ -270,11 +270,13 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
     .handle("openBackupDoor", () =>
       forProject((project) => openDoor(project, "backup"), Refused, NotNow),
     )
-    .handle("exportDatabase", () =>
-      Effect.map(forProject(exportDatabase, Refused, NotNow), (body) =>
-        HttpServerResponse.raw(
-          new Response(body, { headers: { "Content-Type": "application/zip" } }),
-        ),
+    .handle("exportDatabase", ({ payload }) =>
+      Effect.map(
+        forProject((project) => exportDatabase(project, payload.bookmark), Refused, NotNow),
+        (body) =>
+          HttpServerResponse.raw(
+            new Response(body, { headers: { "Content-Type": "application/zip" } }),
+          ),
       ),
     )
     .handle("startRestore", ({ payload }) =>

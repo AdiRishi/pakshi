@@ -43,22 +43,32 @@ function zip(files: readonly (readonly [name: string, bytes: Uint8Array])[]) {
 }
 
 /**
- * Cloudflare's own copy of an object's database, as a real account gave it on 26 Dec 2026: a ZIP
- * with the database and the bookmark of its moment. The copy is some seconds behind, so the first
- * one after somebody asked for the moment of now shows the state before that.
+ * Cloudflare's own copy of an object's database at a bookmark, as a real account gave it on 26 Dec
+ * 2026: a ZIP with the database and the bookmark. The copy is behind the object, so the bookmark of
+ * now isn't there the first time that somebody asks for it.
  */
-export function exportOf(database: FakeDatabase) {
-  const { past, sql } = database;
-  const isBehind = database.exportIsBehind && past.length > 1;
-  database.exportIsBehind = false;
-  const index = isBehind
-    ? past.length - 2
-    : past.push({ at: Infinity, content: sql.serialize() }) - 1;
+export function exportOf(database: FakeDatabase, bookmark: string) {
+  const index = Number(bookmark);
+  const state = database.past[index];
+  if (!state) return null;
+  if (database.notExportedYet === index) {
+    database.notExportedYet = null;
+    return Response.json(
+      {
+        success: false,
+        errors: [
+          { code: 10000, message: "Bookmark is not in cold storage yet. Retry in a minute." },
+        ],
+        result: null,
+      },
+      { status: 409 },
+    );
+  }
   return new Response(
     zip([
-      ["main.sqlite", past[index]?.content ?? new Uint8Array()],
+      ["main.sqlite", state.content],
       ["main.sqlite-wal", new Uint8Array()],
-      ["BOOKMARK.txt", new TextEncoder().encode(`${bookmarkOf(index)}\n`)],
+      ["BOOKMARK.txt", new TextEncoder().encode(`${bookmark}\n`)],
     ]),
     { headers: { "Content-Type": "application/zip" } },
   );

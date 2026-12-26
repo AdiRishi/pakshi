@@ -62,16 +62,19 @@ const copy = ({ cloud, project, account }: Walks, folder: string) =>
       const { release, secrets } = yield* found(() => cloud.planBackup(project));
       const runtime = yield* openRuntime({ cloud, project }, "backup");
       const fs = yield* FileSystem.FileSystem;
-      const exportTo = (path: string) =>
-        Effect.flatMap(
-          found(() => cloud.exportDatabase(project)),
-          ({ body }) =>
-            Effect.orDie(
-              Stream.run(
-                Stream.fromReadableStream({ evaluate: () => body, onError: String }),
-                fs.sink(path),
-              ),
-            ),
+      const exportTo = (path: string, bookmark: string) =>
+        Effect.promise(() => cloud.exportDatabase(project, bookmark)).pipe(
+          Effect.flatMap((outcome) =>
+            outcome.status === "later"
+              ? Effect.succeed(false)
+              : Stream.run(
+                  Stream.fromReadableStream({
+                    evaluate: () => foundBy(outcome).body,
+                    onError: String,
+                  }),
+                  fs.sink(path),
+                ).pipe(Effect.orDie, Effect.as(true)),
+          ),
         );
       return yield* backUp(
         {

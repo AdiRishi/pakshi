@@ -54,13 +54,15 @@ export const data = HttpApiGroup.make("data")
       error,
     }).annotate(NeedsRole, "admin"),
     /**
-     * Answers with Cloudflare's own copy of the project's database, as a ZIP. Nobody waits for it:
-     * the project doesn't notice. Only the platform's token can ask Cloudflare for it.
+     * Answers with Cloudflare's own copy of the project's database at one moment, as a ZIP. Nobody
+     * waits for it: the project doesn't notice. Only the platform's token can ask Cloudflare for it.
      */
-    HttpApiEndpoint.post("exportDatabase", "/backup/database", { params, error }).annotate(
-      NeedsRole,
-      "admin",
-    ),
+    HttpApiEndpoint.post("exportDatabase", "/backup/database", {
+      params,
+      /** The moment, as the project's Runtime names the one of now. Cloudflare has it two minutes later. */
+      payload: Schema.Struct({ bookmark: Schema.String }),
+      error,
+    }).annotate(NeedsRole, "admin"),
 
     /**
      * Makes a project ready for a backup, for this build. It returns at once, and `status` says how far

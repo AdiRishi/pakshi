@@ -16,12 +16,13 @@ async function copy({ cloud, project, passOn, openRuntime }: OpenProject, folder
   const { release, secrets } = foundBy(await cloud.planBackup(project));
   const runtime = await openRuntime("backup");
   const from = { account: "Pakshi Cloud", site: project.name, release, secrets };
-  const exportTo = (path: string) =>
+  const exportTo = (path: string, bookmark: string) =>
     Effect.promise(async () => {
-      const { body } = foundBy(await cloud.exportDatabase(project));
-      await writeFile(path, new Uint8Array(await new Response(body).arrayBuffer()), {
-        mode: 0o600,
-      });
+      const outcome = await cloud.exportDatabase(project, bookmark);
+      if (outcome.status === "later") return false;
+      const bytes = await new Response(foundBy(outcome).body).arrayBuffer();
+      await writeFile(path, new Uint8Array(bytes), { mode: 0o600 });
+      return true;
     });
   const { id, files } = await onComputer(backUp({ from, runtime, exportTo }, folder), passOn);
   return { id, files };

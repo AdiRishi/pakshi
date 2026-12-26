@@ -89,19 +89,22 @@ export interface SiteToBackUp<E, R, CopyE = E, CopyR = R> {
   readonly runtime: Pick<BackupCalls<E, R>, "about" | "listFiles" | "readFile"> &
     Pick<DatabaseCalls<E, R>, "momentNow">;
   /**
-   * Saves Cloudflare's own export of the site's object as a file: a ZIP with the database as it was
-   * some seconds ago. The site doesn't notice it.
+   * Saves Cloudflare's own export of the site's object at a bookmark as a file: a ZIP with the
+   * database of that moment. The site doesn't notice it. `false` if Cloudflare's copy doesn't have
+   * the moment yet.
    */
-  readonly exportTo: (path: string) => Effect.Effect<void, CopyE, CopyR>;
+  readonly exportTo: (path: string, bookmark: string) => Effect.Effect<boolean, CopyE, CopyR>;
 }
 
-/** Cloudflare's copy is some seconds behind, and an account may start ten exports a minute. */
-const betweenExports = "7 seconds";
-const mostExports = 9;
+/** An account may start ten exports a minute, and one that isn't ready counts. So: every 15 seconds. */
+const pausesBetweenExports = 3;
+const pause = "5 seconds";
+/** Cloudflare's copy had a moment after two minutes when it was measured. */
+const mostExports = 24;
 
 /**
- * Brings the database into `path` as it was at one moment, which is the one returned or up to some
- * seconds later. Cloudflare copies it, so no visitor and no member of staff waits.
+ * Brings the database into `path` as it was at one moment, and returns the time of that moment.
+ * Cloudflare copies it, so no visitor and no member of staff waits.
  */
 const takeExport = Effect.fnUntraced(function* <
   E extends KnownError,
@@ -110,30 +113,32 @@ const takeExport = Effect.fnUntraced(function* <
   CopyR,
 >(site: SiteToBackUp<E, R, CopyE, CopyR>, path: string) {
   const fs = yield* FileSystem.FileSystem;
+  const report = yield* Progress;
   const folder = `${path}.export`;
   const zip = `${folder}.zip`;
-  const wanted = yield* site.runtime.momentNow;
-  for (let tries = 1; ; tries += 1) {
-    yield* fs.remove(folder, { recursive: true, force: true });
-    yield* fs.makeDirectory(folder, { recursive: true });
-    yield* fs.chmod(folder, 0o700);
-    yield* site.exportTo(zip);
-    const bookmark = yield* Effect.tryPromise({
-      try: () => unpackExport(zip, folder),
-      catch: (error) =>
-        new BackupFailed({
-          detail: `Cloudflare's copy of the database can't be read: ${String(error)}`,
-        }),
-    });
-    yield* fs.remove(zip);
-    // Bookmarks sort like the moments that they name.
-    if (bookmark >= wanted.bookmark) break;
+  const { bookmark, at } = yield* site.runtime.momentNow;
+  for (let tries = 1; !(yield* site.exportTo(zip, bookmark)); tries += 1) {
     if (tries === mostExports)
       return yield* new BackupFailed({
-        detail: "Cloudflare's copy of the database stayed older than the moment of this backup.",
+        detail: "Cloudflare still can't give a copy of the database as it was when this began.",
       });
-    yield* Effect.sleep(betweenExports);
+    if (tries === 1)
+      yield* report(
+        "Waiting until Cloudflare has this moment in its own copy, for about two minutes",
+      );
+    for (let paused = 0; paused < pausesBetweenExports; paused += 1) yield* Effect.sleep(pause);
   }
+  yield* fs.remove(folder, { recursive: true, force: true });
+  yield* fs.makeDirectory(folder, { recursive: true });
+  yield* fs.chmod(folder, 0o700);
+  yield* Effect.tryPromise({
+    try: () => unpackExport(zip, folder),
+    catch: (error) =>
+      new BackupFailed({
+        detail: `Cloudflare's copy of the database can't be read: ${String(error)}`,
+      }),
+  });
+  yield* fs.remove(zip);
   yield* Effect.sync(() => {
     // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.
     const copy = new DatabaseSync(`${folder}/main.sqlite`);
@@ -142,7 +147,7 @@ const takeExport = Effect.fnUntraced(function* <
   });
   yield* fs.rename(`${folder}/main.sqlite`, path);
   yield* fs.remove(folder, { recursive: true });
-  return wanted.at;
+  return at;
 });
 
 const ownNames = (names: readonly string[]) => names.filter((name) => !isOwnSecret(name));
@@ -168,9 +173,11 @@ export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
       },
     },
     runtime: live,
-    exportTo: (path: string) =>
-      Effect.flatMap(exportObject(namespace), ({ stream }) =>
-        Stream.run(stream, fs.sink(path, { mode: 0o600 })),
+    exportTo: (path: string, bookmark: string) =>
+      Effect.flatMap(exportObject(namespace, bookmark), (copy) =>
+        copy
+          ? Effect.as(Stream.run(copy.stream, fs.sink(path, { mode: 0o600 })), true)
+          : Effect.succeed(false),
       ).pipe(
         Effect.catchTag("HttpClientError", ({ message }) =>
           Effect.fail(new BackupFailed({ detail: `The copy broke off on its way: ${message}.` })),
@@ -196,7 +203,7 @@ export const backUp = Effect.fn("backUp")(
 
     const unfinished = `${at.database}.part`;
     const id = randomUUID();
-    yield* report("Copying the records, while the site goes on");
+    yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
     const takenAt = yield* takeExport(site, unfinished);
     const { wanted, definition } = yield* Effect.sync(() => {
       const copy = new DatabaseSync(unfinished);
