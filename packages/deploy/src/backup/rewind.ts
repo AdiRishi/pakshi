@@ -65,6 +65,14 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
     yield* report("Taking the records back to the earlier time");
     yield* goTo(bookmark);
     yield* switchRuntime(today);
+    // At once, because visitors are there already. An invoice that somebody gets now must not have the
+    // number of one that this database has forgotten.
+    yield* askDatabase([
+      {
+        sql: `INSERT INTO pakshi_restores VALUES (?, ?, ?)`,
+        params: [randomUUID(), at.getTime(), yield* Clock.currentTimeMillis],
+      },
+    ]);
     yield* report("Bringing them up to date with the site");
     const [rows] = yield* askDatabase([{ sql: `SELECT number FROM pakshi_releases` }]);
     const known = (yield* readNumbers(rows)).flat();
@@ -90,10 +98,6 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
       })),
       ...rules.without.map((table) => ({ sql: `DELETE FROM ${quoted(table)}` })),
       ...rules.afterwards.map((sql) => ({ sql: sql.replaceAll("$moment", String(at.getTime())) })),
-      {
-        sql: `INSERT INTO pakshi_restores VALUES (?, ?, ?)`,
-        params: [randomUUID(), at.getTime(), yield* Clock.currentTimeMillis],
-      },
     ]);
   });
   const goBack = goTo(wayBack);
