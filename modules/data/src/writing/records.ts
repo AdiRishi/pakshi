@@ -9,6 +9,7 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import type { Change } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { describe, find, goingWith } from "./looking.ts";
+import { refuseGoing } from "./needed.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut, type Part } from "./parts.ts";
 import { readNew } from "./read-values.ts";
@@ -57,6 +58,7 @@ const hold = Effect.fnUntraced(function* ({
 }: InputOf<typeof records, "hold">) {
   const { visitor, rememberGuest } = yield* Call;
   if (by === visitor?.guest) rememberGuest();
+  yield* refuseGoing(ready);
   const made = yield* Effect.forEach(
     ready,
     Effect.fnUntraced(function* ({ collection: name, generatedSlugs, namesOnlyOf: mine, ...one }) {
@@ -92,7 +94,10 @@ export const recordsModule = defineModule(records, {
     prepare,
     hold,
     keep: ({ records: names, hold: longer }) =>
-      saveEach(names, (collection, id) => ({ change: "keep", collection, id, hold: longer })),
+      Effect.andThen(
+        refuseGoing(names),
+        saveEach(names, (collection, id) => ({ change: "keep", collection, id, hold: longer })),
+      ),
     release: ({ records: names }) =>
       saveEach(names, (collection, id) => ({ change: "release", collection, target: only(id) })),
     remove: ({ records: names }) =>

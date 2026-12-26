@@ -16,6 +16,7 @@ import {
   Database,
   Refusal,
   type Module,
+  type Modules,
   type SiteStorage,
   type Visitor,
 } from "@repo/module/runtime";
@@ -192,7 +193,7 @@ export async function openSite(
   first: SiteDefinition,
   storage?: (real: SiteStorage) => SiteStorage,
   /** Hears what the module tells others. */
-  others: readonly Module<never>[] = [],
+  others: readonly Module<Database | Modules>[] = [],
 ) {
   const files = filesInMemory();
   const site = await openModules({

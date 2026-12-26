@@ -1,3 +1,4 @@
+import { deleteEntry, publish, saveDraft } from "@repo/data";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
@@ -1022,6 +1023,40 @@ it("makes no charge that the bank never heard of once the buyer has stopped the 
   await site.advanceTo(at("2027-04-12T09:00"));
   expect(await site.bank.charges()).toEqual([]);
   expect(await asha.plans()).toEqual([]);
+  await booksAgree(site);
+});
+
+it("ends what somebody pays for a record that goes with an entry of the staff", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const workshop = { collection: "workshops", id: "pottery" };
+  const languages = definition.languages;
+  const { revision } = await site.during(
+    saveDraft({
+      ...workshop,
+      language: null,
+      values: { title: "Pottery" },
+      seo: {},
+      revision: null,
+    }),
+  );
+  await site.during(publish({ ...workshop, languages, revision }));
+  const guests = await createRecord(site, "guests", { workshopId: workshop.id });
+  await asha.buy({ title: "Clay", every: "month", amount: 500, for: { guests } });
+  const { id: tools } = await asha.start({
+    title: "Tools",
+    amount: 800,
+    for: { guests },
+    once: "tools",
+  });
+
+  const [entry] = await site.rows("SELECT revision FROM pakshi_entries");
+  await site.during(deleteEntry({ ...workshop, revision: String(entry?.["revision"]) }));
+  await site.settleDown();
+  expect(await asha.payment(tools)).toMatchObject({ status: "failed" });
+  expect(await asha.plans()).toEqual([]);
+  await site.advance(40 * day);
+  expect(await charged(site)).toEqual([500]);
   await booksAgree(site);
 });
 

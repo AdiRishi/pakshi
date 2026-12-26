@@ -507,3 +507,47 @@ it("knows what a deletion takes with it, and tells other modules in the same tra
     stays: [{ id: first?.id, name: "Asha" }],
   });
 });
+
+it("lets a module change other records when some go, and bring back none of them", async () => {
+  let doing: "remove" | "keep" = "remove";
+  const heard: string[][] = [];
+  const locksmith = {
+    id: "locksmith",
+    migrations: [],
+    answers: [
+      answerTo(records, "removed", ({ records: names }) => {
+        heard.push(names.map(({ id }) => id));
+        if (!names.some(({ collection: name }) => name === "stays")) return Effect.void;
+        return doing === "remove"
+          ? ask(records, "remove", { records: [...names, { collection: "keys", id: key }] })
+          : ask(records, "keep", { records: names, hold: null });
+      }),
+    ],
+  };
+  const site = await openSite(
+    siteOf({
+      stays: collection("records", { name: text }),
+      keys: collection("records", { name: text }),
+      bills: collection("records", {
+        stayId: { kind: "reference", to: "stays", whenDeleted: "refuse" },
+      }),
+    }),
+    undefined,
+    [locksmith],
+  );
+  const stay = (await site.create("stays", { name: "Asha" })).id;
+  const key = (await site.create("keys", { name: "Front door" })).id;
+  const bill = (await site.create("bills", { stayId: stay })).id;
+
+  await expect(site.delete("stays", stay)).rejects.toMatchObject({ code: "in_use" });
+  await site.delete("bills", bill);
+  doing = "keep";
+  await expect(site.delete("stays", stay, true)).rejects.toMatchObject({ code: "invalid" });
+  expect(await site.get("keys", key)).toMatchObject({ name: "Front door" });
+
+  heard.length = 0;
+  doing = "remove";
+  await site.delete("stays", stay);
+  expect(heard).toEqual([[stay], [key]]);
+  expect(await site.get("keys", key)).toBeNull();
+});

@@ -23,7 +23,7 @@ import {
   releaseHold,
 } from "./deleting.ts";
 import { refuseLostPrivate } from "./lost-private.ts";
-import { refuseNeeded, tellRemoved } from "./needed.ts";
+import { finish, refuseNeeded } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
@@ -108,13 +108,11 @@ export const partsFor = Effect.fnUntraced(function* (
     ...before.map(run),
     ...making,
     ...followed.steps.map(run),
-    ...(since.length ? [{ look: refuseNeeded(Math.min(...since)) }] : []),
-    ...(deletions.length ? [{ look: tellRemoved }] : []),
+    ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
     ...after.map(run),
     ...(yield* deletedEntries(collections, followed.names)),
     ...(yield* erase),
-    run({ text: "DELETE FROM pakshi_touched" }),
-    run({ text: "DELETE FROM pakshi_places_before" }),
+    { look: finish(collections) },
   ];
   return parts;
 });

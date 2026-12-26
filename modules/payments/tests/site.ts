@@ -75,6 +75,9 @@ export const definition: SiteDefinition = {
     meals: records({
       stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
     }),
+    guests: records({
+      workshopId: { kind: "reference", to: "workshops", whenDeleted: "delete" },
+    }),
     lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
     horses: records({ name: text }, { owned: true, whenAccountDeleted: "delete" }),
     rides: records({
