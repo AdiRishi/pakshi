@@ -13,8 +13,8 @@ const protection = {
   "Content-Security-Policy": [
     "default-src 'self'",
     // A photo that is about to be uploaded, the QR code for an authenticator app, and the logo in the
-    // preview of an email, whose addresses are those of the site.
-    `img-src 'self' blob: data: ${site}`,
+    // preview of an email, which has the address of the site.
+    `img-src 'self' blob: data: ${site}/pakshi/files/`,
     // TipTap and the lists that somebody sorts use inline styles.
     "style-src 'self' 'unsafe-inline'",
     // The page of the site beside the editor.
