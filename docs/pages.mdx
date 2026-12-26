@@ -1,6 +1,6 @@
 ---
 title: "Pages and server code"
-description: "Read data for a page, change it from a button, redirect, style, and call other services."
+description: "Read data for a page, change it from a form, style, and call other services."
 ---
 
 Pages are [TanStack Start](https://tanstack.com/start). This guide has the parts that every Pakshi site uses.
@@ -28,68 +28,55 @@ export const site = defineSite({
 ```
 
 ```ts title="src/tools.ts"
-import { redirect } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { refused } from "pakshi";
-import { z } from "zod";
+import { action, field, go, query } from "pakshi";
 
 import { site } from "./site";
 
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Europe/London" });
 
-/** For a page: a GET that reads. */
-export const listTools = createServerFn().handler(async () => {
+/** What a page reads. */
+export const listTools = query(async () => {
   const tools = await site.data.tools.all({ orderBy: { name: "asc" } });
   return tools.map(({ id, name, publishedAt }) => ({ id, name, since: day.format(publishedAt) }));
 });
 
-const wish = z.object({ text: z.string().trim().min(1).max(200) });
-
-/** For a button or a form: a POST that changes something. */
-export const makeWish = createServerFn({ method: "POST" })
-  .validator((form: FormData) => wish.parse(Object.fromEntries(form)))
-  .handler(async ({ data }) => {
-    try {
-      await site.rateLimit("wish", { times: 5, per: "hour" });
-    } catch (error) {
-      if (refused(error, "too_many")) return "You have sent many wishes. Try again in an hour.";
-      throw error;
-    }
-    await site.system.data.wishes.create(data);
-    throw redirect({ to: "/thanks" });
-  });
+/** What a button or a form does. */
+export const makeWish = action({
+  input: { text: field.text({ maxLength: 200 }) },
+  limit: { times: 5, per: "hour" },
+  refusals: { too_many: "You have sent many wishes. Try again in an hour." },
+  run: async ({ input }) => {
+    await site.system.data.wishes.create(input);
+    return go("/thanks");
+  },
+});
 ```
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { ActionForm } from "pakshi/react";
 
 import { listTools, makeWish } from "../tools";
 
 export const Route = createFileRoute("/")({ loader: () => listTools(), component: Tools });
 
 function Tools() {
-  const tools = Route.useLoaderData();
-  const send = useServerFn(makeWish);
-  const [problem, setProblem] = useState<string>();
   return (
     <main>
-      {tools.map(({ id, name, since }) => (
+      {Route.useLoaderData().map(({ id, name, since }) => (
         <p key={id}>
           {name}, here since {since}
         </p>
       ))}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send({ data: new FormData(event.currentTarget) }).then(setProblem);
-        }}
-      >
-        <input name="text" aria-label="What should we buy?" required maxLength={200} />
-        <button>Send</button>
-        {problem && <p role="alert">{problem}</p>}
-      </form>
+      <ActionForm action={makeWish}>
+        {(form) => (
+          <>
+            <input {...form.field("text")} aria-label="What should we buy?" />
+            {form.errors.text}
+            <button disabled={form.pending}>Send</button>
+          </>
+        )}
+      </ActionForm>
     </main>
   );
 }
@@ -101,6 +88,19 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!</p> });
 ```
 
+## Queries and actions
+
+A **query** reads what a page shows. An **action** does what a button or a form is for. Both run on the server, and both describe what the page passes with `field`, as a collection does.
+
+- **Pakshi checks the input before `run`.** What a query can't read shows the page for what isn't there. An action says what is wrong beside each input.
+- **With `signedIn: true`, `run` gets the visitor's `account`.** Pakshi sends anybody else to sign in and back, and nothing has happened by then.
+- **Return `notFound()`** from `@tanstack/react-router` for something that isn't there: `(await site.data.tools.get(input)) ?? notFound()`.
+- **What they return goes to the browser,** also the parts that the page doesn't show. Return the fields that the page needs.
+- **The answer has to be there as a whole.** It holds texts, numbers, booleans, dates, lists, plain objects, Maps and Sets. Await a promise before you return it. A query or an action can also return one `File`, which the browser saves.
+- **A value from an address is read as its field says,** so `loader: ({ params }) => openTool(params)` works for a text and for a number.
+
+[Buttons and forms](./actions.mdx) has the rest: refusals in your own words, forms that keep what people typed, and a search box.
+
 ## Who acts: the visitor or the business
 
 `site` acts for the visitor who opened the page. `site.system` acts for the business, and nobody is asked who they are. Both have the same parts with the same names.
@@ -111,7 +111,7 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 | Records with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own, and those that name them in [`readers`](./accounts.mdx#let-that-person-read-the-record) | Everybody's |
 | Other records, and the answers of a form | Aren't there. Whoever has a [private link](./records.mdx#give-somebody-without-an-account-a-link) can read that record. | All of them |
 | `include: { account: true }` and [other people](./accounts.mdx#name-another-person-in-a-record) | Their `id` and `name` | The whole account |
-| `accounts` | `current()` and `require()` | Anybody's account: `get`, `list`, `all`, `add`, `update` |
+| `accounts` | `current()` | Anybody's account: `get`, `list`, `all`, `add`, `update` |
 | `access` | Whether the visitor may open something | The same for any account, and `give`, `end` and `holders` |
 | `left` on any collection | How many places are free, with those that the visitor holds while they pay | How many are free for somebody else |
 | `payments`, `shop.orders` | What the visitor paid or ordered. `refund` gives only that back. | Everybody's |
@@ -126,14 +126,10 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 ## Rules that cost people time
 
 - **If TypeScript doesn't know the address of a new page,** run `npm run check`. It writes `src/routeTree.gen.ts` first. In a shell, quote a file name with a `$` in it.
-- **Use `site` only in server code.** That is a server function, a server route or a file in `src/handlers`. In a loader or a component, `npm run build` stops, and `npm run dev` shows the error in the browser.
-- **Keep other server code out of a file with server functions.** A page takes that file to the browser. There, server functions lose their code, but a plain exported function that uses `site` or `pakshi` keeps it, so the site stops with the name of the function. Move it to another file, and import it into the server function. Types can stay.
-- **In a component, call a server function through `useServerFn`.** Otherwise its `redirect` does nothing, and a visitor stays on the page instead of going to the payment, the sign-in page, or the page that says why nothing is saved in a preview. A `loader` can call it directly.
-- **React empties a form after its `action`,** also when the server found a mistake, and the visitor types everything again. Use `onSubmit` as above where something can be wrong. `action` is fine for a form that should be empty afterwards.
-- **`router.invalidate()` is done before the page has the new data.** After a change, write `await router.invalidate({ sync: true })`, and only then say "Thank you". Otherwise the old answers stand below it for a moment, and people send the form again.
-- **What a server function returns goes to the browser,** also the parts that the page doesn't show. Return the fields that the page needs.
-- **Check every input with `.validator()`.** Anyone can call a server function with any values. For a form, pass the `FormData` as it is and check it with a schema, as `makeWish` does. Then nothing has to be read out of the form by hand.
-- **Use `method: "POST"` for everything that changes something,** and for what a visitor would not want in an address, such as a question to a doctor.
+- **Use `site` only in server code.** That is `run` of a query or an action, a server route, or a file in `src/handlers`. In a loader or a component, `npm run build` stops, and `npm run dev` shows the error in the browser.
+- **Keep other code out of a file with queries and actions.** The browser gets such a file with nothing in it but the queries and actions, so a page can't import anything else from it. The build stops and names what the page wants. Move that to another file, such as `src/shared.ts`. Types can stay.
+- **Anybody can call each query and action with any input,** also without your page. The input is checked, but `run` has to look who may do this. For code that only your handlers call, write a plain function in another file.
+- **Use an action for what a visitor would not want in an address,** such as a question to a doctor. The input of a query is in the address of its request, and that of an action isn't.
 - **Format dates on the server, with the time zone of the business.** The server's clock is UTC and the visitor's is their own, so `starts.toLocaleString()` in a component shows two different times.
 - **Use `site.now()`, `site.today()` and `site.at(day, time)`** instead of `new Date()`. They follow the business's time zone, and a test can move them.
 
@@ -145,7 +141,7 @@ An address with a slash at the end, such as `/tools/`, redirects to `/tools` for
 
 For a page without an entry, write `head: () => ({ meta: [{ title: "Opening hours" }] })`.
 
-For a page that doesn't exist, throw `notFound()` in the server function. `notFoundComponent` in `src/routes/__root.tsx` says what visitors see.
+For a page that doesn't exist, return `notFound()` in the query. `notFoundComponent` in `src/routes/__root.tsx` says what visitors see.
 
 ## Styles, fonts and pictures of your own
 
@@ -223,7 +219,7 @@ export const Route = createRootRoute({
 });
 ```
 
-Links, loaders and `<Form>` work as before. `onClick`, `useState` and a `<form>` with a function in `action` don't, because they run in the browser. During `npm run dev`, load such a page again yourself after a change. The code of the page must still be able to go to a browser, or the site can't be built. `npm run dev` and `npm run check` tell you when it can't.
+Links, loaders, `<Form>` and `<ActionForm>` work as before. `onClick`, `useState` and a `<form>` with a function in `action` don't, because they run in the browser. During `npm run dev`, load such a page again yourself after a change. The code of the page must still be able to go to a browser, or the site can't be built. `npm run dev` and `npm run check` tell you when it can't.
 
 To keep JavaScript on one page, write `{useLocation().pathname === "/cart" ? <Scripts /> : <NoScripts />}` in the root component.
 
@@ -286,8 +282,8 @@ export const Route = createFileRoute("/hooks/weather")({
 
 ## Refusals and errors
 
-- `too_many` comes from `site.rateLimit`, which counts for each visitor. Tell them when to try again. A program that calls your API has no cookie, so say who it is: `site.rateLimit("report", { times: 60, per: "hour", for: customerId })`.
-- `"readTools" in src/tools.ts uses "./site", which only works on the server` means that a page takes this code to the browser. Move `readTools` to another file, as above.
+- `too_many` comes from `limit` of an action and from `site.rateLimit`, which count for each visitor. Tell them when to try again, as `makeWish` does. A program that calls your API has no cookie, so say who it is: `site.rateLimit("report", { times: 60, per: "hour", for: customerId })`.
+- `"readTools" in src/tools.ts uses "./site", which only works on the server` means that a page takes this code to the browser. Call it in a query, or move what the page needs to another file.
 - "site only works while it answers a request or runs a handler" means that code used `site` while a file was loading. Move it into a function.
 - `The secret WEATHER_KEY has no value` says where to write it.
 - For all other codes, see [what a refusal is](./records.mdx#refusals).

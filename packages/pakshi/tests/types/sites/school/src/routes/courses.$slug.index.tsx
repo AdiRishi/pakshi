@@ -1,19 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { Image } from "pakshi/react";
+import { ActionForm, Image } from "pakshi/react";
 
 import { buyCourse } from "../buying";
 import { openCourse } from "../courses";
 
 export const Route = createFileRoute("/courses/$slug/")({
-  loader: ({ params }) => openCourse({ data: params }),
+  loader: ({ params }) => openCourse(params),
   component: CoursePage,
 });
 
 function CoursePage() {
   const { course, open, finished, total, next } = Route.useLoaderData();
   const { slug } = course;
-  const buy = useServerFn(buyCourse);
   return (
     <main>
       <h1>{course.title}</h1>
@@ -29,9 +27,9 @@ function CoursePage() {
           )}
         </>
       ) : (
-        <form action={() => buy({ data: { slug } })}>
-          <button>Buy for {course.price.text}</button>
-        </form>
+        <ActionForm action={buyCourse} values={{ slug }}>
+          {(form) => <button disabled={form.pending}>Buy for {course.price.text}</button>}
+        </ActionForm>
       )}
       {course.modules.map((module, first) => (
         <section key={module.id}>

@@ -1,28 +1,25 @@
 import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import { field, query } from "pakshi";
 
 import { languages } from "./languages";
 import { site } from "./site";
 
-const page = z.object({ language: z.enum(languages), slug: z.string() });
+const page = { language: field.select({ options: languages }), slug: field.text() };
 
-export const openArticle = createServerFn()
-  .validator(page)
-  .handler(async ({ data: { language, slug } }) => {
-    const article = await site.data.articles.get(
+export const openArticle = query({
+  input: page,
+  run: async ({ input: { language, slug } }) =>
+    (await site.data.articles.get(
       { slug },
       { language, include: { section: true, authors: true } },
-    );
-    if (!article) throw notFound();
-    return article;
-  });
+    )) ?? notFound(),
+});
 
-export const openSection = createServerFn()
-  .validator(page)
-  .handler(async ({ data: { language, slug } }) => {
+export const openSection = query({
+  input: page,
+  run: async ({ input: { language, slug } }) => {
     const section = await site.data.sections.get({ slug }, { language });
-    if (!section) throw notFound();
+    if (!section) return notFound();
     const { items } = await site.data.articles.list({
       language,
       where: { sectionId: section.id },
@@ -30,4 +27,5 @@ export const openSection = createServerFn()
       limit: 20,
     });
     return { section, articles: items };
-  });
+  },
+});

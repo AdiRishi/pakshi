@@ -213,6 +213,33 @@ const sections: readonly Section[] = [
     },
   },
   {
+    title: "Queries and actions",
+    guide: "actions",
+    from: {
+      "src/page/query.ts": { query: "`query(options)`" },
+      "src/page/action.ts": { action: "`action(options)`" },
+      "src/page/types.ts": {
+        QueryOptions: "Options of `query`",
+        ActionOptions: "Options of `action`",
+        Refuse: "`refuse` in `run` of an action",
+        Answer: "What an action answers",
+      },
+      "src/page/go.ts": { go: "`go(to)`" },
+      "src/react/action-form.tsx": { ActionForm: "`<ActionForm>`" },
+      "src/react/form-parts.ts": {
+        FormParts: "What `<ActionForm>` and `<Form>` give to your inputs",
+      },
+      "src/react/use-action.ts": {
+        useAction: "`useAction(action)`",
+        UsedAction: "What `useAction` gives",
+      },
+      "src/react/use-query.ts": {
+        useQuery: "`useQuery(query, input)`",
+        UsedQuery: "What `useQuery` gives",
+      },
+    },
+  },
+  {
     title: "`pakshi/react`",
     guide: "pages",
     from: {
