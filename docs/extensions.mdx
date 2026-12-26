@@ -95,7 +95,7 @@ site.on("seats.sold", {
 - **`own` only sees the extension's own `data`,** accounts and payments. A site can't reach an extension's records, so give it methods for what it needs.
 - **`own` acts for the visitor and `own.system` for the business,** [as in a site](./pages.mdx#who-acts-the-visitor-or-the-business). A method can also be called from a handler of the site, so use `own.system` in it unless it is about the visitor.
 - **`id` is permanent.** The stored data belongs to it.
-- **`payment.paid` for an extension's sale goes to the extension** and not to the site. Send an event of your own with `own.emit`.
+- **`payment.paid` for an extension's sale goes to the extension** and not to the site. Send an event of your own with `own.emit`, or with the `emit` that `own.system.batch` gives you to send it together with what you write. Both take [`once`](./events-and-jobs.mdx#send-an-event-of-your-own).
 - **`needs` lists the features that the site must have.** A site without them doesn't compile.
 - **Publish it as a normal npm package** with `pakshi` and `@pakshi/module` as peer dependencies.
 

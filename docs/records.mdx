@@ -273,7 +273,7 @@ async function swapDays(first: string, second: string) {
 }
 ```
 
-`create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes.
+`create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes and events. Its function gets a second argument with `emit`, which [sends an event of your own](./events-and-jobs.mdx#send-an-event-of-your-own) together with them.
 
 Every record gets an ID of its own. Give one yourself only if something else knows the record by it already, as in `create(values, { id })`. That is for records that you move here, and for a call that a program may send twice: the second time is refused as `"duplicate"`.
 

@@ -3,16 +3,18 @@ import {
   type Collections,
   type Currency,
   type DataCheck,
+  type EventCheck,
   type Extension,
   type Fields,
-  type New,
   type Read,
   type Site,
 } from "pakshi/extension";
 
 type Needs = "accounts" | "payments" | "email";
-type Host<D extends Collections, N extends Needs> = Site<
-  { name: string; timeZone: string; languages: readonly [string]; data: D } & ([N] extends [never]
+type Host<D extends Collections, N extends Needs, E extends Record<string, Fields> = {}> = Site<
+  { name: string; timeZone: string; languages: readonly [string]; data: D; events: E } & ([
+    N,
+  ] extends [never]
     ? {}
     : { email: { from: string } }) &
     ("accounts" extends N ? { accounts: { join: "anyone" } } : {}) &
@@ -23,7 +25,6 @@ type Host<D extends Collections, N extends Needs> = Site<
 type Own<D extends Collections, E extends Record<string, Fields>, N extends Needs> = Pick<
   Host<D, N>,
   | "data"
-  | "batch"
   | "accounts"
   | "access"
   | "payments"
@@ -37,17 +38,18 @@ type Own<D extends Collections, E extends Record<string, Fields>, N extends Need
   | "action"
   | "report"
   | "tile"
-> & {
-  /** For handlers and jobs, where there is no visitor. */
-  readonly system: Omit<Host<D, N>["system"], "accounts"> & {
-    /** Without `add`, because only the site knows which fields its accounts must have. */
-    readonly accounts: "accounts" extends N
-      ? Omit<Host<D, N>["system"]["accounts"], "add">
-      : Host<D, N>["system"]["accounts"];
+> &
+  // Its own events come to the site. So it can send them, and not hear them.
+  Pick<Host<D, N, E>, "batch" | "emit"> & {
+    /** For handlers and jobs, where there is no visitor. */
+    readonly system: Omit<Host<D, N>["system"], "accounts" | "batch"> &
+      Pick<Host<D, N, E>["system"], "batch"> & {
+        /** Without `add`, because only the site knows which fields its accounts must have. */
+        readonly accounts: "accounts" extends N
+          ? Omit<Host<D, N>["system"]["accounts"], "add">
+          : Host<D, N>["system"]["accounts"];
+      };
   };
-  /** Sends one of the extension's events to the site. */
-  emit<N extends keyof E & string>(event: N, values: New<E[N]>): Promise<void>;
-};
 
 /**
  * A feature that other sites can add. `own` is the same client that a site has, but it only sees the
@@ -72,7 +74,7 @@ export const defineExtension =
     data: D & DataCheck<NoInfer<D>, "accounts" extends NoInfer<N> ? true : false>;
     /** Features that the site must have. You get `own.system.accounts` and `own.payments`, which work with your own data. A sale in a currency that the site doesn't collect is refused as "invalid", before anything is held. */
     needs?: readonly N[];
-    events?: E;
+    events?: E & EventCheck<NoInfer<E>>;
     setup: (own: Own<D, E, N>, options: Options) => Methods;
   }) =>
   (options: Options): Extension<Methods, { [K in keyof E]: Read<E[K], true> }, N> =>
