@@ -65,6 +65,10 @@ export const Note = Schema.TaggedUnion({
   needs_buyer: {},
   /** Staff have to decide first. */
   paused: {},
+  warned: {},
+  taking_a_break: { staff: Text, until: Schema.Int, timeZone: Text },
+  /** `null` if the day has come. */
+  goes_on: { staff: Schema.NullOr(Text) },
   stopped: { by: Schema.Literals(["buyer", "site"]) },
   stopped_by_staff: { staff: Text, now: Schema.Boolean },
   kept: {},
@@ -111,6 +115,8 @@ export const Alert = Schema.TaggedUnion({
   /** Pakshi can't send it: the provider doesn't let it, or the payment is on another account. */
   refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
   payment_unclear: { said: Text },
+  /** The provider has it, and Pakshi broke while it wrote that down. */
+  uncounted: { amount: Amount },
   /** The provider has another amount than Pakshi asked for, so nothing was delivered. */
   wrong_amount: { provider: Text, has: Amount, asked: Amount },
   /** It was opened with the keys of another merchant account. */

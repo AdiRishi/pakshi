@@ -19,6 +19,7 @@ import { compareTakenBack } from "../refunding/taken-back.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
+import { settle } from "../settling/settle.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { openAlerts } from "./alerts.ts";
 import { staffName } from "./lines.ts";
@@ -115,6 +116,31 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     left,
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
   yield* decideTaken(payment);
+});
+
+/** Nobody pays it any more, so whatever has arrived for it goes back. */
+export const giveBackUncounted = Effect.fnUntraced(function* ({
+  payment: id,
+}: InputOf<typeof money, "give_back">) {
+  const { sql, payments, attempts, watched } = yield* Books;
+  const payment = yield* payments.one(id);
+  if (!payment) return yield* missing();
+  const alerts = yield* openAlerts(50, sql`a.payment_id = ${id}`);
+  if (!alerts.some(({ alert }) => alert?._tag === "uncounted"))
+    return yield* staffRefusal("condition", forStaff.said("refund.counted"));
+  // Of one that is paid, only what came a second time goes back.
+  if (payment.state !== "paid") {
+    const call = yield* Call;
+    yield* startRefund({
+      target: { payment: id },
+      amount: null,
+      keep: false,
+      once: null,
+      cause: { _tag: "staff", name: yield* staffName },
+    }).pipe(Effect.provideService(Call, { ...call, extension: payment.extension }));
+  }
+  for (const attempt of yield* attempts.find(sql`payment_id = ${id} AND ${watched}`))
+    yield* settle(attempt.id);
 });
 
 const openRefund = Effect.fnUntraced(function* (id: string) {

@@ -201,7 +201,8 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */
 const stopPayment = Effect.fnUntraced(function* (payment: Payment) {
   const { sql, payments, subscriptions, attempts, watched, note } = yield* Books;
-  const one = yield* subscriptions.one(payment.subscriptionId);
+  const plan = yield* subscriptions.one(payment.subscriptionId);
+  const one = plan?.nextPayment === payment.id ? plan : null;
   if (one?.state === "waiting") return yield* endNow(one, "refunded");
   if (one?.state === "active") {
     yield* stopRenewing(one);

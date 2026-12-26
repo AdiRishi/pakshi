@@ -5,7 +5,11 @@ import type { en } from "./en.ts";
 export const fr = translation<typeof en>()({
   "opens.payments": "Paiements",
   "did.money.export": "A téléchargé les paiements d'une période",
+  "did.money.pause": "A mis {thing} en pause",
+  "did.money.go_on": "A mis fin à la pause de {thing}",
   "did.money.refund": "A remboursé {thing}",
+  "did.money.give_back":
+    "A remboursé de l'argent pour {thing} que Pakshi n'avait pas pu enregistrer",
   "did.money.refund_again": "A relancé un remboursement de {thing}",
   "did.money.refund_is_done": "A marqué un remboursement de {thing} comme fait à la main",
   "did.money.refund_was_marked": "A indiqué quel remboursement de {thing} avait été fait à la main",
@@ -56,6 +60,7 @@ export const fr = translation<typeof en>()({
   "note.started": "Quelqu'un veut payer « {title} ».",
   "note.on_its_way": "L'argent est en route depuis la banque.",
   "note.arrived": "L'argent est arrivé.",
+  "note.warned": "L'acheteur a reçu un e-mail annonçant le prochain paiement.",
   "note.nothing_to_pay": "Il n'y avait rien à payer.",
   "note.allGoesBack": "Tout est remboursé.",
   "note.cancelled_unpaid": "Annulé avant d'être payé.",
@@ -84,6 +89,9 @@ export const fr = translation<typeof en>()({
   "note.stopped_by_site": "Le site l'a arrêté. Il ne sera pas renouvelé.",
   "note.ended_by_staff": "{staff} y a mis fin dans Studio.",
   "note.stopped_by_staff": "{staff} l'a arrêté dans Studio. Il ne sera pas renouvelé.",
+  "note.taking_a_break": "{staff} l'a mis en pause jusqu'au {day}.",
+  "note.goes_on": "La pause est finie, et l'abonnement continue.",
+  "note.goes_on_by_staff": "{staff} a mis fin à la pause.",
   "note.kept": "Finalement, l'acheteur le garde. Il sera renouvelé.",
   "alert.unreadable":
     "Pakshi n'arrive pas à lire ceci. Vérifiez chez votre prestataire si quelque chose reste ouvert.",
@@ -127,6 +135,8 @@ export const fr = translation<typeof en>()({
     "Connectez-vous-y et remboursez {amount}. Indiquez-le ensuite sur la page du paiement.",
   "alert.payment_unclear":
     "Pakshi n'arrive pas à savoir si ceci est payé. Il continue de vérifier.",
+  "alert.uncounted":
+    "{amount} est arrivé pour ceci, et Pakshi n'a pas pu l'enregistrer. La faute est de notre côté. Pakshi réessaie toutes les quelques heures. Si l'acheteur ne peut pas attendre, remboursez-le.",
   "alert.wrong_amount":
     "{provider} a reçu {has} pour ceci, et Pakshi avait demandé {asked}. Rien n'a donc été livré. Remboursez {has} chez {provider}.",
   "alert.other_account":
@@ -150,6 +160,7 @@ export const fr = translation<typeof en>()({
   "job.advice":
     "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
   gone: "Cela n'existe plus.",
+  "refund.counted": "Cet argent est enregistré maintenant. Regardez le paiement à nouveau.",
   "refund.done": "Cet argent est déjà remboursé.",
   "refund.tooMuch": "C'est plus que ce qui reste.",
   "refund.askingFirst":
@@ -211,8 +222,13 @@ export const fr = translation<typeof en>()({
     "Quand l'argent arrive pour quelque chose qui n'est plus disponible. Tout est rendu.",
   "email.failed": "Un paiement n'a pas fonctionné",
   "email.failedWhen": "Quand la banque refuse un paiement, par exemple pour un renouvellement.",
+  "email.chargeSoon": "Un débit arrive",
+  "email.chargeSoonWhen":
+    "Avant de débiter une carte pour une nouvelle année, après une période gratuite ou moins chère, ou après une longue pause.",
   "email.to_pay": "C'est le moment de payer",
   "email.to_payWhen": "Quand un renouvellement est dû et que l'acheteur doit l'approuver.",
+  "email.break": "Un abonnement est en pause",
+  "email.breakWhen": "Quand l'équipe met un abonnement en pause jusqu'à un jour donné.",
   "email.stopped": "Un abonnement a été arrêté",
   "email.stoppedWhen": "Quand quelqu'un arrête son abonnement.",
   "email.over": "Un abonnement est terminé",
@@ -222,6 +238,7 @@ export const fr = translation<typeof en>()({
   "value.paidOn": "Jour du paiement",
   "value.startsOn": "Jour du début",
   "value.dueOn": "Jour de l'échéance",
+  "value.goesOn": "Jour de la reprise",
   "value.endsOn": "Dernier jour",
   "did.money.ask": "A rédigé une demande de paiement, {thing}",
   "did.money.take_bill_back": "A retiré la demande de paiement {thing}",
@@ -239,6 +256,10 @@ export const fr = translation<typeof en>()({
   "record.no_name": "Écrivez le nom de l'acheteur.",
   "record.no_place":
     "Choisissez où se trouve l'acheteur, ou indiquez qu'il garde son adresse pour lui.",
+  "pause.day": "Choisissez un jour après aujourd'hui, dans un an au plus.",
+  "pause.cannot":
+    "Il ne peut pas être mis en pause maintenant. Il doit être payé, se renouveler, et n'attendre ni paiement ni décision.",
+  "pause.over": "Il n'est plus en pause.",
   "record.later": "Choisissez aujourd'hui ou un jour passé.",
   "record.paid": "C'est déjà payé, ou l'argent est en route.",
   "record.over": "Plus personne ne peut payer ceci.",

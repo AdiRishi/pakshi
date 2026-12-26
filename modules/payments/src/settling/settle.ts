@@ -1,4 +1,5 @@
 import { log, tell, transaction } from "@repo/module/runtime";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -166,11 +167,42 @@ export const close = Effect.fnUntraced(function* (attempt: Attempt) {
   return (yield* writeDown(attempt, heard, false)) ?? (yield* settle(attempt.id));
 });
 
+/** Names the alert for money that arrived and that nothing could be done with. */
+const uncountedAlert = ({ id }: Pick<Attempt, "id">) => `uncounted:${id}`;
+
 /**
- * Does what follows from an answer. `null` if something else changed the attempt while the provider
- * answered. Then nobody knows which is newer, so the provider has to be asked again.
+ * Does what follows from an answer. Money that is there and breaks something here must not get lost, so
+ * staff hear of it, and the clock tries again.
  */
-const writeDown = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, scheduled: boolean) {
+const writeDown = (attempt: Attempt, heard: Heard, scheduled: boolean) => {
+  const written = follow(attempt, heard, scheduled);
+  if (heard.state !== "paid" || attempt.amount === 0) return written;
+  return Effect.catchCauseIf(
+    written,
+    (cause) => !Cause.hasInterruptsOnly(cause),
+    (cause) => notCounted(attempt, cause),
+  );
+};
+
+const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.Cause<unknown>) {
+  const { attempts, alertStaff } = yield* Books;
+  yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
+  if (!(yield* attempts.isStill(attempt))) return null;
+  yield* lookLater(attempt);
+  const amount = { minorUnits: attempt.amount, currency: attempt.currency };
+  yield* alertStaff(
+    uncountedAlert(attempt),
+    { payment: attempt.paymentId, subscription: attempt.subscriptionId },
+    { _tag: "uncounted", amount },
+  );
+  return "unknown";
+}, transaction);
+
+/**
+ * `null` if something else changed the attempt while the provider answered. Then nobody knows which is
+ * newer, so the provider has to be asked again.
+ */
+const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, scheduled: boolean) {
   const { payments, attempts, alertStaff, alertOnce, solved } = yield* Books;
   if (!(yield* attempts.isStill(attempt))) return null;
   const about = { payment: attempt.paymentId, subscription: attempt.subscriptionId };
@@ -198,6 +230,7 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, s
     const arrived = { attempt, at: heard.at.getTime(), reference, method };
     yield* rememberCard(arrived);
     yield* attempt.kind === "card" ? saveCard(arrived) : receive(arrived, payment);
+    yield* solved(uncountedAlert(attempt));
     return "paid";
   }
   yield* solved(wrongMoney);

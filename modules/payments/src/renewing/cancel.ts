@@ -3,10 +3,12 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { isBoughtAgain } from "../books/in-parts.ts";
 import type { Subscription } from "../books/rows.ts";
 import type { Note } from "../books/story.ts";
 import { announce } from "../receipts/announce.ts";
 import { isOnItsWay } from "../rules/attempts.ts";
+import { isPaidUp } from "../rules/renewals.ts";
 import { changeAccess } from "./access.ts";
 import { periodOf, periodWhileCharging } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
@@ -56,10 +58,11 @@ const countNextMoney = Effect.fnUntraced(function* (one: Subscription) {
 export const renewAfterAll = Effect.fnUntraced(function* (id: string) {
   const { subscriptions, note } = yield* Books;
   const one = yield* subscriptions.one(id);
-  if (!one || one.renews || one.replacedBy !== null) return;
+  if (!one || one.renews || one.replacedBy !== null || isPaidUp(one)) return;
   const now = yield* Clock.currentTimeMillis;
   if (one.paidUntil <= now) return;
   if (one.state !== "active" && one.state !== "waiting") return;
+  if (yield* isBoughtAgain(one)) return;
   const nextPayment = yield* countNextMoney(one);
   yield* saveSubscription(one.id, { renews: true, ...(nextPayment !== null && { nextPayment }) });
   if (one.state === "active")
