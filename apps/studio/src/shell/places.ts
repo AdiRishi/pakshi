@@ -25,6 +25,7 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["member", () => ({ to: "/settings/team" })],
   ["role", (id) => ({ to: "/settings/roles/$id", params: { id } })],
   ["delivery", (id) => ({ to: "/settings/delivery/$id", params: { id } })],
+  ["zone", (id) => ({ to: "/settings/delivery/zones/$id", params: { id } })],
   ["email", (id) => ({ to: "/settings/emails/$id", params: { id } })],
 ]);
 

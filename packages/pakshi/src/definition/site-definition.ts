@@ -176,6 +176,12 @@ export interface SiteDefinition {
     account?: `/${string}`;
     payment?: `/${string}`;
     checkout?: `/${string}`;
+    /**
+     * Where buyers come after they have paid, and where every email about their order leads. It gets
+     * `?order=<link>`, for `site.shop.orders.get({ link })`. Whoever has that address sees the order, so
+     * it is kept from search engines and from other sites. Without it, Pakshi has a page for that.
+     */
+    order?: `/${string}`;
   };
   /** The site sends emails. Adds `site.system.email`. `accounts` and `payments` need it, for sign-in codes and receipts. */
   email?: {

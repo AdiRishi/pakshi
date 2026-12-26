@@ -314,8 +314,12 @@ export function pakshi(): PluginOption {
   const checkSiteOfApp: Plugin = {
     name: "pakshi:check-app",
     apply: ({ plugins }, { command }) => command === "build" && hasOwnCloudflare(plugins, ours),
-    async configResolved({ root: folder, resolve: { alias }, logger }) {
-      await checkApp(folder, alias, (line) => logger.warn(line));
+    async configResolved(config) {
+      await checkApp(config.resolve.alias, {
+        root: config.root,
+        hasRoutes: hasTanStack(config),
+        warn: (line) => config.logger.warn(line),
+      });
     },
   };
 

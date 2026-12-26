@@ -195,7 +195,11 @@ function Entries({ collection, add }: EntriesProps) {
     ...entriesPage(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
     ...shown,
   });
-  const rows = query.data?.items;
+  const found = query.data?.items;
+  const isWhole =
+    view.id === "all" && !view.search && !view.sort && !Object.keys(view.filters).length;
+  const tree = isWhole && found ? additionsTo(name).arrange?.(found) : undefined;
+  const rows = tree?.rows ?? found;
   const playing = usePlaying();
   const { title, columns, recordings } = useEntryColumns({
     collection,
@@ -229,7 +233,7 @@ function Entries({ collection, add }: EntriesProps) {
         label={label}
         rows={rows}
         total={total}
-        title={{ ...title, linkTo }}
+        title={{ ...title, linkTo, depthOf: tree?.depthOf }}
         columns={columns}
         filters={[
           ...filters,

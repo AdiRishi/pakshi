@@ -12,6 +12,7 @@ import { leaveCookies } from "./calling/cookies.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, catchPageErrors, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
+import { keepPrivate } from "./worker/page.ts";
 import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
 import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
@@ -74,7 +75,8 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     if (sameWithoutSlash) return movedTo(sameWithoutSlash);
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = visit.onlyLooks ? asPreview(finished, draft) : finished;
-    return nameVersion(request, env, leaveCookies(visit, shown));
+    const answer = leaveCookies(visit, shown);
+    return nameVersion(request, env, visit.hasPrivateLink ? keepPrivate(answer) : answer);
   }
 
   return {

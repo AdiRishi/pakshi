@@ -66,6 +66,14 @@ const Listed = Schema.Struct({
 });
 export type ListedOrder = typeof Listed.Type;
 
+/** What the list of people says of somebody who has bought. */
+export const OrdersOfPerson = Schema.Struct({
+  person: Schema.String,
+  orders: Schema.Int,
+  /** When they placed the last one. */
+  last: Time,
+});
+
 /** Some of the things of one line of an order. */
 const Things = Schema.Array(
   Schema.Struct({
@@ -84,8 +92,8 @@ const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
 export const OrdersAsked = Schema.Struct({
   ...sortedListing,
   /**
-   * The first two are queues, with whoever has waited longest first. `where` goes by `at`, `status`
-   * and `country`.
+   * The first two are queues, with whoever has waited longest first. `where` goes by `at`, `status`,
+   * `country` and `person`, which is an ID.
    */
   show: Schema.Literals(["to_send", "to_collect", "unpaid", "sent", "all"]),
 });
@@ -116,6 +124,13 @@ export const orders = contract("orders", {
       who: reading,
       reads: true,
     }),
+    of_people: operation({
+      says: "How many orders each of these people has placed. Whoever has none is left out.",
+      input: { people: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) },
+      output: Schema.Array(OrdersOfPerson),
+      who: reading,
+      reads: true,
+    }),
     get: operation({
       says: "One order for Studio, by its number, or by its ID as long as it has none.",
       input: { order: Schema.String },
@@ -126,6 +141,8 @@ export const orders = contract("orders", {
         phone: Text,
         address: Order.fields.address,
         accountId: Text,
+        /** Whose it is, also of a guest. `null` before it is placed, and once they are erased. */
+        personId: Text,
         lines: Schema.Array(
           Schema.Struct({
             id: Schema.String,
@@ -316,6 +333,13 @@ export const orders = contract("orders", {
         phone: Text,
         address: Schema.NullOr(PlaceSchema),
       },
+      output: Schema.Void,
+      who: editing,
+      ...ofOrder,
+    }),
+    new_link: operation({
+      says: "Ends the link with which a buyer opens their order, for one that somebody else has, and emails the buyer a new one.",
+      input: { id: Schema.String },
       output: Schema.Void,
       who: editing,
       ...ofOrder,

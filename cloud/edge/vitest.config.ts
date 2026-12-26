@@ -9,11 +9,12 @@ const read = (file: string) => readFileSync(fileURLToPath(import.meta.resolve(fi
 export default workerTests({
   main: "./src/worker.ts",
   miniflare: {
-    bindings: { INSTALLATION: "try" },
     kvNamespaces: ["DIRECTORY"],
     durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
     workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },
     r2Buckets: ["FILES", "BUILDS"],
+    bindings: { INSTALLATION: "try", EMAIL_ADDRESS: "sites@sites.example", EMAILS_A_DAY: 2 },
+    email: { send_email: [{ name: "EMAIL" }] },
     serviceBindings: { RUNTIMES: "runtimes" },
     workers: [
       {

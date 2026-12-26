@@ -20,6 +20,7 @@ import { decode } from "../data/decode.ts";
 import { type AnySite, type FilesOfTexts, partsOfSite } from "../define-site.ts";
 import { signInPath } from "../features/accounts.ts";
 import { UnknownHandler } from "../handlers/registry.ts";
+import { receive, webhookAt } from "../handlers/webhooks.ts";
 import { wayBack } from "../react/way-back.ts";
 import { introduce, runtimeIn } from "./introduce.ts";
 import { beginWork, tellFailure, type Work } from "./log.ts";
@@ -64,6 +65,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
   const askAsBusiness = callerOf({ ...own, actor: "business" });
+  const business = { actor: "business", extension: null, definition, ask: askAsBusiness } as const;
 
   /** For work that no visitor began. */
   const contextIn = (env: SiteBindings, origin: string | null, work: Work) =>
@@ -101,7 +103,11 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       return {
         // SAFETY: Every handler gets an object.
         ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(name, decode(input) as ValueObject),
+          registry.run(
+            name,
+            // Another service can write an object that looks like a value of Pakshi.
+            (registry.isWebhook(name) ? input : decode(input)) as ValueObject,
+          ),
         ),
       };
     } catch (error) {
@@ -142,6 +148,11 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     /** Answers everything below `/pakshi/`. `caller` is what the binding says through which it came. */
     async answerPakshi(request: Request, env: SiteBindings, work: Work, caller: SiteCaller) {
       const { pathname } = new URL(request.url);
+      const webhook = webhookAt(pathname);
+      if (webhook !== null)
+        return runIn(contextFor(request, env, work), () =>
+          receive(registry.webhooks, webhook, request, { scope: business, work }),
+        );
       if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
         return release.ask(env, new Request(request), work);
       const isTrue = await isFromRuntime(request, env, work, caller);

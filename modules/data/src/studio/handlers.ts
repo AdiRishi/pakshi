@@ -23,6 +23,7 @@ import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry, openVersion } from "./entries/open.ts";
+import { putInto } from "./entries/put-into.ts";
 import {
   askForReviewOfEntry,
   beforeRepeat,
@@ -111,6 +112,7 @@ export const staffModules = [
       save_draft: said(saveEntry),
       publish: said(publishEntry),
       unpublish: said(unpublishEntry),
+      put_into: said(putInto),
       schedule: said(scheduleEntry),
       unschedule: said(unscheduleEntry),
       take_offline_at: said(takeEntryOfflineAt),

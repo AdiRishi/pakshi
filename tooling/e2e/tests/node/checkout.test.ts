@@ -6,15 +6,17 @@ import { addJumper, openCheckout, staff } from "./studio/school";
 let jumper = "";
 beforeAll(async () => {
   ({ small: jumper } = await addJumper("Checkout jumper", 20));
-  const save = (id: string, name: string, countries: string[], price: number) =>
+  const save = (id: string, name: string, goesTo: string[], price: number) =>
     staff.call("shop.save_delivery", {
       id,
       name: { "en-GB": name },
       help: {},
-      countries,
+      goesTo,
+      notTo: [],
       collects: false,
-      price: { $money: [price, "GBP"] },
+      price: { by: "order", price: { $money: [price, "GBP"] } },
       freeFrom: null,
+      notFor: [],
     });
   await save("abroad", "By air", ["US", "IN", "AE"], 900);
   await save("tomorrow", "By tomorrow", ["GB"], 1200);

@@ -14,7 +14,13 @@ import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
 import { backupRules, modules } from "../modules.ts";
-import { liveRelease, goLive, prepareRelease, refuseHalfRewound } from "../releases.ts";
+import {
+  goLive,
+  knownReleases,
+  liveRelease,
+  prepareRelease,
+  refuseHalfRewound,
+} from "../releases.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
 
@@ -27,6 +33,10 @@ const status = Effect.gen(function* () {
     accepts: acceptedFormats,
     live: live && live.number,
     runtimes: { live: versions.live(), all: versions.all },
+    releases: (yield* knownReleases).map((release) => ({
+      release,
+      version: versions.versionOf(release),
+    })),
   };
 }).pipe(orRefuse);
 
@@ -93,13 +103,18 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("switchRuntime", ({ payload }) => switchRuntime(payload.to))
     .handle("leftBehind", ({ payload }) => leftBehind(payload))
     .handle("prepare", ({ payload }) =>
-      prepareRelease(payload).pipe(
-        Effect.map((release) => ({ release })),
-        orRefuse,
-      ),
+      Effect.gen(function* () {
+        const release = yield* prepareRelease(payload);
+        (yield* Versions).prepare(release, yield* knownReleases);
+        return { release };
+      }).pipe(orRefuse),
     )
     .handle("activate", ({ payload: { release } }) =>
-      orRefuse(Effect.as(goLive(release), { live: release })),
+      Effect.gen(function* () {
+        yield* goLive(release);
+        (yield* Versions).activate(release);
+        return { live: release };
+      }).pipe(orRefuse),
     )
     .handle("disconnect", () =>
       calling({ actor: "business" }, disconnectProviders).pipe(

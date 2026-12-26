@@ -4,14 +4,14 @@ import { expect, it } from "vitest";
 
 it("counts the emails of a day for each project", async () => {
   const take = (project = "walks") =>
-    env.USAGE.getByName(project).take("emails", 1, { most: 2, seconds: 24 * 60 * 60 });
-  expect([await take(), await take(), await take()]).toEqual([true, true, false]);
-  expect(await take("songs")).toBe(true);
+    env.USAGE.getByName(project).take("emails notice", 1, { most: 2, seconds: 24 * 60 * 60 });
+  expect([await take(), await take(), await take()]).toEqual([null, null, expect.any(Number)]);
+  expect(await take("songs")).toBeNull();
 });
 
 it("goes on counting after it has forgotten a quiet day", async () => {
   const usage = env.USAGE.getByName("walks");
-  await usage.take("emails", 1, { most: 2, seconds: 0 });
+  await usage.take("emails notice", 1, { most: 2, seconds: 0 });
   expect(await runDurableObjectAlarm(usage)).toBe(true);
   // Nothing is left to look at, so there is no other alarm.
   expect(await runDurableObjectAlarm(usage)).toBe(false);

@@ -23,7 +23,7 @@ import { Show } from "../fields/show.tsx";
 import { isBlank } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
-import { MoneyAbout, useHasMoney } from "../money/about.tsx";
+import { MoneyAbout } from "../money/about.tsx";
 import { Notes } from "../notes/notes.tsx";
 import { RecordsOf } from "../records/related.tsx";
 import { editable, isSetBySite, useRecordForm } from "../records/use-record-form.ts";
@@ -33,6 +33,7 @@ import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
+import { OrdersOf } from "../shop/orders/of-person.tsx";
 import { Access } from "./access.tsx";
 import { ChangeAddress } from "./change-address.tsx";
 import { nameOfPerson, personQuery, refreshPeople, valuesOf, type Person } from "./data.ts";
@@ -44,7 +45,9 @@ import {
   useTitlesIn,
   type Accounts,
 } from "./fields.ts";
+import { GroupsOf } from "./groups.tsx";
 import { PersonFields } from "./person-fields.tsx";
+import { useFormsByEmail, useWhatStays } from "./what-stays.ts";
 import { words } from "./words.ts";
 
 /** Leads back to the list as somebody left it. */
@@ -111,9 +114,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
     },
   });
 
-  const names = usePageNames();
   const { invite, block, remove, held } = useActions(person);
-  const hasPaid = useHasMoney({ accountId: id });
   const [isReaddressing, setIsReaddressing] = useState(false);
   const address: Action = {
     label: text.address,
@@ -121,17 +122,16 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
     onAction: () => setIsReaddressing(true),
   };
   const history = useHistoryOf({ kind: "person", collection: null, id, name });
-  const howToJoin = isOpenTo(accounts.join, email ?? "") ? text.canJoin : text.canInvite;
-  const account =
-    blockedAt !== null
-      ? text.blockedOn(momentInside(blockedAt))
-      : !hasAccount
-        ? email
-          ? howToJoin
-          : text.cantSignIn
-        : joinedAt === null
-          ? text.neverSignedIn
-          : text.joined(momentInside(joinedAt));
+  const { join } = accounts;
+  const sayAccount = () => {
+    if (join === null) return null;
+    if (blockedAt !== null) return text.blockedOn(momentInside(blockedAt));
+    if (hasAccount)
+      return joinedAt === null ? text.neverSignedIn : text.joined(momentInside(joinedAt));
+    if (!email) return text.cantSignIn;
+    return isOpenTo(join, email) ? text.canJoin : text.canInvite;
+  };
+  const account = sayAccount();
 
   const ids = wayOf("accounts")?.ids ?? [];
   const at = ids.indexOf(id);
@@ -154,11 +154,10 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
       facts={
         <span className="flex flex-wrap gap-x-4">
           <span>{text.addedOn(momentInside(createdAt))}</span>
-          <span>{account}</span>
+          {account !== null && <span>{account}</span>}
           {joinedAt === null && invitedAt !== null && (
             <span>{text.invitedOn(momentInside(invitedAt))}</span>
           )}
-          {hasPaid && <TextLink link={<Anchor href="#money" />}>{names.payments}</TextLink>}
           {email && <TextLink link={<Anchor href={`mailto:${email}`} />}>{email}</TextLink>}
           {phone && (
             <TextLink link={<Anchor href={`tel:${phone.replaceAll(/[^\d+]/gu, "")}`} />}>
@@ -174,7 +173,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           ...(canEdit && hasSignedIn ? [address] : []),
         ],
         history,
-        ...(canEdit ? [[block, remove]] : []),
+        ...(canEdit ? [[...(block ? [block] : []), remove]] : []),
       ]}
       beside={{
         previous: beside(text.previous, ids[at - 1]),
@@ -209,11 +208,27 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
             {null}
           </Notice>
         )}
+        <OrdersOf person={{ id, name }} />
+        <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
+        {email && <MessagesFrom email={email} />}
+        {collections
+          .filter(({ owned }) => owned)
+          .map((collection) => (
+            <RecordsOf
+              key={collection.name}
+              collection={collection}
+              by={{ field: "accountId", id, title: name }}
+            />
+          ))}
+        <Notes about={{ kind: "person", collection: null, id }} />
+        <GroupsOf person={person} />
         {canEdit && (
-          <Form form={form}>
-            <PersonFields about={about} own={own} form={form} titles={titles} />
-            {hasSignedIn && <p className="text-muted-foreground">{text.emailFixed}</p>}
-          </Form>
+          <Section title={text.details}>
+            <Form form={form}>
+              <PersonFields about={about} own={own} form={form} titles={titles} />
+              {hasSignedIn && <p className="text-muted-foreground">{text.emailFixed}</p>}
+            </Form>
+          </Section>
         )}
         {shown.length > 0 && (
           <Section title={canEdit ? text.notYours : text.details}>
@@ -242,24 +257,22 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
             </ul>
           </Section>
         )}
-        <Notes about={{ kind: "person", collection: null, id }} />
-        <Access accountId={id} name={name} hasAccount={hasAccount} />
-        <div id="money" className="empty:hidden">
-          <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
-        </div>
-        {collections
-          .filter(({ owned }) => owned)
-          .map((collection) => (
-            <RecordsOf
-              key={collection.name}
-              collection={collection}
-              by={{ field: "accountId", id, title: name }}
-            />
-          ))}
+        {join !== null && <Access accountId={id} name={name} hasAccount={hasAccount} />}
       </div>
       {isReaddressing && <ChangeAddress person={person} onClose={() => setIsReaddressing(false)} />}
     </Page>
   );
+}
+
+/** What somebody has sent with the forms of the website, by the address that they typed there. */
+function MessagesFrom({ email }: { email: string }) {
+  return useFormsByEmail().map(({ form, field }) => (
+    <RecordsOf
+      key={form.name}
+      collection={form}
+      by={{ field, isTyped: true, id: email, title: email }}
+    />
+  ));
 }
 
 const languageOnly = (label: string) => ({ kind: "text", label }) as const;
@@ -267,8 +280,8 @@ const languageOnly = (label: string) => ({ kind: "text", label }) as const;
 interface PersonActions {
   /** Only for somebody with an address, and by whoever may change people. */
   readonly invite: Action | undefined;
-  /** Or lets them in again. */
-  readonly block: Action;
+  /** Or lets them in again. Only where people sign in. */
+  readonly block: Action | undefined;
   readonly remove: Action;
   /** Why they couldn't be deleted, and the records of theirs that have to go first. */
   readonly held: { readonly why: string; readonly collection: Collection | undefined } | undefined;
@@ -276,18 +289,19 @@ interface PersonActions {
 
 function useActions(person: Person): PersonActions {
   const { id, email, hasAccount, blockedAt, version, sameMailbox } = person;
-  const hasMemberships = useSite().accounts?.hasMemberships === true;
   const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
   const canEdit = useCan()("people.edit");
-  const { collections } = useSite();
+  const { accounts, collections } = useSite();
+  const whatStays = useWhatStays();
+  const canSignIn = accounts !== null && accounts.join !== null;
   const [held, setHeld] = useState<PersonActions["held"]>();
   const name = nameOfPerson(person);
   return {
     held,
     invite:
-      canEdit && email && blockedAt === null
+      canSignIn && canEdit && email && blockedAt === null
         ? {
             label: text.invite,
             icon: <Mail aria-hidden />,
@@ -304,8 +318,9 @@ function useActions(person: Person): PersonActions {
             },
           }
         : undefined,
-    block:
-      blockedAt === null
+    block: !canSignIn
+      ? undefined
+      : blockedAt === null
         ? {
             label: text.block,
             icon: <Ban aria-hidden />,
@@ -374,7 +389,8 @@ function useActions(person: Person): PersonActions {
         question: text.deleteTitle(name),
         consequence: [
           hasAccount ? text.deleteWhy : text.deleteWhyNoAccount,
-          ...(hasMemberships ? [text.membershipEnds] : []),
+          ...(accounts?.hasMemberships ? [text.membershipEnds] : []),
+          ...whatStays,
         ].join(" "),
         confirm: text.delete,
       },

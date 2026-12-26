@@ -35,6 +35,7 @@ import * as Scheduler from "effect/Scheduler";
 import { exportDatabase, finishRestore, openDoor, planBackup, startRestore } from "../data/data";
 import { openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
+import { readFailures, readRequest } from "../projects/failures";
 import { endPreview, putPreview } from "../projects/previews";
 import {
   findProblems,
@@ -162,6 +163,12 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
   calls
     .handle("status", () => forProject(readStatus))
     .handle("problems", () => forProject(findProblems, Refused, NotNow))
+    .handle("failures", ({ query }) =>
+      onPlatform((project) => readFailures(project, Math.min(Math.max(query.limit, 1), 2000))),
+    )
+    .handle("request", ({ params }) =>
+      onPlatform((project) => readRequest(project, params.request)),
+    )
     .handle("offer", ({ payload }) =>
       onPlatform((project) => offerBuild(project, payload.manifest)),
     )

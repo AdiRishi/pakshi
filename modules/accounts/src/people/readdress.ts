@@ -45,6 +45,7 @@ export const readdress = Effect.fnUntraced(function* (
     sql`DELETE FROM accounts_logins WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_passkeys WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_sessions WHERE account_id = ${id}`,
+    sql`DELETE FROM accounts_places WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, { type: "sign-in", email: old })}`,
   ]);
   const { name: site, email: sends, timeZone } = (yield* Call).release.definition;

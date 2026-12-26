@@ -8,7 +8,7 @@ import {
   listStockChanges,
   showStock,
   stockThing,
-} from "../staff/stock.ts";
+} from "../stock/staff.ts";
 import type { Services } from "./services.ts";
 
 /** How many there are of each variant. */

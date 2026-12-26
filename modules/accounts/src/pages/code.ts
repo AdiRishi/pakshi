@@ -1,4 +1,4 @@
-import { write } from "@repo/definition/texts";
+import { type Said, write } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
 import {
   button,
@@ -17,7 +17,7 @@ import * as Effect from "effect/Effect";
 
 import { cleanEmail } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
-import { arrive, type goFurther } from "../sign-in/arrive.ts";
+import { arrive, type goFurther, guestCookie } from "../sign-in/arrive.ts";
 import { addressAfter } from "../sign-in/browser.ts";
 import { tooOften, useCode } from "../sign-in/code.ts";
 import { codeMinutes, readCode } from "../sign-in/digits.ts";
@@ -47,10 +47,28 @@ export const codeInput = (visit: Visit, isWrong: boolean) => {
 };
 
 /** Asks for the code that went to an address. */
-export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWrong = false) => {
+export const showCodeForm = (
+  visit: Visit,
+  email: string,
+  returnTo: string,
+  {
+    isWrong = false,
+    notForAll = null,
+    newGuest = null,
+  }: {
+    readonly isWrong?: boolean;
+    readonly notForAll?: Said | null;
+    /** The ID that this browser keeps from now on, if it had none. */
+    readonly newGuest?: string | null;
+  } = {},
+) => {
   const say = forVisitors.in(visit.language);
   const body = html`<p class="lead">
-      ${inBold(say("codeLead", { email, count: codeMinutes }), email)}
+      ${
+        notForAll
+          ? html`${write(notForAll, visit.language)}<br /><strong>${email}</strong>`
+          : inBold(say("codeLead", { email, count: codeMinutes }), email)
+      }
     </p>
     ${formTo(
       { to: codePath },
@@ -68,7 +86,12 @@ export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWr
       )}
       <a href="${signInAddress(returnTo)}">${say("otherAddress")}</a>
     </div>`;
-  return show(visit, { title: say("codeTitle"), status: isWrong ? 422 : 200, body });
+  return show(visit, {
+    title: say("codeTitle"),
+    status: isWrong ? 422 : 200,
+    body,
+    ...(newGuest !== null && { cookies: [guestCookie(newGuest)] }),
+  });
 };
 
 /** Leads somebody who has a session where they belong, with the cookies for their browser. */
@@ -112,7 +135,7 @@ export const codeRoutes = [
             href,
           );
         case "wrong":
-          return yield* showCodeForm(visit, email, href, true);
+          return yield* showCodeForm(visit, email, href, { isWrong: true });
         case "too_many": {
           const problem = write(tooOften("tooManyWrong", used.minutes), visit.language);
           return yield* showSignIn(visit, href, { status: 429, email, problem });

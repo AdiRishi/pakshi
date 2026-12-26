@@ -443,10 +443,12 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
     id: "post",
     name: { en: "Secret post" },
     help: {},
-    countries: ["GB"],
+    goesTo: ["GB"],
+    notTo: [],
     collects: false,
-    price: { $money: [400, "GBP"] },
+    price: { by: "order", price: { $money: [400, "GBP"] } },
     freeFrom: null,
+    notFor: [],
   });
   await olga.call("shop.save_code", {
     code: "BIGSECRET50",

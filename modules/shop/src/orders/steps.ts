@@ -1,9 +1,11 @@
+import { accounts } from "@repo/accounts/contract";
 import { ask, Database, Events, readerFor } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { drop } from "../rules/books.ts";
+import { giveBack, takeStock } from "../stock/change.ts";
 import { forVisitors } from "../texts/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
@@ -54,13 +56,20 @@ const emptyCart = Effect.fnUntraced(function* ({ id, account_id, guest }: OrderR
   ];
 });
 
-/** Gives the stock what hasn't left of an order, or takes it with -1. Nobody counts what has none. */
-const moveStock = Effect.fnUntraced(function* (lines: readonly LineRow[], sign: 1 | -1) {
-  const { sql } = yield* Database;
-  return itemsIn(lines).map(
-    (line) => sql<object>`UPDATE shop_variants SET stock = stock + ${sign * hereOf(line)}
-      WHERE id = ${line.variant}`,
-  );
+/** What hasn't left of each line. */
+const piecesHere = (lines: readonly LineRow[]) =>
+  itemsIn(lines).map((line) => ({ variant: line.variant, units: hereOf(line) }));
+
+/** Whoever is signed in, or else whom the site knows by the address, or somebody new. */
+export const personOf = Effect.fnUntraced(function* ({
+  account_id: account,
+  email,
+  name,
+  phone,
+  language,
+}: Pick<OrderRow, "account_id" | "email" | "name" | "phone" | "language">) {
+  if (account !== null) return account;
+  return (yield* ask(accounts, "find_or_add", { email, name, phone, language })).id;
 });
 
 /**
@@ -72,14 +81,15 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
   const { sql } = yield* Database;
   const { id, code, email, name, phone, language } = order;
   const number = yield* nextNumber;
+  const person = yield* personOf(order);
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
     ...(yield* emptyCart(order)),
     ...(yield* endHolds(id)),
-    ...(yield* moveStock(lines, -1)),
+    ...(yield* takeStock(piecesHere(lines))),
     sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
-      updated_at = ${now} WHERE id = ${id}`,
+      person_id = ${person}, updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
     ...countParcels(sql, id),
   ]);
@@ -97,7 +107,7 @@ export const payOrder = Effect.fnUntraced(function* (
   const paid = { ...order, paid_at: paidAt };
   yield* carryOut([
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, pay_until = NULL WHERE id = ${order.id}`,
-    ...(yield* save("order.paid", { order: presentOrder(paid, lines, parcels) })),
+    ...(yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
   ]);
 });
 
@@ -127,14 +137,14 @@ export const cancelOrder = Effect.fnUntraced(function* (
   const cancelled = { ...order, status: "cancelled" } as const;
   const ended = lines.map((line) => ({ ...line, cancelled: line.cancelled + hereOf(line) }));
   yield* carryOut([
-    ...(yield* moveStock(lines, 1)),
+    ...(yield* giveBack(piecesHere(lines))),
     ...(yield* dropLines(parcels.some(hasLeft) ? itemsIn(lines) : lines)),
     sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'cancelled', cancelled_at = ${now}, pay_until = NULL,
       updated_at = ${now} WHERE id = ${id}`,
     ...countParcels(sql, id),
     ...(wasPaid
-      ? yield* save("order.cancelled", { order: presentOrder(cancelled, ended, parcels) })
+      ? yield* save("order.cancelled", { order: yield* presentOrder(cancelled, ended, parcels) })
       : []),
   ]);
 });

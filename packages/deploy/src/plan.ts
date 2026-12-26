@@ -112,8 +112,13 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
   const client = runtime?.label && bucket !== null ? (yield* openRuntime(runtime, bucket))() : null;
   const status = same && client ? yield* client.status : null;
-  // A deployment that stopped before the switch left the version before in charge.
-  const isInCharge = status?.runtimes.live === deployment.runtime.version;
+  const runsWith =
+    status?.releases.find((one) => one.release === release)?.version ?? status?.runtimes.live;
+
+  const unchanged =
+    status && runsWith === deployment.runtime.version && release !== undefined
+      ? { release, activate: status.live !== release }
+      : null;
 
   const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
   const plan: Plan = {
@@ -130,17 +135,14 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
     ],
     uploadRuntime,
     createWorkflow,
-    unchanged:
-      status && isInCharge && release !== undefined
-        ? { release, activate: status.live !== release }
-        : null,
+    unchanged,
     secrets: findMissingSecrets(build.definition, {
       site: namesIn(site),
       runtime: namesIn(runtime),
     }),
     // Before the first release is live, the Runtime is only a placeholder.
     leftBehind:
-      client && site?.label && !isInCharge
+      client && site?.label && !unchanged
         ? yield* client.leftBehind(build.definition)
         : { values: [], remarks: [], keptUntil: 0 },
   };

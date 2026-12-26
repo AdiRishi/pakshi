@@ -1,7 +1,14 @@
 import { shopCollections } from "@repo/definition";
 import { expect, it } from "vitest";
 
-import { listing, openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import {
+  listing,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  settle,
+  siteOf,
+} from "../support/studio.ts";
 
 const shop = { deliverTo: ["GB"], fields: {} };
 const site = siteOf({
@@ -9,6 +16,51 @@ const site = siteOf({
   shop,
   collections: shopCollections(shop, "GBP"),
   roles: { reader: { label: "Reader", can: ["products.read"] } },
+});
+
+it("puts a product into a category at once, unless something else in it waits", async () => {
+  await openSite(site);
+  const olga = await openAsOwner("Olga");
+  const save = async (collection: string, id: string, title: string, known: string | null) => {
+    const variants = [{ id: `${id}-one`, options: [], price: { $money: [900, "GBP"] } }];
+    const isProduct = collection === "shop/products";
+    const { revision } = await olga.call("content.save_draft", {
+      collection,
+      id,
+      revision: known,
+      language: "en",
+      values: { title, ...(isProduct && { variants }) },
+      seo: null,
+    });
+    return revision;
+  };
+  const publish = async (collection: string, id: string) => {
+    const revision = await save(collection, id, id, null);
+    return olga.call("content.publish", { collection, id, languages: ["en"], revision });
+  };
+  await publish("shop/categories", "knits");
+  await publish("shop/products", "scarf");
+  const { revision: known } = await publish("shop/products", "hat");
+  await save("shop/products", "hat", "A better hat", known);
+
+  const put = async (id: string, isIn: boolean) => {
+    const what = { field: "categoryIds", target: "knits", isIn };
+    const { changed } = await olga.call("content.put_into", {
+      collection: "shop/products",
+      id,
+      ...what,
+    });
+    return changed;
+  };
+  const count = async () => {
+    await settle();
+    return olga.call("shop.category_counts", { categories: ["knits"] });
+  };
+  expect(await put("scarf", true)).toEqual([]);
+  expect(await put("hat", true)).toEqual(["en"]);
+  expect(await count()).toEqual([{ category: "knits", products: 1 }]);
+  await put("scarf", false);
+  expect(await count()).toEqual([{ category: "knits", products: 0 }]);
 });
 
 it("finds products by what is left of one of their sizes, for whoever counts the stock", async () => {

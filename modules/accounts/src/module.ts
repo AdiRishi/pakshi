@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { accounts, PeopleAsked } from "./contract/index.ts";
+import { accounts, groups, PeopleAsked } from "./contract/index.ts";
 import { CurrentAccount } from "./current-account.ts";
 import { accountsServiceLayer } from "./directory.ts";
 import {
@@ -37,6 +37,17 @@ import { changeAddress, changePerson, createPerson, invitePerson } from "./peopl
 import { deleteAccount } from "./people/delete.ts";
 import { findOrAdd } from "./people/find-or-add.ts";
 import { findPeople } from "./people/finds.ts";
+import {
+  createGroup,
+  deleteGroup,
+  groupsOfPeople,
+  groupThing,
+  joinGroup,
+  leaveGroup,
+  listGroups,
+  memberThing,
+  renameGroup,
+} from "./people/groups.ts";
 import { chooseAccounts, listAccounts, openPerson, pageOfAccounts } from "./people/list.ts";
 import {
   accountSettings,
@@ -56,6 +67,8 @@ import {
   ownPasskeys,
   sendCodeTo,
 } from "./sign-in/by-visitor.ts";
+import { lateCodeJob, sendLateCode } from "./sign-in/code.ts";
+import { findManyCodes } from "./sign-in/many-codes.ts";
 import { removePasskey } from "./sign-in/passkeys.ts";
 import { migrations } from "./tables.ts";
 import { tidy } from "./tidy.ts";
@@ -68,15 +81,13 @@ const withAccounts =
   <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E, R>) =>
   (input: Input) =>
     Effect.andThen(accountSettings, run(input));
-/** The same for staff, whose refusals speak of the page and not of code. */
-const forStudio = <Input, Output, E, R>(
-  run: (input: Input) => Effect.Effect<Output, E | Refusal, R>,
-) =>
-  withAccounts((input: Input) =>
+/** For staff, whose refusals speak of the page and not of code. A shop has people without accounts. */
+const forStudio =
+  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E | Refusal, R>) =>
+  (input: Input) =>
     run(input).pipe(
       Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.fail(forPeople(refusal))),
-    ),
-  );
+    );
 
 const shown = (row: Effect.Success<ReturnType<typeof findAccount>>) =>
   row ? describeRow(row) : Effect.succeed(null);
@@ -112,10 +123,10 @@ export const accountsModule = defineModule(accounts, {
     open: forStudio(openPerson),
     create: forStudio(createPerson),
     change: forStudio(changePerson),
-    change_address: forStudio(changeAddress),
-    invite: forStudio(invitePerson),
-    block: forStudio(blockPerson),
-    unblock: forStudio(unblockPerson),
+    change_address: forStudio(withAccounts(changeAddress)),
+    invite: forStudio(withAccounts(invitePerson)),
+    block: forStudio(withAccounts(blockPerson)),
+    unblock: forStudio(withAccounts(unblockPerson)),
     delete: forStudio(({ id, version }) => deleteAccount(id, version)),
     find_or_add: findOrAdd,
   },
@@ -125,11 +136,22 @@ export const accountsModule = defineModule(accounts, {
   },
   backup: {
     // Otherwise a restore brings back the passkey of a lost phone that somebody had deleted.
-    without: ["accounts_sessions", "accounts_codes", "accounts_passkeys"],
+    without: [
+      "accounts_sessions",
+      "accounts_codes",
+      "accounts_passkeys",
+      "accounts_places",
+      "accounts_open_codes",
+    ],
     withoutKey: ["DELETE FROM accounts_codes"],
   },
   things: { account: accountThing, sent_email: emailThing },
-  jobs: [doing(tidyJob, () => tidy), doing(dropUnusedJob, () => dropUnused)],
+  jobs: [
+    doing(tidyJob, () => tidy),
+    doing(dropUnusedJob, () => dropUnused),
+    doing(lateCodeJob, sendLateCode),
+  ],
+  attention: findManyCodes,
   prepare: prepareAccounts,
   leavesBehind,
   emails: [
@@ -148,6 +170,22 @@ export const accountsModule = defineModule(accounts, {
     // release, which can be a night later.
     nightly(dropUnusedJob, site),
   ],
+});
+
+/** What staff sort people into. It has no tables of its own, because a person takes their part along. */
+export const groupsModule = defineModule(groups, {
+  migrations: [],
+  texts: "accounts.staff",
+  handlers: {
+    list: listGroups,
+    of: ({ id }) => Effect.map(groupsOfPeople([id]), (of) => of(id)),
+    create: createGroup,
+    rename: renameGroup,
+    delete: deleteGroup,
+    join: joinGroup,
+    leave: leaveGroup,
+  },
+  things: { group: groupThing, group_member: memberThing },
 });
 
 /** `CurrentAccount` and `Accounts`, for the modules that this one needs something from as well. */

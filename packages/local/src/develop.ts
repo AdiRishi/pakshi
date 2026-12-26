@@ -15,6 +15,7 @@ import { studioFiles, textsOfRuntime } from "./bundled-runtime.ts";
 import { localKeyFile } from "./key-file.ts";
 import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 import { secretsFile } from "./secrets.ts";
+import { findShortRoutes } from "./short-routes.ts";
 
 interface Development {
   readonly runtime: LocalRuntime;
@@ -193,10 +194,11 @@ export async function develop(server: ViteDevServer, options: Options) {
     }
     if (text !== development.definition) await makeLive(definition, text);
     sayWhichAreMissing(definition.secrets);
-    sayInEachLanguage(
+    warnOnce(
       [
         ...untranslatedTexts(definition, await textsOfRuntime()),
         ...menusWithoutLanguage(definition),
+        ...(await findShortRoutes(options.root, definition)),
       ].join("\n"),
     );
     if (refusal !== undefined) client.hot.send({ type: "full-reload" });
@@ -228,8 +230,8 @@ export async function develop(server: ViteDevServer, options: Options) {
   }
 
   let saidBefore = "";
-  /** What only some of the languages of the site have. */
-  function sayInEachLanguage(lines: string) {
+  /** What only some of the languages of the site have, and routes that lose pages. */
+  function warnOnce(lines: string) {
     if (lines && lines !== saidBefore) logger.warn(lines, { timestamp: true });
     saidBefore = lines;
   }
