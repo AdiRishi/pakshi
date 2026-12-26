@@ -2,8 +2,10 @@ import { readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { invoices } from "@repo/invoices/contract";
 import type { InputOf } from "@repo/module/contract";
-import { ask, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { ask, rowsOf, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
@@ -26,7 +28,23 @@ const findWrong = Effect.fnUntraced(function* ({ id }: Payment) {
   const asked = yield* ask(invoices, "needs_place", {});
   const byRegion = asked?.region === true && asked.country === country;
   const regions = byRegion ? (placeForm(country, yield* staffReader)?.regions ?? []) : [];
-  return { document, country, regions: regions.map(({ code, name }) => ({ code, name })) };
+  return {
+    id: last.id,
+    document,
+    country,
+    regions: regions.map(({ code, name }) => ({ code, name })),
+  };
+});
+
+const readNote = rowsOf(Schema.Struct({ staff: Schema.String, once: Schema.String }));
+
+/** Who issued this invoice in place of a wrong one, and with which click. */
+const whoCorrected = Effect.fnUntraced(function* (payment: string, number: string) {
+  const { sql } = yield* Books;
+  const [found] = yield* readNote(sql`SELECT note ->> 'staff' AS staff, note ->> 'once' AS once
+    FROM payments_story WHERE payment_id = ${payment}
+      AND note ->> '_tag' = 'invoice_corrected' AND note ->> 'number' = ${number}`);
+  return found ?? null;
 });
 
 export const prepareCorrection = Effect.fnUntraced(function* ({
@@ -45,6 +63,7 @@ export const prepareCorrection = Effect.fnUntraced(function* ({
 
 export const correctInvoice = Effect.fnUntraced(function* ({
   payment: id,
+  number: seen,
   name: typedName,
   place: typed,
   withheld,
@@ -53,7 +72,12 @@ export const correctInvoice = Effect.fnUntraced(function* ({
 }: InputOf<typeof money, "correct_invoice">) {
   const { sql, payments, subscriptions, note } = yield* Books;
   const payment = yield* paymentOf(id);
-  const { country, regions } = yield* findWrong(payment);
+  const { id: latest, document, country, regions } = yield* findWrong(payment);
+  if (document.number !== seen) {
+    const by = yield* whoCorrected(id, document.number);
+    const isTheirs = by === null || by.once === once;
+    return { id: latest, number: document.number, colleague: isTheirs ? null : by.staff };
+  }
   const wrong = (field: string) =>
     staffRefusal("invalid", forStaff.said("invoice.place"), { fields: [field] });
   const name = typedName.trim();
@@ -70,6 +94,8 @@ export const correctInvoice = Effect.fnUntraced(function* ({
   const place = withheld
     ? { ...nowhere, country: typed.country, region: asksRegion ? read.region : "" }
     : read;
+  if (name === document.buyer.name && Equal.equals(place, document.buyer.place))
+    return yield* staffRefusal("invalid", forStaff.said("invoice.same"));
 
   const buyer = { buyerName: name, buyerPlace: place };
   yield* payments.update(id, buyer);
@@ -87,7 +113,8 @@ export const correctInvoice = Effect.fnUntraced(function* ({
     staff: yield* staffName,
     reason,
     number: invoice.number,
+    once,
   });
   yield* announce("invoice_corrected", [once], about, { correction: once });
-  return { id: invoice.id, number: invoice.number };
+  return { id: invoice.id, number: invoice.number, colleague: null };
 }, transaction);

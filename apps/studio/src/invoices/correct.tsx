@@ -52,18 +52,20 @@ function Correction({
   const navigate = useNavigate();
   // It names this correction, so that a second try after a lost answer finds the same one.
   const [once] = useState(() => crypto.randomUUID());
-  const form = useForm<Omit<Question<"money.correct_invoice">, "payment" | "once">>({
+  const form = useForm<Omit<Question<"money.correct_invoice">, "payment" | "number" | "once">>({
     saved: { name, place, withheld: !place.line1, reason: "" },
     required: ["name", "reason"],
     save: (values) =>
       atFields(async () => {
-        const { id, number: issued } = await api.call("money.correct_invoice", {
+        const { id, ...issued } = await api.call("money.correct_invoice", {
           ...values,
           payment,
+          number,
           once,
         });
         await refreshShopAndMoney(client);
-        toast.success(text.corrected(issued));
+        if (issued.colleague === null) toast.success(text.corrected(issued.number));
+        else toast.info(text.wasCorrected(issued.colleague), { description: text.wasCorrectedWhy });
         onClose();
         await navigate({ to: "/payments/invoices/$id", params: { id } });
       }),
