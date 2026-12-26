@@ -8,6 +8,7 @@ import {
   MoneyField,
   Page,
   PhoneField,
+  PickField,
   TextField,
   useForm,
   type Refused,
@@ -400,4 +401,19 @@ test("a dialog leaves the focus in the page when the button that opened it is go
   await settle();
   expect(screen.getByText("On")).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole("main"));
+});
+
+test("a list of what only the server knows has the first ones before anybody types", async () => {
+  const people = [{ value: "asha", label: "Asha Rao", hint: "+91 98400 11111" }];
+  show(
+    <PickField
+      label="Singer"
+      search={async () => ({ items: people, hasMore: false })}
+      value={null}
+      onChange={() => {}}
+    />,
+  );
+  await press("Show the list: Singer");
+  expect(screen.queryByText("Nothing found")).toBeNull();
+  expect((await screen.findByRole("option")).textContent).toBe("Asha Rao+91 98400 11111");
 });
