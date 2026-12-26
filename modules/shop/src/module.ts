@@ -11,9 +11,7 @@ import {
   type Events,
   type Jobs,
   type Module,
-  type Site,
 } from "@repo/module/runtime";
-import type { Books } from "@repo/payments";
 import type { PaymentsServices } from "@repo/payments";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,6 +20,7 @@ import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
+import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
@@ -66,9 +65,7 @@ import { tidy, tidyJob } from "./tidy.ts";
 const ShopJobs = calls(termsJob, tellBuyerJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<
-  Accounts | Books | Database | Jobs | Published | Collections | Files | Site
-> = {
+export const shopModule: Module<PaymentsServices | Published | Collections | Files> = {
   id: "shop",
   migrations,
   calls: ShopCalls,
@@ -81,6 +78,7 @@ export const shopModule: Module<
     code: codeThing,
   },
   jobs: ShopJobs,
+  pages: checkoutRoutes,
   finds: findOrders,
   waits: findWaiting,
   attention: findAttention,

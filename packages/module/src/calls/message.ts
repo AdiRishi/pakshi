@@ -4,7 +4,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as Schema from "effect/Schema";
 
 import { Refusal } from "../refusal.ts";
-import { decodeInput } from "./dispatch.ts";
+import { decodeInput } from "./input.ts";
 
 const unreadable = () => new Refusal({ code: "invalid", message: "This request can't be read." });
 

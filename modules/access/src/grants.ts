@@ -1,13 +1,16 @@
 import { Accounts } from "@repo/accounts";
-import { Database, Jobs } from "@repo/module/runtime";
+import { Database, Jobs, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Access, type Period, type Reason } from "./access.ts";
 import { itemsOf, type Item } from "./opens.ts";
 import { compareJob } from "./union.ts";
+
+const readItems = rowsOf(Schema.Struct({ collection: Schema.String, entry: Schema.String }));
 
 /** Every kind of reason that a grant can have. */
 type Source =
@@ -87,8 +90,8 @@ export const accessServiceLayer = Layer.effect(
       }, Effect.provideContext(services)),
       forGood: (accountId) =>
         Effect.map(
-          sql<Item>`SELECT DISTINCT collection, entry FROM access_grants
-            WHERE account_id = ${accountId} AND closes_at IS NULL AND ended = 0`,
+          readItems(sql`SELECT DISTINCT collection, entry FROM access_grants
+            WHERE account_id = ${accountId} AND closes_at IS NULL AND ended = 0`),
           (items) =>
             Object.fromEntries(
               [...Map.groupBy(items, ({ collection }) => collection)].map(
