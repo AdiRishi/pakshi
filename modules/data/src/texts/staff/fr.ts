@@ -31,6 +31,8 @@ export const fr = translation<typeof en>()({
   "did.content.unpublish": "A retiré {thing} du site",
   "did.content.unschedule": "A annulé la mise en ligne prévue de {thing}",
   "did.content.withdraw_review": "A retiré la demande de relecture de {thing}",
+  "did.old_addresses.delete": "A supprimé l'ancienne adresse {thing}",
+  "did.old_addresses.save": "A redirigé l'ancienne adresse {thing}",
   "did.media.add": "A ajouté {thing} à la médiathèque",
   "did.media.bring_back": "A rétabli l'ancien fichier de {thing}",
   "did.media.change": "A modifié {thing}",
@@ -63,10 +65,24 @@ export const fr = translation<typeof en>()({
   "log.file": "Fichier",
   "log.focus": "Point à garder visible",
   "log.imported": "Importés",
+  "log.leadsTo": "Mène à",
   "log.online": "Sur le site",
   "log.onlineIn": "Sur le site ({language})",
   "log.planned": "Mise en ligne",
   "log.published": "Publiés",
+  "oldAddress.chain": "Cette adresse mène elle-même ailleurs. Écrivez où cela finit.",
+  "oldAddress.gone": "Cette ancienne adresse n'est plus là.",
+  "oldAddress.isPage": "Une page a cette adresse, ou l'a eue. Elle y mène donc déjà.",
+  "oldAddress.needsPublish":
+    "Seule une personne qui peut publier la page peut y mener les visiteurs.",
+  "oldAddress.noPage": "Cet élément n'a pas de page à lui.",
+  "oldAddress.notYours": "Votre rôle ne comprend pas le site.",
+  "oldAddress.path":
+    "Écrivez une adresse comme /2019/05/tempete.html. La première page ne convient pas.",
+  "oldAddress.reserved":
+    "Pakshi répond lui-même à cette adresse, comme à /robots.txt, /sitemap.xml et tout ce qui commence par /pakshi/.",
+  "oldAddress.taken": "Cette ancienne adresse mène déjà quelque part.",
+  "oldAddress.to": "Écrivez une adresse comme /visite ou https://example.com.",
   "media.gone": "Ce fichier n'est plus là.",
   "media.held":
     "Quelque chose en dehors du site utilise ce fichier, comme une commande. Il reste donc tel quel.",
