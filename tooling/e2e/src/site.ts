@@ -110,6 +110,7 @@ export const site = defineSite({
       owned: true,
       fields: {
         child: field.text(),
+        born: field.date({ optional: true, label: "Date of birth" }),
         day: field.date(),
         reason: field.text({ multiline: true, optional: true }),
         note: field.text({ optional: true, label: "Number of the doctor's note" }),

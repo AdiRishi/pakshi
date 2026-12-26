@@ -33,7 +33,7 @@ import { useDeleting } from "./delete.ts";
 import { RecordFields } from "./record-fields.tsx";
 import { Related } from "./related.tsx";
 import { RepeatRecord } from "./repeat-record.tsx";
-import { hasDay } from "./repeat.ts";
+import { datesIn } from "./repeat.ts";
 import { useSiteActions } from "./site-actions.tsx";
 import { editable, isSetBySite, startsOf, useRecordForm } from "./use-record-form.ts";
 import { words } from "./words.ts";
@@ -117,7 +117,7 @@ function Record({ collection, opened }: RecordProps) {
       ignoreBlocker: true,
     }),
   );
-  const canRepeat = can.create && !isDeleted && hasDay(fields, record.values);
+  const canRepeat = can.create && !isDeleted && datesIn(fields, record.values).length > 0;
 
   const ids = wayOf(name)?.ids ?? [];
   const at = ids.indexOf(record.id);

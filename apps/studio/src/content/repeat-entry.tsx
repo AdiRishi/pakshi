@@ -6,10 +6,10 @@ import { api, type Answer } from "../api.ts";
 import { isBlank, type Values } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { RepeatDialog } from "../records/repeat-dialog.tsx";
-import { datesOf, daysBetween, movedBy, wasSavedBefore } from "../records/repeat.ts";
+import { datesIn, wasSavedBefore } from "../records/repeat.ts";
 import { isSetBySite } from "../records/use-record-form.ts";
 import { words } from "../records/words.ts";
-import { useClock, type Collection } from "../shell/site.ts";
+import type { Collection } from "../shell/site.ts";
 import { entryQuery, refreshLists } from "./data.ts";
 
 interface RepeatEntryProps {
@@ -40,15 +40,13 @@ interface WeeksProps extends Omit<RepeatEntryProps, "entry"> {
 /** The copies are online if the entry is. */
 function Weeks({ collection, title, opened, onClose }: WeeksProps) {
   const { repeatOnlineWhy } = useWords(words);
-  const clock = useClock();
   const client = useQueryClient();
   const { name, fields } = collection;
   const online = opened.state?.published.map(({ language }) => language) ?? [];
   const [first, ...others] = opened.languages;
-  const dates = first && datesOf(fields, first.values, clock);
-  if (!first || !dates) return null;
+  const start = first && datesIn(fields, first.values)[0];
+  if (!first || start === undefined) return null;
   const { language: main, values: texts } = first;
-  const from = dates;
 
   /** The texts of a language that somebody has written in. */
   const translated = others.flatMap(({ language, values }) => {
@@ -60,12 +58,11 @@ function Weeks({ collection, title, opened, onClose }: WeeksProps) {
       : [];
   });
 
-  async function add(next: string, copy: string) {
+  async function add(move: (values: Values) => Values, copy: string) {
     const target = { collection: name, id: copy };
-    const moved = (values: Values) => movedBy(daysBetween(from.day, next), from, values, clock);
     let revision: string;
     try {
-      const values = moved(copyOf(fields, texts));
+      const values = move(copyOf(fields, texts));
       const draft = { ...target, language: main, values, seo: null, revision: null };
       ({ revision } = await api.call("content.save_draft", draft));
     } catch (error) {
@@ -85,8 +82,9 @@ function Weeks({ collection, title, opened, onClose }: WeeksProps) {
   return (
     <RepeatDialog
       title={title}
-      dates={dates}
+      first={start}
       fields={fields}
+      values={texts}
       needsPerson={online.length ? { kind: "publish", consequence: repeatOnlineWhy } : undefined}
       add={add}
       onClose={() => {

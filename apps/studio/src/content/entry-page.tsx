@@ -16,7 +16,7 @@ import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/edi
 import type { Values } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
 import { Page } from "../layout/page.tsx";
-import { hasDay } from "../records/repeat.ts";
+import { datesIn } from "../records/repeat.ts";
 import { Clashes } from "../saving/clashes.tsx";
 import { isSame } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
@@ -180,7 +180,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           editing={editing}
           steps={steps}
           onStep={start}
-          canRepeat={made === "content" && hasDay(fields, values)}
+          canRepeat={made === "content" && datesIn(fields, values).length > 0}
           isBeside={isBeside}
           onBeside={() => setBeside(true)}
         />

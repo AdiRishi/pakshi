@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { it } from "vitest";
 
 import {
@@ -313,17 +313,32 @@ it("answers a message with the person's own email program", async () => {
   await expect(page.getByRole("table", { name: "Enquiries" })).toContainText("pottery club");
 });
 
+async function openRepeating(page: Page) {
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Repeat every week" }).click();
+  return page.getByRole("dialog");
+}
+
+/** Takes a day such as "10/05/2027". */
+async function fillUntil(dialog: Locator, until: string) {
+  await dialog.getByRole("textbox", { name: "Until" }).fill(until);
+  await dialog.getByRole("textbox", { name: "Until" }).press("Tab");
+}
+
 it("repeats an absence every week, without the day that somebody leaves out", async () => {
   await addPerson({ email: "marc@example.com", name: "Marc Petit" });
   const { items: people } = await staff.call("accounts.list", { search: "marc", cursor: null });
   const accountId = people[0]?.id ?? "";
   const id = crypto.randomUUID();
-  const values = { accountId, child: "Noé", day: "2027-05-03", reason: "Swimming" };
+  const born = "2019-02-11";
+  const values = { accountId, child: "Noé", born, day: "2027-05-03", reason: "Swimming" };
   await staff.call("records.create", { collection: "absences", id, values });
   const page = await openStudio();
   await openPage(page, "Day to day", "Absences");
   await page.getByRole("link", { name: "Noé" }).click();
-  const dialog = await repeatUntil(page, "31/05/2027");
+  const dialog = await openRepeating(page);
+  await dialog.getByRole("radio", { name: "Day" }).click();
+  await fillUntil(dialog, "31/05/2027");
   await dialog.getByRole("checkbox", { name: /17 May/u }).click();
   await dialog.getByRole("button", { name: "Add 3" }).click();
   await expect(page.getByText("3 are added")).toBeVisible();
@@ -342,18 +357,9 @@ it("repeats an absence every week, without the day that somebody leaves out", as
     "2027-05-24",
     "2027-05-31",
   ]);
+  expect(items.every(({ values: own }) => own["born"] === born)).toBe(true);
   expect(items.every(({ account }) => account?.id === accountId)).toBe(true);
 });
-
-/** Opens the dialog that repeats what the page shows, up to a day such as "10/05/2027". */
-async function repeatUntil(page: Page, until: string) {
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Repeat every week" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox", { name: "Until" }).fill(until);
-  await dialog.getByRole("textbox", { name: "Until" }).press("Tab");
-  return dialog;
-}
 
 it("says why a week can't be added when a rule allows only one of something", async () => {
   await addPerson({ email: "lena@example.com", name: "Lena Koch" });
@@ -364,7 +370,8 @@ it("says why a week can't be added when a rule allows only one of something", as
   const page = await openStudio();
   await openPage(page, "Day to day", "Absences");
   await page.getByRole("link", { name: "Ida" }).click();
-  const dialog = await repeatUntil(page, "10/05/2027");
+  const dialog = await openRepeating(page);
+  await fillUntil(dialog, "10/05/2027");
   await dialog.getByRole("button", { name: "Add 1" }).click();
   await expect(dialog.getByRole("alert")).toContainText(
     'There is one with the same "Number of the doctor\'s note" already',
@@ -383,7 +390,8 @@ it("goes on with a repeated event whose first try saved it and couldn't publish 
   );
   await openPage(page, "Website", "News");
   await page.getByRole("link", { name: "Spring fair" }).click();
-  const dialog = await repeatUntil(page, "08/05/2027");
+  const dialog = await openRepeating(page);
+  await fillUntil(dialog, "08/05/2027");
   await dialog.getByRole("button", { name: "Add 1" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
   isDown = false;
