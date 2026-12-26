@@ -12,7 +12,8 @@ export {
 } from "./definition/added-module.ts";
 export { extensionFrom, type ExtensionParts } from "./definition/extension-parts.ts";
 export type { DataCheck, EventCheck } from "./definition/mistakes.ts";
-export type { Extension, PaymentProvider } from "./definition/site-definition.ts";
+export { defineCourier, type NewCourier } from "./definition/courier.ts";
+export type { Courier, Extension, PaymentProvider } from "./definition/site-definition.ts";
 export {
   paymentProviderFrom,
   type PaymentProviderParts,

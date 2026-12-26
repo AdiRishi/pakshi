@@ -13,6 +13,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { findSilent } from "../couriers/show.ts";
 import { parcelsThatWait } from "../orders/parcels.ts";
 import { findOrders } from "../orders/rows.ts";
 import { today } from "../stock/free.ts";
@@ -54,6 +55,7 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
 });
 
 const mostUnpaid = 10;
+const hour = 60 * 60_000;
 const mostParcels = 5;
 const checkParcels = checkRows(
   Schema.Struct({
@@ -116,8 +118,8 @@ const findParcels = Effect.gen(function* () {
 });
 
 /**
- * Why nobody can buy, what buyers have paid for and isn't there, parcels that didn't arrive, and orders
- * that nobody paid in time.
+ * Why nobody can buy, what buyers have paid for and isn't there, parcels that didn't arrive, orders that
+ * nobody paid in time, and couriers that don't answer.
  */
 export const findAttention: FindAttention<Database | Modules> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
@@ -135,6 +137,7 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
   const erased = yield* checkRows(Schema.Struct({ number: Schema.Int }))(
     yield* sql`SELECT number FROM shop_orders WHERE person_id IS NULL AND ${needsBuyer(sql)} ORDER BY number`,
   );
+  const silent = yield* findSilent(now - hour);
   const untaxed = yield* untaxedPlaces.pipe(Effect.catchTag("Refusal", Effect.die));
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
@@ -203,6 +206,17 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
           detail: forStaff.said("home.unpaidWhy"),
           at,
           opens: { place: "payment", id: payment ?? "" },
+        }) as const,
+    ),
+    ...silent.slice(0, mostUnpaid).map(
+      ({ title, number, at }) =>
+        ({
+          ...problem,
+          needs: "orders.fulfil",
+          title: forStaff.said("home.asked", { title, number }),
+          detail: forStaff.said("home.askedWhy"),
+          at,
+          opens: { place: "order", id: number },
         }) as const,
     ),
   ];
