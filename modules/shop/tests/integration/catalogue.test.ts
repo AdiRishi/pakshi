@@ -99,11 +99,11 @@ it("copies what tax and delivery need of a variant whenever its product is publi
 
   await shop.publishProduct(first, {
     title: "Moor tales",
-    variants: [{ ...audio, taxClass: "audio" }],
+    variants: [{ ...audio, taxClass: "shoes" }],
   });
   expect(await known()).toEqual([
     { ...paper, on_sale: 0 },
-    { id: "audio", on_sale: 1, ...none, tax_class: "audio" },
+    { id: "audio", on_sale: 1, ...none, tax_class: "shoes" },
   ]);
 });
 

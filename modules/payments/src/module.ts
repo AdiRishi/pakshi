@@ -91,6 +91,7 @@ import {
   stopMembership,
 } from "./staff/memberships.ts";
 import { choosePayments, searchPayments, showPayment } from "./staff/payments.ts";
+import { showPayouts } from "./staff/payouts.ts";
 import { listProviders } from "./staff/providers.ts";
 import {
   prepareRefund,
@@ -200,6 +201,7 @@ const forStudio = defineModule(money, {
     alerts: listAlerts,
     solved: markSolved,
     providers: () => listProviders,
+    payouts: showPayouts,
     export: exportPayments,
   },
 });

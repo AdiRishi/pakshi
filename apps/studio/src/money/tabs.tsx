@@ -24,6 +24,10 @@ export function MoneyTabs() {
           label: text.memberships,
           link: <Link to="/payments/memberships" activeOptions={onlyHere} />,
         },
+        {
+          label: text.payouts.title,
+          link: <Link to="/payments/payouts" activeOptions={onlyHere} />,
+        },
         ...(invoices
           ? [
               {
