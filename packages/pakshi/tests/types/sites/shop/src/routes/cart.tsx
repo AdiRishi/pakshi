@@ -12,6 +12,7 @@ function CartPage() {
   if (!cart.count) return <p>Your cart is empty.</p>;
   return (
     <main>
+      {cart.problems.length > 0 && <p role="alert">{cart.problems.join(" ")}</p>}
       {cart.lines.map((line) => (
         <p key={line.id}>
           {line.title} {Object.values(line.options).join(", ")}
@@ -24,14 +25,14 @@ function CartPage() {
               changing.run({ lineId: line.id, quantity: target.valueAsNumber || 0 })
             }
           />
-          {line.total.text} {line.problem}
+          {line.total.text}
         </p>
       ))}
       <ActionForm action={applyCode}>
         {(form) => (
           <>
             <input {...form.field("code")} aria-label="Discount code" />
-            <button disabled={form.pending}>Use code</button> {cart.codeProblem}
+            <button disabled={form.pending}>Use code</button>
           </>
         )}
       </ActionForm>

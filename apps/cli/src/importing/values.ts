@@ -1,5 +1,11 @@
 import { type FieldDefinition, type Fields, productsCollection } from "@repo/definition";
-import { decimalsOf, isDay, isEmailAddress, isTimeOfDay } from "@repo/definition/values";
+import {
+  decimalsOf,
+  isDay,
+  isEmailAddress,
+  isTimeOfDay,
+  readDecimal,
+} from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { momentOf } from "@repo/fields";
 import { readHtml } from "@repo/formatted-text";
@@ -16,7 +22,14 @@ const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /** A number of a file as an amount, or `undefined` if the currency has no such amount. */
 function readAmount(currency: string, value: Json) {
-  const unit = 10 ** decimalsOf(currency);
+  const decimals = decimalsOf(currency);
+  if (Predicate.isString(value) && /^\d+(?:\.\d+)?$/u.test(value)) {
+    const minor = readDecimal(value, decimals)?.units;
+    return minor !== undefined && Number.isSafeInteger(minor)
+      ? { $money: [minor, currency] }
+      : undefined;
+  }
+  const unit = 10 ** decimals;
   const minor = Predicate.isNumber(value) ? Math.round(value * unit) : -1;
   return minor >= 0 && Number.isSafeInteger(minor) && minor / unit === value
     ? { $money: [minor, currency] }
@@ -148,7 +161,7 @@ function convertValue(
     case "money":
       return (
         readAmount(field.currency, value) ??
-        needs(`an amount in ${field.currency} as a number, such as 25`)
+        needs(`an amount in ${field.currency} such as 25 or "96.00"`)
       );
     case "amount": {
       const written = Object.entries(Option.getOrUndefined(readObject(value)) ?? {});

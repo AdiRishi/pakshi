@@ -36,6 +36,7 @@ const definition: SiteDefinition = {
         slug: { kind: "slug", from: "title", under: "parentId" },
       },
     },
+    fees: { made: "single", fields: { price: { kind: "money", currency: "EUR" } } },
     front: {
       made: "single",
       fields: {
@@ -512,6 +513,24 @@ it("fills in a single in all of its languages, until staff have changed it", asy
   });
   await writeEntry("front/texts", { fields: { headline: "Again", opens: "10:00" } });
   expect(await run("front", "front", "--publish")).toMatchObject({ left: ["texts"] });
+});
+
+it("reads a decimal amount in a file and refuses an ambiguous thousands separator", async () => {
+  const write = (price: string) => writeEntry("fees/texts", { fields: { price } });
+  await write("96.00");
+  await run("fees", "fees", "--publish");
+  expect(
+    await ask("data.get", {
+      collection: "fees",
+      by: { id: "fees" },
+      language: "en",
+      include: [],
+      withPrivate: false,
+    }),
+  ).toMatchObject({ price: { $money: [9600, "EUR"] } });
+  await write("96,000");
+  const { stderr } = await folder.pakshi("import", "fees", "fees", "--local");
+  expect(stderr).toContain("texts.json: price needs an amount in EUR");
 });
 
 const listStock = async () =>

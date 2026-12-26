@@ -51,7 +51,7 @@ it("keeps what a guest is paying for when their account has an order already", a
   const asha = browserOf(shop, "phone", "asha");
   const ben = browserOf(shop, "ben");
   expect(await ben.add(jumper.ids["S"] ?? "")).toMatchObject({
-    lines: [{ problem: "This is sold out." }],
+    problems: ["Moor jumper (S) is sold out."],
   });
   await shop.pay(bank ?? "");
   await asha.comeBack(paying);
@@ -65,9 +65,12 @@ it("tells the buyer what is wrong instead of failing", async () => {
   const small = jumper.ids["S"] ?? "";
   const asha = browserOf(shop, "asha");
   expect(await asha.add(small, 3)).toMatchObject({
-    lines: [{ problem: "Only 2 left.", quantity: 3 }],
+    lines: [{ quantity: 3 }],
+    problems: ["Only 2 of Moor jumper (S) are left."],
   });
-  expect(await asha.useCode("nothing")).toMatchObject({ codeProblem: "There is no such code." });
+  expect(await asha.useCode("nothing")).toMatchObject({
+    problems: ["Only 2 of Moor jumper (S) are left.", "There is no such code."],
+  });
   await addCode(shop, {
     code: "BIG",
     takes: { percent: 50 },
@@ -75,15 +78,19 @@ it("tells the buyer what is wrong instead of failing", async () => {
     until: shop.now() + day,
   });
   expect(await asha.useCode("big")).toMatchObject({
-    codeProblem: "This code is for orders of £60.00 or more.",
+    problems: ["Only 2 of Moor jumper (S) are left.", "This code is for orders of £60.00 or more."],
   });
   await shop.advance(2 * day);
-  expect(await asha.cart()).toMatchObject({ codeProblem: "This code has ended." });
-  expect(await asha.useCode("")).toMatchObject({ codeProblem: null });
+  expect(await asha.cart()).toMatchObject({
+    problems: ["Only 2 of Moor jumper (S) are left.", "This code has ended."],
+  });
+  expect(await asha.useCode("")).toMatchObject({
+    problems: ["Only 2 of Moor jumper (S) are left."],
+  });
 
   await shop.unpublishProduct(jumper.id);
-  const { lines, total } = await asha.cart();
-  expect(lines).toMatchObject([{ title: "Moor jumper", problem: "This is no longer sold." }]);
+  const { lines, problems, total } = await asha.cart();
+  expect(problems).toEqual(["Moor jumper (S) is no longer sold."]);
   expect(total).toEqual(pounds(0));
   expect(await asha.set(lines[0]?.id ?? "", 0)).toMatchObject({ count: 0 });
   await expect(asha.checkout()).rejects.toMatchObject({ code: "condition" });
@@ -96,7 +103,7 @@ it("speaks the language that the site asks for, up to the payment", async () => 
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
   const asha = browserOf(shop, "asha", null, "fr");
   expect(await asha.add(jumper.ids["S"] ?? "", 2)).toMatchObject({
-    lines: [{ problem: "Il n'en reste que 1." }],
+    problems: ["Il ne reste que 1 exemplaire de Moor jumper (S)."],
     total: { $money: [1800, "GBP"] },
   });
   await asha.goToPay(post);
@@ -117,16 +124,21 @@ it("adds up only what can be bought, as the checkout does", async () => {
   await addCode(shop, { code: "MORE", takes: { percent: 10 }, least: pounds(1900) });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "", 3);
+  await shop.advance(1);
   await asha.add(jumper.ids["M"] ?? "");
   expect(await asha.useCode("more")).toMatchObject({
     discount: null,
-    codeProblem: "This code is for orders of £19.00 or more.",
+    problems: [
+      "Only one of Moor jumper (S) is left.",
+      "Moor jumper (M) is sold out.",
+      "This code is for orders of £19.00 or more.",
+    ],
     total: pounds(1800),
   });
   expect(await asha.useCode("ten")).toMatchObject({
     count: 4,
     discount: { amount: pounds(180) },
-    codeProblem: null,
+    problems: ["Only one of Moor jumper (S) is left.", "Moor jumper (M) is sold out."],
     total: pounds(1620),
   });
   expect((await asha.get(await asha.checkout())).text).toContain("Total £20.15");
