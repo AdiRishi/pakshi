@@ -209,7 +209,7 @@ const sendEmail = Effect.fnUntraced(
           isAutomatic: yield* willCharge(one),
           parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
         };
-        const { amount, paidAt, createdAt, lines, credit } = payment;
+        const { amount, paidAt, createdAt, credit } = payment;
         if (amount === 0) {
           if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
           return;
@@ -230,7 +230,6 @@ const sendEmail = Effect.fnUntraced(
           title,
           amount: money(amount),
           on: on(paidAt ?? createdAt),
-          lines,
           credit: credit > 0 ? money(credit) : null,
           tax: definition.payments?.tax ?? null,
           document,

@@ -107,18 +107,11 @@ export const showOffer = Effect.fnUntraced(function* (
 /** What is due now and later, and what stops, in sentences. */
 const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment, offer: Offer) {
   const { say, money, date } = yield* writingFor(visit);
-  const { currency, every, lines } = payment;
+  const { currency, every } = payment;
   const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say("dueOn", { day: date(deal.starts) }) : say("dueNow");
   return html`<dl class="sums">
-      ${lines.map(
-        ({ title, minorUnits }) =>
-          html`<div>
-            <dt>${title}</dt>
-            <dd>${money(minorUnits, currency)}</dd>
-          </div>`,
-      )}
       ${
         credit > 0 &&
         html`<div>

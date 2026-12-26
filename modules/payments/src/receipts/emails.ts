@@ -5,7 +5,6 @@ import { Call, defineEmail, Site } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { Line } from "../books/rows.ts";
 import type { Amount } from "../provider/index.ts";
 import type { Every } from "../rules/periods.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -88,8 +87,6 @@ export const paidEmail = defineEmail({
   write: (
     sale: Sale & {
       readonly on: Day;
-      /** What it is made of. Empty if the title says everything. */
-      readonly lines: readonly Line[];
       /** What the time was worth that the buyer hadn't used. */
       readonly credit: Amount | null;
       readonly tax: {
@@ -99,23 +96,19 @@ export const paidEmail = defineEmail({
       readonly document: Issued | null;
       readonly renewal: Renewal | null;
       readonly manage: string | null;
-      /** What the shop says of an order, such as where it goes. */
+      /** What the shop says of an order: its things, and where they go. */
       readonly about: readonly EmailPart[];
     },
     reader,
   ) => {
-    const { title, amount, on, lines, credit, tax, document, renewal, manage, about } = sale;
+    const { title, amount, on, credit, tax, document, renewal, manage, about } = sale;
     const say = forVisitors.in(reader);
     const { money } = reading(reader);
-    const { currency } = amount;
-    const parts = lines.length ? lines : [{ title, minorUnits: amount.minorUnits }];
     return {
       values: { title, amount, day: on },
       parts: [
         {
-          table: parts.map(
-            (line) => [line.title, money({ minorUnits: line.minorUnits, currency })] as const,
-          ),
+          table: [[title, money(amount)]],
           total: [say("mail.total"), money(amount)],
         },
         ...(credit ? [{ small: say("mail.credit", { amount: credit }) }] : []),
@@ -137,7 +130,6 @@ export const paidEmail = defineEmail({
     title,
     amount,
     on: today,
-    lines: [],
     credit: null,
     tax,
     document: invoice,

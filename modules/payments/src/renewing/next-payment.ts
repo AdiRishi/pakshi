@@ -45,7 +45,6 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     credit: 0,
     terms: 0,
     refunded: 0,
-    lines: [],
     goods: null,
     bill: null,
     creates: [],

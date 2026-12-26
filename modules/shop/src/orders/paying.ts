@@ -1,13 +1,15 @@
-import { orRefuse } from "@repo/data";
+import { describeThing, moneyText } from "@repo/definition/values";
+import type { EmailPart } from "@repo/definition/wire";
 import { ask, Database, Events, readerFor, Refusal, transaction } from "@repo/module/runtime";
 import { type OrderPayment, orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { refuseUsedUp } from "../cart/code.ts";
 import { keepStock, sellStock, thingsOf } from "../catalogue/stock.ts";
+import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { carryOut } from "./carry-out.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
 import { presentOrder } from "./present.ts";
 import { isPlaced, type LineRow, linesOf, orderById, type OrderRow } from "./rows.ts";
@@ -15,10 +17,6 @@ import { countToSend } from "./to-send.ts";
 
 type Hooks = NonNullable<(typeof orderMoney)["hooks"]>;
 type Told<Name extends keyof Hooks> = Hooks[Name]["input"]["Type"];
-
-const carryOut = Effect.fnUntraced(function* (statements: readonly Statement<object>[]) {
-  yield* (yield* Database).batch(statements).pipe(Effect.catchTag("RuleBroken", orRefuse));
-});
 
 interface Described {
   readonly order: OrderRow;
@@ -201,15 +199,27 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
   return false;
 });
 
-/** Where the things go, or where the buyer collects them. */
-export const whereOnReceipt = Effect.fnUntraced(function* ({
+/** What was in the order, and where it goes or where the buyer collects it. */
+export const describeOnReceipt = Effect.fnUntraced(function* ({
   order: id,
   language,
 }: Told<"receipt">) {
-  const order = yield* orderById(id);
-  if (!order || order.state === "cancelled") return [];
+  const found = yield* describe(id);
+  if (!found || found.order.state === "cancelled") return [];
+  const { order, lines } = found;
   const reader = yield* readerFor(language);
-  return order.collects
+  const say = forVisitors.in(reader);
+  const money = (minorUnits: number) => moneyText(minorUnits, order.currency, reader.locale);
+  const { code } = order;
+  const things = lines.map((line) => {
+    const thing = describeThing(line);
+    return [code === null ? thing : say("withCode", { thing, code }), money(line.total)] as const;
+  });
+  const table: EmailPart = {
+    table: [...things, [order.delivery_name ?? "", money(order.delivery)] as const],
+  };
+  const where = order.collects
     ? whereToCollect(yield* placeOf(order), reader)
     : whereItGoes(order.address, order.name ?? "", reader);
+  return [table, ...where];
 });

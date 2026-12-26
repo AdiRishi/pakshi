@@ -30,7 +30,7 @@ import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
 import { orderReady, orderSent } from "./orders/emails.ts";
-import { followMoney, whereOnReceipt } from "./orders/paying.ts";
+import { followMoney, describeOnReceipt } from "./orders/paying.ts";
 import { getOrder, listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
@@ -91,7 +91,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files> = {
     answerTo(accounts, "opens", whatTheyOrdered),
     answerTo(published, "changed", followProducts),
     answerTo(orderMoney, "changed", followMoney),
-    answerTo(orderMoney, "receipt", whereOnReceipt),
+    answerTo(orderMoney, "receipt", describeOnReceipt),
   ],
   pages: checkoutRoutes,
   finds: findOrders,
