@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 288 mistakes.
+- 289 mistakes.
 - 167 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
-- 112 are TypeScript's own message.
+- 113 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2942,4 +2942,14 @@ events: { "Workshop.moved": { id: field.text() } },
 
 ```text
 Object literal may only specify known properties, and 'id' does not exist in type 'Problem<"Start \"Workshop.moved\" with a small letter.">'.
+```
+
+## 357. An account without the name that the site requires
+
+```ts
+await orchestra.system.accounts.add({ email: "ada@example.com" });
+```
+
+```text
+Argument of type '{ email: string; }' is not assignable to parameter of type '{ readonly email: string; } & Given<{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; email: { readonly from: "x@example.com"; }; accounts: { …'.
 ```

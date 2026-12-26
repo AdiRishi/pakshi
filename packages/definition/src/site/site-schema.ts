@@ -241,6 +241,8 @@ export const SiteDefinitionSchema = Schema.Struct({
     Schema.Struct({
       join: JoinSchema,
       signInWith: Schema.Array(Schema.Literals(["email", "google"])),
+      /** What everybody has to give of the details that Pakshi keeps for each person. */
+      required: optional(Schema.Array(Schema.Literals(["name", "phone"]))),
       fields: FieldsSchema,
     }),
   ),

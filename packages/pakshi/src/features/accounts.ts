@@ -35,12 +35,20 @@ type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
 }
   ? F
   : {};
+/** Which of the details that Pakshi keeps for each person everybody has to give. */
+type Needed<S extends SiteDefinition> = S["accounts"] extends {
+  readonly required: readonly (infer N extends "name" | "phone")[];
+}
+  ? N
+  : never;
+type Given<S extends SiteDefinition> = { readonly [N in Needed<S>]: string };
 export type AccountOf<S extends SiteDefinition> = Simplify<
-  Omit<Account, "language"> & AboutOf<S> & Read<AccountFields<S>, false>
+  Omit<Account, "language" | Needed<S>> & Given<S> & AboutOf<S> & Read<AccountFields<S>, false>
 >;
 /** The same as the visitor sees it, for their own pages. What a page returns, they can read. */
 export type OwnAccountOf<S extends SiteDefinition> = Simplify<
-  Omit<Account, "language"> &
+  Omit<Account, "language" | Needed<S>> &
+    Given<S> &
     AboutOf<S> &
     Omit<Read<AccountFields<S>, false>, KeptAs<"hidden", AccountFields<S>>>
 >;
@@ -84,12 +92,12 @@ type EveryAccount = {
   language: Field<"text", string, string, true>;
 };
 /** What every person can have, for whoever writes it. */
-interface About<S extends SiteDefinition> {
-  readonly name?: string | null;
-  readonly phone?: string | null;
+type About<S extends SiteDefinition> = {
+  readonly [N in "name" | "phone"]?: string | (N extends Needed<S> ? never : null);
+} & {
   /** In which language of the site they get their emails. */
   readonly language?: Language<S> | null;
-}
+};
 type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
 export interface Accounts<S extends SiteDefinition> {
   /**
@@ -144,7 +152,7 @@ export interface AccountsSystem<S extends SiteDefinition> {
    * they only ordered before, they get an account, and these values fill in what is missing.
    */
   add(
-    person: { readonly email: string } & About<S> & New<AccountFields<S>>,
+    person: { readonly email: string } & Given<S> & About<S> & New<AccountFields<S>>,
     options?: {
       /**
        * Sends the invitation that Studio sends: an email that says how to sign in, with a link. Nobody

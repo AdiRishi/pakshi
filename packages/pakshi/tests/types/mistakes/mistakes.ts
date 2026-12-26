@@ -1568,3 +1568,13 @@ defineSite({
   // @ts-expect-error
   events: { "Workshop.moved": { id: field.text() } },
 });
+// 357. An account without the name that the site requires
+const orchestra = defineSite({
+  ...basics,
+  accounts: { join: "invited", required: ["name"] },
+  data: {},
+});
+const player = await orchestra.system.accounts.add({ email: "ada@example.com", name: "Ada" });
+look(player.name.length);
+// @ts-expect-error
+await orchestra.system.accounts.add({ email: "ada@example.com" });

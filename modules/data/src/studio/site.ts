@@ -118,6 +118,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
                 ([, one]) => seesAmounts(call) || !isMoney(one),
               ),
             ),
+            required: accounts.required ?? [],
             hasMemberships: payments !== undefined,
             filters: Object.entries(accounts.fields).flatMap(([field, one]) =>
               isComparable(one) && (seesAmounts(call) || !holdsMoney(one)) ? [field] : [],
