@@ -17,6 +17,8 @@ export const words = inLanguages({
     dismissWhy: "It goes off this page, and nobody tries it again.",
     dismissed: "It's off your list",
 
+    tileFails: "This number can't be worked out right now.",
+
     asked: "You asked for a review",
     askedAt: (moment: string) => `You asked ${moment}.`,
     next: "Goes online next",
@@ -68,6 +70,8 @@ export const words = inLanguages({
     dismissTitle: (title) => `Ignorer « ${title} » ?`,
     dismissWhy: "Cela disparaît de cette page, et personne ne réessaie.",
     dismissed: "C'est retiré de votre liste",
+
+    tileFails: "Ce chiffre ne peut pas être calculé pour le moment.",
 
     asked: "Vous avez demandé une relecture",
     askedAt: (moment) => `Demandé ${moment}.`,

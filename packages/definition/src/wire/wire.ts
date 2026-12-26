@@ -147,7 +147,7 @@ export type HandleAnswer =
       readonly isUnknown?: true;
     };
 
-export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
+export type HandlerKind = "event" | "job" | "action" | "report" | "tile" | "workflow" | "provider";
 
 /**
  * The name of a collection or a handler in a definition. That of an extension has its ID in front, as

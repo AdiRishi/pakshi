@@ -12,7 +12,10 @@ const site = defineSite({
   email: { from: "hello@choir.example" },
   payments: { currencies: { GBP: "stripe" } },
   roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
-  data: { bookings: records({ fields: { name: field.text() } }) },
+  data: {
+    bookings: records({ fields: { name: field.text() } }),
+    debts: records({ fields: { name: field.text() } }),
+  },
 });
 const giveBackLater = site.workflow("give-back", {
   input: { bookingId: field.text() },
@@ -58,6 +61,30 @@ site.action("bookings", "confirm", {
     await confirmLater.start({ bookingId: record.id }, { id: `confirm ${record.id}` });
     return `Told ${name}.`;
   },
+});
+
+site.tile("asked", {
+  label: "Bookings",
+  needs: "bookings.read",
+  run: async () => ({
+    value: await site.system.data.bookings.count(),
+    to: { collection: "bookings" },
+  }),
+});
+site.tile("held", {
+  label: "Not paid out yet",
+  needs: "bookings.read",
+  run: () => ({ value: money(12.5, "GBP") }),
+});
+site.tile("owed", {
+  label: "Debts",
+  needs: "any staff",
+  run: () => ({ value: 3, to: { collection: "debts" } }),
+});
+site.tile("money", {
+  label: "This month",
+  needs: "payments.read",
+  run: () => ({ value: money(300, "GBP") }),
 });
 
 const local = await startTestSite(site);
@@ -106,6 +133,26 @@ async function sellBooking() {
   const [booking] = (await visitor.run(() => site.system.data.bookings.list({ limit: 1 }))).items;
   return { bookingId: booking?.id ?? "", status };
 }
+
+it("shows each number of the site to those who may see it, and amounts to those who see money", async () => {
+  expect(await local.tile("held")).toEqual(money(12.5, "GBP"));
+  const helper = await openAs("helper", "tom");
+  const { tiles } = await helper.call("studio.open", {});
+  expect(tiles.map(({ name }) => name)).toEqual(["asked", "held", "owed"]);
+  expect(await helper.call("tiles.run", { name: "asked" })).toEqual({
+    value: expect.any(Number),
+    to: { collection: "bookings", where: {} },
+  });
+  const owed = { name: "owed" };
+  expect(await owner.call("tiles.run", owed)).toMatchObject({ to: { collection: "debts" } });
+  expect(await helper.call("tiles.run", owed)).toEqual({ value: 3, to: null });
+  expect(await helper.call("tiles.run", { name: "held" })).toMatchObject({
+    value: { $money: null },
+  });
+  await expect(helper.call("tiles.run", { name: "money" })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+});
 
 it("gives money back through a button only for staff who may do it in Studio", async () => {
   const { bookingId, status } = await sellBooking();

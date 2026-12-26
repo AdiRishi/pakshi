@@ -558,6 +558,22 @@ it("moves the pages below a page along with it", async () => {
   expect(await visit("/guides/first-day/what-to-bring")).toContain("What to bring");
 });
 
+it("shows a number of the site on the first page, and leads to what it counts", async () => {
+  const visit = { email: "a@example.com", children: 1, days: [{ day: "2027-05-03" }] };
+  const create = (family: string, status: string) =>
+    staff.call("records.create", {
+      collection: "visits",
+      id: crypto.randomUUID(),
+      values: { ...visit, family, status },
+    });
+  await create("Adeyemi", "Waiting");
+  await create("Bianchi", "Declined");
+  const page = await openStudio();
+  await page.getByRole("link", { name: "Visits without a day" }).click();
+  await expect(page.getByRole("link", { name: "Adeyemi" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bianchi" })).toHaveCount(0);
+});
+
 it("leads from the settings to what isn't translated yet", async () => {
   await addJumper("Hat for the summer", 1);
   const page = await openStudio();
