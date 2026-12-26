@@ -15,6 +15,7 @@ import {
   staffSignInPath,
   versionHeaderName,
 } from "@repo/definition/hosting";
+import { newSecret } from "@repo/definition/values";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
 import { withStoredBody } from "@repo/files/runtime";
 import { answerBroken, requestIdOf } from "@repo/module/host";
@@ -60,6 +61,13 @@ export interface Host<Bound> {
    * moment.
    */
   readonly restart: () => void;
+  /**
+   * Signs what lasts, such as sessions and the addresses of private files. The object makes it once,
+   * and nobody else ever has it. It isn't in a backup.
+   */
+  readonly key: string;
+  /** Makes another key. The next request already gets a Runtime with it. */
+  readonly renewKey: () => void;
   readonly env: Bound;
   /** Pakshi's version with a hash of this Runtime's files. */
   readonly version: string;
@@ -101,6 +109,7 @@ interface ShellBound {
 }
 
 const liveKey = "pakshi/live";
+const ownKey = "pakshi/key";
 
 /** Only a deployment names a version, and each version checks its key itself. */
 const namesVersion = (request: Request) =>
@@ -153,11 +162,11 @@ async function readShort(request: Request, most: number) {
 }
 
 /** The object writes the line of each request that it answers, so this is for one that it didn't. */
-function failed<Thrown>(request: Request, what: string, thrown?: Thrown) {
+function failed<Thrown>(request: Request, what: string, status: 500 | 503, thrown?: Thrown) {
   const id = requestIdOf(request);
   const why = thrown === undefined ? {} : problemOf(thrown);
   writeLine("error", { what, request: id, method: request.method, ...why });
-  return answerBroken(request, id);
+  return answerBroken(request, id, status);
 }
 
 interface Sending {
@@ -228,10 +237,15 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         // It has the salt of somebody's password in it. The object only asks whoever can answer, and
         // this holds also if it is wrong about that.
         if (answer.headers.has(wantedKeysHeader))
-          return failed(request, "The site's object asked somebody for keys who can't make them");
+          return failed(
+            request,
+            "The site's object asked somebody for keys who can't make them",
+            500,
+          );
         return await withStoredBody({ bucket, images }, request, answer);
       } catch (error) {
-        return failed(request, "The site's object gave no answer", error);
+        // Cloudflare can take some seconds until it starts the object of a new site.
+        return failed(request, "The site's object gave no answer", 503, error);
       }
     }
 
@@ -285,6 +299,17 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return this.#live;
     }
 
+    get #key() {
+      const saved = this.ctx.storage.kv.get<string>(ownKey);
+      return saved ?? this.#makeKey();
+    }
+
+    #makeKey() {
+      const key = newSecret();
+      this.ctx.storage.kv.put(ownKey, key);
+      return key;
+    }
+
     #runtime(version: string, load: Versions<Bound>[string]) {
       const known = this.#open.get(version);
       if (known) return known;
@@ -298,6 +323,11 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
                 .wait(0)
                 .then(() => this.ctx.abort("The site's database went to another moment.")),
             ),
+          key: this.#key,
+          renewKey: () => {
+            this.#makeKey();
+            this.#open.clear();
+          },
           env: this.env,
           version,
           versions: {

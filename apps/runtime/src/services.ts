@@ -42,16 +42,15 @@ import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
 import { online, wholeErrors } from "./watching.ts";
 
-const kernelOf = (bound: Bound, storage: SiteStorage) =>
+const kernelOf = (bound: Bound, storage: SiteStorage, key: Redacted.Redacted) =>
   Layer.mergeAll(
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
     Modules.layer(modules, { areAll: true }),
-    Limits.layer(Redacted.make(bound.PAKSHI_KEY)),
+    Limits.layer(key),
     Settings.layer(settingValues(bound)),
     Site.layer({
       send: (request) => bound.SITE.fetch(request),
-      secret: bound.PAKSHI_SECRET,
       address: bound.SITE_ADDRESS,
     }),
     Studio.layer(bound.STUDIO_ADDRESS),
@@ -78,9 +77,8 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
  * The handlers of all modules, with the services that they use. What is lower knows nothing above.
  * The site's object builds it once, when it starts.
  */
-export const servicesOf = (bound: Bound, storage: SiteStorage) => {
+export const servicesOf = (bound: Bound, storage: SiteStorage, key: Redacted.Redacted) => {
   const { AI, FILES, SIMULATED, VECTORS } = bound;
-  const key = Redacted.make(bound.PAKSHI_KEY);
   return Layer.mergeAll(
     SiteLayer,
     rateLimitLayer,
@@ -108,7 +106,7 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
       Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
     ),
     Layer.provideMerge(Layer.mergeAll(delivery(bound), staffAddressesServiceLayer)),
-    Layer.provideMerge(kernelOf(bound, storage)),
+    Layer.provideMerge(kernelOf(bound, storage, key)),
   );
 };
 

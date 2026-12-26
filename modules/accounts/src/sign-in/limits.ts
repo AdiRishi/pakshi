@@ -36,13 +36,13 @@ export const takeEmail = (email: string, address: string | null) => {
  * 30 guesses in a day, a stranger gets into one account after 9,000 years on average. The limit for one
  * network over all addresses is for whoever tries a few with each of many.
  */
-export const guessing = (email: string, address: string | null) => {
+export const guessing = (whose: string, address: string | null) => {
   const network = networkOf(address);
   const limits: readonly Limit[] = [
     { name: ["sign-in", "guess", network], most: 50, minutes: 60 },
-    { name: ["sign-in", "guess", network, email], most: 5, minutes: 15 },
-    { name: ["sign-in", "guess", network, email, "day"], most: 10, minutes: day },
-    { name: ["sign-in", "guess", email], most: guessesInDay, minutes: day },
+    { name: ["sign-in", "guess", network, whose], most: 5, minutes: 15 },
+    { name: ["sign-in", "guess", network, whose, "day"], most: 10, minutes: day },
+    { name: ["sign-in", "guess", whose], most: guessesInDay, minutes: day },
   ];
   return {
     /** It counts before anybody knows whether the code is right, so many at once don't help. */

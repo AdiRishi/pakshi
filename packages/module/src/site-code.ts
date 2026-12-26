@@ -26,9 +26,8 @@ const Answer = Schema.Union([
 ]);
 
 interface SiteOptions {
+  /** Through a binding that says who asks, because anybody can reach the site. */
   readonly send: (request: Request) => Promise<Response>;
-  /** Proves to the site that Pakshi is asking, because anybody can reach the site. */
-  readonly secret: string;
   /** Where visitors open the site. Its code makes links from it. */
   readonly address: string;
 }
@@ -51,7 +50,7 @@ export class Site extends Context.Service<
     ) => Effect.Effect<Json, SiteFailed, Call>;
   }
 >()("@repo/module/Site") {
-  static readonly layer = ({ send, secret, address }: SiteOptions) =>
+  static readonly layer = ({ send, address }: SiteOptions) =>
     Layer.succeed(Site, {
       address,
       run: Effect.fnUntraced(
@@ -86,7 +85,6 @@ export class Site extends Context.Service<
                 new Request(new URL("/pakshi/handle", address), {
                   method: "POST",
                   headers: {
-                    Authorization: `Bearer ${secret}`,
                     "Content-Type": "application/json",
                     ...(work && { [requestHeaderName]: work.request }),
                   },

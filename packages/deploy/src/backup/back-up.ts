@@ -17,7 +17,7 @@ import {
   openRuntime,
 } from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
-import { isOwnSecret, siteObjectClass } from "../site/versions/bindings.ts";
+import { siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
@@ -112,6 +112,21 @@ const wholeMoment = Effect.fnUntraced(function* <E, R>({
   return unfinished ? yield* new NotWhole({ unfinished }) : moment;
 });
 
+/** What Cloudflare sends for a database that goes to `path`. */
+const exportAt = (path: string) => ({ folder: `${path}.export`, zip: `${path}.export.zip` });
+
+/**
+ * Cloudflare's copy has all sessions, and the key that the site signs them with. Together they let
+ * somebody in, so none of it stays after a backup, however that ends.
+ */
+const removeCopies = Effect.fnUntraced(function* (path: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const { folder, zip } = exportAt(path);
+  yield* Effect.forEach([zip, folder, path], (left) =>
+    fs.remove(left, { recursive: true, force: true }),
+  );
+});
+
 /**
  * Brings the database into `path` as it was at one moment, and returns the time of that moment.
  * Cloudflare copies it, so no visitor and no member of staff waits.
@@ -123,8 +138,7 @@ const takeExport = Effect.fnUntraced(function* <
   CopyR,
 >(site: SiteToBackUp<E, R, CopyE, CopyR>, path: string) {
   const fs = yield* FileSystem.FileSystem;
-  const folder = `${path}.export`;
-  const zip = `${folder}.zip`;
+  const { folder, zip } = exportAt(path);
   const { bookmark, at } = yield* wholeMoment(site);
   for (let tries = 1; !(yield* site.exportTo(zip, bookmark)); tries += 1) {
     if (tries === mostExports)
@@ -137,7 +151,6 @@ const takeExport = Effect.fnUntraced(function* <
       );
     for (let paused = 0; paused < pausesBetweenExports; paused += 1) yield* Effect.sleep(pause);
   }
-  yield* fs.remove(folder, { recursive: true, force: true });
   yield* fs.makeDirectory(folder, { recursive: true });
   yield* fs.chmod(folder, 0o700);
   const shown = yield* Effect.tryPromise({
@@ -151,7 +164,6 @@ const takeExport = Effect.fnUntraced(function* <
     return yield* new BackupFailed({
       detail: "Cloudflare gave a copy of the database from another moment than the one asked for.",
     });
-  yield* fs.remove(zip);
   yield* Effect.sync(() => {
     // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.
     const copy = new DatabaseSync(`${folder}/main.sqlite`);
@@ -159,11 +171,8 @@ const takeExport = Effect.fnUntraced(function* <
     copy.close();
   });
   yield* fs.rename(`${folder}/main.sqlite`, path);
-  yield* fs.remove(folder, { recursive: true });
   return at;
 });
-
-const ownNames = (names: readonly string[]) => names.filter((name) => !isOwnSecret(name));
 
 export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
   const { site, runtime, bucket, release } = yield* lookAtLiveSite(name);
@@ -181,8 +190,8 @@ export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
       site: name,
       release,
       secrets: {
-        site: ownNames(secretNames(site.live)),
-        runtime: ownNames(secretNames(runtime.live)),
+        site: secretNames(site.live),
+        runtime: secretNames(runtime.live),
       },
     },
     runtime: live,
@@ -208,6 +217,10 @@ export const backUp = Effect.fn("backUp")(
     const { version, migrations, rules } = yield* site.runtime.about;
     const at = yield* openFolder(folder);
     yield* claimFolder(at, site.from);
+    const unfinished = `${at.database}.part`;
+    yield* Effect.acquireRelease(removeCopies(unfinished), () =>
+      Effect.ignore(removeCopies(unfinished)),
+    );
     // Before the files, which can take long.
     yield* wholeMoment(site);
 
@@ -215,7 +228,6 @@ export const backUp = Effect.fn("backUp")(
     yield* report("Downloading files");
     yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
 
-    const unfinished = `${at.database}.part`;
     const id = randomUUID();
     yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
     const takenAt = yield* takeExport(site, unfinished);
@@ -260,6 +272,7 @@ export const backUp = Effect.fn("backUp")(
     yield* finishBackup(at, backup);
     return { ...backup, missingFiles: missing };
   },
+  Effect.scoped,
   Effect.catchTag("PlatformError", ({ message }) =>
     Effect.fail(new BackupFailed({ detail: `${message}.` })),
   ),

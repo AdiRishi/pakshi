@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { fromPakshi, type SiteCaller } from "@repo/definition/hosting";
 import type { CallAnswer, CallMessage, HandleAnswer, Json } from "@repo/definition/wire";
 import { createSiteWorker } from "pakshi/worker";
 
@@ -19,8 +20,6 @@ interface Surroundings {
   /** The site's pages, where a test needs real ones. */
   readonly pages?: (request: Request) => Promise<Response>;
 }
-
-const secret = "shared";
 
 async function readCall(request: Request): Promise<Received> {
   if (!request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
@@ -72,13 +71,11 @@ export function openSite(
   };
   const env = {
     PAKSHI: { fetch: askRuntime },
-    PAKSHI_SECRET: secret,
     SMS_KEY: "sms-1",
     ...(isOnline && { VERSION: { id: "v1" } }),
   };
-  const open = (path: string, init?: RequestInit) =>
-    worker.fetch(new Request(`https://saanjh.example${path}`, init), env);
-  const asRuntime = { Authorization: `Bearer ${secret}` };
+  const open = (path: string, init?: RequestInit, caller?: SiteCaller) =>
+    worker.fetch(new Request(`https://saanjh.example${path}`, init), env, caller);
 
   /** Runs code while the site answers one request, and gives back what the code returned. */
   const visit = async <Result>(
@@ -98,13 +95,13 @@ export function openSite(
 
   const handle = async (handler: string, input: Json, run: string | null = null) => {
     const body = JSON.stringify({ handler, input, run, pressedBy: null });
-    const response = await open("/pakshi/handle", { method: "POST", headers: asRuntime, body });
+    const response = await open("/pakshi/handle", { method: "POST", body }, fromPakshi);
     const answered: HandleAnswer = await response.json();
     return answered;
   };
 
   const readDefinition = async () => {
-    const response = await open("/pakshi/definition", { headers: asRuntime });
+    const response = await open("/pakshi/definition", {}, fromPakshi);
     const definition: SiteDefinition = await response.json();
     return definition;
   };

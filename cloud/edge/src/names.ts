@@ -12,6 +12,8 @@ export const entrypoints = {
   toSite: "ToSite",
   /** The Runtime's `CANDIDATE`, a site that no visitor gets yet. */
   toCandidate: "ToCandidate",
+  /** The Runtime's `DEPLOYERS`. It also needs the `folder`. */
+  deployers: "Deployers",
   /** The Runtime's `JOBS`. */
   jobQueue: "JobQueue",
   /** The Runtime's `EMAIL`. */

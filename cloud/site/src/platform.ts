@@ -18,7 +18,6 @@ export const openPlatform = () =>
     installation: installation(),
     account: site.secrets.CLOUDFLARE_ACCOUNT,
     token: site.secrets.CLOUDFLARE_TOKEN,
-    masterSecret: site.secrets.MASTER_SECRET,
     bucketKeys: { id: site.secrets.BUILDS_KEY_ID, secret: site.secrets.BUILDS_KEY_SECRET },
   }));
 

@@ -103,7 +103,7 @@ const code = defineEmail({
   id: "accounts.code",
   title: "A code",
   when: "When somebody signs in.",
-  canChange: [],
+  isAboutSafety: true,
   says: words,
   texts: { subject: "code", heading: "code", opening: "code" },
   labels: {},
@@ -116,9 +116,7 @@ const email = emailModule<never>(() => [parcel, code]);
 export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   const outside = answer
     ? siteDelivery.pipe(
-        Layer.provide(
-          Site.layer({ send: answer, secret: "secret", address: "https://site.example" }),
-        ),
+        Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
       )
     : binding
       ? cloudflareDelivery(binding)

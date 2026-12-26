@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 
 import { chromium, type Page } from "@playwright/test";
+import { fromPakshi } from "@repo/definition/hosting";
 import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import handler from "@tanstack/react-start/server-entry";
@@ -16,7 +17,6 @@ import.meta.glob("../../../src/handlers/**/*.ts", { eager: true });
 
 type Json = z.core.util.JSONType;
 
-const secret = "shared";
 const worker = createSiteWorker({ site, handler });
 
 /** Browsers reach the site over HTTP, because Studio shows its pages. */
@@ -53,15 +53,13 @@ const runtime = await startLocalRuntime({
   worker: await runtimeWorker(),
   studioFiles: studioFiles(),
   address: pages.address,
-  secret,
-  site: (request) => worker.fetch(request, bindings),
+  site: (request) => worker.fetch(request, bindings, fromPakshi),
 });
-const bindings = { PAKSHI: { fetch: runtime.ask }, PAKSHI_SECRET: secret };
+const bindings = { PAKSHI: { fetch: runtime.ask } };
 const definition = await worker.fetch(
-  new Request(`${pages.address}/pakshi/definition`, {
-    headers: { Authorization: `Bearer ${secret}` },
-  }),
+  new Request(`${pages.address}/pakshi/definition`),
   bindings,
+  fromPakshi,
 );
 await runtime.use(await definition.json());
 

@@ -5,7 +5,6 @@ import type { OpenProject } from "../project.ts";
 
 export interface Tools {
   readonly installation: Installation;
-  readonly masterSecret: string;
   readonly editions: Record<
     "one" | "two" | "broken" | "selling" | "can't start",
     Awaited<ReturnType<typeof buildSite>>
