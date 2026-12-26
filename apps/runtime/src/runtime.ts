@@ -1,4 +1,5 @@
 import { accountPages } from "@repo/accounts/runtime";
+import { OnPublish } from "@repo/data/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import {
   answerUnknownRelease,
@@ -9,7 +10,12 @@ import {
   restoringTable,
   rewindingTable,
 } from "@repo/definition/hosting";
-import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
+import {
+  closedPath,
+  onlyPreviewPath,
+  publicReadHeader,
+  publicReadSeconds,
+} from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
 import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
@@ -251,6 +257,10 @@ export function open(host: ObjectHost<Bound>) {
     return knowsItself;
   }
 
+  // A previous instance can have left answers at the edge.
+  const lifetime = publicReadSeconds * 1000;
+  let keptUntil = Date.now() + lifetime;
+
   async function answer(request: Request, door: Door, work: Work): Promise<Response> {
     const { pathname } = new URL(request.url);
     const ours = hostFor(work);
@@ -275,13 +285,24 @@ export function open(host: ObjectHost<Bound>) {
       if (found === null) return answerUnknownRelease();
       const onlyReads = door.door === "preview";
       const host = hostFor(work, door.release ?? found, onlyReads);
-      if (pathname === "/call") return calls.handler(request, host);
+      if (pathname === "/call") {
+        if (request.headers.has(publicReadHeader)) keptUntil = Date.now() + lifetime;
+        return calls.handler(request, host);
+      }
       const page = showPage(request, host, onlyReads ? previewed : pages);
       return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
     }
     if (pathname.startsWith("/pakshi/files/"))
       return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);
-    return own.handler(request, ours);
+    // Studio and the site have different origins, so the site cannot recognise the publisher.
+    let until = 0;
+    const staff = Context.add(ours, OnPublish, () => {
+      until = keptUntil;
+    });
+    const response = await own.handler(request, staff);
+    const left = until - Date.now();
+    if (!bound.SIMULATED && left > 0) await scheduler.wait(left);
+    return response;
   }
 
   return {

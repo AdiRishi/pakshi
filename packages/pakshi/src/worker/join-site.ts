@@ -89,6 +89,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     const page = pageOf(request);
     return {
       ...contextIn(env, new URL(request.url).origin, work),
+      ...(env.VERSION && { version: env.VERSION.id }),
       page,
       reads: languagesReadBy(request, page, definition),
       cameFrom: wayBack(

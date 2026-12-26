@@ -73,3 +73,7 @@ export {
   type WireText,
   type WireValue,
 } from "./wire/wire.ts";
+
+/** The site may keep the answer to this call near the visitor. */
+export const publicReadHeader = "Pakshi-Public-Read";
+export const publicReadSeconds = 2;
