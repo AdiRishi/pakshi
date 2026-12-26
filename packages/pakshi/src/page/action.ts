@@ -8,13 +8,13 @@ import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
 import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { checkAnswer } from "./check-answer.ts";
 import { addressIn } from "./go.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { isObject } from "./loosen.ts";
 import { parts, unpack } from "./pack.ts";
 import { readForm } from "./read-form.ts";
 import { readInput } from "./read-input.ts";
-import { refusePromises } from "./refuse-promises.ts";
 import { sendFile } from "./send-file.ts";
 import { failed, refusedByPakshi, refusedBySite, Stopped, type NotDone } from "./stopped.ts";
 import type {
@@ -131,9 +131,10 @@ export function action(written: Written | Run) {
       const value = await run({ input: values, account, refuse } as never);
       if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
-      refusePromises(value);
       const goTo = addressIn(value, context.origin);
-      return { answer: { ok: true, value: goTo === null ? value : undefined, go: goTo } };
+      if (goTo !== null) return { answer: { ok: true, value: undefined, go: goTo } };
+      checkAnswer(value);
+      return { answer: { ok: true, value, go: null } };
     } catch (error) {
       if (isNotFound(error))
         return notDone(refusedBySite(context, new Stopped("not_found"), refusals));

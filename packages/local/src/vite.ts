@@ -167,7 +167,12 @@ export function pakshi(): PluginOption {
         server: { watch: { ignored: ["**/.pakshi/**"] } },
         // Vite builds the code of a web worker with these plugins alone.
         worker: {
-          plugins: () => [noServerFilesInWorkers(), guardBrowser(), ...(worker?.plugins?.() ?? [])],
+          plugins: () => [
+            noServerFilesInWorkers(),
+            noServerFilesAsText(),
+            guardBrowser(),
+            ...(worker?.plugins?.() ?? []),
+          ],
         },
       };
     },

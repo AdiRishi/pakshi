@@ -93,20 +93,25 @@ interface OtherNames {
   /** @deprecated */ validator?: Problem<"Describe the input with field, as in { input: { slug: field.text() }, run: ... }. Pakshi checks it.">;
 }
 
-type Later = PromiseLike<any> | ReadableStream;
+type Later = PromiseLike<any> | AsyncIterable<any> | ReadableStream;
+type IsAny<T> = 0 extends 1 & T ? true : false;
 /** The names under which an answer has something that isn't there yet, a few steps deep. */
 type LaterIn<T, Steps extends 0[] = [0, 0, 0]> = Steps extends [0, ...infer Rest extends 0[]]
-  ? T extends string | number | boolean | null | undefined | Date | Blob
+  ? IsAny<T> extends true
     ? never
-    : T extends readonly (infer Item)[]
-      ? LaterIn<Item, Rest>
-      : {
-          [K in keyof T]-?: [T[K]] extends [never]
-            ? never
-            : T[K] extends Later
-              ? K
-              : LaterIn<T[K], Rest>;
-        }[keyof T]
+    : T extends string | number | boolean | null | undefined | Date | Blob
+      ? never
+      : T extends readonly (infer Item)[]
+        ? LaterIn<Item, Rest>
+        : {
+            [K in keyof T]-?: [T[K]] extends [never]
+              ? never
+              : IsAny<T[K]> extends true
+                ? never
+                : T[K] extends Later
+                  ? K
+                  : LaterIn<T[K], Rest>;
+          }[keyof T]
   : never;
 /** What `run` returned, or a sentence for whoever uses it if a part of it is still on its way. */
 export type Answered<R> = [LaterIn<R>] extends [never]
