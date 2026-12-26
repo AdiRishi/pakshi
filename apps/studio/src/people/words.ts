@@ -6,6 +6,7 @@ export const words = inLanguages({
   en: {
     ...ofLists.en,
     search: "Search by name, email or phone number",
+    searchApp: "Name, user ID, email or phone",
     none: "Nobody is here yet",
     noneWhy: "Whoever signs up on your website shows up here. You can also add somebody yourself.",
     noneWhyApp: "People appear here when they use the app.",
@@ -84,6 +85,8 @@ export const words = inLanguages({
     unblockWhy: "They find everything as it was.",
     unblocked: (name: string) => `${name} can sign in again`,
 
+    copy: "Download personal data",
+    fileUnavailable: "A file is unavailable. Try downloading the copy again.",
     delete: "Delete",
     deleteTitle: (name: string) => `Delete ${name}?`,
     deleteWhy:
@@ -96,8 +99,10 @@ export const words = inLanguages({
     membershipsEnd: "Their memberships end at once, and no money goes back.",
     ordersStay:
       "Orders stay for your books, without the name, the address, the email and the phone.",
-    paymentsStay: "Payments and invoices keep the name and the email, also for your books.",
-    messagesStay: "What was sent with a form stays there, until you delete it.",
+    paymentsStay:
+      "Payments stay without the buyer’s details. Issued invoices and credit notes stay as written.",
+    messagesStay:
+      "This also deletes form answers sent from this account and guest answers with this person’s reply address.",
     deleteConfirm: (count: string) => `Delete ${count}`,
     deleted: (name: string) => `${name} is deleted`,
 
@@ -149,6 +154,7 @@ export const words = inLanguages({
   fr: {
     ...ofLists.fr,
     search: "Rechercher un nom, un e-mail ou un numéro de téléphone",
+    searchApp: "Nom, identifiant, e-mail ou téléphone",
     none: "Il n'y a encore personne ici",
     noneWhy:
       "Les personnes qui s'inscrivent sur votre site s'affichent ici. Vous pouvez aussi en ajouter vous-même.",
@@ -233,6 +239,8 @@ export const words = inLanguages({
     unblockWhy: "Cette personne retrouve tout comme avant.",
     unblocked: (name) => `${name} peut se connecter à nouveau`,
 
+    copy: "Télécharger les données personnelles",
+    fileUnavailable: "Un fichier est indisponible. Réessayez de télécharger la copie.",
     delete: "Supprimer",
     deleteTitle: (name) => `Supprimer la fiche ${de(name)} ?`,
     deleteWhy:
@@ -247,9 +255,9 @@ export const words = inLanguages({
     ordersStay:
       "Les commandes restent pour votre comptabilité, sans le nom, l'adresse, l'e-mail ni le téléphone.",
     paymentsStay:
-      "Les paiements et les factures gardent le nom et l'e-mail, aussi pour votre comptabilité.",
+      "Les paiements restent sans les coordonnées de la personne. Les factures et les avoirs émis restent inchangés.",
     messagesStay:
-      "Ce qui a été envoyé par un formulaire y reste, tant que vous ne le supprimez pas.",
+      "Les réponses envoyées depuis ce compte et celles des visiteurs qui indiquent son e-mail comme adresse de réponse seront aussi supprimées.",
     deleteConfirm: (count) => `En supprimer ${count}`,
     deleted: (name) => `La fiche ${de(name)} est supprimée`,
 

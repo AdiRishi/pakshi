@@ -358,7 +358,7 @@ function People({ accounts }: { accounts: Accounts }) {
         }}
         columns={columns}
         filters={filters}
-        search={text.search}
+        search={join === "app" ? text.searchApp : text.search}
         chosenIn={JSON.stringify({ ...asked, orderBy: null })}
         view={toView(address, "all")}
         onView={show}

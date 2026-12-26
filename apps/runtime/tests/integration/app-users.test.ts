@@ -3,7 +3,7 @@ import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { askAsSite, listing, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const asha = { id: "user_asha", email: "asha@school.example", name: "आशा", emailVerified: true };
 const art = { collection: "courses", id: "art" };
@@ -24,6 +24,10 @@ const openApp = () =>
       collections: {
         courses: { made: "content", fields: {} },
         questions: { made: "form", fields: { message: { kind: "text" } } },
+        replies: {
+          made: "form",
+          fields: { email: { kind: "text", format: "email" }, message: { kind: "text" } },
+        },
       },
     }),
   );
@@ -103,22 +107,108 @@ it("shows staff who sent a form even after their address changes", async () => {
   expect(await sent.json()).toMatchObject({ sent: true });
   const { id } = await visit({ ...asha, email: "new@home.example" });
   const staff = await openAsOwner();
-  const messages = () =>
-    staff.call("records.list", {
-      collection: "questions",
-      show: "all",
-      search: null,
-      where: { accountId: id },
-      orderBy: [],
-      limit: 10,
-      cursor: null,
-    });
-  expect((await messages()).items).toMatchObject([
+  const { version } = await staff.call("accounts.open", { id });
+  const copy = await staff.call("accounts.copy", { id, version });
+  expect(copy.data).toMatchObject({
+    person: { userId: asha.id, formerAddresses: [asha.email] },
+    records: { questions: [{ fields: { message: "Do I need a brush?" } }] },
+  });
+  const messages = { ...listing, collection: "questions", show: "all" } as const;
+  const sentByAsha = await staff.call("records.list", { ...messages, where: { accountId: id } });
+  expect(sentByAsha.items).toMatchObject([
     { account: { id }, values: { message: "Do I need a brush?" } },
   ]);
   await ask("accounts.delete_user", { userId: asha.id });
-  expect((await messages()).items).toEqual([]);
+  expect((await staff.call("records.list", messages)).items).toEqual([]);
 });
+
+it("finds the app’s user ID and new name together after a profile change", async () => {
+  await openApp();
+  const user = { ...asha, id: "user_École" };
+  const { id } = await visit(user);
+  await visit({ ...user, name: "Renée" });
+  const staff = await openAsOwner();
+  const match = await staff.call("accounts.list", { search: "USER_ecole RENEE", cursor: null });
+  expect(match.items).toMatchObject([{ id, userId: user.id }]);
+});
+
+async function reply(email: string, message: string, sender?: AppUser) {
+  const sent = await onSite("/pakshi/forms/replies", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      ...(sender && { [appUserHeader]: encodeURIComponent(JSON.stringify(sender)) }),
+    },
+    body: new URLSearchParams({ email, message, "pakshi.waited": "60000" }),
+  });
+  expect(await sent.json()).toMatchObject({ sent: true });
+}
+
+it("copies and erases guest replies only at addresses that still identify one app user", async () => {
+  await openApp();
+  const { id } = await visit(asha);
+  const old = "old@home.example";
+  const current = "current@home.example";
+  await visit({ ...asha, email: old });
+  await reply(old, "My earlier reply");
+  await visit({ ...asha, email: current });
+  await reply(current, "My latest reply");
+  const ravi = { ...asha, id: "user_ravi", name: "Ravi" };
+  await visit(ravi);
+  await reply(asha.email, "New user’s guest reply");
+  await reply(current, "Ravi signed in", ravi);
+  const staff = await openAsOwner();
+  const { version } = await staff.call("accounts.open", { id });
+  const { data } = await staff.call("accounts.copy", { id, version });
+  expect(data).toMatchObject({
+    person: { formerAddresses: [old] },
+    records: {
+      replies: expect.arrayContaining([
+        expect.objectContaining({
+          fields: expect.objectContaining({ message: "My earlier reply" }),
+        }),
+        expect.objectContaining({
+          fields: expect.objectContaining({ message: "My latest reply" }),
+        }),
+      ]),
+    },
+  });
+  expect(data).toHaveProperty("records.replies.length", 2);
+  await ask("accounts.delete_user", { userId: asha.id });
+  const { items } = await staff.call("records.list", {
+    ...listing,
+    collection: "replies",
+    show: "all",
+  });
+  expect(new Set(items.map(({ values }) => values.message))).toEqual(
+    new Set(["New user’s guest reply", "Ravi signed in"]),
+  );
+});
+
+it.each(["unverified", "shared", "no longer verified"])(
+  "leaves anonymous replies alone when the address is %s",
+  async (status) => {
+    await openApp();
+    if (status === "no longer verified") {
+      await visit(asha);
+      await visit({ ...asha, email: "another@school.example" });
+    }
+    const { id } = await visit({ ...asha, emailVerified: status === "shared" });
+    if (status === "shared") await visit({ ...asha, id: "user_ravi" });
+    await reply(asha.email, "Waiting for confirmation");
+    const staff = await openAsOwner();
+    const { version } = await staff.call("accounts.open", { id });
+    const { data } = await staff.call("accounts.copy", { id, version });
+    expect(data).not.toHaveProperty("records.replies");
+    await ask("accounts.delete_user", { userId: asha.id });
+    const { items } = await staff.call("records.list", {
+      ...listing,
+      collection: "replies",
+      show: "all",
+    });
+    expect(items).toMatchObject([{ values: { message: "Waiting for confirmation" } }]);
+  },
+);
 
 it("merges this browser's guest cart when a returning app user signs in", async () => {
   const shop = { deliverTo: ["GB"], fields: {} };

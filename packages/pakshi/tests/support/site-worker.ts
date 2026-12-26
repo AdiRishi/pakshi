@@ -58,6 +58,7 @@ export function openSite(
 
   const askRuntime = async (request: Request) => {
     const { pathname } = new URL(request.url);
+    if (pathname === "/studio-origin") return new Response("https://desk.school.example");
     if (pathname !== "/call") {
       forwarded.push(pathname);
       return new Response("from the Runtime");

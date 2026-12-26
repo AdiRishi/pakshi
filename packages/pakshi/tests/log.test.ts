@@ -18,6 +18,29 @@ const site = defineSite({
   data: { notes: records({ fields: { text: field.text() } }) },
 });
 
+it("samples successful requests and always keeps failures", async () => {
+  const { open } = openSite(site, {
+    isOnline: true,
+    pages: async ({ url }) => new Response(null, { status: url.endsWith("/lost") ? 404 : 200 }),
+  });
+  const ids = Array.from(
+    { length: 60 },
+    (_, index) => `af1cb49012f383${index.toString(16).padStart(2, "0")}`,
+  );
+  for (const id of ids) {
+    const headers = { "Cf-Ray": `${id}-LHR` };
+    await open("/", { headers });
+    await open("/lost", { headers });
+  }
+  const kept = (status: number) =>
+    lines()
+      .filter((line) => line["status"] === status)
+      .map((line) => line["request"]);
+  expect(kept(404)).toEqual(ids);
+  expect(kept(200).length).toBeGreaterThan(0);
+  expect(kept(200).length).toBeLessThan(ids.length);
+});
+
 it("says once why the site's own code failed, and answers instead of throwing it on", async () => {
   const { open } = openSite(site, {
     isOnline: true,

@@ -99,6 +99,28 @@ it("puts pages below others, and takes them along to another address", async () 
   expect(await sitemap.text()).toContain("/en/team/board<");
 });
 
+it("finds every descendant by its new address as soon as the parent moves", async () => {
+  const { save, publish, write } = await openPages();
+  await write("road", ["Straße", "Rue"]);
+  await write("school", ["École", "École"], "road");
+  await write("class", ["Classes", "Cours"], "school");
+  await save("road", "en", { slug: "Große" });
+  await publish("road", ["en"]);
+
+  const count = async (slug: Record<string, string>, language = "en") => {
+    const answer = await askAsSite(
+      "data.count",
+      { collection: "pages", language, where: { slug } },
+      null,
+    );
+    return (await answer.json<{ ok: number }>()).ok;
+  };
+  expect(await count({ startsWith: "GROSSE/" })).toBe(2);
+  expect(await count({ contains: "grosse/ecole/classes" })).toBe(1);
+  expect(await count({ startsWith: "strasse/" })).toBe(0);
+  expect(await count({ startsWith: "rue/" }, "fr")).toBe(2);
+});
+
 it("moves a page in every language in which it is online, and says so before", async () => {
   const { olga, save, publish, write } = await openPages();
   await write("about", ["About", "À propos"]);

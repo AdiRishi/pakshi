@@ -17,6 +17,7 @@ import {
   cleanEmail,
   findGuest,
   findUser,
+  foldedPerson,
   type PersonRow,
 } from "./rows.ts";
 
@@ -118,6 +119,9 @@ export const syncUser = Effect.fn("accounts.sync")(
         may_sign_in: true,
       });
       if (known && before.email !== email) {
+        if (before.email_proven && before.email !== null)
+          yield* sql`INSERT INTO accounts_former_addresses VALUES (${row.id}, ${before.email})
+            ON CONFLICT DO NOTHING`;
         yield* tell(accounts, "readdressed", {
           account: row.id,
           proven: null,
@@ -127,7 +131,7 @@ export const syncUser = Effect.fn("accounts.sync")(
       }
       yield* batch([
         sql`UPDATE accounts SET user_id = ${user.id}, email = ${email}, email_proven = ${Number(row.email_proven)},
-        fields = ${yield* encodeFields(fields)}, language = ${language},
+        fields = ${yield* encodeFields(fields)}, folded = ${foldedPerson(row)}, language = ${language},
         name = ${row.name}, phone = ${row.phone}, joined_at = ${joined_at}, may_sign_in = 1,
         updated_at = ${row.updated_at}, version = ${row.version} WHERE id = ${row.id}`,
         ...(known && guest ? yield* useFiles(row.id, fields) : []),

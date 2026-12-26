@@ -19,7 +19,8 @@ import {
   type Subscription,
   type SubscriptionOf,
 } from "../features/payments.ts";
-import type { Order } from "../features/shop.ts";
+import type { Order, ParcelState, ProductOf, ReturnItem } from "../features/shop.ts";
+import type { StockChange } from "../features/stock.ts";
 import { ownName, recordCollections, type Scope } from "../scope.ts";
 
 type ContentNames<D> = {
@@ -34,6 +35,42 @@ type AccessChange<S extends SiteDefinition> = {
   /** The ID of the entry, or "all". */
   readonly entryId: string;
 };
+interface ShopEvents<S extends SiteDefinition> {
+  /** What visitors now see, once for each language that changed. */
+  "product.published": { readonly product: ProductOf<S>; readonly language: Language<S> };
+  /** The product as visitors last saw it in this language. */
+  "product.unpublished": { readonly product: ProductOf<S>; readonly language: Language<S> };
+  "stock.changed": StockChange;
+  "order.paid": { readonly order: Order };
+  /** One parcel left the shop. Use orders.get with the order ID for tracking and buyer details. */
+  "order.sent": {
+    readonly orderId: string;
+    readonly parcel: number;
+    readonly items: readonly { readonly line: string; readonly quantity: number }[];
+  };
+  "order.ready": { readonly orderId: string };
+  "order.collected": { readonly orderId: string };
+  /** Staff undid an earlier step. */
+  "order.reverted": {
+    readonly orderId: string;
+    readonly parcel: number;
+    readonly from: "ready" | "sent" | "collected";
+  };
+  /** A report changed the state of this parcel. */
+  "order.reported": {
+    readonly orderId: string;
+    readonly parcel: number;
+    readonly state: ParcelState;
+  };
+  /** A buyer returned items, or the shop left them out or cancelled a parcel. */
+  "order.returned": {
+    readonly orderId: string;
+    readonly from: "buyer" | "shelf" | "parcel";
+    readonly parcel: number | null;
+    readonly things: readonly ReturnItem[];
+  };
+  "order.cancelled": { readonly order: Order };
+}
 export type EventsOf<S extends SiteDefinition> = Simplify<
   {
     /** Staff published an entry, or its time came. */
@@ -120,9 +157,7 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
           };
         }
       : {}) &
-    (S["shop"] extends object
-      ? { "order.paid": { readonly order: Order }; "order.cancelled": { readonly order: Order } }
-      : {}) &
+    (S["shop"] extends object ? ShopEvents<S> : {}) &
     OwnEvents<S["events"]> &
     ExtensionEvents<S["extensions"]>
 >;
@@ -132,11 +167,11 @@ type OwnEvents<E> = E extends object
   : {};
 export type NoSuchEvent<E extends string> = E extends `payment.${string}`
   ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.`>
-  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, order.paid and order.cancelled. Name one of your own in events of defineSite.`>;
+  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.`>;
 export type HandlerWithoutName =
   Problem<'Give the handler a name, and put the function in run: site.on("payment.paid", { name: "Send the ticket", run: async (event) => { ... } }).'>;
 /** The events that a feature brings, for the message when it is off. */
-export interface NeedsFeature {
+export type NeedsFeature = Record<keyof ShopEvents<SiteDefinition>, "shop"> & {
   "account.created": "accounts";
   "account.joined": "accounts";
   "account.deleted": "accounts";
@@ -148,9 +183,7 @@ export interface NeedsFeature {
   "subscription.payment_failed": "payments";
   "subscription.cancelled": "payments";
   "subscription.ended": "payments";
-  "order.paid": "shop";
-  "order.cancelled": "shop";
-}
+};
 type ExtensionEvents<X> = Flatten<{
   [K in keyof X & string]: X[K] extends Extension<any, infer E>
     ? { [Name in keyof E & string as `${K}.${Name}`]: E[Name] }

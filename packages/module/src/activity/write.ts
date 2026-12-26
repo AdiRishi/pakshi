@@ -358,18 +358,16 @@ export const forgetThings = Effect.fnUntraced(function* (things: Forgotten) {
  */
 export const forgetAccount = Effect.fnUntraced(function* ({
   accountId,
-  address,
   addresses,
 }: {
   readonly accountId: string;
-  readonly address: string | null;
   readonly addresses: Statement<object>;
 }) {
   const { sql } = yield* Database;
   return yield* forget({
     notes: sql`account_id = ${accountId}`,
-    lines: sql`account_id = ${accountId} OR address = ${address?.toLowerCase() ?? null}`,
+    lines: sql`account_id = ${accountId} OR (account_id IS NULL AND address IN (${addresses}))`,
     items: sql`thing_id = ${accountId}`,
-    failures: { addresses },
+    failures: { addresses, accountId },
   });
 });

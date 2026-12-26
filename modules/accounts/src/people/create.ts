@@ -27,7 +27,13 @@ import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { needsInvitation } from "./may-sign-in.ts";
 import { checkJoins } from "./opens.ts";
-import { cleanEmail, describeRow, findPersonByEmail, type PersonRow } from "./rows.ts";
+import {
+  cleanEmail,
+  foldedPerson,
+  describeRow,
+  findPersonByEmail,
+  type PersonRow,
+} from "./rows.ts";
 
 /** Which files a person uses from now on. */
 export const useFiles = (id: string, stored: Stored) =>
@@ -78,10 +84,10 @@ export const newPerson = Effect.fnUntraced(function* (
   const statements: readonly Statement<object>[] = [
     sql`INSERT INTO accounts
         (id, user_id, email, name, phone, language, fields, email_proven, may_sign_in, is_exception,
-          created_at, updated_at, joined_at)
+          created_at, updated_at, joined_at, folded)
       VALUES (${id}, ${userId}, ${email}, ${name}, ${phone}, ${language}, ${yield* encodeFields(fields)},
         ${Number(email_proven)}, ${Number(may_sign_in)}, ${Number(is_exception)}, ${created_at},
-        ${created_at}, ${joined_at})`,
+        ${created_at}, ${joined_at}, ${foldedPerson(row)})`,
     ...(yield* useFiles(id, fields)),
     ...(may_sign_in ? yield* tellCreated(row) : []),
   ];

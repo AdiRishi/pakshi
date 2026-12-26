@@ -14,7 +14,7 @@ import {
 
 import { guardBrowser } from "./browser-guard.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
-import { checkApp, describeBuild } from "./describe.ts";
+import { checkApp, describeBuild, hashedAssets } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { handlersOfApp, sayLeftOut } from "./existing-app/find-files.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
@@ -193,6 +193,7 @@ export function pakshi(): PluginOption {
       isBuild = command === "build";
       isApp = hasOwnCloudflare(plugins, ours);
       return {
+        ...(!isApp && { build: { assetsDir: hashedAssets } }),
         server: { watch: { ignored: ["**/.pakshi/**"] } },
         // Vite builds the code of a web worker with these plugins alone.
         worker: {

@@ -37,6 +37,7 @@ import {
   whatTheyPaid,
 } from "./accounts.ts";
 import { Books } from "./books/books.ts";
+import { copyBooks } from "./books/personal.ts";
 import { migrations } from "./books/tables.ts";
 import { orderMoney, payments } from "./contract/index.ts";
 import { MembershipsAsked, money, PaymentsAsked } from "./contract/staff.ts";
@@ -265,6 +266,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       answerTo(accounts, "readdressed", readdressBooks),
       answerTo(accounts, "claimed", claimBooks),
       answerTo(accounts, "erased", closeBooks),
+      answerTo(accounts, "copied", copyBooks),
       answerTo(accounts, "opens", whatTheyPaid),
       answerTo(accounts, "section", showBooks),
       answerTo(invoices, "issued", sendIfLate),

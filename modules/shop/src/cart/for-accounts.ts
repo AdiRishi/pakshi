@@ -116,17 +116,6 @@ export const readdressOrders = Effect.fnUntraced(function* ({
   ]);
 });
 
-/** The cart goes with its owner. */
-export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
-  const { sql, batch } = yield* Database;
-  yield* batch([
-    sql`DELETE FROM shop_holds WHERE order_id IN
-        (SELECT order_id FROM shop_carts WHERE owner = ${account})`,
-    sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,
-    sql`DELETE FROM shop_carts WHERE owner = ${account}`,
-  ]);
-});
-
 export const whatTheyOrdered = Effect.fnUntraced(function* (owner: Owner) {
   const { sql } = yield* Database;
   const found = yield* sql`SELECT 1 FROM shop_orders WHERE ${yield* theirs(owner)} LIMIT 1`;

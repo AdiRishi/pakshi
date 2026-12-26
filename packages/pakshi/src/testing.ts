@@ -34,8 +34,8 @@ import { cookiesOf } from "./testing/cookies.ts";
 import type { Differs } from "./testing/differs.ts";
 import { millisecondsOf } from "./testing/duration.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
-import { formatTexts } from "./testing/formatted-text.ts";
-import { type PutOnline, shopAsStaff, type TestShop } from "./testing/shop.ts";
+import { publishing } from "./testing/publishing.ts";
+import { shopAsStaff, type TestShop } from "./testing/shop.ts";
 import { WorkflowRuns } from "./testing/workflow-runs.ts";
 import { moveClock, now, startOf } from "./time.ts";
 import { createSiteWorker, type SiteBindings } from "./worker.ts";
@@ -341,36 +341,14 @@ export async function startTestSite<S extends AnySite>(
   await staff.call("staff.me", {});
   const [firstLanguage] = definition.languages;
 
-  /** Saves these values in wire form as staff do, and publishes the entry. */
-  const putOnline: PutOnline = async (entry, language, values, before, files = []) => {
-    const draft = { ...entry, language, values, seo: null, revision: before };
-    const { revision } = await staff.call("content.save_draft", draft, { files });
-    await staff.call("content.publish", { ...entry, languages: [language], revision });
-    await settle();
-  };
-
-  async function publish(
-    collection: string,
-    values: ValueObject,
-    { language = firstLanguage, id: given }: { language?: string; id?: string } = {},
-  ) {
-    const { made, fields } = collectionOf(scope, collection);
-    const files: File[] = [];
-    const existing = made === "single" ? collection : given;
-    const id = existing ?? crypto.randomUUID();
-    const entry = { collection, id };
-    const known = existing === undefined ? null : await staff.call("content.open", entry);
-    const place = { name: collection, files };
-    const encoded = encodeFields(fields, formatTexts(fields, values), place);
-    await putOnline(entry, language, encoded, known?.state?.revision ?? null, files);
-    return { id };
-  }
+  const studio = { staff, settle };
+  const content = publishing(scope, studio);
 
   return {
     // SAFETY: The type offers it only if the definition has a shop.
-    shop: shopAsStaff({ definition, publish, putOnline, staff, settle }) as never,
+    shop: shopAsStaff(definition, studio, content) as never,
     // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
-    publish: publish as TestSite<S>["publish"],
+    publish: content.publish as TestSite<S>["publish"],
     async approve(collection, id) {
       await staff.call("records.approve", { collection, id });
       await settle();

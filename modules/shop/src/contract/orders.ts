@@ -54,7 +54,7 @@ const Listed = Schema.Struct({
   missing: Schema.Int,
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
-  buyer: Order.fields.buyer,
+  buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   /** What is still to be sent. If that is nothing, what the buyer has or waits for. */
   things: Schema.Array(Named),
   /** `null` if the buyer collects it. */
@@ -87,6 +87,8 @@ const Things = Schema.Array(
     restock: Schema.Boolean,
   }),
 ).check(Schema.isMinLength(1));
+
+export const ReturnedThings = Schema.fromJsonString(Things);
 
 /** Some pieces of a line, for a parcel. */
 const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
@@ -324,14 +326,14 @@ export const orders = contract("orders", {
       says: "Says that a buyer can come for an order. They get an email that says where and when.",
       input: { id: Schema.String, canTakeBack: Schema.optionalKey(Schema.Boolean) },
       output: Schema.Struct({ parcel: Schema.String }),
-      who: sending,
+      who: { ...sending, business: true },
       ...ofOrder,
     }),
     collected: operation({
       says: "Says that the buyer came for an order. It doesn't have to be ready first.",
       input: { id: Schema.String },
       output: Schema.Void,
-      who: sending,
+      who: { ...sending, business: true },
       ...ofOrder,
     }),
     step_back: operation({
@@ -376,21 +378,21 @@ export const orders = contract("orders", {
       says: "What was in a parcel that is back or lost waits to be sent again. What can't be sold any more is taken from the stock anew.",
       input: { id: Schema.String, parcel: Schema.Int },
       output: Schema.Void,
-      who: sending,
+      who: { ...sending, business: true },
       ...ofOrder,
     }),
     cancel_parcel: operation({
       says: "What was in a parcel that is back or lost isn't sent again, and no money goes back. What can be sold goes back into the stock.",
       input: { id: Schema.String, once, parcel: Schema.Int },
       output: Schema.Void,
-      who: editing,
+      who: { ...editing, business: true },
       ...ofOrder,
     }),
     cancel_parcel_and_refund: operation({
       says: "The same, and this much money goes back. `invalid` if it is more than is left of the payment.",
       input: { id: Schema.String, once, parcel: Schema.Int, amount: WireMoney },
       output: Schema.Void,
-      who: refunding,
+      who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
     }),
@@ -418,21 +420,21 @@ export const orders = contract("orders", {
       says: "What the buyer paid for some things of an order, to suggest it before a refund.",
       input: { id: Schema.String, things: Things },
       output: WireMoney,
-      who: editing,
+      who: { ...editing, business: true },
       reads: true,
     }),
     take_back: operation({
       says: "Things came back, or can't be sent after all, and no money goes back. Also for the parcel of an order that was cancelled after it was sent.",
       input: { id: Schema.String, once, from, things: Things },
       output: Schema.Void,
-      who: editing,
+      who: { ...editing, business: true },
       ...ofOrder,
     }),
     take_back_and_refund: operation({
       says: "The same, and this much money goes back. `invalid` if it is more than is left of the payment.",
       input: { id: Schema.String, once, from, things: Things, amount: WireMoney },
       output: Schema.Void,
-      who: refunding,
+      who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
     }),
@@ -443,6 +445,12 @@ export const orders = contract("orders", {
       who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
+    }),
+    one: operation({
+      says: "One order of the shop by its ID. A cart whose buyer never placed the order has none.",
+      input: { id: Schema.String },
+      output: Schema.NullOr(Order),
+      reads: true,
     }),
     all: operation({
       says: "The orders of the shop for the site's code, the latest first.",

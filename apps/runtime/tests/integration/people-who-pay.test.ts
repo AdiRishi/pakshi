@@ -95,8 +95,23 @@ it("ends a subscription once when its owner goes, together with the record that 
   const states = () => rows("SELECT state, ended_because FROM payments_subscriptions");
   expect(await states()).toEqual([{ state: "active", ended_because: null }]);
 
+  const { version } = await olga.call("accounts.open", { id: accountId });
+  const { data } = await olga.call("accounts.copy", { id: accountId, version });
+  expect(data).toMatchObject({
+    payments: [{ title: "Stable", amount: 1000, currency: "GBP" }],
+    subscriptions: [{ title: "Stable", every: "month" }],
+  });
   await olga.call("accounts.delete", { id: accountId });
   await settle();
+  for (const table of [
+    "payments",
+    "payments_attempts",
+    "payments_subscriptions",
+    "pretend_bank",
+    "email_simulated",
+  ]) {
+    expect(JSON.stringify(await rows(`SELECT * FROM ${table}`))).not.toContain("ines@home.example");
+  }
   expect(await states()).toEqual([{ state: "ended", ended_because: "removed" }]);
   expect((await handlersSeen()).toSorted()).toEqual([
     "event:account.deleted:Hear it",
@@ -169,7 +184,7 @@ it("moves a guest's paid access only after the app verifies their address", asyn
   await openSite({
     ...stable,
     pages: { signIn: "/login" },
-    accounts: { join: "app", fields: {}, signInWith: [] },
+    accounts: { join: "app", fields: { school: { kind: "text", optional: true } }, signInWith: [] },
   });
   const user = { id: "user_ines", email: "ines@home.example", emailVerified: false };
   const canOpen = async (who: AppUser) =>
@@ -188,10 +203,22 @@ it("moves a guest's paid access only after the app verifies their address", asyn
     (await staff.call("accounts.list", { search: user.email, cursor: null })).items;
   const guest = (await people()).find((who) => !who.hasAccount);
   const about = { kind: "person", collection: null, id: guest?.id ?? "" } as const;
+  const { version } = await staff.call("accounts.open", { id: about.id });
+  await staff.call("accounts.change", {
+    id: about.id,
+    version,
+    values: { school: "École du Nord" },
+  });
   await staff.call("notes.write", { about, text: "Collects the course book on Monday." });
   const verified = { ...user, emailVerified: true };
   expect(await canOpen(verified)).toEqual({ ok: true });
   const [member] = await people();
+  const atSchool = await staff.call("accounts.list", {
+    search: "USER_INES",
+    where: { school: { contains: "ecole" } },
+    cursor: null,
+  });
+  expect(atSchool.items).toMatchObject([{ id: member?.id }]);
   expect(
     await staff.call("notes.list", { about: { ...about, id: member?.id ?? "" } }),
   ).toMatchObject([{ text: "Collects the course book on Monday." }]);

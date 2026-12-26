@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { tellCreated } from "../people/create.ts";
-import { type PersonRow, changedTo, describeRow } from "../people/rows.ts";
+import { type PersonRow, changedTo, foldedPerson, describeRow } from "../people/rows.ts";
 
 /** Tells the site about the first time that somebody signs in. */
 export const tellJoined = Effect.fnUntraced(function* (account: PersonRow) {
@@ -26,7 +26,7 @@ export const letIn = Effect.fnUntraced(function* (person: PersonRow, language: s
   });
   yield* batch([
     sql`UPDATE accounts SET email_proven = 1, may_sign_in = 1, unfinished_since = NULL,
-      name = ${account.name}, language = ${account.language}, joined_at = ${account.joined_at},
+      name = ${account.name}, folded = ${foldedPerson(account)}, language = ${account.language}, joined_at = ${account.joined_at},
       updated_at = ${account.updated_at}, version = ${account.version}
       WHERE id = ${account.id}`,
     ...(person.may_sign_in ? [] : yield* tellCreated(account)),

@@ -8,7 +8,7 @@ import { keyOf } from "./stored/keys.ts";
 import type { Stored, StoredValue } from "./stored/values.ts";
 
 const readAmounts = Schema.decodeUnknownOption(
-  Schema.Array(Schema.Tuple([Schema.String, Schema.Int])),
+  Schema.Tuple([Schema.Record(Schema.String, Schema.Int)]),
 );
 
 /**
@@ -122,7 +122,7 @@ export function amountsOf(field: FieldDefinition, value: Json): readonly WireMon
 
 /** Every amount in the stored value of a price, also one in a currency that the site has dropped. */
 export const keptAmounts = (value: Json): readonly WireMoney[] =>
-  Option.getOrElse(readAmounts(value), () => []).map(([currency, minor]) =>
+  Object.entries(Option.getOrUndefined(readAmounts(value))?.[0] ?? {}).map(([currency, minor]) =>
     wireMoney(minor, currency),
   );
 
@@ -138,6 +138,7 @@ export const withoutDropped = (fields: Fields, stored: Stored): Stored =>
     }),
   );
 
-/** How a price is kept: pairs, as `Stored` asks. */
-export const storedPrice = (amounts: readonly WireMoney[]): StoredValue =>
-  amounts.map(({ $money: [minor, currency] }) => [currency, minor]);
+/** One object so SQLite can index a currency, inside a list so json_patch replaces it. */
+export const storedPrice = (amounts: readonly WireMoney[]): StoredValue => [
+  Object.fromEntries(amounts.map(({ $money: [minor, currency] }) => [currency, minor])),
+];

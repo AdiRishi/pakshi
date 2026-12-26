@@ -71,9 +71,10 @@ export function titleColumn(
   collection: ShownCollection,
   alias: string,
   language: string,
+  folded = false,
 ) {
   const title = titleOf(collections, collection);
-  return title ? selectTitle(title, collection, alias, language) : "NULL";
+  return title ? selectTitle(title, collection, alias, language, folded) : "NULL";
 }
 
 function selectTitle(
@@ -81,18 +82,20 @@ function selectTitle(
   collection: ShownCollection,
   alias: string,
   language: string,
+  folded: boolean,
 ): string {
-  const here = valueOf(collection, own.name, alias);
+  const asFolded = folded && !of && columnTypeOf(own.field) === "TEXT";
+  const here = valueOf(collection, own.name, alias, asFolded);
   const value = collection.isDrafts
     ? // Staff still know it by its name in another language.
       `coalesce(${here}, (SELECT value ->> ${literal(`$."${own.key}"`)} AS title
-        FROM json_each(${alias}.anywhere) WHERE title IS NOT NULL LIMIT 1))`
+        FROM json_each(${alias}.${asFolded ? "folded_anywhere" : "anywhere"}) WHERE title IS NOT NULL LIMIT 1))`
     : here;
   if (!of) return value;
   // A deleted booking still has the name of the class that was deleted with it.
   const target = titleSource(of.collection, language, "all");
   const next = `${alias}_of`;
-  return `(SELECT ${selectTitle(of.title, target, next, language)} FROM ${target.source} ${next}
+  return `(SELECT ${selectTitle(of.title, target, next, language, folded)} FROM ${target.source} ${next}
     WHERE ${next}.id = ${value})`;
 }
 
