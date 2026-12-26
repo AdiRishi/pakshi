@@ -3,12 +3,12 @@ import {
   productsCollection,
   type SiteDefinition as Definition,
 } from "@repo/definition";
-import { wireMoney, type Json } from "@repo/definition/wire";
+import { wireMoney } from "@repo/definition/wire";
 import type { New, Money, ValueObject } from "@repo/module/site";
-import type { createStaffClient } from "@repo/staff-client";
 
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import type { ProductFields } from "../features/shop.ts";
+import type { publishing, Studio } from "./publishing.ts";
 
 interface NewProduct {
   readonly title: string;
@@ -81,34 +81,13 @@ export interface TestShop<S extends SiteDefinition> {
 
 const wire = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
 
-/** Saves values in wire form, and publishes the entry. */
-export type PutOnline = (
-  entry: { readonly collection: string; readonly id: string },
+type Publishing = ReturnType<typeof publishing>;
+
+function productsAsStaff(
   language: string,
-  values: { readonly [name: string]: Json },
-  /** The one that is there now. */
-  revision: string | null,
-  files?: readonly File[],
-  beforePublish?: (id: string) => Promise<void>,
-) => Promise<void>;
-
-interface Studio {
-  readonly definition: Definition;
-  /** Publishes an entry in the first language of the site. */
-  readonly publish: (
-    collection: string,
-    values: ValueObject,
-    options?: { beforePublish: (id: string) => Promise<void> },
-  ) => Promise<{ readonly id: string }>;
-  readonly putOnline: PutOnline;
-  readonly staff: ReturnType<typeof createStaffClient>;
-  /** Waits until everything that follows from a change is done. */
-  readonly settle: () => Promise<void>;
-}
-
-/** Does in Studio what staff do with a shop. */
-export function shopAsStaff({ definition, publish, putOnline, staff, settle }: Studio) {
-  const [language] = definition.languages;
+  { staff, settle }: Studio,
+  { prepare, publish, saveDraft }: Publishing,
+) {
   /** The product of each variant that a test made. */
   const products = new Map<string, string>();
   const categories = new Map<string, string>();
@@ -150,17 +129,6 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     await settle();
   };
 
-  /** An order with the lines of these variants. */
-  const linesOf = async (id: string, things: { readonly [variantId: string]: number }) => {
-    const order = await staff.call("orders.get", { order: id });
-    const asked = Object.entries(things).map(([variant, quantity]) => {
-      const line = order.lines.find((one) => one.variant === variant);
-      if (!line) throw new Error(`The order has no variant ${variant}.`);
-      return { line: line.id, quantity };
-    });
-    return { order, things: asked };
-  };
-
   return {
     async addProduct({
       variants,
@@ -181,22 +149,16 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
           ...facts,
         },
       }));
-      const { id } = await publish(
-        productsCollection,
-        {
-          ...values,
-          images: images.map((image) => ({ image })),
-          categoryIds,
-          variants: made.map(({ item }) => item),
-        },
-        {
-          beforePublish: async (product) => {
-            for (const { item } of made) products.set(item.id, product);
-            await count(made.map(({ item, stock }) => [item.id, stock]));
-          },
-        },
-      );
-      return { id, variantIds: made.map(({ item }) => item.id) };
+      const draft = await prepare(productsCollection, {
+        ...values,
+        images: images.map((image) => ({ image })),
+        categoryIds,
+        variants: made.map(({ item }) => item),
+      });
+      for (const { item } of made) products.set(item.id, draft.id);
+      await count(made.map(({ item, stock }) => [item.id, stock]));
+      await draft.publish();
+      return { id: draft.id, variantIds: made.map(({ item }) => item.id) };
     },
     async setPrice(variantId: string, price: Money) {
       const entry = { collection: productsCollection, id: productOf(variantId) };
@@ -207,9 +169,68 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
       const priced = variants.map((variant) =>
         variant.id === variantId ? { ...variant, price: wire(price) } : variant,
       );
-      await putOnline(entry, language, { variants: priced }, state?.revision ?? null);
+      const draft = await saveDraft(entry, language, { variants: priced }, state?.revision ?? null);
+      await draft.publish();
     },
     setStock: async (variantId: string, stock: number) => count([[variantId, stock]]),
+  };
+}
+
+function ordersAsStaff({ staff, settle }: Studio) {
+  /** An order with the lines of these variants. */
+  const linesOf = async (id: string, things: { readonly [variantId: string]: number }) => {
+    const order = await staff.call("orders.get", { order: id });
+    const asked = Object.entries(things).map(([variant, quantity]) => {
+      const line = order.lines.find((one) => one.variant === variant);
+      if (!line) throw new Error(`The order has no variant ${variant}.`);
+      return { line: line.id, quantity };
+    });
+    return { order, things: asked };
+  };
+
+  return {
+    async send(
+      id: string,
+      { tracking, items }: Parameters<TestShop<SiteDefinition>["send"]>[1] = {},
+    ) {
+      await staff.call("orders.send", {
+        id,
+        ...(items && { items: (await linesOf(id, items)).things }),
+        tracking: tracking ?? null,
+      });
+      await settle();
+    },
+    async takeBack(id: string, things: { readonly [variantId: string]: number }) {
+      const { order, things: asked } = await linesOf(id, things);
+      // What hasn't left can only be left out.
+      const froms = Map.groupBy(asked, ({ line }) =>
+        order.lines.some(({ id: one, withBuyer }) => one === line && withBuyer > 0)
+          ? ("buyer" as const)
+          : ("shelf" as const),
+      );
+      for (const [from, some] of froms) {
+        const restocked = some.map((thing) => ({ ...thing, restock: true }));
+        const amount = await staff.call("orders.price_of", { id, things: restocked });
+        const once = crypto.randomUUID();
+        const taken = { id, once, from, things: restocked, amount };
+        await staff.call("orders.take_back_and_refund", taken);
+      }
+      await settle();
+    },
+    async cancel(id: string) {
+      await staff.call("orders.cancel", { id });
+      await settle();
+    },
+  };
+}
+
+/** Does in Studio what staff do with a shop. */
+export function shopAsStaff(definition: Definition, studio: Studio, content: Publishing) {
+  const [language] = definition.languages;
+  const { staff } = studio;
+  return {
+    ...productsAsStaff(language, studio, content),
+    ...ordersAsStaff(studio),
     async addDelivery({
       name,
       price,
@@ -247,38 +268,6 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
         most: most ?? null,
         isNew: true,
       });
-    },
-    async send(
-      id: string,
-      { tracking, items }: Parameters<TestShop<SiteDefinition>["send"]>[1] = {},
-    ) {
-      await staff.call("orders.send", {
-        id,
-        ...(items && { items: (await linesOf(id, items)).things }),
-        tracking: tracking ?? null,
-      });
-      await settle();
-    },
-    async takeBack(id: string, things: { readonly [variantId: string]: number }) {
-      const { order, things: asked } = await linesOf(id, things);
-      // What hasn't left can only be left out.
-      const froms = Map.groupBy(asked, ({ line }) =>
-        order.lines.some(({ id: one, withBuyer }) => one === line && withBuyer > 0)
-          ? ("buyer" as const)
-          : ("shelf" as const),
-      );
-      for (const [from, some] of froms) {
-        const restocked = some.map((thing) => ({ ...thing, restock: true }));
-        const amount = await staff.call("orders.price_of", { id, things: restocked });
-        const once = crypto.randomUUID();
-        const taken = { id, once, from, things: restocked, amount };
-        await staff.call("orders.take_back_and_refund", taken);
-      }
-      await settle();
-    },
-    async cancel(id: string) {
-      await staff.call("orders.cancel", { id });
-      await settle();
     },
   };
 }
