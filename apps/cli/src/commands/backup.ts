@@ -3,20 +3,26 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { openProjectToBackUp } from "../cloud/backup.ts";
+import { missingFiles } from "../erased.ts";
 import type { Answer } from "../output.ts";
 import { withSiteOrProject } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
 
 interface Input {
   readonly folder: string;
+  readonly night: string | null;
 }
 
 const copy = Effect.fnUntraced(function* <E extends KnownError, R, CopyE extends KnownError, CopyR>(
   site: SiteToBackUp<E, R, CopyE, CopyR>,
-  { folder }: Input,
+  { folder, night }: Input,
 ) {
   const { site: name } = site.from;
-  const { takenAt, files, missingFiles, secrets, workflows } = yield* backUp(site, folder);
+  const { takenAt, files, missing, erasedFiles, secrets, workflows } = yield* backUp(
+    site,
+    folder,
+    night,
+  );
   const at = DateTime.formatIso(DateTime.makeUnsafe(takenAt));
   const names = [...secrets.site, ...secrets.runtime];
   return {
@@ -24,13 +30,11 @@ const copy = Effect.fnUntraced(function* <E extends KnownError, R, CopyE extends
       `${folder} has the records of ${name} as they were at ${at}, and ${files} files.`,
       "Keep it secret. It has the names, messages and passwords (as hashes) of real people, and it isn't encrypted. Never commit it.",
       "It doesn't have the site's code, or the values of its secrets.",
+      ...missingFiles({ missing, erasedFiles }),
       ...waitingWorkflows(workflows),
       ...(names.length ? [`Keep these somewhere else: ${names.join(", ")}.`] : []),
-      ...(missingFiles.length
-        ? [`The site itself has lost ${missingFiles.length} files that its records name.`]
-        : []),
     ].join("\n"),
-    data: { folder, takenAt: at, files, missingFiles, secrets: names },
+    data: { folder, takenAt: at, files, missing, erasedFiles, secrets: names },
   } satisfies Answer;
 });
 

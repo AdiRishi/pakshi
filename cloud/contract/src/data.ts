@@ -49,6 +49,11 @@ export const data = HttpApiGroup.make("data")
       }),
       error,
     }).annotate(NeedsRole, "lead"),
+    HttpApiEndpoint.post("openErasureDoor", "/backup/erasures", {
+      params,
+      success: Door,
+      error,
+    }).annotate(NeedsRole, "lead"),
     HttpApiEndpoint.post("openBackupDoor", "/backup/door", {
       params,
       success: Door,

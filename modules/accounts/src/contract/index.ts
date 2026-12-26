@@ -409,7 +409,7 @@ export const accounts = contract("accounts", {
     }),
     erased: hook({
       says: "A person goes, and their row is still there. Delete what is theirs, or refuse with a sentence for them and for staff. What a guest did with one of their addresses is theirs too.",
-      input: subject,
+      input: { ...subject, restoring: Schema.optionalKey(Schema.Boolean) },
       output: Schema.Void,
     }),
     copied: hook({

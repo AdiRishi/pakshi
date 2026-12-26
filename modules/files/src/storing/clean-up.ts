@@ -1,3 +1,4 @@
+import { keepObjects } from "@repo/definition/hosting";
 import { job } from "@repo/module/contract";
 import { Database, isOneOf, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -30,8 +31,8 @@ const forgetOld = Effect.fnUntraced(function* (now: number) {
   yield* sql`UPDATE files SET unused_since = NULL
     WHERE unused_since IS NOT NULL AND NOT (${unused})`;
   yield* sql`UPDATE files SET unused_since = ${now} WHERE unused_since IS NULL AND ${unused}`;
-  yield* Effect.all(forgetFiles(sql, sql`unused_since <= ${now - keepUnused}`));
-  yield* sql`INSERT INTO files_deleted SELECT object FROM files_former WHERE ${old}`;
+  yield* Effect.all(forgetFiles(sql, sql`unused_since <= ${now - keepUnused}`, now + keepObjects));
+  yield* sql`INSERT INTO files_deleted SELECT object,${now + keepObjects} FROM files_former WHERE ${old}`;
   yield* sql`DELETE FROM files_former WHERE ${old}`;
 });
 
@@ -48,7 +49,9 @@ export const cleanUp = Effect.gen(function* () {
     WHERE started_at <= ${now - keepUploads} LIMIT ${atATime}`);
   yield* Effect.forEach(left, ({ id, r2_upload }) => dropUpload(id, r2_upload), { discard: true });
   for (;;) {
-    const rows = yield* readDeleted(sql`SELECT id FROM files_deleted LIMIT ${atATime}`);
+    const rows = yield* readDeleted(
+      sql`SELECT id FROM files_deleted WHERE remove_at<=${now} LIMIT ${atATime}`,
+    );
     if (!rows.length) return;
     const ids = rows.map(({ id }) => id);
     yield* storage.remove(ids);

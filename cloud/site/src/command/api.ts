@@ -264,6 +264,7 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
       onPlatform((project) => linkForAccount(project, payload.email)),
     )
     .handle("planBackup", () => onPlatform(planBackup))
+    .handle("openErasureDoor", () => onPlatform((project) => openDoor(project, "erasures")))
     .handle("openBackupDoor", () => onPlatform((project) => openDoor(project, "backup")))
     .handle("exportDatabase", ({ payload }) =>
       Effect.map(

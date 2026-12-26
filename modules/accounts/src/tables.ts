@@ -100,4 +100,5 @@ export const migrations: Migrations = [
     "CREATE INDEX accounts_to_index ON accounts (id) WHERE folded = '{}'",
     ...textIndex("accounts"),
   ],
+  ["CREATE TABLE accounts_erased (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID"],
 ];

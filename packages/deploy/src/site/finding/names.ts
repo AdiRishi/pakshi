@@ -13,6 +13,7 @@ export const namesOf = (name: string) => ({
   site: name,
   ...namesBeside(name),
   bucket: `${name}-files`,
+  backups: `${name}-backups`,
   /** Only a site with a search has it. */
   searchIndex: `${name}-${embedding.index}`,
   /** A tag on both Workers. What doesn't have it isn't Pakshi's. */

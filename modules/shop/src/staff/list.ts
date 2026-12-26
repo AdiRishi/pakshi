@@ -46,6 +46,9 @@ const conditions: Record<ListedOrder["status"], string> = {
 export const hasStatus = (sql: SqlClient, ...statuses: readonly ListedOrder["status"][]) =>
   sql<object>`${sql.or(statuses.map((status) => sql`(${sql.literal(conditions[status])})`))}`;
 
+export const needsBuyer = (sql: SqlClient) =>
+  hasStatus(sql, "unpaid", "to_send", "part_sent", "to_collect", "ready");
+
 type Show = (typeof OrdersAsked.Type)["show"];
 /**
  * What is true of the orders in each view. For the first three, SQLite looks into the small index of what
