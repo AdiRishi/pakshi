@@ -20,9 +20,9 @@ const passOn = {
   },
 };
 
-/** The starter with these files, built as for a deployment. */
-export async function buildSite(files: Readonly<Record<string, string>>) {
-  const site = await copySite("examples/starter", "examples/starter");
+/** An example with these files, built as for a deployment. */
+export async function buildSite(files: Readonly<Record<string, string>>, example = "starter") {
+  const site = await copySite(`examples/${example}`, `examples/${example}`);
   for (const [path, code] of Object.entries(files)) {
     await mkdir(dirname(join(site, path)), { recursive: true });
     await writeFile(join(site, path), code);
@@ -36,7 +36,11 @@ export async function buildSite(files: Readonly<Record<string, string>>) {
 }
 
 /** Runs a built site with its files and a Runtime until the test ends, as Cloudflare does. */
-export async function openBuiltSite({ output, assets }: Awaited<ReturnType<typeof buildSite>>) {
+export async function openBuiltSite(
+  { output, assets }: Awaited<ReturnType<typeof buildSite>>,
+  /** Each question of the site's code to the Runtime waits for this. */
+  letThrough = () => Promise.resolve(),
+) {
   const next = (worker: string, props = {}) => ({
     env: { NEXT: { type: "worker" as const, worker, props } },
   });
@@ -75,6 +79,7 @@ export async function openBuiltSite({ output, assets }: Awaited<ReturnType<typeo
               handler: async (request) => {
                 const { method, url, headers } = request;
                 const body = await request.arrayBuffer();
+                if (new URL(url).pathname === "/call") await letThrough();
                 const answer = await runtime.ask(
                   new Request(url, {
                     method,
