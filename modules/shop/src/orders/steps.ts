@@ -1,4 +1,4 @@
-import { ask, Database, Events, Jobs, readerFor } from "@repo/module/runtime";
+import { ask, Database, Events, readerFor } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { drop } from "../rules/books.ts";
 import { forVisitors } from "../texts/index.ts";
 import { carryOut } from "./carry-out.ts";
-import { closeUnpaidJob } from "./close-unpaid.ts";
+import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
 import { presentOrder } from "./present.ts";
 import { itemsIn, type LineRow, type OrderRow, poolOf, writeTaxes } from "./rows.ts";
@@ -102,14 +102,11 @@ export const payOrder = Effect.fnUntraced(function* ({ order, lines }: Described
  */
 export const awaitMoney = Effect.fnUntraced(function* ({ id }: OrderRow, until: number | null) {
   const { sql } = yield* Database;
-  const jobs = yield* Jobs;
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
     sql`UPDATE shop_orders SET paid_at = NULL, pay_until = ${until}, updated_at = ${now}
       WHERE id = ${id}`,
-    ...(until === null
-      ? []
-      : [yield* jobs.save(closeUnpaidJob, { order: id }, { key: id, at: new Date(until) })]),
+    ...(until === null ? [] : [yield* closeUnpaidAt(id, until)]),
   ]);
 });
 

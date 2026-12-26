@@ -152,7 +152,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
   // Before the page of the bank closes, because the buyer may be about to pay there.
   yield* whoPaid(payment, buyer);
   yield* dealFor(payment, yield* Clock.currentTimeMillis);
-  if (yield* closePages(payment)) return yield* refuse(said("record.paid"));
+  if ((yield* closePages(payment)) === "paid") return yield* refuse(said("record.paid"));
   yield* transaction(
     Effect.gen(function* () {
       const { sql, attempts, payments, note } = yield* Books;
@@ -273,7 +273,7 @@ export const takeBillBack = Effect.fnUntraced(function* ({
   if (payment.bill === null) return yield* refuse(said("bill.ofTheSite"));
   if (payment.state === "closed") return;
   yield* checkOpen(payment);
-  if (yield* closePages(payment)) return yield* refuse(said("record.paid"));
+  if ((yield* closePages(payment)) === "paid") return yield* refuse(said("record.paid"));
   const record = recordFor(payment);
   yield* transaction(
     Effect.gen(function* () {

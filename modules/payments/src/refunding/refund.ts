@@ -17,6 +17,7 @@ import { totalOf } from "../rules/money.ts";
 import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
+import { closePages } from "../starting/hold.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { askFirst, wentBackBefore } from "./ask-first.ts";
@@ -101,6 +102,15 @@ export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) 
   if (!subject) return;
   if (isArrived(subject)) yield* askFirst(yield* readFacts(subject));
   yield* transaction(refundOnce(request));
+});
+
+/**
+ * Asks the providers whether somebody has paid, before a payment is closed because its time is over.
+ * Money that they know of is counted. `false` while one of them doesn't answer.
+ */
+export const isSettled = Effect.fnUntraced(function* (id: string) {
+  const payment = yield* (yield* Books).payments.one(id);
+  return payment?.state !== "open" || (yield* closePages(payment)) !== "unknown";
 });
 
 /** Closes a payment that nobody made. If somebody pays it at this moment, it stays as it is. */

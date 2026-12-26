@@ -240,6 +240,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     compareWithBank,
     /** How the bank treats the refunds that come next. */
     bankAnswersRefunds: (refunds: "done" | "refused") => run(bank.feel({ refunds })),
+    /** Whether the bank answers what Pakshi asks. Buyers can pay there in any case. */
+    bankAnswers: (answers: boolean) => run(bank.feel({ answers })),
     refunds: () => run(bank.refundsMade),
     paymentsAtBank: () => run(bank.paymentsMade),
     /** A buyer goes to their bank. Pakshi hears of it when it asks. */

@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { closeUnpaidOrder } from "./orders/close-unpaid.ts";
+import { closeUnpaidAt } from "./orders/close-unpaid.ts";
 
 const day = 86_400_000;
 const keepCarts = 30 * day;
@@ -34,7 +34,7 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
   // Each has a job of its own at its last day. This finds what a restore or a crash left behind.
   const late = yield* sql<{ id: string }>`SELECT id FROM shop_orders WHERE status = 'placed'
     AND paid_at IS NULL AND pay_until <= ${now} AND fulfilment_state = 'unsent' LIMIT ${atOnce}`;
-  for (const { id } of late) yield* closeUnpaidOrder({ order: id });
+  yield* batch(yield* Effect.forEach(late, ({ id }) => closeUnpaidAt(id, now)));
 
   for (;;) {
     const old = yield* sql<Old>`SELECT id, payment_id FROM shop_orders

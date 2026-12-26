@@ -168,7 +168,7 @@ const open = Effect.fnUntraced(function* (input: Asked, sale: Sale, buyer: Known
     opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
   if (opened) {
     const isChanged = !isSameBuyer || !hasSameTerms(opened, sale) || (yield* Call).files.length > 0;
-    if (isChanged && (yield* closePages(opened)))
+    if (isChanged && (yield* closePages(opened)) === "paid")
       return { id: opened.id, url: yield* returnUrl(input.returnTo, opened) };
   }
 

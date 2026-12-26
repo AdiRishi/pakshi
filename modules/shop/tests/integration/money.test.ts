@@ -63,6 +63,44 @@ it("doesn't pack an order that comes back from the post before anybody has paid 
   expect(await shop.attention()).toMatchObject([{ title: "Order 1001 isn't paid" }]);
 });
 
+it("keeps an order that was paid on its last evening while the bank doesn't answer", async () => {
+  const { shop, variant } = await openWith(9);
+  const { buyer, id, payment } = await order(shop, variant, "asha", 2);
+  await payInCash(shop, payment);
+  const { link } = await shop.staff("money.payment", {
+    id: await neverCame(shop, payment, "2027-03-13"),
+  });
+  await shop.advance(Date.parse("2027-03-13T20:00:00Z") - shop.now());
+  const { bank } = await buyer.agree(link ?? "");
+  await shop.pay(bank ?? "");
+  await shop.bankAnswers(false);
+  await shop.advance(day);
+  expect(await buyer.order(id)).toMatchObject({ status: "unpaid" });
+  expect(await shop.staff("money.alerts", {})).toMatchObject([{ title: "Order 1001, Asha Verma" }]);
+  await shop.bankAnswers(true);
+  await shop.advance(day);
+  expect(await buyer.order(id)).toMatchObject({ status: "paid" });
+  expect(await shop.staff("money.alerts", {})).toEqual([]);
+  expect(shop.emails.map(({ subject }) => subject)).not.toContain("Your order 1001 is cancelled");
+});
+
+it("cancels an unpaid order once the bank says that nobody paid, if it was silent on the last day", async () => {
+  const { shop, variant } = await openWith(9);
+  const { buyer, id, payment } = await order(shop, variant, "asha", 2);
+  await payInCash(shop, payment);
+  const { link } = await shop.staff("money.payment", {
+    id: await neverCame(shop, payment, "2027-03-13"),
+  });
+  await shop.advance(Date.parse("2027-03-13T23:50:00Z") - shop.now());
+  await buyer.agree(link ?? "");
+  await shop.bankAnswers(false);
+  await shop.advance(day);
+  expect(await stateOf(shop, id)).toBe("placed");
+  await shop.bankAnswers(true);
+  await shop.advance(2 * 60 * 60_000);
+  expect(await stateOf(shop, id)).toBe("cancelled");
+});
+
 it("writes down the disputes of all buyers, also about an order that was deleted long ago", async () => {
   const { shop, variant } = await openWith(9);
   await shop.bankAnswersRefunds("refused");
