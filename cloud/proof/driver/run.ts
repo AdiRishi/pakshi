@@ -1,6 +1,7 @@
 // The Worker of `in-a-worker.ts`. It does what the Cloud site will do in a `site.workflow`.
-import { openEngine, type Installation, type Project, type Wish } from "@repo/cloud-projects";
+import { Installation, openEngine, type Project, type Wish } from "@repo/cloud-projects";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
+import * as Schema from "effect/Schema";
 
 interface Bindings {
   readonly EDGE: Fetcher;
@@ -20,8 +21,7 @@ export class Run extends WorkflowEntrypoint<
     step: WorkflowStep,
   ) {
     const { EDGE, BUILDS, DIRECTORY, TOKEN, ACCOUNT, INSTALLATION } = this.env;
-    // SAFETY: The proof wrote it.
-    const installation = JSON.parse(INSTALLATION) as Installation;
+    const installation = Schema.decodeSync(Schema.fromJsonString(Installation))(INSTALLATION);
     const cloud = openEngine({
       installation,
       account: ACCOUNT,

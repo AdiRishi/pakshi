@@ -79,12 +79,7 @@ export function openProject({ installation, passOn, runtime }: Place, name: stri
      */
     async query(sql: string) {
       const { key, file } = await newDeployerKey(Date.now());
-      const place = encodeURIComponent(`projects/${project.id}/${file}`);
-      const left = await passOn(
-        `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${installation.builds}/objects/${place}`,
-        { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: "" },
-      );
-      if (!left.ok) throw new Error(`The file of a key gave ${left.status}.`);
+      await bindings.builds.put(`projects/${project.id}/${file}`, new Uint8Array());
       const { askDatabase } = databaseCalls({
         who: "The Runtime",
         url: `https://${name}.${installation.studioDomain}`,

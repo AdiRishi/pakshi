@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 
+import { at } from "@repo/deploy/shared";
 import * as Schema from "effect/Schema";
 
-import { account, ask, deleteWorker, json, prefix, putWorker, token } from "../account.ts";
+import { account, ask, deleteWorker, prefix, putWorker, token } from "../account.ts";
 import { bundleWorker } from "../builds.ts";
 import { online, type Tools, until } from "./scenario.ts";
 
@@ -25,25 +26,24 @@ export async function runInAWorker(tools: Tools) {
     { type: "plain_text", name: "ACCOUNT", text: account },
     { type: "plain_text", name: "INSTALLATION", text: JSON.stringify(installation) },
   ]);
-  const runs = `/accounts/${account}/workflows/${workflow}`;
+  const permission = "Workers Scripts: Edit";
+  const runs = at`/accounts/${account}/workflows/${workflow}`;
   try {
-    await ask(
-      Schema.Unknown,
-      "PUT",
-      runs,
-      json(JSON.stringify({ script_name: name, class_name: "Run" })),
-    );
-    const params = { project: project.project, wanted: online(build, runtimes.first) };
+    await ask(Schema.Unknown, "PUT", runs, permission, {
+      body: { script_name: name, class_name: "Run" },
+    });
+    const params = { project: { ...project.project }, wanted: online(build, runtimes.first) };
     const { id } = await ask(
       Schema.Struct({ id: Schema.String }),
       "POST",
-      `${runs}/instances`,
-      json(JSON.stringify({ params })),
+      at`${runs}/instances`,
+      permission,
+      { body: { params } },
     );
     const ended = await until(
       // Cloudflare doesn't find a new run at once.
       () =>
-        ask(Instance, "GET", `${runs}/instances/${id}`).catch(() => ({
+        ask(Instance, "GET", at`${runs}/instances/${id}`, permission).catch(() => ({
           status: "not there yet",
           output: null,
         })),
@@ -52,7 +52,7 @@ export async function runInAWorker(tools: Tools) {
     say("converge as a step of a workflow", JSON.stringify(ended));
     say("The site that it deployed", (await project.open()).status);
   } finally {
-    await ask(Schema.Unknown, "DELETE", runs);
+    await ask(Schema.Unknown, "DELETE", runs, permission);
     await deleteWorker(name);
   }
 }
