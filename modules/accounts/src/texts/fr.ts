@@ -96,6 +96,11 @@ export const fr = translation<typeof en>()({
   "mail.codeCare":
     "Ne le donnez à personne. Personne de {site} ne vous le demandera.\n\nSi vous n'avez pas demandé de code, vous pouvez ignorer cet e-mail.",
   "mail.newAddress": "{code} confirme votre nouvelle adresse pour {site}",
+  "mail.newAddressText": {
+    one: "Avec ce code, votre compte chez {site} aura cette adresse. Saisissez-le sur la page qui le demande. Il est valable {count} minute. Si vous recevez un autre code, utilisez le plus récent.",
+    other:
+      "Avec ce code, votre compte chez {site} aura cette adresse. Saisissez-le sur la page qui le demande. Il est valable {count} minutes. Si vous recevez un autre code, utilisez le plus récent.",
+  },
   "mail.newAddressCare":
     "Ne le donnez à personne. Si vous n'avez pas demandé à {site} d'utiliser cette adresse, ignorez cet e-mail.",
   "mail.replaced": "Votre adresse e-mail chez {site} a changé",

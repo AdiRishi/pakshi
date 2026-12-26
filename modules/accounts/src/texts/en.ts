@@ -90,6 +90,11 @@ export const en = {
   "mail.codeCare":
     "Never give it to anybody. Nobody from {site} will ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.",
   "mail.newAddress": "{code} confirms your new address for {site}",
+  "mail.newAddressText": {
+    one: "With this code, your account at {site} gets this address. Type it on the page that asks for it. It works for {count} minute. If you get another code, use the newest one.",
+    other:
+      "With this code, your account at {site} gets this address. Type it on the page that asks for it. It works for {count} minutes. If you get another code, use the newest one.",
+  },
   "mail.newAddressCare":
     "Never give it to anybody. If you didn't ask {site} to use this address, you can ignore this email.",
   "mail.replaced": "Your email address at {site} was changed",

@@ -93,6 +93,11 @@ export const mfe = translation<typeof en>()({
   "mail.codeCare":
     "Pa donn li personn. Personn kot {site} pa pou demann ou li.\n\nSi ou pa finn demann enn kod, ou kapav inior sa imel-la.",
   "mail.newAddress": "{code} konfirm ou nouvo ladres pou {site}",
+  "mail.newAddressText": {
+    one: "Avek sa kod-la, ou kont kot {site} pou gagn sa ladres-la. Tap li lor paz ki pe demann li. Li marse pou {count} minit. Si ou gagn enn lot kod, servi dernie-la.",
+    other:
+      "Avek sa kod-la, ou kont kot {site} pou gagn sa ladres-la. Tap li lor paz ki pe demann li. Li marse pou {count} minit. Si ou gagn enn lot kod, servi dernie-la.",
+  },
   "mail.newAddressCare":
     "Pa donn li personn. Si ou pa finn demann {site} servi sa ladres-la, inior sa imel-la.",
   "mail.replaced": "Ou ladres imel kot {site} finn sanze",

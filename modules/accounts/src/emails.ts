@@ -58,7 +58,11 @@ export const newAddressEmail = defineEmail({
   when: forStaff.said("email.newAddressWhen"),
   canChange: [],
   says: forVisitors,
-  texts: { subject: "mail.newAddress", heading: "mail.codeHeading", opening: "mail.codeText" },
+  texts: {
+    subject: "mail.newAddress",
+    heading: "mail.codeHeading",
+    opening: "mail.newAddressText",
+  },
   labels: {
     code: forStaff.said("value.code"),
     site: siteLabel,
