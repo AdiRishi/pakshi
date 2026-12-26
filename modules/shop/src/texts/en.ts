@@ -62,5 +62,6 @@ export const en = {
   "mail.to": "It goes to",
   "mail.at": "You can collect it here",
   "mail.tracking": "Tracking number",
+  "mail.later": "This comes in another parcel:",
   "mail.track": "See where it is",
 } as const;
