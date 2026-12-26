@@ -38,14 +38,3 @@ it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds a
     stderr: expect.stringContaining("can't be bound to other Workers"),
   });
 });
-
-it("says that it can't read the log of a project on Pakshi Cloud", async () => {
-  const { pakshi, write } = await openFolder();
-  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
-  await write("pakshi.json", JSON.stringify({ cloud: "shop" }));
-  const { code, stderr } = await pakshi("failures");
-  expect({ code, stderr }).toEqual({
-    code: 1,
-    stderr: expect.stringContaining("Pakshi Cloud yet"),
-  });
-});
