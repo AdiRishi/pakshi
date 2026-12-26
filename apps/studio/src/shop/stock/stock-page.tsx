@@ -237,8 +237,13 @@ export function StockPage() {
       name: "promised",
       label: text.promised,
       isNumber: true,
-      onPhone: "hidden",
-      cell: ({ promised }) => number(promised),
+      onPhone: "below",
+      cell: ({ promised }) => (
+        <>
+          {number(promised)}
+          <span className="@2xl:hidden"> {text.promisedOnes}</span>
+        </>
+      ),
     },
     { name: "free", label: text.free, isNumber: true, onPhone: "below", cell: freeOf },
     ...(work === "count"
