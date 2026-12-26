@@ -290,6 +290,13 @@ async function walk(seed: number) {
       const paid = pick(await shop.paymentsAtBank());
       if (paid) await shop.dispute(paid.reference, 300);
     },
+    /** Orders keep the tax that they were made with. */
+    rate: async () => {
+      const percent = pick([0, 5, 17.5, 20]) ?? 20;
+      const parts = next() < 0.2 ? [] : [{ name: "VAT", percent }];
+      const usual = { country: "GB", region: "", kind: null, cheaper: null };
+      await shop.staff("taxes.save_rate", { ...usual, from: today(), parts });
+    },
     refusingBank: async () => {
       await shop.bankAnswersRefunds(pick(["done", "refused"]) ?? "done");
     },
@@ -350,6 +357,7 @@ async function walk(seed: number) {
     let changed: readonly string[] = [];
     try {
       await work();
+      if (name === "rate") changed = await changedIn(shop, tables);
     } catch (error) {
       // Something can be sold out or cancelled by then, and staff and buyers hear that.
       if (!(error instanceof Refusal) && !String(error).includes("Nobody can pay")) throw error;

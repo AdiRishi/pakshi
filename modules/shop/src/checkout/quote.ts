@@ -6,6 +6,7 @@ import type { OrderRow } from "../orders/rows.ts";
 import { totalsOf } from "../rules/totals.ts";
 import type { Destination } from "../rules/zones.ts";
 import { shopOfSite } from "../site.ts";
+import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
 
 /** What isn't as the buyer left it in the cart. */
 export type Difference =
@@ -27,8 +28,11 @@ const differencesIn = ({ lines }: CartNow) =>
   });
 
 /**
- * Everything that can be bought of a cart, what it costs now, and how it can be delivered. Of the place,
- * the state and the postcode can still be empty. The page shows it, and the server works it out again when the buyer goes on to pay.
+/**
+ * Everything that can be bought of a cart, what it costs now with its tax, and how it can be delivered. Of
+ * the place, the state and the postcode can still be empty. A way isn't offered if the shop collects tax
+ * there and nobody has said how much. The page shows it, and the server works it out again when the buyer
+ * goes on to pay.
  */
 export const quoteFor = Effect.fnUntraced(function* (
   owner: string,
@@ -41,7 +45,23 @@ export const quoteFor = Effect.fnUntraced(function* (
   const things = buyable(cart);
   const code = yield* codeOf(cart, things);
   const { subtotal, discount, lines, total: worth } = totalsOf(things, code.takes);
-  const { ways: deliveries, ...found } = yield* waysTo(to, { things, worth }, language);
+  const facts = yield* taxFactsOf(things.map(({ variant }) => variant));
+  const goods = things.map(({ variant, price, quantity }, index) => ({
+    isGoods: true,
+    kind: facts.get(variant)?.kind ?? null,
+    quantity,
+    amount: price * quantity,
+    value: lines[index] ?? 0,
+  }));
+  const tax = yield* taxNow;
+  const { ways, ...found } = yield* waysTo(to, { things, worth }, language);
+  const deliveries = ways.flatMap((way) => {
+    const { price } = way;
+    const itself = { isGoods: false, kind: null, quantity: 1, amount: price, value: price };
+    /** One for each line of the order, with the delivery as the last. */
+    const taxes = tax.of([...goods, itself], way.collects ? null : to);
+    return taxes ? [{ ...way, taxes }] : [];
+  });
   return {
     currency,
     country: to.country,
@@ -53,6 +73,8 @@ export const quoteFor = Effect.fnUntraced(function* (
     lines,
     deliveries,
     ...found,
+    issuer: tax.issuer,
+    hsCodes: things.map(({ variant }) => facts.get(variant)?.hsCode ?? null),
   };
 });
 export type Quote = Effect.Success<ReturnType<typeof quoteFor>>;

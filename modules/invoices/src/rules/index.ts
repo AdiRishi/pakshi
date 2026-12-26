@@ -1,4 +1,6 @@
+export type { WhyNoTax } from "../contract/document.ts";
 export { rulesOf } from "./countries.ts";
 export { documentLine, type Moved, totalsOf } from "./documents.ts";
+export { regionalNames } from "./regions.ts";
 export { partOf, shares } from "./shares.ts";
 export { byRate, type DocumentTax, type TaxEntry, taxTotal } from "./taxes.ts";

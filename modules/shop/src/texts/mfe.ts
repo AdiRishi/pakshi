@@ -78,6 +78,8 @@ export const mfe = translation<typeof en>()({
   "mail.tracking": "Nimero swivi",
   "mail.later": "Sa pou vini dan enn lot parsel:",
   "mail.track": "Get kot li ete",
+  "mail.tax": "{amount} {name} ({percent})",
+  "mail.taxes": "Total-la ena {taxes} ladan.",
   "page.thanks": "Mersi, {name}",
   "page.thanksWhy":
     "Nou finn gagn ou komann {number} ek ou peyman. Nou pou ekrir ou kan li finn ale.",
