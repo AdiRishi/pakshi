@@ -50,6 +50,10 @@ export const en = {
   "did.forms.save_settings": "Changed the settings of {thing}",
   "did.reports.export": "Downloaded the report {thing}",
   "draft.changed": "Somebody else has changed this in the meantime. Have a look before you go on.",
+  "neededBy.one":
+    "“{name}” in {collection} still needs this. Choose something else there first, or delete it.",
+  "neededBy.more":
+    "“{name}” and {more} more in {collection} still need this. Choose something else there first, or delete them.",
   "full.taken": "{name} already has something then.",
   "full.then": "{name} has no room left then.",
   "full.now": "{name} has no room left.",

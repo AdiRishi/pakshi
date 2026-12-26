@@ -22,6 +22,7 @@ import { unpublish } from "../../publishing/unpublish.ts";
 import { listVersions, restoreVersion } from "../../publishing/versions.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForContent, mayDo } from "../find.ts";
+import { namingWhatNeeds } from "../still-needed.ts";
 
 type Seo = NonNullable<StaffInput<"content.save_draft">["seo"]>;
 
@@ -97,7 +98,7 @@ const checkOnline = Effect.fnUntraced(function* (input: EntryName) {
 
 export const removeEntry = Effect.fnUntraced(function* (input: StaffInput<"content.delete">) {
   yield* checkOnline(input);
-  yield* deleteEntry(input);
+  yield* deleteEntry(input).pipe(Effect.catchTag("Refusal", namingWhatNeeds(input.id)));
   return null;
 });
 
