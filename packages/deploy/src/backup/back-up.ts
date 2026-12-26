@@ -5,6 +5,7 @@ import { rewindingTable } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -24,6 +25,12 @@ import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
 import { quoted } from "./tables.ts";
 import { unpackExport } from "./unpack-export.ts";
+
+const openCopy = (path: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => new DatabaseSync(path)),
+    (database) => Effect.sync(() => database.close()),
+  );
 
 /** A file that the records of a site name. */
 const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });
@@ -50,17 +57,17 @@ const downloadFiles = Effect.fnUntraced(function* <E, R>(
   const sizeOf = (key: string) =>
     fs.stat(fileOf(key)).pipe(
       Effect.map(({ size }) => Number(size)),
-      Effect.orElseSucceed(() => -1),
+      Effect.option,
     );
   let done = 0;
   const missing = yield* Effect.forEach(
     wanted,
     Effect.fnUntraced(function* ({ key, bytes }) {
       done += 1;
-      if ((yield* sizeOf(key)) === bytes) return [];
+      if (Option.contains(yield* sizeOf(key), bytes)) return [];
       if (done % 100 === 0) yield* report(`Downloading file ${done} of ${wanted.length}`);
       if (!(yield* runtime.readFile(key, fileOf(key)))) return [key];
-      if ((yield* sizeOf(key)) !== bytes)
+      if (!Option.contains(yield* sizeOf(key), bytes))
         return yield* new BackupFailed({ detail: `The file ${key} didn't arrive whole.` });
       return [];
     }),
@@ -165,12 +172,13 @@ const takeExport = Effect.fnUntraced(function* <
     return yield* new BackupFailed({
       detail: "Cloudflare gave a copy of the database from another moment than the one asked for.",
     });
-  yield* Effect.sync(() => {
-    // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.
-    const copy = new DatabaseSync(`${folder}/main.sqlite`);
-    copy.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
-    copy.close();
-  });
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.
+      const copy = yield* openCopy(`${folder}/main.sqlite`);
+      copy.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
+    }),
+  );
   yield* fs.rename(`${folder}/main.sqlite`, path);
   return at;
 });
@@ -234,8 +242,8 @@ export const backUp = Effect.fn("backUp")(
     const id = randomUUID();
     yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
     const takenAt = yield* takeExport(site, unfinished);
-    const { wanted, definition } = yield* Effect.sync(() => {
-      const copy = new DatabaseSync(unfinished);
+    const { wanted, definition } = yield* Effect.gen(function* () {
+      const copy = yield* openCopy(unfinished);
       // What is deleted here must not stay in the file.
       copy.exec("PRAGMA secure_delete = ON");
       // Cloudflare's own tables: what the object keeps beside its database, such as its live Runtime.
@@ -252,9 +260,9 @@ export const backUp = Effect.fn("backUp")(
         .get(site.from.release);
       // Without the room that the deleted rows had.
       copy.exec("VACUUM");
-      copy.close();
       return { wanted: found, definition: stored?.["definition"] };
     }).pipe(
+      Effect.scoped,
       Effect.flatMap(Schema.decodeUnknownEffect(InCopy)),
       Effect.catchTag("SchemaError", Effect.die),
     );

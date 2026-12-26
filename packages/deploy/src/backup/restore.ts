@@ -101,7 +101,7 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
   ask: AskDatabase<E, R>,
   { at, about: { id } }: OpenedBackup,
   without: readonly string[],
-  progress: number | null,
+  progress: Exclude<Effect.Success<ReturnType<typeof readProgress>>, { kind: "whole" }>,
 ) {
   const local = yield* Effect.acquireRelease(
     Effect.sync(() => new DatabaseSync(at.database, { readOnly: true })),
@@ -112,13 +112,13 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
       reason: `${at.folder} has parts of two backups, because the last one stopped. Make it again with \`npx pakshi backup\`.`,
     });
   const schema = readSchema(local);
-  if (progress === null) yield* ask(createTables(schema, id));
+  if (progress.kind === "empty") yield* ask(createTables(schema, id));
   let step = 0;
   let bytes = 0;
   for (const { statements, bytes: size } of stepsOf(rowsOf(local, readTables(local, without)))) {
     step += 1;
     bytes += size;
-    if (step <= (progress ?? 0)) continue;
+    if (progress.kind === "loading" && step <= progress.step) continue;
     if (step % 10 === 0) yield* report(`Saving the records, ${(bytes / 1e6).toFixed(1)} MB so far`);
     // If the answer gets lost, the same rows come again and are ignored.
     yield* ask([...statements, { sql: `UPDATE ${restoringTable} SET step = ?`, params: [step] }]);
@@ -214,7 +214,7 @@ export const fillSite = Effect.fn("fillSite")(
     const about = yield* runtime.about;
     yield* checkVersion(about, backup.about);
     const progress = yield* readProgress(ask, backup.about.id);
-    if (progress !== "whole")
+    if (progress.kind !== "whole")
       yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
     yield* uploadFiles(runtime, backup.at);
   },
