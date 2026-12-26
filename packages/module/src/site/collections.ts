@@ -33,9 +33,9 @@ export interface Collection<
   readonly hasPage: HasPage;
   readonly kept: Kept;
 }
-/** Leaves `unique`, `owned` and `capacity` out, for the same reason as in `Fields`. */
 type Made = "content" | "single" | "records" | "form";
 
+/** Leaves `unique`, `owned` and `capacity` out, for the same reason as in `Fields`. */
 export type Collections = {
   readonly [name: string]: {
     readonly made: Made;
