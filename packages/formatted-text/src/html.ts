@@ -45,7 +45,7 @@ const withoutContent = new Set(["style", "source", "link", "meta", "noscript", "
 
 /** What a cell of a table can't hold. An old page that is made of tables has these in its cells. */
 const notInCells =
-  /^(?:table|h[1-6]|hr|img|blockquote|pre|form|iframe|video|audio|object|embed|input|svg|canvas|math)$/u;
+  /^(?:table|h[1-6]|img|pre|form|iframe|video|audio|object|embed|input|svg|canvas|math)$/u;
 /** The most columns or rows that a cell can take, because a page with a larger number is a mistake. */
 const widestCell = 100;
 
@@ -163,7 +163,7 @@ const cellsOf = ({ childNodes }: Element) =>
   childNodes.filter((node): node is Element => "tagName" in node && /^t[dh]$/u.test(node.tagName));
 const spanOf = (cell: Element, name: "colspan" | "rowspan") => {
   const span = Number.parseInt(attributeOf(cell, name), 10);
-  return span > 1 && span <= widestCell ? { [name]: span } : {};
+  return span > 1 && span <= widestCell ? span : undefined;
 };
 /** A cell only has paragraphs, so each item of a list becomes one. */
 const paragraphsIn = (blocks: readonly Block[]): readonly Block[] =>
@@ -326,22 +326,23 @@ export function readHtml(html: string, { pictureOf, report }: Reading = {}): Jso
   }
 
   function tableOf(element: Element, marks: readonly Mark[]): readonly Block[] {
-    const rows = rowsOf(element)
-      .map(cellsOf)
-      .filter((cells) => cells.some((cell) => linesOf(cell).join("").trim()));
+    const all = rowsOf(element).map(cellsOf);
+    const hasSpans = all.flat().some((cell) => spanOf(cell, "colspan") ?? spanOf(cell, "rowspan"));
+    // A row without words can have a cell of the row above in it, and then it keeps the columns.
+    const rows = all.filter(
+      (cells) => hasSpans || cells.some((cell) => linesOf(cell).join("").trim()),
+    );
     const columns = Math.max(0, ...rows.map(({ length }) => length));
     // One column is a box around a text.
     if (columns < 2) return rowsIn(element, marks);
     const caption = element.childNodes.flatMap((node) =>
       "tagName" in node && node.tagName === "caption" ? blocksIn(node.childNodes, marks) : [],
     );
-    const hasSpans = rows
-      .flat()
-      .some((cell) => attributeOf(cell, "colspan") || attributeOf(cell, "rowspan"));
     const empty: Block = { type: "tableCell", content: [{ type: "paragraph" }] };
     const content = rows.map((cells): Block => {
       const written = cells.map((cell): Block => {
-        const attrs = { ...spanOf(cell, "colspan"), ...spanOf(cell, "rowspan") };
+        const [colspan, rowspan] = [spanOf(cell, "colspan"), spanOf(cell, "rowspan")];
+        const attrs = { ...(colspan && { colspan }), ...(rowspan && { rowspan }) };
         const inside = paragraphsIn(blocksIn(cell.childNodes, marks));
         return {
           type: cell.tagName === "th" ? "tableHeader" : "tableCell",

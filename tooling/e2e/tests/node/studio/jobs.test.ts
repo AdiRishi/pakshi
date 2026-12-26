@@ -493,6 +493,31 @@ it("lets a writer ask for a review, and puts it online after it came back once",
   expect(state).toMatchObject({ review: null, changed: [] });
 });
 
+it("keeps a table from a word processor in one piece, also with a list in a cell", async () => {
+  const id = await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "News");
+  await page.locator(`a[href$="${id}"]`).click();
+  const body = page.getByRole("textbox", { name: "Body" });
+  await body.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await body.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/html",
+      `<table><tr><td><p>Class</p></td><td><b>Price</b></td></tr>
+        <tr><td><p>Vocal</p><ul><li>beginners</li><li>choir</li></ul></td><td>£40</td></tr></table>`,
+    );
+    const paste = { clipboardData, bubbles: true, cancelable: true };
+    element.dispatchEvent(new ClipboardEvent("paste", paste));
+  });
+  await expect(body.getByRole("table")).toHaveCount(1);
+  await expect(body.getByRole("row").last().getByRole("cell")).toHaveText([
+    "Vocalbeginnerschoir",
+    "£40",
+  ]);
+});
+
 it("publishes a colleague's change only after somebody has looked at it", async () => {
   const id = await addFair();
   const page = await openStudio();

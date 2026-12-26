@@ -53,6 +53,7 @@ import { FieldList, useOwn, type EditProps } from "./edit.tsx";
 import { useEditing, useProblem } from "./editing.ts";
 import { changeImage, Picture, useLibraryIn } from "./files.tsx";
 import { completeAddress } from "./links.ts";
+import { withPlainCells } from "./pasted.ts";
 import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
 import { words } from "./words.ts";
 
@@ -193,6 +194,7 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
     // The page's own styles cover this, and the Runtime's rules for pages refuse others.
     injectCSS: false,
     editorProps: {
+      transformPastedHTML: withPlainCells,
       attributes: {
         role: "textbox",
         "aria-multiline": "true",

@@ -74,6 +74,18 @@ test("keeps a table, with as many cells in each row", () => {
   expect(wordsIn(markdown)).toBe("Class | Price\nVocal | £40");
 });
 
+test("keeps the columns below a cell over several rows", () => {
+  const written = `<table>
+    <tr><th>Day</th><th>From</th><th>To</th></tr>
+    <tr><td rowspan="2">Mon</td><td>9:00</td><td><blockquote>10:00</blockquote><hr></td></tr>
+    <tr><td></td><td></td></tr>
+    <tr><td>Tue</td><td>11:00</td><td>12:00</td></tr>
+  </table>`;
+  expect(wordsIn(readHtml(written))).toBe(
+    "Day | From | To\nMon | 9:00 | 10:00\n | \nTue | 11:00 | 12:00",
+  );
+});
+
 test("keeps the words of what formatted text can't hold", () => {
   const written = `<table>
     <tr><td><h2>An old page</h2></td><td><img src="https://ads.example/pixel.gif">Made of tables</td></tr>
