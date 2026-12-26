@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import { parcelsThatWait } from "../orders/parcels.ts";
 import { findOrders } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { countUndecided, findQueues, hasStatus } from "./list.ts";
+import { countUndecided, findQueues, needsBuyer } from "./list.ts";
 import { untaxedPlaces } from "./taxes.ts";
 
 /** Orders to send and to collect, and what nobody can buy yet because staff haven't counted it. */
@@ -128,9 +128,9 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
   // The clock has ended all others.
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
-  const erased = yield* sql<{
-    number: number;
-  }>`SELECT number FROM shop_orders WHERE person_id IS NULL AND ${hasStatus(sql, "unpaid", "to_send", "part_sent", "to_collect", "ready")} ORDER BY number`;
+  const erased = yield* checkRows(Schema.Struct({ number: Schema.Int }))(
+    yield* sql`SELECT number FROM shop_orders WHERE person_id IS NULL AND ${needsBuyer(sql)} ORDER BY number`,
+  );
   const untaxed = yield* untaxedPlaces.pipe(Effect.catchTag("Refusal", Effect.die));
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
