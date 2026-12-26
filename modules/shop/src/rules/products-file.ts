@@ -51,6 +51,7 @@ const meanings = new Map(
 
 /** What a mistake is, for whoever says it in the reader's language. */
 export type ProductMistake =
+  | "extra_cells"
   | "no_name"
   | "no_price"
   | "not_a_price"
@@ -60,7 +61,7 @@ export type ProductMistake =
 interface Mistake {
   /** The number of the row in the file. */
   readonly line: number;
-  readonly column: ProductColumn;
+  readonly column: ProductColumn | null;
   readonly is: ProductMistake;
   /** What stands there. */
   readonly value: string;
@@ -148,6 +149,16 @@ export function nameOfPicture(source: string) {
   }
 }
 
+/** A waist of 30 and length of 32 is distinct from a waist of 32 and length of 30. */
+export const sizeKey = (options: NonNullable<FileVariant["options"]>) =>
+  JSON.stringify(
+    options
+      .map(({ name, value }) =>
+        JSON.stringify([name.trim().toLowerCase(), value.trim().toLowerCase()]),
+      )
+      .toSorted(),
+  );
+
 const places = [1, 2, 3] as const;
 const endless = new Set(["∞", "unlimited", "endless", "illimité"]);
 
@@ -168,6 +179,10 @@ export function readProductsFile(
   const known = columns ?? guessColumns(names);
   const has = (column: ProductColumn) => known.includes(column);
   const mistakes: Mistake[] = [];
+
+  for (const { line, cells } of others)
+    if (cells.length > names.length)
+      mistakes.push({ line, column: null, is: "extra_cells", value: "" });
 
   const lines = others.map(({ line, cells }) => ({
     line,
@@ -254,11 +269,12 @@ export function readProductsFile(
     const optionNames = places.map((at) => say(`option${at}`));
     const variants = sizes.map((line) => readVariant(line, optionNames));
     const seen = new Set<string>();
-    for (const { line, options = [] } of variants) {
-      const size = options.map(({ value }) => value).join(", ");
-      if (seen.has(size.toLowerCase()))
-        mistakes.push({ line, column: "value1", is: "same_size", value: size });
-      seen.add(size.toLowerCase());
+    for (const { line, options, sku } of variants) {
+      if (!options && sku) continue;
+      const key = sizeKey(options ?? []);
+      const size = (options ?? []).map(({ value }) => value).join(", ");
+      if (seen.has(key)) mistakes.push({ line, column: "value1", is: "same_size", value: size });
+      seen.add(key);
     }
     return {
       title: title ?? "",

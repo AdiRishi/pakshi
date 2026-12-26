@@ -3,7 +3,7 @@ import type { Json } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
 import { readProductsFile } from "../../src/rules/products-file.ts";
-import { addProduct, stockOf } from "../buyer.ts";
+import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
 import { mira, openShop, pounds } from "../site.ts";
 
 type Shop = Awaited<ReturnType<typeof openShop>>;
@@ -167,4 +167,58 @@ it("refuses a price or a stock from somebody who may not change those", async ()
   expect(await as("Product,Price,SKU", "Mug,10,A")).toEqual(["refused"]);
   expect(await as("Product,Stock,SKU", "Mug,2,A")).toEqual(["refused"]);
   expect(await as("Product,Tags,SKU,Weight in grams", "Mug,blue,A,300")).toEqual(["changed"]);
+});
+
+it("keeps sales and recounts when a corrected file repeats a count", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const header = "Product,SKU,Price,Stock";
+  const first = await load(shop, header, "Mug,MUG,9,5");
+  const id = first.products[0]?.id ?? "";
+  await publish(shop, id);
+  const variant = (await seen(shop))[0]?.variants[0]?.id ?? "";
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(variant, 2);
+  await buyer.buy({ delivery: "post" });
+  await load(shop, header, "Mug,MUG,8,5");
+  expect((await stockOf(shop, id))(variant)).toMatchObject({ stock: 3, toSend: 2 });
+  await load(shop, header, "Mug,MUG,8,7");
+  expect((await stockOf(shop, id))(variant)).toMatchObject({ stock: 5, toSend: 2 });
+});
+
+it("keeps prices and counts with each named measurement after sorting the rows", async () => {
+  const shop = await openShop();
+  const header = "Product,Option 1,Value 1,Option 2,Value 2,Price,Stock";
+  const first = "Jeans,Waist,30,Length,32,40,2";
+  const second = "Jeans,Waist,32,Length,30,60,4";
+  const imported = await load(shop, header, first, second);
+  const id = imported.products[0]?.id ?? "";
+  await publish(shop, id);
+  await load(shop, header, second, first);
+  const variants = (await seen(shop))[0]?.variants ?? [];
+  const stock = await stockOf(shop, id);
+  expect(variants.map(({ id, options, price }) => [options, price, stock(id)?.stock])).toEqual([
+    [{ Waist: "30", Length: "32" }, pounds(4000), 2],
+    [{ Waist: "32", Length: "30" }, pounds(6000), 4],
+  ]);
+});
+
+it("reprices several sizes by SKU without repeating the options", async () => {
+  const shop = await openShop();
+  const first = await load(
+    shop,
+    "Product,Option 1,Value 1,SKU,Price",
+    "Jumper,Size,S,JUM-S,10",
+    "Jumper,Size,L,JUM-L,10",
+  );
+  await publish(shop, first.products[0]?.id ?? null);
+  await load(shop, "Product,SKU,Price", "Jumper,JUM-L,14", "Jumper,JUM-S,12");
+  expect(await seen(shop)).toMatchObject([
+    {
+      variants: [
+        { options: { Size: "S" }, price: pounds(1200) },
+        { options: { Size: "L" }, price: pounds(1400) },
+      ],
+    },
+  ]);
 });

@@ -41,6 +41,7 @@ export const readProducts = Effect.fnUntraced(function* (folder: string) {
 });
 
 const says: Record<ProductMistake, string> = {
+  extra_cells: "has more cells than the header. Put a value with a comma in quotes.",
   no_name: "has no name of a product. Write it into the column Product.",
   no_price: "has no price.",
   not_a_price: "has a price that isn't an amount",

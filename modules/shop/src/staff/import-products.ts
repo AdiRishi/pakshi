@@ -20,7 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
-import { nameOfPicture } from "../rules/products-file.ts";
+import { nameOfPicture, sizeKey } from "../rules/products-file.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { changeStock } from "../stock/staff.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -143,9 +143,6 @@ const findCategories = Effect.gen(function* () {
   return { made, idOf };
 });
 
-const sizeOf = (options: readonly Item[] | VariantInFile["options"] = []) =>
-  JSON.stringify(options.map(({ value }) => plain(textOf(value))).toSorted());
-
 const asBefore = ({ id, ...item }: Item): Item => ({
   id,
   ...Object.fromEntries(Object.entries(item).filter(([, value]) => value !== null)),
@@ -157,7 +154,13 @@ const mergeVariants = Effect.fnUntraced(function* (
   inFile: readonly VariantInFile[],
 ) {
   const known = yield* Effect.forEach(before, (item) =>
-    Effect.map(readItems(item["options"]), (options) => ({ item, options })),
+    Effect.map(readItems(item["options"]), (options) => ({
+      item,
+      options,
+      key: sizeKey(
+        options.map(({ name, value }) => ({ name: textOf(name), value: textOf(value) })),
+      ),
+    })),
   );
   const left = new Set(known);
   const take = (fits: (one: (typeof known)[number]) => boolean) => {
@@ -177,7 +180,8 @@ const mergeVariants = Effect.fnUntraced(function* (
   );
   const merged = inFile.map((variant) => {
     const { line, stock, price, recommended, options, ...facts } = variant;
-    const found = bySku.get(variant) ?? take((one) => sizeOf(one.options) === sizeOf(options));
+    const key = sizeKey(options ?? []);
+    const found = bySku.get(variant) ?? take((one) => one.key === key);
     const id = found?.item.id ?? crypto.randomUUID();
     const isOther = (name: string, value: Json) =>
       JSON.stringify(value) !==
@@ -189,6 +193,7 @@ const mergeVariants = Effect.fnUntraced(function* (
     };
     return {
       line,
+      key: options ? key : (found?.key ?? key),
       stock,
       price,
       recommended,
@@ -197,6 +202,14 @@ const mergeVariants = Effect.fnUntraced(function* (
       values: { ...(found && asBefore(found.item)), ...changes, id },
     };
   });
+  const sizes = new Set<string>();
+  for (const { key, line } of merged) {
+    if (sizes.has(key))
+      return yield* new RowsRefused({
+        problems: [{ line, text: write(forStaff.said("import.sameSize"), yield* staffReader) }],
+      });
+    sizes.add(key);
+  }
   const written = new Map(merged.map((one) => [one.id, one.values]));
   const isKnown = new Set(before.map(({ id }) => id));
   return {
@@ -266,18 +279,32 @@ const countVariants = Effect.fnUntraced(function* (
   variants: readonly { readonly id: string; readonly stock?: number | null | undefined }[],
 ) {
   const { sql } = yield* Database;
+  const last = new Map(
+    (yield* sql<{
+      variant: string;
+      units: number | null;
+    }>`SELECT i.variant, i.units FROM shop_import_stock i
+      JOIN shop_variants v ON v.id = i.variant WHERE v.product = ${product}`).map(
+      ({ variant, units }) => [variant, units],
+    ),
+  );
+  const counts = variants.flatMap(({ id, stock }) =>
+    stock === undefined || last.get(id) === stock ? [] : [{ variant: id, to: stock }],
+  );
+  if (!counts.length) return 0;
+  yield* checkPerson("stock.edit");
   const known = new Map(
     (yield* sql<{ id: string; stock: number | null; counted: number }>`SELECT id, stock, counted
       FROM shop_variants WHERE product = ${product}`).map((row) => [row.id, row]),
   );
-  const changes = variants.flatMap(({ id, stock }) => {
-    if (stock === undefined) return [];
-    const { stock: from, counted } = known.get(id) ?? { stock: 0, counted: 0 };
-    return counted && from === stock ? [] : [{ product, variant: id, from, to: stock }];
+  const changes = counts.flatMap(({ variant, to }) => {
+    const { stock: from, counted } = known.get(variant) ?? { stock: 0, counted: 0 };
+    return counted && from === to ? [] : [{ product, variant, from, to }];
   });
-  if (!changes.length) return 0;
-  yield* checkPerson("stock.edit");
-  yield* changeStock({ once: crypto.randomUUID(), changes });
+  if (changes.length) yield* changeStock({ once: crypto.randomUUID(), changes });
+  yield* sql`INSERT INTO shop_import_stock (variant, units)
+    SELECT value ->> 'variant', value ->> 'to' FROM json_each(${JSON.stringify(counts)}) WHERE true
+    ON CONFLICT DO UPDATE SET units = excluded.units`;
   return changes.length;
 });
 

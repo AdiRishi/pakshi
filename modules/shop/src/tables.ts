@@ -225,5 +225,10 @@ export const migrations: Migrations = [
       price INTEGER CHECK (price >= 0), recommended INTEGER CHECK (recommended >= 0),
       is_staffs INTEGER NOT NULL,
       PRIMARY KEY (variant, currency)) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_import_stock (
+      variant TEXT PRIMARY KEY, units INTEGER) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_import_drafts (
+      collection TEXT NOT NULL, entry TEXT NOT NULL, revision TEXT NOT NULL,
+      PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
   ],
 ];

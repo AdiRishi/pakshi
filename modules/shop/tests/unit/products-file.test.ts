@@ -102,3 +102,8 @@ it("keeps the decimal point in a semicolon file and refuses a different currency
   expect(products[0]?.variants).toMatchObject([{ price: pounds(1250), recommended: pounds(1500) }]);
   expect(mistakes).toMatchObject([{ line: 3, column: "price", is: "not_a_price" }]);
 });
+
+it("reports the line with a spare cell before a decimal comma can shift the stock", () => {
+  const { mistakes } = read("Product,Price,Stock", 'Cup,"12,50",3', "Mug,12,50,3");
+  expect(mistakes).toMatchObject([{ line: 3, is: "extra_cells" }]);
+});
