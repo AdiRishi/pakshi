@@ -80,8 +80,8 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
   ): Effect.fn.Return<Opened, ProviderRefused | ProviderUnclear> {
     const order = yield* find(reference, amount);
     if (!order) return yield* new ProviderRefused({ message: refusal });
-    const { minor, currency } = amountIn(order, amount);
-    if (minor !== amount.minor || currency !== amount.currency)
+    const { minorUnits, currency } = amountIn(order, amount);
+    if (minorUnits !== amount.minorUnits || currency !== amount.currency)
       return yield* new ProviderUnclear({
         message: "mIPS has this order with another amount.",
         keyRefused: false,
@@ -108,7 +108,7 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
       const reference = referenceOf(id);
       if (reference === null)
         return yield* new ProviderRefused({ message: "mIPS needs a UUID for a payment." });
-      if (!currencies.includes(amount.currency) || amount.minor < least)
+      if (!currencies.includes(amount.currency) || amount.minorUnits < least)
         return yield* new ProviderRefused({
           message: `mIPS takes at least 1.00 in ${currencies.join(", ")} here.`,
         });

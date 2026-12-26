@@ -89,7 +89,7 @@ const isolated = (value: string) => `\u2068${value}\u2069`;
 function writeValue(value: Value, reader: Reader): string {
   const { locale } = reader;
   if (!(value instanceof Object)) return isNumber(value) ? value.toLocaleString(locale) : value;
-  if ("minor" in value) return moneyText(value.minor, value.currency, locale);
+  if ("minorUnits" in value) return moneyText(value.minorUnits, value.currency, locale);
   if ("day" in value)
     return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: value.timeZone }).format(
       value.day,

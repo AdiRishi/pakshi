@@ -24,8 +24,8 @@ providerCases(
   {
     currency: "MUR",
     amounts: [
-      { currency: "MUR", minor: 1999, asked: "19.99" },
-      { currency: "EUR", minor: 100, asked: "1" },
+      { currency: "MUR", minorUnits: 1999, asked: "19.99" },
+      { currency: "EUR", minorUnits: 100, asked: "1" },
     ],
   },
 );

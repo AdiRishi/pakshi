@@ -166,14 +166,15 @@ const accept = Effect.fnUntraced(function* (
   attempt: Attempt,
   answer: Answer,
 ) {
-  const { id, amount: minor, currency, paymentId: payment, subscriptionId } = attempt;
+  const { id, amount: minorUnits, currency, paymentId: payment, subscriptionId } = attempt;
   if (answer.state !== "paid") return yield* record(attempt, answer);
   const has = answer.amount;
-  if (has.minor === minor && has.currency === currency) return yield* record(attempt, answer);
+  if (has.minorUnits === minorUnits && has.currency === currency)
+    return yield* record(attempt, answer);
   const taken = yield* provider.takenBack(answer.reference).pipe(Effect.result);
   if (taken._tag === "Failure") return yield* waitForAnswer(attempt, taken.failure);
   const back = taken.success.filter(({ decided }) => decided !== "won");
-  if (back.reduce((sum, one) => sum + one.amount.minor, 0) >= has.minor)
+  if (back.reduce((sum, one) => sum + one.amount.minorUnits, 0) >= has.minorUnits)
     return yield* record(attempt, {
       state: "failed",
       reason: { because: "nobody_paid", said: null },
@@ -185,7 +186,7 @@ const accept = Effect.fnUntraced(function* (
       yield* alertOnce(
         wrongAlert(id),
         { payment, subscription: subscriptionId },
-        { _tag: "wrong_amount", provider: provider.name, has, asked: { minor, currency } },
+        { _tag: "wrong_amount", provider: provider.name, has, asked: { minorUnits, currency } },
       ),
     ),
   );

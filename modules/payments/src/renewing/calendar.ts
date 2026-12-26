@@ -16,8 +16,8 @@ export const hoursToCharge = Effect.fnUntraced(function* (one: Subscription) {
   const name = yield* providerNameFor(one.currency);
   const provider = yield* (yield* Providers).get(name);
   if (name !== one.provider || provider.account !== one.account) return null;
-  const { price: minor, currency } = one;
-  return chargesAlone(provider, { minor, currency })?.takesHours ?? null;
+  const { price: minorUnits, currency } = one;
+  return chargesAlone(provider, { minorUnits, currency })?.takesHours ?? null;
 });
 
 /** What happens next to a subscription. */

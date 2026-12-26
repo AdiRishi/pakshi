@@ -5,7 +5,7 @@ import { answersAgain, nothingToPay, purchaseName, type Sale } from "../../src/r
 
 const sale = (change: Partial<Sale>): Sale => ({
   title: "Ring sling class",
-  amount: { minor: 2500, currency: "GBP" },
+  amount: { minorUnits: 2500, currency: "GBP" },
   lines: [],
   goods: null,
   creates: [],
@@ -19,7 +19,7 @@ const sale = (change: Partial<Sale>): Sale => ({
 });
 const course = opensOf({ courses: "ragas" });
 const booking = [{ collection: "bookings", id: "1", values: { classId: "monday" } }];
-const free = { minor: 0, currency: "GBP" };
+const free = { minorUnits: 0, currency: "GBP" };
 
 it("has nothing to charge for something free, or for access that they have for good", () => {
   expect(nothingToPay(sale({ creates: booking, amount: free }), {})).toBe("free");

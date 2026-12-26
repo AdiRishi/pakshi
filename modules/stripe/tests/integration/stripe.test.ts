@@ -31,12 +31,12 @@ providerCases(
     currency: "GBP",
     // From https://docs.stripe.com/currencies#special-cases and the lists around it.
     amounts: [
-      { currency: "GBP", minor: 1999, asked: "1999" },
-      { currency: "JPY", minor: 500, asked: "500" },
-      { currency: "ISK", minor: 5, asked: "500" },
-      { currency: "UGX", minor: 5, asked: "500" },
-      { currency: "HUF", minor: 50_000, asked: "50000" },
-      { currency: "KWD", minor: 1230, asked: "1230" },
+      { currency: "GBP", minorUnits: 1999, asked: "1999" },
+      { currency: "JPY", minorUnits: 500, asked: "500" },
+      { currency: "ISK", minorUnits: 5, asked: "500" },
+      { currency: "UGX", minorUnits: 5, asked: "500" },
+      { currency: "HUF", minorUnits: 50_000, asked: "50000" },
+      { currency: "KWD", minorUnits: 1230, asked: "1230" },
     ],
   },
 );
@@ -60,15 +60,15 @@ const currencies =
 
 it("counts each currency as Pakshi does, or in smaller units", () => {
   const others = currencies
-    .map((currency) => [currency, theirs({ minor: 1, currency })] as const)
+    .map((currency) => [currency, theirs({ minorUnits: 1, currency })] as const)
     .filter(([, units]) => units !== 1);
   expect(Object.fromEntries(others)).toEqual({ ISK: 100, UGX: 100 });
 });
 
 const agreement = {
   every: "month",
-  amount: { minor: 1200, currency: "GBP" },
-  most: { minor: 1500, currency: "GBP" },
+  amount: { minorUnits: 1200, currency: "GBP" },
+  most: { minorUnits: 1500, currency: "GBP" },
   description: "Choir membership, £12 a month",
 } as const;
 
@@ -106,8 +106,8 @@ it("takes the right sum for a basket with a discount, which Stripe has no line f
   const stripe = new PretendStripe();
   const checkout = checkoutOf("GBP", {
     lines: [
-      { title: "Printed map", amount: { minor: 2500, currency: "GBP" } },
-      { title: "Voucher", amount: { minor: -500, currency: "GBP" } },
+      { title: "Printed map", amount: { minorUnits: 2500, currency: "GBP" } },
+      { title: "Voucher", amount: { minorUnits: -500, currency: "GBP" } },
     ],
   });
   await new Connection(stripe).run(withKey(key).open(checkout));
@@ -141,7 +141,7 @@ it.each([
 
 it("refunds once, and lists what went back from the dashboard and through the bank", async () => {
   const { stripe, provider, run, fail, payment } = await member();
-  const refund = { id: crypto.randomUUID(), payment, amount: { minor: 500, currency: "GBP" } };
+  const refund = { id: crypto.randomUUID(), payment, amount: { minorUnits: 500, currency: "GBP" } };
   expect(await run(provider.refund(refund))).toEqual({
     state: "done",
     amount: refund.amount,
@@ -153,7 +153,7 @@ it("refunds once, and lists what went back from the dashboard and through the ba
     amount: refund.amount,
     at: now,
   });
-  const tooMuch = { ...refund, id: "another", amount: { minor: 9000, currency: "GBP" } };
+  const tooMuch = { ...refund, id: "another", amount: { minorUnits: 9000, currency: "GBP" } };
   expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
 
   const created = now.getTime() / 1000;
@@ -163,7 +163,7 @@ it("refunds once, and lists what went back from the dashboard and through the ba
     stripe.disputes.push({ ...more, id: `du_${status}`, status });
   const taken = await run(provider.takenBack(payment));
   expect(
-    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minor, decided])),
+    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided])),
   ).toEqual(
     new Set([
       [refund.id, "refund", 500, null],

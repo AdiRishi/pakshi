@@ -87,8 +87,8 @@ it("gives money back that somebody asks for after a restore, beside what went ba
   const cara = browserOf(site, "cara");
   const gift = await cara.buy({ title: "A gift", amount: 10_000 });
   await site.advance(day);
-  const giveBack = async (minor: number, once: string) => {
-    const wanted = { payment: gift, record: null, amount: money(minor), keep: true, once };
+  const giveBack = async (minorUnits: number, once: string) => {
+    const wanted = { payment: gift, record: null, amount: money(minorUnits), keep: true, once };
     await site.call("payments.refund", wanted);
     await site.settleDown();
   };
@@ -98,7 +98,7 @@ it("gives money back that somebody asks for after a restore, beside what went ba
   await giveBack(5000, "half");
   // The site's own work from before the restore runs again, and that went back already.
   await giveBack(300, "nice");
-  expect((await site.bank.refunds()).map(({ minor }) => minor)).toEqual([300, 5000]);
+  expect((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)).toEqual([300, 5000]);
   expect(await cara.payment(gift)).toMatchObject({ refunded: money(5300) });
 
   // Until the bank says what went back, nobody can work out how much is left.

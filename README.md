@@ -105,7 +105,7 @@ Stripe, Razorpay and mIPS answer no calls, so they export only `.`. They impleme
 A module never has a sentence in its code. It names one, and the sentence is written where somebody reads it, in their language and with what the site changed.
 
 - `src/texts/` has what visitors can read, with a file for each of the five languages. `src/texts/staff/` has what only staff read, in English and French. The types refuse a missing sentence, a wrong name and a `{value}` that isn't filled in.
-- `forVisitors.in(reader)` gives `say`, for a page or an email: `say("pay", { amount: { minor, currency } })`. Amounts, days, numbers and lists are values too, and each reader gets them as their language writes them.
+- `forVisitors.in(reader)` gives `say`, for a page or an email: `say("pay", { amount: { minorUnits, currency } })`. Amounts, days, numbers and lists are values too, and each reader gets them as their language writes them.
 - `forStaff.said("gone")` only names a sentence, for a refusal, a note or an alert. `write(said, reader)` makes text of it. What goes into the database is what `said` gives, so it can still be read in another language.
 - An email is described once with `defineEmail`, in the module that sends it: the text in each place, what staff call its values, and what stands below. `Email.tell(orderSent, facts, { to, reader })` sends it. The module lists it in `emails`, so that it stands in Studio and at `/pakshi/emails`. Staff can change the sentences, so an amount, a link or an address belongs into `parts`.
 - A text that counts takes `{count}` and has a sentence for each kind of number, as in `{ one: "One left.", other: "{count} left." }`.

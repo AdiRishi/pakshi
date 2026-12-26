@@ -112,7 +112,7 @@ const prepare = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis;
   const name = yield* providerNameFor(payment.currency);
   const provider = yield* (yield* Providers).get(name);
-  const alone = chargesAlone(provider, { minor: payment.price, currency: payment.currency });
+  const alone = chargesAlone(provider, { minorUnits: payment.price, currency: payment.currency });
   const amount = deal?.waits ? 0 : offer.due;
   const keepsCard = payment.every !== null && alone !== null;
 
@@ -150,7 +150,7 @@ const prepare = Effect.fnUntraced(function* (
   const expiresAt = now + pageStaysFor;
   const asked = yield* checkoutFor(payment, {
     id,
-    amount: { minor: amount, currency },
+    amount: { minorUnits: amount, currency },
     expiresAt,
     keepsCard,
     language: language.tag,

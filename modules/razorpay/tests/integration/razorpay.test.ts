@@ -29,11 +29,11 @@ providerCases(
     currency: "INR",
     // From https://razorpay.com/docs/payments/international-payments#supported-currencies
     amounts: [
-      { currency: "INR", minor: 1999, asked: "1999" },
-      { currency: "JPY", minor: 500, asked: "500" },
-      { currency: "ISK", minor: 500, asked: "500" },
-      { currency: "MGA", minor: 500, asked: "50000" },
-      { currency: "KWD", minor: 1230, asked: "1230" },
+      { currency: "INR", minorUnits: 1999, asked: "1999" },
+      { currency: "JPY", minorUnits: 500, asked: "500" },
+      { currency: "ISK", minorUnits: 500, asked: "500" },
+      { currency: "MGA", minorUnits: 500, asked: "50000" },
+      { currency: "KWD", minorUnits: 1230, asked: "1230" },
     ],
   },
 );
@@ -48,12 +48,12 @@ const withTwoDecimals =
 
 it("counts each currency as Pakshi does, or in smaller units", () => {
   const others = withTwoDecimals
-    .map((currency) => [currency, theirs({ minor: 1, currency })] as const)
+    .map((currency) => [currency, theirs({ minorUnits: 1, currency })] as const)
     .filter(([, units]) => units !== 1);
   expect(Object.fromEntries(others)).toEqual({ MGA: 100 });
 });
 
-const rupees = (amount: number) => ({ minor: amount * 100, currency: "INR" });
+const rupees = (amount: number) => ({ minorUnits: amount * 100, currency: "INR" });
 const agreement = {
   every: "month",
   amount: rupees(499),
@@ -223,7 +223,7 @@ it("refunds once, and counts a lost dispute once", async () => {
   razorpay.refunds.push(written);
   const taken = await run(provider.takenBack(payment));
   expect(
-    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minor, decided])),
+    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided])),
   ).toEqual(
     new Set([
       [refund.id, "refund", 10_000, null],

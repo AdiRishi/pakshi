@@ -18,7 +18,7 @@ const Where = Schema.Record(Schema.String, Schema.Json);
 const Several = Schema.Array(Schema.suspend((): Schema.Codec<Said> => SaidSchema));
 const ValueSchema: Schema.Codec<Value> = Schema.Union([
   Schema.Finite,
-  Schema.Struct({ minor: Schema.Int, currency: Name }),
+  Schema.Struct({ minorUnits: Schema.Int, currency: Name }),
   Schema.Struct({ day: Schema.Finite, timeZone: Name }),
   Schema.Struct({ moment: Schema.Finite, timeZone: Name }),
   Schema.Struct({ languages: Names }),

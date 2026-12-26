@@ -95,8 +95,8 @@ export type Sale = Partial<Omit<StartInput, "amount" | "buyer">> & {
   readonly currency?: string;
   readonly email?: string;
 };
-export const money = (minor: number, currency = "GBP"): WireMoney => ({
-  $money: [minor, currency],
+export const money = (minorUnits: number, currency = "GBP"): WireMoney => ({
+  $money: [minorUnits, currency],
 });
 
 export const mira: Staff = {
@@ -278,8 +278,12 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     bank: {
       pay: (id: string, how?: { days?: number; bounces?: boolean }) => run(bank.pay(id, how)),
       feel: (mood: Partial<Mood>) => run(bank.feel(mood)),
-      takeBack: (payment: string, why: "refund" | "dispute", minor: number, currency = "GBP") =>
-        run(bank.takeBack(payment, why, minor, currency)),
+      takeBack: (
+        payment: string,
+        why: "refund" | "dispute",
+        minorUnits: number,
+        currency = "GBP",
+      ) => run(bank.takeBack(payment, why, minorUnits, currency)),
       returnRefund: (id: string) => run(bank.returnRefund(id)),
       decide: (id: string, decided: "won" | "lost") => run(bank.decide(id, decided)),
       payments: () => run(bank.paymentsMade),

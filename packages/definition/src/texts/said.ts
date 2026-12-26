@@ -5,7 +5,7 @@ export type Value =
   | Said
   | number
   /** An amount in the currency's smallest unit. */
-  | { readonly minor: number; readonly currency: string }
+  | { readonly minorUnits: number; readonly currency: string }
   /** A day, from a moment and the time zone of the business. */
   | { readonly day: number; readonly timeZone: string }
   /** The same with the time, for two that can be from one day. */

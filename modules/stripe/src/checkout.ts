@@ -21,7 +21,7 @@ const day = 24 * 60 * 60;
 
 /** Stripe has no line below zero, such as a discount, and no more than 100 lines. */
 function linesOf({ lines, amount }: Checkout) {
-  if (lines.length <= mostLines && lines.every((line) => line.amount.minor >= 0)) return lines;
+  if (lines.length <= mostLines && lines.every((line) => line.amount.minorUnits >= 0)) return lines;
   const rest = lines.length - 3;
   const names = lines.slice(0, 3).map(({ title }) => title);
   return [{ title: names.join(", ") + (rest > 0 ? ` + ${rest}` : ""), amount }];
@@ -50,7 +50,7 @@ function questionFor(checkout: Checkout) {
     wallet_options: { link: { display: "never" } },
     ...saving,
   };
-  if (amount.minor === 0)
+  if (amount.minorUnits === 0)
     return { ...shared, mode: "setup", currency, setup_intent_data: { metadata } };
   const lines = linesOf(checkout).map(({ title, amount: price }) => ({
     quantity: 1,
@@ -151,7 +151,7 @@ export function checkouts(api: StripeApi) {
      * Stripe refuses. So this can't make a second session.
      */
     open: Effect.fn("Stripe.open")(function* (checkout: Checkout) {
-      if (checkout.amount.minor === 0 && !checkout.agreement)
+      if (checkout.amount.minorUnits === 0 && !checkout.agreement)
         return yield* new ProviderRefused({ message: "There is nothing to pay." });
       const { id } = yield* api
         .post(

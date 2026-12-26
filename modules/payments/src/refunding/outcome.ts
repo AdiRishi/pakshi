@@ -19,7 +19,7 @@ const slowAfter = 7 * 24 * hour;
 const slowAlert = (id: string) => `slow:${id}`;
 const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 
-export const sumOf = ({ amount: minor, currency }: Refund) => ({ minor, currency });
+export const sumOf = ({ amount: minorUnits, currency }: Refund) => ({ minorUnits, currency });
 
 /** Nobody knows yet. Staff hear of it once that goes on. */
 export const later = Effect.fnUntraced(function* (row: Refund, said: string) {
@@ -92,7 +92,7 @@ export const record = Effect.fnUntraced(function* (
     together(
       refunds.change(row, {
         state: "done",
-        amount: gave.minor,
+        amount: gave.minorUnits,
         doneAt: standing.at.getTime(),
         lookAt: null,
         countsAt,
@@ -100,7 +100,7 @@ export const record = Effect.fnUntraced(function* (
       yield* solved(refundAlert(row.id)),
       yield* solved(slowAlert(row.id)),
       row.state !== "done" && (yield* note(about, { _tag: "went_back", amount: gave })),
-      gave.minor !== amount.minor && (yield* correct(row, gave, provider)),
+      gave.minorUnits !== amount.minorUnits && (yield* correct(row, gave, provider)),
     ),
   );
 });
@@ -113,7 +113,7 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   const { sql, payments, refunds, alertStaff } = yield* Books;
   const about = { payment: row.source };
   const asked = sumOf(row);
-  const missing = asked.minor - gave.minor;
+  const missing = asked.minorUnits - gave.minorUnits;
   if (missing < 0) {
     const payment = yield* payments.one(row.source);
     // Otherwise it gives back a second payment for the same thing, and that one has no money here.
@@ -125,7 +125,7 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   }
   const all = yield* refunds.find(sql`attempt_id = ${row.attemptId}`);
   const rest = yield* owedAgain(row, missing, all.length);
-  const amount = { ...gave, minor: missing };
+  const amount = { ...gave, minorUnits: missing };
   return together(
     refunds.insert({ ...rest, state: "by_hand", lookAt: null, countsAt: null }),
     yield* alertStaff(refundAlert(rest.id), about, {

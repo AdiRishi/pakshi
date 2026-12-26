@@ -48,7 +48,7 @@ export type Shown =
  */
 export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: number) {
   const provider = yield* (yield* Providers).get(yield* providerNameFor(payment.currency));
-  const alone = chargesAlone(provider, { minor: payment.price, currency: payment.currency });
+  const alone = chargesAlone(provider, { minorUnits: payment.price, currency: payment.currency });
   const isAutomatic = alone !== null;
   const once: Offer = {
     at,

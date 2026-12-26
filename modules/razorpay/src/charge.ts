@@ -58,7 +58,7 @@ export function charges(
       charge: Charge,
     ): Effect.fn.Return<ChargeStanding, ProviderRefused | ProviderUnclear> {
       const { id, amount, buyer, description, method } = charge;
-      if (amount.minor > mostWithoutBuyer(amount.currency)) return { state: "needs_buyer" };
+      if (amount.minorUnits > mostWithoutBuyer(amount.currency)) return { state: "needs_buyer" };
       const known = yield* order.make(id, amount, {
         payment_capture: true,
         notes: { pakshi_charge: id },

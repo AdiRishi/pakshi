@@ -152,7 +152,7 @@ export const showOrder = Effect.fn("shop.order")(function* ({ id }: StaffInput<"
   const { isBack, problems } = yield* refundsOf(order.payment_id ?? "");
   const returns = yield* sql<ReturnRow>`SELECT things, amount, at, by FROM shop_returns
     WHERE order_id = ${id} ORDER BY at`;
-  const money = (minor: number) => wireMoney(minor, order.currency);
+  const money = (minorUnits: number) => wireMoney(minorUnits, order.currency);
   return {
     ...listed(order, lines, refunded(order)),
     language: order.language,
