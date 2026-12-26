@@ -110,7 +110,10 @@ jobs:
           save-cache: false
 
       - name: Test end to end
-        run: pnpm exec turbo run test --filter=@repo/e2e -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
+        run: pnpm test --filter=@repo/e2e
+        env:
+          # Turbo hashes arguments after `--` into every task, so compiled packages couldn't be reused.
+          E2E_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
 
   dependency-review:
     name: Dependency review
