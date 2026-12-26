@@ -13,13 +13,14 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Fragment } from "effect/sql/Statement";
 
 import { type access, Grant } from "./contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
 import { all, type Item, itemsOf } from "./opens.ts";
+import { everyGrant } from "./shared.ts";
 import { forStaff } from "./texts/staff/index.ts";
+import { checkTime } from "./time.ts";
 import { openAt } from "./union.ts";
 
 type Input<Name extends keyof (typeof access)["operations"]> = InputOf<typeof access, Name>;
@@ -45,11 +46,17 @@ const whose = Effect.fnUntraced(function* (accountId: string | undefined) {
 });
 
 /** One query, also for the visitor, because the site asks on most pages. */
-export const has = Effect.fnUntraced(function* ({ collection, id, accountId }: Input<"has">) {
+export const has = Effect.fnUntraced(function* ({ collection, id, accountId, to }: Input<"has">) {
   const { sql } = yield* Database;
-  const account = yield* whose(accountId);
   const now = yield* Clock.currentTimeMillis;
-  const [found] = yield* sql`SELECT 1 FROM access_grants
+  if (to && (yield* Call).actor === "business") {
+    const [held] = yield* sql`SELECT 1 FROM access_shared
+      WHERE through = ${to.collection} AND holder = ${to.id} AND collection = ${collection}
+        AND entry IN (${id}, ${all}) AND (until IS NULL OR until > ${now}) LIMIT 1`;
+    return held !== undefined;
+  }
+  const account = yield* whose(accountId);
+  const [found] = yield* sql`SELECT 1 FROM ${yield* everyGrant}
     WHERE account_id = ${account} AND collection = ${collection} AND entry IN (${id}, ${all})
       AND ${openAt(sql, now)} LIMIT 1`;
   return found !== undefined;
@@ -63,7 +70,7 @@ export const opened = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const found = yield* readIds(sql`SELECT value AS id FROM json_each(${JSON.stringify(ids)})
-    WHERE EXISTS (SELECT 1 FROM access_grants
+    WHERE EXISTS (SELECT 1 FROM ${yield* everyGrant}
       WHERE account_id = ${accountId} AND collection = ${collection} AND entry IN (value, ${all})
         AND ${openAt(sql, now)})`);
   return found.map(({ id }) => id);
@@ -102,14 +109,7 @@ const checkSees = Effect.fnUntraced(function* (
 export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
   const { accountId, version, opens } = gift;
   const items = yield* itemsOf(opens);
-  const until = gift.until && new Date(gift.until.$date);
-  if (until && !(until.getTime() > (yield* Clock.currentTimeMillis)))
-    return yield* new Refusal({
-      code: "invalid",
-      message: "until isn't a time that is still to come.",
-      says: forStaff.said("dayPassed"),
-      fields: ["until"],
-    });
+  const until = yield* checkTime(gift.until);
   yield* checkAccount(accountId, version);
   const { staff, release } = yield* Call;
   if (staff) yield* checkSees(staff, release.definition, items);
@@ -156,15 +156,23 @@ export const end = Effect.fnUntraced(function* ({ accountId, version, opens }: I
   yield* Effect.all(yield* withNews(accountId, change));
 });
 
+const readList = rowsOf(
+  Schema.Struct({
+    ...Grant.fields,
+    through: Schema.NullOr(Schema.String),
+    holder: Schema.NullOr(Schema.String),
+  }),
+);
+
 export const list = Effect.fnUntraced(function* ({ accountId }: Input<"list">) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Grant,
-    execute: () => sql`SELECT collection, entry AS opens, kind AS because, since, until
-      FROM access_grants WHERE account_id = ${accountId} AND ${openAt(sql, now)}
-      ORDER BY since DESC, collection, entry`,
-  });
-  return yield* read();
+  const rows = yield* readList(sql`SELECT collection, entry AS opens, kind AS because, since, until,
+      through, holder
+    FROM ${yield* everyGrant} WHERE account_id = ${accountId} AND ${openAt(sql, now)}
+    ORDER BY since DESC, collection, entry`);
+  return rows.map(({ through, holder, ...grant }) => ({
+    ...grant,
+    through: through === null || holder === null ? null : { collection: through, id: holder },
+  }));
 });

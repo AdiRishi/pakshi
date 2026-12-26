@@ -44,6 +44,8 @@ export const fr = translation<typeof en>()({
   "person.noAccount": "Cette personne n'a pas encore de compte.",
   "person.noAmounts":
     "Votre rôle ne montre pas les montants, donc vous ne pouvez pas chercher avec l'un d'eux.",
+  "person.joinsMore":
+    "Qui en fait partie peut ouvrir {things}, que votre rôle ne montre pas. Demandez à quelqu'un qui peut le voir.",
   "person.opensMore":
     "Cette personne a quelque chose dans {things} que votre rôle ne montre pas. Demandez à quelqu'un qui peut le voir.",
   "person.noSet": "Votre rôle ne montre pas ce dont dépend cette liste.",
