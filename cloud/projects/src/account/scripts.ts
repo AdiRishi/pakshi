@@ -2,6 +2,8 @@ import { observability } from "@repo/definition/hosting";
 import {
   Account,
   type ApiCall,
+  type ApiPath,
+  at,
   call,
   Cloudflare,
   codeUpdate,
@@ -20,8 +22,8 @@ export interface Script {
   readonly namespace: string;
   readonly name: string;
 }
-export const pathOf = ({ namespace, name }: Script) =>
-  `/workers/dispatch/namespaces/${namespace}/scripts/${name}`;
+export const pathOf = ({ namespace, name }: Script): ApiPath =>
+  at`/workers/dispatch/namespaces/${namespace}/scripts/${name}`;
 
 interface NewModule {
   readonly name: string;
@@ -72,7 +74,7 @@ const find = Effect.fnUntraced(function* (script: Script) {
     doing: `look for ${script.name}`,
     permission,
     method: "GET",
-    path: `/accounts/${id}${pathOf(script)}`,
+    path: at`/accounts/${id}${pathOf(script)}`,
     answer: Schema.Struct({ script: Schema.NullOr(Found) }),
   });
   return found.script;
@@ -137,7 +139,7 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
     doing: `accept a new version of ${script.name}`,
     permission,
     method: "PUT",
-    path: `/accounts/${id}${pathOf(script)}`,
+    path: at`/accounts/${id}${pathOf(script)}`,
     body,
     answer: Schema.Unknown,
   });
@@ -150,7 +152,7 @@ export const deleteScript = Effect.fn("deleteScript")(function* (script: Script)
       doing: `delete ${script.name}`,
       permission,
       method: "DELETE",
-      path: `/accounts/${id}${pathOf(script)}`,
+      path: at`/accounts/${id}${pathOf(script)}`,
       query: { force: "true" },
       answer: Schema.Unknown,
     }),
@@ -165,7 +167,7 @@ export const listSecretNames = Effect.fn("listSecretNames")(function* (script: S
       doing: `list the secrets of ${script.name}`,
       permission,
       method: "GET",
-      path: `/accounts/${id}${pathOf(script)}/secrets`,
+      path: at`/accounts/${id}${pathOf(script)}/secrets`,
       answer: Schema.Array(Schema.Struct({ name: Schema.String })),
     }),
   );
@@ -183,7 +185,7 @@ export const findObjectNamespace = Effect.fn("findObjectNamespace")(function* (
       doing: `look at what ${script.name} is bound to`,
       permission,
       method: "GET",
-      path: `/accounts/${id}${pathOf(script)}/bindings`,
+      path: at`/accounts/${id}${pathOf(script)}/bindings`,
       answer: Schema.Array(
         Schema.Struct({
           class_name: Schema.optionalKey(Schema.String),
@@ -206,7 +208,7 @@ export const putSecret = Effect.fn("putSecret")(function* (
     doing: `keep the secret ${name} of ${script.name}`,
     permission,
     method: "PUT",
-    path: `/accounts/${id}${pathOf(script)}/secrets`,
+    path: at`/accounts/${id}${pathOf(script)}/secrets`,
     body: { name, text: Redacted.value(value), type: "secret_text" },
     answer: Schema.Unknown,
   });
@@ -220,7 +222,7 @@ export const deleteSecret = Effect.fn("deleteSecret")(function* (script: Script,
       doing: `delete the secret ${name} of ${script.name}`,
       permission,
       method: "DELETE",
-      path: `/accounts/${id}${pathOf(script)}/secrets/${name}`,
+      path: at`/accounts/${id}${pathOf(script)}/secrets/${name}`,
       answer: Schema.Unknown,
     }),
   );
@@ -234,7 +236,7 @@ export const listScripts = Effect.fn("listScripts")(function* (namespace: string
     doing: `list the Workers in ${namespace}`,
     permission,
     method: "GET",
-    path: `/accounts/${id}/workers/dispatch/namespaces/${namespace}/scripts`,
+    path: at`/accounts/${id}/workers/dispatch/namespaces/${namespace}/scripts`,
     answer: Schema.Array(Found),
   });
   return found.map(({ id: name, tags }) => ({ name, tags: tags ?? [] }));

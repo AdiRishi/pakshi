@@ -10,6 +10,7 @@ const tones: Record<OrderStatus, Tone> = {
   to_send: "waiting",
   to_collect: "waiting",
   ready: "neutral",
+  part_sent: "waiting",
   sent: "good",
   collected: "good",
   cancelled: "neutral",

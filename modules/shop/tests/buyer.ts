@@ -85,13 +85,32 @@ export function browserOf(
   /** Types an address, and goes on with what the page has seen. */
   const fill = (url: string, seen: SeenPage, form: Form) =>
     send(url, { ...hiddenIn(seen.html), ...home, ...form });
-  /** Presses the button on Pakshi's payment page, and names the page of the bank that it leads to. */
+  const bankOn = ({ html }: SeenPage) =>
+    /\/pakshi\/pretend\/([0-9a-f-]{36})/u.exec(html)?.[1] ?? null;
+  /** Presses the button on the page of a payment by link, and names the page of the bank behind it. */
   const agree = async (url: string) => {
     const next = await send(url, hiddenIn((await get(url)).html));
-    return {
-      next,
-      bank: /\/pakshi\/pretend\/([0-9a-f-]{36})/u.exec(next.html)?.[1] ?? null,
-    };
+    return { next, bank: bankOn(next) };
+  };
+  /** Chooses a delivery on the page, whose script then writes the total of it into the form. */
+  const choose = ({ html }: SeenPage, form: Form) => ({
+    ...form,
+    total:
+      new RegExp(`value="${form["delivery"]}"[^>]* data-amount="(\\d+)"`, "u").exec(html)?.[1] ??
+      "",
+  });
+  /** Presses the button of the checkout. There is no bank for an order that costs nothing. */
+  const pressPay = async (url: string, seen: SeenPage, form: Form) => {
+    const next = await fill(url, seen, form);
+    const bank = bankOn(next);
+    if (bank === null && next.location === null) throw new Error(`Nobody can pay: ${next.text}`);
+    const [payment] = await shop.rows(
+      `SELECT secret FROM payments WHERE id = (SELECT payment_id FROM payments_attempts WHERE id = ?)`,
+      bank,
+    );
+    // The bank knows where the buyer comes back to.
+    const path = payment ? `/pakshi/pay/${String(payment["secret"])}` : next.location;
+    return { bank, url: path?.replace(/\/back$/u, "") ?? "" };
   };
   const comeBack = async (url: string) => {
     const back = await get(`${new URL(url, "https://loom.example").pathname}/back`);
@@ -106,6 +125,7 @@ export function browserOf(
     add,
     checkout,
     fill,
+    pressPay,
     agree,
     comeBack,
     cart: () => shop.call("shop.cart.get", { language }, { visitor }),
@@ -114,22 +134,19 @@ export function browserOf(
     useCode: (code: string) => shop.call("shop.cart.applyCode", { language, code }, { visitor }),
     order: (id: string) => shop.call("shop.orders.get", { id }, { visitor }),
     orders: () => shop.call("shop.orders.mine", {}, { visitor }),
-    /** From the cart to the payment page, whose address it gives. */
+    /** From the cart to the page of the bank. `url` is where they come back from it. */
     goToPay: async (form: Form) => {
       const url = await checkout();
-      const next = await fill(url, await get(url), form);
-      if (!next.location) throw new Error(`Nobody can pay: ${next.text}`);
-      return next.location;
+      const page = await get(url);
+      return pressPay(url, page, choose(page, form));
     },
     /** All the way to the page of the site for people who paid. It gives the ID of the order. */
     buy: async (form: Form) => {
       const url = await checkout();
-      const next = await fill(url, await get(url), form);
-      if (!next.location) throw new Error(`Nobody can pay: ${next.text}`);
-      const { bank, next: seen } = await agree(next.location);
-      if (bank === null) throw new Error(`There is no bank: ${seen.text}`);
-      await shop.pay(bank);
-      const back = await comeBack(next.location);
+      const page = await get(url);
+      const paying = await pressPay(url, page, choose(page, form));
+      if (paying.bank !== null) await shop.pay(paying.bank);
+      const back = await comeBack(paying.url);
       return new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
     },
   };

@@ -6,8 +6,8 @@ import { clearStudios } from "../handlers/clear-studios";
 import { handOut, type Asked } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
-import { openToChange, type Project } from "../projects/projects";
-import { type BuildTaken, restore, start } from "../projects/wanted";
+import { type BuildTaken, openToChange, type Project } from "../projects/projects";
+import { restore, start } from "../projects/wanted";
 
 // What the `pakshi` command can't do itself with a project's data. See `data` in cloud/contract.
 

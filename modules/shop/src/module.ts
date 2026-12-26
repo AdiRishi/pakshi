@@ -16,6 +16,7 @@ import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
 import { forgetCart, moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
+import { fittingProducts } from "./catalogue/fitting.ts";
 import { presentProducts } from "./catalogue/product.ts";
 import { followProducts, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { keepRate } from "./checkout/rates.ts";
@@ -64,6 +65,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
     answerTo(accounts, "erased", forgetCart),
     answerTo(accounts, "opens", whatTheyOrdered),
     answerTo(published, "changed", followProducts),
+    answerTo(published, "fitting", fittingProducts),
     answerTo(goods, "describes", ({ collection, rows, language }) =>
       collection === productsCollection ? presentProducts(rows, language) : Effect.succeed(null),
     ),

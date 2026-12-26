@@ -16,7 +16,7 @@ export function useOrderCall() {
   const client = useQueryClient();
   return async <Name extends Step>(call: Name, input: Question<Name>) => {
     try {
-      await api.call(call, input);
+      return await api.call(call, input);
     } finally {
       await refreshShopAndMoney(client);
     }
