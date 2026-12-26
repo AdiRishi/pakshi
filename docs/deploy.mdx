@@ -208,6 +208,7 @@ Every visitor gets the version that Cloudflare chose for them, with Pakshi's pag
 - **In a deployment in steps, they stay with the version before** until about nine of ten visitors get the new one. What a visitor sends with the new version is still worked on with that one: staff get the email about a new form, and its event reaches your new code.
 - **A version that doesn't fit the stored data shows an error page to visitors.** Your tool doesn't try it before, as `pakshi deploy` does. Studio and jobs stay with the version before. `npx pakshi failures` says what doesn't fit. Go back with your tool.
 - **After an update of Pakshi,** run `npx pakshi runtime` again and upload it before the site. If the version that is live is too old for the new Runtime, the command says so and changes nothing.
+- **The same goes for [modules](./modules.mdx)** that you add or update, because they are part of the Runtime. Take one out of the site first, and out of the Runtime afterwards.
 - **New schedules start with the first visitor or the first look into Studio.** So open the site once after a deployment that changes them.
 - **A page that was open before a deployment loads anew** at the next link that needs a script from before.
 - **Set no `placement` for the two Workers.** With it, Cloudflare drops what says that a request comes from Pakshi, and the site's jobs, events and buttons in Studio stop.
