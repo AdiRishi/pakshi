@@ -452,7 +452,17 @@ it("lets a visitor name only what is their own", async () => {
       friendIds: { kind: "reference", to: "pets", many: true, optional: true },
       vetId: { kind: "reference", to: "vets", optional: true },
       scan: { kind: "file", optional: true },
-      report: { kind: "richText", optional: true },
+      report: {
+        kind: "richText",
+        optional: true,
+        blocks: { friend: { petId: { kind: "reference", to: "pets" } } },
+      },
+      kit: { kind: "group", fields: { petId: { kind: "reference", to: "pets" } }, optional: true },
+      walks: {
+        kind: "list",
+        optional: true,
+        fields: { petIds: { kind: "reference", to: "pets", many: true } },
+      },
     },
     { owned: true },
   );
@@ -502,6 +512,27 @@ it("lets a visitor name only what is their own", async () => {
     tom,
   );
   await site.create("visits", { petId: rex.id, friendIds: [rex.id], scan }, asha);
+  const block = (petId: string) => ({
+    type: "block",
+    attrs: { id: "b1", block: "friend", values: { petId } },
+  });
+  const inside = (petId: string) => [
+    { kit: { petId } },
+    { walks: [{ petIds: [milo.id] }, { petIds: [milo.id, petId] }] },
+    { report: { $text: { document: { type: "doc", content: [block(petId)] }, plain: "" } } },
+  ];
+  for (const values of [...inside(rex.id), ...inside("gone")])
+    await expect(site.create("visits", { petId: milo.id, ...values }, tom)).rejects.toMatchObject({
+      code: "invalid",
+      fields: Object.keys(values),
+    });
+  for (const values of inside("gone"))
+    await expect(
+      site.create("visits", { accountId: "tom", petId: milo.id, ...values }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  for (const values of inside(milo.id))
+    await site.create("visits", { petId: milo.id, ...values }, tom);
+
   const claim = (petId: string, who = tom) => {
     const form = new FormData();
     form.append("petId", petId);
