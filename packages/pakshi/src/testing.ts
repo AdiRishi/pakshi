@@ -225,6 +225,7 @@ export async function startTestSite<S extends AnySite>(
 
   const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
     const context = {
+      work: { request: crypto.randomUUID(), isOnline: false },
       askRuntime,
       findSecret: (name: string) => secrets.get(name),
       workflows: runs.binding,

@@ -1,4 +1,5 @@
 import { jobRetries } from "@repo/definition/hosting";
+import type { Facts } from "@repo/module/log";
 import type { ValueObject } from "@repo/module/site";
 
 import type { Ask } from "../calling/calls.ts";
@@ -9,6 +10,7 @@ import type { HandlerRegistry } from "../handlers/registry.ts";
 import type { Step } from "../handlers/workflows.ts";
 import { isRefusal, RefusalError } from "../refusal.ts";
 import { now } from "../time.ts";
+import { tellFailure } from "./log.ts";
 
 /** As a job has them: what a step needs gets almost six hours to recover. */
 const settings = {
@@ -37,7 +39,12 @@ interface StartedStep extends StepPlace {
 }
 
 /** What the author's code gets, on top of Cloudflare's step. */
-function stepOf(cloudflare: CloudflareStep, context: Context, started: StartedStep[]): Step {
+function stepOf(
+  cloudflare: CloudflareStep,
+  context: Context,
+  started: StartedStep[],
+  facts: Facts,
+): Step {
   return {
     async do(name, run) {
       const count = 1 + started.filter((step) => step.name === name).length;
@@ -47,7 +54,7 @@ function stepOf(cloudflare: CloudflareStep, context: Context, started: StartedSt
       const answer = await cloudflare.do(name, settings, () =>
         runIn(inStep, () =>
           answerOf(run).catch((error: Error) => {
-            console.error(`The step "${name}" failed.`, error);
+            tellFailure("A step failed", context.work, { ...facts, step: name }, error);
             throw error;
           }),
         ),
@@ -78,14 +85,15 @@ export async function runWorkflow(
 ) {
   const { workflow, input } = payload;
   const started: StartedStep[] = [];
+  const facts = { handler: `workflow:${workflow}` };
   try {
     const run = workflows.get(workflow);
     if (!run) throw new Error(`This version of the site has no workflow "${workflow}".`);
-    const step = stepOf(cloudflare, context, started);
+    const step = stepOf(cloudflare, context, started, facts);
     // SAFETY: `start` wrote an object with the fields of the workflow.
     await runIn(context, () => run({ input: decode(input) as ValueObject, step }));
   } catch (error) {
-    console.error(`The workflow ${workflow} failed.`, error);
+    if (error instanceof Error) tellFailure("A workflow failed", context.work, facts, error);
     const from = started.find(({ isDone }) => !isDone) ?? started.at(-1);
     await cloudflare.do("Tell staff that it failed", settings, () =>
       runIn(context, () =>

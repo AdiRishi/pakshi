@@ -1,5 +1,5 @@
 import { newSecret } from "@repo/definition/values";
-import { Call, Database, hash } from "@repo/module/runtime";
+import { Call, Database, hash, log } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -48,7 +48,7 @@ export const extendSession = Effect.fnUntraced(function* (session: {
   const { after } = yield* Call;
   after(
     sql`UPDATE accounts_sessions SET expires_at = ${now + lifetime} WHERE id = ${session.id}`.pipe(
-      Effect.catch((error) => Effect.logWarning("A session was not extended", error)),
+      Effect.catch((error) => log.warning("A session was not extended", error)),
       Effect.asVoid,
     ),
   );

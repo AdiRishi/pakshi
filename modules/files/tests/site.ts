@@ -62,7 +62,7 @@ export async function openSite() {
   );
   // As the Runtime Worker does it in front of the site's object.
   const open = serve(async (request, call) =>
-    withStoredBody(env.FILES, await web.handler(request, call)),
+    withStoredBody(env.FILES, request, await web.handler(request, call)),
   );
 
   return {

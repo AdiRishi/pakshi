@@ -1,4 +1,4 @@
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, log } from "@repo/module/runtime";
 import { leave } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -39,7 +39,7 @@ export const googleRoutes = [
         return yield* startAgain(visit, form);
       const found = yield* askGoogle(visit.url, attempt.secret).pipe(
         Effect.catchTag("GoogleRefused", (refused) =>
-          Effect.as(Effect.logWarning("Google didn't sign somebody in", refused), null),
+          Effect.as(log.warning("Google didn't sign somebody in", refused), null),
         ),
         Effect.orDie,
       );

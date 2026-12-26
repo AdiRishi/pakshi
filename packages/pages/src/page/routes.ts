@@ -1,4 +1,4 @@
-import { Call } from "@repo/module/runtime";
+import { Call, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -44,12 +44,12 @@ const serve = <Services>({ method, path, answer }: PageRoute<Services>) =>
     return yield* work.pipe(
       Effect.catchCause((cause) =>
         Effect.andThen(
-          Effect.logError("A page failed", cause),
+          log.error("A page failed", cause),
           explain(visit, 500, say("failed"), say("failedWhy")),
         ),
       ),
     );
-  }).pipe(Effect.annotateLogs({ page: path }), Effect.withSpan(`${method} ${path}`));
+  }).pipe(Effect.withSpan(path));
 
 /**
  * Serves pages. A form that another site sends never arrives at its route, and nothing is ever kept

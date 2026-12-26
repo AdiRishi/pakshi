@@ -1,8 +1,8 @@
 import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
-import type { JobMessage } from "@repo/module/host";
-import { type Call, Database, Refusal } from "@repo/module/runtime";
+import { beginWork, finishWork, type JobMessage } from "@repo/module/host";
+import { type Call, CurrentWork, Database, log, note, Refusal } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -59,17 +59,20 @@ export const deliver = Effect.fn("deliver")(
         VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, 'failed', ${attempts},
           ${"It didn't end in time."}, ${JSON.stringify(cutOff)}, ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
+      yield* note({ outcome: "given_up" });
       return true;
     }
     const exit = yield* Effect.exit(run(name, payload));
     if (Exit.isSuccess(exit)) {
       if (attempts > 1) yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`;
+      yield* note({ outcome: "done" });
       return true;
     }
     const error = Cause.squash(exit.cause);
-    yield* Effect.logError("A job failed", exit.cause);
+    yield* log.error("A job failed", exit.cause);
     // Trying again gives the same refusal.
     const hopeless = error instanceof Refusal;
+    yield* note(hopeless ? { outcome: "refused", code: error.code } : { outcome: "again" });
     yield* record(
       hopeless ? "failed" : "retrying",
       error instanceof Error ? error.message : String(error),
@@ -78,5 +81,15 @@ export const deliver = Effect.fn("deliver")(
     return hopeless;
   },
   (effect, { message, attempts }) =>
-    Effect.annotateLogs(effect, { job: message.name, jobId: message.id, attempt: attempts }),
+    Effect.gen(function* () {
+      const began = yield* Clock.currentTimeMillis;
+      const finished = yield* effect;
+      yield* finishWork({ ms: (yield* Clock.currentTimeMillis) - began });
+      return finished;
+    }).pipe(
+      Effect.provideService(
+        CurrentWork,
+        beginWork(crypto.randomUUID(), { job: message.name, attempt: attempts }),
+      ),
+    ),
 );

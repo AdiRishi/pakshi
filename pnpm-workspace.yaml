@@ -38,6 +38,7 @@ catalog:
   "@cloudflare/vitest-plugin": 1.13.2
   "@cloudflare/workers-types": 5.20261217.1
   "@effect/platform-bun": 4.2.1
+  "@effect/platform-cloudflare": 4.2.1
   "@effect/platform-node": 4.2.1
   "@effect/platform-node-shared": 4.2.1
   "@effect/sql-sqlite-do": 4.2.1
@@ -94,6 +95,7 @@ minimumReleaseAge: 1440
 # Effect package, direct or transitive, to the catalog's version.
 overrides:
   "@effect/platform-bun": "catalog:"
+  "@effect/platform-cloudflare": "catalog:"
   "@effect/platform-node": "catalog:"
   "@effect/platform-node-shared": "catalog:"
   "@effect/sql-sqlite-do": "catalog:"

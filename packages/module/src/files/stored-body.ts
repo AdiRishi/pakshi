@@ -1,7 +1,9 @@
 import type { R2Bucket } from "@cloudflare/workers-types";
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+
+import { writeLine } from "../log/line.ts";
+import { requestIdOf } from "../log/request.ts";
 
 /*
  * The site's object decides who gets a file, and the Worker in front of it sends the bytes. So a
@@ -28,8 +30,12 @@ export const storedBody = (body: StoredBody) => ({
   [header]: Schema.encodeSync(StoredBody)(body),
 });
 
-/** Gives an answer of the object the body that it names. Any other answer stays as it is. */
-export async function withStoredBody(bucket: Pick<R2Bucket, "get">, answer: Response) {
+/** Gives the object's answer to a request the body that it names. Any other answer stays as it is. */
+export async function withStoredBody(
+  bucket: Pick<R2Bucket, "get">,
+  request: Request,
+  answer: Response,
+) {
   const named = answer.headers.get(header);
   if (named === null) return answer;
   const headers = new Headers(answer.headers);
@@ -37,6 +43,9 @@ export async function withStoredBody(bucket: Pick<R2Bucket, "get">, answer: Resp
   const { key, range } = Option.getOrThrow(Schema.decodeOption(StoredBody)(named));
   const found = key.startsWith(servedFolder) ? await bucket.get(key, range && { range }) : null;
   if (found) return new Response(found.body, { status: answer.status, headers });
-  Effect.runSync(Effect.logError(`The bucket doesn't have the file ${key}.`));
+  writeLine("error", {
+    what: "The bucket doesn't have a file",
+    request: requestIdOf(request),
+  });
   return new Response("This file is missing.", { status: 500 });
 }

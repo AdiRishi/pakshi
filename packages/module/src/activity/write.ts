@@ -11,6 +11,7 @@ import { Call } from "../calls/call.ts";
 import { type Answer, answerFailure } from "../calls/dispatch.ts";
 import type { Failure } from "../calls/failure.ts";
 import { Database } from "../database/database.ts";
+import { log as failures } from "../log/work.ts";
 import { alongside, Pending } from "./alongside.ts";
 import { KeptValue, type Logging, type ReadThing, type Thing } from "./thing.ts";
 
@@ -188,7 +189,7 @@ export const withLine = <Services, R>(
     }));
     // It is done by now, so a line that stays short must not look like a failure to them.
     yield* finish(finished, { log, hasFailed }).pipe(
-      Effect.catchCause((cause) => Effect.logError("A line of the activity stays short", cause)),
+      Effect.catchCause((cause) => failures.error("A line of the activity stays short", cause)),
     );
     return answer;
   }).pipe(Effect.catchCause(answerFailure));

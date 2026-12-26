@@ -13,7 +13,8 @@ import {
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
-import { withStoredBody } from "@repo/module/host";
+import { requestIdOf, withStoredBody } from "@repo/module/host";
+import { problemOf, writeLine } from "@repo/module/log";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
 import { againHeader, doorHeader, type Door } from "./door.ts";
@@ -164,7 +165,19 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const { FILES, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
         return studioFile(STUDIO, { request, path: pathname, siteAddress });
-      return withStoredBody(FILES, await this.#ask(request, props));
+      try {
+        return await withStoredBody(FILES, request, await this.#ask(request, props));
+      } catch (error) {
+        // The object writes the line of each request, and this one never got an answer from it.
+        if (error instanceof Error)
+          writeLine("error", {
+            what: "The site's object gave no answer",
+            request: requestIdOf(request),
+            method: request.method,
+            ...problemOf(error),
+          });
+        throw error;
+      }
     }
 
     /** Each job succeeds or fails alone, so one that fails doesn't make the queue repeat the others. */

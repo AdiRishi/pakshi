@@ -38,7 +38,7 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const reader = yield* staffReader;
-  const valueFor = (value: typeof KeptValue.Type) =>
+  const valueFor = (value: KeptValue) =>
     value instanceof Object && "$says" in value ? write(value.$says, reader) : value;
   const { limit, cursor, total: counts, ...asked } = input;
   const { thing, together, kinds, from, until } = asked;

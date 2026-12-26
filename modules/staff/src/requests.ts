@@ -5,6 +5,7 @@ import { neededFor, permissionsOf } from "@repo/module/contract";
 import {
   activityAt,
   answering,
+  answerRefusal,
   type Besides,
   dispatcherOf,
   ManyAsked,
@@ -75,10 +76,6 @@ const answerJson = (answer: Answer, status: number, cookies: readonly string[]) 
     }),
   );
 
-const refusedAnswer = (refusal: Refusal): Answer => ({
-  refused: Schema.encodeSync(Refusal)(refusal),
-});
-
 /** Does something for the browser that sends this request, if one of Studio's pages asked. */
 const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
   Effect.gen(function* () {
@@ -88,10 +85,10 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
     const browser = (yield* Browsers).open(request);
     if (!isFromStudio(request)) {
       const strange = staffRefusal("not_allowed", forStaff.said("onlyStudio"));
-      return answerJson(refusedAnswer(strange), 403, []);
+      return answerJson(yield* answerRefusal(strange), 403, []);
     }
     const answer = yield* work.pipe(
-      Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.succeed(refusedAnswer(refusal))),
+      Effect.catchIf(Schema.is(Refusal), answerRefusal),
       Effect.provideService(Browser, browser),
     );
     const reader = yield* readerFor(browser.language);

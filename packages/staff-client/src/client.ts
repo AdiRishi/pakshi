@@ -16,7 +16,7 @@ import { uploadFile, type UploadOptions } from "./upload.ts";
 type Answer<Value> =
   | { readonly ok: Value }
   | { readonly refused: typeof Refusal.Encoded }
-  | { readonly failed: string };
+  | { readonly failed: string; readonly request?: string };
 
 type Fetch = (path: string, init: RequestInit) => Promise<Response>;
 
@@ -112,7 +112,7 @@ export function createStaffClient({
       if (path !== staffSignInPath) onRefusal?.(refusal);
       throw refusal;
     }
-    throw new StaffCallFailed(answer.failed);
+    throw new StaffCallFailed(answer.failed, { request: answer.request ?? null });
   }
 
   const post = <Value>(

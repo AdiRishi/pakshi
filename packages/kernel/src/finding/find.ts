@@ -1,6 +1,6 @@
 import { write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
-import { Call, defineModule, mayDo, type Module, staffReader } from "@repo/module/runtime";
+import { Call, defineModule, mayDo, type Module, staffReader, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { find } from "./contract.ts";
@@ -29,7 +29,7 @@ const findIn = <Services>(modules: readonly Module<Services>[]) =>
           })),
           // What the others found is worth more than an error.
           Effect.catchCause((cause) =>
-            Effect.as(Effect.logError("A part of the search failed", cause), {
+            Effect.as(log.error("A part of the search failed", cause), {
               hasFailed: true,
               items: [],
             }),

@@ -1,5 +1,9 @@
 import type { SiteLook } from "@repo/definition";
-import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
+import {
+  requestHeaderName,
+  versionHeaderName,
+  whichVersionHeaderName,
+} from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
 import { type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
@@ -12,6 +16,7 @@ import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { wayBack } from "./react/way-back.ts";
+import { requestIdOf, tellFailure, tellRequest } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
@@ -45,8 +50,12 @@ interface SiteWorker {
 }
 
 /** For work without a visitor. */
-const contextOf = (env: SiteBindings, origin: string): Context => ({
-  askRuntime: (call) => env.PAKSHI.fetch(call),
+const contextOf = (env: SiteBindings, origin: string, request: string): Context => ({
+  work: { request, isOnline: env.VERSION !== undefined },
+  askRuntime: (call) => {
+    call.headers.set(requestHeaderName, request);
+    return env.PAKSHI.fetch(call);
+  },
   findSecret: (name) => findText(env, name),
   workflows: env.WORKFLOWS,
   onlyLooks: env.PREVIEW !== undefined,
@@ -81,61 +90,73 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         ),
       };
     } catch (error) {
-      console.error(`${name} failed.`, error);
+      if (error instanceof Error)
+        tellFailure("A handler failed", context.work, { handler: name }, error);
       return { failed: error instanceof Error ? error.message : String(error) };
     }
   }
 
-  return {
-    async fetch(request: Request, env: SiteBindings): Promise<Response> {
-      const { pathname, origin } = new URL(request.url);
-      const context = {
-        ...contextOf(env, origin),
-        page: pageOf(request),
-        cameFrom: wayBack(request.headers.get("Referer"), request.url),
-      };
+  async function answer(request: Request, env: SiteBindings, id: string): Promise<Response> {
+    const { pathname, origin } = new URL(request.url);
+    const context = {
+      ...contextOf(env, origin, id),
+      page: pageOf(request),
+      cameFrom: wayBack(request.headers.get("Referer"), request.url),
+    };
 
-      if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
-        if (!knowsSecret(request, env.PAKSHI_SECRET))
-          return new Response("Not found", { status: 404 });
-        return Response.json(
-          pathname === "/pakshi/definition" ? definition : await handle(request, context),
-        );
-      }
-      if (pathname.startsWith("/pakshi/")) return env.PAKSHI.fetch(request);
-
-      const known = visitorOf(request);
-      // Without one, the cookie of an old preview means nothing.
-      const draft =
-        known.preview === null
-          ? null
-          : await runIn({ ...context, visitor: known }, () => ask("data.preview", {}));
-      const visitor = { ...known, preview: draft && known.preview };
-      const onlyLooks = context.onlyLooks || draft !== null;
-      const questions = await runIn({ ...context, visitor }, () =>
-        questionsFor(request, definition, ask),
+    if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
+      if (!knowsSecret(request, env.PAKSHI_SECRET))
+        return new Response("Not found", { status: 404 });
+      return Response.json(
+        pathname === "/pakshi/definition" ? definition : await handle(request, context),
       );
-      const visit = { ...context, visitor, questions, onlyLooks };
-      const answer = await runIn(visit, () => handler.fetch(request));
-      const response = await leadToOwnPages(request, answer);
-      const isRead = request.method === "GET" || request.method === "HEAD";
-      const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
-      if (isRead && (response.status === 404 || sameWithoutSlash)) {
-        const { search } = new URL(request.url);
-        const moved = await runIn(visit, () => ask("data.find_moved", { path: pathname + search }));
-        if (moved !== null) return movedTo(new URL(moved, origin));
-      }
-      if (sameWithoutSlash) return movedTo(sameWithoutSlash);
-      if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
-      const page = visit.hasNoScripts ? withoutScripts(response) : response;
-      const shown = onlyLooks ? asPreview(page, draft) : page;
-      return nameVersion(request, env, rememberGuest(visit, shown));
+    }
+    if (pathname.startsWith("/pakshi/")) return env.PAKSHI.fetch(request);
+
+    const known = visitorOf(request);
+    // Without one, the cookie of an old preview means nothing.
+    const draft =
+      known.preview === null
+        ? null
+        : await runIn({ ...context, visitor: known }, () => ask("data.preview", {}));
+    const visitor = { ...known, preview: draft && known.preview };
+    const onlyLooks = context.onlyLooks || draft !== null;
+    const questions = await runIn({ ...context, visitor }, () =>
+      questionsFor(request, definition, ask),
+    );
+    const visit = { ...context, visitor, questions, onlyLooks };
+    const answered = await runIn(visit, () => handler.fetch(request));
+    const response = await leadToOwnPages(request, answered);
+    const isRead = request.method === "GET" || request.method === "HEAD";
+    const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
+    if (isRead && (response.status === 404 || sameWithoutSlash)) {
+      const { search } = new URL(request.url);
+      const moved = await runIn(visit, () => ask("data.find_moved", { path: pathname + search }));
+      if (moved !== null) return movedTo(new URL(moved, origin));
+    }
+    if (sameWithoutSlash) return movedTo(sameWithoutSlash);
+    if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
+    const page = visit.hasNoScripts ? withoutScripts(response) : response;
+    const shown = onlyLooks ? asPreview(page, draft) : page;
+    return nameVersion(request, env, rememberGuest(visit, shown));
+  }
+
+  return {
+    fetch(request: Request, env: SiteBindings): Promise<Response> {
+      const id = requestIdOf(request);
+      return tellRequest(request, { request: id, isOnline: env.VERSION !== undefined }, () =>
+        answer(request, env, id),
+      );
     },
 
     /** Cloudflare Workflows calls it, through the class that the build adds to the site's Worker. */
     runWorkflow(event: RunEvent, step: CloudflareStep, env: SiteBindings) {
       const { origin, pressedBy } = event.payload;
-      const context = { ...contextOf(env, origin), run: event.instanceId, pressedBy };
+      const context = {
+        ...contextOf(env, origin, crypto.randomUUID()),
+        run: event.instanceId,
+        pressedBy,
+      };
       return runWorkflow(registry, event, step, context, ask);
     },
   };

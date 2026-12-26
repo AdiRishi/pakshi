@@ -1,4 +1,4 @@
-import { Database, Jobs, Refusal, type Schedule } from "@repo/module/runtime";
+import { Database, Jobs, log, note, Refusal, type Schedule } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Cron from "effect/Cron";
 import * as Effect from "effect/Effect";
@@ -69,10 +69,9 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
     yield* batch(start);
   });
   for (const schedule of wanted)
-    yield* follow(schedule).pipe(
+    yield* Effect.andThen(note({ schedule: schedule.name }), follow(schedule)).pipe(
       // The other schedules and everybody's saved jobs must not wait for this one.
-      Effect.catchCause((cause) => Effect.logError("A schedule could not start", cause)),
-      Effect.annotateLogs({ schedule: schedule.name }),
+      Effect.catchCause((cause) => log.error("A schedule could not start", cause)),
     );
   for (const { name } of wanted) known.delete(name);
   for (const name of known.keys()) yield* sql`DELETE FROM pakshi_schedules WHERE name = ${name}`;

@@ -1,3 +1,4 @@
+import { log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { forStaff } from "../texts/staff/index.ts";
@@ -42,7 +43,7 @@ export const cut = Effect.fn("transcripts.cut")(function* (
   const piece: Piece | Uncut = yield* cutKnown(recording, from, most).pipe(
     // A damaged file sends the code that reads it to places that aren't there.
     Effect.catchDefect((defect) =>
-      Effect.andThen(Effect.logWarning("A recording is damaged", defect), cantRead()),
+      Effect.andThen(log.warning("A recording is damaged", defect), cantRead()),
     ),
   );
   if ("sound" in piece) return piece;

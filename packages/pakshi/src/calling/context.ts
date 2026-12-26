@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CallMessage } from "@repo/definition/wire";
 
+import type { Work } from "../worker/log.ts";
 import type { QuestionsByForm } from "../worker/questions.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
 
@@ -9,6 +10,8 @@ export type Visitor = NonNullable<CallMessage["visitor"]>;
 
 /** What belongs to one request, or to one run of a handler. */
 export interface Context {
+  /** For the log, which has the same ID in the Runtime. */
+  readonly work: Work;
   /** Sends a request to the Runtime Worker. */
   readonly askRuntime: (request: Request) => Promise<Response>;
   /** Looks up a secret of the site among the Worker's bindings. */

@@ -2,7 +2,14 @@ import type { Reader } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
 import { type Answer, type Many, type ManyAsked, ManyDone } from "@repo/module/host";
-import { type Chosen, forReader, letOthersIn, Refusal, staffRefusal } from "@repo/module/runtime";
+import {
+  type Chosen,
+  forReader,
+  letOthersIn,
+  note,
+  Refusal,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -86,6 +93,8 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
     const stopped = yield* doNext({ ...doing, input: known.input });
     if (stopped) return stopped;
   }
+  // That one of them was refused doesn't refuse the request.
+  yield* note({ code: undefined });
   return { ok: encodeDone(yield* progressOf(id)) } satisfies Answer;
 });
 

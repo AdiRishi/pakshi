@@ -1,4 +1,5 @@
 import { imageWidths, type ImageWidth } from "@repo/definition/wire";
+import { log } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -112,9 +113,9 @@ function make(bucket: R2Bucket, images: ImagesBinding): Storage["Service"] {
       const made = yield* makeCopy(id, width).pipe(
         Effect.andThen(head),
         Effect.catch((error) =>
-          Effect.logWarning("An image is sent in full size, because its copy failed", error).pipe(
-            Effect.as(null),
-          ),
+          log
+            .warning("An image is sent in full size, because its copy failed", error)
+            .pipe(Effect.as(null)),
         ),
       );
       return made && { key, size: made.size };

@@ -12,6 +12,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
 import { isOneOf } from "../database/rows.ts";
+import { log } from "../log/work.ts";
 
 /** A job on its way. It can arrive twice, so every job must allow that. */
 export interface JobMessage {
@@ -168,7 +169,7 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
   const flushSoon = Effect.fnUntraced(function* (revision: string) {
     (yield* Call).after(
       flush(revision).pipe(
-        Effect.catchCause((cause) => Effect.logWarning("A saved job is sent later", cause)),
+        Effect.catchCause((cause) => log.warning("A saved job is sent later", cause)),
       ),
     );
   });

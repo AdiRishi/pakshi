@@ -6,7 +6,13 @@ export { activityAt } from "./activity/logs.ts";
 export { type Besides, LoggedChange } from "./activity/write.ts";
 export { type KeptValue, LoggedValue, type Logging } from "./activity/thing.ts";
 export { isReading, loggingOf, manyOf, staffNeedsOf, worksInPreview } from "./calls/contract.ts";
-export { answering, dispatcherOf, type AnyCalls, type Answer } from "./calls/dispatch.ts";
+export {
+  answering,
+  answerRefusal,
+  dispatcherOf,
+  type AnyCalls,
+  type Answer,
+} from "./calls/dispatch.ts";
 export { messageReader } from "./calls/message.ts";
 export type { Choose } from "./lists/choosing.ts";
 export { inOrder } from "./lists/page.ts";
@@ -14,6 +20,10 @@ export { type Many, ManyAsked, ManyDone, doneOnce, mostChosen } from "./lists/se
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";
 export { withStoredBody } from "./files/stored-body.ts";
+export { logOnly } from "./log/logger.ts";
+export { answerAndLog, logRoutes, requestIdOf } from "./log/request.ts";
+export { guarded } from "./log/tracer.ts";
+export { beginWork, finishWork, ShowsWholeErrors, type Work } from "./log/work.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { forReader } from "./refusal.ts";

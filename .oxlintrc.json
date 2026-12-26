@@ -67,6 +67,46 @@
       {
         "property": "withTransaction",
         "message": "The site's object refuses BEGIN, so this fails when it runs. Use `transaction` or `batch` of `Database`."
+      },
+      {
+        "object": "Effect",
+        "property": "log",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
+      },
+      {
+        "object": "Effect",
+        "property": "logDebug",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
+      },
+      {
+        "object": "Effect",
+        "property": "logError",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
+      },
+      {
+        "object": "Effect",
+        "property": "logFatal",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
+      },
+      {
+        "object": "Effect",
+        "property": "logInfo",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
+      },
+      {
+        "object": "Effect",
+        "property": "logTrace",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
+      },
+      {
+        "object": "Effect",
+        "property": "logWarning",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
+      },
+      {
+        "object": "Effect",
+        "property": "logWithLevel",
+        "message": "A text or an error can have a value in it. Use `log` of @repo/module/runtime, which leaves both out."
       }
     ],
     "effecttsgo/global-console-in-effect": "error",
@@ -108,6 +148,11 @@
     ]
   },
   "overrides": [
+    {
+      // Pakshi Cloud's own log, which no customer has.
+      "files": ["cloud/**"],
+      "rules": { "eslint/no-restricted-properties": "off" }
+    },
     {
       // A mistake uses the very names that Pakshi marks as wrong, and awaits what they return.
       "files": ["packages/*/tests/types/**/mistakes.ts"],

@@ -308,7 +308,33 @@ On Pakshi Cloud, `destroy` takes the site offline at once, and its data goes a w
 
 ## Look for problems
 
-Staff see in Studio what needs them, such as an email or a job that failed. Errors in your code are in the logs of the two Workers in the Cloudflare dashboard. `<name>` is the site, and `<name>-runtime` is Pakshi.
+Staff see in Studio what needs them, such as an email or a job that failed. Everything else is in the logs of the two Workers in the Cloudflare dashboard, for a week. `<name>` is the site, and `<name>-runtime` is Pakshi.
+
+When something breaks in Studio, the message has an ID. Search for it in the logs of `<name>-runtime`, and you find the line that says why:
+
+```json
+{
+  "level": "error",
+  "what": "A call failed",
+  "request": "8f2c41d09b7e3a15",
+  "operation": "records.open",
+  "route": "/staff/call",
+  "release": 12,
+  "door": "studio",
+  "error": "SqlError < ConstraintError",
+  "at": ["records.open (worker.js:118:2204)"]
+}
+```
+
+Every request and every job also has a line of its own, with how long it took in `ms`, and with `code` if Pakshi refused something. The lines of one visit to your site have the same ID in both Workers.
+
+To watch them as they come, for yourself or for a coding agent, run:
+
+```sh
+npx wrangler tail <name>-runtime --format json
+```
+
+**The lines leave out the messages of errors.** A message can have a value in it, and everybody who may open your Cloudflare account can read the logs. So a line only has names from the code, and no value of a field, no address, no words that somebody searched for and no link. On your own computer, `npm run dev` shows the whole error. What your own code writes with `console.log` is in the logs as you write it.
 
 ## Take a new version of Pakshi
 

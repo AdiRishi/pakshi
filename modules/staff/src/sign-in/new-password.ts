@@ -10,6 +10,7 @@ import {
   staffRefusal,
   transaction,
   type Limit,
+  log,
 } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
@@ -82,7 +83,7 @@ export const forgotPassword = Effect.fnUntraced(function* (
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof sendPasswordLink>>>();
   call.after(
     sendPasswordLink(input.email.trim().toLowerCase()).pipe(
-      Effect.catchCause((cause) => Effect.logError("A password link was not sent", cause)),
+      Effect.catchCause((cause) => log.error("A password link was not sent", cause)),
       Effect.provide(services),
     ),
   );
