@@ -71,14 +71,18 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
     if (waits) yield* payOrder(now, last.paidAt ?? (yield* Clock.currentTimeMillis));
     return waits;
   }
+  const isHere = order.fulfilment_state === "unsent" || order.fulfilment_state === "packed";
+  const isNeverPaid = payments.every(({ state, isMistaken }) => state === "closed" || isMistaken);
   const wasPaid = !waits || payments.some(({ isMistaken }) => isMistaken);
   if (onItsWay) {
     if (waits && order.pay_until !== null) yield* awaitMoney(order, null);
   } else if (open) {
     // The money never came. An order that nobody has sent waits for it again.
-    const isHere = order.fulfilment_state === "unsent" || order.fulfilment_state === "packed";
     if (waits ? order.pay_until !== open.until : isHere) yield* awaitMoney(order, open.until);
-  } else if (!last && (waits || payments.some(({ isCancelled }) => isCancelled)))
+  } else if (
+    !last &&
+    (waits || (isHere && isNeverPaid) || payments.some(({ isCancelled }) => isCancelled))
+  )
     yield* cancelOrder(now, wasPaid);
   return false;
 });

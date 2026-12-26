@@ -84,6 +84,25 @@ it("keeps an order that was paid on its last evening while the bank doesn't answ
   expect(shop.emails.map(({ subject }) => subject)).not.toContain("Your order 1001 is cancelled");
 });
 
+it("keeps an order that was paid in time on a page that the bank couldn't close", async () => {
+  const { shop, variant } = await openWith(9);
+  const { buyer, id, payment } = await order(shop, variant, "asha", 2);
+  await payInCash(shop, payment);
+  const { link } = await shop.staff("money.payment", {
+    id: await neverCame(shop, payment, "2027-03-13"),
+  });
+  await shop.advance(Date.parse("2027-03-13T23:00:00Z") - shop.now());
+  await shop.bankCloses(false);
+  const { bank } = await buyer.agree(link ?? "");
+  // Somebody else opens the link, so Pakshi gives the first page up.
+  await browserOf(shop, "ben").agree(link ?? "");
+  await shop.advance(45 * 60_000);
+  await shop.pay(bank ?? "");
+  await shop.advance(day);
+  expect(await buyer.order(id)).toMatchObject({ status: "paid" });
+  expect(await shop.refunds()).toEqual([]);
+});
+
 it("cancels an unpaid order once the bank says that nobody paid, if it was silent on the last day", async () => {
   const { shop, variant } = await openWith(9);
   const { buyer, id, payment } = await order(shop, variant, "asha", 2);

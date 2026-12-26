@@ -242,6 +242,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     bankAnswersRefunds: (refunds: "done" | "refused") => run(bank.feel({ refunds })),
     /** Whether the bank answers what Pakshi asks. Buyers can pay there in any case. */
     bankAnswers: (answers: boolean) => run(bank.feel({ answers })),
+    /** Whether the bank closes a page when Pakshi asks. Some can't, and take money on it for days. */
+    bankCloses: (closes: boolean) => run(bank.feel({ closes })),
     refunds: () => run(bank.refundsMade),
     paymentsAtBank: () => run(bank.paymentsMade),
     /** A buyer goes to their bank. Pakshi hears of it when it asks. */

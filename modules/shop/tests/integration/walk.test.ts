@@ -55,6 +55,16 @@ async function walk(seed: number) {
     if (id !== undefined) await work(id);
   };
 
+  /** Money that staff wrote down, and that may never have come. */
+  const byHand = `state = 'paid' AND mistaken = 0 AND paid_by IN
+    (SELECT id FROM payments_attempts WHERE provider = 'by_hand')`;
+  const neverCame = async (id: string, outcome: "owed" | "cancel") => {
+    const { left } = await shop.staff("money.payment", { id });
+    const due = new Date(shop.now() + Math.ceil(next() * 9) * day).toISOString().slice(0, 10);
+    const wrong = { payment: id, left, reason: "It never came", outcome, due } as const;
+    return shop.staff("money.was_a_mistake", wrong);
+  };
+
   /** Buyers change their own cart in these. */
   const ofBuyers = {
     add: async () => {
@@ -102,17 +112,26 @@ async function walk(seed: number) {
       if (id !== undefined) await shop.staff("money.record", { payment: id, ...money });
     },
     mistake: async () => {
-      const id = pick(
-        await payments(`state = 'paid' AND mistaken = 0 AND paid_by IN
-          (SELECT id FROM payments_attempts WHERE provider = 'by_hand')`),
-      );
-      if (id === undefined) return;
-      const { left } = await shop.staff("money.payment", { id });
-      const outcome = next() < 0.8 ? "owed" : "cancel";
-      const due = new Date(shop.now() + Math.ceil(next() * 9) * day).toISOString().slice(0, 10);
-      const wrong = { payment: id, left, reason: "It never came", outcome, due } as const;
-      await shop.staff("money.was_a_mistake", wrong);
+      const id = pick(await payments(byHand));
+      if (id !== undefined) await neverCame(id, next() < 0.8 ? "owed" : "cancel");
     },
+    /** A parcel comes back, and by then nobody waits for its money any more. */
+    parcelOfNobody: () =>
+      withOrder(
+        `collects = 0 AND payment_id IN (SELECT id FROM payments WHERE ${byHand})`,
+        async (id) => {
+          const [order] = await shop.rows(
+            "SELECT payment_id, fulfilment_state FROM shop_orders WHERE id = ?",
+            id,
+          );
+          if (order?.["fulfilment_state"] !== "sent")
+            await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+          const { instead } = await neverCame(String(order?.["payment_id"]), "owed");
+          const bill = { payment: instead ?? "", cancels: false };
+          await shop.staff("money.take_bill_back", bill);
+          await shop.staff("shop.step_back", { id, from: "sent" });
+        },
+      ),
     takeBillBack: async () => {
       const id = pick(await payments("state = 'open' AND bill IS NOT NULL"));
       if (id !== undefined)
@@ -197,7 +216,9 @@ async function walk(seed: number) {
       isOfBuyers ? ofBuyers : others,
     );
     // Late money and mistakes need some of these after each other.
-    const often = all.filter(([one]) => /^(?:pay|cash|mistake|send|collected|hour)/u.test(one));
+    const often = all.filter(([one]) =>
+      /^(?:pay|cash|mistake|send|collected|hour|parcel)/u.test(one),
+    );
     const [name, work] = pick([...all, ...often, ...often]) ?? ["nothing", async () => {}];
     story.push(name);
     const [before, tables] = [await carts(), await shopTables(shop)];
