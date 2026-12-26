@@ -6,8 +6,11 @@ export const words = inLanguages({
   en: {
     ...ofLists.en,
     search: "Search by name, email or phone number",
+    searchApp: "Name, user ID, email or phone",
     none: "Nobody is here yet",
     noneWhy: "Whoever signs up on your website shows up here. You can also add somebody yourself.",
+    noneWhyApp: "People appear here when they use the app.",
+    userId: "User ID",
     noneWhyInvited: "Only people whom you add here can sign in on your website.",
     noneWhyDomains: (domains: string) =>
       `Whoever has an address at ${domains} can sign in on your website, and whom you add here.`,
@@ -99,7 +102,7 @@ export const words = inLanguages({
     paymentsStay:
       "Payments stay without the buyer’s details. Issued invoices and credit notes stay as written.",
     messagesStay:
-      "This also deletes form answers that use this person’s email as the reply address.",
+      "This also deletes form answers sent from this account and guest answers with this person’s reply address.",
     deleteConfirm: (count: string) => `Delete ${count}`,
     deleted: (name: string) => `${name} is deleted`,
 
@@ -151,9 +154,12 @@ export const words = inLanguages({
   fr: {
     ...ofLists.fr,
     search: "Rechercher un nom, un e-mail ou un numéro de téléphone",
+    searchApp: "Nom, identifiant, e-mail ou téléphone",
     none: "Il n'y a encore personne ici",
     noneWhy:
       "Les personnes qui s'inscrivent sur votre site s'affichent ici. Vous pouvez aussi en ajouter vous-même.",
+    noneWhyApp: "Les personnes apparaissent ici quand elles utilisent l’application.",
+    userId: "Identifiant de l’utilisateur",
     noneWhyInvited:
       "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
     noneWhyDomains: (domains) =>
@@ -251,7 +257,7 @@ export const words = inLanguages({
     paymentsStay:
       "Les paiements restent sans les coordonnées de la personne. Les factures et les avoirs émis restent inchangés.",
     messagesStay:
-      "Les réponses aux formulaires qui indiquent son e-mail comme adresse de réponse seront aussi supprimées.",
+      "Les réponses envoyées depuis ce compte et celles des visiteurs qui indiquent son e-mail comme adresse de réponse seront aussi supprimées.",
     deleteConfirm: (count) => `En supprimer ${count}`,
     deleted: (name) => `La fiche ${de(name)} est supprimée`,
 

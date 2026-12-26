@@ -21,7 +21,11 @@ import { words } from "./words.ts";
 export function NewPersonPage() {
   const { accounts } = useSite();
   const can = useCan();
-  return accounts && can("people.edit") ? <NewPerson accounts={accounts} /> : <NotFound />;
+  return accounts && accounts.join !== "app" && can("people.edit") ? (
+    <NewPerson accounts={accounts} />
+  ) : (
+    <NotFound />
+  );
 }
 
 function NewPerson({ accounts }: { accounts: Accounts }) {

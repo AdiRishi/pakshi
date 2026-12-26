@@ -8,7 +8,7 @@ import { offeredBy } from "../catalogue/product.ts";
 import type { ShopInput } from "../contract/index.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
-import { cartOwner, currentBuyer } from "./owner.ts";
+import { cartOwner, currentBuyer, guestCart } from "./owner.ts";
 import { readCart } from "./read.ts";
 import { showCart } from "./show.ts";
 
@@ -27,7 +27,7 @@ export const getCart = Effect.fn("shop.cart.get")(function* ({
   yield* shopOfSite;
   // Looking at an empty cart leaves nothing in the browser.
   const { accountId, guest } = yield* currentBuyer;
-  return yield* show(accountId ?? guest ?? "", yield* chooseLanguage(language));
+  return yield* show(accountId ?? guestCart(guest) ?? "", yield* chooseLanguage(language));
 });
 
 const checkQuantity = (quantity: number, least: number) =>

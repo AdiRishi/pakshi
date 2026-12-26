@@ -53,6 +53,7 @@ export const fr = translation<typeof en>()({
   regionMissing: "Choisissez où vous êtes. Si vous êtes dans un autre pays, choisissez-le.",
   regionWhy: "Seulement si vous êtes dans ce pays. La taxe en dépend, et votre facture l'indique.",
   email: "Adresse e-mail",
+  addEmail: "Ajoutez une adresse e-mail à votre compte avant de payer pour recevoir votre reçu.",
   emailHelp: "Pour votre reçu.",
   emailWrong: "Indiquez une adresse e-mail, comme asha@example.com.",
   pay: "Payer {amount}",

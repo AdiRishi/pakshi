@@ -53,6 +53,7 @@ export const mfe = translation<typeof en>()({
   regionMissing: "Swazir kot ou ete. Si ou dan enn lot pei, swazir sa pei-la.",
   regionWhy: "Zis si ou dan sa pei-la. Taks-la depann lor la, ek li ekrir lor ou faktir.",
   email: "Ladres imel",
+  addEmail: "Azout enn ladres imel dan ou kont avan ou peye. Nou pou avoy ou resi laba.",
   emailHelp: "Pou ou resi.",
   emailWrong: "Ekrir enn ladres imel, kouma asha@example.com.",
   pay: "Pey {amount}",

@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { isUnknownRelease, releaseHeaderName, releasePath } from "@repo/definition/hosting";
 import { sha256 } from "@repo/definition/values";
-import type { CallAnswer } from "@repo/definition/wire";
+import { appUserHeader, type CallAnswer } from "@repo/definition/wire";
 import { writeLine } from "@repo/module/log";
 
 import type { SiteBindings } from "./join-site.ts";
@@ -48,8 +48,19 @@ export function introduce(definition: SiteDefinition) {
   return {
     text,
     /** `isOwn` for what the site's code asks, whose files are in memory anyway. */
-    async ask(env: SiteBindings, request: Request, work: Work, { isOwn = false } = {}) {
+    async ask(
+      env: SiteBindings,
+      request: Request,
+      work: Work,
+      {
+        isOwn = false,
+        readUser,
+      }: { isOwn?: boolean; readUser?: (() => Promise<string | null>) | undefined } = {},
+    ) {
       const runtime = runtimeIn(env);
+      request.headers.delete(appUserHeader);
+      const user = await readUser?.();
+      if (user) request.headers.set(appUserHeader, user);
       request.headers.set(releaseHeaderName, await (name ??= sha256(text)));
       const again = isOwn || isShort(request) ? request.clone() : null;
       const answer = await runtime.fetch(request);

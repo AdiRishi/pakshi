@@ -3,7 +3,7 @@ import type { Filter, SavedView } from "@repo/ui";
 import { useWords } from "../i18n/words.ts";
 import { searchPeople, useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { mainFilter } from "../lists/main-filter.ts";
-import type { Collection } from "../shell/site.ts";
+import { type Collection, useSite } from "../shell/site.ts";
 import { words } from "./words.ts";
 
 /** Everything that a list can be narrowed down by, except for what the lists above it say already. */
@@ -11,11 +11,12 @@ export function useFilters(collection: Collection): readonly Filter[] {
   const text = useWords(words);
   const { past } = usePeriods();
   const { owned, made } = collection;
+  const inApp = useSite().accounts?.join === "app";
   const main = mainFilter(collection)?.[0];
   const ofFields = useFieldFilters(collection, "records");
   return [
     ...ofFields.filter(({ name }) => name !== main),
-    ...(owned
+    ...(owned || (inApp && made === "form")
       ? [{ name: "accountId", label: text.belongsTo, kind: "pick", search: searchPeople } as const]
       : []),
     {

@@ -105,7 +105,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       const next = yield* changedTo(before, { ...before, ...(yield* change(before)) });
       const { email, name, phone, language, fields, may_sign_in, blocked_at } = next;
       const isNew = may_sign_in && !before.may_sign_in;
-      yield* checkFindable(next);
+      if (next.user_id === null) yield* checkFindable(next);
       const isTheirsNow = email !== null && email !== before.email;
       // The block holds for the mailboxes that they had when it began.
       if (isTheirsNow && before.blocked_at !== null) return yield* refuseBlocked;
@@ -191,7 +191,7 @@ const missingIn = (before: PersonRow, { name, phone, language }: About): About =
   ...(before.language === null && language !== undefined && { language }),
 });
 /** The same for the site's own fields. Nobody has chosen a default. */
-const missingOf = (fields: AccountFields, before: Stored, given: Stored): Stored => {
+export const missingOf = (fields: AccountFields, before: Stored, given: Stored): Stored => {
   const chosen = new Set(
     Object.entries(fields).flatMap(([name, field]) => {
       const value = storedOr(name, field, before);
@@ -231,6 +231,11 @@ export const updatePerson = Effect.fnUntraced(function* (
     id,
     Effect.fnUntraced(function* (before) {
       yield* checkVersion(before, version);
+      if (
+        before.user_id !== null &&
+        (email !== undefined || "name" in changes || "phone" in changes)
+      )
+        return yield* staffRefusal("invalid", forStaff.said("person.inApp"));
       if (letIn) {
         yield* asAccount(before);
         if (before.blocked_at !== null) return yield* refuseBlocked;
