@@ -13,6 +13,8 @@ export type Step =
   | { kind: "withdraw_review" }
   | { kind: "send_back"; note: string }
   | { kind: "unpublish"; languages: readonly string[] }
+  | { kind: "take_offline_at"; at: number | null }
+  | { kind: "set_published_at"; at: number }
   | { kind: "restore"; number: number };
 
 /** Thrown after the page has shown what is in the way of saving. */
@@ -46,6 +48,10 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
         return api.call("content.send_back", { ...entry, note: step.note });
       case "unpublish":
         return api.call("content.unpublish", { ...entry, languages: step.languages });
+      case "take_offline_at":
+        return api.call("content.take_offline_at", { ...entry, at: step.at });
+      case "set_published_at":
+        return api.call("content.set_published_at", { ...entry, at: step.at });
       case "restore":
         return api.call("content.restore_version", { ...entry, number: step.number, revision });
     }

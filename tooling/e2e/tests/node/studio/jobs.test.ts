@@ -815,18 +815,28 @@ it("does the same when a card moves as when somebody edits the field", async () 
   await addVisit("haddad", "The Haddads");
   const page = await openStudio();
   const sent = (await emails()).length;
+  // A colleague writes it meanwhile, and it stays.
+  const noteAbout = async (id: string) => {
+    const visit = { collection: "visits", id };
+    const { version } = (await staff.call("records.open", visit)).record;
+    await staff.call("records.change", { ...visit, version, values: { note: "By bus" } });
+  };
   await openPage(page, "School visits");
   await page.getByRole("searchbox", { name: /^Search/u }).fill("Lindqvist");
   await expect(page).toHaveURL(/q=Lindqvist/u);
   await page.getByRole("combobox", { name: "Show as" }).click();
   await page.getByRole("option", { name: "Board" }).click();
   const confirmed = page.getByRole("list", { name: "Confirmed" });
-  await page.getByRole("listitem").filter({ hasText: "The Lindqvists" }).last().dragTo(confirmed);
+  const card = page.getByRole("listitem").filter({ hasText: "The Lindqvists" }).last();
+  await expect(card).toBeVisible();
+  await noteAbout("lindqvist");
+  await card.dragTo(confirmed);
   await expect(page.getByText("The Lindqvists: Confirmed")).toBeVisible();
 
   await page.goto(new URL("/studio/records/visits/haddad", page.url()).href);
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Confirmed" }).click();
+  await noteAbout("haddad");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(messagesOn(page).getByText("Saved")).toBeVisible();
 
@@ -834,10 +844,15 @@ it("does the same when a card moves as when somebody edits the field", async () 
     const { record } = await staff.call("records.open", { collection: "visits", id });
     const { items } = await staff.call("activity.list", { search: null, cursor: null });
     const [last] = items.filter(({ thing }) => thing?.id === id);
-    return { status: record.values["status"], changes: last?.changes };
+    const { status, note } = record.values;
+    return { status, note, changes: last?.changes };
   };
   const edited = await doneTo("haddad");
-  expect(edited).toMatchObject({ status: "Confirmed", changes: [{ label: "Status" }] });
+  expect(edited).toMatchObject({
+    status: "Confirmed",
+    note: "By bus",
+    changes: [{ label: "Status" }],
+  });
   expect(await doneTo("lindqvist")).toEqual(edited);
   await settle();
   expect(await emails()).toHaveLength(sent);
@@ -865,13 +880,19 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
     for (const key of keys) await page.keyboard.press(key);
   };
   await press("ArrowDown", "Space", "ArrowRight", "Escape");
+  // Whoever reads that it is moved can move it again, also when the list takes a while.
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes("records.list"))
+      await new Promise((later) => setTimeout(later, 1000));
+    await route.continue();
+  });
   await press("Space", "ArrowDown", "ArrowDown", "Space");
-  await expect(page.getByText("Tomi is moved")).toBeVisible();
+  await expect(messagesOn(page).getByText("Tomi is moved")).toBeVisible();
   const moved = page.getByLabel(/^Tomi, .*2 Mar 2027, 10:35 to 11:20, Mira$/u);
   await expect(moved).toBeFocused();
 
   await press("Space", "ArrowRight", "Space");
-  await expect(page.getByText("Mira already has something then.")).toBeVisible();
+  await expect(messagesOn(page).getByText("Mira already has something then.")).toBeVisible();
   await expect(moved).toBeFocused();
   const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
   expect(record.values["startsAt"]).toEqual({ $date: "2027-03-02T10:35:00.000Z" });

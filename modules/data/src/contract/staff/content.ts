@@ -55,6 +55,10 @@ export const EntryState = Schema.Struct({
       isOld: Schema.Boolean,
     }),
   ),
+  /** When it goes offline by itself, in every language, and who chose that. */
+  offline: Schema.NullOr(Schema.Struct({ at: Time, by: Schema.NullOr(Schema.String) })),
+  /** What lists sort by, for something that is online. */
+  publishedAt: Schema.NullOr(Time),
   /**
    * `asked`: somebody who may not publish it asks for that. `sent_back`: whoever may has said why
    * not yet. It ends when the entry goes online or is planned.
@@ -81,11 +85,12 @@ export const EntryState = Schema.Struct({
   /** Who last changed where it stands, for somebody who had it open meanwhile. */
   lastStep: Schema.NullOr(
     Schema.Struct({
-      /** `due` for a plan whose time came. */
+      /** `due` for a plan whose time came, and `over` for the end of `offline`. */
       did: Schema.Literals([
         "publish",
         "due",
         "unpublish",
+        "over",
         "schedule",
         "unschedule",
         "replace_picture",
@@ -263,6 +268,23 @@ export const contentCalls = [
     thing: "entry",
   }),
   /**
+   * Takes it off the site at that time, whatever is published until then. `null` leaves it there
+   * after all. A plan to publish it stays, so it can come back later.
+   */
+  call("content.take_offline_at", {
+    input: { ...entry, at: Schema.NullOr(Time) },
+    output: EntryState,
+    staff: publishing,
+    thing: "entry",
+  }),
+  /** Changes when it went online, as visitors and lists see it. Only for something that is online. */
+  call("content.set_published_at", {
+    input: { ...entry, at: Time },
+    output: EntryState,
+    staff: publishing,
+    thing: "entry",
+  }),
+  /**
    * Asks somebody who may publish it to do so in these languages. The draft must be finished there,
    * and stays open for changes.
    */
@@ -324,8 +346,9 @@ export const contentCalls = [
     reads: true,
   }),
   /**
-   * The newest first, at most 50: each time that it was published, and each draft that somebody
-   * replaced with an earlier version.
+   * The newest first, at most 50: each time that it was published, each draft that somebody replaced
+   * with an earlier version, and each draft that another person went on with, or the same one after
+   * an hour. Drafts are kept for 30 days.
    */
   call("content.versions", {
     input: entry,
