@@ -80,6 +80,8 @@ export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findPersonB
         : { kind: "sent_email", id: null }),
       ...(to !== "staff" && { address: to }),
       ...(from && { from }),
+      // Whom it went to needs more.
+      needs: "any staff",
       name: secret ? forStaff.said("log.secretEmail") : subject,
       fields:
         done === undefined
