@@ -132,6 +132,7 @@
     // built on them, so the pin in pnpm-workspace.yaml guards against breaks.
     "effecttsgo/unstable-api-usage": "off",
     "react/react-in-jsx-scope": "off",
+    "typescript/ban-ts-comment": ["error", { "ts-expect-error": true }],
     // Workers can be terminated after a response, so unhandled asynchronous
     // work is a correctness error rather than a stylistic preference.
     "typescript/no-deprecated": "error",
@@ -148,6 +149,24 @@
     ]
   },
   "overrides": [
+    {
+      "files": [
+        "apps/**",
+        "cloud/**",
+        "modules/**",
+        "tooling/**",
+        "examples/**",
+        "docs/**",
+        "packages/*/tests/**"
+      ],
+      "rules": { "typescript/no-explicit-any": "error" }
+    },
+    {
+      "files": ["**/tests/**"],
+      "rules": {
+        "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }]
+      }
+    },
     {
       // `run` of `useAction` never rejects: what goes wrong is its answer.
       "files": [
@@ -167,9 +186,16 @@
       "rules": { "eslint/no-restricted-properties": "off" }
     },
     {
-      // A mistake uses the very names that Pakshi marks as wrong, and awaits what they return.
-      "files": ["packages/*/tests/types/**/mistakes.ts"],
-      "rules": { "typescript/no-deprecated": "off", "typescript/await-thenable": "off" }
+      // checkMistakes strips bare directives and verifies the resulting diagnostics.
+      "files": [
+        "packages/pakshi/tests/types/mistakes/mistakes.ts",
+        "packages/pakshi-module/tests/types/mistakes.ts"
+      ],
+      "rules": {
+        "typescript/ban-ts-comment": ["error", { "ts-expect-error": false }],
+        "typescript/no-deprecated": "off",
+        "typescript/await-thenable": "off"
+      }
     },
     {
       // The backend is written with Effect, so these are mistakes there outside of an Effect too.
