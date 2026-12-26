@@ -21,7 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
-import { moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
+import { claimOrders, moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
@@ -113,8 +113,10 @@ export const shopModule: Module<
   jobs: ShopJobs,
   work: [doing(lowStockJob, () => tellLowStock)],
   answers: [
+    answerTo(accounts, "visiting", moveCart),
     answerTo(accounts, "moved", moveCart),
     answerTo(accounts, "readdressed", readdressOrders),
+    answerTo(accounts, "claimed", claimOrders),
     answerTo(accounts, "erased", eraseOrders),
     answerTo(accounts, "copied", copyOrders),
     answerTo(accounts, "sets", () => buyers),

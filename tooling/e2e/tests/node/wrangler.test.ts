@@ -139,3 +139,59 @@ it("says what an app has to add before it starts anything", async () => {
   await see('"services": [{ "binding": "PAKSHI", "service": "harbour-runtime"');
   expect(await read("/own")).toBe("");
 });
+
+it("uses only the app session for a visitor and their private files, even when the session store fails", async () => {
+  const { see, address } = await startApp({
+    "package.json": JSON.stringify({ name: "harbour", type: "module" }),
+    "wrangler.json": JSON.stringify(wranglerFile),
+    "src/site.ts": `
+import { defineSite, field, records } from "pakshi";
+export const site = defineSite({
+  name: "Harbour", timeZone: "Europe/London", languages: ["en"],
+  accounts: {}, pages: { signIn: "/enter" },
+  data: { notes: records({ owned: true, whenAccountDeleted: "delete", fields: { scan: field.file() } }) },
+});
+`,
+    "src/worker.ts": `
+import { withPakshi } from "./pakshi.gen";
+import { site } from "./site";
+
+export default withPakshi({
+  async fetch(request: Request) {
+    const person = await site.accounts.current();
+    if (request.method === "POST") {
+      const note = await site.data.notes.create({ scan: new File(["%PDF-1.4"], "notes.pdf", { type: "application/pdf" }) });
+      return Response.json({ person, file: note.scan.url });
+    }
+    return Response.json(person);
+  },
+}, {
+  visitor(request) {
+    if (request.headers.get("Cookie") === "app=asha")
+      return { id: "user_asha", name: "आशा", email: null, emailVerified: false };
+    if (request.headers.get("Cookie") === "app=expired") throw new Error("Session store is unavailable");
+    return null;
+  },
+});
+`,
+  });
+  await see("Studio:");
+  await see("Ready on");
+  const headers = { Cookie: "app=asha" };
+  const note = await fetch(address, { method: "POST", headers });
+  expect(note.status).toBe(200);
+  const { person, file }: { person: { id: string }; file: string } = JSON.parse(await note.text());
+  expect(person).toMatchObject({ userId: "user_asha", name: "आशा" });
+  const url = new URL(file, address);
+  expect(await (await fetch(url, { headers })).text()).toBe("%PDF-1.4");
+  const forged = {
+    Cookie: `pakshi-session=${person.id}`,
+    "Pakshi-User": encodeURIComponent(
+      JSON.stringify({ id: "user_asha", email: null, emailVerified: false }),
+    ),
+  };
+  expect(await (await fetch(address, { headers: forged })).json()).toBeNull();
+  expect((await fetch(url, { headers: forged })).status).toBe(403);
+  expect(await (await fetch(address, { headers: { Cookie: "app=expired" } })).json()).toBeNull();
+  await see("Session store is unavailable");
+}, 90_000);

@@ -88,8 +88,8 @@ const theirs = Effect.fnUntraced(function* ({ account, proven }: Owner) {
 });
 
 interface Readdressed extends Owner {
-  readonly before: string;
-  readonly now: string;
+  readonly before: string | null;
+  readonly now: string | null;
 }
 /**
  * What comes about a payment or a subscription goes to the new address, also about an old one. The links
@@ -100,7 +100,7 @@ export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...own
   const { sql, payments, subscriptions } = yield* Books;
   const { account } = owner;
   const mine = yield* theirs(owner);
-  const hasOld = sql`lower(buyer_email) = ${before.toLowerCase()}`;
+  const hasOld = sql`lower(buyer_email) IS ${before?.toLowerCase() ?? null}`;
   const ofAccount = sql`account_id = ${account}`;
   const taken = { accountId: account, guest: null };
   yield* payments.updateAll(sql`${mine.payments} AND ${hasOld} AND account_id IS NULL`, taken);
@@ -112,7 +112,7 @@ export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...own
   yield* subscriptions.updateAll(sql`${ofAccount} AND ${hasOld}`, { buyerEmail: now });
   yield* sql`UPDATE payments_attempts SET payer = json_set(payer, '$.email', ${now})
     WHERE payer ->> 'accountId' = ${account}
-      AND lower(payer ->> 'email') = ${before.toLowerCase()}`;
+      AND lower(payer ->> 'email') IS ${before?.toLowerCase() ?? null}`;
   yield* keepBooksOf(account);
   yield* subscriptions.renewLinks(ofAccount);
   // Nobody can do anything with the link of one that is paid or closed.
@@ -221,4 +221,24 @@ export const whatTheyPaid = Effect.fnUntraced(function* (owner: Owner) {
   return found.length
     ? [{ needs: "payments.read" as const, label: forStaff.said("opens.payments") }]
     : [];
+});
+
+export const claimBooks = Effect.fnUntraced(function* ({
+  account,
+  person,
+  email,
+}: {
+  readonly account: string;
+  readonly person: string | null;
+  readonly email: string;
+}) {
+  const { sql, payments, subscriptions } = yield* Books;
+  const mine = sql`account_id = ${person} OR (account_id IS NULL AND lower(buyer_email) = ${email})`;
+  const moved = { accountId: account, guest: null };
+  yield* payments.updateAll(mine, moved);
+  yield* subscriptions.updateAll(mine, moved);
+  if (person)
+    yield* sql`UPDATE payments_attempts SET payer = json_set(payer, '$.accountId', ${account})
+    WHERE payer ->> 'accountId' = ${person}`;
+  yield* keepBooksOf(account);
 });

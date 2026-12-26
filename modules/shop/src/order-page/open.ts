@@ -27,6 +27,7 @@ export const orderOfLink = Effect.fnUntraced(function* (link: string) {
 const isOwner = Effect.fnUntraced(function* ({ account_id: buyer, email }: OrderRow) {
   const accountId = yield* (yield* CurrentAccount).id;
   if (accountId === null || buyer !== null) return accountId !== null && accountId === buyer;
+  if ((yield* Call).release.definition.accounts?.join === "app") return false;
   const person = (yield* (yield* Accounts).describe([accountId])).get(accountId);
   return email !== null && person?.email?.toLowerCase() === email.toLowerCase();
 });

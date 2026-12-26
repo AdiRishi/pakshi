@@ -1,9 +1,11 @@
+import { Accounts } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
-import { ask, Database, Events, readerFor } from "@repo/module/runtime";
+import { ask, Call, Database, Events, readerFor } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { guestCart } from "../cart/owner.ts";
 import { drop } from "../rules/books.ts";
 import { giveBack, takeStock } from "../stock/change.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -45,7 +47,7 @@ const nextNumber = Effect.gen(function* () {
 const emptyCart = Effect.fnUntraced(function* ({ id, account_id, guest }: OrderRow) {
   const { sql } = yield* Database;
   const owners = sql`SELECT owner FROM shop_carts
-    WHERE order_id = ${id} OR owner = ${account_id ?? guest}`;
+    WHERE order_id = ${id} OR owner = ${account_id ?? guestCart(guest)}`;
   const bought = sql`SELECT sum(quantity) FROM shop_order_lines o WHERE o.order_id = ${id}
     AND o.variant = shop_cart_lines.variant AND o.note = shop_cart_lines.note`;
   return [
@@ -82,6 +84,10 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
   const { id, code, email, name, phone, language } = order;
   const number = yield* nextNumber;
   const person = yield* personOf(order);
+  const account =
+    (yield* Call).release.definition.accounts?.join === "app" && email
+      ? yield* (yield* Accounts).findByEmail(email, { proven: true })
+      : null;
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
     ...(yield* emptyCart(order)),
@@ -89,7 +95,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     ...(yield* takeStock(piecesHere(lines), { reason: "ordered", order: id })),
     sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
-      person_id = ${person}, updated_at = ${now} WHERE id = ${id}`,
+      person_id = ${person}, account_id = coalesce(account_id, ${account}), updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
     ...countParcels(sql, id),
   ]);

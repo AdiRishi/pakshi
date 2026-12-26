@@ -11,7 +11,7 @@ import {
   restoringTable,
   rewindingTable,
 } from "@repo/definition/hosting";
-import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
+import { appUserHeader, closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
 import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
@@ -281,7 +281,17 @@ export function open(host: ObjectHost<Bound>) {
       const host = hostFor(work, door.release ?? found, onlyReads);
       if (pathname === "/call") return calls.handler(request, host);
       const page = showPage(request, host, onlyReads ? previewed : pages);
-      return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
+      return run(
+        calling(
+          {
+            actor: "visitor",
+            visitor: readVisitor(request),
+            appUser: request.headers.get(appUserHeader),
+          },
+          page,
+        ),
+        host,
+      );
     }
     if (pathname.startsWith("/pakshi/files/"))
       return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);

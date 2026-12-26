@@ -166,7 +166,10 @@ const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: Kno
   const opened = known.find(({ state }) => state === "open") ?? null;
   // A record has one bill of a name, whoever pays. Starting it again takes it from nobody.
   const isOthers =
-    opened !== null && sale.for !== null && visitor !== null && !mayTakeOver(opened, buyer);
+    opened !== null &&
+    sale.for !== null &&
+    visitor !== null &&
+    !(yield* mayTakeOver(opened, buyer));
   const isSameBuyer =
     isOthers ||
     !buyer.emailIsGiven ||
@@ -261,15 +264,17 @@ const nobodyNew: KnownBuyer = {
 };
 
 /** Whether an open payment is theirs, or nobody's yet. The business can have sent it to their address. */
-const mayTakeOver = (payment: Payment, buyer: KnownBuyer) => {
+const mayTakeOver = Effect.fnUntraced(function* (payment: Payment, buyer: KnownBuyer) {
   const { accountId, guest, buyerEmail } = payment;
   if (accountId !== null || guest !== null) return isTheirs(payment, buyer);
   const isToThem =
     buyer.accountId !== null &&
     !buyer.emailIsGiven &&
     buyerEmail?.toLowerCase() === buyer.email?.toLowerCase();
+  if (buyerEmail !== null && isToThem && (yield* Call).release.definition.accounts?.join === "app")
+    return (yield* (yield* Accounts).findByEmail(buyerEmail, { proven: true })) === buyer.accountId;
   return buyerEmail === null || isToThem;
-};
+});
 
 /** The payments of this buyer for the same purchase that aren't over. */
 const knownPayments = Effect.fnUntraced(function* (

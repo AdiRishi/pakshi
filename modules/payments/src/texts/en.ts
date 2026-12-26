@@ -47,6 +47,7 @@ export const en = {
   regionWhy:
     "Only if you're in that country. The tax depends on it, and it stands on your invoice.",
   email: "Email address",
+  addEmail: "Add an email address to your account before you pay. We need it to send your receipt.",
   emailHelp: "For your receipt.",
   emailWrong: "Write an email address, such as asha@example.com.",
   pay: "Pay {amount}",

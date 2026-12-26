@@ -28,7 +28,14 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { closeBooks, moveBooks, readdressBooks, showBooks, whatTheyPaid } from "./accounts.ts";
+import {
+  closeBooks,
+  moveBooks,
+  claimBooks,
+  readdressBooks,
+  showBooks,
+  whatTheyPaid,
+} from "./accounts.ts";
 import { Books } from "./books/books.ts";
 import { copyBooks } from "./books/personal.ts";
 import { migrations } from "./books/tables.ts";
@@ -265,6 +272,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     answers: [
       answerTo(accounts, "moved", moveBooks),
       answerTo(accounts, "readdressed", readdressBooks),
+      answerTo(accounts, "claimed", claimBooks),
       answerTo(accounts, "erased", closeBooks),
       answerTo(accounts, "copied", copyBooks),
       answerTo(accounts, "opens", whatTheyPaid),

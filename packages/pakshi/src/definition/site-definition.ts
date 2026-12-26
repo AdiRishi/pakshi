@@ -89,18 +89,25 @@ export interface SiteDefinition {
   languages: readonly [string, ...string[]];
   /** What the site stores. Make each one with content(), single(), records() or form(). */
   data: Collections;
-  /** Visitors can sign in. Adds `site.accounts` and `site.access`. */
-  accounts?: {
-    /**
-     * "anyone" can make an account, or only people whom staff "invited". With
-     * `{ domains: ["school.example"] }`, it's everybody with an email address there, and whom staff invite.
-     * Take a domain out, and its people are signed out.
-     */
-    join: "anyone" | "invited" | { domains: readonly [string, ...string[]] };
-    /** The default is ["email"], a code by email. */
-    signInWith?: readonly ("email" | "google")[];
-    /** Pakshi keeps a name and a phone number for each person. Name those that everybody has to give. */
-    required?: readonly ("name" | "phone")[];
+  /**
+   * Adds `site.accounts` and `site.access`. If your app signs people in, write `accounts: {}`,
+   * set `pages.signIn` and pass your session reader to `withPakshi(handlers, { visitor })`.
+   */
+  accounts?: (
+    | {
+        /**
+         * "anyone" can make an account, or only people whom staff "invited". With
+         * `{ domains: ["school.example"] }`, it's everybody with an email address there, and whom staff invite.
+         * Take a domain out, and its people are signed out.
+         */
+        join: "anyone" | "invited" | { domains: readonly [string, ...string[]] };
+        /** The default is ["email"], a code by email. */
+        signInWith?: readonly ("email" | "google")[];
+        /** Pakshi keeps a name and a phone number for each person. Name those that everybody has to give. */
+        required?: readonly ("name" | "phone")[];
+      }
+    | { join?: never; signInWith?: never; required?: never }
+  ) & {
     /** What else you keep about each account. The sign-in page asks for the required ones, unless they say `visitor: "read"` or `"hidden"`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */
     fields?: Fields;
   };
@@ -191,7 +198,7 @@ export interface SiteDefinition {
      */
     order?: `/${string}`;
   };
-  /** The site sends emails. Adds `site.system.email`. `accounts` and `payments` need it, for sign-in codes and receipts. */
+  /** The site sends emails. Adds `site.system.email`. Pakshi sign-in and `payments` need it, for sign-in codes and receipts. */
   email?: {
     /** The address that they come from, as in "hello@millstreet.example" or "Mill Street <hello@millstreet.example>". */
     from: string;
