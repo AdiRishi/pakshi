@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
 import { isSafeLink, wireMoney, wordsIn, type Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
@@ -225,7 +225,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         return given && [yield* encodeFields(field.fields, given, place)];
       }
       case "address":
-        return toAddress(value);
+        return field.optional && isLeftEmpty(field, value) ? null : toAddress(value);
       case "json": {
         const kept = Option.getOrUndefined(readKept(value));
         return kept && [kept.$json];

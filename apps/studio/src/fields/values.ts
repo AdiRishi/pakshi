@@ -1,4 +1,4 @@
-import { startOf, type FieldDefinition, type Fields } from "@repo/definition";
+import { hasParts, startOf, type FieldDefinition, type Fields } from "@repo/definition";
 import { type Json, type StoredFile, type StoredImage } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
@@ -162,9 +162,3 @@ export function isBlank(value: Json | undefined): boolean {
   // What begins with a dollar says what kind of value it is.
   return Object.entries(group).every(([name, part]) => !name.startsWith("$") && isBlank(part));
 }
-
-const readNode = reader(z.object({ content: z.optional(z.array(JsonObject)) }));
-const hasParts = (document: Json) =>
-  readNode(document)?.content?.some(
-    ({ type }) => type === "image" || type === "block" || type === "horizontalRule",
-  ) ?? false;

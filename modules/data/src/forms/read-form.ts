@@ -1,4 +1,4 @@
-import { type FieldDefinition, type Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { formInputs, wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import { inside, momentOf, partsOfAddress, problemAt } from "@repo/fields";
@@ -66,8 +66,7 @@ export function readForm(form: FormData, fields: Fields, timeZone: string) {
       }
       case "group": {
         const group = readAll(field.fields, `${name}.`);
-        const isEmpty = Object.values(group).every((value) => value === null || value === false);
-        return field.optional && isEmpty ? null : group;
+        return field.optional && isLeftEmpty(field, group) ? null : group;
       }
       case "text":
       case "date":

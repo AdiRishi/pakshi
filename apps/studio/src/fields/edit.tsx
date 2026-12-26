@@ -1,4 +1,4 @@
-import { type FieldDefinition, type Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
 import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
@@ -36,7 +36,6 @@ import { ReferenceField } from "./reference.tsx";
 import { Show } from "./show.tsx";
 import { TranscriptField } from "./transcript.tsx";
 import {
-  isBlank,
   isNeeded,
   readAddress,
   readBoolean,
@@ -195,7 +194,7 @@ function GroupEdit({ value, onChange, ...props }: EditProps<"group">) {
           onChange((now) => {
             const before = readObject(now) ?? {};
             const values = { ...before, [name]: applyChange(change, before[name]) };
-            return optional && isBlank(values) ? null : values;
+            return optional && isLeftEmpty(props.field, values) ? null : values;
           })
         }
       />
@@ -218,9 +217,14 @@ const noAddress = {
 function AddressEdit({ value, onChange, ...props }: EditProps<"address">) {
   const text = useWords(words);
   const { problems } = useEditing();
-  const address = readAddress(value) ?? noAddress;
-  const change = (next: typeof noAddress) =>
-    onChange(Object.values(next).some(Boolean) ? next : null);
+  // The country comes first, and alone it isn't an address yet.
+  const [country, setCountry] = useState("");
+  const address = readAddress(value) ?? { ...noAddress, country };
+  const change = (next: typeof noAddress) => {
+    setCountry(next.country);
+    const isEmpty = props.field.optional && isLeftEmpty(props.field, next);
+    onChange(!isEmpty && Object.values(next).some(Boolean) ? next : null);
+  };
   return (
     <div className="grid gap-4">
       <AddressField

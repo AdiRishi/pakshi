@@ -14,6 +14,17 @@ it("reads a group and an address from inputs that are called after their parts",
               fields: { what: { kind: "text" }, bought: { kind: "date", optional: true } },
             },
             sendTo: { kind: "address" },
+            home: { kind: "address", optional: true },
+            helper: {
+              kind: "group",
+              optional: true,
+              fields: {
+                name: { kind: "text" },
+                hasKey: { kind: "boolean" },
+                days: { kind: "select", options: ["Monday", "Friday"], many: true, optional: true },
+                office: { kind: "group", fields: { floor: { kind: "text" } } },
+              },
+            },
           },
         },
       },
@@ -39,7 +50,14 @@ it("reads a group and an address from inputs that are called after their parts",
     },
   });
 
-  await send({ ...address, "sendTo.postcode": "560 001", "item.what": "Rain jacket" });
+  // The form of a shop in one country has chosen it already, and the visitor left the rest empty.
+  await send({
+    ...address,
+    "sendTo.postcode": "560 001",
+    "item.what": "Rain jacket",
+    "home.country": "IN",
+    "helper.name": " ",
+  });
   const olga = await openAsOwner();
   const { items } = await olga.call("records.list", {
     collection: "repairs",
@@ -56,6 +74,8 @@ it("reads a group and an address from inputs that are called after their parts",
   });
   expect(record.values).toMatchObject({
     item: { what: "Rain jacket", bought: null },
+    home: null,
+    helper: null,
     sendTo: { region: "KA", lines: ["12 MG Road", "Bengaluru 560001", "Karnataka", "India"] },
   });
 });
