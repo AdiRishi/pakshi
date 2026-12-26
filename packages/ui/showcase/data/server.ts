@@ -31,6 +31,10 @@ function fits(order: Order, { search, filters }: ListView) {
         const day = new Date(order.paidAt).toISOString().slice(0, 10);
         return isIn(value.days[0], day, value.days[1]);
       }
+      if ("period" in value) {
+        const day = new Date(order.paidAt).toISOString().slice(0, 10);
+        return isIn(value.period === "lastWeek" ? "2026-12-20" : "2026-12-01", day, "2026-12-31");
+      }
       return isIn(value.from, order.total, value.to);
     })
   );

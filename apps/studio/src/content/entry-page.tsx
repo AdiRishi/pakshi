@@ -36,7 +36,13 @@ import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { Addresses } from "./addresses.tsx";
 import { entryQuery } from "./data.ts";
-import { changedKeys, Differences, useKeyName, useSharingFields } from "./differences.tsx";
+import {
+  changedKeys,
+  Differences,
+  useKeyName,
+  useSharingFields,
+  withAddresses,
+} from "./differences.tsx";
 import {
   isGone,
   keyFor,
@@ -189,7 +195,9 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const title = made === "single" ? label : ownTitle || (state ? text.untitled : text.newIn(label));
 
   const online = useOnline(entry, fields, state);
-  const changed = online ? changedKeys(online.values, now) : [];
+  const complete = (all: Values) => withAddresses(fields, all, opened?.addresses ?? []);
+  const nowSeen = complete(now);
+  const changed = online ? changedKeys(complete(online.values), nowSeen) : [];
   const nameOfKey = useKeyName(fields);
   const sharing = useSharingFields();
   const isOnline = Boolean(state?.published.length);
@@ -637,7 +645,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         <Versions
           entry={entry}
           fields={fields}
-          now={now}
+          now={nowSeen}
+          complete={complete}
           canChange={can.change}
           onPutBack={putBack}
           onRestore={restore}
@@ -657,8 +666,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         >
           <Differences
             fields={fields}
-            before={news.before}
-            now={now}
+            before={complete(news.before)}
+            now={nowSeen}
             titles={titles}
             beforeName={text.before}
             canPutBack={can.change}
@@ -676,8 +685,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         >
           <Differences
             fields={fields}
-            before={online.values}
-            now={now}
+            before={complete(online.values)}
+            now={nowSeen}
             titles={[...online.titles, ...titles]}
             beforeName={text.online}
             canPutBack={can.change}

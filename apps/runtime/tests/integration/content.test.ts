@@ -390,6 +390,21 @@ it("puts online what somebody planned, and not what a writer changed since", asy
   expect(version).toMatchObject({ title: "Storm on Friday", by: "Olga", wasPlanned: true });
 });
 
+it("ends the plan of a page that somebody takes off the website", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const entry = { collection: "articles", id: "storm" };
+  const { revision } = await write(olga, "Storm", entry.id);
+  const online = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  const at = Date.now() + 3_600_000;
+  const plan = { ...entry, languages: ["en"], at, revision: online.revision };
+  await olga.call("content.schedule", plan);
+  const offline = await olga.call("content.unpublish", { ...entry, languages: ["en"] });
+  expect(offline).toMatchObject({ published: [], scheduled: null });
+  await advanceTo(at + 60_000);
+  expect((await olga.call("content.open", entry)).state?.published).toEqual([]);
+});
+
 it("says which singles a site still needs, in each of its languages", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner();

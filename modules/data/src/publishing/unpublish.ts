@@ -1,12 +1,24 @@
+import { Files } from "@repo/files";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { PublishedChanges } from "../published-changes.ts";
 import { orRefuse } from "../refusals.ts";
+import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
-import { findContent, findEntry, languagesWith, type EntryName, unchanged } from "./draft.ts";
+import {
+  findContent,
+  findEntry,
+  languagesWith,
+  planOwner,
+  type EntryName,
+  unchanged,
+} from "./draft.ts";
 
-/** Takes an entry off the site in some languages. Its draft stays, and so do its addresses. */
+/**
+ * Takes an entry off the site in some languages. Its draft stays, and so do its addresses. Nobody
+ * expects it back by itself, so a plan for these languages ends, and any plan if none stays online.
+ */
 export const unpublish = Effect.fn("data.unpublish")(function* (
   input: EntryName & {
     readonly languages: readonly string[];
@@ -15,8 +27,16 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
 ) {
   const { sql, batch } = yield* Database;
   const collection = yield* findContent(input.collection);
-  yield* findEntry(input);
-  const languages = JSON.stringify(yield* languagesWith(collection, input.languages));
+  const entry = yield* findEntry(input);
+  const taken = yield* languagesWith(collection, input.languages);
+  const languages = JSON.stringify(taken);
+  const isAny = Object.keys(entry.live).some((language) => !taken.includes(language));
+  const planned = isAny
+    ? (entry.publish_languages ?? []).filter((language) => !taken.includes(language))
+    : [];
+  const plan = planned.length
+    ? sql`publish_languages = ${JSON.stringify(planned)}`
+    : sql.literal(withoutPlan);
   const others = sql`NOT IN (SELECT value FROM json_each(${languages}))`;
   const isUnchanged = yield* unchanged;
   yield* batch([
@@ -29,8 +49,10 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
     sql`UPDATE pakshi_entries SET
         live = (SELECT json_group_object(key, json(value)) FROM json_each(live) WHERE key ${others}),
         changed = (SELECT json_group_array(value) FROM json_each(changed) WHERE value ${others}),
-        rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE value ${others})
+        rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE value ${others}),
+        ${plan}
       WHERE collection = ${collection.name} AND id = ${input.id}`,
+    ...(planned.length ? [] : (yield* Files).use(planOwner(input), [])),
     ...(yield* (yield* PublishedChanges)(
       sql`SELECT ${collection.name} AS collection, ${input.id} AS id`,
     )),

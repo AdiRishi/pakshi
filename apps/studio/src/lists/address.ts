@@ -1,17 +1,19 @@
 import type { FieldDefinition } from "@repo/definition";
-import type { Clock } from "@repo/definition/values";
+import { dayOf, type Clock } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import type { Column, FilterValue, ListView } from "@repo/ui";
 import * as z from "zod/mini";
 
 import { addDays, fromLocalInput } from "../format/clock.ts";
 import type { Collection } from "../shell/site.ts";
+import { daysOf, isPeriod } from "./periods.ts";
 
 const Choices = z.object({ choices: z.array(z.string()) });
 const Picked = z.object({ picked: z.array(z.object({ value: z.string(), label: z.string() })) });
 const Range = z.object({ days: z.tuple([z.nullable(z.string()), z.nullable(z.string())]) });
+const Named = z.object({ period: z.string() });
 const Numbers = z.object({ from: z.nullable(z.number()), to: z.nullable(z.number()) });
-const Filters = z.record(z.string(), z.union([Choices, Picked, Range, Numbers]));
+const Filters = z.record(z.string(), z.union([Choices, Picked, Range, Named, Numbers]));
 
 /** Stands for a field that nobody has filled in. */
 export const nothing = "";
@@ -80,6 +82,7 @@ export function stillThere(
   lists: readonly { readonly id: string }[],
 ): ListAddress {
   const known = Object.entries(filters)
+    .filter(([, value]) => !("period" in value) || isPeriod(value.period))
     .filter(
       ([name]) => collection.filters.includes(name) || (collection.owned && name === "accountId"),
     )
@@ -103,6 +106,9 @@ export const withKnownColumns = (
 
 type Where = Record<string, Json>;
 
+const periodDays = (period: string, { timeZone }: Clock) =>
+  isPeriod(period) ? daysOf(period, dayOf(Date.now(), timeZone)) : ([null, null] as const);
+
 function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json | undefined {
   if ("choices" in value || "picked" in value) {
     const chosen = "choices" in value ? value.choices : value.picked.map((one) => one.value);
@@ -113,8 +119,8 @@ function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json
     if ("many" in field && field.many) return { has: first };
     return chosen.length > 1 ? { in: chosen } : first;
   }
-  if ("days" in value) {
-    const [from, until] = value.days;
+  if ("days" in value || "period" in value) {
+    const [from, until] = "days" in value ? value.days : periodDays(value.period, clock);
     if (field.kind === "date")
       return { ...(from !== null && { gte: from }), ...(until !== null && { lte: until }) };
     const midnight = (day: string) =>

@@ -69,6 +69,7 @@ export {
   type FilterValue,
   type KeptView,
   type ListView,
+  type OpenDays,
   type SavedView,
   type Selection,
 } from "./table/view.ts";

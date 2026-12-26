@@ -87,6 +87,7 @@ export const words = inLanguages({
     takeOffline: "Take offline…",
     offlineTitle: "Take this off the website?",
     offlineWhy: "Visitors don't see it any more. It stays here as a draft.",
+    offlinePlan: (moment: string) => `It was planned for ${moment}. That plan goes too.`,
     offlineConfirm: "Take offline",
     isOffline: "It's not online any more",
     delete: "Delete…",
@@ -104,6 +105,8 @@ export const words = inLanguages({
     now: "Now",
     looksSame: "Something is different here that you can't see, such as a space.",
     onlyLooks: "The words are the same. The formatting or a link is different.",
+    addressLookalike: "The new address has letters that look like others.",
+    wordsLookalike: "The new text has letters that look like others.",
     otherFile: "This is another file with the same name.",
     nothingHere: "Nothing",
     itemIs: {
@@ -255,6 +258,7 @@ export const words = inLanguages({
     takeOffline: "Retirer du site…",
     offlineTitle: "Retirer ceci du site ?",
     offlineWhy: "Les visiteurs ne le voient plus. Cela reste ici comme brouillon.",
+    offlinePlan: (moment) => `La mise en ligne était prévue : ${moment}. Elle est annulée aussi.`,
     offlineConfirm: "Retirer du site",
     isOffline: "Ce n'est plus en ligne",
     delete: "Supprimer…",
@@ -272,6 +276,8 @@ export const words = inLanguages({
     now: "Maintenant",
     looksSame: "Il y a ici une différence qui ne se voit pas, comme une espace.",
     onlyLooks: "Les mots sont les mêmes. La mise en forme ou un lien est différent.",
+    addressLookalike: "La nouvelle adresse a des lettres qui ressemblent à d'autres.",
+    wordsLookalike: "Le nouveau texte a des lettres qui ressemblent à d'autres.",
     otherFile: "C'est un autre fichier du même nom.",
     nothingHere: "Rien",
     itemIs: {

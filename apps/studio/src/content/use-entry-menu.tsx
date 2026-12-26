@@ -1,4 +1,4 @@
-import { toast, type Action } from "@repo/ui";
+import { toast, useFormat, type Action } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CalendarClock, CalendarSync, Copy, History } from "lucide-react";
@@ -40,6 +40,7 @@ export function useEntryMenu({
   onOpen,
 }: MenuOptions): readonly (readonly Action[])[] {
   const text = useWords(words);
+  const { momentInside } = useFormat();
   const { repeat } = useWords(ofRecords);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -123,7 +124,12 @@ export function useEntryMenu({
               asks: {
                 kind: "publish",
                 question: text.offlineTitle,
-                consequence: text.offlineWhy,
+                consequence: [
+                  text.offlineWhy,
+                  state.scheduled && text.offlinePlan(momentInside(state.scheduled.at)),
+                ]
+                  .filter(Boolean)
+                  .join(" "),
                 confirm: text.offlineConfirm,
               },
             } as const,

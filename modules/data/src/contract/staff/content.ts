@@ -204,7 +204,7 @@ export const contentCalls = [
     many,
     thing: "entry",
   }),
-  /** Takes it off the site in these languages. The draft stays. */
+  /** Takes it off the site in these languages. The draft stays, and a plan for them ends. */
   call("content.unpublish", {
     input: { ...entry, languages: Schema.Array(Schema.String), revision: revisionSeen },
     output: EntryState,
