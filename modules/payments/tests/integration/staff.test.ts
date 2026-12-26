@@ -1,7 +1,9 @@
 import type { InputOf } from "@repo/module/contract";
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import type { money as contract } from "../../src/contract/staff.ts";
+import { ProviderUnclear, type Settled } from "../../src/provider/index.ts";
 import { browserOf, listOf } from "../people.ts";
 import { day, mira, money, openSite, type TestSite } from "../site.ts";
 
@@ -260,7 +262,9 @@ it("keeps payments with test keys out of sums and the bookkeeper's file", async 
     await lookAtRefund(site, sale)
   )(200, true, "click");
   const time = { from: 0, until: site.now() + day };
-  const lines = (await site.staff("money.export", time)).csv.trim().split("\r\n");
+  const lines = (await site.staff("money.export", { ...time, by: "sale" })).csv
+    .trim()
+    .split("\r\n");
   expect(lines).toHaveLength(3);
   // A spreadsheet must not run what a buyer wrote.
   expect(lines[1]).toContain(
@@ -281,7 +285,11 @@ it("says in the file for the bookkeeper what the bank got for each payment, and 
   // It arrived after the last payout.
   await asha.buy({ title: "A workshop", amount: 700 });
   await site.hourly();
-  const { csv } = await site.staff("money.export", { from: 0, until: site.now() + day });
+  const { csv } = await site.staff("money.export", {
+    from: 0,
+    until: site.now() + day,
+    by: "sale",
+  });
   const [head = "", ...lines] = csv.trim().split("\r\n");
   const columns = head.split(",");
   const parts = (line: string) => {
@@ -298,4 +306,83 @@ it("says in the file for the bookkeeper what the bank got for each payment, and 
       ["A workshop", "7.00", "", "", "", ""],
     ]),
   );
+});
+
+it("puts all that a payout had into the file by payout, also from the month before", async () => {
+  let reference = "";
+  const payout = (id: string, on: string) => ({ id, at: new Date(`${on}T00:00:00Z`) });
+  const april = payout("PAYOUT-APRIL", "2027-04-01");
+  const euros = (minorUnits: number) => ({ minorUnits, currency: "EUR" });
+  const site = await openSite({
+    bankIs: {
+      payouts: () => {
+        const about = { payment: reference, title: null, payout: april };
+        const settled: Settled[] = [
+          { ...about, id: "1", kind: "payment", refund: null, amount: euros(5830), fee: 170 },
+          // The buyer's bank sent a refund back, and the books don't count that one any more.
+          { ...about, id: "2", kind: "back", refund: "re_1", amount: euros(-400), fee: 0 },
+          { ...about, id: "3", kind: "back", refund: "re_1", amount: euros(400), fee: 0 },
+          {
+            id: "4",
+            kind: "other",
+            payment: null,
+            refund: null,
+            amount: euros(-90),
+            fee: 0,
+            title: "Fee of the account",
+            payout: april,
+          },
+        ];
+        return Effect.succeed({ settled, until: new Date("2027-04-02T00:00:00Z") });
+      },
+    },
+  });
+  await site.advanceTo(Date.parse("2027-03-31T20:00:00Z"));
+  await browserOf(site, "asha").buy({ title: "A course", amount: 5000 });
+  reference = (await site.bank.payments())[0]?.reference ?? "";
+  await site.advance(2 * day);
+
+  const midnight = (on: string) => Date.parse(`${on}T00:00:00+01:00`);
+  const inApril = { from: midnight("2027-04-01"), until: midnight("2027-05-01") };
+  const file = async (by: "sale" | "payout") =>
+    (await site.staff("money.export", { ...inApril, by })).csv.trim().split("\r\n").slice(1);
+  const byPayout = await file("payout");
+  expect(byPayout.map((line) => line.split(",").slice(0, 5))).toEqual([
+    ["2027-03-31", "payment", "50.00", "GBP", "A course"],
+    ["2027-04-01", "other", "-4.00", "EUR", "Not in the books: re_1"],
+    ["2027-04-01", "other", "4.00", "EUR", "Not in the books: re_1"],
+    ["2027-04-01", "other", "-0.90", "EUR", "Not in the books: Fee of the account"],
+    ["2027-04-01", "payout", "", "", "All of this payout"],
+  ]);
+  expect(byPayout.at(-1)?.split(",").slice(-5)).toEqual([
+    "1.70",
+    "55.70",
+    "EUR",
+    "PAYOUT-APRIL",
+    "2027-04-01",
+  ]);
+  // The books of April don't have the sale of March, and still have what nobody knows.
+  expect(await file("sale")).toHaveLength(3);
+});
+
+it("tells staff once the payouts can't be read for three days, until they can again", async () => {
+  let isBroken = true;
+  const site = await openSite({
+    bankIs: {
+      payouts: () =>
+        isBroken
+          ? Effect.fail(new ProviderUnclear({ message: "Not allowed.", keyRefused: false }))
+          : Effect.succeed({ settled: [], until: new Date("2027-03-20T00:00:00Z") }),
+    },
+  });
+  await browserOf(site, "asha").buy({ title: "A course", amount: 5000 });
+  await site.advance(2 * day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  await site.advance(2 * day);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { words: expect.stringContaining("what Pretend has paid out since March 10, 2027") },
+  ]);
+  isBroken = false;
+  await site.hourly();
+  expect(await site.staff("money.alerts", {})).toEqual([]);
 });

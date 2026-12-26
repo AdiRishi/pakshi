@@ -187,6 +187,11 @@ export const fr = translation<typeof en>()({
   "export.receivedCurrency": "Devise de la banque",
   "export.payout": "Virement",
   "export.paidOut": "Viré le",
+  "export.notInBooks": "Absent des comptes : {what}",
+  "export.sum": "Total de ce virement",
+  "alert.payouts_unread":
+    "Pakshi ne peut pas lire ce que {provider} a viré depuis le {day}, et cela manque dans le fichier pour la comptabilité. Vérifiez dans les réglages que la clé de {provider} peut lire les virements. Pakshi continue d'essayer.",
+  "kind.payout": "virement",
   "kind.payment": "paiement",
   "kind.refund": "remboursement",
   "kind.other": "autre",

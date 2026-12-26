@@ -175,6 +175,11 @@ export const en = {
   "export.receivedCurrency": "Currency of the bank",
   "export.payout": "Payout",
   "export.paidOut": "Paid out on",
+  "export.notInBooks": "Not in the books: {what}",
+  "export.sum": "All of this payout",
+  "alert.payouts_unread":
+    "Pakshi can't read what {provider} has paid out since {day}, so the bookkeeper's file doesn't have it. Check in Settings whether the key of {provider} may read payouts. Pakshi keeps trying.",
+  "kind.payout": "payout",
   "kind.payment": "payment",
   "kind.refund": "refund",
   "kind.other": "other",

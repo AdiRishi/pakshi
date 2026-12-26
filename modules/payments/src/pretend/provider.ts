@@ -218,7 +218,7 @@ export function pretendProvider({
       return { paid, takenBack: [...new Set(back.map(({ payment }) => payment))] };
     }),
     /** Every midnight, what arrived until then is paid out, less one percent. */
-    payouts: Effect.fn("Pretend.payouts")(function* (since: Date) {
+    payouts: Effect.fn("Pretend.payouts")(function* ({ since }: { readonly since: Date }) {
       const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
       const now = yield* Clock.currentTimeMillis;
       const settled = (one: Omit<Settled, "payout" | "fee" | "title">, at: number): Settled[] => {
