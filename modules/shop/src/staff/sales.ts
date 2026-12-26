@@ -1,7 +1,15 @@
 import { addressLines } from "@repo/addresses/world";
 import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, type Cell, Database, readerFor, staffRefusal, toCsv } from "@repo/module/runtime";
+import {
+  Call,
+  type Cell,
+  Database,
+  readerFor,
+  staffRefusal,
+  toCsv,
+  checkDownload,
+} from "@repo/module/runtime";
 import { sumRefunded } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
@@ -126,6 +134,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
       order.currency,
     ];
   });
+  yield* checkDownload(rows.length);
   return {
     name: `orders-${day.format(time.from)}-to-${day.format(time.until - 1)}.csv`,
     csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),

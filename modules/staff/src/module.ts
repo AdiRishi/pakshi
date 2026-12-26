@@ -10,6 +10,7 @@ import { colleagueEmail, guessedEmail, ownerEmail, passwordEmail } from "./email
 import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
+import { requireApp } from "./team/app-required.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { findColleagues } from "./team/finds.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
@@ -43,6 +44,7 @@ export const staffModule = defineModule(team, {
   handlers: {
     list: () => list,
     invite,
+    require_app: requireApp,
     cancel_invitation: cancelInvitation,
     change_role: changeRole,
     remove,

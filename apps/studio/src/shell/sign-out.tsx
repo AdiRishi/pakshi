@@ -1,5 +1,5 @@
 import { Empty, Loading, Page, useUi } from "@repo/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { api, meQuery } from "../api.ts";
@@ -7,6 +7,15 @@ import { useWords } from "../i18n/words.ts";
 import { useMany } from "../many/provider.tsx";
 import { lookAsOneself } from "./looked-at.ts";
 import { words } from "./words.ts";
+
+export async function leaveStudio(client: QueryClient) {
+  lookAsOneself();
+  await api.call("staff.sign_out", {});
+  // The next person must find nothing of this one, not even in memory.
+  client.clear();
+  client.setQueryData(meQuery.queryKey, null);
+  location.assign("/studio/");
+}
 
 /**
  * Signs somebody out. It is a page, so that whoever comes from another one is asked about what they
@@ -19,16 +28,7 @@ export function SignOut() {
   const { works } = useMany();
   const [asks, setAsks] = useState(() => works.some(({ standing }) => standing.kind === "running"));
   const { mutate: leave, error } = useMutation({
-    mutationFn: () => {
-      lookAsOneself();
-      return api.call("staff.sign_out", {});
-    },
-    onSuccess: () => {
-      // The next person must find nothing of this one, not even in memory.
-      client.clear();
-      client.setQueryData(meQuery.queryKey, null);
-      location.assign("/studio/");
-    },
+    mutationFn: () => leaveStudio(client),
   });
   useEffect(() => {
     if (!asks) leave();

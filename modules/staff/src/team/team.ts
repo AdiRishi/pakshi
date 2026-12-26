@@ -8,6 +8,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { isAppRequired } from "./app-required.ts";
 import { nameRole, readRoles } from "./roles.ts";
 
 const StoredMember = Schema.Struct({
@@ -61,6 +62,7 @@ export const list = Effect.gen(function* () {
   return {
     members: (yield* readMembers()).map(named),
     invitations: (yield* readInvitations()).map(named),
+    isAppRequired: yield* isAppRequired,
   };
 });
 

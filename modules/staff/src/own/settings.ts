@@ -20,6 +20,7 @@ export const me = Effect.map(Member, (member) => ({
   getsEmails: member.getsEmails,
   language: member.language,
   hasAuthenticator: member.hasAuthenticator,
+  mustConnect: member.mustConnect,
   isDeveloper: member.isDeveloper,
   isLooking: member.isLooking,
   needsAuthenticator: needsAuthenticator(member.permissions),

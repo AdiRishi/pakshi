@@ -24,6 +24,8 @@ export const en = {
   "code.tooMany": "There were too many wrong codes. Wait {minutes} minutes and try again.",
   "code.used": "This code was used already. Wait until the app shows the next one.",
   "code.wrong": "This code isn't right. Use the newest one that the app shows.",
+  "app.required": "Your team uses an authenticator app. Connect yours to go on.",
+  "did.staff.require_app": "Changed whether the team has to use an authenticator app",
   "did.staff.cancel_invitation": "Took back the invitation of {thing}",
   "did.staff.change_password": "Changed their password",
   "did.staff.change_role": "Gave {thing} another role",

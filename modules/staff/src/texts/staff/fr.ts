@@ -30,6 +30,10 @@ export const fr = translation<typeof en>()({
   "code.tooMany": "Il y a eu trop de codes faux. Attendez {minutes} minutes, puis réessayez.",
   "code.used": "Ce code a déjà servi. Attendez que l'application affiche le suivant.",
   "code.wrong": "Ce code n'est pas correct. Utilisez le dernier que l'application affiche.",
+  "app.required":
+    "Votre équipe utilise une application d'authentification. Reliez la vôtre pour continuer.",
+  "did.staff.require_app":
+    "A changé l'obligation pour l'équipe d'utiliser une application d'authentification",
   "did.staff.cancel_invitation": "A annulé l'invitation de {thing}",
   "did.staff.change_password": "A changé son mot de passe",
   "did.staff.change_role": "A donné un autre rôle à {thing}",
