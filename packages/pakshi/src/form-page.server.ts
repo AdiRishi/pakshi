@@ -1,5 +1,5 @@
 // What components need to know about their page, while the server renders it.
-import { type Fields, inputsOf } from "@repo/definition";
+import { type Fields, inputsOf, sentByVisitors } from "@repo/definition";
 
 import { type Context, currentContext } from "./calling/context.ts";
 import type { OpenedForm, SentForm } from "./react/opened-form.ts";
@@ -10,7 +10,7 @@ import { nameOfForm } from "./worker/posted-form.ts";
 export function sentForm(form: string): SentForm | Promise<SentForm> {
   const { questions, site } = currentContext();
   const { fields = {} } = site.definition.collections[form] ?? {};
-  return { questions: questions[form] ?? [], inputs: inputsOf(fields) };
+  return { questions: questions[form] ?? [], inputs: inputsOf(sentByVisitors(fields)) };
 }
 
 /** What staff say in the place of the page, once a visitor has sent this form. */

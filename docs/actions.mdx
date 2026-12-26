@@ -205,6 +205,8 @@ Both are saved or neither. An action that saves first and calls `site.emit` afte
 
 The form works without JavaScript. After a mistake, the page comes back with what was typed, but not with files and private fields.
 
+Pakshi stops spam in it, as in `<Form>`. If a visitor isn't signed in and has typed something, it refuses what a program has filled in. It also refuses more than 60 forms from one network in ten minutes, and more than 600 in a day. A program that somebody writes for your site can call the action without the form, so give an action a `limit` if each call costs you something.
+
 ### Somebody has to sign in first
 
 If an action has `signedIn: true`, a visitor can fill in its form without an account. When they press the button, they go to sign in, and then the action is done with everything that they typed, also with a photo. Write what happens as the sentence for `sign_in`, as `book` does. The sign-in page shows it.

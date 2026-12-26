@@ -6,9 +6,13 @@ import type { OpenedForm, SentForm } from "./react/opened-form.ts";
 import { formPath, saysSent } from "./react/questions.ts";
 import { wayBack } from "./react/way-back.ts";
 
-const asked = new Map<string, Promise<SentForm | InputsOfForm>>();
-/** Asks once, whoever needs it on whatever page. */
-function once<Answer extends SentForm | InputsOfForm>(name: string, ask: () => Promise<Answer>) {
+type Asked = SentForm | OpenedForm;
+const asked = new Map<string, Promise<Asked>>();
+/**
+ * Asks once, whoever needs it on whatever page. React forgets a component that waits before it was on
+ * the page, and begins with it again. So it has to get the same promise each time, or it never ends.
+ */
+function once<Answer extends Asked>(name: string, ask: () => Promise<Answer>) {
   const known = asked.get(name) ?? ask();
   asked.set(name, known);
   // Whoever comes to the page again asks again.
@@ -68,5 +72,5 @@ export function openForm(
   const written = document.getElementById(id)?.dataset["form"];
   if (written !== undefined) return JSON.parse(written);
   if (!describe) throw new Error("Only an action of this site has a form.");
-  return once(url, describe).then((inputs) => ({ inputs, posted: null, isDone: false }));
+  return once(url, async () => ({ inputs: await describe(), posted: null, isDone: false }));
 }

@@ -10,6 +10,7 @@ import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
 import { about, fieldsOfInput, type ServedWithFields, type Returned, type Run } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
+import { checkSender } from "./check-sender.ts";
 import { addressIn } from "./go.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { isObject } from "./loosen.ts";
@@ -141,7 +142,11 @@ export function action(written: Written | Run) {
   const { input, signedIn = false, refusals = {}, limit, refresh = true, run }: Written = options;
   const fields = fieldsOfInput(input);
 
-  async function perform(context: Context, given: ValueObject): Promise<Sent> {
+  async function perform(
+    context: Context,
+    given: ValueObject,
+    form: FormData | null = null,
+  ): Promise<Sent> {
     if (context.onlyLooks) throw previewRedirect(context);
     // Until `run` begins, nothing has changed that the page could show.
     let keepsPage = true;
@@ -150,6 +155,9 @@ export function action(written: Written | Run) {
       ...(keepsPage && { keepsPage }),
     });
     try {
+      // A guest gets no further than the sign-in page there, and a program neither.
+      if (form && !signedIn)
+        await checkSender(context, { action: `${known.file} ${known.name}`, form, fields });
       const values = await readInput(context, fields, given);
       const account = signedIn ? await whoIsHere(context) : undefined;
       if (account === null) {
@@ -192,8 +200,8 @@ export function action(written: Written | Run) {
   }
 
   /** Nobody outside of the server reads what broke. The visitor gets the number of its line in the log. */
-  const performSafely = (context: Context, given: ValueObject) =>
-    perform(context, given).catch(async <Thrown>(error: Thrown) => {
+  const performSafely = (context: Context, given: ValueObject, form: FormData | null = null) =>
+    perform(context, given, form).catch(async <Thrown>(error: Thrown) => {
       if (isRedirect(error)) throw error;
       const facts = known.name === undefined ? {} : { handler: `action:${known.name}` };
       tellFailure("An action failed", context.work, facts, error);
@@ -225,7 +233,8 @@ export function action(written: Written | Run) {
         console.warn(
           `What a visitor writes in ${lost.join(" and ")} is lost, because the input of ${known.name ?? "the action"} has no such field.`,
         );
-      const sent: Sent = await performSafely(context, given);
+      const form = data instanceof FormData ? data : null;
+      const sent: Sent = await performSafely(context, given, form);
       const { answer } = sent;
       if (context.posted && data instanceof FormData) {
         context.posted.sent = sent;
