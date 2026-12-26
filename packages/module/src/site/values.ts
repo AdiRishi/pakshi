@@ -28,8 +28,9 @@ export interface ImageValue {
 
 export interface FileValue {
   /**
-   * A public file has an address for everybody. Of the rest, what `site.data` reads stays for whoever may
-   * read it, and what `site.system` reads works for a day in this browser.
+   * A public file has an address for everybody. Any other asks each time whether whoever opens it may
+   * read the record or the entry, so a handler can put it into an email to them. What `site.system`
+   * reads in a page also opens for a day in that browser without this question.
    */
   readonly url: string;
   readonly name: string;

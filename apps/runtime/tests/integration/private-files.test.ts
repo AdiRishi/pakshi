@@ -57,10 +57,12 @@ async function ask<Answer>(
   return (await answer.json<{ ok: Answer }>()).ok;
 }
 
-const open = async (url: string, { session = "", guest = "" }: Browser = {}) => {
+const open = async (url: string, { session = "", guest = "" }: Browser = {}, dest = "video") => {
   const Cookie = `__Host-pakshi-session=${session}; __Host-pakshi-guest=${guest}`;
-  const answer = await onSite(url, { headers: { Cookie } });
-  return { status: answer.status, text: await answer.text() };
+  const headers = { Cookie, "Sec-Fetch-Dest": dest };
+  const answer = await onSite(url, { headers, redirect: "manual" });
+  const location = answer.headers.get("Location");
+  return { status: answer.status, text: await answer.text(), ...(location && { location }) };
 };
 
 const reading = { language: null, include: [], withPrivate: true } as const;
@@ -102,6 +104,14 @@ it("gives a file an address that works for as long as somebody may read its reco
       status: 403,
       text: expect.stringContaining("Sign in"),
     });
+
+  // Somebody follows the link in an email, on a phone where they aren't signed in.
+  const { status, location = "" } = await open(url, {}, "document");
+  expect(status).toBe(302);
+  const signIn = new URL(location, "https://site.example");
+  expect(signIn.pathname).toBe("/pakshi/sign-in");
+  expect(signIn.searchParams.get("returnTo")).toBe(url);
+  expect((await open(url, eve, "document")).status).toBe(403);
 
   const other = { ...homework, change: "update", values: { teacherId: eve.id }, if: null };
   await ask(tilda, "business", "data.write", { changes: [other] });

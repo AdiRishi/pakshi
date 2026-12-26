@@ -1,4 +1,4 @@
-import { imageWidths } from "@repo/definition/wire";
+import { imageWidths, signInPage } from "@repo/definition/wire";
 import { Call, Database, type Modules, rowsOf, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -25,6 +25,25 @@ const readNext = rowsOf(Schema.Struct({ public_id: Schema.String, name: Schema.S
 
 const say = (status: number, message: string) =>
   HttpServerResponse.text(message, { status, headers: { "Cache-Control": "no-store" } });
+
+const goTo = (address: string) =>
+  HttpServerResponse.redirect(address, { status: 302, headers: { "Cache-Control": "no-store" } });
+
+/**
+ * Where somebody signs in who follows a link to a private file, such as one in an email. `null` for a
+ * picture or a film inside of a page, and for somebody who is signed in and may not see it.
+ */
+const signInFor = Effect.fnUntraced(function* (
+  file: string,
+  headers: { readonly [name: string]: string | undefined },
+) {
+  const { visitor, release } = yield* Call;
+  const { accounts, pages } = release.definition;
+  const isPage = headers["sec-fetch-dest"] === "document";
+  if (!accounts || !visitor || visitor.session !== null || !isPage) return null;
+  const signIn = pages.signIn ?? signInPage;
+  return `${signIn}?${new URLSearchParams({ returnTo: file }).toString()}`;
+});
 
 /** It needs the `Call` of each request, because a private file opens only for whoever got it. */
 export const fileRoutes = HttpRouter.use(
@@ -71,11 +90,14 @@ export const fileRoutes = HttpRouter.use(
       const [file] = yield* find(id);
       if (!file) return yield* leadOn(id, url.split("?")[1]);
       const isPublic = file.public_id === id;
-      if (!isPublic && !(yield* mayOpen(file.id)))
+      if (!isPublic && !(yield* mayOpen(file.id))) {
+        const signIn = yield* signInFor(url, headers);
+        if (signIn !== null) return goTo(signIn);
         return say(
           403,
           "Only somebody who may see this file can open it. Sign in, or open the page with the file again.",
         );
+      }
       const asked = yield* Effect.option(HttpServerRequest.schemaSearchParams(Width));
       if (Option.isNone(asked))
         return say(400, `Use one of these widths: ${imageWidths.join(", ")}.`);

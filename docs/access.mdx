@@ -147,16 +147,15 @@ async function openLesson(slug: string, number: number) {
 
 /** The same with a first lesson for everybody. */
 async function openLessonOrSample(slug: string, number: number) {
-  const course = await school.system.data.courses.get({ slug }, { withPrivate: true });
-  const lesson = course?.lessons[number];
-  if (!course || !lesson) return null;
-  const mayWatch = number === 0 || (await school.access.has("courses", course.id));
-  // Only this line keeps the film from strangers now, so return nothing else of the course.
-  return { title: lesson.title, video: mayWatch ? lesson.video.url : null };
+  const course = await openLesson(slug, number);
+  if (!course || course.video !== null || number !== 0) return course;
+  // The business gives the first film to everybody, and nothing else of the course.
+  const whole = await school.system.data.courses.get({ slug }, { withPrivate: true });
+  return { ...course, video: whole?.lessons[0]?.video.url ?? null };
 }
 ```
 
-`opened` can't say that one lesson is free, because Pakshi opens a course only as a whole. So `openLessonOrSample` reads it with `site.system`, and its own code decides.
+`opened` can't say that one lesson is free, because Pakshi opens a course only as a whole. So `openLessonOrSample` asks for the first film with `site.system`, and its own code decides. Every other film comes from `site.data`, so it closes with a refund.
 
 For a page where everything is for members, check first and send others away:
 
