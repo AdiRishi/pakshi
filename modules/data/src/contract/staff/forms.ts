@@ -36,6 +36,8 @@ export const formCalls = [
       repliesTo: Schema.NullOr(Schema.String),
       /** What can stand in the reply, as `{name}`. */
       values: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
+      /** What stands in the reply, such as "{name}", and isn't in the form any more. Visitors read the reply without it. */
+      stray: Schema.Array(Schema.String),
     }),
     staff: settings,
     reads: true,

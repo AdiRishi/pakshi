@@ -13,6 +13,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
+import { outdatedReplies } from "../forms/settings.ts";
 import { PublishProblem } from "../publishing/draft.ts";
 import { isAsked, Review } from "../publishing/review.ts";
 import { missingIn } from "../reading/singles.ts";
@@ -255,8 +256,21 @@ const overdue = Effect.gen(function* () {
   });
 });
 
+const outdated = Effect.map(outdatedReplies, (forms) =>
+  forms.map(({ name, definition }): Noticed => ({
+    needs: "settings.edit",
+    section: "waiting",
+    title: labelOf(name, definition),
+    detail: forStaff.said("form.outdated"),
+    count: null,
+    at: null,
+    by: null,
+    opens: { place: "form_settings", collection: name },
+  })),
+);
+
 export const dataAttention = Effect.map(
-  Effect.all([needed, arrived, entries, overdue], { concurrency: 4 }),
+  Effect.all([needed, arrived, entries, overdue, outdated], { concurrency: 4 }),
   (all) => all.flat(),
 );
 

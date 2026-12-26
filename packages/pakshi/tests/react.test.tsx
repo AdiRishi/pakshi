@@ -169,7 +169,12 @@ it("gives search engines full addresses", async () => {
 it("shows the staff's questions in a form that also works without JavaScript", async () => {
   const pages = render(
     () => (
-      <Form to="enquiries" button={<button>Send</button>} thanks={<p>Thank you.</p>}>
+      <Form
+        to="enquiries"
+        button={<button>Send</button>}
+        thanks="Thank you."
+        showThanks={(text) => <div className="card">{text}</div>}
+      >
         <input name="name" aria-label="Your name" />
       </Form>
     ),
@@ -194,12 +199,14 @@ it("shows the staff's questions in a form that also works without JavaScript", a
   const sent = await (await open("/?sent=enquiries", asBrowser)).text();
   // The Runtime sends a browser without JavaScript to this place in the page.
   expect(html).toContain('<form id="form-enquiries"');
-  expect(sent).toContain('<div id="form-enquiries"><p>Thank you.</p></div>');
+  expect(sent).toContain(
+    '<div id="form-enquiries"><div class="card"><p>Thank you.</p></div></div>',
+  );
   expect(sent).not.toContain("<form");
 
   thanks = "We have it.\n\nOpen until six,\nand on Saturday.";
   expect(await (await open("/?sent=enquiries", asBrowser)).text()).toContain(
-    "<p>We have it.</p><p>Open until six,<br/>and on Saturday.</p></div>",
+    '<div class="card"><p>We have it.</p><p>Open until six,<br/>and on Saturday.</p></div>',
   );
 });
 

@@ -51,6 +51,7 @@ export function Form({
   to,
   button,
   thanks,
+  showThanks = (text) => text,
   children,
   ...props
 }: Omit<ComponentProps<"form">, "action" | "method" | "onSubmit" | "children"> & {
@@ -58,8 +59,13 @@ export function Form({
   to: string;
   /** Such as `<button>Send</button>`. */
   button: ReactNode;
-  /** Shown instead of the form after it was sent, unless staff write another text in Studio. */
-  thanks: ReactNode;
+  /**
+   * Shown instead of the form after it was sent. Staff can write another text in Studio. An empty
+   * line begins a paragraph.
+   */
+  thanks: string;
+  /** Your design around that text, whoever wrote it, as in `(text) => <div className="card">{text}</div>`. */
+  showThanks?: (text: ReactNode) => ReactNode;
   children:
     | ReactNode
     | ((state: { pending: boolean; errors: { readonly [field: string]: string } }) => ReactNode);
@@ -73,7 +79,7 @@ export function Form({
   if (sent)
     return (
       <div id={anchor} data-thanks={sent.thanks ?? undefined}>
-        {sent.thanks === null ? thanks : <Paragraphs text={sent.thanks} />}
+        {showThanks(<Paragraphs text={sent.thanks ?? thanks} />)}
       </div>
     );
 

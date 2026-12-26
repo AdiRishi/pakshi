@@ -75,8 +75,11 @@ export const words = inLanguages({
     toAddresses: "Certain addresses",
     toNobody: "Nobody",
     toNobodyHint: "The answers are in Studio all the same.",
+    nobodyHears: "Nobody gets an email about new answers.",
+    strayInReply: (signs: string) =>
+      `This form doesn't have ${signs} any more, so visitors read the reply without it. Take it out, or choose another answer.`,
     addresses: "Addresses",
-    addressesHint: "One in each line.",
+    addressesHint: "One in each line. Amounts aren't in these emails.",
     oneAddress: "Write at least one address.",
     sendsNone:
       "This website sends no emails yet. Its developer first sets the address that they come from.",
@@ -86,7 +89,8 @@ export const words = inLanguages({
     whatTheyRead: "What the visitor reads",
     inLanguage: (label: string, language: string) => `${label} (${language})`,
     autoReply: "Automatic reply",
-    autoReplyWhy: "An email to whoever filled in the form, in their language.",
+    autoReplyWhy:
+      "An email to whoever filled in the form, in their language. What they typed is only repeated if it can be a name, so that nobody sends links to others with it.",
     replies: "Write back at once",
     repliesHint: (question: string) => `It goes to the address from “${question}”.`,
     noAddressAsked:
@@ -196,7 +200,7 @@ export const words = inLanguages({
     noDay: "Choisissez au moins un jour.",
     dayFailed: (day, why) => `${day} : ${why}`,
 
-    settingsOf: (form) => `Réglages de ${form}`,
+    settingsOf: (form) => `Réglages : ${form}`,
     whoHears: "Qui est prévenu",
     whoHearsWhy: "Un e-mail avec chaque réponse. Les réponses privées ne sont que dans Studio.",
     goesTo: "Qui reçoit l'e-mail ?",
@@ -205,8 +209,11 @@ export const words = inLanguages({
     toAddresses: "Certaines adresses",
     toNobody: "Personne",
     toNobodyHint: "Les réponses sont dans Studio de toute façon.",
+    nobodyHears: "Personne ne reçoit d'e-mail pour les nouvelles réponses.",
+    strayInReply: (signs) =>
+      `Ce formulaire n'a plus ${signs}. Les visiteurs lisent donc la réponse sans cela. Enlevez-le, ou choisissez une autre réponse.`,
     addresses: "Adresses",
-    addressesHint: "Une par ligne.",
+    addressesHint: "Une par ligne. Les montants ne sont pas dans ces e-mails.",
     oneAddress: "Écrivez au moins une adresse.",
     sendsNone:
       "Ce site n'envoie pas encore d'e-mails. Son développeur choisit d'abord l'adresse d'envoi.",
@@ -216,7 +223,8 @@ export const words = inLanguages({
     whatTheyRead: "Ce que lit le visiteur",
     inLanguage: (label, language) => `${label} (${language})`,
     autoReply: "Réponse automatique",
-    autoReplyWhy: "Un e-mail à la personne qui a rempli le formulaire, dans sa langue.",
+    autoReplyWhy:
+      "Un e-mail à la personne qui a rempli le formulaire, dans sa langue. Ce qu'elle a écrit n'est répété que si cela peut être un nom, pour que personne n'envoie ainsi des liens à d'autres.",
     replies: "Répondre aussitôt",
     repliesHint: (question) => `Il part à l'adresse donnée à « ${question} ».`,
     noAddressAsked:

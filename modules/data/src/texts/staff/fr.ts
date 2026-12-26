@@ -60,6 +60,7 @@ export const fr = translation<typeof en>()({
     "Écrivez aussi la réponse en {language}. Tous les autres reçoivent celle-là.",
   "form.half": "Une réponse a besoin d'un objet et d'un texte.",
   "form.long": "{most} caractères au plus.",
+  "form.outdated": "La réponse automatique demande quelque chose que ce formulaire n'a plus.",
   "form.stray":
     "« {sign} » n'est pas une réponse de ce formulaire. Choisissez parmi celles ci-dessous.",
   gone: "Ce n'est plus là.",

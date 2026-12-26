@@ -8,6 +8,7 @@ import {
   Section,
   TextField,
   useForm,
+  useUi,
 } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -40,7 +41,8 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
   const client = useQueryClient();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
-  const { sitesNotify, sendsEmails, repliesTo, values, thanks, reply } = saved;
+  const { sitesNotify, sendsEmails, repliesTo, values, thanks, reply, stray } = saved;
+  const { language: ofStudio } = useUi();
   const now = saved.notify ?? sitesNotify;
   const hasReply = Object.keys(reply).length > 0;
 
@@ -116,6 +118,7 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
       <Section title={text.whoHears} description={text.whoHearsWhy}>
         {sendsEmails ? (
           <div className="grid gap-5">
+            {kindOf(now) === "nobody" && <Notice tone="waiting">{text.nobodyHears}</Notice>}
             <RadioField
               label={text.goesTo}
               choices={[
@@ -162,6 +165,11 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
                 hint={text.repliesHint(repliesTo)}
                 {...form.field("replies")}
               />
+              {stray.length > 0 && (
+                <Notice tone="waiting">
+                  {text.strayInReply(new Intl.ListFormat(ofStudio).format(stray))}
+                </Notice>
+              )}
               {form.values.replies &&
                 languages.map((language, at) => {
                   const pieces = values.map(({ label }) => ({

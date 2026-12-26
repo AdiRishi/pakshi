@@ -16,6 +16,7 @@ import {
   type Site,
   type Studio,
 } from "@repo/module/runtime";
+import { team } from "@repo/staff/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -31,7 +32,7 @@ import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { reply, replyJob } from "./forms/reply.ts";
 import { formRoutes } from "./forms/routes.ts";
-import { formThing, thanksFor } from "./forms/settings.ts";
+import { forgetAddress, formThing, thanksFor } from "./forms/settings.ts";
 import { importHandlers } from "./importing/handlers.ts";
 import { getMenu } from "./menus/get.ts";
 import { menuRemarks } from "./menus/remarks.ts";
@@ -93,6 +94,7 @@ export const dataModule: Module<Services> = {
     answerTo(accounts, "erased", eraseRecords),
     answerTo(accounts, "readdressed", renewLinks),
     answerTo(accounts, "opens", recordsOpened),
+    answerTo(team, "left", forgetAddress),
   ],
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),

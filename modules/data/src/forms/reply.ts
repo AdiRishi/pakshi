@@ -38,6 +38,15 @@ export const replyLater = Effect.fnUntraced(function* (
 /** Whoever writes somebody else's address into a form must not fill their inbox. */
 const mostADay = 3;
 
+/** One inbox has many addresses: with something after a plus, and at Google with dots anywhere. */
+function inboxOf(address: string) {
+  const [local = "", domain = ""] = address.toLowerCase().split("@");
+  const [name = ""] = local.split("+");
+  return domain === "gmail.com" || domain === "googlemail.com"
+    ? `${name.replaceAll(".", "")}@gmail.com`
+    : `${name}@${domain}`;
+}
+
 export const reply = Effect.fn("data.reply")(function* ({
   collection: name,
   id,
@@ -59,18 +68,18 @@ export const reply = Effect.fn("data.reply")(function* ({
   const stored = storedIn(form, row);
   const to = textOf(stored[keyOf(address.name, address.field)]);
   if (!isEmailAddress(to)) return;
-  const limit = { name: ["form-reply", to.toLowerCase()], most: mostADay, minutes: 24 * 60 };
+  const limit = { name: ["form-reply", inboxOf(to)], most: mostADay, minutes: 24 * 60 };
   if (!(yield* (yield* Limits).take([limit])))
     return yield* log.warning(
       "Somebody had enough automatic replies today, so this one stays here",
     );
   const { definition } = (yield* Call).release;
   const clock = clockOf(readerOf(found.language, definition).locale, definition);
-  const { subject, text } = found.words;
+  const { subject, text } = fillIn(found.words, form, stored, clock);
   yield* (yield* Email).send({
     to,
-    subject: fillIn(subject, form, stored, clock),
-    parts: [{ text: withAddresses(fillIn(text, form, stored, clock)) }],
+    subject: /[\p{L}\p{N}]/u.test(subject) ? subject : definition.name,
+    parts: [{ text: withAddresses(text) }],
     language: found.language,
     once: `data:reply:${id}`,
     secret: false,

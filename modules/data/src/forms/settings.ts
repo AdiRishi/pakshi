@@ -29,6 +29,7 @@ type Settings = typeof FormSettings.Type;
 const Kept = Schema.fromJsonString(FormSettings);
 const writeKept = Schema.encodeSync(Kept);
 const readKept = rowsOf(Schema.Struct({ settings: Kept, revision: Schema.String }));
+const readEach = rowsOf(Schema.Struct({ form: Schema.String, settings: Kept }));
 
 /** A form of which staff have said nothing follows the site. */
 const none: Settings = { notify: null, thanks: {}, reply: {} };
@@ -59,6 +60,38 @@ export const inLanguage = Effect.fnUntraced(function* <Words>(
   return found === undefined || said === undefined ? null : { language: found, words: said };
 });
 
+const strayIn = (form: Collection, { reply }: Pick<Settings, "reply">) =>
+  Object.values(reply)
+    .flatMap(({ subject, text }) => [subject, text])
+    .flatMap((words) => strayBraces(words, valuesFor(form)) ?? []);
+
+/** The forms whose reply a release has overtaken: a question in it is gone, or nobody gets it. */
+export const outdatedReplies = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const collections = yield* (yield* Collections).forStaff;
+  const all = yield* readEach(sql`SELECT form, settings FROM pakshi_form_settings`);
+  return all.flatMap(({ form: name, settings }) => {
+    const form = collections.get(name);
+    const hasReply = Object.keys(settings.reply).length > 0;
+    return form && hasReply && (!addressField(form) || strayIn(form, settings).length)
+      ? [form]
+      : [];
+  });
+});
+
+/** Somebody who leaves the team hears no more about the forms. */
+export const forgetAddress = Effect.fnUntraced(function* ({ email }: { readonly email: string }) {
+  const { sql } = yield* Database;
+  const all = yield* readEach(sql`SELECT form, settings FROM pakshi_form_settings`);
+  for (const { form, settings } of all) {
+    if (settings.notify === null || settings.notify === "staff") continue;
+    const notify = settings.notify.filter((one) => one.toLowerCase() !== email.toLowerCase());
+    if (notify.length < settings.notify.length)
+      yield* sql`UPDATE pakshi_form_settings SET settings = ${writeKept({ ...settings, notify })},
+        revision = ${crypto.randomUUID()} WHERE form = ${form}`;
+  }
+}, Effect.orDie);
+
 /** What a visitor reads after they have sent a form, or `null` for what the site says. */
 export const thanksFor = Effect.fnUntraced(function* ({
   form,
@@ -83,8 +116,10 @@ export const openSettings = Effect.fnUntraced(function* ({
   const form = yield* findForm(name);
   const { definition } = (yield* Call).release;
   const address = addressField(form);
+  const settings = yield* settingsOf(name);
   return {
-    ...(yield* settingsOf(name)),
+    ...settings,
+    stray: [...new Set(strayIn(form, settings))],
     sitesNotify: sitesNotify(form),
     sendsEmails: definition.email !== undefined,
     repliesTo: address ? labelOf(address.name, address.field) : null,
@@ -127,6 +162,7 @@ const cleanThanks = Effect.fnUntraced(function* (thanks: Settings["thanks"]) {
 });
 
 const cleanReply = Effect.fnUntraced(function* (form: Collection, reply: Settings["reply"]) {
+  const saved = (yield* settingsOf(form.name)).reply;
   const { languages } = (yield* Call).release.definition;
   const values = valuesFor(form);
   const clean: { [language: string]: Settings["reply"][string] } = {};
@@ -141,7 +177,8 @@ const cleanReply = Effect.fnUntraced(function* (form: Collection, reply: Setting
       if (said.length > longest[part])
         return yield* refuse(forStaff.said("form.long", { most: longest[part] }), place);
       const stray = strayBraces(said, values);
-      if (stray !== undefined)
+      // One that a release has overtaken doesn't keep them from saving something else.
+      if (stray !== undefined && said !== saved[language]?.[part])
         return yield* refuse(forStaff.said("form.stray", { sign: stray }), place);
     }
     clean[language] = written;
