@@ -1,5 +1,6 @@
 /** For whoever runs modules: the kernel, the Runtime and the module that lets staff in. */
 export type { FailedWork } from "./attention/attention.ts";
+export { timeOfCopy } from "./backup.ts";
 export { AttentionItem, WaitingItem } from "./attention/item.ts";
 export { Place } from "./attention/place.ts";
 export { activityAt } from "./activity/logs.ts";
@@ -26,6 +27,7 @@ export { answerBroken, requestIdOf } from "./log/request-id.ts";
 export { guarded } from "./log/tracer.ts";
 export { beginWork, finishWork, ShowsWholeErrors, type Work } from "./log/work.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";
+export { isForSite } from "./operations/operation.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { forReader } from "./refusal.ts";
 export { keepReleases, StoredDefinition } from "./releases.ts";

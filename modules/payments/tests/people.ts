@@ -126,7 +126,6 @@ export const sorted = (amounts: readonly number[]) => amounts.toSorted((one, oth
 export async function listOf(site: TestSite, collection: string) {
   const { items } = await site.data("data.list", {
     collection,
-    mine: false,
     language: null,
     include: [],
     withPrivate: false,
@@ -134,9 +133,6 @@ export async function listOf(site: TestSite, collection: string) {
     orderBy: [],
     limit: 100,
     cursor: null,
-    page: null,
-    total: false,
-    isAll: false,
   });
   // SAFETY: Every record has an ID.
   return items as readonly { readonly id: string; readonly [field: string]: Json }[];
@@ -149,7 +145,7 @@ export async function createRecord(
 ) {
   const id = crypto.randomUUID();
   await site.data("data.write", {
-    changes: [{ change: "create", collection, mine: false, id, values }],
+    changes: [{ change: "create", collection, id, values }],
   });
   return id;
 }

@@ -1,4 +1,6 @@
 import type {
+  Actor,
+  Problem,
   Unavailable,
   Wrong,
   Say,
@@ -9,11 +11,9 @@ import type {
   ExactKey,
   Filters,
   Included,
-  KeyOf,
   ReadOne,
   UpsertKey,
   WhereOf,
-  Without,
   Changes,
   New,
   Simplify,
@@ -26,14 +26,15 @@ import type { Args, Differs, One, PricedIn, Reads, reads, With } from "./reads.t
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
-interface ContentClient<D extends Collections, N extends keyof D, All, L, Needs, Cur> extends Reads<
-  D,
-  N,
+interface ContentClient<
+  D extends Collections,
+  N extends keyof D,
+  A,
   All,
   L,
   Needs,
-  Cur
-> {
+  Cur,
+> extends Reads<D, N, A, All, L, Needs, Cur> {
   /** How much more staff can plan, by the collection's `capacity`. */
   readonly left: LeftOf<D[N]>;
   readonly create: Wrong<Say<"createContent">>;
@@ -42,7 +43,7 @@ interface ContentClient<D extends Collections, N extends keyof D, All, L, Needs,
   readonly delete: Wrong<Say<"deleteContent">>;
 }
 
-interface SingleClient<C, All, L, Needs, Cur> {
+interface SingleClient<C, A, All, L, Needs, Cur> {
   readonly [reads]?: { readonly of: C; readonly language: L };
   /**
    * Before staff first publish it, a field has its default, and `null` if it has none. So a page
@@ -50,8 +51,17 @@ interface SingleClient<C, All, L, Needs, Cur> {
    * the fields that aren't translated in every language.
    */
   get<I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, One<I, P, Cur>>
-  ): Promise<With<C, All, I, P, L>>;
+    ...options: Args<
+      Needs,
+      L,
+      One<I, P, Cur> &
+        (A extends "visitor"
+          ? {
+              withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
+            }
+          : unknown)
+    >
+  ): Promise<With<C, A, All, I, P, L>>;
 }
 
 export type Condition<C, W> = {
@@ -73,30 +83,45 @@ type GivenId = {
    */
   id?: string;
 };
-type NewOf<F extends Fields, O, Mine> = Simplify<
+type NewOf<F extends Fields, O, A> = Simplify<
   New<F> &
-    (O extends true ? (Mine extends true ? unknown : { readonly accountId: string }) : unknown)
+    (O extends true
+      ? A extends "visitor"
+        ? {
+            readonly accountId?: Problem<"In a page, the record belongs to the visitor already. Remove accountId, or write for somebody else with site.system.data.">;
+          }
+        : { readonly accountId: string }
+      : unknown)
 >;
 
+type AlsoPrivate<P> = {
+  /** Adds the fields marked `private` to the answer, such as the private link of a new record. */
+  withPrivate?: P;
+};
+
 /** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
-interface Writes<C, F extends Fields, O, Mine, L> extends OtherNames<typeof otherWrites> {
+interface Writes<C, F extends Fields, O, A, L> extends OtherNames<typeof otherWrites> {
   /** Refusals: "invalid", "out_of_range", "duplicate", "full". */
-  create(values: NewOf<F, O, Mine>, options?: GivenId): Promise<ReadOne<C, false, L>>;
+  create<P extends boolean = false>(
+    values: NewOf<F, O, A>,
+    options?: GivenId & AlsoPrivate<P>,
+  ): Promise<ReadOne<C, P, L>>;
   /** Fields that you leave out stay as they are. Refusals: those of `create`, "not_found" and "condition". */
-  update<const W extends WhereOf<C>>(
+  update<const W extends WhereOf<C>, P extends boolean = false>(
     id: string,
     changes: Changes<F>,
-    options?: Condition<C, W>,
-  ): Promise<ReadOne<C, false, L>>;
+    options?: Condition<C, W> & AlsoPrivate<P>,
+  ): Promise<ReadOne<C, P, L>>;
   /**
-   * Changes the record that has this key, or creates it. `mine.upsert` never touches anyone else's:
-   * that is "duplicate". Safe to repeat. Refusals: "invalid", "out_of_range", "duplicate" on
+   * Changes the record that has this key, or creates it. In a page it never touches anyone else's: that
+   * is "duplicate". Safe to repeat. Refusals: "invalid", "out_of_range", "duplicate" on
    * another rule or if someone is paying for this one, "full".
    */
-  upsert<const K extends UpsertKey<C, Mine>>(
-    key: K & ExactKey<K, UpsertKey<C, Mine>>,
-    values: Omit<NewOf<F, O, Mine>, keyof K>,
-  ): Promise<ReadOne<C, false, L>>;
+  upsert<const K extends UpsertKey<C, A>, P extends boolean = false>(
+    key: K & ExactKey<K, UpsertKey<C, A>>,
+    values: Omit<NewOf<F, O, A>, keyof K>,
+    options?: AlsoPrivate<P>,
+  ): Promise<ReadOne<C, P, L>>;
   /**
    * Frees its place. Staff still find it in Studio for 30 days, unless you say `forever: true`. It
    * gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it
@@ -109,63 +134,115 @@ interface Writes<C, F extends Fields, O, Mine, L> extends OtherNames<typeof othe
   ): Promise<void>;
 }
 
-interface RecordsClient<D extends Collections, N extends keyof D, F extends Fields, O, All, L, Cur>
-  extends Reads<D, N, All, L, false, Cur>, Writes<D[N], F, O, false, L> {
+interface RecordsClient<
+  D extends Collections,
+  N extends keyof D,
+  F extends Fields,
+  O,
+  A,
+  All,
+  L,
+  Cur,
+>
+  extends Reads<D, N, A, All, L, false, Cur>, Writes<D[N], F, O, A, L> {
   /**
    * How many places are left, by the collection's `capacity`. With several rules it is what one
    * more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves,
    * or the smallest number if none has `counts`. For a period it is the fewest at any moment in it.
-   * Places that are held while someone pays are taken, except the visitor's own. Many calls at once
-   * are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask
+   * Places that are held while someone pays are taken. `site.data` leaves out those that the visitor
+   * holds, so somebody who goes back from the payment page can choose the same again. Use it in a
+   * page, and `site.system.data` in a handler. Many calls at once are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask
    * about that one alone.
    */
   readonly left: LeftOf<D[N]>;
-  /** The same methods, for the visitor's own records only. Someone else's is `null`. */
-  readonly mine: O extends true ? Mine<D, N, F, O, All, L, Cur> : Unavailable<Say<"notOwned">>;
 }
-/** Only the records of the visitor. Anyone who isn't signed in goes to the sign-in page. */
-export interface Mine<D extends Collections, N extends keyof D, F extends Fields, O, All, L, Cur>
-  extends
-    Reads<
-      D,
-      N,
-      All,
-      L,
-      false,
-      Cur,
-      Without<KeyOf<D[N]>, "accountId">,
-      Omit<Filters<D, D[N]>, "accountId">
-    >,
-    Writes<D[N], F, O, true, L> {}
+/** In a page, the visitor's own records. Whoever isn't signed in has none, and goes to sign in to write one. */
+interface OwnRecords<
+  D extends Collections,
+  N extends keyof D,
+  F extends Fields,
+  All,
+  L,
+  Cur,
+> extends RecordsClient<D, N, F, true, "visitor", All, L, Cur> {
+  readonly mine: Unavailable<Say<"alreadyMine">>;
+}
+/** A private link's token, as in `{ link: token }`. */
+type LinkKey<F extends Fields> = {
+  [K in keyof F]: F[K] extends { kind: "privateLink" } ? { readonly [Q in K]: string } : never;
+}[keyof F];
+type OnlyBusiness<N> =
+  `${N & string} has no owner, so only the business reaches its records. Use site.system.data.${N & string}, and return only what this visitor may see. Add owned: true if each one belongs to the visitor who made it.`;
+/** What a page can do with records that aren't the visitor's: ask how many places are left. */
+interface OthersRecords<C, N> {
+  /** How many places are left for this visitor, as for a collection of their own. */
+  readonly left: LeftOf<C>;
+  readonly get: Wrong<OnlyBusiness<N>>;
+  readonly list: Wrong<OnlyBusiness<N>>;
+  readonly all: Wrong<OnlyBusiness<N>>;
+  readonly count: Wrong<OnlyBusiness<N>>;
+  readonly create: Wrong<OnlyBusiness<N>>;
+  readonly update: Wrong<OnlyBusiness<N>>;
+  readonly upsert: Wrong<OnlyBusiness<N>>;
+  readonly delete: Wrong<OnlyBusiness<N>>;
+}
+/** Whoever holds the private link also reads the record. */
+type LinkClient<D extends Collections, N extends keyof D, F extends Fields, All, L, Cur> = Pick<
+  Reads<D, N, "visitor", All, L, false, Cur, LinkKey<F>, Filters<D, D[N], "visitor">>,
+  "get"
+> &
+  Omit<OthersRecords<D[N], N>, "get">;
+type VisitorsClient<
+  D extends Collections,
+  N extends keyof D,
+  M,
+  F extends Fields,
+  O,
+  All,
+  L,
+> = M extends "form"
+  ? Unavailable<Say<"formsAreRead">>
+  : O extends true
+    ? OwnRecords<D, N, F, All, L, PricedIn<D>>
+    : [LinkKey<F>] extends [never]
+      ? OthersRecords<D[N], N>
+      : LinkClient<D, N, F, All, L, PricedIn<D>>;
 
-export type DataClient<D extends Collections, Account, L, Needs> = {
+export type DataClient<D extends Collections, A extends Actor, Account, L, Needs> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
-    ? M extends "content"
-      ? ContentClient<D, N, Included<D, D[N], Account, L>, L, Needs, PricedIn<D>>
-      : M extends "single"
-        ? SingleClient<
-            D[N],
-            Included<D, D[N], Account, L>,
-            L,
-            Needs extends true ? Differs<D[N]> : false,
-            PricedIn<D>
-          >
-        : RecordsClient<D, N, F, O, Included<D, D[N], Account, L>, L, PricedIn<D>>
+    ? ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L, Needs>
     : never;
 };
+type ClientOf<
+  D extends Collections,
+  N extends keyof D,
+  M,
+  F extends Fields,
+  O,
+  A extends Actor,
+  All,
+  L,
+  Needs,
+> = M extends "content"
+  ? ContentClient<D, N, A, All, L, Needs, PricedIn<D>>
+  : M extends "single"
+    ? SingleClient<D[N], A, All, L, Needs extends true ? Differs<D[N]> : false, PricedIn<D>>
+    : A extends "business"
+      ? RecordsClient<D, N, F, O, A, All, L, PricedIn<D>>
+      : VisitorsClient<D, N, M, F, O, All, L>;
 
 /** Writes inside `site.batch`. Nothing is saved until the end, and there are no reads. */
-interface BatchWrites<C, F extends Fields, O, Mine = false> {
+interface BatchWrites<C, F extends Fields, O, A> {
   /** Returns the ID it will have, so that later writes can point at it. */
-  create(values: NewOf<F, O, Mine>, options?: GivenId): string;
+  create(values: NewOf<F, O, A>, options?: GivenId): string;
   update<const W extends WhereOf<C>>(
     id: string,
     changes: Changes<F>,
     options?: Condition<C, W>,
   ): void;
-  upsert<const K extends UpsertKey<C, Mine>>(
-    key: K & ExactKey<K, UpsertKey<C, Mine>>,
-    values: Omit<NewOf<F, O, Mine>, keyof K>,
+  upsert<const K extends UpsertKey<C, A>>(
+    key: K & ExactKey<K, UpsertKey<C, A>>,
+    values: Omit<NewOf<F, O, A>, keyof K>,
   ): void;
   delete<const W extends WhereOf<C>>(id: string, options?: Condition<C, W> & Forever): void;
 }
@@ -175,15 +252,14 @@ interface ContentInBatch {
   readonly upsert: Wrong<Say<"changeContent">>;
   readonly delete: Wrong<Say<"changeContent">>;
 }
-export type BatchClient<D extends Collections> = {
+export type BatchClient<D extends Collections, A extends Actor> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
     ? M extends "records" | "form"
-      ? BatchWrites<D[N], F, O> &
-          (O extends true
-            ? {
-                /** The visitor's own records only. */ readonly mine: BatchWrites<D[N], F, O, true>;
-              }
-            : unknown)
+      ? A extends "business"
+        ? BatchWrites<D[N], F, O, A>
+        : O extends true
+          ? BatchWrites<D[N], F, O, A>
+          : Unavailable<OnlyBusiness<N>>
       : ContentInBatch
     : never;
 };

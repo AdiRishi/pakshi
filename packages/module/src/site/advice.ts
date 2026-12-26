@@ -30,6 +30,10 @@ export const advice = {
   payments: 'Add payments: { currencies: { GBP: "stripe" } } to defineSite in src/site.ts.',
   shop: 'Add shop: { deliverTo: ["GB"] } to defineSite in src/site.ts.',
   email: 'Add email: { from: "hello@your-domain.example" } to defineSite in src/site.ts.',
+  businessSends:
+    "The business sends email, not the visitor. Use site.system.email.send({ to, subject, text }).",
+  anybodysAccount:
+    "In a page, site.accounts knows only the visitor: current(). Use site.system.accounts for anybody else.",
   search:
     'Add search: { articles: ["title", "body"] } to defineSite in src/site.ts, with the collections and fields to look in.',
   menus: 'Add menus: { main: { label: "Main menu" } } to defineSite in src/site.ts.',
@@ -42,8 +46,10 @@ export const advice = {
     'Add capacity to this collection in src/site.ts, as in capacity: { max: { classId: "places" } }.',
   mixedCounts:
     'The rules of this capacity count different fields, so there isn\'t one number. Give each rule a name, as in { name: "bus", max: 48 }, and ask about one with left("bus").',
-  notOwned:
-    "Add owned: true to this collection in src/site.ts, so that each record belongs to an account.",
+  alreadyMine:
+    "In a page, site.data has only the visitor's own records already. Remove .mine. For everybody's, use site.system.data.",
+  formsAreRead:
+    "The answers of a form belong to the business. Visitors send them with <Form>. Read them with site.system.data.",
   noLimit: "A list says how many: list({ limit: 20 }). For all of them use all().",
   plainKey: "A text could be an ID or a slug. Write get({ id }) or get({ slug }).",
   asyncBatch:

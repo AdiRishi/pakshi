@@ -20,12 +20,13 @@ import { signInPath } from "./features/accounts.ts";
 import { wayBack } from "./react/way-back.ts";
 import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
-import { pageOf } from "./worker/page.ts";
+import { languagesReadBy, pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
 import { questionsFor, thanksOn } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 
+export { connect, serve } from "./page/connect.ts";
 export { findFunction, watchFunction, watchRequest, watchRouter } from "./worker/tanstack.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
@@ -50,9 +51,10 @@ interface SiteWorker {
   readonly look?: SiteLook;
 }
 
-const contextIn = (env: SiteBindings, origin: string, work: Work) =>
+const contextIn = (site: Context["site"], env: SiteBindings, origin: string, work: Work) =>
   contextOf({
     work,
+    site,
     askRuntime: (call) => {
       call.headers.set(requestHeaderName, work.request);
       return env.PAKSHI.fetch(call);
@@ -67,11 +69,11 @@ const contextIn = (env: SiteBindings, origin: string, work: Work) =>
 export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
   catchPageErrors();
   const { definition, registry } = partsOfSite(site, texts, look);
-  const ask = callerOf({
-    extension: null,
-    actor: "visitor",
-    signInPath: signInPath(definition),
-  });
+  const own = { extension: null, signInPath: signInPath(definition) };
+  const ask = callerOf({ ...own, actor: "visitor" });
+  const askAsBusiness = callerOf({ ...own, actor: "business" });
+
+  const known = { ask, definition };
 
   async function handle(request: Request, context: Context): Promise<HandleAnswer> {
     // SAFETY: Only the Runtime gets here, and it sends only this.
@@ -96,9 +98,11 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     caller: SiteCaller,
   ): Promise<Response> {
     const { pathname, origin } = new URL(request.url);
+    const page = pageOf(request);
     const context = {
-      ...contextIn(env, origin, work),
-      page: pageOf(request),
+      ...contextIn(known, env, origin, work),
+      page,
+      reads: languagesReadBy(request, page, definition),
       cameFrom: wayBack(request.headers.get("Referer"), request.url),
     };
 
@@ -110,13 +114,13 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     }
     if (pathname.startsWith("/pakshi/")) return env.PAKSHI.fetch(request);
 
-    const known = visitorOf(request);
+    const visiting = visitorOf(request);
     // Without one, the cookie of an old preview means nothing.
     const draft =
-      known.preview === null
+      visiting.preview === null
         ? null
-        : await runIn({ ...context, visitor: known }, () => ask("data.preview", {}));
-    const visitor = { ...known, preview: draft && known.preview };
+        : await runIn({ ...context, visitor: visiting }, () => ask("data.preview", {}));
+    const visitor = { ...visiting, preview: draft && visiting.preview };
     const onlyLooks = context.onlyLooks || draft !== null;
     const [questions, thanks] = await runIn({ ...context, visitor }, () =>
       Promise.all([questionsFor(request, definition, ask), thanksOn(request, definition, ask)]),
@@ -138,8 +142,8 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       if (moved !== null && !hasPage) return movedTo(new URL(moved, origin));
     }
     if (sameWithoutSlash) return movedTo(sameWithoutSlash);
-    const page = visit.hasNoScripts ? withoutScripts(response) : response;
-    const shown = onlyLooks ? asPreview(page, draft) : page;
+    const finished = visit.hasNoScripts ? withoutScripts(response) : response;
+    const shown = onlyLooks ? asPreview(finished, draft) : finished;
     return nameVersion(request, env, rememberGuest(visit, shown));
   }
 
@@ -156,6 +160,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       // Cloudflare can wake it up many times, and all of them have this ID.
       const context = {
         ...contextIn(
+          known,
           env,
           origin,
           beginWork(event.instanceId.slice(0, 16), env.VERSION !== undefined),
@@ -163,7 +168,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         run: event.instanceId,
         pressedBy,
       };
-      return runWorkflow(registry, event, step, context, ask);
+      return runWorkflow(registry, event, step, context, askAsBusiness);
     },
   };
 }

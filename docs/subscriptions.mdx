@@ -147,8 +147,8 @@ Starting the same plan again charges nothing, and `url` is `returnTo`. A plan in
 ```ts
 /** £5 for the first month, once for each person. */
 async function joinForLess() {
-  const { id: accountId } = await site.accounts.require();
-  const before = await Array.fromAsync(site.payments.all({ accountId }));
+  await site.accounts.require();
+  const before = await Array.fromAsync(site.payments.all());
   const isNew = !before.some(({ subscription }) => subscription);
   return site.payments.start({
     title: "Silver member",
@@ -196,7 +196,7 @@ site.action("horses", "monthly-fee", {
   label: "Email the link for the monthly fee",
   needs: "horses.edit",
   async run({ record: { id, name, monthly, ownerEmail } }) {
-    const { url } = await site.payments.start({
+    const { url } = await site.system.payments.start({
       title: `Stable and feed for ${name}`,
       amount: monthly,
       every: "month",
@@ -204,7 +204,7 @@ site.action("horses", "monthly-fee", {
       buyer: { email: ownerEmail },
       returnTo: "/thank-you",
     });
-    await site.email.send({
+    await site.system.email.send({
       to: ownerEmail,
       subject: `The stable for ${name}`,
       text: `${monthly.text} a month. Set it up here: ${url}`,
@@ -215,7 +215,7 @@ site.action("horses", "monthly-fee", {
 
 site.on("subscription.payment_failed", async ({ subscription, buyer }) => {
   if (!subscription.for?.horses) return;
-  await site.email.send({
+  await site.system.email.send({
     to: "staff",
     subject: `${subscription.title}: the payment failed`,
     text: `Pakshi has told ${buyer.email} and tries again for seven days.`,
@@ -224,7 +224,7 @@ site.on("subscription.payment_failed", async ({ subscription, buyer }) => {
 
 site.on("subscription.ended", async ({ removed }) => {
   for (const { name } of removed.lockers)
-    await site.email.send({ to: "staff", subject: "A locker is free", text: `${name} left.` });
+    await site.system.email.send({ to: "staff", subject: "A locker is free", text: `${name} left.` });
 });
 ```
 
@@ -245,7 +245,7 @@ With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 - **A price in a `single()` is `null` until staff publish the prices,** because money has no default here. `site.payments.start` doesn't take `null`, so check the price and say that the club isn't open yet. That is better than a membership for nothing.
 - **Don't store who is a member, and don't work out dates.** `site.access` and `site.payments.subscriptions()` know.
 - **`payment.paid` comes for every renewal.** Check `payment.renewal` before you welcome somebody.
-- **`subscriptions()` leaves out what is over.** In a handler, pass `{ accountId }`.
+- **`subscriptions()` leaves out what is over.** In a handler, use `site.system.payments.subscriptions({ accountId })`.
 - **A new price in Studio is for new members.** Those who joined go on at their price until they start the new one. A buyer has to agree to a new price.
 - **A dispute ends nothing.** If the buyer's bank takes a payment back, staff [decide in Studio](./payments.mdx#give-money-back) what happens to the subscription. It goes on until then without a charge, also after `paidUntil`. If staff leave it as it is, the next period begins on that day.
 - **A refund of the last payment ends the subscription.** To give back a month and keep the membership, use `refund(payment.id, { keep: true })`.

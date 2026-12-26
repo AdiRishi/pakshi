@@ -5,7 +5,7 @@ import { writeMoneyIn, type ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import { secretsOf } from "./calling/secrets.ts";
-import { clientOf } from "./client.ts";
+import { clientOf, type Scopes } from "./client.ts";
 import { encodeInput } from "./data/encode.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
 import { fieldDefinitions } from "./definition/collection-definitions.ts";
@@ -43,18 +43,22 @@ export function defineSite(written: Written) {
     });
   if (site.payments)
     for (const provider of ownProviders(site.payments)) addPaymentProvider(registry, provider);
-  const scopeOf = (extension: string | null): Scope => ({
+  const scopeOf = (extension: string | null, actor: Scope["actor"]): Scope => ({
+    actor,
     extension,
     definition,
-    ask: callerOf({ extension, actor: "visitor", signInPath: signInPath(definition) }),
-    askAsBusiness: callerOf({ extension, actor: "business", signInPath: signInPath(definition) }),
+    ask: callerOf({ extension, actor, signInPath: signInPath(definition) }),
   });
-  const client = Object.assign(clientOf(scopeOf(null), Object.keys(site.data), registry), {
+  const scopesOf = (extension: string | null) => ({
+    visitor: scopeOf(extension, "visitor"),
+    business: scopeOf(extension, "business"),
+  });
+  const client = Object.assign(clientOf(scopesOf(null), Object.keys(site.data), registry), {
     secrets: secretsOf(site.secrets ?? []),
     extensions: Object.fromEntries(
       extensions.map(([key, extension]) => [
         key,
-        extension.setup(ownClient(key, extension, scopeOf(extension.id), registry)),
+        extension.setup(ownClient(key, extension, scopesOf(extension.id), registry)),
       ]),
     ),
   });
@@ -73,14 +77,14 @@ function whole({ name, timeZone, languages, data, ...rest }: Written): SiteDefin
 const ownClient = (
   key: string,
   { data, events }: ExtensionParts,
-  scope: Scope,
+  scopes: Scopes,
   registry: HandlerRegistry,
 ) =>
   // SAFETY: `defineExtension` typed this client from the same `data`, `needs` and `events`.
-  Object.assign(clientOf(scope, Object.keys(data), registry), {
+  Object.assign(clientOf(scopes, Object.keys(data), registry), {
     async emit(event: string, values: ValueObject) {
       const encoded = encodeInput(event, fieldDefinitions(events[event]), values);
-      await scope.ask("events.emit", { event: `${key}.${event}`, values: encoded });
+      await scopes.business.ask("events.emit", { event: `${key}.${event}`, values: encoded });
     },
   }) as never;
 

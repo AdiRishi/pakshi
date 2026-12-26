@@ -57,7 +57,7 @@ export async function startCourse(slug: string) {
 
 export async function bookRoom(day: string) {
   try {
-    await site.data.lessons.mine.create({ day });
+    await site.data.lessons.create({ day });
     return "booked";
   } catch (error) {
     if (refused(error, "full")) return "full";

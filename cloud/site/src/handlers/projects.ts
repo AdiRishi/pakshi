@@ -15,7 +15,7 @@ site.job("start-dead-runs-again", {
   cron: "* * * * *",
   async run({ now }) {
     const lastSign = new Date(now.getTime() - silence);
-    const dead = site.data.projects.all({
+    const dead = site.system.data.projects.all({
       where: { run: { not: null }, progressAt: { lt: lastSign } },
     });
     for await (const { id } of dead) await start(id);
@@ -100,7 +100,7 @@ site.action("organizations", "limit", {
   confirm: "Projects that are there already stay, also if this is less.",
   input: { projectLimit: field.number({ min: 0, max: 1000, label: "Projects" }) },
   async run({ record, input }) {
-    await site.data.organizations.update(record.id, input);
+    await site.system.data.organizations.update(record.id, input);
     return `${record.name} can have ${input.projectLimit} projects.`;
   },
 });

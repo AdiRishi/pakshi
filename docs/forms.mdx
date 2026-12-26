@@ -78,7 +78,7 @@ import { site } from "../site";
 
 site.on("form.submitted", async ({ record }) => {
   if (!record.xray) return;
-  await site.email.send({
+  await site.system.email.send({
     to: "radiology@harbour.example",
     subject: `An X-ray from ${record.name}`,
     text: "It is with the enquiry in Studio.",
@@ -99,7 +99,7 @@ site.action("enquiries", "ask-for-a-call", {
   label: "Ask them to call",
   needs: "enquiries.edit",
   async run({ record }) {
-    await site.email.send({
+    await site.system.email.send({
       to: record.email,
       subject: "Please call us",
       text: "Thank you for your question. Please call the practice, so that a dentist can ask you more.",

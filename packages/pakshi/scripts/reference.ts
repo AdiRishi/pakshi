@@ -36,7 +36,17 @@ const sections: readonly Section[] = [
       },
     },
   },
-  { title: "The site", guide: "pages", from: { "src/site.ts": { Site: "`site`" } } },
+  {
+    title: "The site",
+    guide: "pages",
+    from: {
+      "src/site.ts": {
+        Site: "`site`, for the visitor",
+        System: "`site.system`, for the business",
+        Parts: "What both have",
+      },
+    },
+  },
   {
     title: "`site.data.<name>`",
     guide: "records",
@@ -54,7 +64,7 @@ const sections: readonly Section[] = [
         SingleClient: "Read a `single()`",
         Writes: "Change records and forms",
         Condition: "Options of `update` and `delete`",
-        RecordsClient: "Limits and owners",
+        RecordsClient: "How much is left",
         BatchWrites: "In `site.batch`",
       },
     },
@@ -93,9 +103,15 @@ const sections: readonly Section[] = [
     },
   },
   {
-    title: "`site.accounts`",
+    title: "`site.accounts` and `site.system.accounts`",
     guide: "accounts",
-    from: { "src/features/accounts.ts": { Accounts: "Methods", Account: "An account" } },
+    from: {
+      "src/features/accounts.ts": {
+        Accounts: "`site.accounts`, for the visitor",
+        AccountsSystem: "`site.system.accounts`, for the business",
+        Account: "An account",
+      },
+    },
   },
   {
     title: "`site.access` and `site.system.access`",
@@ -165,7 +181,7 @@ const sections: readonly Section[] = [
     },
   },
   {
-    title: "`site.email`",
+    title: "`site.system.email`",
     guide: "email",
     from: { "src/features/email.ts": { Email: "Methods" } },
   },

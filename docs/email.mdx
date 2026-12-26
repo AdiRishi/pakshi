@@ -34,8 +34,8 @@ export const signUp = createServerFn({ method: "POST" })
   .validator(z.object({ name: z.string().min(1).max(80), email: z.email().toLowerCase(), day: z.iso.date() }))
   .handler(async ({ data }) => {
     try {
-      const helper = await site.data.helpers.create(data);
-      await site.email.send({
+      const helper = await site.system.data.helpers.create(data);
+      await site.system.email.send({
         to: helper.email,
         subject: `See you on ${helper.day}`,
         text: `Thank you for helping.\n\nReply to this email if you can't come. The paths are here: ${site.url("/map")}`,
@@ -58,8 +58,8 @@ site.job("remind-helpers", {
   cron: "0 9 * * *",
   async run() {
     const tomorrow = site.today({ days: 1 });
-    for await (const { id, name, email } of site.data.helpers.all({ where: { day: tomorrow } }))
-      await site.email.send({
+    for await (const { id, name, email } of site.system.data.helpers.all({ where: { day: tomorrow } }))
+      await site.system.email.send({
         to: email,
         subject: "See you tomorrow",
         text: `Dear ${name}, please bring gloves.`,

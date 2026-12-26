@@ -11,7 +11,7 @@ site.action("visits", "confirm", {
   async run({ record, input }) {
     if (!record.days.some(({ day }) => day === input.day))
       return "The family didn't offer this day. Nothing was changed.";
-    await site.data.visits.update(record.id, { status: "Confirmed", visitOn: input.day });
+    await site.system.data.visits.update(record.id, { status: "Confirmed", visitOn: input.day });
     return `${record.family} are coming on ${input.day}`;
   },
 });
@@ -22,7 +22,7 @@ site.action("visits", "decline", {
   when: { status: "Waiting" },
   confirm: "The family gets an email that this doesn't work.",
   async run({ record }) {
-    await site.data.visits.update(record.id, { status: "Declined" });
+    await site.system.data.visits.update(record.id, { status: "Declined" });
   },
 });
 
@@ -33,7 +33,7 @@ site.report("visits-by-month", {
   columns: { month: field.text(), families: field.number(), children: field.number() },
   async rows() {
     const months = new Map<string, { families: number; children: number }>();
-    for await (const { visitOn, children } of site.data.visits.all({
+    for await (const { visitOn, children } of site.system.data.visits.all({
       where: { status: "Confirmed" },
     })) {
       const month = visitOn?.slice(0, 7) ?? "";

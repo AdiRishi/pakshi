@@ -140,7 +140,7 @@ it("names an amount without telling it to staff who see none, also inside a list
     funds: [{ id: "a", fund: "Roof", part: amount(4500) }],
     extras: [{ id: "b", extra: amount(6700) }],
   };
-  const pledge = { change: "create", collection: "pledges", mine: false, id: "asha", values };
+  const pledge = { change: "create", collection: "pledges", id: "asha", values };
   await askAsSite("data.write", { changes: [pledge] }, null);
   await settle();
   const told = (await readEmails()).filter(({ subject }) => subject === "Pledges: Asha");

@@ -8,7 +8,7 @@ import { filterOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { Change as Asked, Row } from "../contract/index.ts";
 import { keyCondition } from "../reading/get.ts";
-import { signedIn, type Condition } from "../reading/scope.ts";
+import { namesOnlyOf, ownerToWrite, type Condition } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -37,7 +37,10 @@ const ownerIn = Effect.fnUntraced(function* (
         ? `${name}.accountId is required.`
         : `${name}.accountId is the visitor's own. Leave it out.`,
     says: forStaff.said("record.chooseOwner"),
-    fix: account === null ? `Pass accountId, or use mine for the visitor's own.` : "Leave it out.",
+    fix:
+      account === null
+        ? "Pass accountId, as site.system acts for nobody in particular."
+        : "Leave it out.",
     collection: name,
     fields: ["accountId"],
   });
@@ -61,7 +64,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       fix: "If your code writes this, make the collection with records().",
       collection: name,
     });
-  const account = asked.mine ? yield* signedIn(collection) : null;
+  const account = yield* ownerToWrite(collection);
   const target: Target = { where: byId(asked.id), account };
   const fields = fieldsOf(definition);
 
@@ -69,10 +72,12 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
     case "create": {
       const { accountId, rest } = yield* ownerIn(collection, asked.values, account);
       const values = yield* withHiddenAmounts(fields, rest, {});
-      const record = yield* readNew(collection, { id: asked.id, values, accountId }, account);
+      // Pakshi saves a form as the business, and a visitor has filled it in.
+      const mine = definition.made === "form" ? yield* namesOnlyOf : account;
+      const record = yield* readNew(collection, { id: asked.id, values, accountId }, mine);
       yield* checkLocked(fields, {}, record.values, { mayBring: true });
       return {
-        change: { change: "create", collection, record, mine: account } satisfies Change,
+        change: { change: "create", collection, record, mine } satisfies Change,
         saved: target,
         files: yield* useFiles(collection, record.id, record.values),
       };
@@ -99,7 +104,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
     }
     case "upsert": {
       const found: Target = {
-        where: yield* keyCondition(collection, asked.key, { mine: asked.mine, language: null }),
+        where: yield* keyCondition(collection, asked.key, { language: null }),
         account,
       };
       const repeated = Object.keys(asked.values).find((field) => field in asked.key);

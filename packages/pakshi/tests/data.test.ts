@@ -107,7 +107,7 @@ it("sends uploads beside the message, and values in the form that the Runtime re
   const { visit, calls } = openSite(site, { answer: () => [{ id: "v1" }] });
   const photo = new File(["pixels"], "boat.jpg", { type: "image/jpeg" });
   await visit(() =>
-    site.data.visits.mine.create({
+    site.data.visits.create({
       photo,
       paid: money("250.50", "INR"),
       starts: new Date("2027-06-01T03:30:00Z"),
@@ -121,7 +121,6 @@ it("sends uploads beside the message, and values in the form that the Runtime re
       {
         change: "create",
         collection: "visits",
-        mine: true,
         values: {
           photo: { $file: 0 },
           paid: { $money: [25_050, "INR"] },
@@ -169,14 +168,14 @@ it("saves a picture and a text again as they were read, also after a trip to the
   const visits = { photo: { $image: picture }, starts: course.starts };
   const { visit, calls } = openSite(site, { answer: () => [visits] });
   await visit(async () => {
-    const saved = await site.data.visits.create({
+    const saved = await site.system.data.visits.create({
       accountId: "a1",
       photo: { ...picture },
       paid: money(1, "INR"),
       starts: new Date(course.starts.$date),
       people: 1,
     });
-    await site.data.visits.update("v1", { photo: structuredClone(saved.photo) });
+    await site.system.data.visits.update("v1", { photo: structuredClone(saved.photo) });
   });
 
   expect(calls.at(-1)?.input).toMatchObject({
@@ -194,7 +193,7 @@ it("sends a batch as one call, in which a later change can name an earlier recor
   const site = makeSite();
   const { visit, calls } = openSite(site);
   const { result: id } = await visit(() =>
-    site.batch((data) => {
+    site.system.batch((data) => {
       data.visits.update("v1", { people: { add: 1 } }, { if: { version: "7" } });
       return data.visits.create({
         accountId: "a1",
@@ -223,8 +222,9 @@ it("gives a record the ID that something else knows it by", async () => {
     paid: money(0, "INR"),
     starts: new Date(0),
     people: 1,
+    accountId: "a1",
   };
-  await visit(() => site.data.visits.mine.create(values, { id: "from-before" }));
+  await visit(() => site.system.data.visits.create(values, { id: "from-before" }));
   expect(calls[0]?.input).toMatchObject({ changes: [{ change: "create", id: "from-before" }] });
 });
 
@@ -234,8 +234,10 @@ it("stops a filter that would match everything by mistake", async () => {
   const accountId = new Array<string>()[0];
 
   await expect(
-    // @ts-expect-error The compiler finds it here, but not in a filter that is put together in parts.
-    visit(() => site.data.visits.list({ where: { people: { gte: 2 }, accountId }, limit: 5 })),
+    visit(() =>
+      // @ts-expect-error The compiler finds it here, but not in a filter that is put together in parts.
+      site.system.data.visits.list({ where: { people: { gte: 2 }, accountId }, limit: 5 }),
+    ),
   ).rejects.toThrow("The filter visits.accountId is undefined. Leave it out to match all.");
   expect(calls).toEqual([]);
 });
@@ -283,7 +285,7 @@ it("lets the site's code tell a refusal from a fault", async () => {
   } as const;
   const { visit } = openSite(site, { answer: () => refusal });
   const { result: error } = await visit(() =>
-    site.data.visits.delete("v1").catch((cause: Error) => cause),
+    site.system.data.visits.delete("v1").catch((cause: Error) => cause),
   );
 
   if (!refused(error, "duplicate", "full")) throw new Error("It isn't recognised.");

@@ -11,7 +11,7 @@ export type Story = RecordOf<typeof site.data.stories>;
 const newestFirst = { language: "fr", orderBy: { publishedAt: "desc" } } as const;
 
 export const readStories = (language: Language, ids: readonly string[]) =>
-  site.data.stories.all({ language, where: { id: { in: ids } } });
+  site.system.data.stories.all({ language, where: { id: { in: ids } } });
 
 /** What a list shows of a story. Its text stays on the server. */
 export function toTeaser(story: Story, edition: Language) {
@@ -50,20 +50,26 @@ const pageOf = (after: string | undefined) => ({
 });
 
 export const storiesOfSection = (section: SectionName, edition: Language, after?: string) =>
-  toPage(site.data.stories.list({ ...pageOf(after), where: { section } }), edition);
+  toPage(site.system.data.stories.list({ ...pageOf(after), where: { section } }), edition);
 
 export const storiesOfTopic = (id: string, edition: Language, after?: string) =>
-  toPage(site.data.stories.list({ ...pageOf(after), where: { topicIds: { has: id } } }), edition);
+  toPage(
+    site.system.data.stories.list({ ...pageOf(after), where: { topicIds: { has: id } } }),
+    edition,
+  );
 
 export const storiesOfAuthor = (id: string, edition: Language, after?: string) =>
-  toPage(site.data.stories.list({ ...pageOf(after), where: { authorIds: { has: id } } }), edition);
+  toPage(
+    site.system.data.stories.list({ ...pageOf(after), where: { authorIds: { has: id } } }),
+    edition,
+  );
 
 export const newestStories = (edition: Language) =>
-  toPage(site.data.stories.list(pageOf(undefined)), edition);
+  toPage(site.system.data.stories.list(pageOf(undefined)), edition);
 
 /** Five main stories and the ten newest. If the editor left a place empty, the next story moves up. */
 export async function arrangeFront(edition: Language) {
-  const { leadId, secondIds, seo } = await site.data.front.get({ language: edition });
+  const { leadId, secondIds, seo } = await site.system.data.front.get({ language: edition });
   const placed = [leadId, ...(secondIds ?? [])].filter((id) => id !== null);
   const [chosen, newest] = await Promise.all([
     readChosen(placed, edition, readStories),
@@ -81,9 +87,17 @@ export async function readNext(story: Story, edition: Language) {
   const pages = missing
     ? await Promise.all([
         ...(story.topicIds ?? []).map((id) =>
-          site.data.stories.list({ ...newestFirst, where: { topicIds: { has: id } }, limit: 4 }),
+          site.system.data.stories.list({
+            ...newestFirst,
+            where: { topicIds: { has: id } },
+            limit: 4,
+          }),
         ),
-        site.data.stories.list({ ...newestFirst, where: { section: story.section }, limit: 7 }),
+        site.system.data.stories.list({
+          ...newestFirst,
+          where: { section: story.section },
+          limit: 7,
+        }),
       ])
     : [];
   const fitting = new Map(pages.flatMap(({ items }) => items).map((other) => [other.id, other]));

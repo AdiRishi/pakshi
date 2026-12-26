@@ -89,7 +89,7 @@ export const checkAll = Effect.fnUntraced(function* (
           mistakes: [
             ...problems
               .filter(({ field }) => field === null || !known.has(field))
-              .map(({ text }) => ({ file, text: text.replace(`${collection}.`, "") })),
+              .map(({ text }) => ({ file, text })),
             ...nowhere.map((reference) => ({
               file,
               text: `${reference.path} names "${reference.name}", which isn't in ${reference.to}. Import ${reference.to} first.`,

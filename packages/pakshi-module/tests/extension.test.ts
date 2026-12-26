@@ -18,6 +18,9 @@ const seats = defineExtension({
   },
   events: { sold: { row: field.number(), at: field.datetime() } },
   setup(own, options: { rows: number }) {
+    own.on("access.started", async () => {
+      await own.data.tickets.count();
+    });
     own.on("payment.paid", async ({ payment, created }) => {
       for (const { row } of created.tickets)
         await own.emit("sold", { row, at: payment.paidAt ?? own.now() });
@@ -104,6 +107,12 @@ it("keeps an extension's data, sales and events under its own name", async () =>
     },
   ]);
 
+  // Nobody visits in a handler, so an extension has to ask as the business there too.
+  const started = { eventId: "e3", accountId: "a1", opens: {} };
+  expect(
+    await askSite("handle", { handler: "event:pakshi-seats/access.started", input: started }),
+  ).toMatchObject({ failed: expect.stringContaining("Use own.system.data.tickets.") });
+
   await askSite("handle", {
     handler: "event:seats.sold",
     input: { eventId: "e2", row: 3, at: { $date: "2027-02-14T09:00:00.000Z" } },
@@ -116,6 +125,8 @@ it("keeps an extension's data, sales and events under its own name", async () =>
       "pakshi-seats/halls": { made: "content" },
       "pakshi-seats/tickets": { fields: { hallId: { to: "pakshi-seats/halls" } } },
     },
-    handlers: { events: ["pakshi-seats/payment.paid", "seats.sold"] },
+    handlers: {
+      events: ["pakshi-seats/access.started", "pakshi-seats/payment.paid", "seats.sold"],
+    },
   });
 });

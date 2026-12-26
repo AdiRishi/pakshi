@@ -59,17 +59,17 @@ Argument of type '"ping.anything"' is not assignable to parameter of type '"ping
 ## 98. An extension that adds accounts
 
 ```ts
-setup: (own, _options: {}) => ({ invite: (email: string) => own.accounts.add({ email }) }),
+setup: (own, _options: {}) => ({ invite: (email: string) => own.system.accounts.add({ email }) }),
 ```
 
 ```text
-Property 'add' does not exist on type 'Omit<Accounts<{ name: string; timeZone: string; languages: readonly [string]; data: {}; } & { email: { from: string; }; } & { accounts: { join: "anyone"; }; }>,…'.
+Property 'add' does not exist on type 'Omit<AccountsSystem<{ name: string; timeZone: string; languages: readonly [string]; data: {}; } & { email: { from: string; }; } & { accounts: { join: "anyone"; …'.
 ```
 
 ## 128. An extension that sends emails without asking for it
 
 ```ts
-hello: () => own.email.send({ to: "staff", subject: "x", text: "x" }),
+hello: () => own.system.email.send({ to: "staff", subject: "x", text: "x" }),
 ```
 
 ```text

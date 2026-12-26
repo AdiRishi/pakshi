@@ -66,7 +66,8 @@ export const prepareHold = Effect.fnUntraced(function* (
     accountId: collections[record.collection]?.owned ? payment.accountId : null,
     paymentId: payment.id,
   }));
-  return holdWith(Effect.succeed(yield* records.hold(made, { until, by })));
+  const areTheirs = (yield* Call).visitor !== null;
+  return holdWith(Effect.succeed(yield* records.hold(made, { until, by, areTheirs })));
 });
 
 /** Closes other payments of this buyer that hold places in the same collections. */

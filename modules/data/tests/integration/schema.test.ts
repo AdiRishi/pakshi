@@ -165,7 +165,7 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
     const values = Object.fromEntries(given.map(([name, field]) => [name, valueFor(field)]));
     const old = random.chance(0.5) ? random.pick([...written.keys(), ""]) : "";
     const id = old || crypto.randomUUID();
-    const change = { collection: "things", mine: false, id, values };
+    const change = { collection: "things", id, values };
     const isIn = await site
       .write([old ? { ...change, change: "update", if: null } : { ...change, change: "create" }], {
         release,

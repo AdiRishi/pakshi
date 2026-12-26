@@ -45,11 +45,12 @@ export const submit = Effect.fn("forms.submit")(function* (
   const id = crypto.randomUUID();
   const all = definition.staffQuestions ? { ...values, answers } : values;
 
-  const withFiles = Effect.provideService(Call, { ...call, files });
+  // Pakshi saves the answers. A visitor can't write to a form in any other way.
+  const withFiles = Effect.provideService(Call, { ...call, actor: "business", files });
   if (!wrong.length) {
     const replies = yield* replyLater(collection, id, language);
     yield* write(
-      { changes: [{ change: "create", collection: name, mine: false, id, values: all }] },
+      { changes: [{ change: "create", collection: name, id, values: all }] },
       Effect.all(replies),
     ).pipe(withFiles);
     return;

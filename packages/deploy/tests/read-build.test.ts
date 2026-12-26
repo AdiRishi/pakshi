@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
@@ -13,7 +14,7 @@ const read = (directory: string) =>
   Effect.runPromise(readBuild(directory).pipe(Effect.provide(NodeServices.layer)));
 
 const definition = {
-  format: 4,
+  format: siteFormat,
   name: "Shop",
   timeZone: "Europe/London",
   languages: ["en"],

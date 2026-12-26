@@ -58,7 +58,6 @@ export const email = contract("email", {
         secret: Schema.Boolean,
       },
       output: Schema.Void,
-      who: { visitor: true },
       waits: true,
       thing: "sent_email",
     }),

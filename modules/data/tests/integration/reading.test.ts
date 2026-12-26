@@ -1,5 +1,6 @@
 import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
@@ -60,6 +61,67 @@ it("leaves private fields out of every answer until somebody asks", async () => 
     fields: ["fee"],
   });
   expect((await site.list("talks", { ...byVideo, withPrivate: true })).items).toHaveLength(1);
+});
+
+it("brings private fields to a visitor only for what they may open", async () => {
+  const site = await openSite(
+    siteOf({
+      courses: collection("content", { title: text, video: { kind: "text", private: true } }),
+      stays: collection(
+        "records",
+        {
+          room: text,
+          code: { kind: "text", private: true },
+          link: { kind: "privateLink", path: "/stays/$token" },
+        },
+        { owned: true },
+      ),
+    }),
+  );
+  for (const title of ["Raga", "Rhythm"]) {
+    const entry = { collection: "courses", id: title };
+    const values = { title, video: `film of ${title}` };
+    const { revision } = await site.during(
+      saveDraft({ ...entry, language: null, values, revision: null }),
+    );
+    await site.during(publish({ ...entry, languages: ["en"], revision }));
+  }
+  const asha = signedInAs("asha");
+  await site.rows(`INSERT INTO access_grants (account_id, collection, entry, kind, source, since, closes_because)
+    VALUES ('asha', 'courses', 'Raga', 'gift', 'staff', 0, 'removed')`);
+  const asked = { withPrivate: true, orderBy: [["title", "asc"]] } as const;
+  const opened = async (asker = asha) =>
+    (await site.list("courses", asked, asker)).items.map((one) => [one.opened, one.video]);
+
+  expect(await opened()).toEqual([
+    [true, "film of Raga"],
+    [false, undefined],
+  ]);
+  expect(await opened(signedInAs(null))).toEqual([
+    [false, undefined],
+    [false, undefined],
+  ]);
+  expect(await site.get("courses", "Rhythm", { withPrivate: true })).toMatchObject({
+    opened: true,
+    video: "film of Rhythm",
+  });
+  expect(await site.get("courses", "Raga", {}, asha)).not.toHaveProperty("opened");
+  await expect(
+    site.list("courses", { withPrivate: true, orderBy: [["video", "asc"]] }, asha),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["video"] });
+
+  await site.create("stays", { room: "Loft", code: "4711" }, asha);
+  const [stay] = (await site.list("stays", { withPrivate: true }, asha)).items;
+  expect(stay).toMatchObject({ opened: true, code: "4711" });
+  const { $link } = Schema.decodeUnknownSync(
+    Schema.Struct({ $link: Schema.Struct({ token: Schema.String }) }),
+  )(stay?.link);
+  // Whoever holds the link reads the record, and none of what it keeps private.
+  const byLink = { link: $link.token };
+  const guest = await site.get("stays", byLink, { withPrivate: true }, signedInAs("tom"));
+  expect(guest).toMatchObject({ opened: false, room: "Loft" });
+  expect(guest).not.toHaveProperty("code");
+  expect(guest).not.toHaveProperty("link");
 });
 
 it("turns every page once while others add records, in any order", async () => {

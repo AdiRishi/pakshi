@@ -22,8 +22,8 @@ const sumPounds = (amounts: Amounts) =>
 /** Reads everything once, and returns what one month in Chennai was like, such as "2027-01". */
 export async function openBooks() {
   const [payments, moves] = await Promise.all([
-    Array.fromAsync(site.payments.all()),
-    Array.fromAsync(site.data.memberMoves.all()),
+    Array.fromAsync(site.system.payments.all()),
+    Array.fromAsync(site.system.data.memberMoves.all()),
   ]);
   const refunds = payments.flatMap((payment) => payment.refunds);
   return (month: string) => {
@@ -46,11 +46,11 @@ export async function openBooks() {
 export async function listQuietStudents() {
   const since = hoursAfter(site.now(), -24 * DAYS_WITHOUT_PRACTICE);
   const active = new Set<string>();
-  for await (const { accountId } of site.data.progress.all({
+  for await (const { accountId } of site.system.data.progress.all({
     where: { updatedAt: { gte: since } },
   }))
     active.add(accountId);
-  for await (const { accountId } of site.data.homework.all({
+  for await (const { accountId } of site.system.data.homework.all({
     where: { createdAt: { gte: since } },
   }))
     active.add(accountId);
@@ -58,7 +58,7 @@ export async function listQuietStudents() {
   const quiet = [];
   for await (const { account, grants } of site.system.access.holders("courses")) {
     if (active.has(account.id) || grants[0].since > since) continue;
-    const { items } = await site.data.progress.list({
+    const { items } = await site.system.data.progress.list({
       where: { accountId: account.id },
       orderBy: { updatedAt: "desc" },
       limit: 1,

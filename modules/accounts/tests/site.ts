@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { StaffAddresses } from "@repo/email";
 import {
@@ -57,7 +57,7 @@ const definitionWith = (
   accounts: Partial<Accounts> = {},
   site: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "Tom & <Asha>",
   timeZone: "Asia/Kolkata",
   languages: ["en-GB", "fr"],

@@ -9,6 +9,7 @@ import {
   type Fields,
   permissionsIn,
   type SiteDefinition,
+  siteFormat,
 } from "@repo/definition";
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
@@ -61,7 +62,7 @@ const shop: NonNullable<SiteDefinition["shop"]> = {
   fields: { maker: { kind: "text", optional: true } },
 };
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Moor & Loom",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],

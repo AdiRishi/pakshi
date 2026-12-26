@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@repo/access": "workspace:*",
     "@repo/accounts": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",

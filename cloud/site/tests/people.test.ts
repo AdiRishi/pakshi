@@ -63,7 +63,7 @@ it("shows somebody who was invited to one project that one alone", async () => {
     ),
   );
   const other = await mia.visitor.run(() =>
-    site.data.projects.create({ organizationId: mia.organizationId, name: "mia-secret" }),
+    site.system.data.projects.create({ organizationId: mia.organizationId, name: "mia-secret" }),
   );
   const ben = await arrive("ben@example.com");
   expect(await ben.ask((cloud) => cloud.account.projects())).toEqual([{ name: "mia-site" }]);

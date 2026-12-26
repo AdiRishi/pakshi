@@ -27,7 +27,7 @@ export {
   storedOr,
 } from "./stored/decode.ts";
 export { encode } from "./stored/encode.ts";
-export { misfit } from "./stored/accepts.ts";
+export { acceptsOf, misfit } from "./stored/accepts.ts";
 export {
   type Filtered,
   type Test,
@@ -44,7 +44,7 @@ export { Stored, storedInside, type StoredValue, type Values } from "./stored/va
 export { clockTimeOf, momentOf } from "./text/clock-time.ts";
 export { fromText } from "./text/from-text.ts";
 export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
-export { forPeople, saidTo } from "./checking/for-people.ts";
+export { forPeople, saidAt, saidTo } from "./checking/for-people.ts";
 export { type Problem, inside, problemAt, refuseProblems } from "./checking/problems.ts";
 export { sayTo, type Reason } from "./checking/reasons.ts";
 export {

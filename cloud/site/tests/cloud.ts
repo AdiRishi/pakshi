@@ -29,7 +29,7 @@ afterAll(() => local.stop());
 // All test files share one account, and one of them publishes a version that doesn't work.
 const operator = await local.visitor();
 await operator.run(() =>
-  site.data.runtimes.create({
+  site.system.data.runtimes.create({
     name: runtime,
     storedAt: site.now(),
     releasedAt: site.now(),
@@ -140,7 +140,7 @@ export async function invite(name: string) {
     params,
     ask,
     /** What the operator sees. */
-    record: () => visitor.run(async () => site.data.projects.get({ id: projectId })),
+    record: () => visitor.run(async () => site.system.data.projects.get({ id: projectId })),
     status: () => ask((cloud) => cloud.project.status({ params })),
     upload: (page: Page) => upload(ask, params, page),
     want,
@@ -197,7 +197,7 @@ export const publish = (
   });
 
 export const openRuntime = async ({ visitor }: Invited, name: string) => {
-  const runtime = await visitor.run(() => site.data.runtimes.get({ name }));
+  const runtime = await visitor.run(() => site.system.data.runtimes.get({ name }));
   if (!runtime) throw new Error(`The site doesn't know the Runtime ${name}.`);
   return runtime;
 };

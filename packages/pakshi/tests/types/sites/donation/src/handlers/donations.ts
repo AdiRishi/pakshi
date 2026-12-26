@@ -3,7 +3,7 @@ import { site } from "../site";
 site.on("payment.paid", async ({ payment }) => {
   if (payment.metadata.kind !== "donation" || payment.renewal) return;
   const { buyer, amount, subscription } = payment;
-  await site.email.send({
+  await site.system.email.send({
     to: buyer.email,
     subject: "Thank you for your donation",
     text: subscription

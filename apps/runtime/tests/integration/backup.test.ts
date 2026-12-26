@@ -1,4 +1,4 @@
-import { type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { type DeployerPurpose, newDeployerKey } from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
@@ -8,7 +8,7 @@ import { inDatabase, rows } from "../support/database.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
@@ -25,7 +25,7 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
   const statements = [
     ...without.map((table) => `DELETE FROM ${table}`),
     ...files,
-    ...afterwards.map((sql) => sql.replaceAll("$moment", "0")),
+    ...afterwards,
     ...withoutKey,
   ];
   const run = inDatabase((sql) => statements.forEach((statement) => sql.exec(statement)));

@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Place } from "@repo/definition/hosting";
 import {
   accountId,
@@ -67,7 +67,7 @@ const hurried = () => {
 };
 
 const definitionOf = (change: Partial<SiteDefinition>): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "Shop",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

@@ -6,26 +6,26 @@ import { priceOf } from "../stays";
 site.on("payment.paid", async ({ payment, created }) => {
   for (const { name, email, link, owed } of created.stays)
     if (email)
-      await site.email.send({
+      await site.system.email.send({
         to: email,
         subject: "Your beds are booked",
         text: `Dear ${name}, see or cancel your stay here: ${link.url}\n\n${owed.text} is left to pay.`,
       });
   if (payment.for?.stays && payment.once === "rest")
-    await site.data.stays.update(payment.for.stays, { owed: money(0, "GBP") });
+    await site.system.data.stays.update(payment.for.stays, { owed: money(0, "GBP") });
 });
 
 site.job("ask-for-the-rest", {
   cron: "0 9 * * *",
   async run() {
-    for await (const stay of site.data.stays.all({
+    for await (const stay of site.system.data.stays.all({
       where: {
         arrives: { gt: site.today(), lte: site.today({ days: 7 }) },
         paymentId: { not: null },
       },
     })) {
       if (!stay.email || !stay.owed.minorUnits) continue;
-      const { url } = await site.payments.start({
+      const { url } = await site.system.payments.start({
         title: `The rest, ${stay.arrives} to ${stay.leaves}`,
         amount: stay.owed,
         for: { stays: stay.id },
@@ -33,7 +33,7 @@ site.job("ask-for-the-rest", {
         buyer: { name: stay.name, email: stay.email },
         returnTo: "/paid",
       });
-      await site.email.send({
+      await site.system.email.send({
         to: stay.email,
         subject: "See you next week",
         text: `Please pay the rest, ${stay.owed.text}, here: ${url}`,
@@ -55,14 +55,14 @@ site.action("dorms", "phone-booking", {
   async run({ record, input }) {
     const total = await priceOf(input);
     if (!total) return "Add a season with a price first.";
-    await site.data.stays.create({ ...input, dormId: record.id, total, owed: total });
+    await site.system.data.stays.create({ ...input, dormId: record.id, total, owed: total });
     return `${input.name} pays ${total.text} on arrival.`;
   },
 });
 
 site.on("subscription.ended", async ({ removed }) => {
   for (const { name } of removed.lockers)
-    await site.email.send({
+    await site.system.email.send({
       to: "staff",
       subject: "A locker is free",
       text: `${name} doesn't rent one any more.`,
@@ -79,7 +79,7 @@ site.report("arrivals", {
     owed: field.money({ currency: "GBP" }),
   },
   async rows() {
-    const { items } = await site.data.stays.list({
+    const { items } = await site.system.data.stays.list({
       where: { arrives: { gte: site.today() } },
       orderBy: { arrives: "asc" },
       limit: 100,
