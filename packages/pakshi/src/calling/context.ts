@@ -7,6 +7,7 @@ import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";
 import type { QuestionsByForm, Thanks } from "../worker/questions.ts";
+import type { Answer } from "./calls.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
 import type { NewCookie } from "./cookies.ts";
 
@@ -38,6 +39,8 @@ export interface Context {
   readonly reads: string;
   /** `null` in a handler. */
   readonly visitor: Visitor | null;
+  /** Whose session it is, once a query of the page has asked. */
+  account?: Promise<Answer<"accounts.current">>;
   /** What staff ask in the forms of the site. */
   readonly questions: QuestionsByForm;
   /** What staff say to a visitor who has just sent a form without JavaScript. */
