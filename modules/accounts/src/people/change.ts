@@ -91,6 +91,8 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       const isNew = may_sign_in && !before.may_sign_in;
       yield* checkFindable(next);
       const isTheirsNow = email !== null && email !== before.email;
+      // The block holds for the mailboxes that they had when it began.
+      if (isTheirsNow && before.blocked_at !== null) return yield* refuseBlocked;
       if (isNew || isTheirsNow) yield* checkOpens(before);
       if (isNew) yield* checkRequired(next);
       if (isTheirsNow && before.email !== null)

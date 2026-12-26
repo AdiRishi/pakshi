@@ -51,6 +51,7 @@ export const blockPerson = Effect.fn("accounts.block")(function* ({
         sql`DELETE FROM accounts_sessions WHERE account_id = ${id}`,
         // The address can belong to somebody else once it is let in again.
         sql`DELETE FROM accounts_logins WHERE account_id = ${id}`,
+        sql`DELETE FROM accounts_passkeys WHERE account_id = ${id}`,
         // The clean-up forgets whoever never finished signing in, and they have to stay known.
         sql`UPDATE accounts SET unfinished_since = NULL WHERE id = ${id}`,
       ]);

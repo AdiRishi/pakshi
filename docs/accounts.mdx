@@ -398,6 +398,7 @@ A block is about one account. As long as it holds, nobody can make a new account
 
 - **Accounts in that mailbox that are there already go on.** A mother and her child can share one. The page of a person in Studio names the others, so staff can block those too.
 - **For somebody else in the same mailbox,** staff add them in Studio. In your code, `add` refuses them with `not_allowed`, unless you pass `isSomebodyElse: true`. Only do that if a person has decided it, and not with what a visitor typed.
+- **Whoever deletes their own account in such a mailbox** needs staff to come back, because theirs would be a new one.
 - **An alias of the same mailbox gets in,** because only your email provider knows it.
 - **A block ends with the account.** If staff delete a blocked person, their address can come back.
 

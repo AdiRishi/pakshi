@@ -102,6 +102,12 @@ it("blocks one account, lets no new one into its mailbox, and leaves those that 
   for (const email of ["anna@school.example", "a.nn@school.example"])
     expect(await comesIn(site, email)).toBe(true);
 
+  // The block holds for this mailbox, so nobody gives them another one meanwhile.
+  const { version = null } = accountIn(await site.ask("accounts.open", { id: childId }));
+  expect(
+    await site.ask("accounts.change_address", { id: childId, version, email: "a@home.example" }),
+  ).toMatchObject({ refused: { code: "not_allowed" } });
+
   // Somebody decides that it is another child.
   const second = { person: { email: "ann+2@school.example" }, invite: null };
   expect(await site.ask("accounts.add", second)).toMatchObject({
