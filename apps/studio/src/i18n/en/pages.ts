@@ -130,8 +130,7 @@ export const pages = {
       "{{email}} gets an account, and a link to the page where they sign in on your website.",
     send: "Send",
     email: "Email",
-    emailFixed:
-      'They have signed in with this address. "Change the address" is in the menu at the top.',
+    emailFixed: 'They have signed in already. "Change the address" is in the menu at the top.',
     address: "Change the address",
     addressTitle: "Another address for {{name}}",
     addressHelp:

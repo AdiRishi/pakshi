@@ -55,7 +55,7 @@ export const changeAddress = Effect.fn("accounts.change_address")(function* ({
     return yield* staffRefusal("condition", forStaff.said("person.changed"));
   if (address === person.email) return yield* showPerson(person);
   const reader = chooseLanguage(person.language ?? "", definition);
-  const done = yield* readdress(id, { address, isProven: false, reader });
+  const done = yield* readdress(id, { address, by: "staff", reader });
   if (done.is === "taken") return yield* addressTaken;
   if (done.after.may_sign_in && definition.email)
     yield* (yield* Email).tell(

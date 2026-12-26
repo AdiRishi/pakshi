@@ -104,6 +104,9 @@ export const en = {
   "mail.replacedText":
     "We write to another address from now on, and this one no longer opens your account.",
   "mail.replacedCare": "If that wasn't you, tell {site} at once.",
+  "mail.replacedByStaff":
+    "Somebody at {site} gave your account another address on {day}. We write to that one from now on, and this one no longer opens your account.",
+  "mail.replacedByStaffCare": "If you didn't ask for that, answer this email at once.",
   "mail.given": "Your account at {site} has this address now",
   "mail.givenHeading": "Your account has this address now",
   "mail.givenText": "{site} has changed it for you. Sign in with this address from now on.",

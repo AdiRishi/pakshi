@@ -118,6 +118,9 @@ export const ar = translation<typeof en>()({
   "mail.replacedHeading": "تغيّر عنوانك",
   "mail.replacedText": "سنكتب من الآن إلى عنوان آخر، ولم يعد هذا العنوان يفتح حسابك.",
   "mail.replacedCare": "إن لم تكن أنت من فعل ذلك فأخبر {site} فورًا.",
+  "mail.replacedByStaff":
+    "غيّر شخص لدى {site} عنوان حسابك في {day}. سنكتب من الآن إلى العنوان الجديد، ولم يعد هذا العنوان يفتح حسابك.",
+  "mail.replacedByStaffCare": "إن لم تطلب ذلك فأجب عن هذه الرسالة فورًا.",
   "mail.given": "أصبح هذا العنوان لحسابك لدى {site}",
   "mail.givenHeading": "أصبح هذا العنوان لحسابك",
   "mail.givenText": "غيّره {site} من أجلك. سجّل الدخول بهذا العنوان من الآن.",

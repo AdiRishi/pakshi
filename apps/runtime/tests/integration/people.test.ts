@@ -306,19 +306,32 @@ it("gives somebody who lost their mailbox another address, with a code and a lin
   const withPhone = await withApp(olga);
   expect(await withPhone.call("accounts.change_address", change)).toMatchObject({
     email: "asha@work.example",
-    isEmailProven: false,
+    hasSignedIn: true,
   });
   expect(await linkNow()).not.toEqual(link);
+  // Before Asha has used it, a second change takes a code too.
+  const opened = await olga.call("accounts.open", { id });
+  const next = { email: "hal@home.example" };
+  await expect(
+    olga.call("accounts.change", { id, version: opened.version, values: next }),
+  ).rejects.toMatchObject({ code: "invalid" });
   await settle();
   expect((await readEmails()).map(({ to }) => to)).toEqual(
     expect.arrayContaining([before, "asha@work.example"]),
   );
-  const { items } = await olga.call("activity.list", { search: null, limit: 10, cursor: null });
-  expect(items).toContainEqual(
+  const told = (await readEmails()).find(({ to }) => to === before);
+  expect(told?.text).toContain("Somebody at A site gave your account another address");
+  const log = async () =>
+    (await olga.call("activity.list", { search: null, limit: 10, cursor: null })).items;
+  expect(await log()).toContainEqual(
     expect.objectContaining({
       operation: "accounts.change_address",
       by: expect.objectContaining({ name: "Olga" }),
       changes: [expect.objectContaining({ before, after: "asha@work.example" })],
     }),
+  );
+  await olga.call("accounts.delete", { id });
+  expect((await log()).map(({ says }) => says)).toContain(
+    `Gave an account that was deleted (${id}) another email address`,
   );
 });

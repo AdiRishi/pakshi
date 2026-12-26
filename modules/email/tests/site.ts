@@ -94,7 +94,7 @@ const code = defineEmail({
   id: "accounts.code",
   title: "A code",
   when: "When somebody signs in.",
-  canChange: [],
+  isAboutSafety: true,
   says: words,
   texts: { subject: "code", heading: "code", opening: "code" },
   labels: {},

@@ -1,17 +1,18 @@
 import type { Reader } from "@repo/definition/texts";
 import { Email } from "@repo/email";
 import { Call, Database, keepLinesOf } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { replacedAddressEmail } from "../emails.ts";
+import { replacedAddressEmail, replacedByStaffEmail } from "../emails.ts";
 import { codeOf } from "../sign-in/stored-code.ts";
 import { savePerson } from "./change.ts";
 import { findPerson, findPersonByEmail, noAccount } from "./rows.ts";
 
 interface NewAddress {
   readonly address: string;
-  /** Whether they have read an email there. */
-  readonly isProven: boolean;
+  /** They have typed a code that went there. Staff can't know whether the person reads it. */
+  readonly by: "themselves" | "staff";
   /** Who reads the notice to the old address. */
   readonly reader: Reader;
 }
@@ -23,7 +24,7 @@ interface NewAddress {
  */
 export const readdress = Effect.fnUntraced(function* (
   id: string,
-  { address, isProven, reader }: NewAddress,
+  { address, by, reader }: NewAddress,
 ) {
   const { sql, batch } = yield* Database;
   const before = yield* findPerson(id);
@@ -35,6 +36,7 @@ export const readdress = Effect.fnUntraced(function* (
     // Somebody proved the address, saw the site's questions and left. Nothing belongs to them yet.
     yield* sql`DELETE FROM accounts WHERE id = ${owner.id}`;
   }
+  const isProven = by === "themselves";
   const after = yield* savePerson(id, () => Effect.succeed({ email: address }));
   const old = before.email ?? "";
   yield* batch([
@@ -44,8 +46,14 @@ export const readdress = Effect.fnUntraced(function* (
     sql`DELETE FROM accounts_sessions WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, { type: "sign-in", email: old })}`,
   ]);
-  const { name: site, email: sends } = (yield* Call).release.definition;
-  if (old && sends)
-    yield* (yield* Email).tell(replacedAddressEmail, { site }, { to: old, reader, secret: false });
+  const { name: site, email: sends, timeZone } = (yield* Call).release.definition;
+  if (old && sends) {
+    const { tell } = yield* Email;
+    const sending = { to: old, reader, secret: false } as const;
+    const on = { day: yield* Clock.currentTimeMillis, timeZone };
+    yield* isProven
+      ? tell(replacedAddressEmail, { site }, sending)
+      : tell(replacedByStaffEmail, { site, on }, sending);
+  }
   return { is: "right", before, after: { ...after, email_proven: isProven } } as const;
 });

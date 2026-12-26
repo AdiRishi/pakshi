@@ -1,7 +1,6 @@
 import { Database, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Effect from "effect/Effect";
-import type { Fragment } from "effect/sql/Statement";
 
 import { Books } from "./books/books.ts";
 import { together } from "./books/change.ts";
@@ -34,39 +33,43 @@ export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }:
   );
 });
 
-interface Readdressed {
+interface Owner {
   readonly account: string;
+  readonly proven: string | null;
+}
+/**
+ * What belongs to a person: what their account paid, and what somebody bought with an address that they
+ * have signed in with. An open sale of a guest isn't bought yet, and somebody may be paying for it in
+ * another browser. What an account opens and what moves with it both come from here.
+ */
+const theirs = Effect.fnUntraced(function* ({ account, proven }: Owner) {
+  const { sql } = yield* Database;
+  const asGuest = sql`account_id IS NULL AND lower(buyer_email) = ${proven?.toLowerCase() ?? null}`;
+  return {
+    payments: sql`(account_id = ${account} OR (${asGuest}
+      AND (state <> 'open' OR renewal = 1 OR for_id IS NOT NULL)))`,
+    payments_subscriptions: sql`(account_id = ${account} OR (${asGuest}))`,
+  };
+});
+
+interface Readdressed extends Owner {
   readonly before: string;
   readonly now: string;
-  readonly wasProven: boolean;
 }
 /**
  * What comes about a payment or a subscription goes to the new address, also about an old one. The links
  * in earlier emails open nothing any more, because whoever reads the old mailbox could stop a
  * subscription with one, or learn the new address from the page of the bank.
  */
-export const readdressBooks = Effect.fnUntraced(function* ({
-  account,
-  before,
-  now,
-  wasProven,
-}: Readdressed) {
+export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...owner }: Readdressed) {
   const { sql, batch } = yield* Database;
-  const theirs = (bought: Fragment) => sql`lower(buyer_email) = ${before.toLowerCase()}
-    AND (account_id = ${account} OR (account_id IS NULL AND ${Number(wasProven)} AND ${bought}))`;
-  // Somebody can still be paying for the rest in another browser, which only knows them as a guest.
-  const isBought = sql`(state <> 'open' OR renewal = 1 OR for_id IS NOT NULL)`;
+  const { account } = owner;
   const newSecret = sql`secret = lower(hex(randomblob(20)))`;
   yield* batch([
-    ...(
-      [
-        ["payments", isBought],
-        ["payments_subscriptions", sql`TRUE`],
-      ] as const
-    ).map(
-      ([table, bought]) => sql`UPDATE ${sql(table)} SET buyer_email = ${now},
+    ...Object.entries(yield* theirs(owner)).map(
+      ([table, mine]) => sql`UPDATE ${sql(table)} SET buyer_email = ${now},
         version = version + 1, guest = iif(account_id IS NULL, NULL, guest),
-        account_id = ${account} WHERE ${theirs(bought)}`,
+        account_id = ${account} WHERE ${mine} AND lower(buyer_email) = ${before.toLowerCase()}`,
     ),
     sql`UPDATE payments_subscriptions SET ${newSecret} WHERE account_id = ${account}`,
     // Nobody can do anything with the link of one that is paid or closed.
@@ -146,15 +149,11 @@ export const showBooks = Effect.fnUntraced(function* ({
 });
 
 /** Somebody who has paid or subscribed sees it on their account page. */
-export const whatTheyPaid = Effect.fnUntraced(function* ({
-  account,
-}: {
-  readonly account: string;
-}) {
+export const whatTheyPaid = Effect.fnUntraced(function* (owner: Owner) {
   const { sql } = yield* Books;
-  const found =
-    yield* sql`SELECT 1 WHERE EXISTS (SELECT 1 FROM payments WHERE account_id = ${account})
-    OR EXISTS (SELECT 1 FROM payments_subscriptions WHERE account_id = ${account})`;
+  const mine = yield* theirs(owner);
+  const found = yield* sql`SELECT 1 WHERE EXISTS (SELECT 1 FROM payments WHERE ${mine.payments})
+    OR EXISTS (SELECT 1 FROM payments_subscriptions WHERE ${mine.payments_subscriptions})`;
   return found.length
     ? [{ needs: "payments.read" as const, label: forStaff.said("opens.payments") }]
     : [];

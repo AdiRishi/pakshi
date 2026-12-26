@@ -13,6 +13,7 @@ import {
   AccountRow,
   describeRows,
   findPerson,
+  hasSignedIn,
   noAccount,
   personColumns,
   PersonRow,
@@ -141,7 +142,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
   return {
     ...showListed(row),
     joinedAt: row.joined_at,
-    isEmailProven: row.email_proven,
+    hasSignedIn: hasSignedIn(row),
     version: yield* versionOf(row),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
   };

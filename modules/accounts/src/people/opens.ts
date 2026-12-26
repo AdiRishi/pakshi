@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { accounts } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import type { PersonRow } from "./rows.ts";
+import { ownerOf, type PersonRow } from "./rows.ts";
 
 /** The site's own fields that only some staff may set, because they open something on its pages. */
 const ownOpens = Effect.fnUntraced(function* ({ fields }: PersonRow) {
@@ -27,7 +27,7 @@ const ownOpens = Effect.fnUntraced(function* ({ fields }: PersonRow) {
 export const checkOpens = Effect.fnUntraced(function* (person: PersonRow) {
   const rights = yield* rightsBehind;
   if (!rights) return;
-  const opened = yield* tell(accounts, "opens", { account: person.id });
+  const opened = yield* tell(accounts, "opens", ownerOf(person));
   const hidden = [...(yield* ownOpens(person)), ...opened.flat()].filter(
     ({ needs }) => !mayDo(rights, needs),
   );

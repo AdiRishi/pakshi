@@ -60,7 +60,7 @@ export const changeAddress = Effect.fnUntraced(function* (
       if (!used.length) return { is: "wrong" } as const;
       const reader =
         account.language === null ? visit.language : yield* readerFor(account.language);
-      const done = yield* readdress(account.id, { address, isProven: true, reader });
+      const done = yield* readdress(account.id, { address, by: "themselves", reader });
       if (done.is === "taken") return done;
       const { statement } = yield* lineFor({
         operation: "accounts.new_address",

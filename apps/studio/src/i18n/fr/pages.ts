@@ -138,7 +138,7 @@ export const pages: typeof english = {
     send: "Envoyer",
     email: "E-mail",
     emailFixed:
-      "Cette personne s'est connectée avec cette adresse. « Changer l'adresse » est dans le menu en haut.",
+      "Cette personne s'est déjà connectée. « Changer l'adresse » est dans le menu en haut.",
     address: "Changer l'adresse",
     addressTitle: "Une autre adresse pour {{name}}",
     addressHelp:

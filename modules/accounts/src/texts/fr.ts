@@ -110,6 +110,9 @@ export const fr = translation<typeof en>()({
   "mail.replacedText":
     "Nous écrivons désormais à une autre adresse, et celle-ci n'ouvre plus votre compte.",
   "mail.replacedCare": "Si ce n'était pas vous, prévenez {site} tout de suite.",
+  "mail.replacedByStaff":
+    "Quelqu'un chez {site} a donné une autre adresse à votre compte le {day}. Nous écrivons désormais à celle-là, et celle-ci n'ouvre plus votre compte.",
+  "mail.replacedByStaffCare": "Si vous ne l'avez pas demandé, répondez tout de suite à cet e-mail.",
   "mail.given": "Votre compte chez {site} a maintenant cette adresse",
   "mail.givenHeading": "Votre compte a maintenant cette adresse",
   "mail.givenText": "{site} l'a changée pour vous. Connectez-vous désormais avec cette adresse.",

@@ -111,7 +111,7 @@ function OnePerson({ person, accounts, back }: PersonProps) {
                   {t("people.invite")}
                 </MenuItem>
               )}
-              {person.isEmailProven && (
+              {person.hasSignedIn && (
                 <MenuItem onClick={() => setAsks("address")}>
                   <AtSign aria-hidden />
                   {t("people.address")}

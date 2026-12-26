@@ -14,6 +14,7 @@ import {
   invitationEmail,
   newAddressEmail,
   replacedAddressEmail,
+  replacedByStaffEmail,
   strangerEmail,
 } from "./emails.ts";
 import { dropUnused, leavesBehind } from "./fields/left-behind.ts";
@@ -101,6 +102,7 @@ export const accountsModule = defineModule(accounts, {
     invitationEmail,
     newAddressEmail,
     replacedAddressEmail,
+    replacedByStaffEmail,
     givenAddressEmail,
   ],
   schedules: ({ accounts: hasAccounts, timeZone }) => [

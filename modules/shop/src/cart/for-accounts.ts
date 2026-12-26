@@ -41,28 +41,38 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
   ]);
 });
 
-interface Readdressed {
+interface Owner {
   readonly account: string;
+  readonly proven: string | null;
+}
+/**
+ * The orders of a person: those of their account, and those that somebody placed with an address that
+ * they have signed in with. Somebody can still be at the checkout with an open one in another browser.
+ * What an account opens and what moves with it both come from here.
+ */
+const theirs = Effect.fnUntraced(function* ({ account, proven }: Owner) {
+  const { sql } = yield* Database;
+  return sql`(account_id = ${account} OR (account_id IS NULL AND state <> 'open'
+    AND lower(email) = ${proven?.toLowerCase() ?? null}))`;
+});
+
+interface Readdressed extends Owner {
   readonly before: string;
   readonly now: string;
-  readonly wasProven: boolean;
 }
 /** Emails about an order go to the new address, and staff find the order by it. */
 export const readdressOrders = Effect.fnUntraced(function* ({
-  account,
   before: old,
   now,
-  wasProven,
+  ...owner
 }: Readdressed) {
   const { sql, batch } = yield* Database;
   const before = old.toLowerCase();
-  // Somebody can still be at the checkout with one in another browser, which only knows a guest.
-  const theirs = sql`lower(email) = ${before} AND (account_id = ${account}
-    OR (account_id IS NULL AND ${Number(wasProven)} AND state <> 'open'))`;
+  const moving = sql`${yield* theirs(owner)} AND lower(email) = ${before}`;
   yield* batch([
     sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
-      WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders WHERE ${theirs})`,
-    sql`UPDATE shop_orders SET email = ${now}, account_id = ${account} WHERE ${theirs}`,
+      WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders WHERE ${moving})`,
+    sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account} WHERE ${moving}`,
   ]);
 });
 
@@ -77,13 +87,9 @@ export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly a
   ]);
 });
 
-export const whatTheyOrdered = Effect.fnUntraced(function* ({
-  account,
-}: {
-  readonly account: string;
-}) {
+export const whatTheyOrdered = Effect.fnUntraced(function* (owner: Owner) {
   const { sql } = yield* Database;
-  const found = yield* sql`SELECT 1 FROM shop_orders WHERE account_id = ${account} LIMIT 1`;
+  const found = yield* sql`SELECT 1 FROM shop_orders WHERE ${yield* theirs(owner)} LIMIT 1`;
   return found.length
     ? [{ needs: "orders.read" as const, label: forStaff.said("opens.orders") }]
     : [];

@@ -107,6 +107,9 @@ export const mfe = translation<typeof en>()({
   "mail.replacedText":
     "Depi aster nou ekrir lor enn lot ladres, ek sa ladres-la nepli ouver ou kont.",
   "mail.replacedCare": "Si pa ti ou, dir {site} toutswit.",
+  "mail.replacedByStaff":
+    "Enn dimounn kot {site} finn donn ou kont enn lot ladres le {day}. Depi aster nou ekrir lor sanla, ek sa ladres-la nepli ouver ou kont.",
+  "mail.replacedByStaffCare": "Si ou pa ti demann sa, reponn sa imel-la toutswit.",
   "mail.given": "Ou kont kot {site} ena sa ladres-la aster",
   "mail.givenHeading": "Ou kont ena sa ladres-la aster",
   "mail.givenText": "{site} finn sanz li pou ou. Depi aster, konekte avek sa ladres-la.",

@@ -104,6 +104,9 @@ export const hi = translation<typeof en>()({
   "mail.replacedHeading": "आपका पता बदल गया है",
   "mail.replacedText": "अब से हम दूसरे पते पर लिखेंगे, और इस पते से आपका अकाउंट नहीं खुलेगा।",
   "mail.replacedCare": "अगर यह आपने नहीं किया, तो तुरंत {site} को बताएँ।",
+  "mail.replacedByStaff":
+    "{site} में किसी ने {day} को आपके अकाउंट का पता बदल दिया। अब से हम उसी पते पर लिखेंगे, और इस पते से आपका अकाउंट नहीं खुलेगा।",
+  "mail.replacedByStaffCare": "अगर आपने ऐसा नहीं कहा था, तो तुरंत इस ईमेल का जवाब दें।",
   "mail.given": "{site} पर आपके अकाउंट का अब यह पता है",
   "mail.givenHeading": "आपके अकाउंट का अब यह पता है",
   "mail.givenText": "{site} ने इसे आपके लिए बदला है। अब से इसी पते से साइन इन करें।",

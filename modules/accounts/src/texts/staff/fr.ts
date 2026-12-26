@@ -4,7 +4,7 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "address.proven":
-    "Cette personne s'est connectée avec cette adresse. Donnez-lui-en une autre avec « Changer l'adresse ».",
+    "Cette personne s'est déjà connectée. Pour lui donner une autre adresse, il faut un code, avec « Changer l'adresse ».",
   "address.taken": "Quelqu'un ici a déjà cette adresse.",
   "did.accounts.add": "A ajouté {thing}",
   "did.accounts.change": "A modifié {thing}",
@@ -44,6 +44,9 @@ export const fr = translation<typeof en>()({
   "email.given": "La nouvelle adresse d'un compte",
   "email.givenWhen":
     "Quand l'équipe donne une autre adresse e-mail à quelqu'un. Il part à la nouvelle.",
+  "email.replacedByStaff": "L'adresse a été changée par l'équipe",
+  "email.replacedByStaffWhen":
+    "Quand l'équipe donne une autre adresse e-mail à quelqu'un. Il part à l'ancienne.",
   "email.stranger": "Pas de compte pour cette adresse",
   "email.strangerWhen": "Quand quelqu'un sans compte essaie de se connecter.",
   "email.invited": "Invitation au site",
@@ -52,5 +55,6 @@ export const fr = translation<typeof en>()({
   "value.site": "Nom du site",
   "value.code": "Code",
   "value.minutes": "Minutes",
+  "value.day": "Jour",
   "value.from": "Qui a invité",
 });
