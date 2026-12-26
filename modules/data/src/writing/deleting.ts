@@ -8,6 +8,7 @@ import {
   type Collection,
   type StoredField,
 } from "../schema/layout.ts";
+import { withoutPlan } from "../schema/tables.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf } from "./changes.ts";
 import { everSaved, held, mustExist, targeted, type Step } from "./steps.ts";
@@ -61,7 +62,7 @@ function remove({ name, table, definition }: Collection, now: number): readonly 
   return [
     { text: `DELETE FROM ${identifier(table)} WHERE id IN ${ids}` },
     {
-      text: `UPDATE pakshi_entries SET deleted_at = ${now}, publish_at = NULL
+      text: `UPDATE pakshi_entries SET deleted_at = ${now}, ${withoutPlan}, review = NULL
         WHERE collection = ${literal(name)} AND id IN ${ids} AND deleted_at IS NULL`,
     },
   ];

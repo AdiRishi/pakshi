@@ -141,3 +141,25 @@ it("copies what visitors see, and only drafts for somebody who may not publish",
   expect(his.state?.published).toEqual([]);
   expect(his.languages[0]?.values).toMatchObject({ title: "Yoga with a new teacher" });
 });
+
+it("makes as many copies at once as it says, in four languages", async () => {
+  const languages = ["en", "fr", "hi", "ar"] as const;
+  await openSite({ ...school, languages: [...languages] });
+  const olga = await openAsOwner("Olga");
+  const texts = Object.fromEntries(languages.map((one) => [one, { title: `Yoga ${one}` }]));
+  const revision = await save(olga, "yoga", { ...texts, en: monday.en });
+  await publish(olga, "yoga", languages, revision);
+  const before = await olga.call("content.before_repeat", nameOf("yoga"));
+  const copies = Array.from({ length: before.most }, (_, week) => ({
+    id: `week-${week}`,
+    day: new Date(Date.UTC(2027, 2, 29 + week * 7)).toISOString().slice(0, 10),
+  }));
+  await olga.call("content.repeat", {
+    ...nameOf("yoga"),
+    revision: before.revision,
+    ...weekly,
+    copies,
+  });
+  const last = await olga.call("content.open", nameOf(`week-${before.most - 1}`));
+  expect(last.state?.published).toHaveLength(4);
+});

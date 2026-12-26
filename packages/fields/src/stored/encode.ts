@@ -1,5 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
+import { isSafeLink, type Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -15,7 +15,7 @@ import {
   type Place,
   type Problem,
 } from "../checking/problems.ts";
-import { changeParts, partsIn, plainText, type Part } from "../text/rich-text.ts";
+import { changeParts, linksIn, partsIn, plainText, type Part } from "../text/rich-text.ts";
 import { toSlug } from "../text/slugs.ts";
 import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../text/subtitles.ts";
 import { keyOf } from "./keys.ts";
@@ -240,6 +240,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       case "richText": {
         const text = Option.getOrUndefined(readText(value))?.$text;
         if (!text) return undefined;
+        if (!linksIn(text.document).every(isSafeLink))
+          problems.push(problemAt(place, { is: "badly written", format: "url" }));
         const parts = yield* Effect.forEach(partsIn(text.document), (part, index) =>
           encodePart(field, part, partOf(place, index, field, part)),
         );

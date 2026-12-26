@@ -29,11 +29,7 @@ export function linkOf({ opens }: Item, { collections }: Site): LinkProps | unde
   if (!collection) return undefined;
   const { name, made } = collection;
   const isContent = made === "content" || made === "single";
-  if (opens.place === "entry") {
-    return isContent
-      ? { to: "/content/$collection/$id", params: { collection: name, id: opens.id } }
-      : linkToRecord(collection, opens.id);
-  }
+  if (opens.place === "entry") return linkToRecord(collection, opens.id);
   if (!isContent) {
     return {
       to: "/records/$collection",

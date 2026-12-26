@@ -29,6 +29,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     changed: [],
     rewritten: [],
     scheduled: null,
+    review: null,
     problem: null,
     updatedAt: number,
     updatedBy: savedBy,
@@ -213,4 +214,19 @@ it("only says that everything is saved when it is", async () => {
   expect(await first).toBe(true);
   expect(draft.isUnsaved).toBe(false);
   expect(now().en).toEqual({ title: "Gardening for all" });
+});
+
+it("remembers what a colleague changed until this person has looked at it", async () => {
+  const { draft, colleagueSaves, read } = openEntry(start);
+  colleagueSaves("fr", { title: "Le jardin", price: 25 });
+  draft.change("en/title", "Gardening for all");
+  await draft.save();
+  const { news } = draft.read();
+  expect(news?.before).toEqual({ "fr/title": "Jardinage", "shared/price": 20 });
+
+  colleagueSaves("fr", { title: "Notre jardin", price: 20 });
+  draft.receive(read());
+  expect(draft.read().news).toEqual({ by: "Olga", before: { "fr/title": "Jardinage" } });
+  draft.look();
+  expect(draft.read().news).toBeNull();
 });

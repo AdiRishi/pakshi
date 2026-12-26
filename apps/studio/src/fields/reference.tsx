@@ -1,113 +1,109 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  Button,
+  GroupField,
+  PickField,
+  SortableList,
+  type Found,
+  type SearchFound,
+} from "@repo/ui";
 import { X } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
-import { IconButton } from "../components/button.tsx";
-import { Picker, useSettled } from "../components/picker.tsx";
-import { SortableList, SortableRow } from "../components/sortable.tsx";
+import { useWords } from "../i18n/words.ts";
+import { useChoices } from "../lists/filters.ts";
 import { titleIn } from "./describe.ts";
-import { useFrame, type EditProps } from "./edit.tsx";
+import { useOwn, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
-import { Group } from "./group.tsx";
 import { readText, readTexts } from "./values.ts";
+import { words } from "./words.ts";
 
-/** Chooses one or several entries of another collection by their titles. */
-export function ReferenceField(props: EditProps<"reference">) {
-  const { field, value, onChange } = props;
-  const { t } = useTranslation();
-  const { titles, readOnly } = useEditing();
-  const frame = useFrame(props);
-  const { many = false, max = Infinity } = field;
-  const [picked, setPicked] = useState<ReadonlyMap<string, string>>(new Map());
+/** Chooses one or several entries of another collection by their titles, and keeps their IDs. */
+export function ReferenceField({ value, onChange, ...props }: EditProps<"reference">) {
+  const { to, many = false, max = Infinity } = props.field;
+  const text = useWords(words);
+  const { titles } = useEditing();
+  const own = useOwn(props);
+  const search = useSearch(to);
+  const [picked, setPicked] = useState<readonly Found[]>([]);
   const one = readText(value);
   const ids = many ? readTexts(value) : one ? [one] : [];
-  const titleOf = (id: string) =>
-    (picked.get(id) ?? titleIn(titles, field.to, id)) || t("common.untitled");
-  const save = (next: readonly string[]) => onChange(many ? next : (next[0] ?? null));
+  const chosen = ids.map(
+    (id): Found =>
+      picked.find((found) => found.value === id) ?? {
+        value: id,
+        label: titleIn(titles, to, id) || text.untitled,
+      },
+  );
+  const keep = (found: Found) => setPicked((now) => [...now, found]);
 
+  if (!many) {
+    return (
+      <PickField
+        {...own}
+        search={search}
+        value={chosen[0] ?? null}
+        onChange={(found) => {
+          if (found) keep(found);
+          onChange(found?.value ?? null);
+        }}
+      />
+    );
+  }
   return (
-    <Group {...frame}>
-      <SortableList
-        items={ids.map((id) => ({ id }))}
-        nameOf={({ id }) => titleOf(id)}
-        disabled={readOnly || !many}
-        onChange={(next) => save(next.map(({ id }) => id))}
-      >
-        {({ id }) => (
-          <SortableRow
-            key={id}
-            id={id}
-            name={titleOf(id)}
-            disabled={readOnly || !many}
-            summary={<span className="min-w-0 truncate">{titleOf(id)}</span>}
-            action={
-              !readOnly && (
-                <IconButton
-                  label={t("fields.takeOut", { item: titleOf(id) })}
-                  onClick={() => save(ids.filter((other) => other !== id))}
-                >
-                  <X aria-hidden />
-                </IconButton>
-              )
-            }
-          />
-        )}
-      </SortableList>
-      {!readOnly && !(many && ids.length >= max) && (
-        <div className={ids.length ? "mt-2" : undefined}>
-          <Choose
-            label={frame.label}
-            to={field.to}
-            action={t(many ? "fields.add" : ids.length ? "fields.chooseOther" : "fields.pick")}
-            chosen={ids}
-            onPick={({ id, title }) => {
-              setPicked(new Map([...picked, [id, title]]));
-              save(many ? [...ids, id] : [id]);
-            }}
-          />
-        </div>
+    <GroupField {...own}>
+      {chosen.length > 0 && (
+        <SortableList
+          label={own.label}
+          items={chosen}
+          valueOf={(found) => found.value}
+          labelOf={({ label }) => label}
+          onOrder={(found) => onChange(found.map((next) => next.value))}
+        >
+          {({ value: id, label }) => (
+            <span className="flex items-center justify-between gap-2">
+              {label}
+              <Button
+                variant="quiet"
+                isIconOnly
+                label={text.removeOne(label)}
+                icon={<X aria-hidden />}
+                onAction={() => onChange((now) => readTexts(now).filter((other) => other !== id))}
+              />
+            </span>
+          )}
+        </SortableList>
       )}
-    </Group>
+      {ids.length < max && (
+        <PickField
+          // Starts over for the next one.
+          key={ids.length}
+          label={`${own.label}: ${text.add}`}
+          isLabelHidden
+          placeholder={text.add}
+          search={search}
+          value={null}
+          onChange={(found) => {
+            if (!found || ids.includes(found.value)) return;
+            keep(found);
+            onChange((now) => [...readTexts(now), found.value]);
+          }}
+        />
+      )}
+    </GroupField>
   );
 }
 
-interface ChooseProps {
-  label: string;
-  to: string;
-  action: string;
-  chosen: readonly string[];
-  onPick: (choice: { id: string; title: string }) => void;
-}
-
-function Choose({ label, to, action, chosen, onPick }: ChooseProps) {
-  const { collection, area, language } = useEditing();
-  const [text, setText] = useState("");
-  const [open, setOpen] = useState(false);
-  const search = useSettled(text.trim()) || null;
-  const input = { collection, to, language, search };
-  const { data, error, isFetching } = useQuery({
-    queryKey: [`${area}.choices`, input],
-    queryFn: () =>
-      area === "accounts"
-        ? api.call("entries.find", { collection: to, search })
-        : api.call(`${area}.choices`, input),
-    placeholderData: keepPreviousData,
-    enabled: open,
-  });
-  return (
-    <Picker
-      label={label}
-      action={action}
-      items={(data ?? []).filter(({ id }) => !chosen.includes(id))}
-      error={error}
-      busy={isFetching}
-      search={text}
-      onSearch={setText}
-      open={open}
-      onOpen={setOpen}
-      onPick={onPick}
-    />
-  );
+function useSearch(to: string): SearchFound {
+  const { collection, area } = useEditing();
+  const choices = useChoices(collection, area === "content" ? "content" : "records");
+  if (area !== "accounts") return choices(to);
+  return async (text, options) => {
+    const found = await api.call(
+      "entries.find",
+      { collection: to, search: text.trim() || null },
+      options,
+    );
+    return { items: found.map(({ id, title }) => ({ value: id, label: title })), hasMore: false };
+  };
 }

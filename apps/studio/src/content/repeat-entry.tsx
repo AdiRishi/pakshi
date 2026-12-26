@@ -50,13 +50,14 @@ interface WeeksProps extends RepeatEntryProps {
 function Weeks({ entry, collection, title, first, before, onClose }: WeeksProps) {
   const text = useWords(words);
   const client = useQueryClient();
-  const { revision, online, leavesOut, dates } = before;
+  const { revision, online, most, leavesOut, dates } = before;
   return (
     <RepeatDialog
       title={title}
       first={first}
       fields={collection.fields}
       values={dates}
+      most={most}
       note={leavesOut ? text.repeatOnlyOnline : undefined}
       needsPerson={
         online.length ? { kind: "publish", consequence: text.repeatOnlineWhy } : undefined

@@ -13,8 +13,10 @@ export const withoutKeys = (keys: readonly string[]) =>
 /** Some JSON with an object for each language, in all of which `?1` is taken out. */
 const inEachLanguage = (languages: string) =>
   `(SELECT json_group_object(l.key, json_patch(l.value, ?1)) FROM json_each(${languages}) l)`;
-const draft = `json_set(draft, '$.shared', json_patch(draft -> '$.shared', ?1),
-  '$.languages', json(${inEachLanguage("draft, '$.languages'")}))`;
+const without = (
+  draft: string,
+) => `json_set(${draft}, '$.shared', json_patch(${draft} -> '$.shared', ?1),
+  '$.languages', json(${inEachLanguage(`${draft}, '$.languages'`)}))`;
 
 const isIn = (list: string) => `IN (SELECT value FROM json_each(pakshi_entries.${list}))`;
 /**
@@ -45,6 +47,8 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, keys: read
     ? sql<{ owner: string; names: string }>`
         SELECT id || '/draft' AS owner, draft AS names FROM pakshi_entries
           WHERE collection = ${name}
+        UNION ALL SELECT id || '/planned', planned FROM pakshi_entries
+          WHERE collection = ${name} AND planned IS NOT NULL
         UNION ALL SELECT entry || '/version/' || id, draft FROM pakshi_versions
           WHERE collection = ${name}`
     : sql.unsafe<{ owner: string; names: string }>(
@@ -58,13 +62,14 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, keys: read
   const gone = JSON.stringify(keys);
   return [
     sql.unsafe<object>(
-      `UPDATE pakshi_entries SET draft = ${draft}, summary = ${inEachLanguage("summary")},
+      `UPDATE pakshi_entries SET draft = ${without("draft")}, summary = ${inEachLanguage("summary")},
+        planned = iif(planned IS NULL, NULL, ${without("planned")}),
         live = ${live} WHERE collection = ?2`,
       [patch, name],
     ),
     // The title of a version is a copy of one of its texts.
     sql.unsafe<object>(
-      `UPDATE pakshi_versions SET draft = ${draft}, title = iif(title IN ${textsOf("IN")}
+      `UPDATE pakshi_versions SET draft = ${without("draft")}, title = iif(title IN ${textsOf("IN")}
         AND title NOT IN ${textsOf("NOT IN")}, '', title) WHERE collection = ?2`,
       [patch, name, gone],
     ),

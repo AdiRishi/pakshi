@@ -1,3 +1,4 @@
+import { isSafeLink } from "@repo/definition/wire";
 import type { RichTextMark, RichTextNode, StoredRichText, RichTextValue } from "@repo/module/site";
 import { Fragment, type ReactNode } from "react";
 
@@ -61,6 +62,7 @@ function show(node: RichTextNode, blocks: Blocks): ReactNode {
 }
 
 function showMark(text: ReactNode, mark: RichTextMark) {
-  if (mark.type === "link") return <a href={mark.attrs.href}>{text}</a>;
+  if (mark.type === "link")
+    return isSafeLink(mark.attrs.href) ? <a href={mark.attrs.href}>{text}</a> : text;
   return mark.type === "bold" ? <strong>{text}</strong> : <em>{text}</em>;
 }

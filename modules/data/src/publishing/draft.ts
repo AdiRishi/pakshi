@@ -16,7 +16,7 @@ import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { compareWithLive, Live } from "./changed.ts";
+import { compareWithLive, isSameIn, Live } from "./changed.ts";
 import { summaryOf } from "./summary.ts";
 import { valuesIn, withChanges } from "./values-in.ts";
 
@@ -41,6 +41,9 @@ const Entry = Schema.Struct({
   revision: Schema.String,
   publish_at: Schema.NullOr(Schema.Int),
   publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
+  /** What goes online then. */
+  planned: Schema.NullOr(DraftText),
+  planned_by: Schema.NullOr(Schema.String),
 });
 export type Entry = typeof Entry.Type;
 
@@ -79,7 +82,8 @@ export const readEntries = Effect.fnUntraced(function* (
   const entries = yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Entry,
-    execute: () => sql`SELECT id, draft, live, revision, publish_at, publish_languages
+    execute:
+      () => sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
         AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
@@ -184,7 +188,9 @@ interface ToStore {
   readonly id: string;
   readonly draft: Draft;
   /** The entry that this changes. A new one has none. */
-  readonly before?: Pick<Entry, "revision" | "draft" | "live"> | undefined;
+  readonly before?:
+    | Pick<Entry, "revision" | "draft" | "live" | "planned" | "publish_languages">
+    | undefined;
 }
 
 /** The statements that replace some drafts, and the revision that those get. */
@@ -215,11 +221,13 @@ export const draftsToStore = Effect.fnUntraced(function* (
         ...use,
       ];
     const { live, changed, rewritten } = yield* compareWithLive(draft, before);
+    const { planned, publish_languages: languages } = before;
+    const isPlanOld = planned !== null && !isSameIn(languages ?? [], planned, draft);
     return [
       isUnchanged({ collection: name, id }, before.revision),
       sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
         live = ${ofThoseLive(live)}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
-        updated_at = ${now}, updated_by = ${by}
+        plan_is_old = ${Number(isPlanOld)}, updated_at = ${now}, updated_by = ${by}
         WHERE collection = ${name} AND id = ${id}`,
       ...use,
     ];
@@ -259,4 +267,6 @@ export const storeDrafts = Effect.fnUntraced(function* (
   return { revision };
 });
 
+/** What uses the files of the draft that somebody planned. */
+export const planOwner = ({ collection, id }: EntryName) => ({ collection, id: `${id}/planned` });
 const draftOwner = (collection: string, id: string) => ({ collection, id: `${id}/draft` });

@@ -18,7 +18,7 @@ import type { Values } from "../fields/values.ts";
 import { addDays } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
-import { datesFrom, startsIn, weeksAfter, type Dates } from "./repeat.ts";
+import { datesFrom, startsIn, weeksAfter, weeksInYear, type Dates } from "./repeat.ts";
 import { words } from "./words.ts";
 
 interface Repeating {
@@ -40,6 +40,8 @@ interface RepeatDialogProps {
   values: Values;
   /** The date that moves unless somebody chooses another one. */
   first: string;
+  /** How many weeks there can be. */
+  most?: number;
   /** What somebody should know about the copies. */
   note?: string | undefined;
   needsPerson?: NeedsPerson | undefined;
@@ -57,6 +59,7 @@ export function RepeatDialog({
   fields,
   values,
   first,
+  most = weeksInYear,
   note,
   needsPerson,
   add,
@@ -144,9 +147,9 @@ export function RepeatDialog({
       )}
       <DateField
         label={text.until}
-        hint={text.untilHint}
+        hint={most < weeksInYear ? text.untilWeeks(most) : text.untilHint}
         min={addDays(day, 7)}
-        max={addDays(day, 364)}
+        max={addDays(day, most * 7)}
         {...form.field("until")}
       />
       {days.length > 0 && (

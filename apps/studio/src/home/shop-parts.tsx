@@ -183,7 +183,7 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   const text = useWords(words);
   const mayOpen = useMayOpen();
   const { languages } = useSite();
-  const hasProducts = useCollection(productsCollection) !== undefined;
+  const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasDelivery = mayOpen("/settings/delivery");
   const hasPayments = mayOpen("/settings/payments");
   const online = useInfiniteQuery({

@@ -51,15 +51,20 @@ function useLists(collection: Collection): readonly List[] {
   });
   return [
     { id: "all", name: text.all, show: "all", view: {} },
+    list("published", "published", text.isOnline, text.onlineNone, text.onlineNoneWhy),
     list("draft", "draft", text.drafts, text.draftsDone, text.draftsDoneWhy),
     list("changed", "changed", text.changed, text.changedDone, text.changedDoneWhy),
+    list("review", "review", text.review, text.reviewDone, text.reviewDoneWhy),
     list("scheduled", "scheduled", text.planned, text.plannedDone, text.plannedDoneWhy),
     ...(languages.length > 1 && !isSameEverywhere(collection)
       ? languages.map((language) => {
           const name = languageName(language);
           const id = `missing ${language}`;
           const done = text.missingDone(name);
-          return list({ missingIn: language }, id, text.missingIn(name), done, text.missingDoneWhy);
+          return {
+            ...list({ missingIn: language }, id, text.missingIn(name), done, text.missingDoneWhy),
+            group: { name: text.missing, choice: name },
+          };
         })
       : []),
   ];

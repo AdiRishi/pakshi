@@ -1,5 +1,9 @@
 import type { Migrations } from "@repo/module/runtime";
 
+/** For an UPDATE of `pakshi_entries`. */
+export const withoutPlan =
+  "publish_at = NULL, publish_languages = NULL, planned = NULL, planned_by = NULL, plan_is_old = 0";
+
 /** Pakshi's own tables of this module. `prepare` makes those of a site's collections. */
 export const dataMigrations: Migrations = [
   [
@@ -12,29 +16,35 @@ export const dataMigrations: Migrations = [
     /* What staff work on. The draft holds the values that all languages share, and those of each. A
        list reads the summary, which has the short ones. "live" says what visitors see, "changed" in
        which languages the draft says something else, and "rewritten" in which of them it isn't only
-       because of what all languages share. */
+       because of what all languages share. "planned" is the draft as it was when somebody planned to
+       publish it, and "plan_is_old" says that the draft has changed since. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
       summary TEXT NOT NULL, live TEXT NOT NULL DEFAULT '{}',
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
-      publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, deleted_at INTEGER,
+      publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, review TEXT,
+      planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0,
+      deleted_at INTEGER,
       PRIMARY KEY (collection, id)) STRICT`,
     `CREATE INDEX pakshi_entries_newest ON pakshi_entries (collection, updated_at, id)
       WHERE deleted_at IS NULL`,
     `CREATE INDEX pakshi_entries_updated ON pakshi_entries (updated_at) WHERE deleted_at IS NULL`,
     `CREATE INDEX pakshi_entries_stopped ON pakshi_entries (updated_at)
       WHERE publish_problem IS NOT NULL`,
+    `CREATE INDEX pakshi_entries_review ON pakshi_entries (updated_at) WHERE review IS NOT NULL`,
     `CREATE INDEX pakshi_entries_due ON pakshi_entries (publish_at) WHERE publish_at IS NOT NULL`,
     `CREATE INDEX pakshi_entries_deleted ON pakshi_entries (deleted_at)
       WHERE deleted_at IS NOT NULL`,
     /* The draft as it was each time that it was published, and before somebody replaced it with an
-       earlier version. "published_at" is empty for the second. */
+       earlier version. "published_at" is empty for the second. "was_planned" says that it went
+       online by itself, and "made_by" is then who planned it. */
     `CREATE TABLE pakshi_versions (
       id TEXT PRIMARY KEY, collection TEXT NOT NULL, entry TEXT NOT NULL, number INTEGER NOT NULL,
       title TEXT NOT NULL, draft TEXT NOT NULL, languages TEXT NOT NULL,
       made_at INTEGER NOT NULL, made_by TEXT, published_at INTEGER,
+      was_planned INTEGER NOT NULL DEFAULT 0,
       UNIQUE (collection, entry, number)) STRICT`,
     /* Every address that an entry ever had. The newest one is its address now. "key" is what the slug
        is kept under, and the language is empty for one that all languages share. */

@@ -1,6 +1,8 @@
+import type { FieldDefinition } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
-import { createContext, use } from "react";
+import { createContext, use, type ReactNode } from "react";
 
+import type { Change } from "./change.ts";
 import type { Titles } from "./describe.ts";
 
 export type Problem = StaffRefusal["problems"][number];
@@ -20,6 +22,18 @@ export interface Editing {
   readonly readOnly: boolean;
   /** Days that somebody may want to choose, because they are in the record that this is about. */
   readonly days?: readonly string[];
+  /** Puts back what a colleague saved, for a field that they changed in the meantime. */
+  readonly takeTheirs?: (path: string) => (() => void) | undefined;
+  /** Something below a field, such as the same text in another language. */
+  readonly below?: (field: FieldPlace) => ReactNode;
+  /** The field that somebody wants to get to. What is folded around it opens. */
+  readonly reached?: { readonly path: string } | undefined;
+}
+
+export interface FieldPlace {
+  readonly field: FieldDefinition;
+  readonly path: string;
+  readonly onChange: (change: Change) => void;
 }
 
 const Place = createContext<Editing | undefined>(undefined);
