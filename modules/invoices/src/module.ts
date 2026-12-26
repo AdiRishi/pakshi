@@ -22,6 +22,7 @@ import {
 } from "./issuers/operations.ts";
 import { issuerThing } from "./issuers/thing.ts";
 import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
+import { correct } from "./issuing/correct.ts";
 import { issue } from "./issuing/issue.ts";
 import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
 import { filesInSql } from "./keeping/files.ts";
@@ -110,6 +111,7 @@ export const invoicesModule = defineModule(invoices, {
   migrations,
   handlers: {
     issue,
+    correct,
     about: documentsAbout,
     issued_between: issuedBetween,
     attach: forEmail,

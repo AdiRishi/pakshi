@@ -77,6 +77,7 @@ import {
   recordWasAMistake,
   takeBillBack,
 } from "./staff/by-hand.ts";
+import { correctInvoice, prepareCorrection } from "./staff/correct-invoice.ts";
 import { exportPayments } from "./staff/export.ts";
 import { findPayments } from "./staff/finds.ts";
 import {
@@ -187,6 +188,8 @@ const forStudio = defineModule(money, {
     refund_is_done: refundIsDone,
     refund_again: refundAgain,
     refund_was_marked: refundWasMarked,
+    prepare_correction: prepareCorrection,
+    correct_invoice: correctInvoice,
     stop: stopMembership,
     pause: pauseMembership,
     go_on: endPause,

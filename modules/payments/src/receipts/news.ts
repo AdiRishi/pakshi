@@ -27,11 +27,12 @@ import { wayOf } from "../rules/by-hand.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
-import { creditNoteFor, invoiceFor } from "./documents.ts";
+import { creditNoteFor, findCorrection, invoiceFor } from "./documents.ts";
 import {
   backByHandEmail,
   backEmail,
   chargeSoonEmail,
+  correctedEmail,
   billDueEmail,
   billEmail,
   breakEmail,
@@ -64,6 +65,8 @@ const News = Schema.Struct({
       mistaken: Schema.optionalKey(Schema.Boolean),
       /** Whoever tried to pay, who can be somebody else than the buyer. */
       to: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      /** The name that staff gave it. */
+      correction: Schema.optionalKey(Schema.String),
     }),
   ),
   told_at: Schema.NullOr(Schema.Int),
@@ -291,6 +294,12 @@ const sendEmail = Effect.fnUntraced(
           { title, amount, due: dayIn(payment.dueOn), pay: yield* payUrl(payment) },
           sending,
         );
+      }
+      case "invoice_corrected": {
+        const both = yield* findCorrection(news.details.correction ?? "");
+        if (!both) return;
+        const files = [both.invoice.file, both.credit.file].filter((file) => file !== null);
+        return yield* tell(correctedEmail, { title, ...both }, { ...sending, attachments: files });
       }
       case "charge_soon": {
         if (!one?.method || !one.renews || manage === null) return;

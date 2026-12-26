@@ -310,6 +310,31 @@ export const lateCreditNoteEmail = defineEmail({
   ...lateDocument("credit_note", "CN-0001"),
 });
 
+export const correctedEmail = defineEmail({
+  id: "payments.corrected",
+  title: forStaff.said("email.corrected"),
+  when: forStaff.said("email.correctedWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.corrected",
+    heading: "mail.correctedHeading",
+    opening: "mail.correctedWhy",
+  },
+  labels: { ...labels, number: forStaff.said("value.number") },
+  write: (
+    { title, invoice, credit }: { title: string; invoice: Issued; credit: Issued },
+    reader,
+  ) => ({
+    values: { title, number: invoice.number },
+    parts: [...documentLink(invoice, reader), ...documentLink(credit, reader)],
+  }),
+  example: Effect.map(example, ({ title, link }) => ({
+    title,
+    invoice: { kind: "invoice" as const, number: "INV-0002", url: link },
+    credit: { kind: "credit_note" as const, number: "CN-0001", url: link },
+  })),
+});
+
 /** The money came for something that is gone. */
 export const lateEmail = defineEmail({
   id: "payments.late",
@@ -614,6 +639,7 @@ export const paymentEmails = [
   backEmail,
   backByHandEmail,
   lateCreditNoteEmail,
+  correctedEmail,
   disputedEmail,
   lateEmail,
   mistakenEmail,
