@@ -131,10 +131,11 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 
 ## Forms of your own for the account
 
-These three belong to the visitor who asks. All of them but `signIn.open` change something, so call them in an action:
+These belong to the visitor who asks. All of them but `signIn.open` and `passkeys.list` change something, so call them in an action:
 
 - **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`. A field that is only `private` belongs to the person, so they can change it.
 - **`site.accounts.signOut()`** signs them out. With `{ everywhere: true }`, it does so on all their phones and computers.
+- **`site.accounts.passkeys`** has `list()` and `remove(id)`, for a page of your own about the account. A browser adds and uses them with `useNewPasskey` and `usePasskey` from `pakshi/react`.
 - **`site.accounts.signIn`** has the steps of a sign-in page, which the block [`sign-in`](./blocks.mdx#signing-in-and-the-account) uses: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
 
 ```ts title="src/account.ts"
@@ -370,6 +371,12 @@ async function addPupil(email: string, teacher: string) {
 - **Staff can give somebody another address too,** for example when a mailbox is lost. They need a role that shows everything that the account opens, and a code from their authenticator app. Both addresses get an email, and the history of the person says who did it.
 - **Keep the ID of an account, and not its address.** Your code hears nothing when an address changes. If you copy addresses to another service, such as one for newsletters, compare them now and then with `site.system.accounts.all()`.
 - **Don't make a field for the phone number or the language.** Every person has both already, and Studio finds people by a part of their number. Neither can be required.
+- **A passkey signs somebody in without a code,** with the fingerprint, the face or the PIN of their phone or computer. The blocks [`sign-in` and `account`](./blocks.mdx#signing-in-and-the-account) have the buttons for it. Pakshi's own pages have none.
+  - The code by email always works too, so nobody is locked out without their phone.
+  - Whoever adds one has to have signed in within the last ten minutes, and gets an email about it.
+  - A passkey belongs to the address where it was made. After a move to another domain, and in a preview, people use a code, and then add a new one. The account page shows all of them, and says where an old one works.
+  - An account has at most 20. Deleting one doesn't sign that phone out, so somebody who has lost a phone also signs out everywhere.
+  - When an account gets another email address, its passkeys are deleted, as its sessions are.
 - **There are no passwords.** A code by email has eight digits and works once, for ten minutes, in any browser. Somebody can ask for it on a computer and type it on a phone. If they ask again within these ten minutes, they get the same code, and it works for ten more. So no code works for longer than 20 minutes. After five wrong codes they wait 15 minutes, and after ten they wait until a day after the first of them. The page says how long. This counts for each network, so a stranger who guesses from one place doesn't keep the owner of the address out. Somebody who comes back within 90 days is still signed in.
 - **An email address has the letters a to z before the `@`,** digits, and signs such as `.`, `+` and `&`. A domain in another script works in its `xn--` form, into which browsers turn it. Pakshi refuses any other address on every page and in Studio, because nobody could sign in with it.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.

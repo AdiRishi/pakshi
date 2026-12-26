@@ -22,6 +22,9 @@
 .block:where([data-block], [data-block] *) {
   display: block;
 }
+.flex:where([data-block], [data-block] *) {
+  display: flex;
+}
 .grid:where([data-block], [data-block] *) {
   display: grid;
 }
@@ -40,11 +43,17 @@
 .list-none:where([data-block], [data-block] *) {
   list-style-type: none;
 }
+.flex-wrap:where([data-block], [data-block] *) {
+  flex-wrap: wrap;
+}
 .content-start:where([data-block], [data-block] *) {
   align-content: flex-start;
 }
 .items-center:where([data-block], [data-block] *) {
   align-items: center;
+}
+.justify-between:where([data-block], [data-block] *) {
+  justify-content: space-between;
 }
 .justify-center:where([data-block], [data-block] *) {
   justify-content: center;
@@ -63,6 +72,9 @@
 }
 .gap-10:where([data-block], [data-block] *) {
   gap: calc(0.25rem * 10);
+}
+.gap-x-6:where([data-block], [data-block] *) {
+  column-gap: calc(0.25rem * 6);
 }
 .rounded-lg:where([data-block], [data-block] *) {
   border-radius: var(--radius, 0.5rem);

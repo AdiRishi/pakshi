@@ -6,4 +6,5 @@ export { Account, Checkout, Payment, SignIn } from "./react/own-pages.tsx";
 export { RichText } from "./react/rich-text.tsx";
 export { seoHead } from "./react/seo-head.ts";
 export { useAction } from "./react/use-action.ts";
+export { useNewPasskey, usePasskey } from "./react/use-passkey.ts";
 export { useQuery } from "./react/use-query.ts";

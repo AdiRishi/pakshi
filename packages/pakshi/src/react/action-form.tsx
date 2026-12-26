@@ -20,6 +20,7 @@ import type { Action, Answer } from "../page/types.ts";
 import { takeBack, withoutGoOn } from "../page/waiting.ts";
 import { type Filled, filledWith, formOf, putFiles } from "./filled.ts";
 import { type AnyFormParts, type FormChildren, partsOf } from "./form-parts.ts";
+import { rememberPlace } from "./keep-place.ts";
 import { Paragraphs } from "./paragraphs.tsx";
 import { servedBy } from "./served.ts";
 import { Unseen } from "./unseen.tsx";
@@ -150,9 +151,7 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       return;
     }
     form?.reset();
-    // The button was off for a moment, or it is gone. Somebody without a mouse would begin at the top.
-    if (pressed.current && document.activeElement === document.body)
-      (thanked.current ?? pressed.current).focus();
+    if (pressed.current) rememberPlace(thanked.current ?? pressed.current)();
   }, [answer]);
 
   const isDone = answer ? answer.ok : opened.isDone;
@@ -167,9 +166,14 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     event.preventDefault();
     const { submitter } = event;
     pressed.current = submitter;
+    const goBack = rememberPlace(submitter ?? event.currentTarget);
     const form = new FormData(event.currentTarget, submitter);
     const kept = [...form].filter(([name]) => name === inputs.values || name in opened.inputs);
-    if (send) show(() => send(form, { known, inputs: kept })).catch(console.error);
+    if (send)
+      show(() => send(form, { known, inputs: kept }))
+        // Its row can be gone by now, and then no effect of this form runs any more.
+        .then(goBack)
+        .catch(console.error);
   }
 
   const errors = answer && !answer.ok ? answer.fields : {};

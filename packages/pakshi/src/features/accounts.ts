@@ -20,7 +20,13 @@ import { everything, listingOf, type PageOptions, showPage } from "../data/pages
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import type { Scope } from "../scope.ts";
-import { type SignIn, signInClient, signOutWith } from "./sign-in.ts";
+import {
+  type Passkeys,
+  passkeysClient,
+  type SignIn,
+  signInClient,
+  signOutWith,
+} from "./sign-in.ts";
 
 type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
   fields: infer F extends Fields;
@@ -101,6 +107,8 @@ export interface Accounts<S extends SiteDefinition> {
   ): Promise<OwnAccountOf<S>>;
   /** For a sign-in page of your own. Name it in `pages: { signIn: "/welcome" }`. */
   readonly signIn: SignIn;
+  /** Where the visitor can sign in without a code. `useNewPasskey` of `pakshi/react` adds one. */
+  readonly passkeys: Passkeys;
   /** Signs the visitor out, for an action. With `everywhere`, on all their phones and computers. */
   signOut(options?: { readonly everywhere?: boolean }): Promise<void>;
   readonly get: Wrong<Say<"anybodysAccount">>;
@@ -185,6 +193,7 @@ export function accountsClient(scope: Scope) {
       return ask("accounts.save", { changes: values }, files);
     },
     signIn: signInClient(scope),
+    passkeys: passkeysClient(scope),
     signOut: signOutWith(scope),
     get: anybody,
     list: anybody,

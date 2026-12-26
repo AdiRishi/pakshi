@@ -41,6 +41,8 @@ export const fr = translation<typeof en>()({
   "email.codeWhen": "Quand quelqu'un se connecte avec son adresse e-mail.",
   "email.newAddress": "Code pour une nouvelle adresse",
   "email.newAddressWhen": "Quand quelqu'un veut une autre adresse e-mail pour son compte.",
+  "email.passkey": "Une nouvelle clé d'accès",
+  "email.passkeyWhen": "Quand quelqu'un ajoute une clé d'accès à son compte.",
   "email.replaced": "L'adresse a changé",
   "email.replacedWhen": "Quand un compte a une autre adresse e-mail. Il part à l'ancienne.",
   "email.given": "La nouvelle adresse d'un compte",

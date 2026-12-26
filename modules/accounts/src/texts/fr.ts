@@ -23,6 +23,14 @@ export const fr = translation<typeof en>()({
   google: "Continuer avec Google",
   googleFailed:
     "La connexion avec Google n'a pas fonctionné. Réessayez, ou recevez un code par e-mail.",
+  passkeyFailed:
+    "La connexion avec une clé d'accès n'a pas fonctionné. Réessayez, ou demandez un code par e-mail.",
+  passkeyNotAdded: "La clé d'accès n'a pas pu être ajoutée. Réessayez.",
+  passkeyAgainWhy:
+    "Votre connexion date un peu. Pour être sûr que c'est vous, reconnectez-vous, puis vous pourrez ajouter une clé d'accès.",
+  passkeyTooOften: "Vous avez essayé trop souvent d'ajouter une clé d'accès aujourd'hui.",
+  passkeyTooMany: "Vous avez déjà 20 clés d'accès. Supprimez-en une dont vous n'avez plus besoin.",
+  passkeyThere: "Ce téléphone ou cet ordinateur a déjà une clé d'accès pour votre compte.",
   tooMany: "Trop de codes ont été demandés. Cherchez le dernier e-mail envoyé.",
   over: "Le délai est passé, ou le code a déjà servi. Recommencez.",
   tooManyWrong: "Il y a eu trop de codes erronés.",
@@ -110,6 +118,12 @@ export const fr = translation<typeof en>()({
   },
   "mail.newAddressCare":
     "Ne le donnez à personne. Si vous n'avez pas demandé à {site} d'utiliser cette adresse, ignorez cet e-mail.",
+  "mail.passkey": "Votre compte chez {site} a une nouvelle clé d'accès",
+  "mail.passkeyHeading": "Vous avez une nouvelle clé d'accès",
+  "mail.passkeyText":
+    "Vous pouvez maintenant vous connecter à {site} avec l'empreinte, le visage ou le code PIN du téléphone ou de l'ordinateur où vous l'avez ajoutée. Le code par e-mail fonctionne toujours.",
+  "mail.passkeyCare":
+    "Si ce n'était pas vous, connectez-vous, supprimez la clé d'accès dans votre compte et déconnectez-vous partout.",
   "mail.replaced": "Votre adresse e-mail chez {site} a changé",
   "mail.replacedHeading": "Votre adresse a changé",
   "mail.replacedText":

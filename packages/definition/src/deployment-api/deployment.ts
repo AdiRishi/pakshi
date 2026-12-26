@@ -91,6 +91,10 @@ const deployment = HttpApiGroup.make("deployment")
       payload: Schema.Struct({ email: Schema.String }),
       success: Link,
     }),
+    /** How many people have a passkey. Each works only at the address of the site where it was made. */
+    HttpApiEndpoint.get("countPasskeys", "/passkeys", {
+      success: Schema.Struct({ people: Schema.Int }),
+    }),
     /** On Pakshi Cloud, opens a page of the site that no visitor gets yet. */
     HttpApiEndpoint.get("openCandidate", "/candidate", {
       query: { path: Schema.String },
