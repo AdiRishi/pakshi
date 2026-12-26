@@ -1,0 +1,173 @@
+import { notFound } from "@tanstack/react-router";
+import { action, defineSite, field, go, money, query, records } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { expect, it } from "vitest";
+
+const site = defineSite({
+  name: "Pottery",
+  timeZone: "Europe/London",
+  languages: ["en-GB", "fr"],
+  email: { from: "hello@pottery.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    pots: records({
+      fields: { mark: field.text(), glaze: field.text({ optional: true, maxLength: 8 }) },
+      unique: ["mark"],
+    }),
+  },
+});
+
+const all = {
+  name: field.text({ maxLength: 10 }),
+  email: field.text({ format: "email", optional: true }),
+  people: field.number({ min: 1, max: 6, default: 1 }),
+  weight: field.number({ decimals: 1, optional: true }),
+  wantsLetters: field.boolean(),
+  day: field.date({ optional: true }),
+  from: field.time({ optional: true }),
+  starts: field.datetime({ optional: true }),
+  size: field.select({ options: ["S", "L"], default: "S" }),
+  colours: field.select({ options: ["red", "blue"], many: true, optional: true }),
+  gift: field.money({ currency: "GBP", optional: true }),
+  home: field.address({ optional: true }),
+  photo: field.file({ optional: true, maxMb: 1, types: ["image/jpeg"] }),
+};
+/** Gives back what `run` gets. */
+export const look = action({ input: all, run: ({ input }) => input });
+export const read = query({ input: { code: field.text() }, run: ({ input }) => input.code });
+
+export const mark = action({
+  signedIn: true,
+  input: { mark: field.text(), size: field.select({ options: ["S", "L"], default: "S" }) },
+  refusals: { closed: { "en-GB": "The kiln is off.", fr: "Le four est éteint." } },
+  run: async ({ input, account, refuse }) => {
+    if (input.mark === "closed") return refuse("closed");
+    if (input.mark === "gone") return refuse("not_found");
+    if (input.mark === "shelf") return notFound();
+    if (input.mark === "pay") return go("https://pay.example/1");
+    if (input.mark === "glaze")
+      await site.data.pots.create({ mark: "glaze", glaze: "too long a name" });
+    const pot = await site.data.pots.create({ mark: input.mark });
+    return `${pot.mark} by ${account.email}`;
+  },
+});
+export const seldom = action({ limit: { times: 1, per: "hour" }, run: () => "Once" });
+
+const shop = await startTestSite(site);
+const guest = await shop.visitor();
+const ana = await shop.visitor({ email: "ana@home.example" });
+const inFrench = await shop.visitor(
+  { email: "luc@home.example" },
+  { headers: { "Accept-Language": "fr-FR,fr;q=0.9" } },
+);
+
+it("reads an input as its fields mean it, however it was written", async () => {
+  // An address and a form only have texts, and the router makes numbers of some.
+  const written = {
+    name: 2027,
+    email: "Ana@Home.Example",
+    people: "3",
+    weight: "1,5",
+    wantsLetters: "on",
+    day: "2027-02-14",
+    from: "18:30",
+    starts: "2027-07-01T09:00",
+    size: "L",
+    colours: "red",
+    gift: "12.50",
+    home: { line1: "1 High Street", city: "Leeds", postcode: "ls1 1aa", country: "GB" },
+    unknown: "x",
+  };
+  // SAFETY: The types would refuse most of it, and an address doesn't have any.
+  const answer = await guest.run(() => look(written as never));
+  expect(answer).toMatchObject({
+    ok: true,
+    value: {
+      name: "2027",
+      email: "ana@home.example",
+      people: 3,
+      weight: 1.5,
+      wantsLetters: true,
+      day: "2027-02-14",
+      from: "18:30",
+      starts: new Date("2027-07-01T08:00:00Z"),
+      size: "L",
+      colours: ["red"],
+      gift: { minorUnits: 1250, currency: "GBP" },
+      home: { city: "Leeds", postcode: "LS1 1AA" },
+      photo: null,
+    },
+  });
+  expect(answer.ok && answer.value).not.toHaveProperty("unknown");
+  const short = await guest.run(() => look({ name: "Ana", gift: money(5, "GBP") }));
+  expect(short.ok && short.value).toMatchObject({
+    people: 1,
+    wantsLetters: false,
+    size: "S",
+    email: null,
+    colours: null,
+    home: null,
+  });
+  expect(await guest.run(() => read({ code: "7" }))).toBe("7");
+});
+
+it("says all that is wrong at once, beside each input", async () => {
+  const photo = new File(["x"], "pot.txt", { type: "text/plain" });
+  const answer = await guest.run(() =>
+    look({
+      name: "far too long",
+      email: "ana",
+      people: 9,
+      weight: 1.25,
+      day: "2027-02-30",
+      photo,
+      home: { line1: "1 High Street", city: "", country: "GB" },
+    }),
+  );
+  expect(answer).toMatchObject({
+    ok: false,
+    code: "invalid",
+    message: "Please correct this and send it again.",
+  });
+  expect(Object.keys(answer.ok ? {} : answer.fields).toSorted()).toEqual(
+    ["day", "email", "home.city", "home.postcode", "name", "people", "photo", "weight"].toSorted(),
+  );
+  await expect(guest.run(() => read({ code: "" }))).rejects.toMatchObject({ isNotFound: true });
+});
+
+it("does nothing for somebody who has to sign in, and answers in words of the visitor", async () => {
+  expect(await guest.run(() => mark({ mark: "A" }))).toEqual({
+    ok: false,
+    code: "sign_in",
+    message: "Please sign in first.",
+    fields: {},
+  });
+  const answer = async (visitor: typeof ana, text: string) =>
+    visitor.run(() => mark({ mark: text }));
+  expect(await answer(ana, "A")).toEqual({ ok: true, value: "A by ana@home.example", go: null });
+  expect(await answer(ana, "A")).toMatchObject({
+    code: "duplicate",
+    fields: { mark: expect.stringContaining("There is one with the same") },
+  });
+  expect(await answer(ana, "closed")).toMatchObject({
+    code: "closed",
+    message: "The kiln is off.",
+  });
+  expect(await answer(inFrench, "closed")).toMatchObject({ message: "Le four est éteint." });
+  expect(await answer(inFrench, "gone")).toMatchObject({ message: "Cela n'existe plus." });
+  expect(await answer(ana, "shelf")).toMatchObject({ code: "not_found" });
+  expect(await answer(ana, "pay")).toMatchObject({ ok: true, go: "https://pay.example/1" });
+  // The visitor didn't fill this one in, so the sentence has to name it.
+  expect(await answer(ana, "glaze")).toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining("Glaze"),
+    fields: {},
+  });
+});
+
+it("counts how often one visitor does it", async () => {
+  expect(await guest.run(() => seldom())).toMatchObject({ value: "Once" });
+  expect(await guest.run(() => seldom())).toMatchObject({ code: "too_many" });
+  expect(await ana.run(() => seldom())).toMatchObject({ ok: true });
+});

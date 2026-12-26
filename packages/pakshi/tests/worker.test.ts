@@ -1,4 +1,4 @@
-import { content, defineSite, field, form, records } from "pakshi";
+import { content, defineSite, field, form, query, records } from "pakshi";
 import { expect, it, vi } from "vitest";
 
 import { openSite } from "./support/site-worker.ts";
@@ -224,4 +224,20 @@ it("sends an address with a slash at the end on once, and for good", async () =>
   // A page wins against an old address, and so do the files that Pakshi serves.
   expect(await follow("/visit/")).toEqual([301, "https://saanjh.example/visit"]);
   expect((await open("/robots.txt")).status).toBe(200);
+});
+
+it("asks the Runtime once for a page with one query, and not at all before somebody signs in", async () => {
+  const site = makeSite();
+  const latest = query({
+    input: { text: field.text({ maxLength: 20 }), page: field.number({ default: 1 }) },
+    run: ({ input }) => site.data.notes.count({ where: { text: input.text } }),
+  });
+  const mine = query({ signedIn: true, run: () => site.data.notes.mine.all() });
+  const { visit, calls } = openSite(site, { answer: () => 3 });
+  expect((await visit(() => latest({ text: "Rain" }))).result).toBe(3);
+  expect(calls.map(({ call }) => call)).toEqual(["data.count"]);
+
+  const signIn = await visit(() => mine()).catch((thrown: Response) => thrown);
+  expect(signIn instanceof Response && signIn.headers.get("Location")).toContain("/pakshi/sign-in");
+  expect(calls).toHaveLength(1);
 });

@@ -1,0 +1,111 @@
+import { execFile } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+
+import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
+import { builtWorker, runtimeWorker, startLocalRuntime } from "@repo/local";
+import { Miniflare, Response as WorkerResponse } from "miniflare";
+import { onTestFinished } from "vitest";
+
+import { copySite, siteEnv } from "./dev-server";
+
+const passOn = {
+  mainModule: "index.js",
+  modules: {
+    "index.js": {
+      type: "esm" as const,
+      contents: "export default { fetch: (request, env) => env.NEXT.fetch(request) }",
+    },
+  },
+};
+
+/** The starter with these files, built as for a deployment. */
+export async function buildSite(files: Readonly<Record<string, string>>) {
+  const site = await copySite("examples/starter", "examples/starter");
+  for (const [path, code] of Object.entries(files)) {
+    await mkdir(dirname(join(site, path)), { recursive: true });
+    await writeFile(join(site, path), code);
+  }
+  await promisify(execFile)(process.execPath, ["node_modules/vite/bin/vite.js", "build"], {
+    cwd: site,
+    env: siteEnv,
+  });
+  const output = join(site, ".cloudflare/output/v1");
+  return { output, assets: join(output, "workers/default/assets") };
+}
+
+/** Runs a built site with its files and a Runtime until the test ends, as Cloudflare does. */
+export async function openBuiltSite({ output, assets }: Awaited<ReturnType<typeof buildSite>>) {
+  const next = (worker: string, props = {}) => ({
+    env: { NEXT: { type: "worker" as const, worker, props } },
+  });
+  const miniflare = new Miniflare({
+    cf: false,
+    workers: [
+      {
+        config: {
+          name: "front",
+          ...workerCompatibility,
+          manifest: passOn,
+          assets: { directory: assets, hasUserWorker: true },
+          ...next("site"),
+        },
+      },
+      // Miniflare drops the props of a binding to a Worker that has files.
+      {
+        config: {
+          name: "door",
+          ...workerCompatibility,
+          manifest: passOn,
+          ...next("site", fromPakshi),
+        },
+      },
+      {
+        config: {
+          name: "site",
+          ...workerCompatibility,
+          manifest: await builtWorker(output),
+          env: {
+            PAKSHI: {
+              type: "fetcher",
+              handler: async (request) => {
+                const { method, url, headers } = request;
+                const body = await request.arrayBuffer();
+                const answer = await runtime.ask(
+                  new Request(url, {
+                    method,
+                    headers: [...headers],
+                    ...(body.byteLength > 0 && { body }),
+                  }),
+                );
+                return new WorkerResponse(answer.body && (await answer.arrayBuffer()), {
+                  status: answer.status,
+                  headers: [...answer.headers],
+                });
+              },
+            },
+          },
+        },
+      },
+    ],
+  });
+  const { origin: address } = await miniflare.ready;
+  const door = await miniflare.getWorker("door");
+  const askSite = async (path: string, init: { method?: string; body?: string } = {}) => {
+    const answer = await door.fetch(new URL(path, address).href, init);
+    return new Response(await answer.arrayBuffer(), { status: answer.status });
+  };
+  const runtime = await startLocalRuntime({
+    worker: await runtimeWorker(),
+    address,
+    site: async (request) =>
+      askSite(new URL(request.url).pathname, { method: "POST", body: await request.text() }),
+  });
+  onTestFinished(async () => {
+    await miniflare.dispose();
+    await runtime.stop();
+  });
+  await runtime.use(await (await askSite("/pakshi/definition")).json());
+  return { address, runtime };
+}

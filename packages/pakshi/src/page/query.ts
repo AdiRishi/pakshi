@@ -1,0 +1,68 @@
+import type { ValueObject } from "@repo/module/site";
+import { isNotFound, isRedirect, notFound, type NotFoundError } from "@tanstack/react-router";
+
+import { currentContext } from "../calling/context.ts";
+import { signInRedirect } from "../calling/redirect.ts";
+import { signInPath } from "../features/accounts.ts";
+import { isRefusal } from "../refusal.ts";
+import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
+import { readInput } from "./read-input.ts";
+import { sendFile } from "./send-file.ts";
+import type { Awaitable, Query, QueryOptions } from "./types.ts";
+import { whoIsHere } from "./who-is-here.ts";
+
+interface Written {
+  readonly input?: WrittenInput;
+  readonly signedIn?: boolean;
+  readonly run: Run;
+}
+
+/**
+ * What a page reads. Export it from a file in `src` that has only queries and actions, and call it in
+ * a loader. It runs on the server. What it returns goes to the browser, so return what the page shows.
+ * Pakshi checks the input before `run`. `return notFound()`, from the router, shows the page for what
+ * isn't there. A `File` that it returns is saved by the browser: a CSV, a PDF.
+ *
+ * ```ts
+ * export const oneClass = query({
+ *   input: { slug: field.text() },
+ *   run: async ({ input }) => (await site.data.classes.get(input)) ?? notFound(),
+ * });
+ * ```
+ */
+export function query<
+  const I extends WrittenInput = {},
+  R = Returned,
+  const G extends boolean = false,
+>(
+  options: (() => Awaitable<R | NotFoundError>) | QueryOptions<I, R, G>,
+): Query<Passed<FieldsOf<I>>, Awaited<R>>;
+export function query(written: Written | Run) {
+  const { input, signedIn = false, run } = written instanceof Function ? { run: written } : written;
+  const fields = fieldsOfInput(input);
+
+  async function read(given: ValueObject = {}) {
+    const context = currentContext();
+    const values = await readInput(context, fields, given).catch(<Thrown>(error: Thrown) => {
+      if (!isRefusal(error)) throw error;
+      // What a page reads by comes out of its address, and there is no page for this one.
+      if (!context.work.isOnline)
+        console.warn(`${known.name ?? "A query"} got an input that doesn't fit. ${error.message}`);
+      throw notFound();
+    });
+    const account = signedIn ? await whoIsHere(context) : undefined;
+    if (account === null) throw signInRedirect(context, signInPath(context.site.definition));
+    // SAFETY: The input was read by the fields that the type of `run` comes from.
+    const answer = await run({ input: values, account } as never);
+    if (isNotFound(answer) || isRedirect(answer)) throw answer;
+    return answer;
+  }
+  const known: Served = {
+    kind: "query",
+    // A query has no files, so TanStack Start sends its input as it is.
+    serve: async (data) => sendFile(await read(data instanceof FormData ? {} : data)),
+  };
+  // SAFETY: The first signature says what a page passes and gets, and the input is checked above.
+  return Object.assign(read, { [about]: known }) as never;
+}

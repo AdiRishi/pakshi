@@ -11,6 +11,7 @@ import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { readLook } from "./look.ts";
+import { pageFunctions } from "./page-functions.ts";
 import { readSecrets } from "./secrets.ts";
 
 const entry = "virtual:pakshi/worker";
@@ -234,6 +235,7 @@ export function pakshi(): PluginOption {
 
   return [
     joinSite,
+    pageFunctions(),
     guardBrowser(),
     checkPagesWithoutScripts(),
     cloudflare({

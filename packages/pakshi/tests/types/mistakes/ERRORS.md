@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 237 mistakes.
-- 136 answer with a sentence of Pakshi's in the first line.
+- 250 mistakes.
+- 141 answer with a sentence of Pakshi's in the first line.
 - 11 have the sentence in a later line.
-- 90 are TypeScript's own message.
+- 98 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2442,4 +2442,134 @@ await food.data.referrals.get({ family: "Okafor" });
 
 ```text
 Object literal may only specify known properties, and 'family' does not exist in type '{ readonly id: string; }'.
+```
+
+## 301. Another library's schema as the input of a query
+
+```ts
+query({ input: { slug: { parse: String } }, run: ({ input }) => input });
+```
+
+```text
+Object literal may only specify known properties, and 'parse' does not exist in type 'Problem<"Describe the input with field, as in { email: field.text({ format: \"email\" }) }. The same fields describe collections.">'.
+```
+
+## 302. The name that other tools have for run
+
+```ts
+action({ handler: async () => {} });
+```
+
+```text
+Type '() => Promise<void>' is not assignable to type 'Problem<"The function is called run: { run: async ({ input }) => ... }.">'.
+```
+
+## 303. The account in an action that doesn't ask for one
+
+```ts
+action({ run: ({ account }) => account.id });
+```
+
+```text
+Property 'id' does not exist on type 'Unavailable<"Say signedIn: true on this query or action. Pakshi then asks before run, and run gets the account.">'.
+```
+
+## 304. A reason that isn't among the refusals
+
+```ts
+action({ refusals: { too_late: "Too late." }, run: ({ refuse }) => refuse("closed") });
+```
+
+```text
+Argument of type '"closed"' is not assignable to parameter of type '"not_found" | "sign_in" | "too_late"'.
+```
+
+## 305. The answer of an action as if it were the value
+
+```ts
+look<string>(await sendOne({ photo: new File([], "x"), glaze: "Celadon" }));
+```
+
+```text
+Argument of type 'Answer<string, "too_late", "Check answer.ok first. Then it has a value, and otherwise a message.">' is not assignable to parameter of type 'string'.
+```
+
+## 306. The value before somebody looks whether it worked
+
+```ts
+look((await sendOne({ photo: new File([], "x"), glaze: "Celadon" })).value);
+```
+
+```text
+Property 'value' does not exist on type 'Answer<string, "too_late", "Check answer.ok first. Then it has a value, and otherwise a message.">'.
+```
+
+## 307. A query without what it needs
+
+```ts
+await readOne();
+```
+
+```text
+Expected 1 arguments, but got 0.
+```
+
+## 308. A misspelt input
+
+```ts
+await sendOne({ photo: new File([], "x"), glase: "Celadon" });
+```
+
+```text
+Object literal may only specify known properties, but 'glase' does not exist in type '{ readonly glaze: string; readonly photo: File; }'. Did you mean to write 'glaze'?
+```
+
+## 309. A limit as a number
+
+```ts
+action({ limit: 5, run: () => {} });
+```
+
+```text
+Type 'number' is not assignable to type '{ readonly times: number; readonly per: "day" | "hour" | "minute"; }'.
+```
+
+## 310. A slug as what a page passes
+
+```ts
+query({ input: { slug: field.slug({ from: "title" }) }, run: ({ input }) => input.slug });
+```
+
+```text
+Property '"A page can't pass this kind of field. For a slug, a token or a longer text write field.text()."' is missing in type 'Field<"slug", string, string, false, true, false, May, May> & InLanguages<false, never>' but required in type 'Problem<"A page can't pass this kind of field. For a slug, a token or a longer text write field.text().">'.
+```
+
+## 311. go() as the router's own function
+
+```ts
+go({ to: "/thanks" });
+```
+
+```text
+Argument of type '{ to: string; }' is not assignable to parameter of type 'string'.
+```
+
+## 312. How long to keep what a query reads
+
+```ts
+query({ cache: "5 minutes", run: () => 1 });
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"Remove cache. Pakshi keeps what staff published by itself, for each language and currency, and clears it when they publish.">'.
+```
+
+## 313. A reason without its sentence
+
+```ts
+action({ refusals: { closed: true }, run: () => {} });
+```
+
+```text
+Type 'boolean' is not assignable to type 'string | { readonly [x: string]: string; }'.
 ```

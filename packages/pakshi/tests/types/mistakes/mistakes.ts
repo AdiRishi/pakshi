@@ -1,11 +1,14 @@
 // Every mistake here must fail to compile. Those that need an extension are in `packages/pakshi-module`.
 import {
+  action,
   content,
   defineSite,
   field,
   form,
+  go,
   markdown,
   money,
+  query,
   records,
   refused,
   single,
@@ -1356,3 +1359,49 @@ await food.data.referrals.list({ orderBy: { createdAt: "desc" } });
 // 251. A key of which half is missing
 // @ts-expect-error
 await food.data.referrals.get({ family: "Okafor" });
+
+const readOne = query({ input: { slug: field.text() }, run: ({ input }) => input.slug });
+const sendOne = action({
+  input: { photo: field.image(), glaze: field.text() },
+  refusals: { too_late: "Booking closes the day before." },
+  run: async ({ input }) => input.glaze,
+});
+// 301. Another library's schema as the input of a query
+// @ts-expect-error
+query({ input: { slug: { parse: String } }, run: ({ input }) => input });
+// 302. The name that other tools have for run
+// @ts-expect-error
+action({ handler: async () => {} });
+// 303. The account in an action that doesn't ask for one
+// @ts-expect-error
+action({ run: ({ account }) => account.id });
+// 304. A reason that isn't among the refusals
+// @ts-expect-error
+action({ refusals: { too_late: "Too late." }, run: ({ refuse }) => refuse("closed") });
+// 305. The answer of an action as if it were the value
+// @ts-expect-error
+look<string>(await sendOne({ photo: new File([], "x"), glaze: "Celadon" }));
+// 306. The value before somebody looks whether it worked
+// @ts-expect-error
+look((await sendOne({ photo: new File([], "x"), glaze: "Celadon" })).value);
+// 307. A query without what it needs
+// @ts-expect-error
+await readOne();
+// 308. A misspelt input
+// @ts-expect-error
+await sendOne({ photo: new File([], "x"), glase: "Celadon" });
+// 309. A limit as a number
+// @ts-expect-error
+action({ limit: 5, run: () => {} });
+// 310. A slug as what a page passes
+// @ts-expect-error
+query({ input: { slug: field.slug({ from: "title" }) }, run: ({ input }) => input.slug });
+// 311. go() as the router's own function
+// @ts-expect-error
+go({ to: "/thanks" });
+// 312. How long to keep what a query reads
+// @ts-expect-error
+query({ cache: "5 minutes", run: () => 1 });
+// 313. A reason without its sentence
+// @ts-expect-error
+action({ refusals: { closed: true }, run: () => {} });
