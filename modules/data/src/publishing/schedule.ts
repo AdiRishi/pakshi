@@ -1,6 +1,6 @@
 import { saidTo } from "@repo/fields";
 import { Files } from "@repo/files";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -17,9 +17,10 @@ import { publish, type ToPublish } from "./publish.ts";
 import { stepOf } from "./step.ts";
 
 /** Publishes an entry whose time has come. */
-export const publishJob = call("data.publish", {
-  input: { collection: Schema.String, id: Schema.String, at: Schema.Int },
-  output: Schema.Void,
+export const publishJob = job("data.publish", {
+  collection: Schema.String,
+  id: Schema.String,
+  at: Schema.Int,
 });
 
 /**

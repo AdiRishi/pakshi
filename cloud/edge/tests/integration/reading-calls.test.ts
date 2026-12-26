@@ -1,20 +1,22 @@
-import { SiteCalls } from "@repo/kernel/contract";
 import type { AnyOperations, Contract } from "@repo/module/contract";
-import { isReading, staffNeedsOf } from "@repo/module/host";
+import { type AnyCalls, isReading, staffNeedsOf } from "@repo/module/host";
 import { expect, it } from "vitest";
 
 import { live, openWalks } from "../walks.ts";
 
 interface Contracts {
-  readonly [name: string]: typeof SiteCalls | Contract<string, AnyOperations> | string;
+  readonly [name: string]: Contract<string, AnyOperations> | AnyCalls | string;
 }
-/** Whatever a module says that somebody can ask of it, also a module that comes later. */
-const contracts = import.meta.glob<Contracts>("../../../../modules/*/src/contract/**/*.ts", {
+/**
+ * Whatever a module says that somebody can ask of it, also a module that comes later. The folder
+ * `staff` has what only answers a member of staff.
+ */
+const contracts = import.meta.glob<Contracts>("../../../../modules/*/src/contract/*.ts", {
   eager: true,
 });
 /** Only the doors of Studio answer these. */
 const onlyForStudio = ["sign_in", "staff"];
-const all = [SiteCalls, ...Object.values(contracts).flatMap((one) => Object.values(one))];
+const all = Object.values(contracts).flatMap((one) => Object.values(one));
 const readingCalls = all.flatMap((one) => {
   if (one instanceof Object && "operations" in one)
     return onlyForStudio.includes(one.id)

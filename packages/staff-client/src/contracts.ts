@@ -1,11 +1,11 @@
 import type { access } from "@repo/access/contract";
 import type { accounts } from "@repo/accounts/contract";
-import type { ImportCalls } from "@repo/data/contract/importing";
-import type { DataStaffCalls } from "@repo/data/contract/staff";
+import type { ImportCall } from "@repo/data/contract/importing";
+import type { DataStaffCall } from "@repo/data/contract/staff";
 import type { email } from "@repo/email/contract";
 import type { files } from "@repo/files/contract";
 import type { invoices } from "@repo/invoices/contract";
-import type { activity, AttentionCalls, find } from "@repo/kernel/contract";
+import type { activity, attention, find, jobs } from "@repo/kernel/contract";
 import type { CallsOf, OperationsOf, StaffOperationsOf } from "@repo/module/contract";
 import type { money } from "@repo/payments/contract/staff";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
@@ -17,10 +17,11 @@ export type StaffCall =
   | StaffOperationsOf<typeof own>
   | StaffOperationsOf<typeof team>
   | StaffOperationsOf<typeof views>
-  | CallsOf<typeof AttentionCalls>
+  | StaffOperationsOf<typeof attention>
+  | StaffOperationsOf<typeof jobs>
   | StaffOperationsOf<typeof activity>
   | StaffOperationsOf<typeof find>
-  | CallsOf<typeof DataStaffCalls>
+  | DataStaffCall
   | StaffOperationsOf<typeof accounts>
   | StaffOperationsOf<typeof access>
   | StaffOperationsOf<typeof invoices>
@@ -30,5 +31,5 @@ export type StaffCall =
   | CallsOf<typeof ShopStaffCalls>
   | StaffOperationsOf<typeof transcripts>
   // Only `pakshi import` can ask these. Studio's own address doesn't answer them.
-  | CallsOf<typeof ImportCalls>;
+  | ImportCall;
 export type SignInCall = OperationsOf<typeof signIn>;

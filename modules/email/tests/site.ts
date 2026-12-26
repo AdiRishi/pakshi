@@ -1,15 +1,14 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import { noFiles } from "@repo/files/pretend";
-import { attentionLayer, attentionModule } from "@repo/kernel";
-import type { AttentionCalls } from "@repo/kernel/contract";
+import { attentionModule } from "@repo/kernel";
+import type { attention, jobs } from "@repo/kernel/contract";
 import type { OperationsOf } from "@repo/module/contract";
 import { Bucket, defineEmail, Site } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { email as contract } from "../src/contract/index.ts";
 import { type Attachment, Email, StaffAddresses, type StaffReader } from "../src/index.ts";
@@ -128,8 +127,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       attentionModule([email]),
     ],
-    layer: attentionLayer([email]).pipe(
-      Layer.provideMerge(emailServiceLayer),
+    layer: emailServiceLayer.pipe(
       Layer.provideMerge(
         Layer.mergeAll(
           outside,
@@ -150,7 +148,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       ),
     ),
   });
-  const askAttention = asking<RpcGroup.Rpcs<typeof AttentionCalls>>();
+  const askAttention = asking<OperationsOf<typeof attention | typeof jobs>>();
   const deliverAll = async () => {
     for (const message of queue.splice(0)) await deliver(message);
   };

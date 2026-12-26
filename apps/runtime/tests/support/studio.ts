@@ -140,6 +140,7 @@ export async function askAsSite(
   /** The session cookie of a visitor, if a page asks for them, or the one of a guest. */
   who: string | { readonly guest: string } | null = null,
   release = 1,
+  extension: string | null = null,
 ) {
   const message = {
     actor: who === null ? "business" : "visitor",
@@ -152,7 +153,7 @@ export async function askAsSite(
       address: null,
       ...(typeof who === "string" ? { session: who } : who),
     },
-    extension: null,
+    extension,
     run: null,
     pressedBy,
   };
