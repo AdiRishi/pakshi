@@ -10,7 +10,6 @@ const words = {
   details: "About you",
   name: "Name",
   phone: "Phone number",
-  letters: "Send me Asha’s letters",
   save: "Save",
   saved: "Your details are saved.",
   signedInAs: (email: string) => `You sign in with ${email}, and our emails go there.`,
@@ -103,14 +102,6 @@ function Details({ account }: AccountProps) {
               />
               {form.errors.phone && <p className={mistake}>{form.errors.phone}</p>}
             </div>
-            <label className="flex items-center gap-3">
-              <input
-                {...form.field("wantsLetters")}
-                defaultChecked={account.wantsLetters}
-                className="accent-floor size-5"
-              />
-              {words.letters}
-            </label>
             {form.refused && (
               <p className={mistake} role="alert">
                 {form.refused.message}
