@@ -22,13 +22,16 @@ export const nameOf = ({
 /** A person for the activity log, also of other modules that change something about them. */
 export const personThing = ({
   id,
-  ...person
-}: Known & Pick<PersonRow, "id"> & { readonly userId?: string | null }) =>
+  name,
+  phone,
+  email,
+  user_id,
+}: Known & Pick<PersonRow, "id"> & { readonly user_id?: string | null }) =>
   ({
     kind: "person",
     id,
     accountId: id,
-    name: nameOf(person),
+    name: nameOf({ name, phone, email, userId: user_id ?? null }),
     needs: "people.read",
     isPersonal: true,
   }) satisfies Omit<Thing, "fields">;
@@ -43,7 +46,7 @@ const readDone = Schema.decodeUnknownOption(WithId);
 export const thingOf = Effect.fnUntraced(function* (row: PersonRow) {
   const { definition } = (yield* Call).release;
   return {
-    ...personThing({ ...row, userId: row.user_id }),
+    ...personThing(row),
     fields: {
       "pakshi.name": { label: forStaff.said("log.name"), value: row.name },
       "pakshi.email": { label: forStaff.said("log.email"), value: row.email },

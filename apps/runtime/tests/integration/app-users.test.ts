@@ -1,6 +1,6 @@
 import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
-import { beforeEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
@@ -15,7 +15,7 @@ const visit = async (user: AppUser) => {
   return ok;
 };
 
-beforeEach(() =>
+const openApp = () =>
   openSite(
     siteOf({
       accounts: { join: "app", signInWith: [], fields: {} },
@@ -25,10 +25,10 @@ beforeEach(() =>
         questions: { made: "form", fields: { message: { kind: "text" } } },
       },
     }),
-  ),
-);
+  );
 
 it("keeps access with the app's ID when people share or reuse an address", async () => {
+  await openApp();
   const { id } = await visit(asha);
   await ask("access.give", { accountId: id, opens: { courses: "art" }, until: null });
   const ravi = { ...asha, id: "user_ravi" };
@@ -45,6 +45,7 @@ it("keeps access with the app's ID when people share or reuse an address", async
 });
 
 it("lets staff see an app user without an address and erase them through the same rules as the app", async () => {
+  await openApp();
   const user = { ...asha, email: null, emailVerified: false };
   const { id } = await visit(user);
   const staff = await openAsOwner();
@@ -67,6 +68,7 @@ it("lets staff see an app user without an address and erase them through the sam
 });
 
 it("has no Pakshi sign-in pages and never signs a user into a preview", async () => {
+  await openApp();
   for (const path of ["/pakshi/sign-in", "/pakshi/account", "/pakshi/sign-out"])
     expect((await onSite(path)).status).toBe(404);
   const request = new Request("https://runtime/call", {
@@ -88,6 +90,7 @@ it("has no Pakshi sign-in pages and never signs a user into a preview", async ()
 });
 
 it("shows staff who sent a form even after their address changes", async () => {
+  await openApp();
   const sent = await onSite("/pakshi/forms/questions", {
     method: "POST",
     headers: {
@@ -114,4 +117,19 @@ it("shows staff who sent a form even after their address changes", async () => {
   ]);
   await ask("accounts.delete_user", { userId: asha.id });
   expect((await messages()).items).toEqual([]);
+});
+
+it("keeps userId as a custom field when Pakshi signs people in", async () => {
+  await openSite(
+    siteOf({
+      accounts: {
+        join: "anyone",
+        signInWith: ["email"],
+        fields: { userId: { kind: "number", optional: true } },
+      },
+    }),
+  );
+  const person = { email: "ravi@school.example", userId: 42 };
+  const answer = await askAsSite("accounts.add", { person, invite: null }, null);
+  expect(await answer.json()).toMatchObject({ ok: person });
 });

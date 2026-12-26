@@ -134,14 +134,14 @@ const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
 const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const person = yield* currentPerson;
   const { buyerEmail } = payment;
-  if (person?.userId && person.email === null) {
+  if (person?.email === null) {
     const { say } = yield* writingFor(visit);
     return { page: yield* message(visit, say("email"), say("addEmail"), { status: 403 }) };
   }
   const isForThem =
     buyerEmail === null ||
     payment.accountId === person?.id ||
-    (person?.userId
+    (person && (yield* Call).release.definition.accounts?.join === "app"
       ? (yield* (yield* Accounts).findByEmail(buyerEmail, { proven: true })) === person.id
       : buyerEmail.toLowerCase() === person?.email?.toLowerCase());
   if (!(person && isForThem) && (yield* needsSignIn(payment)))

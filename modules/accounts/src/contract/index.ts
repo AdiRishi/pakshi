@@ -16,7 +16,6 @@ const id = { id: Schema.String };
 
 const about = {
   ...id,
-  userId: Schema.optionalKey(Schema.String),
   name: Schema.NullOr(Schema.String),
   phone: Schema.NullOr(Schema.String),
   /** One of the site's. */
@@ -34,6 +33,7 @@ const Group = Schema.Struct({ ...id, name: Schema.String });
 
 const ListedPerson = Schema.Struct({
   ...about,
+  userId: Schema.optionalKey(Schema.String),
   email: Schema.NullOr(Schema.String),
   /** Without one they can't sign in, such as somebody who only ordered. */
   hasAccount: Schema.Boolean,

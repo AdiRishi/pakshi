@@ -38,5 +38,8 @@ export const site = defineSite({
       todo: { packed: false },
     }),
   },
-  accounts: { join: "invited", fields: { school: field.text() } },
+  accounts: {
+    join: "invited",
+    fields: { school: field.text(), userId: field.number({ optional: true }) },
+  },
 });

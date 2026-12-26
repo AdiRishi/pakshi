@@ -140,7 +140,7 @@ export const readBuyer = Effect.fnUntraced(function* (
       fields: ["email"],
     });
   const person = visitor ? yield* currentPerson : null;
-  if (person?.userId && person.email === null)
+  if (person?.email === null)
     return yield* new Refusal({
       code: "cannot_pay",
       message: "This user has no email address for receipts.",

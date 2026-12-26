@@ -132,7 +132,7 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
     const place = `accounts.${name}`;
     const names = [name, storedName(name, field)];
     if (
-      ["id", "userId", "email", ...Object.keys(aboutFields(site))].some((one) =>
+      ["id", ...(inApp ? ["userId"] : []), "email", ...Object.keys(aboutFields(site))].some((one) =>
         names.includes(one),
       )
     )
