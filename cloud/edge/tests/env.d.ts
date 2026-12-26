@@ -4,9 +4,8 @@ declare namespace Cloudflare {
     readonly USAGE: DurableObjectNamespace<import("../src/usage.ts").Usage>;
     /** One project with the real Runtime, see `runtimes.js`. */
     readonly RUNTIMES: DispatchNamespace;
-    /** The databases of that project. */
-    readonly DB: D1Database;
-    readonly SEARCH: D1Database;
+    /** The bucket of that project, where a deployer leaves the file of its key. */
+    readonly FILES: R2Bucket;
   }
   interface GlobalProps {
     readonly mainModule: typeof import("../src/worker.ts");

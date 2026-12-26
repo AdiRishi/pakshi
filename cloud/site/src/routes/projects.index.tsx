@@ -1,3 +1,4 @@
+import { type Place, placeNames, places } from "@repo/definition/hosting";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -19,7 +20,7 @@ const words = {
 };
 
 function Projects() {
-  const { organizations, alone, sitesDomain } = Route.useLoaderData();
+  const { organizations, alone, sitesDomain, place } = Route.useLoaderData();
   const hasProjects = alone.length > 0 || organizations.some(({ projects }) => projects.length);
   const own = organizations.filter(({ isAdmin }) => isAdmin);
   const open = own.filter(({ isFull }) => !isFull);
@@ -50,7 +51,7 @@ function Projects() {
         </section>
       )}
       {open.length > 0 ? (
-        <NewProject sitesDomain={sitesDomain} organizations={open} />
+        <NewProject sitesDomain={sitesDomain} place={place} organizations={open} />
       ) : (
         own.length > 0 && (
           <p className="text-muted mt-8">
@@ -97,9 +98,12 @@ const ProjectList = ({
 
 function NewProject({
   sitesDomain,
+  place,
   organizations,
 }: {
   readonly sitesDomain: string;
+  /** Where this person is, if somebody knows. */
+  readonly place: Place | null;
   /** Those in which this person can make one. */
   readonly organizations: readonly { readonly id: string; readonly name: string }[];
 }) {
@@ -138,6 +142,30 @@ function NewProject({
         </span>
       </div>
       <Problem id="problem">{problem}</Problem>
+      <label htmlFor="visitors" className="mt-5 block font-semibold">
+        Where are most of its visitors?
+      </label>
+      <select
+        id="visitors"
+        name="visitors"
+        required
+        defaultValue={place ?? ""}
+        aria-describedby="about-visitors"
+        className="input mt-1.5"
+      >
+        <option value="" disabled>
+          Choose a place
+        </option>
+        {placeNames.map((name) => (
+          <option key={name} value={name}>
+            {places[name].title}
+          </option>
+        ))}
+      </select>
+      <p className="text-muted mt-1.5" id="about-visitors">
+        The website keeps its data near them, so that its pages open quickly. This can’t change
+        later.
+      </p>
       {organizations.length > 1 ? (
         <>
           <label htmlFor="organization" className="mt-5 block font-semibold">

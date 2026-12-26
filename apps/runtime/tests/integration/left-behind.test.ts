@@ -1,8 +1,9 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { rows } from "../support/database.ts";
 import { advanceTo, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
@@ -66,12 +67,12 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
     ],
   });
   await openSite(next);
-  const files = async () => (await env.DB.prepare("SELECT name FROM files").all()).results;
+  const files = () => rows("SELECT name FROM files");
   await advanceTo(Date.now() + 29 * day);
   expect(await files()).toHaveLength(3);
   await advanceTo(Date.now() + 33 * day);
   expect(await files()).toEqual([]);
-  expect(await env.DB.prepare("SELECT fields FROM accounts").first()).toEqual({ fields: "{}" });
+  expect(await rows("SELECT fields FROM accounts")).toEqual([{ fields: "{}" }]);
   // Her session has ended meanwhile.
   const ravi = await openAsOwner("Ravi");
   expect(await ravi.call("content.open", page)).toMatchObject({

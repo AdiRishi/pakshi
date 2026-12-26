@@ -5,8 +5,8 @@ import { lookAtLiveSite } from "./site/finding/look.ts";
 
 /** Where the Runtime of the live site is, and the headers with which it takes orders. */
 export const openLiveRuntime = Effect.fn("openLiveRuntime")(function* (name: string) {
-  const { runtime, database } = yield* lookAtLiveSite(name);
-  const key = yield* openKey(database);
-  const headers = Effect.map(key, (current) => orderHeaders(current, runtime.live.id));
+  const { runtime, bucket } = yield* lookAtLiveSite(name);
+  const key = yield* openKey(bucket);
+  const headers = Effect.map(key, (current) => orderHeaders(current));
   return { url: runtime.url, headers };
 });

@@ -6,7 +6,6 @@ export const installation: Installation = {
   sites: "sites",
   runtimes: "runtimes",
   siteCandidates: "site-candidates",
-  runtimeCandidates: "runtime-candidates",
   previews: "previews",
   directory: "directory-id",
   builds: "try-builds",

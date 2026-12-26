@@ -1,6 +1,5 @@
-import type { D1Database } from "@cloudflare/workers-types";
 import type { JobQueue } from "@repo/module/host";
-import type { Migrations } from "@repo/module/runtime";
+import type { Migrations, SiteStorage } from "@repo/module/runtime";
 
 export const simulationMigrations: Migrations = [
   [
@@ -16,9 +15,10 @@ export const simulationMigrations: Migrations = [
  * A queue in the database, for local development and tests. It survives a restart, and a test can
  * wait until it is empty.
  */
-export const simulatedQueue = (db: D1Database): JobQueue => ({
-  sendBatch: async (messages) => {
-    const insert = db.prepare("INSERT INTO simulated_queue (message) VALUES (?)");
-    await db.batch(messages.map(({ body }) => insert.bind(JSON.stringify(body))));
-  },
+export const simulatedQueue = (storage: SiteStorage): JobQueue => ({
+  sendBatch: async (messages) =>
+    storage.transactionSync(() => {
+      for (const { body } of messages)
+        storage.sql.exec("INSERT INTO simulated_queue (message) VALUES (?)", JSON.stringify(body));
+    }),
 });

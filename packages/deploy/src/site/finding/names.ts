@@ -12,12 +12,10 @@ export const SiteName = Schema.String.check(
 export const namesOf = (name: string) => ({
   site: name,
   runtime: `${name}-runtime`,
-  database: `${name}-data`,
   bucket: `${name}-files`,
   jobs: `${name}-jobs`,
   deadJobs: `${name}-jobs${deadQueueEnding}`,
-  /** Only a site with a search has these two. */
-  searchDatabase: `${name}-search`,
+  /** Only a site with a search has it. */
   searchIndex: `${name}-${embedding.index}`,
   workflows: `${name}-workflows`,
   /** A tag on both Workers. What doesn't have it isn't Pakshi's. */

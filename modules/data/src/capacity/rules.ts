@@ -13,8 +13,8 @@ import { allOf, identifier } from "../schema/text.ts";
  * fits there. With `during` that is so at every moment. What is taken only goes up when a record
  * starts, so the highest point is at the start of one, and those are the only moments to look at.
  *
- * Every write counts again, in the same batch, as its last step. D1 runs one batch at a time, so
- * nobody else can take the place in between.
+ * Every write counts again, in the same batch, as its last step. The database runs one batch
+ * at a time, so nobody else can take the place in between.
  */
 
 /** One rule as SQL. Each function takes the alias of a row of the collection. */

@@ -1,3 +1,4 @@
+import { placeNames } from "@repo/definition/hosting";
 import { Progress } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -7,6 +8,9 @@ import * as Schema from "effect/Schema";
 const known = Schema.Int;
 /** When the project's data goes, in milliseconds. */
 const goesAt = Schema.Finite;
+
+/** Where most visitors are. The project's database is made near them once, and stays there. */
+const visitors = Schema.NullOr(Schema.Literals(placeNames));
 
 export const Wanted = Schema.Union([
   Schema.Struct({
@@ -20,6 +24,7 @@ export const Wanted = Schema.Union([
      * way back from a payment then use it. `null` for the address that every project has.
      */
     domain: Schema.NullOr(Schema.String),
+    visitors,
     known,
   }),
   /**
@@ -32,6 +37,7 @@ export const Wanted = Schema.Union([
     runtime: Schema.String,
     /** The ID of the backup. A database that has other data is refused. */
     backup: Schema.String,
+    visitors,
     known,
   }),
   /**

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { rows } from "../support/database.ts";
 import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const mebibyte = 1024 * 1024;
@@ -65,6 +66,5 @@ it("refuses a page that is called a picture, and keeps nothing of it", async () 
   await expect(
     olga.upload(page, { accepts: { image: true, types: null, maxMb: null } }),
   ).rejects.toMatchObject({ code: "invalid" });
-  const { results } = await env.DB.prepare("SELECT id FROM files").all();
-  expect(results).toEqual([]);
+  expect(await rows("SELECT id FROM files")).toEqual([]);
 });

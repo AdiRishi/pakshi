@@ -12,7 +12,7 @@ import {
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, type SiteStorage, type Staff } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
@@ -31,11 +31,12 @@ import {
   paymentsModule,
 } from "@repo/payments/runtime";
 import { openModules } from "@repo/testing/modules";
-import { env } from "cloudflare:workers";
+import { watched } from "@repo/testing/watched-storage";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { ShopCalls } from "../src/contract/index.ts";
@@ -48,7 +49,6 @@ import {
   shopLayer,
   shopModule,
 } from "../src/runtime.ts";
-import { watched } from "./watched-database.ts";
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -90,16 +90,30 @@ const definition: SiteDefinition = {
   },
 };
 
+/** Looks after the whole shop. */
+export const mira: Staff = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@loom.example",
+  permissions: [...permissionsIn(definition).keys()],
+  hasAuthenticator: false,
+  passedSecondStep: false,
+  language: "en",
+};
+
 export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits, "GBP"] });
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 export async function openShop({ missingKeys = [] }: { missingKeys?: readonly string[] } = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   let rowsRead = 0;
   /** On Workers the clock moves with every answer from outside. */
-  const db = watched(env.DB, (rows) => {
-    clock.now += 1;
-    rowsRead += rows;
-  });
+  const storage = (real: SiteStorage) =>
+    watched(real, {
+      after: (done) => {
+        clock.now += 1;
+        rowsRead += done.rowsRead;
+      },
+    });
   const emails: Written[] = [];
 
   const people = Layer.effectContext(
@@ -116,6 +130,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       }).pipe(
         Context.add(Accounts, {
           describe,
+          titles: () => Effect.succeed(new Map()),
           findByEmail: () => Effect.succeed(null),
           exists: () => sql<object>`SELECT 1`,
         }),
@@ -140,7 +155,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     definition,
     address,
     clock,
-    db,
+    storage,
     modules: [
       { id: "pretend", migrations: pretendMigrations },
       dataModule,
@@ -156,15 +171,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),
     caller: {
-      staff: {
-        id: "mira",
-        name: "Mira",
-        email: "mira@loom.example",
-        permissions: [...permissionsIn(definition).keys()],
-        hasAuthenticator: false,
-        passedSecondStep: false,
-        language: "en",
-      },
+      staff: mira,
     },
   });
   const { run, during, settle, rows } = site;
@@ -185,7 +192,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
 
   return {
     now: () => clock.now,
-    /** How many rows D1 read for something. */
+    /** How many rows the database read for something. */
     rowsReadBy: async <A>(work: () => Promise<A>) => {
       const before = rowsRead;
       await work();
@@ -229,14 +236,14 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       const [language = "en-GB"] = languages;
       const saved = await during(saveDraft({ ...entry, language, values, revision }));
       await during(publish({ ...entry, languages, revision: saved.revision }));
-      const [row] = await env.DB.prepare(
+      const [row] = await rows(
         "SELECT revision FROM pakshi_entries WHERE collection = ? AND id = ?",
-      )
-        .bind(entry.collection, id)
-        .all<{ revision: string }>()
-        .then(({ results }) => results);
+        entry.collection,
+        id,
+      );
       await settle();
-      return { id, revision: row?.revision ?? null };
+      const published = row?.["revision"];
+      return { id, revision: Predicate.isString(published) ? published : null };
     },
     /** Puts a release online whose products have other fields of the site's own. */
     changeFields: async (fields: Fields) => {

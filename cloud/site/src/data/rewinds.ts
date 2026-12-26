@@ -42,7 +42,7 @@ export async function takeBack(project: RunningProject, report: (step: string) =
 
 const month = 30 * 24 * 60 * 60 * 1000;
 
-/** What people read about the last one, as long as D1 can still undo it. */
+/** What people read about the last one, as long as Cloudflare can still undo it. */
 export async function readLastRewind(projectId: string) {
   const {
     items: [last],
@@ -59,17 +59,16 @@ export async function readLastRewind(projectId: string) {
 const exactly = (time: Date) => ({ gte: time, lte: time });
 
 /**
- * What D1 calls the records of an earlier time, and the moment that they are from. For the moment
- * before a rewind both are written down, and that also works at once.
+ * What Cloudflare calls the records of an earlier time. For the moment before a rewind that is
+ * written down, so somebody who undoes it gets exactly those.
  */
-export async function findMoment(project: Project, to: Date) {
+export async function findBookmark(project: Project, to: Date) {
   const {
     items: [undone],
   } = await site.data.rewinds.list({
     where: { projectId: project.id, startedAt: exactly(to) },
     limit: 1,
   });
-  if (undone?.wayBack) return { bookmark: undone.wayBack, to };
-  const { bookmark, at } = foundIn(await openPlatform().findMoment(project, to));
-  return { bookmark, to: at };
+  if (undone?.wayBack) return undone.wayBack;
+  return foundIn(await openPlatform().findMoment(project, to)).bookmark;
 }

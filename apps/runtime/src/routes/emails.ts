@@ -100,9 +100,10 @@ const list = Effect.gen(function* () {
                     ${emails
                       .filter((email) => email.to === reader)
                       .map(
-                        ({ id, title }) =>
+                        ({ id, title, when }) =>
                           html`<li>
                             ${link(to(language, show, id), write(title, english), id === chosen)}
+                            <small>${write(when, english)}</small>
                           </li>`,
                       )}
                   </ul>`,

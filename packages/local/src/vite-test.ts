@@ -22,7 +22,8 @@ globalThis[Symbol.for("pakshi/testing")] = { handler, texts, createServerEntry, 
 
 const runtime = "pakshi-runtime";
 const shared = { PAKSHI_SECRET: "test", SITE_ADDRESS: "https://site.test" };
-const storage = { d1Databases: { DB: "site" } };
+/** The test's Worker leaves the files for its keys in the Runtime's bucket. */
+const storage = { r2Buckets: { FILES: "files" } };
 
 /** Vitest runs a site in Cloudflare's own runtime, with its handlers and pages, beside Pakshi's Runtime. */
 export function testPlugins(): Plugin[] {
@@ -61,8 +62,8 @@ export function testPlugins(): Plugin[] {
             ...workerCompatibility,
             modules: true,
             script: await runtimeWorker(),
-            d1Databases: { ...storage.d1Databases, SEARCH: "search" },
-            r2Buckets: ["FILES"],
+            ...storage,
+            durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
             images: { binding: "IMAGES" },
             bindings: { ...simulatedTexts, ...shared, STUDIO_ADDRESS: "https://studio.test" },
             serviceBindings: { SITE: testWorker },

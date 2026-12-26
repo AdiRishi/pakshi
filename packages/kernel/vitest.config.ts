@@ -4,6 +4,14 @@ import { defineConfig } from "vitest/config";
 
 /** `@repo/testing` stands on this package, so it can't help here. */
 export default defineConfig({
-  plugins: [cloudflareTest({ miniflare: { ...workerCompatibility, d1Databases: ["DB"] } })],
+  plugins: [
+    cloudflareTest({
+      main: "./tests/site-object.ts",
+      miniflare: {
+        ...workerCompatibility,
+        durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
+      },
+    }),
+  ],
   test: { setupFiles: ["./tests/reset-storage.ts"], testTimeout: 30_000 },
 });

@@ -1,19 +1,12 @@
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
-import { deployPath } from "@repo/definition/hosting";
 
 import type { Bindings } from "./bindings.ts";
-import { candidateHeaderName, directory, isPreviewName } from "./names.ts";
+import { directory, isPreviewName } from "./names.ts";
 import { isMissing, runtimeOf, siteOf } from "./project-workers.ts";
 
 type Addresses = Pick<
   Bindings,
-  | "SITES"
-  | "PREVIEWS"
-  | "RUNTIMES"
-  | "RUNTIME_CANDIDATES"
-  | "DIRECTORY"
-  | "SITES_DOMAIN"
-  | "STUDIO_DOMAIN"
+  "SITES" | "PREVIEWS" | "RUNTIMES" | "DIRECTORY" | "SITES_DOMAIN" | "STUDIO_DOMAIN"
 >;
 
 /** Only Cloudflare writes this part of a request. */
@@ -61,7 +54,7 @@ async function showPreview(request: Request, { PREVIEWS }: Addresses, name: stri
 
 /** Finds the Worker for an address, or gives `null`. */
 async function answer(request: Request, env: Addresses) {
-  const { hostname, pathname } = new URL(request.url);
+  const { hostname } = new URL(request.url);
   if (hostname.endsWith(`.${env.SITES_DOMAIN}`)) {
     if (isFromAnotherProject(request))
       return new Response("Another site can't send this.", { status: 403 });
@@ -72,10 +65,7 @@ async function answer(request: Request, env: Addresses) {
   if (hostname.endsWith(`.${env.STUDIO_DOMAIN}`)) {
     const project = projectIn(env.STUDIO_DOMAIN, hostname);
     if (project === null) return null;
-    // The Runtime asks for a deployer's key at these addresses, also one that is only tested.
-    const isCandidate =
-      pathname.startsWith(`${deployPath}/`) && request.headers.has(candidateHeaderName);
-    return runtimeOf(isCandidate ? env.RUNTIME_CANDIDATES : env.RUNTIMES, project).fetch(request);
+    return runtimeOf(env.RUNTIMES, project).fetch(request);
   }
   return askSite(request, env.SITES, await env.DIRECTORY.get(directory.domain(hostname)));
 }

@@ -3,8 +3,7 @@
     "title": "The first seven notes",
     "tamil": "முதல் ஏழு ஸ்வரங்கள்",
     "summary": "For everybody who thinks they can’t sing. We find your sa, climb seven steps and come down again without falling. You need no experience, only a door that closes.",
-    "priceInr": 4999,
-    "priceGbp": 60,
+    "price": { "INR": 4999, "GBP": 60 },
     "modules": [
       {
         "title": "Find your voice",

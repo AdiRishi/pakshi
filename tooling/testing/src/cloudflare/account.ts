@@ -2,10 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 
 import * as Schema from "effect/Schema";
 
-import { exportOf } from "./export.ts";
+import { exportOf, keyOfNamespace, namespaceOf } from "./object-export.ts";
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./runtime.ts";
 
-export { fakeRuntime, runtimeCode } from "./runtime.ts";
+export { namespaceOf } from "./object-export.ts";
+export { fakeRuntime, liveRuntimeOf, noteState, runtimeCode } from "./runtime.ts";
 
 /** The parts of a new version that change what the fake does. */
 const NewVersion = Schema.Struct({
@@ -24,7 +25,7 @@ const NewVersion = Schema.Struct({
       name: Schema.String,
       type: Schema.String,
       text: Schema.optionalKey(Schema.String),
-      id: Schema.optionalKey(Schema.String),
+      class_name: Schema.optionalKey(Schema.String),
       service: Schema.optionalKey(Schema.String),
       entrypoint: Schema.optionalKey(Schema.String),
       props: Schema.optionalKey(Schema.Struct({ release: Schema.Int })),
@@ -36,6 +37,13 @@ const NewVersion = Schema.Struct({
     }),
   ),
   annotations: Schema.Struct({ "workers/tag": Schema.String }),
+  /** The classes of objects that the code has. */
+  exports: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({ type: Schema.Literal("durable-object"), storage: Schema.Literal("sqlite") }),
+    ),
+  ),
   assets: Schema.optionalKey(
     Schema.Struct({
       jwt: Schema.String,
@@ -48,15 +56,6 @@ type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 const Bodies = {
   worker: Schema.Struct({ name: Schema.String, tags: Schema.Array(Schema.String) }),
   named: Schema.Struct({ name: Schema.String }),
-  batch: Schema.Struct({
-    batch: Schema.Array(
-      Schema.Struct({
-        sql: Schema.String,
-        params: Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
-      }),
-    ),
-  }),
-  export: Schema.Struct({ current_bookmark: Schema.optionalKey(Schema.String) }),
   queue: Schema.Struct({ queue_name: Schema.String }),
   consumer: Schema.Struct({
     script_name: Schema.String,
@@ -102,34 +101,22 @@ interface FakeWorker {
 const token = "a-token-for-tests";
 export const accountId = "0123456789abcdef0123456789abcdef";
 
+const textOf = ({ content_base64 }: FakeVersion["modules"][number]) =>
+  Buffer.from(content_base64, "base64").toString("utf8");
+
+/** The code of a version: its entry, and after it the modules that are code too. */
 export const codeOf = ({ modules, main_module }: FakeVersion) =>
-  Buffer.from(
-    modules.find(({ name }) => name === main_module)?.content_base64 ?? "",
-    "base64",
-  ).toString("utf8");
+  modules
+    .filter(({ name }) => name.endsWith(".js"))
+    .toSorted((a, b) => Number(b.name === main_module) - Number(a.name === main_module))
+    .map(textOf)
+    .join("\n");
 export const bindingOf = ({ bindings }: FakeVersion, name: string) =>
   bindings.find((binding) => binding.name === name);
 
 const refuse = (status: number, code: number, message: string) =>
   Response.json({ success: false, errors: [{ code, message }], result: null }, { status });
 const answer = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
-
-/** D1 runs a batch as one transaction. */
-function runBatch(sql: DatabaseSync, batch: (typeof Bodies.batch.Type)["batch"]) {
-  sql.exec("BEGIN");
-  try {
-    const results = batch.map((one) => {
-      const statement = sql.prepare(one.sql);
-      statement.setReturnArrays(true);
-      return { results: { rows: statement.all(...one.params) } };
-    });
-    sql.exec("COMMIT");
-    return Response.json({ success: true, errors: [], result: results });
-  } catch (error) {
-    sql.exec("ROLLBACK");
-    return refuse(400, 7500, String(error));
-  }
-}
 
 /**
  * The connection of a process that dies at one request, before it is done or before its answer
@@ -154,14 +141,24 @@ export function dyingConnection(fetch: typeof globalThis.fetch, at: number, appl
  * A Cloudflare account in memory, with its API and its Workers behind one `fetch`. The rules are
  * those that a real account showed on 25 Dec 2026.
  */
+/** The empty database that Cloudflare makes with the class of a site's object. */
+export const newDatabase = (name: string): FakeDatabase => ({
+  name,
+  sql: new DatabaseSync(":memory:"),
+  past: [],
+  releases: [],
+  live: null,
+  liveRuntime: null,
+  preparedBy: null,
+});
+
 export function fakeAccount() {
   const workers = new Map<string, FakeWorker>();
+  /** The database of each site's object, by the name of the Runtime Worker that has its class. */
   const databases = new Map<string, FakeDatabase>();
   const buckets = new Set<string>();
   /** The files of all buckets, by the name of the bucket, a slash and the key. */
   const files = new Map<string, Uint8Array>();
-  /** What D1 has exported, by bookmark. */
-  const exports = new Map<string, string>();
   const queues = new Map<string, { name: string; consumer?: string; deadQueue?: string }>();
   const indexes = new Map<string, { mark: string; filters: Set<string> }>();
   /** The Worker that has the class of each one. */
@@ -176,8 +173,13 @@ export function fakeAccount() {
 
   const notFound = () => refuse(404, 10007, "This does not exist on your account.");
 
-  function makeVersion(worker: FakeWorker, body: typeof NewVersion.Type) {
+  function makeVersion(worker: FakeWorker, body: typeof NewVersion.Type, goesLive: boolean) {
     if (body.annotations["workers/tag"].length > 100) return refuse(400, 10021, "Tag too long.");
+    const classes = Object.keys(body.exports ?? {});
+    const isNew = classes.length > 0 && !databases.has(worker.name);
+    // Cloudflare makes a class with the version that goes live, and binds it only after that.
+    if (isNew && !goesLive)
+      return refuse(403, 100123, "Migrations are not applied until the version is deployed.");
     const bindings: FakeBinding[] = [];
     for (const binding of body.bindings) {
       if (binding.type === "inherit") {
@@ -189,8 +191,12 @@ export function fakeAccount() {
       }
       if (binding.type === "service" && !workers.get(binding.service ?? "")?.deployments.length)
         return refuse(400, 10145, `Target script '${binding.service}' has no deployments.`);
-      if (binding.type === "d1" && !databases.has(binding.id ?? ""))
-        return refuse(400, 10021, "No such database.");
+      if (
+        binding.type === "durable_object_namespace" &&
+        !classes.includes(binding.class_name ?? "") &&
+        !databases.has(worker.name)
+      )
+        return refuse(400, 10061, "Cannot create binding for class that is not exported.");
       if (binding.type === "r2_bucket" && !buckets.has(binding.bucket_name ?? ""))
         return refuse(400, 10085, "No such bucket.");
       if (binding.type === "vectorize" && !indexes.has(binding.index_name ?? ""))
@@ -209,6 +215,11 @@ export function fakeAccount() {
     const workerFirst = assets?.config.run_worker_first === true;
     const version: FakeVersion = { ...rest, bindings, files, workerFirst, id: newId() };
     worker.versions.unshift(version);
+    if (isNew) databases.set(worker.name, newDatabase(worker.name));
+    if (goesLive) {
+      worker.deployments.unshift([{ version_id: version.id, percentage: 100 }]);
+      worker.unsettled = 5;
+    }
     return answer(showVersion(version, false));
   }
 
@@ -218,11 +229,12 @@ export function fakeAccount() {
     main_module: version.main_module,
     compatibility_date: version.compatibility_date,
     compatibility_flags: version.compatibility_flags,
-    bindings: version.bindings.map(({ name, type, text, id, index_name }) => ({
+    bindings: version.bindings.map(({ name, type, text, class_name, index_name }) => ({
       name,
       type,
       ...(text !== undefined && type !== "secret_text" && { text }),
-      ...(id !== undefined && { id }),
+      ...(class_name !== undefined && { class_name }),
+      ...(type === "durable_object_namespace" && { namespace_id: namespaceOfVersion(version) }),
       ...(index_name !== undefined && { index_name }),
     })),
     ...(withCode && { modules: version.modules }),
@@ -239,8 +251,19 @@ export function fakeAccount() {
     },
   });
 
+  /** The Worker of a version has the objects, under its own name. */
+  const namespaceOfVersion = (version: FakeVersion) =>
+    namespaceOf(
+      [...workers.values()].find(({ versions }) => versions.includes(version))?.name ?? "",
+    );
+
   async function workersApi(method: string, path: string[], url: URL, request: Request) {
     const [kind, name, part, id] = path;
+    if (kind === "durable_objects") {
+      const database = databases.get(keyOfNamespace(part ?? ""));
+      if (id !== "export" || !database) return notFound();
+      return exportOf(database, url.searchParams.get("bookmark") ?? "") ?? notFound();
+    }
     const body = <A>(schema: Schema.Codec<A, unknown>) =>
       request.json().then(Schema.decodeUnknownPromise(schema));
     if (kind === "domains") return domainsApi(method, name, url, request);
@@ -272,12 +295,19 @@ export function fakeAccount() {
       if (users.length && url.searchParams.get("force") !== "true")
         return refuse(400, 10142, "It is still referenced by service bindings.");
       workers.delete(name);
+      // The objects of a Worker go with it, and their data.
+      databases.delete(name);
       for (const [hostname, service] of domains) if (service === name) domains.delete(hostname);
       return answer(null);
     }
     switch (part) {
       case "versions": {
-        if (method === "POST") return makeVersion(worker, await body(NewVersion));
+        if (method === "POST")
+          return makeVersion(
+            worker,
+            await body(NewVersion),
+            url.searchParams.get("deploy") === "true",
+          );
         if (id === undefined)
           return answer(worker.versions.map((version) => showVersion(version, false)));
         const found = worker.versions.find((version) => version.id === id);
@@ -289,6 +319,17 @@ export function fakeAccount() {
         if (method === "GET")
           return answer({ deployments: worker.deployments.map((versions) => ({ versions })) });
         const { versions } = await body(Bodies.deployment);
+        // A version without the class can be uploaded, and never deployed. The text is the one of a
+        // real account on 26 Dec 2026, which showed no number with it.
+        const namesClass = ({ version_id }: (typeof versions)[number]) =>
+          Object.keys(worker.versions.find(({ id }) => id === version_id)?.exports ?? {}).length >
+          0;
+        if (databases.has(worker.name) && !versions.every(namesClass))
+          return refuse(
+            400,
+            10021,
+            "Durable Object exports reconciliation failed:\n- [provisioned_class_missing_from_config] class 'SiteObject': class 'SiteObject' has a provisioned Durable Object namespace but is not declared in `exports`. Every provisioned class must be declared in `exports` (live or tombstone); silent drift is not permitted.",
+          );
         worker.deployments.unshift(versions);
         worker.unsettled = 5;
         return answer({});
@@ -333,79 +374,12 @@ export function fakeAccount() {
     return answer(show([hostname, service]));
   }
 
-  async function databaseApi(
+  async function bucketsApi(
     method: string,
-    [id = "", part, action]: string[],
+    [name, part, ...rest]: string[],
     url: URL,
     request: Request,
   ) {
-    const database = databases.get(id);
-    if (!database) return refuse(404, 7404, "The database could not be found.");
-    const { sql, past } = database;
-    switch (part) {
-      case "raw":
-        return runBatch(
-          sql,
-          (await Schema.decodeUnknownPromise(Bodies.batch)(await request.json())).batch,
-        );
-      case "export": {
-        const { current_bookmark } = await Schema.decodeUnknownPromise(Bodies.export)(
-          await request.json(),
-        );
-        if (current_bookmark !== undefined)
-          return answer({
-            status: "complete",
-            result: { signed_url: `https://exports.example/${current_bookmark}` },
-          });
-        const bookmark = newId();
-        exports.set(bookmark, exportOf(sql));
-        return answer({ status: "active", at_bookmark: bookmark });
-      }
-      case "time_travel": {
-        if (action === "bookmark") {
-          const time = url.searchParams.get("timestamp");
-          if (time === null)
-            return answer({
-              bookmark: String(past.push({ at: Infinity, content: sql.serialize() }) - 1),
-            });
-          // D1 notes the time of a state every two minutes, and gives the last one before.
-          const noted = past.findLastIndex(({ at }) => at <= Date.parse(time));
-          return noted < 0
-            ? refuse(500, 7500, "internal error")
-            : answer({ bookmark: String(noted) });
-        }
-        const state = past[Number(url.searchParams.get("bookmark"))];
-        if (!state) return refuse(400, 7500, "There is no such bookmark.");
-        const now = past.push({ at: Infinity, content: sql.serialize() }) - 1;
-        sql.deserialize(state.content);
-        return answer({ previous_bookmark: String(now) });
-      }
-    }
-    if (method === "GET") return answer({ file_size: sql.serialize().byteLength });
-    databases.delete(id);
-    return answer(null);
-  }
-
-  async function databasesApi(method: string, url: URL, request: Request) {
-    const all = [...databases].map(([uuid, { name }]) => ({ uuid, name }));
-    if (method === "GET")
-      return answer(all.filter(({ name }) => name.includes(url.searchParams.get("name") ?? "")));
-    const { name } = await Schema.decodeUnknownPromise(Bodies.named)(await request.json());
-    if (all.some((database) => database.name === name))
-      return refuse(409, 7502, `Database with name: '${name}' already exists`);
-    const uuid = newId();
-    databases.set(uuid, {
-      name,
-      sql: new DatabaseSync(":memory:"),
-      past: [],
-      releases: [],
-      live: null,
-      preparedBy: null,
-    });
-    return answer({ uuid, name });
-  }
-
-  async function bucketsApi(method: string, [name, part]: string[], request: Request) {
     if (name === undefined) {
       const made = await Schema.decodeUnknownPromise(Bodies.named)(await request.json());
       if (buckets.has(made.name)) return refuse(409, 10004, "The bucket already exists.");
@@ -414,6 +388,17 @@ export function fakeAccount() {
     }
     if (!buckets.has(name)) return refuse(404, 10006, "The specified bucket does not exist.");
     if (part === "jobs") return answer({ id: newId(), status: "COMPLETED" });
+    if (part === "objects") {
+      const key = `${name}/${decodeURIComponent(rest.join("/"))}`;
+      if (rest.length === 0) {
+        const prefix = `${name}/${url.searchParams.get("prefix") ?? ""}`;
+        const found = [...files.keys()].filter((one) => one.startsWith(prefix));
+        return answer(found.map((one) => ({ key: one.slice(name.length + 1) })));
+      }
+      if (method === "PUT") files.set(key, new Uint8Array(await request.arrayBuffer()));
+      if (method === "DELETE") files.delete(key);
+      return answer({});
+    }
     if (method === "DELETE") buckets.delete(name);
     return answer({ name });
   }
@@ -535,13 +520,9 @@ export function fakeAccount() {
     const [, , product, kind, ...rest] = path;
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
-    if (product === "d1")
-      return rest.length
-        ? databaseApi(method, rest, url, request)
-        : databasesApi(method, url, request);
     if (product === "vectorize" && !hasVectorize) return refuse(403, 10000, "Authentication error");
     if (product === "vectorize") return indexesApi(method, rest.slice(1), request);
-    if (product === "r2") return bucketsApi(method, rest, request);
+    if (product === "r2") return bucketsApi(method, rest, url, request);
     if (product === "workflows") return workflowsApi(method, kind ?? "", request);
     if (product === "queues")
       return queuesApi(method, kind === undefined ? [] : [kind, ...rest], url, request);
@@ -601,12 +582,12 @@ export function fakeAccount() {
   async function handle(request: Request) {
     const url = new URL(request.url);
     if (url.hostname === "api.cloudflare.com") return api(request, url);
-    if (url.hostname === "exports.example") return new Response(exports.get(url.pathname.slice(1)));
     const name = domains.get(url.hostname) ?? url.hostname.replace(".try.workers.dev", "");
     const version = routedVersion(name, request);
     if (!version) return new Response("There is nothing here yet", { status: 404 });
+    // An object takes new code at once here, while some servers still have the Worker from before.
     return isRuntime(version)
-      ? fakeRuntime(version, databases.get(bindingOf(version, "DB")?.id ?? ""), request, files)
+      ? fakeRuntime(liveVersion(name) ?? version, databases.get(name), request, files, version)
       : runSite(version, url);
   }
 

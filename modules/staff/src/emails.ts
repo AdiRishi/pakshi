@@ -12,6 +12,7 @@ export const guessedEmail = defineEmail({
   id: "staff.guessed",
   to: "staff",
   title: forStaff.said("email.guessed"),
+  when: forStaff.said("email.guessedWhen"),
   says: forStaff,
   texts: { subject: "mail.guessed", heading: "mail.guessedHeading", opening: "mail.guessedText" },
   labels: { ...site, minutes: forStaff.said("value.minutes") },
@@ -26,6 +27,7 @@ export const passwordEmail = defineEmail({
   id: "staff.password",
   to: "staff",
   title: forStaff.said("email.password"),
+  when: forStaff.said("email.passwordWhen"),
   says: forStaff,
   texts: {
     subject: "mail.password",
@@ -53,6 +55,7 @@ export const colleagueEmail = defineEmail({
   id: "staff.invited",
   to: "staff",
   title: forStaff.said("email.invited"),
+  when: forStaff.said("email.invitedWhen"),
   says: forStaff,
   texts: {
     subject: "mail.invited",
@@ -74,6 +77,7 @@ export const ownerEmail = defineEmail({
   id: "staff.owner",
   to: "staff",
   title: forStaff.said("email.owner"),
+  when: forStaff.said("email.ownerWhen"),
   says: forStaff,
   texts: { subject: "mail.owner", heading: "mail.ownerHeading", opening: "mail.ownerText" },
   labels: { ...site, what: forStaff.said("value.what") },

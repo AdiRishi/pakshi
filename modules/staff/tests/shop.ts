@@ -17,6 +17,8 @@ const shop = contract("shop", {
       input: { numbers: Schema.Array(Schema.Int) },
       output: Schema.Void,
       who: { staff: { can: "stock.edit" } },
+      // Only work that waits saves in steps. Anything else is one transaction, and saves all or nothing.
+      waits: true,
     }),
     write: operation({
       ...nothing,

@@ -11,7 +11,7 @@ import { identifier, literal } from "./text.ts";
  * changes from one to the other finds its old entries again when it changes back.
  *
  * A value that people can filter by has a column. Everything else is in one JSON column, `more`,
- * because D1 allows 100 columns, and nobody filters by a picture or a page's sections.
+ * because SQLite in an object allows 100 columns, and nobody filters by a picture or a page's sections.
  *
  * A column is named after the field and what it holds, such as `price:money:gbp`. Two releases can
  * run at once, and a field that changes its type gets another column instead of a value that one of
@@ -26,7 +26,7 @@ import { identifier, literal } from "./text.ts";
  * and the date. Drafts, versions and scheduling are in tables of their own, for all collections.
  */
 
-/** D1 allows 100 in a table and in an answer. The rest is for what a query adds. */
+/** SQLite in an object allows 100 in a table and in an answer. The rest is for what a query adds. */
 export const maxColumns = 90;
 
 export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>
@@ -50,6 +50,7 @@ export function columnTypeOf(field: FieldDefinition) {
     case "date":
     case "time":
     case "reference":
+    case "account":
     case "privateLink":
       return "TEXT";
     case "number":
@@ -177,6 +178,23 @@ export function storedValue({ key, place, field }: StoredField, alias: string) {
   if (place === "nowhere") return "NULL";
   const isJson = holdsMany(field) || columnTypeOf(field) === null;
   return `(${alias}.more ${isJson ? "->" : "->>"} ${pathOf(key)})`;
+}
+
+/** One amount of a price as a number. */
+export const amountIn = ({ key }: StoredField, currency: string, alias: string) =>
+  `(SELECT value ->> 1 FROM json_each(${alias}.more, ${pathOf(key)})
+    WHERE value ->> 0 = ${literal(currency)})`;
+
+/** Takes the amounts in currencies that its field no longer has out of a price, as SQL. */
+export function withoutDroppedIn({ key, field }: StoredField, alias: string) {
+  if (field.kind !== "price") return undefined;
+  const amounts = `json_each(${alias}.more, ${pathOf(key)})`;
+  const isOurs = `value ->> 0 IN (${field.currencies.map(literal).join(", ")})`;
+  return {
+    set: `more = json_set(more, ${pathOf(key)},
+      (SELECT json_group_array(json(value)) FROM ${amounts} WHERE ${isOurs}))`,
+    when: `EXISTS (SELECT 1 FROM ${amounts} WHERE NOT ${isOurs})`,
+  };
 }
 
 /** What follows SET to change one value with SQL. Lists are given as JSON text. */

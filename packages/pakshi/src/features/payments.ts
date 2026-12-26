@@ -356,7 +356,7 @@ export function paymentsClient(scope: Scope) {
       const { title, amount, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
       const input = {
         title,
-        amount: wireMoney(amount.minor, amount.currency),
+        amount: wireMoney(amount.minorUnits, amount.currency),
         returnTo,
         cameFrom: currentContext().page,
         buyer: { name: buyer.name ?? null, email: buyer.email ?? null },
@@ -365,7 +365,7 @@ export function paymentsClient(scope: Scope) {
         opens: opens ? withFullNames(scope, opens) : null,
         until: until ? wireDate(until) : null,
         every: sale.every ?? null,
-        first: sale.first ? wireMoney(sale.first.minor, sale.first.currency) : null,
+        first: sale.first ? wireMoney(sale.first.minorUnits, sale.first.currency) : null,
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
       };
@@ -408,7 +408,7 @@ export function paymentsClient(scope: Scope) {
         ...(paymentOrRecord instanceof Object
           ? { record: withFullNames(scope, paymentOrRecord), payment: null }
           : { record: null, payment: paymentOrRecord }),
-        amount: amount ? wireMoney(amount.minor, amount.currency) : null,
+        amount: amount ? wireMoney(amount.minorUnits, amount.currency) : null,
         keep: keep ?? null,
         once: once ?? null,
       }),

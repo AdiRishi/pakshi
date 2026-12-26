@@ -1,6 +1,5 @@
 import type { Published } from "@repo/data";
 import { calls } from "@repo/module/contract";
-import { migrate } from "@repo/module/host";
 import { Database, inModule, Jobs, type Module } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,8 +7,8 @@ import * as Layer from "effect/Layer";
 import { SearchCalls } from "./contract/index.ts";
 import { find } from "./finding/find.ts";
 import { like } from "./finding/like.ts";
-import { openIndex, type SearchIndex } from "./indexing/search-index.ts";
-import { indexMigrations, siteMigrations } from "./indexing/tables.ts";
+import type { SearchIndex } from "./indexing/search-index.ts";
+import { indexTables, migrations } from "./indexing/tables.ts";
 import { work, workJob } from "./indexing/work.ts";
 
 const SearchJobs = calls(workJob);
@@ -18,20 +17,17 @@ type Services = Database | SearchIndex | Published | Jobs;
 /** Finds what staff have published, by its meaning and by its words. */
 export const searchModule: Module<Services> = {
   id: "search",
-  migrations: siteMigrations,
-  // The index still has what the older records don't, so everything is looked at again.
-  backup: { afterwards: ["DELETE FROM pakshi_search_made_for"] },
+  migrations,
+  // A restored site starts with an empty index of its own, so everything is looked at again.
+  backup: {
+    without: indexTables,
+    afterwards: [
+      "DELETE FROM pakshi_search_made_for",
+      "UPDATE this_index SET id = lower(hex(randomblob(16)))",
+    ],
+  },
   calls: SearchCalls,
   jobs: SearchJobs,
-  prepare: ({ search }) =>
-    search
-      ? Effect.flatMap(openIndex, ({ passages }) =>
-          migrate([{ module: "search", migrations: indexMigrations }]).pipe(
-            Effect.provideService(Database, passages),
-            Effect.orDie,
-          ),
-        )
-      : Effect.void,
   whenLive: ({ search }) =>
     search ? Effect.orDie(Jobs.use(({ send }) => send(workJob, {}))) : Effect.void,
   // For what a job left behind when the queue gave it up. It costs a few small queries if there is

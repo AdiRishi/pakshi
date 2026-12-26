@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import { type PassageToSave, savedAtOnce } from "../meaning/meaning.ts";
-import { openIndex } from "./search-index.ts";
+import { SearchIndex } from "./search-index.ts";
 
 type Unlearned = { readonly number: number; readonly id: string } & (
   | PassageToSave
@@ -10,7 +10,7 @@ type Unlearned = { readonly number: number; readonly id: string } & (
 
 /** Lists all passages again if Vectorize has lost them, such as after somebody deleted its index. */
 const checkMeaning = Effect.gen(function* () {
-  const { passages, meaning } = yield* openIndex;
+  const { passages, meaning } = yield* SearchIndex;
   const { sql } = passages;
   const [oldest] = yield* sql<{ id: string }>`SELECT id FROM passages ORDER BY number LIMIT 1`;
   if (!oldest || (yield* meaning.has(oldest.id))) return false;
@@ -20,7 +20,7 @@ const checkMeaning = Effect.gen(function* () {
 
 /** Tells Vectorize which passages came and went, the newest first. `true` if there are more. */
 export const learn = Effect.fn("search.learn")(function* () {
-  const { passages, meaning } = yield* openIndex;
+  const { passages, meaning } = yield* SearchIndex;
   const { sql } = passages;
   const unlearned = yield* sql<Unlearned>`SELECT u.number, u.id, p.collection, p.entry, p.language,
       coalesce(p.title || char(10), '') || p.text AS text

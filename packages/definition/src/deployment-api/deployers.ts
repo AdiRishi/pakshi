@@ -2,37 +2,42 @@ import { hmac, newSecret, sha256 } from "../values/secrets.ts";
 
 /**
  * Who may give orders to a Runtime, for 15 minutes. In an owner's account, that is whoever can write
- * into the site's database: a command makes a key and writes its hash there. On Pakshi Cloud, a
- * restore lets an admin write into the database, so a row there proves nothing. The platform signs its
- * keys with the project's own secret instead.
+ * into the site's bucket: a command makes a key and leaves an empty file there, named after the
+ * key's hash. Nobody else can write there, and the site's database can't be reached from outside. On
+ * Pakshi Cloud, a restore lets an admin write into the bucket, so a file there proves nothing. The
+ * platform signs its keys with the project's own secret instead.
  */
-
-export const hashDeployerKey = sha256;
 
 /** What a key opens. On Pakshi Cloud, a command gets one that is only for what it does. */
 export type DeployerPurpose = "everything" | "import" | "backup" | "restore";
 
 const secondsValid = 900;
 
-/** The first key comes before the Runtime has made any table. */
-export const createDeployers = `CREATE TABLE IF NOT EXISTS pakshi_deployers (
-  key_hash TEXT PRIMARY KEY, ends_at INTEGER NOT NULL) STRICT`;
+/** Where the files for keys are in the site's bucket. No file that somebody uploads gets there. */
+export const deployersFolder = "pakshi/deployers/";
 
-/** A new key, and the statements that make it valid. */
-export async function newDeployerKey() {
-  const key = `everything.${newSecret()}`;
-  const statements = [
-    createDeployers,
-    `DELETE FROM pakshi_deployers WHERE ends_at <= unixepoch()`,
-    `INSERT INTO pakshi_deployers
-      VALUES ('${await hashDeployerKey(key)}', unixepoch() + ${secondsValid})`,
-  ];
-  return { key, statements };
+const fileOf = async (endsAt: string, key: string) =>
+  `${deployersFolder}${endsAt}.${await sha256(key)}`;
+
+/** A new key, and the file that makes it valid. `now` is in milliseconds. */
+export async function newDeployerKey(now: number) {
+  const endsAt = String(Math.floor(now / 1000) + secondsValid);
+  const key = `everything.${endsAt}.${newSecret()}`;
+  return { key, file: await fileOf(endsAt, key) };
 }
 
-/** Finds a row if the key with this hash is valid. */
-export const findDeployer =
-  "SELECT 1 FROM pakshi_deployers WHERE key_hash = ? AND ends_at > unixepoch()";
+/** When a key stops working, in milliseconds. Both kinds of key say it in the same place. */
+export const deployerKeyEnd = (key: string) => Number(key.split(".")[1]) * 1000;
+
+/** The file that the bucket has for a key that is still valid, or `null` if its time is over. */
+export async function deployerFileOf(key: string, now: number) {
+  const [, endsAt = ""] = key.split(".");
+  return Number(endsAt) * 1000 > now ? fileOf(endsAt, key) : null;
+}
+
+/** Whether a file is of a key whose time is over, so that a command can delete it. */
+export const isOldDeployerFile = (file: string, now: number) =>
+  Number(file.slice(deployersFolder.length).split(".")[0]) * 1000 <= now;
 
 const signatureOf = (secret: string, content: string) => hmac(secret, `deployer ${content}`);
 

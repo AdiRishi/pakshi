@@ -1,3 +1,4 @@
+import { languageName } from "@repo/definition/values";
 import i18next from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
 import * as z from "zod/mini";
@@ -70,11 +71,10 @@ export function useLocale() {
  */
 export function useLanguageName(all: readonly string[]) {
   const { i18n } = useTranslation();
-  const names = new Intl.DisplayNames([i18n.language], { type: "language" });
   const baseOf = (tag: string) => tag.split("-")[0] ?? tag;
   return (tag: string) => {
     const isAlone = all.filter((other) => baseOf(other) === baseOf(tag)).length <= 1;
-    const name = names.of(isAlone ? baseOf(tag) : tag) ?? tag;
+    const name = languageName(isAlone ? baseOf(tag) : tag, i18n.language);
     return name.charAt(0).toLocaleUpperCase() + name.slice(1);
   };
 }

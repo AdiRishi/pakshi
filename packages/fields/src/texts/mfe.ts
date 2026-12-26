@@ -4,6 +4,7 @@ import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
   amount: "Ekrir enn montan an {currency}.",
+  amountEach: "Ekrir enn montan pou sak deviz.",
   at: "{place}: {why}",
   atIn: "{place} ({language}): {why}",
   date: "Swazir enn dat.",

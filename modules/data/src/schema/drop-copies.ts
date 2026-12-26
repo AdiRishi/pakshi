@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { collectionOf } from "./layout.ts";
 import { identifier } from "./text.ts";
 
-/** For `json_patch`, which takes out what is `null` in it. D1 allows few arguments, and it is one. */
+/** For `json_patch`, which takes out what is `null` in it. A function takes few arguments, and it is one. */
 export const withoutKeys = (keys: readonly string[]) =>
   JSON.stringify(Object.fromEntries(keys.map((key) => [key, null])));
 

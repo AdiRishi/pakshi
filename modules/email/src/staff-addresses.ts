@@ -10,6 +10,8 @@ export interface StaffReader {
   readonly email: string;
   /** The one that they use Studio in, or `null` until they have chosen one. */
   readonly language: TextLanguage | null;
+  /** What their role lets them do, or `null` for an address that isn't of anybody on the staff. */
+  readonly permissions: readonly Permission[] | null;
 }
 
 /** Who reads the emails to staff. The staff module knows, because each person chooses in Studio. */
@@ -21,6 +23,8 @@ export class StaffAddresses extends Context.Service<
       permission?: Permission,
     ) => Effect.Effect<readonly StaffReader[], SqlError | Schema.SchemaError, Call>;
     /** Whoever has this address. Somebody who isn't on the staff has no language either. */
-    readonly find: (email: string) => Effect.Effect<StaffReader, SqlError | Schema.SchemaError>;
+    readonly find: (
+      email: string,
+    ) => Effect.Effect<StaffReader, SqlError | Schema.SchemaError, Call>;
   }
 >()("@repo/email/StaffAddresses") {}

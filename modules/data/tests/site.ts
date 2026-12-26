@@ -8,7 +8,7 @@ import {
 } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal, type Visitor } from "@repo/module/runtime";
+import { Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -131,6 +131,7 @@ const accountsInMemory = Layer.effectContext(
               ]),
             ),
           ),
+        titles: (ids) => Effect.succeed(new Map(ids.map((one) => [one, `Name of ${one}`]))),
         findByEmail: () => Effect.succeed(null),
         exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
       }),
@@ -152,9 +153,13 @@ export const signedInAs = (session: string): Asker => ({
   visitor: { session, guest: null, preview: null, address: null },
 });
 
-export async function openSite(first: SiteDefinition) {
+export async function openSite(
+  first: SiteDefinition,
+  storage?: (real: SiteStorage) => SiteStorage,
+) {
   const files = filesInMemory();
   const site = await openModules({
+    ...(storage && { storage }),
     definition: first,
     modules: [dataModule],
     layer: dataLayer.pipe(
@@ -212,6 +217,7 @@ export async function openSite(first: SiteDefinition) {
             language: options.language ?? null,
             include: options.include ?? [],
             withPrivate: options.withPrivate ?? false,
+            ...(options.currency !== undefined && { currency: options.currency }),
           },
           asker,
         ),

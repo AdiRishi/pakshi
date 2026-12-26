@@ -6,7 +6,7 @@ import type {
   ReadOne,
   WhereOf,
   New,
-  Read,
+  Filled,
   Fields,
 } from "@repo/module/site";
 
@@ -127,7 +127,7 @@ export interface Site<S extends SiteDefinition> {
       input?: FieldsBeside<S["data"], I>;
       run: (call: {
         readonly record: ReadOne<S["data"][N], true, Language<S>>;
-        readonly input: Read<I, true>;
+        readonly input: Filled<I>;
         readonly staff: StaffMember<PermissionOf<S>>;
         /** The language that staff were looking at. */
         readonly language: Language<S>;
@@ -154,7 +154,7 @@ export interface Site<S extends SiteDefinition> {
     name: string,
     options: {
       input: I;
-      run: (call: { readonly input: Read<I, true>; readonly step: Step }) => Promise<void>;
+      run: (call: { readonly input: Filled<I>; readonly step: Step }) => Promise<void>;
     },
   ): Workflow<I>;
 }

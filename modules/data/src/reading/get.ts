@@ -30,9 +30,10 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
             WHERE ${scope.text} AND ${by.text} LIMIT 1`,
           [...scope.values, ...by.values],
         );
-  const found = yield* present(collection, rows, { withPrivate: input.withPrivate, whole: true });
+  const { withPrivate, language, currency } = input;
+  const found = yield* present(collection, rows, { withPrivate, whole: true, currency });
   const collections = yield* (yield* Collections).all;
-  const all = yield* include(collections, collection, found, input.include, input.language);
+  const all = yield* include(collections, collection, found, input.include, { language, currency });
   return all[0] ?? null;
 });
 

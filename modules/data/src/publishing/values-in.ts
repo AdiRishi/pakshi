@@ -1,6 +1,6 @@
 import { fieldIn, isTranslated } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
-import { keyOf, type Stored, storedOr } from "@repo/fields";
+import { keyOf, type Stored, storedOr, withoutDropped } from "@repo/fields";
 
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Draft } from "./draft.ts";
@@ -55,8 +55,9 @@ export function withChanges(
     pick(stored, (key) => !isShared(key)),
   ]);
   const own = languages[language] ?? {};
+  const kept = withoutDropped(fieldsOf(definition), shared);
   return {
-    shared: { ...pick(shared, (key) => !isMoved(key)), ...pick(changed, isShared) },
+    shared: { ...pick(kept, (key) => !isMoved(key)), ...pick(changed, isShared) },
     languages: {
       ...Object.fromEntries(others),
       [language]: {

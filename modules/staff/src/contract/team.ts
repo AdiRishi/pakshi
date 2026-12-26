@@ -49,6 +49,8 @@ export const team = contract("staff", {
       output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
       who: owners,
       thing: "member",
+      // The email with the link goes straight into the queue, so that no table keeps the link.
+      waits: true,
     }),
     cancel_invitation: operation({
       says: "Takes an invitation back.",

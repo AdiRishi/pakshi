@@ -15,9 +15,9 @@ import { switchTo } from "./site/versions/switch.ts";
  * a release only ever adds to the database.
  */
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
-  const { site, runtime, database, release: live } = yield* lookAtLiveSite(name);
+  const { site, runtime, bucket, release: live } = yield* lookAtLiveSite(name);
   const report = yield* Progress;
-  const client = (yield* openRuntime(runtime, database))(runtime.live);
+  const client = (yield* openRuntime(runtime, bucket))();
   if (wanted === live) {
     yield* client.activate(live);
     return { release: live, from: live };

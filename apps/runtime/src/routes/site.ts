@@ -8,14 +8,17 @@ import {
   isReading,
   messageReader,
   staffNeedsOf,
+  worksInPreview,
 } from "@repo/module/host";
 import { Call, mayDo, needsCode, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
+import { againHeader } from "../door.ts";
 import { modules } from "../modules.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -53,6 +56,11 @@ const reads = new Set([
   ...[...known].flatMap(([name, { reads: only }]) => (only ? [name] : [])),
 ]);
 
+const openInPreview = new Set([
+  ...reads,
+  ...[...calls].flatMap(([name, call]) => (worksInPreview(call) ? [name] : [])),
+]);
+
 /** The types of `site` don't have it either, and this holds without them. */
 const refuseVisitor = Effect.fnUntraced(function* (name: string) {
   const operation = known.get(name);
@@ -72,7 +80,7 @@ const refuseVisitor = Effect.fnUntraced(function* (name: string) {
 
 /** Whoever only looks at a draft or a build must not book, pay or send anything by accident. */
 const refuseInPreview = Effect.fnUntraced(function* (call: string) {
-  if (reads.has(call) || !(yield* onlyLooks)) return;
+  if (openInPreview.has(call) || !(yield* onlyLooks)) return;
   return yield* new Refusal({
     code: "preview",
     message: "This is a preview, so nothing is saved, sent or paid.",
@@ -105,6 +113,9 @@ export const siteRoutes = HttpRouter.add(
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
     const { call, input, ...caller } = message;
+    const { headers } = yield* HttpServerRequest.HttpServerRequest;
+    if (headers[againHeader.toLowerCase()] !== undefined && !reads.has(call))
+      return HttpServerResponse.text(`Nobody knows whether ${call} was done.`, { status: 503 });
     let isRemembered = false;
     const rememberGuest = () => {
       isRemembered = true;

@@ -13,7 +13,15 @@ import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
 export interface Shown {
   readonly withPrivate: boolean;
   readonly whole: boolean;
+  /** The currency in which to give a price, as `currencyOf` reads it. */
+  readonly currency?: string | undefined;
 }
+
+/** The currency in which the site reads prices: the one that it asks for, or the first that it collects. */
+export const currencyOf = Effect.fnUntraced(function* (asked: string | undefined) {
+  const [first = ""] = Object.keys((yield* Call).release.definition.payments?.currencies ?? {});
+  return asked ?? first;
+});
 
 const parseSeo = Schema.decodeUnknownSync(Schema.fromJsonString(Seo));
 
@@ -25,6 +33,8 @@ export const present = Effect.fnUntraced(function* (
 ) {
   const { definition } = collection;
   const { languages, name: siteName } = (yield* Call).release.definition;
+  // The site gets one amount of a price, never all of them as staff edit them.
+  const currency = yield* currencyOf(shown.currency);
   const all = fieldsOf(definition);
   const isPrivate = !isContent(definition);
   const entries = rows.map((row) => ({
@@ -42,7 +52,7 @@ export const present = Effect.fnUntraced(function* (
   return entries.map(({ row, stored, seo }): Row => {
     const language = textOf(row.language);
     const fields = isPrivate ? all : fieldsIn(all, language);
-    const values = decode(fields, stored, { ...shown, fileOf }, isPrivate);
+    const values = decode(fields, stored, { ...shown, fileOf, currency }, isPrivate);
     if (!isContent(definition))
       return {
         id: row.id ?? "",
@@ -66,7 +76,7 @@ export const present = Effect.fnUntraced(function* (
     };
     if (definition.path === undefined) return entry;
     const address: PublishedIn = addresses.find(([one]) => one === language) ?? [language];
-    const open = decode(fields, stored, { withPrivate: false, whole: false, fileOf });
+    const open = decode(fields, stored, { withPrivate: false, whole: false, fileOf, currency });
     const image = seo.image && fileOf({ id: seo.image[0], private: false });
     const written = {
       ...seo,

@@ -57,6 +57,12 @@ type BadDefault<F, L extends string> = {
           : `The default of ${K & string} has no text for ${Exclude<L, keyof D>}. Add it.`
     : never;
 }[keyof F];
+/** A field that holds the ID of an account, in a site where nobody can have one. */
+type NamesPerson<F> = {
+  [K in keyof F]: F[K] extends { kind: "account" }
+    ? `${K & string} names a person with an account. Add accounts to the site, or needs: ["accounts"] to the extension.`
+    : never;
+}[keyof F];
 /** Without the fields that can't exist, which their builder has reported already. */
 type Possible<F> = { [K in keyof F as [F[K]] extends [never] ? never : K]: F[K] };
 type Across<D, C, HasAccounts, L extends string, HasEmail> =
@@ -69,6 +75,7 @@ type Across<D, C, HasAccounts, L extends string, HasEmail> =
             ? never
             : 'owned needs accounts. Add accounts to the site, or needs: ["accounts"] to the extension.'
           : never)
+      | (HasAccounts extends true ? never : NamesPerson<Possible<F>>)
       | (C extends { notifies: true }
           ? HasEmail extends true
             ? never

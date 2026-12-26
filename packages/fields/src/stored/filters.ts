@@ -33,7 +33,18 @@ const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /** Lists, pictures and formatted text can't be compared with anything. */
 export const isComparable = ({ kind }: FieldDefinition) =>
-  !["image", "file", "transcript", "richText", "list", "blocks", "privateLink"].includes(kind);
+  ![
+    "image",
+    "file",
+    "transcript",
+    "richText",
+    "list",
+    "blocks",
+    "privateLink",
+    // An amount in rupees is neither more nor less than one in pounds.
+    "amount",
+    "price",
+  ].includes(kind);
 
 /** Reads a `where`, and refuses what would match by accident. */
 export const readTests = (
@@ -114,7 +125,7 @@ export const conditionsOf = (
       return test.not === null ? `${value} IS NOT NULL` : `${value} IS NOT ${one(test.not)}`;
     if ("in" in test) return isIn(value, test.in);
     if ("compare" in test) return `${value} ${test.compare} ${one(test.to)}`;
-    // D1 limits the pattern of LIKE to 50 bytes.
+    // SQLite in an object limits the pattern of LIKE to 50 bytes.
     if ("contains" in test) return `instr(lower(${value}), lower(${one(test.contains)})) > 0`;
     return has(value, test.has);
   });
@@ -131,7 +142,7 @@ export function boundFilter(
   };
   const conditions = conditionsOf(tests, (name) => valueOf(name, one), {
     one,
-    // D1 binds at most 100 values, so a list travels as one.
+    // SQLite in an object binds at most 100 values, so a list travels as one.
     isIn: (value, list) =>
       `${value} IN (SELECT value FROM json_each(${one(JSON.stringify(list))}))`,
     has: (list, value) => `EXISTS (SELECT 1 FROM json_each(${list}) WHERE value = ${one(value)})`,

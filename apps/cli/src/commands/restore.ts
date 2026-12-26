@@ -10,10 +10,10 @@ import { waitingWorkflows } from "../workflows.ts";
 
 export const restore = ({ folder }: { readonly folder: string }) =>
   withSiteOrProject(
-    Effect.fnUntraced(function* ({ name }) {
+    Effect.fnUntraced(function* ({ name, visitors = null }) {
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: true });
-      const restored = yield* restoreSite({ name, build, runtime }, folder);
+      const restored = yield* restoreSite({ name, visitors, build, runtime }, folder);
       return { ...restored, sourceProblem: null };
     }),
     (project) => restoreOnCloud(project, buildSite({ again: true }), folder),

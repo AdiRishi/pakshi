@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
-import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { rows } from "../support/database.ts";
 import { onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const title: FieldDefinition = { kind: "text", translated: true };
@@ -48,11 +48,11 @@ it("lists every published page once, in as many files as it takes", async () => 
   ]);
   expect(small).toContain('hreflang="fr"');
 
-  await env.DB.prepare(
+  await rows(
     `INSERT INTO content_towns (id, language, published_at)
       WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${many})
       SELECT 'town-' || i, 'en', 0 FROM n`,
-  ).run();
+  );
   const files = locations(await read("/sitemap.xml"));
   expect(files).toEqual([1, 2].map((file) => `https://site.example/sitemap.xml?file=${file}`));
   const all = await Promise.all(

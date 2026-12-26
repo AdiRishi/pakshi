@@ -30,6 +30,8 @@ interface About {
   readonly to: "visitors" | "staff";
   /** What staff call it, such as "The order is on its way". */
   readonly title: Said;
+  /** When it goes out, as a sentence such as "When somebody marks an order as sent." */
+  readonly when: Said;
   readonly canChange: readonly EmailPlace[];
 }
 
@@ -39,8 +41,14 @@ export interface ShownEmail<Services = never> extends About {
   readonly texts: { readonly [Place in EmailPlace]?: string };
   /** What staff call the values that a sentence can have. */
   readonly labels: { readonly [name: string]: Said };
-  /** One as somebody could get it. */
-  readonly example: (reader: Reader) => Effect.Effect<EmailContent, never, Services | Call>;
+  /** One as somebody got it, if whoever looks may see that, and else one that is made up. */
+  readonly example: (
+    reader: Reader,
+  ) => Effect.Effect<
+    { readonly content: EmailContent; readonly isReal: boolean },
+    never,
+    Services | Call
+  >;
 }
 
 /** The same for the module that sends it, when `Facts` have happened. */
@@ -70,6 +78,7 @@ export const defineEmail = <
   id,
   to = "visitors",
   title,
+  when,
   says,
   texts,
   // Only a note has no sentence of Pakshi in its place.
@@ -79,6 +88,7 @@ export const defineEmail = <
   labels,
   write,
   example,
+  real = Effect.undefined,
 }: Partial<Pick<About, "to" | "canChange">> &
   Omit<About, "to" | "canChange"> & {
     readonly says: Texts<English>;
@@ -88,17 +98,26 @@ export const defineEmail = <
       facts: Facts,
       reader: Reader,
     ) => EmailContent<{ readonly [Name in ValuesOf<English, Used>]: Value }>;
-    /** Plausible facts, or what really happened last if whoever looks may see it. */
+    /** Plausible facts, for somebody who only wants to see how it looks. */
     readonly example: Effect.Effect<Facts, never, Services>;
+    /** What really happened last. It has to check itself that whoever looks may see it. */
+    readonly real?: Effect.Effect<Facts | undefined, never, Services | Call>;
   }): EmailKind<Facts, Services> => ({
   id,
   to,
   title,
+  when,
   canChange,
   texts: Object.fromEntries(
     Object.entries(texts).map(([place, key]) => [place, `${says.id}.${key}`]),
   ),
   labels,
   write,
-  example: (reader) => Effect.map(example, (facts) => write(facts, reader)),
+  example: Effect.fnUntraced(function* (reader) {
+    const facts = yield* real;
+    return {
+      content: write(facts ?? (yield* example), reader),
+      isReal: facts !== undefined,
+    };
+  }),
 });

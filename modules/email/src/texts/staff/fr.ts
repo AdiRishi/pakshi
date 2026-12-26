@@ -32,6 +32,8 @@ export const fr = translation<typeof en>()({
   "change.nobody": "Seule une personne qui travaille dans Studio peut le recevoir.",
   "change.tooMany":
     "Vous vous êtes envoyé beaucoup d'e-mails pendant la dernière heure. Réessayez plus tard.",
+  "change.taken":
+    "Quelqu'un d'autre a modifié ceci entre-temps. Regardez les deux, puis enregistrez de nouveau.",
   "change.fixed": "Ceci ne peut pas être modifié dans cet e-mail.",
   "change.unknown": "Cet e-mail n'a pas {name}. Choisissez l'une de ses valeurs.",
   "change.tooLong": "C'est trop long. Il peut y avoir {most} caractères.",

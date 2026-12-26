@@ -10,13 +10,13 @@ type Amounts = readonly { amount: Money<"INR" | "GBP"> }[];
 const sumRupees = (amounts: Amounts) =>
   amounts.reduce(
     (sum, { amount }) => (amount.currency === "INR" ? money.add(sum, amount) : sum),
-    money(0, "INR"),
+    money.zero("INR"),
   );
 
 const sumPounds = (amounts: Amounts) =>
   amounts.reduce(
     (sum, { amount }) => (amount.currency === "GBP" ? money.add(sum, amount) : sum),
-    money(0, "GBP"),
+    money.zero("GBP"),
   );
 
 /** Reads everything once, and returns what one month in Chennai was like, such as "2027-01". */

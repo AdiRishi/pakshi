@@ -18,6 +18,8 @@ export type Reason =
   | { readonly is: "too few"; readonly least: number; readonly has: number }
   | { readonly is: "too many"; readonly most: number; readonly has: number }
   | { readonly is: "another kind"; readonly field: FieldDefinition }
+  /** A price has no amount in these currencies. */
+  | { readonly is: "no amount"; readonly currencies: readonly string[] }
   | { readonly is: "file gone" }
   /** `why` is a whole sentence, such as "This image is damaged." */
   | { readonly is: "refused file"; readonly why: Said; readonly fix: string | undefined }
@@ -49,6 +51,8 @@ export function forDeveloper(reason: Reason): string {
       return `has room for ${reason.most}, and has ${reason.has}.`;
     case "another kind":
       return `needs ${describeValue(reason.field)}.`;
+    case "no amount":
+      return `needs an amount in ${reason.currencies.join(" and ")}.`;
     case "file gone":
       return "needs a file that is still there. Upload it again.";
     case "refused file":
@@ -87,6 +91,8 @@ export function sayTo(reason: Reason): Said {
       return forVisitors.said("tooMany", { most: reason.most, has: reason.has });
     case "another kind":
       return sayAbout(reason.field);
+    case "no amount":
+      return forVisitors.said("amount", { currency: { all: reason.currencies } });
     case "file gone":
       return forVisitors.said("fileGone");
     case "refused file":
@@ -102,6 +108,10 @@ function sayAbout(field: FieldDefinition): Said {
       return forVisitors.said("number");
     case "money":
       return forVisitors.said("amount", { currency: field.currency });
+    case "amount":
+      return forVisitors.said("amount", { currency: { oneOf: field.currencies } });
+    case "price":
+      return forVisitors.said("amountEach");
     case "date":
       return forVisitors.said("date");
     case "time":

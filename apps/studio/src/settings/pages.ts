@@ -11,7 +11,7 @@ export const isPageHere = {
   // How the business is paid is the owner's.
   payments: ({ site, can }: PageContext) => site.payments && can("settings.edit"),
   delivery: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
-  emails: ({ can }: PageContext) => can("staff.edit"),
+  emails: ({ can }: PageContext) => can("settings.edit") || can("staff.edit"),
   team: ({ can }: PageContext) => can("staff.edit"),
   roles: ({ can }: PageContext) => can("staff.edit"),
   website: ({ can }: PageContext) => can("settings.edit"),

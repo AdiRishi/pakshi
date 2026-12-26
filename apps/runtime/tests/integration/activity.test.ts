@@ -1,9 +1,9 @@
 import type { SiteDefinition } from "@repo/definition";
 import type { activity } from "@repo/kernel/contract";
 import type { InputOf } from "@repo/module/contract";
-import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { inDatabase } from "../support/database.ts";
 import {
   advanceTo,
   openAsColleague,
@@ -93,12 +93,12 @@ it("writes down who changed what, and what was there before", async () => {
 
 it("saves no change without its line", async () => {
   const { olga, version } = await openDesk();
-  await env.DB.exec("ALTER TABLE pakshi_activity RENAME TO gone");
+  await inDatabase((sql) => sql.exec("ALTER TABLE pakshi_activity RENAME TO gone"));
   const values = { name: "Mallory" };
   await expect(olga.call("records.change", { ...booking, version, values })).rejects.toThrow(
     "Pakshi could not do this",
   );
-  await env.DB.exec("ALTER TABLE gone RENAME TO pakshi_activity");
+  await inDatabase((sql) => sql.exec("ALTER TABLE gone RENAME TO pakshi_activity"));
   expect((await olga.call("records.open", booking)).record.values).toMatchObject({ name: "Asha" });
 });
 
@@ -202,9 +202,14 @@ it("forgets who somebody was together with their account", async () => {
 it("writes down who put an email into other words, in which language", async () => {
   await openSite(site);
   const olga = await openAsOwner();
-  const email = { id: "payments.paid", language: "fr" };
-  await olga.call("email.change", { ...email, texts: { subject: "Merci" } });
-  await olga.call("email.change", { ...email, texts: { subject: "Merci : {title}" } });
+  for (const [from, to] of [
+    [null, "Merci"],
+    ["Merci", "Merci : {title}"],
+  ] as const)
+    await olga.call("email.change", {
+      id: "payments.paid",
+      texts: { fr: { subject: { from, to } } },
+    });
   const [line] = await linesFor(olga);
   expect(line).toMatchObject({
     says: 'Changed the words of the email "Receipt"',

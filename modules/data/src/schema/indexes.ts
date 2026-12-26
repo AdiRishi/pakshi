@@ -73,6 +73,8 @@ export function indexesOf(collection: Collection): readonly Index[] {
           make(["deleted_at"], "deleted_at IS NOT NULL"),
         ]),
     ...(waiting === undefined ? [] : [make(newest, waiting)]),
+    // The nightly deleting goes through the oldest, also through those that staff deleted.
+    ...(definition.retain === undefined ? [] : [make(["created_at", "id"])]),
   ];
   return [...new Map(wanted.map((index) => [index.name, index])).values()];
 }

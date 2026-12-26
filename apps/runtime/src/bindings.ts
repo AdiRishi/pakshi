@@ -1,26 +1,28 @@
 import type {
   Ai,
-  D1Database,
+  DurableObjectLocationHint,
+  DurableObjectNamespace,
   Fetcher,
   ImagesBinding,
   R2Bucket,
+  WorkerVersionMetadata,
   SendEmail,
   Vectorize,
-  WorkerVersionMetadata,
 } from "@cloudflare/workers-types";
 import type { JobQueue } from "@repo/module/host";
-import { env } from "cloudflare:workers";
+import * as Context from "effect/Context";
 import * as Predicate from "effect/Predicate";
 
+import type { Host as ObjectHost } from "./shell.ts";
+
 /** What a deployment gives to the Runtime Worker. Its other text bindings are settings. */
-export interface Bindings {
-  readonly DB: D1Database;
+export interface Bound {
+  /** The site's object, which has its database and runs everything that Pakshi does. */
+  readonly OBJECT: DurableObjectNamespace;
   readonly FILES: R2Bucket;
   readonly IMAGES: ImagesBinding;
   /** A local Runtime keeps its jobs in the database instead. */
   readonly JOBS?: JobQueue;
-  /** The word index of a site with a search. */
-  readonly SEARCH?: D1Database;
   /** Workers AI. A local Runtime has none, so it looks only for words and listens to nothing. */
   readonly AI?: Ai;
   /** Vectorize, on a site with a search. */
@@ -34,6 +36,10 @@ export interface Bindings {
   readonly CANDIDATE?: Fetcher;
   /** Studio's files. The simulation in `pakshi/testing` has none. */
   readonly STUDIO?: Fetcher;
+  /** Where the owner wanted the site's object. Only the shell reads it. */
+  readonly LOCATION_HINT?: DurableObjectLocationHint;
+  /** The version of this Worker, with its settings. A local Runtime has none. */
+  readonly VERSION?: WorkerVersionMetadata;
   /** The main address of the site, such as "https://millstreet.example". */
   readonly SITE_ADDRESS: string;
   /** The address of this Worker, where staff open Studio. No request to the site says it. */
@@ -42,20 +48,36 @@ export interface Bindings {
   readonly PAKSHI_SECRET: string;
   /** Signs what lasts, such as sessions. A deployment makes it once and never changes it. */
   readonly PAKSHI_KEY: string;
-  /** The version of this Worker. A local Runtime has none. */
-  readonly VERSION?: WorkerVersionMetadata;
-  /** Pakshi's version, with a hash of this Worker's code. */
-  readonly PAKSHI_VERSION: string;
   /** "true" on a developer's computer and in tests. Nothing then leaves the computer. */
   readonly SIMULATED?: string;
 }
 
-// SAFETY: A deployment and local development both set these, and nothing else starts this Worker.
-export const bindings = env as Bindings;
+/** The versions of the Runtime that the site's object has, as this one sees them. */
+export class Versions extends Context.Service<
+  Versions,
+  {
+    /** This one: Pakshi's version with a hash of the Runtime's files. */
+    readonly own: string;
+    readonly all: readonly string[];
+    /** The one that visitors get. */
+    readonly live: () => string;
+    readonly switchTo: (version: string) => void;
+  }
+>()("@repo/runtime/Versions") {}
+
+/** What only the object itself can do with its database. */
+export class SiteObject extends Context.Service<
+  SiteObject,
+  Pick<ObjectHost<Bound>, "storage" | "restart">
+>()("@repo/runtime/SiteObject") {}
+
+/** The bindings, for the code that runs inside the site's object. */
+export class Bindings extends Context.Service<Bindings, Bound>()("@repo/runtime/Bindings") {}
 
 /** Secrets are text. `Settings` only looks up the names that a module asks for. */
-export const settingValues = Object.fromEntries(
-  Object.entries(bindings).flatMap(([name, value]) =>
-    Predicate.isString(value) ? [[name, value]] : [],
-  ),
-);
+export const settingValues = (bound: Bound) =>
+  Object.fromEntries(
+    Object.entries(bound).flatMap(([name, value]) =>
+      Predicate.isString(value) ? [[name, value]] : [],
+    ),
+  );

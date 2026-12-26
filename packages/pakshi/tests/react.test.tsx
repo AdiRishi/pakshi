@@ -146,7 +146,7 @@ it("shows an article from the server, with its data in a form that the browser c
   expect(html).toContain("<q>Stay in. 2026</q>");
   expect(html).toMatch(/<b>Rs\s?25\.00<\/b>/u);
   // What the browser gets to start from.
-  expect(html).toContain("minor:2500");
+  expect(html).toContain("minorUnits:2500");
   expect(html).toContain("2027-02-14T09:00:00.000Z");
 });
 

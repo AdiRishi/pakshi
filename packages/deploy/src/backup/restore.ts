@@ -2,16 +2,19 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
 import { restoringTable } from "@repo/definition/hosting";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-import { askDatabase, type DatabaseStatement } from "../cloudflare/database.ts";
 import { deploySite } from "../deploy.ts";
 import { type Deployment, planDeployment } from "../plan.ts";
 import { Progress } from "../progress.ts";
-import type { BackupCalls } from "../site/asking/runtime-client.ts";
+import {
+  type BackupCalls,
+  type DatabaseCalls,
+  type DatabaseStatement,
+  openRuntime,
+} from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { type KnownError, RestoreRefused } from "./errors.ts";
@@ -28,8 +31,10 @@ import {
   tableStatements,
 } from "./tables.ts";
 
-/** D1 takes 2 MB in one value. One request carries as much. */
+/** One request carries this much, and so does one value unless a single row is larger. */
 const largestText = 1_900_000;
+
+const Values = Schema.Array(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])));
 
 /** The rows of all tables, in an order that is the same each time. */
 function* rowsOf(database: DatabaseSync, tables: readonly Table[]): Generator<DatabaseStatement> {
@@ -55,7 +60,7 @@ function* rowsOf(database: DatabaseSync, tables: readonly Table[]): Generator<Da
         yield {
           sql: `INSERT OR IGNORE INTO ${quoted(name)} (${columns.join(", ")})
             VALUES (${columns.map(() => "?").join(", ")})`,
-          params: Schema.decodeSync(Schema.fromJsonString(Schema.Array(Schema.Json)))(row),
+          params: Schema.decodeSync(Schema.fromJsonString(Values))(row),
         };
         continue;
       }
@@ -119,12 +124,16 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
     // If the answer gets lost, the same rows come again and are ignored.
     yield* ask([...statements, { sql: `UPDATE ${restoringTable} SET step = ?`, params: [step] }]);
   }
-  const now = yield* Clock.currentTimeMillis;
   yield* ask([
     ...otherStatements(schema, "trigger").map((sql) => ({
       sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
     })),
-    { sql: `UPDATE pakshi_restores SET restored_at = ? WHERE id = ?`, params: [now, id] },
+    {
+      // By the clock of the site's object, which also dates its releases.
+      sql: `UPDATE pakshi_restores SET restored_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+        WHERE id = ?`,
+      params: [id],
+    },
     { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
   ]);
 });
@@ -178,16 +187,14 @@ export const openBackup = Effect.fn("openBackup")(
 );
 export type OpenedBackup = Effect.Success<ReturnType<typeof openBackup>>;
 
-/** A site that has no release yet, and takes the data of a backup. */
-export interface NewSite<E, R> {
-  readonly ask: AskDatabase<E, R>;
-  /** The files go through it, and it says which tables it knows. */
-  readonly runtime: Pick<BackupCalls<E, R>, "about" | "knownFiles" | "writeFile">;
-}
+/** What a site without a release takes the data of a backup through. */
+export type NewSite<E, R> = Pick<BackupCalls<E, R>, "about" | "knownFiles" | "writeFile"> &
+  Pick<DatabaseCalls<E, R>, "askDatabase">;
 
 /** Puts the records and the files of a backup into a new site. It can stop anywhere and run again. */
 export const fillSite = Effect.fn("fillSite")(
-  function* <E extends KnownError, R>({ ask, runtime }: NewSite<E, R>, backup: OpenedBackup) {
+  function* <E extends KnownError, R>(runtime: NewSite<E, R>, backup: OpenedBackup) {
+    const ask = runtime.askDatabase;
     const about = yield* runtime.about;
     yield* checkVersion(about, backup.about);
     const progress = yield* readProgress(ask, backup.about.id);
@@ -213,14 +220,12 @@ export const restoreSite = Effect.fn("restoreSite")(function* (
   const backup = yield* openBackup(folder);
   const { id, takenAt, workflows } = backup.about;
   const plan = yield* planDeployment(deployment);
-  const askIn = (database: string) => (statements: readonly DatabaseStatement[]) =>
-    askDatabase(database, statements);
   // Before anything is made for it.
-  if (plan.found.database !== null) yield* readProgress(askIn(plan.found.database), id);
+  const { runtime: there, bucket } = plan.found;
+  if (there?.label && bucket !== null)
+    yield* readProgress((yield* openRuntime(there, bucket))().askDatabase, id);
 
-  const deployed = yield* deploySite(plan, ({ database, client }) =>
-    fillSite({ ask: askIn(database), runtime: client }, backup),
-  );
+  const deployed = yield* deploySite(plan, (client) => fillSite(client, backup));
   const { site, runtime } = yield* lookAtLiveSite(deployment.name);
   const known = [...secretNames(site.live), ...secretNames(runtime.live)];
   return { ...deployed, takenAt, workflows, missingSecrets: secretsToSet(backup, known) };

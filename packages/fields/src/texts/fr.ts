@@ -4,6 +4,7 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   amount: "Écrivez un montant en {currency}.",
+  amountEach: "Écrivez un montant pour chaque devise.",
   date: "Choisissez une date.",
   decimals: "Utilisez {most} décimales au plus.",
   email: "Écrivez une adresse e-mail, comme asha@example.com.",

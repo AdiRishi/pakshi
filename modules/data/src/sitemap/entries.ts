@@ -7,7 +7,7 @@ import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 
-/** Search engines take 50,000 in a file, and D1 and the Worker answer this many quickly. */
+/** Search engines take 50,000 in a file, and the site's object answers this many quickly. */
 const mostInFile = 5000;
 
 /** One page in one language. */

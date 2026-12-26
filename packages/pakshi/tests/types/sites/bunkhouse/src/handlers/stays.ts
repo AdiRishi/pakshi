@@ -24,7 +24,7 @@ site.job("ask-for-the-rest", {
         paymentId: { not: null },
       },
     })) {
-      if (!stay.email || !stay.owed.minor) continue;
+      if (!stay.email || !stay.owed.minorUnits) continue;
       const { url } = await site.payments.start({
         title: `The rest, ${stay.arrives} to ${stay.leaves}`,
         amount: stay.owed,

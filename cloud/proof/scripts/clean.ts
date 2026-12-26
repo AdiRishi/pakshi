@@ -16,7 +16,7 @@ const cloud = openCloud({
 });
 const { unknown } = foundBy(await cloud.reconcile([]));
 /** Only these have the name of their project. */
-const isScript = /^(?:site|placeholder|runtime|site candidate|runtime candidate)$/u;
+const isScript = /^(?:site|placeholder|runtime|site candidate)$/u;
 const names = new Map(
   unknown.flatMap(({ kind, name, owner }) =>
     owner !== null && isScript.test(kind) ? [[owner, name]] : [],

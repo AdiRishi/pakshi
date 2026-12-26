@@ -14,7 +14,6 @@ import {
   ComboboxTrigger,
 } from "@ui-sdk/react/combobox";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
 
 import { useUi } from "../app/context.ts";
 import { useLatest } from "../app/use-latest.ts";
@@ -51,8 +50,7 @@ interface SearchProps {
 /** What both fields share: the answers of the server, and the list that shows them. */
 function useFound({ search, onCreate }: SearchProps, chosen: readonly Found[]) {
   const { texts } = useUi();
-  const [isWanted, setIsWanted] = useState(false);
-  const found = useAsyncOptions(search, { immediate: isWanted });
+  const found = useAsyncOptions(search);
   const known = [...chosen, ...found.items];
   const list = (onPick: (made: Found) => void) => (
     <ComboboxContent>
@@ -99,7 +97,8 @@ function useFound({ search, onCreate }: SearchProps, chosen: readonly Found[]) {
       presentation: "auto" as const,
       onQueryChange: found.setQuery,
       onOpenChange: (isOpen: boolean) => {
-        if (isOpen) setIsWanted(true);
+        // Before anybody types, the list has what to show first.
+        if (isOpen && found.status === "idle" && !found.items.length) found.reload();
       },
     },
   };

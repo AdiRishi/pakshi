@@ -23,7 +23,7 @@ const filesOfGuide: Plugin = {
   },
 };
 
-const engine = workerTests({ miniflare: { d1Databases: ["DB"] } });
+const engine = workerTests();
 
 export default defineConfig({
   test: {

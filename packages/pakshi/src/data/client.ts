@@ -11,6 +11,7 @@ export interface ReadOptions {
   readonly language?: string;
   readonly include?: { readonly [name: string]: true | undefined };
   readonly withPrivate?: boolean;
+  readonly currency?: string;
 }
 export interface ListOptions extends ReadOptions {
   readonly where?: ValueObject;
@@ -85,7 +86,8 @@ const reading = (scope: Scope, name: string, mine: boolean, { language }: ReadOp
   mine,
   language: languageOf(scope, language),
 });
-const shaping = ({ include = {}, withPrivate = false }: ReadOptions) => ({
+const shaping = ({ include = {}, withPrivate = false, currency }: ReadOptions) => ({
+  ...(currency !== undefined && { currency }),
   include: Object.keys(include).filter((reference) => include[reference]),
   withPrivate,
 });

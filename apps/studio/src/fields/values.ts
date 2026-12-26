@@ -52,6 +52,22 @@ const readMoneyValue = reader(z.object({ $money: z.tuple([z.number(), z.string()
 export const readMoney = (value: Json | undefined) => readMoneyValue(value)?.$money;
 /** The same for an input, where nothing is `null`. */
 export const readAmount = (value: Json | undefined) => readMoneyValue(value) ?? null;
+const readPriceValue = reader(
+  z.record(z.string(), z.object({ $money: z.tuple([z.number(), z.string()]) })),
+);
+/**
+ * The amounts of a price by their currency. Those in a currency that the website has dropped are
+ * apart, because they only stay until somebody saves again.
+ */
+export function readPrice(currencies: readonly string[], value: Json | undefined) {
+  const all = Object.entries(readPriceValue(value) ?? {});
+  return {
+    amounts: Object.fromEntries(all.filter(([currency]) => currencies.includes(currency))),
+    dropped: all.flatMap(([currency, { $money }]) =>
+      currencies.includes(currency) ? [] : [$money],
+    ),
+  };
+}
 
 const readTextValue = reader(z.object({ $text: z.object({ document: Json, plain: z.string() }) }));
 export const readRichText = (value: Json | undefined) => readTextValue(value)?.$text;
@@ -102,6 +118,14 @@ export function daysIn(fields: Fields, values: Values): readonly string[] {
       : [];
   });
   return [...new Set(days)].toSorted();
+}
+
+/** Whether there is an amount in it, at any depth, that this person may not see. */
+export function hidesAmounts(value: Json | undefined): boolean {
+  if (Array.isArray(value)) return value.some(hidesAmounts);
+  const inside = readObject(value);
+  if (!inside) return false;
+  return "$money" in inside ? inside["$money"] === null : Object.values(inside).some(hidesAmounts);
 }
 
 /** Nothing to see: no text, an empty list, or a formatted text without words or parts. */

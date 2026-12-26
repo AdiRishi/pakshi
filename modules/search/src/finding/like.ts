@@ -1,7 +1,7 @@
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { openIndex } from "../indexing/search-index.ts";
+import { SearchIndex } from "../indexing/search-index.ts";
 import { among, type Asked } from "./among.ts";
 import { matchMeaning, readMeaning } from "./by-meaning.ts";
 import { matchWords } from "./by-words.ts";
@@ -37,7 +37,7 @@ export const like = Effect.fnUntraced(function* (
       message: "like needs one entry, as in like({ articles: article.id }).",
     });
   const [collection, id] = named;
-  const { passages } = yield* openIndex;
+  const { passages } = yield* SearchIndex;
   const own = yield* passages.sql<{ text: string }>`SELECT text FROM passages
     WHERE collection = ${collection} AND entry = ${id} AND language = ${language}
     ORDER BY number`;
@@ -49,5 +49,5 @@ export const like = Effect.fnUntraced(function* (
   const vector = yield* readMeaning(text, "passage");
   const byMeaning = yield* matchMeaning(vector, language, asked.limit + inReserve, others);
   const byWords = byMeaning.length ? [] : yield* matchWords(text, language, leastShare, others);
-  return yield* show(rankAll([rank(byMeaning, byWords)]), asked.limit);
+  return yield* show(rankAll([rank(byMeaning, byWords)]), asked);
 });

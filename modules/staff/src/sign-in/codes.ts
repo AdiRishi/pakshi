@@ -44,11 +44,10 @@ const tellThem = Effect.gen(function* () {
   const { definition } = (yield* Call).release;
   if (!definition.email) return;
   const { email } = yield* Member;
-  yield* (yield* Email).tellStaff(
-    guessedEmail,
-    { site: definition.name, minutes },
-    { to: email, secret: false },
-  );
+  yield* (yield* Email).tellStaff(guessedEmail, () => ({ site: definition.name, minutes }), {
+    to: email,
+    secret: false,
+  });
 });
 
 /**

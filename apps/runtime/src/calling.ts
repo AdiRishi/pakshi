@@ -1,20 +1,19 @@
-import type { ExecutionContext } from "@cloudflare/workers-types";
+import type { DurableObjectState } from "@cloudflare/workers-types";
 import { sessionIdOf } from "@repo/accounts/runtime";
 import type { PressedBy } from "@repo/definition";
 import { findRelease } from "@repo/kernel";
-import { Call, type Release, type Staff, type Visitor } from "@repo/module/runtime";
+import { Call, type Database, type Release, type Staff, type Visitor } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
-import { bindings } from "./bindings.ts";
-import { context as services } from "./services.ts";
+import { Bindings } from "./bindings.ts";
 import { atSimulatedTime } from "./simulation/clock.ts";
 
 /** What Cloudflare says about this one event. */
 export class Host extends Context.Service<
   Host,
   {
-    readonly context: Pick<ExecutionContext, "waitUntil">;
+    readonly context: Pick<DurableObjectState, "waitUntil">;
     /** The release that the site's binding names, if a site asks. */
     readonly release: number | null;
     /** See `Call`. */
@@ -35,10 +34,13 @@ interface Caller {
   readonly rememberGuest?: () => void;
 }
 
-/** A release never changes once it has a number, so an isolate reads each one once. */
-const releases = new Map<number, Release>();
+/** The releases that this object has read. One never changes once it has a number. */
+export class Releases extends Context.Service<Releases, Map<number, Release>>()(
+  "@repo/runtime/Releases",
+) {}
 
 const readRelease = Effect.fnUntraced(function* (number: number | "live") {
+  const releases = yield* Releases;
   const known = number === "live" ? undefined : releases.get(number);
   if (known) return known;
   const release = yield* findRelease(number);
@@ -47,7 +49,7 @@ const readRelease = Effect.fnUntraced(function* (number: number | "live") {
 });
 
 const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-  bindings.SIMULATED ? atSimulatedTime(work) : work;
+  Effect.flatMap(Bindings, ({ SIMULATED }) => (SIMULATED ? atSimulatedTime(work) : work));
 
 const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: boolean) {
   // Nobody is signed in to a preview, whatever cookies somebody sends there.
@@ -99,7 +101,10 @@ export const calling = <A, E, R>(
       while (later.length) yield* Effect.all(later.splice(0), { discard: true, concurrency: 4 });
     });
     // A test looks at the result at once, so nothing may still be on its way.
-    if (bindings.SIMULATED) yield* runLater;
-    else if (later.length) context.waitUntil(Effect.runPromiseWith(services)(inTime(runLater)));
+    if ((yield* Bindings).SIMULATED) yield* runLater;
+    else if (later.length) {
+      const services = yield* Effect.context<Bindings | Database>();
+      context.waitUntil(Effect.runPromiseWith(services)(inTime(runLater)));
+    }
     return result;
   }).pipe(inTime);

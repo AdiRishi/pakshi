@@ -16,6 +16,14 @@ const readMoney = Schema.decodeUnknownOption(
 );
 const readDate = Schema.decodeUnknownOption(WireDate);
 
+/** An amount of the wire in one of these currencies, as it is stored beside its currency. */
+export function toAmount(currencies: readonly string[], value: Json) {
+  const [minor, currency] = Option.getOrUndefined(readMoney(value))?.$money ?? [];
+  return minor !== undefined && currency !== undefined && currencies.includes(currency)
+    ? ([minor, currency] as const)
+    : undefined;
+}
+
 /** A stored text. Anything else is empty, because an old release may have saved it. */
 export const textOf = (value: Json | undefined) => (Predicate.isString(value) ? value : "");
 
@@ -39,9 +47,13 @@ export function toScalar(field: FieldDefinition, value: Json): Scalar | undefine
     case "time":
       return Predicate.isString(value) && isTimeOfDay(value) ? value : undefined;
     case "text":
+      if (!Predicate.isString(value)) return undefined;
+      // Ann@x.org and ann@x.org reach one person, and `unique` compares letter by letter.
+      return field.format === "email" ? value.toLowerCase() : value;
     case "slug":
     case "select":
     case "reference":
+    case "account":
     case "privateLink":
       return Predicate.isString(value) ? value : undefined;
     default:
@@ -72,6 +84,12 @@ export function describeValue(field: FieldDefinition): string {
       return "true or false";
     case "money":
       return `an amount in ${field.currency}, as in money(25, "${field.currency}")`;
+    case "amount":
+      return `an amount in ${field.currencies.join(" or ")}, as in money(25, "${field.currencies[0] ?? ""}")`;
+    case "price":
+      return `an amount for each of ${field.currencies.join(" and ")}, as in { ${field.currencies
+        .map((currency) => `${currency}: money(25, "${currency}")`)
+        .join(", ")} }`;
     case "datetime":
       return "a Date";
     case "date":
@@ -80,6 +98,8 @@ export function describeValue(field: FieldDefinition): string {
       return 'a time of day, as in "18:30"';
     case "reference":
       return `an ID from ${field.to}`;
+    case "account":
+      return "the ID of an account";
     case "image":
     case "file":
       return "a file";
@@ -107,6 +127,8 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
       return field.default;
     case "money":
       return field.default?.$money[0];
+    case "amount":
+      return field.default && [...field.default.$money];
     case "select":
       return field.default ?? (field.many ? [] : undefined);
     case "reference":
@@ -138,10 +160,14 @@ export const isNothing = (value: Json) =>
   value === null || (Array.isArray(value) && value.length === 0);
 
 /** The same about a stored value, as SQL. A text may read "[]" and is something. */
-export const isNothingInSql = (field: FieldDefinition, value: string) =>
-  field.kind === "list" || field.kind === "blocks" || holdsMany(field)
-    ? `coalesce(${value}, '[]') = '[]'`
-    : `${value} IS NULL`;
+export function isNothingInSql(field: FieldDefinition, value: string) {
+  if (field.kind === "list" || field.kind === "blocks" || holdsMany(field))
+    return `coalesce(${value}, '[]') = '[]'`;
+  if (field.kind !== "price") return `${value} IS NULL`;
+  // An amount in a currency that the field no longer has is as if it weren't there.
+  const currencies = field.currencies.map((currency) => `'${currency}'`).join(", ");
+  return `NOT EXISTS (SELECT 1 FROM json_each(coalesce(${value}, '[]')) WHERE value ->> 0 IN (${currencies}))`;
+}
 
 /** What a developer can do about a field that is required while something has no value for it. */
 export const adviceForMissing = ({ kind }: FieldDefinition) =>

@@ -4,6 +4,9 @@ import { CHENNAI, weekdays } from "./when";
 
 export const FREE_CLASSES_A_MONTH = 2;
 
+/** Rupees for India and pounds for everybody else. Staff set every price in both. */
+const currencies = ["INR", "GBP"] as const;
+
 const recordings = [
   "audio/mpeg",
   "audio/mp4",
@@ -70,12 +73,9 @@ export const site = defineSite({
     teaching: single({
       label: "Prices and lessons",
       fields: {
-        monthInr: field.money({ currency: "INR", label: "Membership for a month, in rupees" }),
-        monthGbp: field.money({ currency: "GBP", label: "Membership for a month, in pounds" }),
-        yearInr: field.money({ currency: "INR", label: "Membership for a year, in rupees" }),
-        yearGbp: field.money({ currency: "GBP", label: "Membership for a year, in pounds" }),
-        lessonInr: field.money({ currency: "INR", label: "A lesson alone, in rupees" }),
-        lessonGbp: field.money({ currency: "GBP", label: "A lesson alone, in pounds" }),
+        month: field.price({ currencies, label: "Membership for a month" }),
+        year: field.price({ currencies, label: "Membership for a year" }),
+        lesson: field.price({ currencies, label: "A lesson alone" }),
         callLink: field.text({
           format: "url",
           private: true,
@@ -92,8 +92,7 @@ export const site = defineSite({
         tamil: field.text({ label: "Title in Tamil script", maxLength: 80 }),
         slug: field.slug({ from: "title" }),
         summary: field.text({ multiline: true, maxLength: 400 }),
-        priceInr: field.money({ currency: "INR", label: "Price in rupees" }),
-        priceGbp: field.money({ currency: "GBP", label: "Price in pounds" }),
+        price: field.price({ currencies }),
         modules: field.list({
           fields: {
             title: field.text(),
@@ -150,8 +149,7 @@ export const site = defineSite({
         places: field.number({ min: 1, max: 8, default: 8 }),
         firstDay: field.date(),
         lastDay: field.date({ optional: true }),
-        priceInr: field.money({ currency: "INR", label: "Price in rupees" }),
-        priceGbp: field.money({ currency: "GBP", label: "Price in pounds" }),
+        price: field.price({ currencies }),
         callLink: field.text({
           format: "url",
           private: true,
@@ -172,8 +170,7 @@ export const site = defineSite({
         address: field.text({ multiline: true }),
         about: field.text({ multiline: true }),
         seats: field.number({ min: 1, default: 200 }),
-        priceInr: field.money({ currency: "INR", label: "Ticket in rupees" }),
-        priceGbp: field.money({ currency: "GBP", label: "Ticket in pounds" }),
+        price: field.price({ currencies, label: "Ticket" }),
       },
       indexes: ["starts"],
     }),

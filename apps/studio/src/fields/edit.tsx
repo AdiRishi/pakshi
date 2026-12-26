@@ -1,5 +1,5 @@
 import { type FieldDefinition, type Fields } from "@repo/definition";
-import { dayText } from "@repo/definition/values";
+import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
   Button,
@@ -15,7 +15,7 @@ import {
   TimeField,
   useUi,
 } from "@repo/ui";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { fromLocalInput, isElsewhere, timeZoneName, toLocalInput } from "../format/clock.ts";
@@ -27,6 +27,7 @@ import type { Change } from "./change.ts";
 import { nameOf } from "./describe.ts";
 import { useEditing, useProblem } from "./editing.ts";
 import { FileField, ImageField } from "./files.tsx";
+import { Group } from "./group.tsx";
 import { ItemsField } from "./items.tsx";
 import { ReferenceField } from "./reference.tsx";
 import { Show } from "./show.tsx";
@@ -37,6 +38,7 @@ import {
   readMoment,
   readMoney,
   readNumber,
+  readPrice,
   readText,
   readTexts,
   type Values,
@@ -129,6 +131,10 @@ function Input({ beside, ...props }: EditPropsBeside) {
       return <SlugEdit {...props} field={field} />;
     case "number":
       return <NumberEdit {...props} field={field} />;
+    case "amount":
+      return <AmountEdit {...props} field={field} />;
+    case "price":
+      return <PriceEdit {...props} field={field} />;
     case "money":
       return <MoneyEdit {...props} field={field} />;
     case "boolean":
@@ -143,6 +149,8 @@ function Input({ beside, ...props }: EditPropsBeside) {
       return <SelectEdit {...props} field={field} />;
     case "reference":
       return <ReferenceField {...props} field={field} />;
+    case "account":
+      return <ReferenceField {...props} field={{ ...field, kind: "reference", to: "accounts" }} />;
     case "image":
       return <ImageField {...props} field={field} />;
     case "file":
@@ -242,6 +250,73 @@ function MoneyEdit({ value, onChange, ...props }: EditProps<"money">) {
       value={readMoney(value)?.[0] ?? null}
       onChange={(amount) => onChange(amount === null ? null : wireMoney(amount, currency))}
     />
+  );
+}
+
+/** An amount in one of the currencies of its field. Staff choose which. */
+function AmountEdit({ value, onChange, ...props }: EditProps<"amount">) {
+  const { currency: label } = useWords(words);
+  const { currencies } = props.field;
+  const [units = null, saved] = readMoney(value) ?? [];
+  const [picked, setPicked] = useState(currencies[0] ?? "");
+  const currency = saved ?? picked;
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="w-44">
+        <MoneyField
+          {...useOwn(props)}
+          currency={currency}
+          value={units}
+          onChange={(amount) => onChange(amount === null ? null : wireMoney(amount, currency))}
+        />
+      </div>
+      <SelectField
+        label={label}
+        choices={currencies.map((one) => ({ value: one, label: one }))}
+        value={currency}
+        onChange={(next) => {
+          if (next === null) return;
+          setPicked(next);
+          // 25.00 pounds become 25 yen and not 2,500, which has as many of the smallest units.
+          const factor = 10 ** (decimalsOf(next) - decimalsOf(currency));
+          if (units !== null) onChange(wireMoney(Math.round(units * factor), next));
+        }}
+      />
+    </div>
+  );
+}
+
+/** One amount for each currency of a price, under the name of the currency. */
+function PriceEdit({ value, onChange, ...props }: EditProps<"price">) {
+  const { language } = useUi();
+  const names = new Intl.DisplayNames(language, { type: "currency" });
+  const { dropped: stillKept } = useWords(words);
+  const { amounts, dropped } = readPrice(props.field.currencies, value);
+  return (
+    <Group {...useFrame(props)}>
+      <div className="flex flex-wrap gap-4">
+        {props.field.currencies.map((currency) => (
+          <div key={currency} className="w-44">
+            <MoneyField
+              label={names.of(currency) ?? currency}
+              currency={currency}
+              value={amounts[currency]?.$money[0] ?? null}
+              onChange={(amount) => {
+                const { [currency]: _, ...others } = amounts;
+                const all =
+                  amount === null ? others : { ...others, [currency]: wireMoney(amount, currency) };
+                onChange(Object.keys(all).length > 0 ? all : null);
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      {dropped.length > 0 && (
+        <p className="text-muted-foreground pt-1.5 text-sm text-pretty">
+          {stillKept(dropped.map((money) => moneyText(...money, language)).join(", "))}
+        </p>
+      )}
+    </Group>
   );
 }
 

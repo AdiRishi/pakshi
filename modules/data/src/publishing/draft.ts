@@ -151,19 +151,24 @@ export const writeInto = Effect.fnUntraced(function* (
 ) {
   const { name, definition } = collection;
   const language = yield* chooseLanguage(written.language);
-  const [first] = (yield* Call).release.definition.languages;
-  const was = valuesIn(collection, before, language, first);
+  const { languages } = (yield* Call).release.definition;
+  const [first] = languages;
+  const saysIn = (one: string) => valuesIn(collection, before, one, first);
+  const was = saysIn(language);
   const fields = fieldsOf(definition);
-  const { stored, problems } = yield* encode(
-    fields,
-    withHiddenAmounts(fields, written.values, was),
-  );
+  // Whoever copies a text from another language brings the amounts in it, also those that they
+  // don't see.
+  const others = languages.filter((one) => one !== language).map(saysIn);
+  const values = yield* withHiddenAmounts(fields, written.values, was, others);
+  const { stored, problems } = yield* encode(fields, values);
   yield* refuseProblems(name, problems);
   const draft: Draft = {
     ...withChanges(collection, before, stored, { language, first }),
     seo: written.seo ? { ...before.seo, [language]: written.seo } : before.seo,
   };
-  yield* checkLocked(fields, was, valuesIn(collection, draft, language, first));
+  yield* checkLocked(fields, was, valuesIn(collection, draft, language, first), {
+    mayBring: true,
+  });
   return draft;
 });
 

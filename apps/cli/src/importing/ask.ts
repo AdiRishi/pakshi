@@ -32,7 +32,7 @@ export const ask = <A>(call: () => Promise<A>) =>
   }).pipe(
     Effect.retry({
       while: ({ _tag }) => _tag === "ImportStopped",
-      // Half a minute in all. D1 looks at ten seconds when it says that it has too much to do.
+      // Half a minute in all. The Runtime can start again in the middle of an import.
       times: 6,
       schedule: Schedule.exponential("500 millis"),
     }),

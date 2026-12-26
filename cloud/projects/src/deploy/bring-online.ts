@@ -7,6 +7,7 @@ import { type Project, siteAddress } from "../platform.ts";
 import { deployRelease } from "./deploy-release.ts";
 import { type Found, lookAt } from "./look.ts";
 import { openDeployment } from "./open-deployment.ts";
+import { isUpload } from "./runtime-script.ts";
 import type { Step, WantedOnline } from "./step.ts";
 
 /**
@@ -27,7 +28,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
 ) {
   const deployment = yield* openDeployment(project, want, step, atFirst);
   const { runtimeSettings, siteSettings, open, payments } = deployment;
-  const live = open(runtimeSettings.label, { live: true });
+  const live = open();
 
   let found = atFirst;
   for (let round = 0; round <= mostRounds; round += 1) {
@@ -36,7 +37,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       site?.build === want.build &&
       site.runtime === want.runtime &&
       site.settings === siteSettings.settings &&
-      found.runtime?.settings === runtimeSettings.label.settings;
+      isUpload(found.runtime, runtimeSettings.label);
     if (!site || !isDeployed) yield* deployRelease(deployment, found);
     else if ((yield* live.status).live !== site.release)
       yield* step(`Making release ${site.release} live`, live.activate(site.release));

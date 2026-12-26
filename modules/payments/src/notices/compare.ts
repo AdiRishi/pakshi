@@ -24,8 +24,8 @@ const overlap = 24 * hour;
 /** No payment needs more tries than this at one provider. */
 const mostTries = 12;
 /**
- * Money that Pakshi didn't know takes up to eighty queries for each payment, and Cloudflare allows
- * a Worker only so many. The next run goes on with the rest.
+ * Money that Pakshi didn't know is settled like a new payment, with up to eighty statements. A run
+ * settles this many, so that it ends soon, and the next one goes on with the rest.
  */
 const mostAtOnce = 10;
 /** A bank can change its mind about a dispute that the owner has won. */

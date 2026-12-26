@@ -51,7 +51,7 @@ it("leaves a project as it was if a Runtime doesn't work, and stops after some f
   onTestFinished(() => void vi.stubGlobal("fetch", works));
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const { url, headers } = new Request(input, init);
-    return url.endsWith("/deploy/prepare") && headers.has("Pakshi-Candidate")
+    return url.endsWith("/deploy/prepare") && headers.get("Pakshi-Version") === "3.0.0-bad"
       ? Response.json({ refused: "This version is broken." }, { status: 422 })
       : works(input, init);
   });
