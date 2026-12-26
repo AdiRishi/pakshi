@@ -1,7 +1,7 @@
 import type { ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, notFound, type NotFoundError } from "@tanstack/react-router";
 
-import { type Context, currentContext } from "../calling/context.ts";
+import { type Context, currentContext, runAs } from "../calling/context.ts";
 import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
@@ -56,7 +56,7 @@ export function query(written: Written | Run) {
     const account = signedIn ? await whoIsHere(context) : undefined;
     if (account === null) throw signInRedirect(context, signInPath(context.site.definition));
     // SAFETY: The input was read by the fields that the type of `run` comes from.
-    const answer = await run({ input: values, account } as never);
+    const answer = await runAs("query", () => run({ input: values, account } as never));
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
     checkAnswer(answer);
     return answer;

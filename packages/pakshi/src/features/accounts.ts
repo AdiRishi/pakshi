@@ -20,6 +20,7 @@ import { everything, listingOf, type PageOptions, showPage } from "../data/pages
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import type { Scope } from "../scope.ts";
+import { type SignIn, signInClient, signOutWith } from "./sign-in.ts";
 
 type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
   fields: infer F extends Fields;
@@ -78,6 +79,16 @@ export interface Accounts<S extends SiteDefinition> {
    * do, write `signedIn: true` on the query or the action.
    */
   current(): Promise<AccountOf<S> | null>;
+  /**
+   * Changes the visitor's own account, for a form on a page of your own. It takes `name`, `phone`,
+   * `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is
+   * refused, and the email address has a page of its own, because the new one needs a code.
+   */
+  save(changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
+  /** For a sign-in page of your own. Name it in `pages: { signIn: "/welcome" }`. */
+  readonly signIn: SignIn;
+  /** Signs the visitor out, for an action. With `everywhere`, on all their phones and computers. */
+  signOut(options?: { readonly everywhere?: boolean }): Promise<void>;
   readonly get: Wrong<Say<"anybodysAccount">>;
   readonly list: Wrong<Say<"anybodysAccount">>;
   readonly all: Wrong<Say<"anybodysAccount">>;
@@ -142,9 +153,25 @@ export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? si
 
 const anybody = () => refuseToRun("anybodysAccount");
 
-export function accountsClient({ ask }: Scope) {
+/** Puts the site's own fields and what every account has into wire form. */
+function encodeAccount({ accounts }: Scope["definition"], values: ValueObject) {
+  const files: File[] = [];
+  const text = { kind: "text" } as const;
+  const known = { email: text, name: text, phone: text, language: text };
+  const fields = { ...accounts?.fields, ...known };
+  return { values: encodeFields(fields, values, { name: "accounts", files }), files };
+}
+
+export function accountsClient(scope: Scope) {
+  const { ask, definition } = scope;
   return {
     current: async (): Promise<FoundAccount | null> => ask("accounts.current", {}),
+    async save(changes: ValueObject): Promise<FoundAccount> {
+      const { values, files } = encodeAccount(definition, changes);
+      return ask("accounts.save", { changes: values }, files);
+    },
+    signIn: signInClient(scope),
+    signOut: signOutWith(scope),
     get: anybody,
     list: anybody,
     all: anybody,
@@ -154,14 +181,7 @@ export function accountsClient({ ask }: Scope) {
 }
 
 export function accountsSystem({ ask, definition }: Scope) {
-  /** The site's own fields, and what every account has. */
-  const encode = (values: ValueObject) => {
-    const files: File[] = [];
-    const text = { kind: "text" } as const;
-    const known = { email: text, name: text, phone: text, language: text };
-    const fields = { ...definition.accounts?.fields, ...known };
-    return { values: encodeFields(fields, values, { name: "accounts", files }), files };
-  };
+  const encode = (values: ValueObject) => encodeAccount(definition, values);
 
   const read = async (
     { where = {} }: { readonly where?: ValueObject },

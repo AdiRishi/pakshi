@@ -6,7 +6,7 @@ import {
   whichVersionHeaderName,
 } from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
-import { type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
+import { cameFromHeader, type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
 import { requestIdOf } from "@repo/module/log";
 import type { ValueObject } from "@repo/module/site";
 
@@ -104,7 +104,10 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       ...contextIn(known, env, origin, work),
       page,
       reads: languagesReadBy(request, page, definition),
-      cameFrom: wayBack(request.headers.get("Referer"), request.url),
+      cameFrom: wayBack(
+        request.headers.get(cameFromHeader) ?? request.headers.get("Referer"),
+        request.url,
+      ),
     };
 
     if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
@@ -131,12 +134,15 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     const done = isPage(request) ? readCookie(request, "done") : null;
     const visit: Context = {
       ...context,
+      isOpened: request.method === "GET" || request.method === "HEAD",
       visitor,
       questions,
       thanks,
       onlyLooks,
       done,
       lastAccount: readCookie(request, "last"),
+      signingIn: readCookie(request, "signing-in"),
+      waiting: readCookie(request, "waiting"),
       // The page says it once.
       newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
     };

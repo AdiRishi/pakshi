@@ -1,13 +1,5 @@
 import { write } from "@repo/definition/texts";
-import { isEmailAddress } from "@repo/definition/values";
-import {
-  goOnParameter,
-  isOnlyKept,
-  isSentAfterwards,
-  readVisitorCookie,
-  signInPage,
-} from "@repo/definition/wire";
-import { Call } from "@repo/module/runtime";
+import { readVisitorCookie, signInPage } from "@repo/definition/wire";
 import {
   button,
   cameFrom,
@@ -18,49 +10,31 @@ import {
   Html,
   leave,
   notice,
-  returnAddress,
   show,
   type Visit,
   textIn,
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
-import { accountSettings, cleanEmail } from "../people/rows.ts";
-import { findSession, readEscaped } from "../sessions/sessions.ts";
-import { emailCode } from "../sign-in/code.ts";
+import { accountSettings } from "../people/rows.ts";
+import { findSession } from "../sessions/sessions.ts";
+import { addressAfter } from "../sign-in/browser.ts";
+import { sendCode, tooOften } from "../sign-in/code.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
-import { takeEmail } from "../sign-in/limits.ts";
+import { whatWaits } from "../sign-in/waiting.ts";
 import { forVisitors } from "../texts/index.ts";
 import { showCodeForm } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 
-/**
- * Where somebody goes once they are in: to the page that they came from, or to the one that the site
- * names for those who came from none.
- */
-export const addressAfter = Effect.fnUntraced(function* (
-  visit: Pick<Visit, "url">,
-  asked: string | null,
-) {
-  const { pages } = (yield* Call).release.definition;
-  return returnAddress(visit, asked, pages.afterSignIn);
-});
-
-/**
- * Says what happens after the sign-in with a form that waits. Somebody else may have filled it in, so it
- * also says whose name is on it, and offers to delete it.
- */
-function whatWaits({ url, headers, language }: Visit, returnTo: string) {
-  const back = new URL(returnTo);
-  if (!back.searchParams.has(goOnParameter)) return false;
-  back.searchParams.delete(goOnParameter);
-  const say = forVisitors.in(language);
-  const said = readEscaped(readVisitorCookie(headers, "waiting", url) ?? "");
-  const words = said.startsWith(isSentAfterwards) && said.slice(isSentAfterwards.length);
+/** Says what happens after the sign-in with a form that waits, and offers to delete it. */
+function showWaiting({ url, headers, language }: Visit, returnTo: string) {
+  const waits = whatWaits(new URL(returnTo), readVisitorCookie(headers, "waiting", url), language);
+  if (!waits) return false;
   return html`<div class="notice" role="status">
-    ${words && html`<p>${words}</p>`}
-    <p>${said === isOnlyKept ? say("waitsForLook") : say("isSent")}</p>
-    <p><a href="${back.href}" target="_top">${say("notMine")}</a></p>
+    ${waits.says.map((sentence) => html`<p>${sentence}</p>`)}
+    <p>
+      <a href="${waits.deleteAt.href}" target="_top">${forVisitors.in(language)("notMine")}</a>
+    </p>
   </div>`;
 }
 
@@ -87,7 +61,7 @@ export const showSignIn = Effect.fnUntraced(function* (
   const parts = formParts(visit.language);
   const hasEmail = signInWith.includes("email");
   const hasGoogle = signInWith.includes("google");
-  const body = html`${whatWaits(visit, returnTo)}
+  const body = html`${showWaiting(visit, returnTo)}
   ${hasEmail && html`<p class="lead">${join === "anyone" ? say("signInLeadNew") : say("signInLead")}</p>`}
   ${problem !== undefined && notice(problem, true)}
   ${
@@ -130,47 +104,29 @@ export const showSignIn = Effect.fnUntraced(function* (
   });
 });
 
-/** Says what somebody did too often, and when they can go on. */
-export const tooOften = (
-  { language }: Pick<Visit, "language">,
-  what: "tooMany" | "tooManyWrong",
-  minutes: number,
-) => {
-  const say = forVisitors.in(language);
-  const wait =
-    minutes > 60
-      ? say("waitHours", { count: Math.ceil(minutes / 60) })
-      : say("wait", { count: minutes });
-  return `${say(what)} ${wait}`;
-};
-
 /** Sends a code to an address and asks for it. */
-export const sendCode = Effect.fnUntraced(function* (
+export const sendAndAsk = Effect.fnUntraced(function* (
   visit: Visit,
   written: string,
   returnTo: string,
 ) {
-  const say = forVisitors.in(visit.language);
-  const email = cleanEmail(written);
-  if (!isEmailAddress(email))
-    return yield* showSignIn(visit, returnTo, {
-      status: 422,
-      email: written,
-      emailError: say("emailWrong"),
-    });
-  const minutes = yield* takeEmail(email, (yield* Call).visitor?.address ?? null);
-  if (minutes !== null) {
-    const problem = tooOften(visit, "tooMany", minutes);
-    return yield* showSignIn(visit, returnTo, { status: 429, email, problem });
-  }
-  return yield* emailCode(visit, email).pipe(
-    Effect.andThen(showCodeForm(visit, email, returnTo)),
+  const again = (tried: Tried) => showSignIn(visit, returnTo, { email: written, ...tried });
+  return yield* sendCode(visit, written).pipe(
+    Effect.flatMap((sent) => {
+      switch (sent.is) {
+        case "sent":
+          return showCodeForm(visit, sent.email, returnTo);
+        case "no_address":
+          return again({ status: 422, emailError: forVisitors.in(visit.language)("emailWrong") });
+        case "too_many":
+          return again({
+            status: 429,
+            problem: write(tooOften("tooMany", sent.minutes), visit.language),
+          });
+      }
+    }),
     Effect.catchTag("Refusal", ({ message, says = message }) =>
-      showSignIn(visit, returnTo, {
-        status: 503,
-        email,
-        problem: write(says, visit.language),
-      }),
+      again({ status: 503, problem: write(says, visit.language) }),
     ),
     Effect.orDie,
   );
@@ -197,7 +153,7 @@ export const signInRoutes = [
       const { href } = yield* addressAfter(visit, textIn(form, "returnTo"));
       const { signInWith } = yield* Effect.orDie(accountSettings);
       if (!signInWith.includes("email")) return yield* showSignIn(visit, href);
-      return yield* sendCode(visit, textIn(form, "email"), href);
+      return yield* sendAndAsk(visit, textIn(form, "email"), href);
     }),
   ),
 ];

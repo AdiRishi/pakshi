@@ -66,6 +66,17 @@ export const claim = action({
 /** Gives back what a test puts here. */
 let found: Parameters<typeof structuredClone>[0];
 export const hand = query(() => found);
+export const sendCode = action({
+  input: { email: field.text({ format: "email" }) },
+  run: ({ input }) => site.accounts.signIn.send(input.email),
+});
+export const giveInQuery = query(async () => {
+  await site.payments.start({ title: "A mark", amount: money(5, "GBP"), returnTo: "/" });
+});
+export const countInQuery = query(async () => {
+  await site.system.data.pots.create({ mark: "seen" });
+  await site.rateLimit("look", { times: 9, per: "hour" });
+});
 export const seldom = action({ limit: { times: 1, per: "hour" }, run: () => "Once" });
 
 const shop = await startTestSite(site);
@@ -249,6 +260,28 @@ it("counts how often one visitor does it", async () => {
   expect(await guest.run(() => seldom())).toMatchObject({ value: "Once" });
   expect(await guest.run(() => seldom())).toMatchObject({ code: "too_many" });
   expect(await ana.run(() => seldom())).toMatchObject({ ok: true });
+});
+
+it("sends a code for signing in, and says in the visitor's language when that was too often", async () => {
+  const reader = await shop.visitor(undefined, { headers: { "Accept-Language": "fr" } });
+  const ask = () => reader.run(() => sendCode({ email: "zoe@home.example" }));
+  for (let time = 0; time < 5; time++) expect(await ask()).toMatchObject({ ok: true });
+  expect(await ask()).toEqual({
+    ok: false,
+    code: "too_many",
+    message:
+      "Trop de codes ont été demandés. Cherchez le dernier e-mail envoyé. Attendez 15 minutes et réessayez.",
+    fields: {},
+  });
+  const codes = (await shop.emails()).filter(({ to }) => to === "zoe@home.example");
+  expect(codes).toHaveLength(5);
+});
+
+it("does nothing in the name of a visitor in a query, because a link can lead to it", async () => {
+  await expect(ana.run(() => giveInQuery())).rejects.toThrow(
+    "payments.start changes something, and a query only reads",
+  );
+  await ana.run(() => countInQuery());
 });
 
 it("only answers with what is there already", async () => {

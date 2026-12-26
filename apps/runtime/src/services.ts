@@ -91,7 +91,6 @@ export const servicesOf = (options: Options) => {
     SiteLayer,
     rateLimitLayer,
     staffLayer({ storage, secret: key }),
-    Auth.layer({ storage, secret: key }),
     shopLayer,
     searchLayer,
     attentionLayer(modules),
@@ -101,7 +100,7 @@ export const servicesOf = (options: Options) => {
     Layer.provideMerge(
       SearchIndex.layer(AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly),
     ),
-    Layer.provideMerge(signedInLayer),
+    Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret: key }))),
     Layer.provideMerge(
       Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
     ),

@@ -1,3 +1,4 @@
+import { goOnParameter } from "@repo/definition/wire";
 import type { AnyRouter } from "@tanstack/react-router";
 
 /**
@@ -16,6 +17,8 @@ export async function moveOn(router: AnyRouter, goTo: string | null) {
   if (goTo === null) return router.invalidate({ sync: true });
   // Pakshi's own pages aren't among the routes of the site.
   if (!goTo.startsWith("/") || goTo.startsWith("/pakshi/")) return leaveFor(goTo);
+  // A form that waited for the sign-in only looks for what it kept when its page is new.
+  if (new URL(goTo, location.href).searchParams.has(goOnParameter)) return leaveFor(goTo);
   const began = Date.now();
   router.clearCache();
   await router.navigate({ href: goTo });
