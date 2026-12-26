@@ -4,24 +4,18 @@ import type { Statement } from "effect/sql/Statement";
 /** How many rows a page for staff has. */
 export const pageSize = 50;
 
-const beyond =
-  (sign: "<" | ">") =>
-  (
-    sql: SqlClient,
-    cursor: string | null,
-    { time, id }: { readonly time: string; readonly id: string },
-  ): Statement<object> => {
-    if (cursor === null) return sql`1`;
-    const [at, last] = cursor.split(" ");
-    // One that comes out of an address can be anything, and then the list starts from the top.
-    if (last === undefined || !Number.isFinite(Number(at))) return sql`1`;
-    return sql`(${sql.literal(time)}, ${sql.literal(id)}) ${sql.literal(sign)} (${Number(at)}, ${last})`;
-  };
-
 /** What comes after the last row of the page before, in a list with the newest first. */
-export const older = beyond("<");
-/** The same in a list with the oldest first. */
-export const newer = beyond(">");
+export const older = (
+  sql: SqlClient,
+  cursor: string | null,
+  { time, id }: { readonly time: string; readonly id: string },
+): Statement<object> => {
+  if (cursor === null) return sql`1`;
+  const [at, last] = cursor.split(" ");
+  // One that comes out of an address can be anything, and then the list starts from the top.
+  if (last === undefined || !Number.isFinite(Number(at))) return sql`1`;
+  return sql`(${sql.literal(time)}, ${sql.literal(id)}) < (${Number(at)}, ${last})`;
+};
 
 /** Cuts a page out of one row more than it has. */
 export const pageOf = <Row>(

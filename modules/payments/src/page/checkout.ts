@@ -26,7 +26,7 @@ export const agreementFor = (
 
 /** What a provider is asked for when somebody pays on its page. */
 export const checkoutFor = Effect.fnUntraced(function* (
-  { title, price, lines, currency, every, secret, buyerEmail, buyerName }: Payment,
+  { title, price, currency, every, secret, buyerEmail, buyerName }: Payment,
   {
     id,
     amount,
@@ -45,12 +45,7 @@ export const checkoutFor = Effect.fnUntraced(function* (
   return {
     id,
     amount,
-    lines: lines.length
-      ? lines.map((line) => ({
-          title: line.title,
-          amount: { minorUnits: line.minorUnits, currency },
-        }))
-      : [{ title, amount }],
+    lines: [{ title, amount }],
     buyer: { email: buyerEmail, name: buyerName },
     returnUrl: new URL(`/pakshi/pay/${secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),

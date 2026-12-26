@@ -11,12 +11,17 @@ export const isAboutText = (error: Error | null) =>
 
 type Verb = "save" | "delete" | "mark" | "step" | "correct" | "change" | "take" | "cancel";
 
+type Step = Exclude<
+  Extract<Call, `orders.${string}`>,
+  `orders.${"list" | "waiting" | "get" | "slips" | "price_of"}`
+>;
+
 /**
  * Changes something in the shop. If a colleague was faster, the page turns to something else. So for
  * a button with `isOnPage` a toast says why nothing happened, because the button may be gone. What is
  * wrong with a text that somebody typed belongs to its field.
  */
-export function useShopCall<Name extends Extract<Call, `shop.${Verb}_${string}`>>(
+export function useShopCall<Name extends Extract<Call, `shop.${Verb}_${string}`> | Step>(
   call: Name,
   onDone: () => void,
   { isOnPage = false } = {},

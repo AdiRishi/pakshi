@@ -1,4 +1,5 @@
 import type { OwnName } from "@repo/definition";
+import type { FirstWordOfPakshi } from "@repo/definition/check";
 import type {
   Collection,
   Collections,
@@ -243,7 +244,24 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
             ? Extensions<S, S[K]>
             : K extends "roles"
               ? RoleCheck<Whole<S>, S[K]>
-              : S[K];
+              : K extends "events"
+                ? OwnEvents<S[K]>
+                : S[K];
+type OwnEvents<E> = {
+  readonly [K in keyof E]: K extends `${FirstWordOfPakshi}.${string}`
+    ? Problem<`Pakshi sends events that start like "${K}" itself. Choose another first word.`>
+    : K extends `${string}.${string}`
+      ? K extends Uncapitalize<K>
+        ? EventFields<K, E[K]>
+        : Problem<`Start "${K}" with a small letter.`>
+      : Problem<`Write what "${K & string}" is about, a dot and what happened, as in "workshop.confirmed".`>;
+};
+/** The fields of one event, or what is wrong with them. */
+type EventFields<K, F> = F extends { readonly eventId: unknown }
+  ? Problem<`Pakshi gives each event an eventId. Choose another name for that field of "${K & string}".`>
+  : F;
+/** The events of an extension, which have no dot. */
+export type EventCheck<E> = { readonly [K in keyof E]: EventFields<K, E[K]> };
 /** A definition while it is written: any of its keys may still be missing. */
 export type Written = { readonly [K in keyof SiteDefinition]?: SiteDefinition[K] };
 /**

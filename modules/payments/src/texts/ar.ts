@@ -39,6 +39,9 @@ export const ar = translation<typeof en>()({
   stopsOn: "يحل هذا محل «{plan}» الذي يتوقف في {day}.",
   stopsOthers:
     "أنت تدفع بالفعل مقابل كل ما يشمله هذا الاشتراك ضمن {plans}. إذا تابعت، فستتوقف تلك الاشتراكات عند نهاية المدة المدفوعة.",
+  goesOn:
+    "ستستمر في الدفع مقابل «{plan}»: {amount} {every} حتى تكتمل كل الدفعات. وهذا الشراء يفتح كل ذلك أيضًا.",
+  goesOnSee: "عرضه أو إيقافه",
   besideAsk: "أنت تدفع أيضًا مقابل {plans}. ماذا تريد أن نفعل به؟",
   besideStop: "إيقافه في {day}",
   besideKeep: "الاحتفاظ بالاثنين",
@@ -87,6 +90,8 @@ export const ar = translation<typeof en>()({
   waiting: "لحظة من فضلك",
   waitingWhy: "ننتظر جوابًا من مصرفك. يمكنك ترك هذه الصفحة مفتوحة.",
   waitingLong: "يستغرق هذا وقتًا أطول من المعتاد. سنراسلك فور أن نعرف، لذلك يمكنك إغلاق هذه الصفحة.",
+  arrived: "لقد استلمنا دفعتك",
+  arrivedWhy: "وصلت أموالك وما زلنا نسجّلها. ليس عليك فعل أي شيء، فلا تدفع مرة أخرى من فضلك.",
   onItsWay: "دفعتك قيد المعالجة",
   onItsWayWhy: "يحتاج مصرفك إلى بعض الوقت. سنراسلك عند وصولها.",
   plan: "اشتراكك",
@@ -191,7 +196,8 @@ export const ar = translation<typeof en>()({
   nameMissing: "اكتب اسمك.",
   withhold: "أفضّل ألا أذكر عنواني",
   withholdWhy: "عندئذ لا يظهر على فاتورتك إلا اسمك وبلدك.",
-  "mail.billBy": "يرجى الدفع في موعد أقصاه {day}.",
+  payBy: "يرجى الدفع في موعد أقصاه {day}.",
+  orderEnds: "بعد هذا اليوم نلغي الطلب.",
   "mail.billDue": "ما زال مستحقًا: {title}",
   "mail.billDueHeading": "لم يُدفع بعد",
   "mail.billDueWhy":

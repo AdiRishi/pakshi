@@ -23,7 +23,7 @@ Each module describes its calls in `src/contract`, and `Ask` in `src/calling/cal
 - `actor` says for whom the site asks: the visitor with `site`, the business with `site.system`. An operation that isn't for visitors is then refused. `data`, whose calls have no `contract()` yet, looks at it for each collection.
 - With `withPrivate`, each entry of `data.get` and `data.list` says in `opened` whether its private fields are there. A visitor opens their own records, and content that they have access to.
 - `access.has` answers `false` for a visitor who isn't signed in.
-- `events.emit` starts the handler `event:<event>`. The first part of the event's name is the extension's key in `defineSite`, not its `id`.
+- `events.emit` starts the handlers `event:<event>:<name>`. For an event of an extension, the first part of its name is the extension's key in `defineSite`, not its `id`. An event of the site has the name that is in its definition.
 - In a handler, `run` in the message says which emails are repeats.
 - `pressedBy` is what the member of staff may do who pressed the button. The Runtime sends it to the handler, and the SDK sends it back with each call, also from a workflow that the button starts. A call that asks staff for a code each time, such as `payments.refund`, is refused unless they may do it and Studio has checked their code before the button ran, which it does for a button with `needs: "payments.refund"`. The others have the rights of the business. So is another value in a field of an account with `changeNeeds`.
 - Products and categories are the collections `shop/products` and `shop/categories` in the definition, which `defineSite` adds for a shop.

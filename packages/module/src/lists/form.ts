@@ -12,6 +12,24 @@ export const listing = {
   total: Schema.optionalKey(Schema.Boolean),
 };
 
+/** What a list of things with an amount and a time takes, such as payments and orders. */
+export const sortedListing = {
+  ...listing,
+  /** An amount is compared as a number, whatever its currency. */
+  orderBy: Schema.optionalKey(
+    Schema.Array(
+      Schema.Tuple([Schema.Literals(["at", "amount"]), Schema.Literals(["asc", "desc"])]),
+    ),
+  ),
+  /**
+   * By what the list says that it has, such as `at`, and by the amount in a currency, as in
+   * `{ amountGBP: { gte: { $money: [1000, "GBP"] } } }`.
+   */
+  where: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+};
+const SortedListing = Schema.Struct(sortedListing);
+export type SortedListing = typeof SortedListing.Type;
+
 /** What every list of the site's own code takes. */
 export const siteListing = {
   /** From 1 to 100. */

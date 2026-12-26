@@ -32,10 +32,11 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
           order_id = coalesce(order_id, excluded.order_id), updated_at = excluded.updated_at`,
     // An account makes one order at a time, and the other must not keep anything from it, unless
     // the buyer is paying for that one.
-    sql`DELETE FROM shop_held WHERE order_id IN
+    sql`DELETE FROM shop_holds WHERE order_id IN
         (SELECT order_id FROM shop_carts WHERE owner = ${guest}
           EXCEPT SELECT order_id FROM shop_carts WHERE owner = ${account}
-          EXCEPT SELECT id FROM shop_orders WHERE guest = ${guest} AND pays_until > ${now})`,
+          EXCEPT SELECT id FROM shop_orders WHERE guest = ${guest} AND payment_id IS NOT NULL
+            AND held_until > ${now})`,
     sql`DELETE FROM shop_carts WHERE owner = ${guest}`,
     sql`UPDATE shop_orders SET account_id = ${account} WHERE guest = ${guest}
         AND account_id IS NULL AND (email IS NULL OR lower(email) = lower(${email}))`,
@@ -53,7 +54,7 @@ interface Owner {
  */
 const theirs = Effect.fnUntraced(function* ({ account, proven }: Owner) {
   const { sql } = yield* Database;
-  return sql`(account_id = ${account} OR (account_id IS NULL AND state <> 'open'
+  return sql`(account_id = ${account} OR (account_id IS NULL AND status <> 'draft'
     AND lower(email) = ${proven?.toLowerCase() ?? null}))`;
 });
 
@@ -81,7 +82,7 @@ export const readdressOrders = Effect.fnUntraced(function* ({
 export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
   const { sql, batch } = yield* Database;
   yield* batch([
-    sql`DELETE FROM shop_held WHERE order_id IN
+    sql`DELETE FROM shop_holds WHERE order_id IN
         (SELECT order_id FROM shop_carts WHERE owner = ${account})`,
     sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,
     sql`DELETE FROM shop_carts WHERE owner = ${account}`,

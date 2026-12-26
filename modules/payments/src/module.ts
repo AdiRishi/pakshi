@@ -38,6 +38,7 @@ import {
   lateDocumentJob,
   newsJob,
   noticeJob,
+  remindJob,
   renewJob,
   sendRefundJob,
   settleJob,
@@ -100,6 +101,8 @@ import {
   refundWasMarked,
 } from "./staff/refund.ts";
 import { paymentThing, subscriptionThing } from "./staff/things.ts";
+import { remindOfBill } from "./starting/due.ts";
+import { nameOrder, preparePayment, startPayment } from "./starting/for-order.ts";
 import { start } from "./starting/start.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
@@ -202,7 +205,10 @@ const forStudio = defineModule(money, {
 });
 
 /** What the shop asks about the money of its orders. */
-const forOrders = defineModule(orderMoney, { migrations: [], handlers: { of: paymentsOfOrder } });
+const forOrders = defineModule(orderMoney, {
+  migrations: [],
+  handlers: { prepare: preparePayment, start: startPayment, name: nameOrder, of: paymentsOfOrder },
+});
 
 /** `find` describes the providers, because they are other modules. */
 export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => {
@@ -235,6 +241,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       doing(takenBackJob, ({ id }) => untilAnswered(lookAtTakenBack(id))),
       doing(newsJob, ({ id }) => sendNews(id)),
       doing(noticeJob, ({ id }) => untilAnswered(readAgain(id))),
+      doing(remindJob, ({ id }) => remindOfBill(id)),
       doing(documentJob, ({ id }) => issueAgain(id)),
       doing(lateDocumentJob, ({ id }) => sendLateDocument(id)),
       doing(sweepJob, () => sweep),

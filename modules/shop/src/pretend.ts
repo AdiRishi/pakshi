@@ -19,7 +19,7 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
   const secret = searchParams.get("checkout") ?? inPath;
   if (secret === undefined) return null;
   const { sql } = yield* Database;
-  const [order] = yield* findOrders(sql`secret = ${secret} AND state = 'open'`);
+  const [order] = yield* findOrders(sql`secret = ${secret} AND status = 'draft'`);
   if (!order) return yield* missing(`There is no open order at ${address}.`);
   const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
     WHERE order_id = ${order.id}`;

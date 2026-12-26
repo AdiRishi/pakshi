@@ -1,6 +1,7 @@
-import type { Change } from "@repo/data/contract";
+import type { Change, OwnEvent } from "@repo/data/contract";
 import { advice, refuseToRun, type ValueObject } from "@repo/module/site";
 
+import type { DescribeEvent } from "../handlers/emit.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 
@@ -8,16 +9,23 @@ import { changesOf, type Condition, type GivenId } from "./changes.ts";
 export async function runBatch<Result>(
   scope: Scope,
   names: readonly string[],
-  write: (data: BatchData) => Result,
+  describeEvent: DescribeEvent,
+  write: (
+    data: BatchData,
+    more: { readonly emit: (...event: Parameters<DescribeEvent>) => void },
+  ) => Result,
 ) {
   const changes: Change[] = [];
   const files: File[] = [];
+  const events: OwnEvent[] = [];
   const data = Object.fromEntries(
     names.map((name) => [name, batchCollection(scope, name, changes, files)]),
   );
-  const result = write(data);
+  const emit = (...event: Parameters<DescribeEvent>) => void events.push(describeEvent(...event));
+  const result = write(data, { emit });
   if (result instanceof Promise) throw new Error(advice.asyncBatch);
-  if (changes.length) await scope.ask("data.write", { changes }, files);
+  if (changes.length || events.length)
+    await scope.ask("data.write", { changes, ...(events.length > 0 && { events }) }, files);
   return result;
 }
 

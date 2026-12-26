@@ -62,6 +62,8 @@ const idIsKnown = 10405;
 export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { extension } = scope;
   const { listed } = registry;
+  /** Those of the site and its extensions. They arrive as they were sent. */
+  const own = scope.definition.events ?? {};
   /** The Runtime sends the member of staff with each button and each tile. */
   const whoAsks = ({ staff }: ValueObject) =>
     // SAFETY: Nobody else can ask for these.
@@ -76,7 +78,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         );
       const { name, run } = handler;
       registry.addForEvent(event, name, extension, async (input) => {
-        await run(eventForOwner(scope, input));
+        await run(event in own ? input : eventForOwner(scope, input));
         return null;
       });
     },

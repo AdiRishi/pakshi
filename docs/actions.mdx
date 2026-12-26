@@ -29,6 +29,7 @@ export const site = defineSite({
       capacity: { max: 10, per: ["classId"] },
     }),
   },
+  events: { "booking.moved": { accountId: field.text(), classId: field.text() } },
 });
 ```
 
@@ -172,6 +173,21 @@ An action answers with `{ ok: true, value, go }` or `{ ok: false, code, message,
 - **To pay, return what starts the payment:** `return site.payments.start({ ... })`, or `return site.shop.checkout({ ... })`.
 - Without them, the visitor stays, and the page shows its new data. It also does that after a refusal, because a refusal is often news.
 - For something that the page doesn't show, such as how far somebody has watched, write `refresh: false`.
+
+## Leave the rest for later
+
+The visitor waits until `run` is done. An email to staff or a call to another service can come afterwards. Send an event together with what you save, and let a handler do the rest:
+
+```ts
+async function moveBooking(id: string, accountId: string, classId: string) {
+  await site.system.batch((data, { emit }) => {
+    data.bookings.update(id, { classId });
+    emit("booking.moved", { accountId, classId });
+  });
+}
+```
+
+Both are saved or neither. An action that saves first and calls `site.emit` afterwards can stop in between, and then nobody hears of the change. [Send an event of your own](./events-and-jobs.mdx#send-an-event-of-your-own) has the rest.
 
 ## Forms
 

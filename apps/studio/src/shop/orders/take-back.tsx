@@ -40,7 +40,9 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const whoGivesBack = useWhoGivesBack();
   const hasSecondStep = useHasSecondStep();
   const can = useCan();
-  const { id, buyer, payment, status, canComeBack } = order;
+  const { id, buyer, status, canComeBack } = order;
+  const payment = order.payment ?? "";
+  const isHere = status === "to_send" || status === "to_collect" || status === "ready";
   const lines = order.lines.filter(({ left }) => left > 0);
   const isOne = lines.length === 1 && lines[0]?.left === 1;
   // It names this click, so that nothing comes back twice if the first answer gets lost.
@@ -72,7 +74,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const isEmpty = prepared.isSuccess && most.$money[0] === 0;
   const pays = canRefund && (choice ?? (isEmpty ? "keep" : "refund")) === "refund";
   const price = useQuery({
-    ...ask("shop.price_things", { id, things }),
+    ...ask("orders.price_of", { id, things }),
     enabled: pays && things.length > 0,
     placeholderData: keepPreviousData,
   });
@@ -90,14 +92,14 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
     });
     onClose();
   };
-  const take = useShopCall("shop.take_back", done);
-  const takeAndRefund = useShopCall("shop.take_back_and_refund", done);
+  const take = useShopCall("orders.take_back", done);
+  const takeAndRefund = useShopCall("orders.take_back_and_refund", done);
   const error = take.error ?? takeAndRefund.error ?? prepared.error;
 
   const form = (
     <FormDialog
       title={t("takeBack.title")}
-      description={t(status === "paid" ? "takeBack.helpUnsent" : "takeBack.help")}
+      description={t(isHere ? "takeBack.helpUnsent" : "takeBack.help")}
       action={
         amount ? t("takeBack.confirmWithMoney", { amount: money(amount) }) : t("takeBack.confirm")
       }

@@ -46,9 +46,9 @@ it("never takes the state of one country for another, and keeps what else somebo
   await expect
     .poll(async () => {
       const [order] = (
-        await staff.call("shop.orders", { status: null, search: "Emily", cursor: null })
+        await staff.call("orders.list", { show: "all", search: "Emily", cursor: null })
       ).items;
-      return order && (await staff.call("shop.order", { id: order.id })).address?.lines;
+      return order && (await staff.call("orders.get", { order: order.id })).address?.lines;
     })
     .toEqual(["Emily Carter", "14 Hill Road", "Mumbai 400050", "Maharashtra", "India"]);
 });

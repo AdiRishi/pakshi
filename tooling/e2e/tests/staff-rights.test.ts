@@ -198,7 +198,7 @@ it("gives money back through a button only for staff who may do it in Studio", a
   expect(await local.press("bookings", "refund", bookingId)).toBe("Cancelled.");
   expect(await status()).toBe("refunded");
   const [refund] = await linesAbout("payment");
-  expect(refund?.says).toBe('Gave money back for Evensong, with the button "Give the money back"');
+  expect(refund?.says).toBe('Refunded Evensong, with the button "Give the money back"');
 });
 
 const linesAbout = async (kind: string) =>

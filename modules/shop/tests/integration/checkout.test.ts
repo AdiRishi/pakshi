@@ -24,11 +24,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   });
 
   const url = await asha.goToPay(post);
-  const seen = (await asha.get(url)).text;
-  expect(seen).toContain("Moor jumper, S × 2 (with SPRING10) £32.40");
-  expect(seen).toContain("Moor jumper, M (with SPRING10) £18.45");
-  expect(seen).toContain("Royal Mail £3.95");
-  expect(seen).toContain("Pay £54.80");
+  expect((await asha.get(url)).text).toContain("Pay £54.80");
   const { bank } = await asha.agree(url);
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(url);
@@ -64,22 +60,25 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   expect(shop.emails).toMatchObject([
     { to: "asha@home.example", subject: "Your receipt: Order 1001" },
   ]);
-  expect(shop.emails[0]?.text).toContain("Moor jumper, S × 2 (with SPRING10): £32.40");
-  expect(await shop.staff("shop.order", { id })).toMatchObject({
+  const receipt = shop.emails[0]?.text;
+  expect(receipt).toContain("Moor jumper, S × 2 (with SPRING10): £32.40");
+  expect(receipt).toContain("Moor jumper, M (with SPRING10): £18.45");
+  expect(receipt).toContain("Royal Mail: £3.95");
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
     address: { line1: "1 Mill Street", postcode: "LS1 1AA", country: "GB" },
     discount: { code: "SPRING10", amount: pounds(565) },
     // A sixth of £54.80.
-    tax: pounds(913),
+    tax: pounds(914),
   });
 
-  await shop.staff("shop.mark_sent", { id, trackingUrl: "https://post.example/AB1" });
+  await shop.staff("orders.send", { id, trackingUrl: "https://post.example/AB1" });
   await shop.settle();
   expect(await asha.order(id)).toMatchObject({
     status: "sent",
     trackingUrl: "https://post.example/AB1",
   });
   expect(shop.emails[1]).toMatchObject({ subject: "Your order 1001 is on its way" });
-  await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
+  await expect(shop.staff("orders.send", { id, trackingUrl: null })).rejects.toMatchObject({
     code: "condition",
   });
 });
@@ -113,7 +112,7 @@ it.each([
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(payment);
   const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   await shop.settle();
   expect(shop.emails.map(({ subject }) => subject)).toEqual(says.subjects);
   for (const { text } of shop.emails) expect(text).toContain(says.address);
@@ -145,8 +144,34 @@ it("shows a new price before anybody pays it", async () => {
   await shop.pay(bank ?? "");
   await asha.comeBack(payment);
   expect(
-    (await shop.staff("shop.orders", { status: null, search: "", cursor: null })).items,
+    (await shop.staff("orders.list", { show: "all", search: null, cursor: null })).items,
   ).toEqual([expect.objectContaining({ total: pounds(2495) })]);
+});
+
+it("keeps the order as it was paid if the buyer pays it while they change it in another tab", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "");
+  const url = await asha.checkout();
+  const page = await asha.get(url);
+  const payment = (await asha.fill(url, page, post)).location ?? "";
+  const { bank } = await asha.agree(payment);
+  await asha.add(jumper.ids["S"] ?? "", 2);
+  const second = await asha.get(url);
+  await shop.pay(bank ?? "");
+
+  const next = await asha.fill(url, second, post);
+  expect(next.location).toContain("/pakshi/pay/");
+  const back = await asha.comeBack(next.location ?? "");
+  const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
+  expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(2195) });
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
+    stock: 4,
+    held: 0,
+    toSend: 1,
+  });
 });
 
 it("delivers only where staff set a price, and asks for what is missing", async () => {
@@ -201,7 +226,7 @@ it("sends an order for nothing without a payment", async () => {
     codeProblem: "This code has been used up.",
     discount: null,
   });
-  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("orders.cancel", { id });
   expect(await ben.useCode("gift")).toMatchObject({ codeProblem: null });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
 });

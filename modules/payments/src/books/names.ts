@@ -52,6 +52,9 @@ export type Names = Effect.Success<typeof names>;
 export const nameFor = (...what: readonly (string | number)[]) =>
   Effect.flatMap(names, (all) => all.nameFor(...what));
 
+/** What the books keep of the name of a refund. The site can write a person into it. */
+export const keptOnce = (once: string) => hash("once", once);
+
 /** For a refund that the site or staff have named themselves, so that it is one after a restore too. */
 export const nameOfOnce = (attempt: string, payment: string, target: string, once: string) =>
   nameFor("refund", attempt, "once", target, once, payment);

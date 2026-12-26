@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { nameFor } from "../books/names.ts";
+import { keptOnce, nameFor } from "../books/names.ts";
 import type { Attempt } from "../books/rows.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
@@ -39,7 +39,9 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
   const [given] =
-    once === undefined ? [] : yield* refunds.find(sql`target = ${id} AND once = ${nameOnce(once)}`);
+    once === undefined
+      ? []
+      : yield* refunds.find(sql`target = ${id} AND once = ${yield* keptOnce(nameOnce(once))}`);
   // Whoever hears of their own refund doesn't have to know what is left.
   if (!given) yield* checkLeft(leftOf(facts, id), left ?? undefined, payment.currency);
   const { currency, opens, subscriptionId, accountId } = payment;

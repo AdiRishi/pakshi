@@ -1,4 +1,12 @@
-import type { Problem, Collection, ReadOne, Simplify, Value } from "@repo/module/site";
+import type {
+  Problem,
+  Collection,
+  Fields,
+  Read,
+  ReadOne,
+  Simplify,
+  Value,
+} from "@repo/module/site";
 
 import type { RecordLists } from "../data/client-types.ts";
 import type { Extension, SiteDefinition, Language } from "../definition/site-definition.ts";
@@ -101,8 +109,13 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
     (S["shop"] extends object
       ? { "order.paid": { readonly order: Order }; "order.cancelled": { readonly order: Order } }
       : {}) &
+    OwnEvents<S["events"]> &
     ExtensionEvents<S["extensions"]>
 >;
+/** Those in `events` of the definition. */
+type OwnEvents<E> = E extends object
+  ? { [K in keyof E]: E[K] extends Fields ? Read<E[K], true> : never }
+  : {};
 export type NoSuchEvent<E extends string> = E extends `payment.${string}`
   ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.`>
   : Problem<`There is no event "${E}". node_modules/pakshi/docs/events-and-jobs.md lists them.`>;
@@ -149,7 +162,7 @@ interface AnyEvent extends EventValues {
   readonly removed?: { readonly [collection: string]: Value };
 }
 
-/** Names the collections as their owner does, and fills in empty lists of records. */
+/** For an event of Pakshi: names the collections as their owner does, and fills in empty lists of records. */
 export function eventForOwner(scope: Scope, event: AnyEvent): EventValues {
   const { collection, payment, subscription, created, removed } = event;
   return {

@@ -72,6 +72,15 @@ const Change = Schema.Union([
 ]);
 export type Change = typeof Change.Type;
 
+const OwnEvent = {
+  /** What the site listens to, such as "seats.sold". */
+  event: Schema.String,
+  values: Values,
+  /** Of all events of this kind with the same `once`, only the first is sent, ever. */
+  once: Schema.NullOr(Schema.NonEmptyString),
+};
+export type OwnEvent = Schema.Struct<typeof OwnEvent>["Type"];
+
 /** What `site.data` asks the Runtime for. */
 /**
  * Visitors read what is published and what is theirs, and change what is theirs. Each handler sees to
@@ -153,6 +162,8 @@ export const data = contract("data", {
       says: "Saves all of these changes or none, and gives the saved records, with `null` for a deleted one.",
       input: {
         changes: Schema.Array(Change),
+        /** Events that the site sends together with these changes, or not at all. */
+        events: Schema.optionalKey(Schema.Array(Schema.Struct(OwnEvent))),
         /** The answer has the private fields too, such as the private link of a new record. */
         withPrivate: Schema.optionalKey(Schema.Boolean),
       },
@@ -253,16 +264,12 @@ export const menus = contract("menus", {
   },
 });
 
-/** What an extension tells the site. */
+/** What the site's own code tells itself, and an extension the site. */
 export const events = contract("events", {
   operations: {
     emit: operation({
-      says: "Tells the site about something that one of its extensions did.",
-      input: {
-        /** What the site listens to, such as "seats.sold". */
-        event: Schema.String,
-        values: Values,
-      },
+      says: "Tells the handlers of the site about something that its own code or an extension did.",
+      input: OwnEvent,
       output: Schema.Void,
       log: "never",
     }),

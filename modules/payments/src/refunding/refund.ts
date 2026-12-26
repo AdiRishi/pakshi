@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
+import { keptOnce } from "../books/names.ts";
 import type { Cause, Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import type { payments } from "../contract/index.ts";
@@ -17,6 +18,8 @@ import { totalOf } from "../rules/money.ts";
 import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
+import { settle } from "../settling/settle.ts";
+import { closePages } from "../starting/hold.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { askFirst, wentBackBefore } from "./ask-first.ts";
@@ -103,6 +106,21 @@ export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) 
   yield* transaction(refundOnce(request));
 });
 
+/**
+ * Asks the providers whether somebody has paid, before a payment is closed because its time is over.
+ * Money that they know of is counted, also from a page that is over here and that its provider couldn't
+ * close. `false` while one of them doesn't answer.
+ */
+export const isSettled = Effect.fnUntraced(function* (id: string) {
+  const { sql, payments, attempts } = yield* Books;
+  const payment = yield* payments.one(id);
+  if (payment?.state !== "open") return true;
+  if ((yield* closePages(payment)) === "unknown") return false;
+  const late = yield* attempts.find(sql`payment_id = ${id} AND state = 'late'`);
+  const outcomes = yield* Effect.forEach(late, (attempt) => settle(attempt.id));
+  return !outcomes.includes("unknown");
+});
+
 /** Closes a payment that nobody made. If somebody pays it at this moment, it stays as it is. */
 export const closeUnpaid = Effect.fnUntraced(function* (id: string) {
   const payment = yield* (yield* Books).payments.one(id);
@@ -132,7 +150,9 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, once } = request;
   const { sql, payments, refunds } = yield* Books;
   if (once !== null) {
-    const [before] = yield* refunds.find(sql`target = ${nameOfTarget(request)} AND once = ${once}`);
+    const [before] = yield* refunds.find(
+      sql`target = ${nameOfTarget(request)} AND once = ${yield* keptOnce(once)}`,
+    );
     if (before && before.asked === (amount?.minorUnits ?? null)) return null;
     if (before)
       return yield* new Refusal({

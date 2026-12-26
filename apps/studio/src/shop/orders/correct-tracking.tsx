@@ -15,7 +15,7 @@ export function CorrectTracking({ order, onClose }: { order: Order; onClose: () 
   const { id, buyer, trackingUrl } = order;
   const [link, setLink] = useState(trackingUrl ?? "");
   const [tellBuyer, setTellBuyer] = useState(true);
-  const correct = useShopCall("shop.correct_sent", () => {
+  const correct = useShopCall("orders.correct_tracking", () => {
     toasts.add({ title: t("common.saved") });
     onClose();
   });
