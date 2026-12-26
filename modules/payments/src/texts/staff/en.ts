@@ -94,6 +94,8 @@ export const en = {
   "alert.lost_sale":
     "{buyer} paid {amount} with {provider}. It is on invoice {number}, but the data has gone back to before this sale, so Pakshi doesn't know of it any more.",
   "alert.backAlready": "{amount} of it went back already.",
+  "alert.disputed":
+    "The buyer has asked their bank for it back. Give nothing back before the bank has decided.",
   "alert.settleUnknown":
     "Look for {reference} at {provider}. Then give the money back there, or give them what they paid for.",
   "alert.settleRest":
@@ -216,6 +218,9 @@ export const en = {
   "way.cash": "Cash",
   "way.transfer": "Bank transfer",
   "way.other": "Another way",
+  "record.no_name": "Write the name of the buyer.",
+  "record.no_place":
+    "Choose where the buyer is, or say that they keep their address to themselves.",
   "record.later": "Choose today or a day before.",
   "record.paid": "This is paid already, or the money is on its way.",
   "record.over": "Nobody can pay this any more.",
@@ -232,6 +237,10 @@ export const en = {
   "email.billWhen": "When you ask somebody for money in Studio.",
   "note.asked_again": "{staff} asked for this again. It had been written down as paid by mistake.",
   "note.asked": "{staff} asked for a payment for “{title}”.",
+  "mistake.chosen_owed":
+    "Somebody has taken this money away already, and the buyer still has to pay. Look at the new bill.",
+  "mistake.chosen_cancel":
+    "Somebody has taken this money away already, and cancelled what was bought.",
   "mistake.counted":
     "The time that this paid for was counted for another membership. End that one first.",
   "mistake.processing":

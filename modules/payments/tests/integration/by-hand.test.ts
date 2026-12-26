@@ -41,7 +41,9 @@ it("sends a bill that stays open until somebody pays it online", async () => {
   expect(first?.words).toBe("Mira asked for a payment for “Piano lesson”.");
   await browserOf(site, null, "guest-1").payAt(bill.url);
   expect(await lookAt(site, bill.id)).toMatchObject({ standing: "paid", byHand: null });
-  await expect(site.staff("money.take_bill_back", { payment: bill.id })).rejects.toMatchObject({
+  await expect(
+    site.staff("money.take_bill_back", { payment: bill.id, cancels: false }),
+  ).rejects.toMatchObject({
     code: "condition",
   });
 });
@@ -49,10 +51,12 @@ it("sends a bill that stays open until somebody pays it online", async () => {
 it("closes a bill that staff take back, and leaves those of the website alone", async () => {
   const site = await openSite();
   const bill = await askAsha(site);
-  await site.staff("money.take_bill_back", { payment: bill.id });
+  await site.staff("money.take_bill_back", { payment: bill.id, cancels: false });
   expect(await lookAt(site, bill.id)).toMatchObject({ standing: "cancelled", link: null });
   const gift = await browserOf(site, "asha").start({ title: "A gift", amount: 500 });
-  await expect(site.staff("money.take_bill_back", { payment: gift.id })).rejects.toMatchObject({
+  await expect(
+    site.staff("money.take_bill_back", { payment: gift.id, cancels: false }),
+  ).rejects.toMatchObject({
     code: "condition",
   });
 });
@@ -202,6 +206,51 @@ it("keeps the place of a booking that isn't paid after all, or cancels it too", 
   expect(site.emails.at(-1)?.text).toContain("So it is cancelled, and you owe nothing.");
   // What came by card stays until staff give it back.
   expect(await site.bank.refunds()).toEqual([]);
+  expect(site.failures).toEqual([]);
+});
+
+it("tells the second of two colleagues if the first one chose something else", async () => {
+  const site = await openSite();
+  const { id } = await askAsha(site);
+  await pay(site, id);
+  const { instead } = await mistake(site, id);
+  const { link } = await lookAt(site, instead ?? "");
+  expect(await mistake(site, id)).toEqual({ instead });
+  await expect(mistake(site, id, "cancel")).rejects.toThrow("the buyer still has to pay");
+
+  await pay(site, instead ?? "");
+  await mistake(site, instead ?? "", "cancel");
+  await expect(mistake(site, instead ?? "")).rejects.toThrow("cancelled what was bought");
+  // Nothing is owed any more, and nobody is thanked for it either.
+  const old = await browserOf(site, null, "guest-1").get(link ?? "");
+  expect(old.text).toContain("This payment was cancelled");
+});
+
+it("cancels a booking with its bill, or once nobody has paid it for a month", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const book = async (on: string) => {
+    const class_ = { title: "A class", amount: 2500, creates: { bookings: [{ day: on }] } };
+    const { id } = await buyer.start(class_);
+    await pay(site, id);
+    return (await mistake(site, id)).instead ?? "";
+  };
+  const first = await book("2027-06-01");
+  await site.staff("money.take_bill_back", { payment: first, cancels: true });
+  expect(await listOf(site, "bookings")).toHaveLength(0);
+
+  const second = await book("2027-06-02");
+  await site.staff("money.take_bill_back", { payment: second, cancels: false });
+  await book("2027-06-03");
+  await book("2027-06-04");
+  const partly = (await listOf(site, "bookings")).find((one) => one["day"] === "2027-06-04");
+  const rest = { title: "Rest", amount: 100, for: { bookings: String(partly?.["id"]) } };
+  await buyer.buy({ ...rest, once: "rest" });
+  await site.advance(29 * day);
+  expect(await listOf(site, "bookings")).toHaveLength(3);
+  await site.advance(2 * day);
+  const left = new Set((await listOf(site, "bookings")).map((one) => one["day"]));
+  expect(left).toEqual(new Set(["2027-06-02", "2027-06-04"]));
   expect(site.failures).toEqual([]);
 });
 

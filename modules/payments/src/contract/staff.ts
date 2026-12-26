@@ -231,7 +231,11 @@ export const money = contract("money", {
     }),
     take_bill_back: operation({
       says: "Closes a bill of `money.ask` that nobody has paid.",
-      input: { payment: Schema.String },
+      input: {
+        payment: Schema.String,
+        /** The booking or the other record that it is for goes too. Without it, that stays. */
+        cancels: Schema.optionalKey(Schema.Boolean),
+      },
       output: Schema.Void,
       who: recording,
       thing: "payment",

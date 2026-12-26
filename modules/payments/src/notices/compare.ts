@@ -2,14 +2,21 @@ import { Call, isOneOf, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { Books } from "../books/books.ts";
 import { names } from "../books/names.ts";
 import { newAttempt, type Attempt } from "../books/rows.ts";
+import { aboutUnknown, Alert } from "../books/story.ts";
 import { compareSoon, doAt, settleJob, takenBackJob } from "../jobs.ts";
 import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
-import { type History, type PaymentProvider, ProviderUnclear } from "../provider/index.ts";
+import {
+  type History,
+  type PaymentProvider,
+  ProviderUnclear,
+  type TakenBack,
+} from "../provider/index.ts";
 import { Providers, providersIn, providerTitle } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
@@ -138,6 +145,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
       yield* compareSoon;
       return false;
     }
+    yield* followUnknown(name, provider, takenBack);
     // A bank can decide long after the dispute began, when the history no longer has it.
     const changed = yield* attempts.find(sql`provider = ${name} AND (
       reference IN (SELECT value FROM json_each(${JSON.stringify(takenBack)}))
@@ -194,7 +202,7 @@ const findPaid = Effect.fnUntraced(function* (
     left = lost.filter(({ id }) => !meanings.has(id));
     if (!found.length) break;
   }
-  return yield* reportUnknown(provider, left, takenBack, room);
+  return yield* reportUnknown(name, provider, left, takenBack, room);
 });
 
 /**
@@ -336,6 +344,7 @@ const readAbout = rowsOf(Schema.Struct({ about: Schema.String }));
  * buyers any more without their approval. `false` if there is no room for all of them.
  */
 const reportUnknown = Effect.fnUntraced(function* (
+  name: string,
   provider: PaymentProvider,
   paid: readonly Paid[],
   takenBack: History["takenBack"],
@@ -344,47 +353,94 @@ const reportUnknown = Effect.fnUntraced(function* (
   const { sql } = yield* Books;
   const told = new Set(
     (yield* readAbout(
-      sql`SELECT about FROM payments_attention WHERE ${isOneOf(sql, "about", paid.map(aboutUnknown))}`,
+      sql`SELECT about FROM payments_attention WHERE ${isOneOf(
+        sql,
+        "about",
+        paid.map(({ id }) => aboutUnknown(id)),
+      )}`,
     )).map(({ about }) => about),
   );
-  const news = paid.filter((one) => !told.has(aboutUnknown(one)));
+  const news = paid.filter((one) => !told.has(aboutUnknown(one.id)));
   for (const one of news.slice(0, room)) {
     const { payment } = one;
-    const back =
-      payment !== null && takenBack.includes(payment)
-        ? goneIn(yield* provider.takenBack(payment))
-        : 0;
-    yield* tellOfUnknown(provider, one, back);
+    const isTouched = payment !== null && takenBack.includes(payment);
+    yield* tellOfUnknown(
+      name,
+      provider,
+      one,
+      isTouched ? yield* goneOf(provider, payment) : intact,
+    );
   }
   return news.length <= room;
 });
 
-const aboutUnknown = ({ id }: Pick<Paid, "id">) => `unknown:${id}`;
+const intact = { back: 0, isDisputed: false };
+
+/** What the owner doesn't have any more of a payment. A bank can still decide a dispute for them. */
+const goneOf = Effect.fnUntraced(function* (provider: PaymentProvider, payment: string) {
+  const all = yield* provider.takenBack(payment);
+  const isOpen = ({ why, decided }: TakenBack) => why === "dispute" && decided === null;
+  return { back: goneIn(all.filter((one) => !isOpen(one))), isDisputed: all.some(isOpen) };
+});
+type UnknownMoney = Extract<Alert, { readonly _tag: "unknown_money" }>;
+type Gone = Effect.Success<ReturnType<typeof goneOf>>;
+
+const saveUnknown = Effect.fnUntraced(function* ({ back, isDisputed }: Gone, known: UnknownMoney) {
+  const { alertStaff, solved } = yield* Books;
+  const about = aboutUnknown(known.reference);
+  const { amount } = known;
+  yield* alertStaff(
+    about,
+    {},
+    {
+      ...Struct.omit(known, ["back", "isDisputed"]),
+      ...(back > 0 && { back: { ...amount, minorUnits: back } }),
+      ...(isDisputed && { isDisputed }),
+    },
+  );
+  // Nobody has to do anything about it, and the next comparison mustn't ask again.
+  if (back >= amount.minorUnits) yield* solved(about);
+});
+
+const readUnknown = rowsOf(Schema.Struct({ alert: Schema.fromJsonString(Alert) }));
+
+/** More can have gone back of money that staff still see as unknown, such as by their own hand. */
+const followUnknown = Effect.fnUntraced(function* (
+  name: string,
+  provider: PaymentProvider,
+  takenBack: History["takenBack"],
+) {
+  const { sql } = yield* Books;
+  const open = yield* readUnknown(sql`SELECT alert FROM payments_attention
+    WHERE solved_at IS NULL AND alert ->> '_tag' = 'unknown_money'
+      AND alert -> 'at' ->> 'provider' = ${name}
+      AND (alert ->> 'isDisputed' = 1 OR alert -> 'at' ->> 'payment'
+        IN (SELECT value FROM json_each(${JSON.stringify(takenBack)})))
+    ORDER BY at LIMIT ${mostAtOnce}`);
+  for (const { alert } of open)
+    if (alert._tag === "unknown_money" && alert.at)
+      yield* transaction(saveUnknown(yield* goneOf(provider, alert.at.payment), alert));
+});
 
 const tellOfUnknown = Effect.fnUntraced(function* (
+  name: string,
   provider: PaymentProvider,
-  { id, amount, email }: Paid,
-  back: number,
+  { id, amount, email, payment }: Paid,
+  gone: Gone,
 ) {
-  const { sql, subscriptions, alertStaff, solved, note } = yield* Books;
+  const { sql, subscriptions, note } = yield* Books;
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND renews = 1
     AND needs_buyer = 0 AND lower(buyer_email) = ${email?.toLowerCase() ?? null}`);
   for (const one of plans) {
     yield* saveSubscription(one.id, { needsBuyer: true });
     yield* note({ subscription: one.id }, { _tag: "needs_buyer" });
   }
-  yield* alertStaff(
-    aboutUnknown({ id }),
-    {},
-    {
-      _tag: "unknown_money",
-      amount,
-      ...(back > 0 && { back: { ...amount, minorUnits: back } }),
-      provider: provider.name,
-      email,
-      reference: id,
-    },
-  );
-  // Nobody has to do anything about it, and the next comparison mustn't ask again.
-  if (back >= amount.minorUnits) yield* solved(aboutUnknown({ id }));
+  yield* saveUnknown(gone, {
+    _tag: "unknown_money",
+    amount,
+    provider: provider.name,
+    email,
+    reference: id,
+    ...(payment !== null && { at: { provider: name, payment } }),
+  });
 }, transaction);

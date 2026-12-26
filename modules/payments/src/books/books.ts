@@ -9,7 +9,7 @@ import * as Struct from "effect/Struct";
 
 import { payableStates, watchedStates } from "../rules/attempts.ts";
 import { Attempt, Payment, Refund, Subscription } from "./rows.ts";
-import { Alert, Note } from "./story.ts";
+import { aboutUnknown, Alert, Note } from "./story.ts";
 import { tableOf } from "./table.ts";
 
 const writeNote = Schema.encodeSync(Schema.fromJsonString(Note));
@@ -70,6 +70,13 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       sql`UPDATE ${sql(table)} SET secret = lower(hex(randomblob(20))), version = version + 1
         WHERE ${where}`;
 
+    const solved = (about: string) =>
+      Effect.flatMap(
+        Clock.currentTimeMillis,
+        (now) => sql`UPDATE payments_attention SET solved_at = ${now}
+          WHERE about = ${about} AND solved_at IS NULL`,
+      );
+
     return {
       sql,
       payments: {
@@ -103,6 +110,9 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       },
       attempts: {
         ...attempts,
+        /** Money under this name isn't unknown any more, if a restored database had lost it. */
+        insert: (one: Attempt) =>
+          Effect.andThen(attempts.insert(one), solved(aboutUnknown(one.id))),
         /** Whether nothing else has changed it since it was read, such as while a bank answered. */
         isStill: ({ id, state, looks }: Attempt) =>
           Effect.map(
@@ -179,12 +189,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             VALUES (${about}, ${payment}, ${subscription}, ${writeAlert(alert)}, ${now})
             ON CONFLICT (about) DO NOTHING`,
         ),
-      solved: (about: string) =>
-        Effect.flatMap(
-          Clock.currentTimeMillis,
-          (now) => sql`UPDATE payments_attention SET solved_at = ${now}
-            WHERE about = ${about} AND solved_at IS NULL`,
-        ),
+      solved,
     };
   }),
 }) {
