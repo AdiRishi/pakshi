@@ -14,7 +14,7 @@
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",
-    "test": "vitest run && vitest run -c vitest.worker.config.ts",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests && tsc -p tests/integration"
   },
   "dependencies": {

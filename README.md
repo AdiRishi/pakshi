@@ -30,9 +30,27 @@ pnpm lint
 pnpm typecheck
 pnpm check:boundaries
 pnpm check:exports
+pnpm check:tests
 pnpm test
 ```
 
 `pnpm lint:fix` formats the code. `node tests/types/check.ts --write` in `packages/pakshi` or `packages/pakshi-module` writes `ERRORS.md` again, which has what the compiler says about each mistake.
+
+### Choose tests
+
+Run these commands at the repository root.
+
+| Scope                                             | Command                                                              |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| One case, by the line where the test starts       | `pnpm test --filter=@repo/payments -- tests/unit/periods.test.ts:27` |
+| Order tests in payments and shop                  | `pnpm test:files orders.test.ts`                                     |
+| Unit test folders                                 | `pnpm test:files tests/unit/`                                        |
+| Integration test folders                          | `pnpm test:files tests/integration/`                                 |
+| End-to-end package                                | `pnpm test --filter=@repo/e2e`                                       |
+| Guide checks                                      | `pnpm test --filter=@repo/docs`                                      |
+| Tests affected since the branch split from main   | `TURBO_SCM_BASE=origin/main pnpm test --affected`                    |
+| All packages, including examples and guide checks | `pnpm test`                                                          |
+
+`test:files` matches part of a Vitest file path relative to each package. It fails if no files match. Some tests live outside the level folders, so use `pnpm test` for the whole suite. Avoid Turbo's `--only` flag. It skips dependencies and can reuse a passing result after a fixture changes.
 
 Read [AGENTS.md](AGENTS.md) before you work on Pakshi. To build a site, give a coding agent [the start page](https://adirishi.github.io/pakshi/agents.md) and your brief. Find the [guides by job](docs/what-to-use.mdx) or run `pnpm docs:dev` to read them locally.

@@ -14,7 +14,7 @@
   },
   "scripts": {
     "compile": "build-package && node src/write-template.ts",
-    "test": "vitest run --dir tests",
+    "test": "vitest run --exclude 'dist/**'",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },
   "devDependencies": {
