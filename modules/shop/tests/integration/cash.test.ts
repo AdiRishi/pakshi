@@ -167,6 +167,7 @@ it("keeps the original payment date and the sale of two jumpers after a refund f
     amount: pounds(1002),
   });
   expect(await order()).toMatchObject({ paidAt, isDueAtDoor: false, due: pounds(0) });
+  expect(await shop.staff("orders.prepare_cancel", { id })).toMatchObject({ left: pounds(2598) });
   expect(
     await shop.staff("shop.sales", { from: shop.now() - 2 * day, until: shop.now() }),
   ).toMatchObject({

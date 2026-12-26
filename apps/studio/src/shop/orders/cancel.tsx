@@ -1,4 +1,4 @@
-import { FormDialog, toast, useForm } from "@repo/ui";
+import { Dialog, FormDialog, Loaded, toast, useForm } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 
 import { ask } from "../../api.ts";
@@ -35,6 +35,7 @@ function AskCancel({ order, onClose }: CancelProps) {
   const isWithBuyer = lines.some(({ withBuyer }) => withBuyer > 0);
   const prepared = useQuery({
     ...ask("orders.prepare_cancel", { id }),
+    gcTime: 0,
     staleTime: 0,
   });
   const name = nameOf(order);
@@ -46,10 +47,21 @@ function AskCancel({ order, onClose }: CancelProps) {
       onClose();
     },
   });
-  const left = prepared.data?.left;
-  const goesBack = left !== undefined && left.$money[0] > 0;
-  // Nobody agrees to a refund before the amount stands there.
-  if (!prepared.data || prepared.isFetching) return null;
+  const dialog = {
+    isOpen: true,
+    onOpenChange: (isOpen: boolean) => {
+      if (!isOpen) onClose();
+    },
+    title: text.cancelTitle(name),
+  };
+  if (!prepared.data)
+    return (
+      <Dialog {...dialog}>
+        <Loaded from={prepared}>{() => null}</Loaded>
+      </Dialog>
+    );
+  const { left } = prepared.data;
+  const goesBack = left.$money[0] > 0;
   const happens = [
     goesBack && ofPayments.goesTo(money(left), buyer.name),
     goesBack && whoGivesBack(prepared.data),
@@ -59,12 +71,8 @@ function AskCancel({ order, onClose }: CancelProps) {
   ];
   return (
     <FormDialog
-      isOpen
-      onOpenChange={(isOpen) => {
-        if (!isOpen) onClose();
-      }}
+      {...dialog}
       form={form}
-      title={text.cancelTitle(name)}
       submit={goesBack ? text.refundAndCancel : text.cancelConfirm}
       needsPerson={{ kind: "refund", consequence: happens.filter(Boolean).join(" ") }}
     >
