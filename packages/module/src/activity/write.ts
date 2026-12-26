@@ -264,9 +264,24 @@ export const keepLinesOf = Effect.fnUntraced(function* (accountId: string, addre
 });
 
 /**
+ * Says whose something is from now on, such as an order of a guest who has made an account. What is
+ * known of it then goes with that account. `ids` is a query.
+ */
+export const keepThingsOf = Effect.fnUntraced(function* (
+  accountId: string,
+  { kind, ids }: { readonly kind: string; readonly ids: Statement<object> },
+) {
+  const { sql } = yield* Database;
+  return ["pakshi_activity", "pakshi_notes"].map(
+    (table) => sql<object>`UPDATE ${sql(table)} SET account_id = ${accountId}
+      WHERE account_id IS NULL AND kind = ${kind} AND thing_id IN (${ids})`,
+  );
+});
+
+/**
  * Forgets who and what something was, also in work that failed, because somebody erased it or the account
  * that it belongs to.
- * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
+ * Notes go as a whole. Who did what and when stays, with the names of the fields that they changed, so nobody can empty
  * their own lines. `ids` and `addresses` are queries, and an address counts for lines about somebody
  * who has no account. Those of an account are all that it has had, for the work that failed.
  */
@@ -284,19 +299,22 @@ export const forgetNames = Effect.fnUntraced(function* (
       },
 ) {
   const { sql } = yield* Database;
-  const [lines, items] =
+  const [notes, lines, items] =
     "accountId" in gone
       ? [
+          sql`account_id = ${gone.accountId}`,
           sql`account_id = ${gone.accountId} OR address = ${gone.address?.toLowerCase() ?? null}`,
           sql`thing_id = ${gone.accountId}`,
         ]
       : [
+          sql`kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids})`,
           sql`(kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids}))
             OR (from_collection = ${gone.collection} AND from_id IN (${gone.ids}))
             OR (account_id IS NULL AND address IN (${gone.addresses}))`,
           sql`thing_id IN (${gone.ids})`,
         ];
   return [
+    sql<object>`DELETE FROM pakshi_notes WHERE ${notes}`,
     sql<object>`UPDATE pakshi_activity SET thing_name = NULL, address = NULL,
       from_collection = NULL, from_id = NULL, changes = (
       SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL,

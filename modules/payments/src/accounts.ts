@@ -1,4 +1,4 @@
-import { Jobs, readerFor } from "@repo/module/runtime";
+import { Jobs, keepThingsOf, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -45,6 +45,13 @@ export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }:
     sql`guest = ${guest} AND account_id IS NULL AND ${isMine(sql`coalesce(buyer_email, ${email})`)}`,
     moved,
   );
+  for (const [kind, table] of [
+    ["payment", "payments"],
+    ["subscription", "payments_subscriptions"],
+  ] as const) {
+    const ids = sql<object>`SELECT id FROM ${sql(table)} WHERE account_id = ${account}`;
+    for (const statement of yield* keepThingsOf(account, { kind, ids })) yield* statement;
+  }
   // Whoever pays what names somebody else types no address. They keep finding it once they have paid. A
   // new plan is theirs, so until its money is there it waits for the browser that agreed.
   yield* sql`UPDATE payments_attempts

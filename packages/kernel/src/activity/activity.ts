@@ -42,6 +42,16 @@ export const activityModule = defineModule(activity, {
       `CREATE INDEX pakshi_activity_address ON pakshi_activity (address) WHERE address IS NOT NULL`,
       `CREATE INDEX pakshi_activity_from ON pakshi_activity (from_id) WHERE from_id IS NOT NULL`,
 
+      /* What staff write down about something, named as in the log. It isn't in the log itself, which
+         nobody can change. The account is that of the person whom it is about. */
+      `CREATE TABLE pakshi_notes (
+        number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, collection TEXT,
+        thing_id TEXT NOT NULL, account_id TEXT, at INTEGER NOT NULL, staff_id TEXT NOT NULL,
+        staff_name TEXT NOT NULL, text TEXT NOT NULL) STRICT`,
+      `CREATE INDEX pakshi_notes_about ON pakshi_notes (kind, collection, thing_id, number)`,
+      `CREATE INDEX pakshi_notes_account ON pakshi_notes (account_id)
+        WHERE account_id IS NOT NULL`,
+
       /* What somebody does to many at once, for a day. The items are those that they chose, in the
          order of the list, each with the version that it had then. */
       `CREATE TABLE pakshi_work (

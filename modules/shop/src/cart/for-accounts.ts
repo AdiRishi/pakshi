@@ -1,4 +1,4 @@
-import { Database } from "@repo/module/runtime";
+import { Database, keepThingsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -40,6 +40,10 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
     sql`DELETE FROM shop_carts WHERE owner = ${guest}`,
     sql`UPDATE shop_orders SET account_id = ${account} WHERE guest = ${guest}
         AND account_id IS NULL AND (email IS NULL OR lower(email) = lower(${email}))`,
+    ...(yield* keepThingsOf(account, {
+      kind: "order",
+      ids: sql`SELECT id FROM shop_orders WHERE account_id = ${account}`,
+    })),
   ]);
 });
 
