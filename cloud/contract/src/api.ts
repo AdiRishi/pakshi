@@ -1,7 +1,7 @@
 import { GivenUp, LeftBehindSchema } from "@repo/definition/deployment-api";
 import { placeNames } from "@repo/definition/hosting";
 import { strictly } from "@repo/definition/schema";
-import { BuildId, BuildManifest } from "@repo/deploy/shared";
+import { BuildId, BuildManifest, Failures, LogLine } from "@repo/deploy/shared";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
@@ -123,6 +123,19 @@ const project = HttpApiGroup.make("project")
       success: Schema.Struct({ problems: Schema.NullOr(Schema.Array(GivenUp)) }),
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "deployer"),
+    /** What broke in the live site in the last seven days, the newest first. */
+    HttpApiEndpoint.get("failures", "/failures", {
+      params,
+      query: { limit: Schema.FiniteFromString },
+      success: Failures,
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "developer"),
+    /** All lines of the log about one request or one job, the first one first. */
+    HttpApiEndpoint.get("request", "/failures/:request", {
+      params: { ...params, request: Schema.String },
+      success: Schema.Struct({ lines: Schema.Array(LogLine) }),
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "developer"),
     /** `offerBuild` in `cloud/projects`. */
     HttpApiEndpoint.post("offer", "/builds", {
       params,

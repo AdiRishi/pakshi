@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
+  "account.order":
+    "एक ऑर्डर का भुगतान अभी नहीं हुआ है या वह अभी रास्ते में है। उसके पहुँचने या रद्द होने के बाद इसे हटाया जा सकता है।",
   notEnough: "ऑर्डर की किसी चीज़ का स्टॉक अब काफ़ी नहीं है।",
   title: "चेकआउट",
   lead: "आपका ऑर्डर कहाँ भेजना है?",
@@ -71,4 +73,24 @@ export const hi = translation<typeof en>()({
   "mail.tracking": "ट्रैकिंग नंबर",
   "mail.later": "यह सामान दूसरे पार्सल में आएगा:",
   "mail.track": "पार्सल ट्रैक करें",
+  "page.thanks": "धन्यवाद, {name}",
+  "page.thanksWhy": "हमें आपका ऑर्डर {number} और भुगतान मिल गया है। ऑर्डर डिस्पैच होने पर हम आपको लिखेंगे।",
+  "page.thanksCollect":
+    "हमें आपका ऑर्डर {number} और भुगतान मिल गया है। जब आप इसे लेने आ सकें, तब हम आपको लिखेंगे।",
+  "page.toPay": "आपके ऑर्डर {number} का भुगतान बाक़ी है",
+  "page.paying": "आपका भुगतान रास्ते में है",
+  "page.payingWhy": "आपको दोबारा भुगतान नहीं करना है। पैसे मिलते ही हम आपको ईमेल करेंगे।",
+  "page.collected": "आप अपना ऑर्डर ले चुके हैं",
+  "page.returned": { one: "इनमें से {count} वापस आया।", other: "इनमें से {count} वापस आए।" },
+  "page.sent": "हमने आपका ऑर्डर {day} को भेजा",
+  "page.partSent": "आपके ऑर्डर का एक हिस्सा रास्ते में है",
+  "page.parcel": "पार्सल {number}",
+  "page.cancelled": { one: "इनमें से {count} नहीं भेजा गया।", other: "इनमें से {count} नहीं भेजे गए।" },
+  "page.goingBack": "आपको वापस आ रहा है",
+  "page.leftOut": "नाम, पता और ट्रैकिंग यहाँ सिर्फ़ 30 दिन तक दिखते हैं।",
+  "page.signIn": "सब कुछ देखने के लिए साइन इन करें",
+  "page.refunded": "आपको वापस किया गया",
+  "page.gone": "पता अधूरा है, या ऑर्डर हटा दिया गया है। अपने ऑर्डर के सबसे नए ईमेल में लिंक देखें।",
+  "page.shop": "दुकान पर जाएँ",
+  "page.see": "अपना ऑर्डर देखें",
 });

@@ -58,7 +58,7 @@ it("asks a buyer in a zone for its price before they pay, and takes no other", a
   const { bank, url: payment } = await asha.pressPay(url, seen, { ...north, delivery: "north" });
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(payment);
-  const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
+  const id = await asha.orderAt(back);
   expect(await asha.order(id)).toMatchObject({ delivery: pounds(1200), total: pounds(3000) });
 
   await expect(shop.staff("shop.delete_zone", { id: "highlands" })).rejects.toMatchObject({

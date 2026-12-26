@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { type LogEvent, type LogFilter, readLogs } from "./cloudflare/logs.ts";
+import { type LogEvent, type LogFilter, type LogQuestion, readLogs } from "./cloudflare/logs.ts";
 import { findWorker } from "./cloudflare/workers.ts";
 import { NotDeployed } from "./site/errors.ts";
 import { namesOf } from "./site/finding/names.ts";
@@ -35,28 +35,37 @@ const readObject = Schema.decodeUnknownOption(Line);
 const readText = Schema.decodeUnknownOption(Schema.fromJsonString(Line));
 
 /** One line of the log, for a person or a coding agent. */
-export interface LogLine {
+export const LogLine = Schema.Struct({
   /** Milliseconds since 1970. */
-  readonly at: number;
+  at: Schema.Finite,
   /** Whose code wrote it: that of the site, or Pakshi. */
-  readonly by: "site" | "pakshi";
-  readonly isFailure: boolean;
+  by: Schema.Literals(["site", "pakshi"]),
+  isFailure: Schema.Boolean,
   /** Such as "A call failed", or what the site's own code wrote. */
-  readonly what: string;
-  readonly request: string | null;
+  what: Schema.String,
+  request: Schema.NullOr(Schema.String),
   /** What was asked for, or which part of the site's code ran. */
-  readonly operation: string | null;
+  operation: Schema.NullOr(Schema.String),
   /** The module that made the mistake, if another one had asked it, as in "shop, accounts.erased". */
-  readonly module: string | null;
+  module: Schema.NullOr(Schema.String),
   /** The kind of the error, or the code of a refusal. */
-  readonly kind: string | null;
+  kind: Schema.NullOr(Schema.String),
   /** Where in the code. */
-  readonly place: string | null;
+  place: Schema.NullOr(Schema.String),
   /** Only an error of the site's own code has one. */
-  readonly message: string | null;
+  message: Schema.NullOr(Schema.String),
   /** How it ended, such as "200 in 12 ms". */
-  readonly ended: string | null;
-}
+  ended: Schema.NullOr(Schema.String),
+});
+export type LogLine = typeof LogLine.Type;
+
+export const Failures = Schema.Struct({
+  failures: Schema.Array(LogLine),
+  /** How many there are in the last so many hours. */
+  total: Schema.Int,
+  hours: Schema.Int,
+});
+type Failures = typeof Failures.Type;
 
 const describeEnd = ({ status, outcome, ms }: typeof Line.Type) => {
   const how = status ?? outcome;
@@ -64,9 +73,20 @@ const describeEnd = ({ status, outcome, ms }: typeof Line.Type) => {
   return ms === undefined ? String(how) : `${how} in ${ms} ms`;
 };
 
+/** The names of the two Workers of one site. */
+export interface LogOfSite extends Pick<LogQuestion, "namespaces"> {
+  readonly site: string;
+  readonly runtime: string;
+}
+
 const lineOf =
-  (runtime: string) =>
-  ({ timestamp, source, $metadata: { service, message } }: LogEvent): LogLine => {
+  ({ runtime }: LogOfSite) =>
+  (event: LogEvent): LogLine => {
+    const {
+      timestamp,
+      source,
+      $metadata: { service, message },
+    } = event;
     const by = service === runtime ? "pakshi" : "site";
     const found = Option.getOrUndefined(Option.orElse(readObject(source), () => readText(source)));
     if (!found) {
@@ -106,39 +126,49 @@ const hour = 3_600_000;
 /** Cloudflare looks through less for a shorter time, and mostly somebody asks right after it. */
 const reaches = [hour, 24 * hour, 7 * 24 * hour];
 
-const openLog = Effect.fnUntraced(function* (name: string) {
-  const { site, runtime } = namesOf(name);
-  if (!(yield* findWorker(runtime))) return yield* new NotDeployed({ site: name });
+const read = Effect.fnUntraced(function* (log: LogOfSite, filter: LogFilter, reach: number) {
+  const { site, runtime, namespaces } = log;
   const now = yield* Clock.currentTimeMillis;
-  return (filter: LogFilter, reach: number) =>
-    Effect.map(
-      readLogs({ workers: [site, runtime], filter, from: now - reach, to: now }),
-      (events) => events.map(lineOf(runtime)),
-    );
+  const events = yield* readLogs({
+    workers: [site, runtime],
+    ...(namespaces && { namespaces }),
+    filter,
+    from: now - reach,
+    to: now,
+  });
+  return events.map(lineOf(log));
 });
 
-interface Failures {
-  readonly failures: readonly LogLine[];
-  /** How many there are in the last so many hours. */
-  readonly total: number;
-  readonly hours: number;
-}
-
-/** The last failures of a site, the newest first. */
-export const readFailures = Effect.fn("readFailures")(function* (name: string, most: number) {
-  const read = yield* openLog(name);
+/** The last failures in a log, the newest first. */
+export const failuresIn = Effect.fn("failuresIn")(function* (log: LogOfSite, most: number) {
   let last: Failures = { failures: [], total: 0, hours: 0 };
   for (const reach of reaches) {
-    const found = yield* read({ key: "$metadata.level", value: "error" }, reach);
+    const found = yield* read(log, { key: "$metadata.level", value: "error" }, reach);
     last = { failures: found.slice(0, most), total: found.length, hours: reach / hour };
     if (found.length >= most) break;
   }
   return last;
 });
 
+/** All lines of one request or one job in a log, the first one first. */
+export const requestIn = Effect.fn("requestIn")(function* (log: LogOfSite, request: string) {
+  const found = yield* read(log, { key: "request", value: request }, 7 * 24 * hour);
+  return found.toReversed();
+});
+
+/** The log of a site in its owner's account, where its two Workers have names of their own. */
+const openLog = Effect.fnUntraced(function* (name: string) {
+  const { site, runtime } = namesOf(name);
+  if (!(yield* findWorker(runtime))) return yield* new NotDeployed({ site: name });
+  return { site, runtime };
+});
+
+/** The last failures of a site, the newest first. */
+export const readFailures = Effect.fn("readFailures")(function* (name: string, most: number) {
+  return yield* failuresIn(yield* openLog(name), most);
+});
+
 /** All lines of one request or one job, the first one first. */
 export const readRequest = Effect.fn("readRequest")(function* (name: string, request: string) {
-  const read = yield* openLog(name);
-  const found = yield* read({ key: "request", value: request }, 7 * 24 * hour);
-  return found.toReversed();
+  return yield* requestIn(yield* openLog(name), request);
 });

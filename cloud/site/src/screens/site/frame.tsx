@@ -103,6 +103,7 @@ export function SiteFrame() {
               link: <Link to="/sites/$name" params={{ name }} activeOptions={{ exact: true }} />,
             },
             { label: text.releases, link: <Link to="/sites/$name/releases" params={{ name }} /> },
+            { label: text.failures, link: <Link to="/sites/$name/failures" params={{ name }} /> },
             { label: text.settings, link: <Link to="/sites/$name/settings" params={{ name }} /> },
           ]}
         />

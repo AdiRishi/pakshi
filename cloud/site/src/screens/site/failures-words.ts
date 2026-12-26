@@ -1,0 +1,40 @@
+import { inLanguages } from "../../words";
+
+export const words = inLanguages({
+  en: {
+    title: "What broke",
+    why: "In the last seven days, the newest first. A new one is here after about a minute.",
+    none: "Nothing broke in the last seven days",
+    times: (count: number) => (count === 1 ? "Once" : `${count} times`),
+    last: (when: string) => `last ${when}`,
+    bySite: "The site's own code",
+    byPakshi: "Pakshi",
+    at: (place: string) => `at ${place}`,
+    more: (total: number) => `${total} things broke in all, and these are the newest.`,
+    show: "Show all of it",
+    request: (id: string) => `Everything about ${id}`,
+    noLines: "The log has nothing about it any more.",
+    copy: "Copy for your agent",
+    stopped: "Pakshi has stopped trying",
+    stoppedWhy:
+      "Each of these failed for some hours. The first page of Studio says why, and lets staff try them again once the cause is gone.",
+  },
+  fr: {
+    title: "Ce qui a échoué",
+    why: "Pendant les sept derniers jours, le plus récent d'abord. Un nouveau est ici après une minute environ.",
+    none: "Rien n'a échoué pendant les sept derniers jours",
+    times: (count) => (count === 1 ? "Une fois" : `${count} fois`),
+    last: (when) => `la dernière ${when}`,
+    bySite: "Le code du site",
+    byPakshi: "Pakshi",
+    at: (place) => `à ${place}`,
+    more: (total) => `${total} choses ont échoué en tout, et voici les plus récentes.`,
+    show: "Tout afficher",
+    request: (id) => `Tout sur ${id}`,
+    noLines: "Le journal n'a plus rien à ce sujet.",
+    copy: "Copier pour votre agent",
+    stopped: "Pakshi n'essaie plus",
+    stoppedWhy:
+      "Chacun a échoué pendant quelques heures. La première page de Studio dit pourquoi, et permet de réessayer quand la cause a disparu.",
+  },
+});

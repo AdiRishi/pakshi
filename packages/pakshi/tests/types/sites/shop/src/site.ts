@@ -26,6 +26,7 @@ export const site = defineSite({
     currencies: { GBP: "stripe" },
     tax: { name: "VAT", percent: 20 },
   },
+  pages: { order: "/order" },
   shop: {
     path: "/products/$slug",
     deliverTo: ["GB", "IE"],

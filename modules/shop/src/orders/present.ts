@@ -3,8 +3,9 @@ import { wireDate, wireMoney } from "@repo/definition/wire";
 import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { currentBuyer, isTheirs } from "../cart/owner.ts";
-import type { Order, ShopInput } from "../contract/index.ts";
+import { currentBuyer } from "../cart/owner.ts";
+import type { Order } from "../contract/index.ts";
+import { orderUrl } from "../order-page/url.ts";
 import { shopOfSite } from "../site.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
@@ -12,7 +13,6 @@ import {
   costOf,
   itemsIn,
   linesOf,
-  orderById,
   presentAddress,
   type LineRow,
   type OrderRow,
@@ -23,15 +23,16 @@ import {
 const mostOfMine = 100;
 
 /** An order as the site gets it. */
-export const presentOrder = (
+export const presentOrder = Effect.fnUntraced(function* (
   order: OrderRow,
   lines: readonly LineRow[],
   parcels: readonly ParcelRow[],
-): Order => {
+) {
   const { discount, delivery, total } = costOf(lines);
   return {
     id: order.id,
     number: String(order.number),
+    url: (yield* orderUrl(order)).href,
     status: siteStatusOf(order),
     lines: itemsIn(lines).map(
       ({ id, title, options, quantity, cancelled, sent, returned, note, value }) => ({
@@ -68,8 +69,8 @@ export const presentOrder = (
       sentAt: wireDate(new Date(parcel.sent_at ?? order.updated_at)),
     })),
     createdAt: wireDate(new Date(order.placed_at ?? order.updated_at)),
-  };
-};
+  } satisfies Order;
+});
 
 /** Gives a function that presents these orders, with their lines and parcels. */
 export const presenterFor = Effect.fnUntraced(function* (orders: readonly string[]) {
@@ -77,16 +78,6 @@ export const presenterFor = Effect.fnUntraced(function* (orders: readonly string
   const parcels = yield* parcelsOf(orders);
   return (order: OrderRow) =>
     presentOrder(order, lines.get(order.id) ?? [], parcels.get(order.id) ?? []);
-});
-
-export const getOrder = Effect.fn("shop.orders.get")(function* ({
-  id,
-}: ShopInput<"shop.orders.get">) {
-  yield* shopOfSite;
-  const order = yield* orderById(id);
-  if (!order || order.status === "draft" || !(yield* isTheirs)(order)) return null;
-  const present = yield* presenterFor([id]);
-  return present(order);
 });
 
 export const listMine = Effect.fn("shop.orders.mine")(function* () {
@@ -97,5 +88,5 @@ export const listMine = Effect.fn("shop.orders.mine")(function* () {
   if (!visitor || accountId === null) return [];
   const orders = yield* findOrders(sql`account_id = ${accountId} AND placed_at IS NOT NULL
     ORDER BY placed_at DESC LIMIT ${mostOfMine}`);
-  return orders.map(yield* presenterFor(orders.map(({ id }) => id)));
+  return yield* Effect.forEach(orders, yield* presenterFor(orders.map(({ id }) => id)));
 });

@@ -77,12 +77,14 @@ function NewPerson({ accounts }: { accounts: Accounts }) {
       <div className="max-w-2xl">
         <Form form={form}>
           <PersonFields about={about} own={own} form={form} titles={[]} />
-          <CheckField
-            label={text.tellThem}
-            hint={text.tellThemHint}
-            value={invites}
-            onChange={setInvites}
-          />
+          {accounts.join !== null && (
+            <CheckField
+              label={text.tellThem}
+              hint={text.tellThemHint}
+              value={invites}
+              onChange={setInvites}
+            />
+          )}
         </Form>
       </div>
     </Page>

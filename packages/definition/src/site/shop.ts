@@ -11,7 +11,7 @@ export const shopCurrency = (payments: SiteDefinition["payments"]) =>
   Object.keys(payments?.currencies ?? {})[0];
 
 const title: FieldDefinition = { kind: "text", translated: true, maxLength: 200 };
-const slug = { kind: "slug", from: "title", translated: true } as const satisfies FieldDefinition;
+const slug: FieldDefinition = { kind: "slug", from: "title", translated: true };
 
 /** A line and no list, because it is quick to type and one cell of a spreadsheet. */
 const tags = { kind: "text", optional: true, maxLength: 500 } as const satisfies FieldDefinition;
@@ -43,6 +43,7 @@ const productFields = (currency: string): Fields => ({
   images: { kind: "list", label: "Pictures", optional: true, fields: { image: { kind: "image" } } },
   variants: {
     kind: "list",
+    label: "Sizes, colours and prices",
     fields: {
       options: {
         kind: "list",
@@ -137,7 +138,7 @@ export const shopCollections = (
         label: "Products that stand first",
         help: "In this order. The others of this category follow, the newest first.",
       },
-      slug: { ...slug, under: "parentId" },
+      slug,
     },
   },
 });

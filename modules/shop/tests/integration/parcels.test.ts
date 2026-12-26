@@ -37,12 +37,22 @@ it("sends an order in two parcels, and writes to the buyer about each", async ()
     lines: [{ quantity: 2, sent: 1 }, { sent: 0 }],
     parcels: [{ number: 1, tracking: "AB1", things: [{ line: jumpers, quantity: 1 }] }],
   });
+  const page = async () => (await asha.get((await asha.order(id))?.url ?? "")).text;
+  expect(await page()).toMatch(
+    /A part of your order is on its way Parcel 1 Moor jumper, S Tracking number: AB1 This comes in another parcel: Moor jumper, S Scarf Order 1001/u,
+  );
+  // The rest hasn't left, however long ago the first one was.
+  await shop.advance(40 * day);
+  expect(await page()).toContain("AB1");
 
   await shop.staff("orders.send", { id, tracking: "AB2" });
   await shop.settle();
   expect(await waiting()).toEqual([]);
   expect(shop.emails.at(-1)?.text).toContain("AB2");
   expect(shop.emails.at(-1)?.text).not.toContain("another parcel");
+  expect(await page()).toMatch(/AB1 Parcel 2 Moor jumper, S Scarf Tracking number: AB2/u);
+  await shop.advance(31 * day);
+  expect(await page()).not.toMatch(/AB1|AB2|Leeds/u);
   expect(await order()).toMatchObject({
     status: "sent",
     parcels: [{ number: 1 }, { number: 2, things: [{ quantity: 1 }, { quantity: 1 }] }],
