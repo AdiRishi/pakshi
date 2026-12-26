@@ -76,7 +76,7 @@ const stoppedBy = Effect.fnUntraced(function* (
 
 /**
  * After a restore, nobody may know who bought a plan. Then nobody could be told of the next charge or
- * stop it, or the plan opens nothing for whoever is charged.
+ * stop it, or what they pay for isn't in their account.
  */
 const mayRenew = Effect.fnUntraced(function* (payment: Payment, collector: Collector | null) {
   if (payment.accountId !== null) return true;
@@ -119,6 +119,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     recordId: record?.id ?? null,
     madeRecord: payment.creates.length > 0 || inherits,
     buyerName: payment.buyerName,
+    nameIsGiven: payment.nameIsGiven,
     buyerEmail: payment.buyerEmail,
     buyerPlace: payment.buyerPlace,
     accountId: payment.accountId,

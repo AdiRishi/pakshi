@@ -245,10 +245,20 @@ it("forgets whoever never answered the site's questions, and doesn't count them 
   expect(await site.ask("accounts.list", everybody)).toMatchObject({ ok: { items: [] } });
   const count = () => site.rows("SELECT count(*) AS people FROM accounts");
   expect(await count()).toEqual([{ people: 1 }]);
+  // So nothing may be put down for them, such as a bill that the business writes to this address.
+  expect(await site.provenOwnerOf(asha)).toBeNull();
   vi.setSystemTime(new Date("2027-01-03T09:00:00Z"));
   await site.tick();
   expect(await count()).toEqual([{ people: 0 }]);
   expect(await site.events()).toEqual([]);
+
+  // Once they have bought something, they stay, also if they leave at the questions again.
+  await signIn(site, site.browser(), asha);
+  const id = await site.findOrAdd({ email: asha, name: null, phone: null, language: null });
+  await signIn(site, site.browser(), asha);
+  vi.setSystemTime(new Date("2027-01-06T09:00:00Z"));
+  await site.tick();
+  expect(await site.rows("SELECT id FROM accounts")).toEqual([{ id }]);
 });
 
 it.each([
@@ -447,8 +457,10 @@ it("lets nobody in with Google on an invited site who only ordered or is a stran
   }
   // So staff can still correct the address.
   expect(await site.rows("SELECT email_proven FROM accounts")).toEqual([{ email_proven: 0 }]);
+  expect(await site.provenOwnerOf("ines@gmail.com")).toBeNull();
   await site.ask("accounts.add", { person: { email: "ines@gmail.com" }, invite: null });
   const browser = site.browser();
   await site.comeWithGoogle(browser, "ines@gmail.com");
   expect(visitorOf(browser).session).not.toBeNull();
+  expect(await site.provenOwnerOf("Ines@gmail.com")).not.toBeNull();
 });

@@ -232,7 +232,7 @@ it("closes a bill with its record, and money on its way goes back", async () => 
   await booksAgree(site);
 });
 
-it("only sells for the owner of a record, and never says that it exists to others", async () => {
+it("only sells for the owner of a record, and says nobody else's name on its page", async () => {
   const site = await openSite();
   const horse = await createRecord(site, "horses", { name: "Misty", accountId: "asha" });
   const livery = { for: { horses: horse }, every: "month" } as const;
@@ -241,12 +241,10 @@ it("only sells for the owner of a record, and never says that it exists to other
     code: "signed_out",
   });
   const { url } = await browserOf(site, "asha").start(livery);
-  const stranger = await browserOf(site, "ben").get(url);
-  expect(stranger.status).toBe(403);
-  expect(stranger.text).not.toContain("asha");
-  expect((await browserOf(site, null, "g").get(url)).location).toContain(
-    "/pakshi/sign-in?returnTo=",
-  );
+  // Whoever has the link may pay a month for her.
+  const { text } = await browserOf(site, "ben").get(url);
+  expect(text).toContain("This pays one month. Your card isn't kept");
+  expect(text.toLowerCase()).not.toContain("asha");
 });
 
 it("finds a payment again after a lost answer, and never takes money twice", async () => {

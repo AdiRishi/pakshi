@@ -1,6 +1,7 @@
 import type { access } from "@repo/access/contract";
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
+import { accounts } from "@repo/accounts/contract";
 import { Collections } from "@repo/data";
 import type { DataCall } from "@repo/data/contract";
 import { dataModule } from "@repo/data/runtime";
@@ -9,9 +10,9 @@ import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
-import type { InputOf, OperationsOf } from "@repo/module/contract";
+import { contract, type InputOf, type OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
-import { Bucket, Call, Database, Refusal, type Staff } from "@repo/module/runtime";
+import { Bucket, Call, Database, defineModule, Refusal, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { inObject } from "@repo/testing/site-object";
 import { env } from "cloudflare:workers";
@@ -145,6 +146,19 @@ interface Options {
 const aMoment = Effect.promise(() => scheduler.wait(0));
 
 /** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
+/** An account has the name in its address here, also for somebody who never signed in. */
+const knownPeople = defineModule(
+  contract("accounts", {
+    operations: { find_or_add: accounts.operations.find_or_add },
+  }),
+  {
+    migrations: [],
+    handlers: {
+      find_or_add: ({ email }) => Effect.succeed({ id: email?.split("@")[0] ?? "nobody" }),
+    },
+  },
+);
+
 export async function openSite({ definition: site = definition, bankIs }: Options = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   const life = new Life();
@@ -178,7 +192,11 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           describe,
           titles: () => Effect.succeed(new Map()),
           canSignIn: () => Effect.succeed(true),
-          findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
+          // Of all of them, only the member has signed in with their address.
+          findByEmail: (email, { proven } = { proven: false }) =>
+            Effect.succeed(
+              proven && email !== "member@home.example" ? null : (email.split("@")[0] ?? null),
+            ),
           exists: () => sql<object>`SELECT 1`,
           versionOf: () => Effect.succeed("1"),
         }),
@@ -240,6 +258,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     },
     modules: [
       { id: "pretend", migrations: pretendMigrations },
+      knownPeople,
       dataModule,
       accessModule,
       invoicesModule,

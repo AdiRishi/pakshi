@@ -141,6 +141,8 @@ export const Payment = Schema.Struct({
   forId: Text,
   once: Text,
   buyerName: Text,
+  /** Whether the name was written for this sale. Whoever pays for somebody else reads no other. */
+  nameIsGiven: Bit,
   buyerEmail: Text,
   /** For the tax and the invoice. It can be a country and a region alone. */
   buyerPlace: Schema.NullOr(json(PlaceSchema)),
@@ -188,6 +190,7 @@ export const Subscription = Schema.Struct({
   /** A subscription created the record, so it goes when nobody pays for it any more. */
   madeRecord: Bit,
   buyerName: Text,
+  nameIsGiven: Bit,
   buyerEmail: Text,
   /** For the tax and the invoice. It can be a country and a region alone. */
   buyerPlace: Schema.NullOr(json(PlaceSchema)),

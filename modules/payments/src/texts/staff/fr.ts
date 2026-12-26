@@ -140,7 +140,7 @@ export const fr = translation<typeof en>()({
   "alert.buyer_unknown":
     "Une sauvegarde a été remise en place, et Pakshi ne sait plus qui a acheté ceci. Cette personne n'a donc pas reçu de reçu. Cherchez {reference} chez {provider} pour savoir qui c'était.",
   "alert.account_unknown":
-    "Une sauvegarde a été remise en place, et Pakshi ne sait plus quel compte a acheté ceci. {email} a payé et ne peut pas l'ouvrir. Donnez-lui l'accès sous Personnes, ou remboursez. C'est {reference} chez {provider}.",
+    "Une sauvegarde a été remise en place, et Pakshi ne sait plus quel compte a acheté ceci. {email} a payé, et ce n'est pas dans son compte. Remboursez, ou refaites-le pour cette personne. C'est {reference} chez {provider}.",
   "alert.plan_of_nobody":
     "L'abonnement s'arrête à la fin de ce qui est payé, et plus rien n'est débité.",
   "alert.compare_by_hand":
