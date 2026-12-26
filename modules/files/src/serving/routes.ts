@@ -1,5 +1,5 @@
 import { imageWidths } from "@repo/definition/wire";
-import { Call, Database, storedBody } from "@repo/module/runtime";
+import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -11,6 +11,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { Stored } from "../storing/library.ts";
 import { Storage } from "../storing/storage.ts";
 import { Addresses, Proof } from "./addresses.ts";
+import { storedBody } from "./in-front.ts";
 import { readRange } from "./range.ts";
 
 /**
@@ -98,22 +99,7 @@ export const fileRoutes = HttpRouter.use(
       if (headers["if-none-match"]?.includes(tag)) return respond(304, { ETag: tag });
 
       const original = storage.keyOf(file.id);
-      if (smaller) {
-        const copy = yield* storage.findCopy(file.id, width);
-        if (copy)
-          return respond(200, {
-            ...storedBody({ key: copy.key }),
-            "Content-Type": "image/webp",
-            "Content-Length": String(copy.size),
-            ETag: tag,
-          });
-        // The copy failed. The next visitor may get one, so nobody may keep this answer.
-        return respond(200, {
-          ...storedBody({ key: original }),
-          "Cache-Control": "no-store",
-          "Content-Length": String(file.bytes),
-        });
-      }
+      if (smaller) return respond(200, { ...storedBody({ key: original, width }), ETag: tag });
 
       const fresh = headers["if-range"] === undefined || headers["if-range"] === tag;
       const part = fresh ? readRange(headers["range"], file.bytes) : null;

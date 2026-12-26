@@ -41,7 +41,6 @@ export const filesModule: Module = {
 
 export interface FilesOptions {
   readonly bucket: R2Bucket;
-  readonly images: ImagesBinding;
   /** The addresses of private files are signed with a key that is made from it. */
   readonly secret: Redacted.Redacted;
 }
@@ -66,11 +65,11 @@ const StaffLayer = FileStaffCalls.toLayer(
   }),
 );
 
-export const filesLayer = ({ bucket, images, secret }: FilesOptions) =>
+export const filesLayer = ({ bucket, secret }: FilesOptions) =>
   Layer.mergeAll(
     StaffLayer,
     FileJobs.toLayer({ "files.clean_up": () => Effect.orDie(cleanUp) }),
   ).pipe(
     Layer.provideMerge(filesServiceLayer),
-    Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket, images), Addresses.layer(secret))),
+    Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket), Addresses.layer(secret))),
   );

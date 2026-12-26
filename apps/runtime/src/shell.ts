@@ -3,6 +3,7 @@ import type {
   DurableObjectNamespace,
   DurableObjectState,
   Fetcher,
+  ImagesBinding,
   MessageBatch,
   R2Bucket,
 } from "@cloudflare/workers-types";
@@ -13,7 +14,7 @@ import {
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
-import { withStoredBody } from "@repo/module/host";
+import { withStoredBody } from "@repo/files/runtime";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
 import { againHeader, doorHeader, type Door } from "./door.ts";
@@ -82,6 +83,8 @@ interface ShellBound {
   readonly LOCATION_HINT?: DurableObjectLocationHint;
   /** The site's bucket. The object says which file an answer is, and the Worker sends it. */
   readonly FILES: R2Bucket;
+  /** Makes the smaller copies of photos. */
+  readonly IMAGES: ImagesBinding;
   /** Studio's files. */
   readonly STUDIO?: Fetcher;
   readonly SITE_ADDRESS: string;
@@ -161,10 +164,10 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     override async fetch(request: Request) {
       const { props } = this.ctx;
       const { pathname } = new URL(request.url);
-      const { FILES, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
+      const { FILES: bucket, IMAGES: images, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
         return studioFile(STUDIO, { request, path: pathname, siteAddress });
-      return withStoredBody(FILES, await this.#ask(request, props));
+      return withStoredBody({ bucket, images }, await this.#ask(request, props));
     }
 
     /** Each job succeeds or fails alone, so one that fails doesn't make the queue repeat the others. */

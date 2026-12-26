@@ -13,7 +13,6 @@ export { inOrder } from "./lists/page.ts";
 export { type Many, ManyAsked, ManyDone, doneOnce, mostChosen } from "./lists/selection.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";
-export { withStoredBody } from "./files/stored-body.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { forReader } from "./refusal.ts";

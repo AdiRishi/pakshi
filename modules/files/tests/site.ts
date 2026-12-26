@@ -1,5 +1,4 @@
 import type { SiteDefinition } from "@repo/definition";
-import { withStoredBody } from "@repo/module/host";
 import { Database, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -9,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { Files, type Accepts, type FileOwner } from "../src/index.ts";
-import { fileRoutes, filesLayer, filesModule } from "../src/runtime.ts";
+import { fileRoutes, filesLayer, filesModule, withStoredBody } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -51,7 +50,6 @@ export async function openSite() {
     modules: [filesModule],
     layer: filesLayer({
       bucket: env.FILES,
-      images: env.IMAGES,
       secret: Redacted.make("a secret of this site"),
     }),
   });
@@ -61,7 +59,7 @@ export async function openSite() {
   );
   // As the Runtime Worker does it in front of the site's object.
   const open = serve(async (request, call) =>
-    withStoredBody(env.FILES, await web.handler(request, call)),
+    withStoredBody({ bucket: env.FILES, images: env.IMAGES }, await web.handler(request, call)),
   );
 
   return {
