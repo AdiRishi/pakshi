@@ -76,6 +76,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "email.logo": {},
   "email.open": { id: "payments.paid" },
   "email.preview": { id: "payments.paid", language: "en" },
+  "email.standing": {},
   "forms.questions": { forms: ["questions"] },
   "invoices.country": { country: "GB" },
   "invoices.about": { source: "test", sourceId: "1" },

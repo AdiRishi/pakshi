@@ -1,6 +1,6 @@
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { encode, refuseProblems } from "@repo/fields";
-import { Call, checkRights, Site, staffRefusal, toCsv } from "@repo/module/runtime";
+import { Call, checkRights, Site, staffRefusal, toCsv, checkDownload } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -55,6 +55,7 @@ export const exportReport = Effect.fn("reports.export")(function* ({
   name,
 }: StaffInput<"reports.export">) {
   const { report, rows } = yield* askForRows(name);
+  yield* checkDownload(rows.length);
   const columns = yield* columnsOf(report.columns, yield* wordsIn(report.columns, rows));
   return {
     name: yield* sheetName(report.label),

@@ -3,18 +3,13 @@ import i18next from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
 import * as z from "zod/mini";
 
-import type { pages } from "./en/pages.ts";
 import type { shop } from "./en/shop.ts";
-import type { start } from "./en/start.ts";
 
 declare module "i18next" {
   interface CustomTypeOptions {
-    defaultNS: "studio";
-    resources: {
-      /** For the parts that load at once, which have nothing else. */
-      start: typeof start;
-      studio: typeof start & typeof pages & typeof shop;
-    };
+    defaultNS: "shop";
+    /** The pages of the shop have their words here until they are made again. */
+    resources: { shop: typeof shop };
   }
 }
 
@@ -34,26 +29,14 @@ function preferred(): Language {
   return "en";
 }
 
-const startTexts = {
-  en: async () => (await import("./en/start.ts")).start,
-  fr: async () => (await import("./fr/start.ts")).start,
-};
-const pageTexts = {
-  en: async () => ({
-    ...(await import("./en/pages.ts")).pages,
-    ...(await import("./en/shop.ts")).shop,
-  }),
-  fr: async () => ({
-    ...(await import("./fr/pages.ts")).pages,
-    ...(await import("./fr/shop.ts")).shop,
-  }),
+const shopTexts = {
+  en: async () => (await import("./en/shop.ts")).shop,
+  fr: async () => (await import("./fr/shop.ts")).shop,
 };
 
 async function load(language: Language) {
-  if (i18next.hasResourceBundle(language, "studio")) return;
-  const [start, pages] = await Promise.all([startTexts[language](), pageTexts[language]()]);
-  i18next.addResourceBundle(language, "start", start);
-  i18next.addResourceBundle(language, "studio", { ...start, ...pages });
+  if (i18next.hasResourceBundle(language, "shop")) return;
+  i18next.addResourceBundle(language, "shop", await shopTexts[language]());
 }
 
 /** Everything that isn't there from the start needs these before it shows. */
@@ -94,9 +77,9 @@ export async function startTranslations() {
   await i18next.use(initReactI18next).init({
     lng: language,
     fallbackLng: false,
-    defaultNS: "studio",
-    ns: ["start", "studio"],
-    resources: { [language]: { start: await startTexts[language]() } },
+    defaultNS: "shop",
+    ns: ["shop"],
+    resources: {},
     interpolation: { escapeValue: false },
   });
 }

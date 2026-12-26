@@ -93,6 +93,27 @@
     h3 {
       @apply text-base;
     }
+    table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      position: relative;
+      border: 1px solid var(--ui-border);
+      padding: 0.375rem 0.5rem;
+      text-align: start;
+      vertical-align: top;
+    }
+    th {
+      background: var(--ui-muted);
+      font-weight: 600;
+    }
+    .selectedCell {
+      outline: 2px solid var(--ui-ring);
+      outline-offset: -2px;
+    }
     ul,
     ol {
       padding-left: 1.5em;

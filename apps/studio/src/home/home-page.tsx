@@ -50,7 +50,8 @@ function Overview({ items }: { items: readonly Item[] }) {
   if (hasOrders && orders.isPending) return null;
   const isNew = orders.data && Object.values(orders.data).every((count) => count === 0);
   /** Whether there is a step for this person before the shop can sell. */
-  const canPrepare = hasProducts || mayOpen("/settings/delivery") || mayOpen("/settings/payments");
+  const canPrepare =
+    hasProducts || mayOpen("/settings/delivery") || mayOpen("/settings/connections");
   const isOrders = ({ opens }: Item) => opens?.place === "orders";
   const waiting = items
     .filter(({ section }) => section === "waiting")

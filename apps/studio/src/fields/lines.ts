@@ -107,6 +107,20 @@ function linesIn(content: readonly Json[], around: Around): readonly Line[] {
             values: readObject(attrs["values"]) ?? {},
           },
         ];
+      case "tableRow":
+        return [
+          {
+            kind: "words",
+            as: "paragraph",
+            depth,
+            runs: nodesIn(inside).flatMap(({ content: cell }, at) => {
+              const said = linesIn(cell, around).flatMap((line) =>
+                line.kind === "words" ? line.runs : [],
+              );
+              return at ? [{ text: " | ", isBold: false, isItalic: false }, ...said] : said;
+            }),
+          },
+        ];
       case "blockquote":
         return linesIn(inside, { as: "quote", depth });
       case "bulletList":

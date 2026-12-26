@@ -4,6 +4,7 @@ import { it } from "vitest";
 import {
   addClub,
   addFair,
+  addJumper,
   addPerson,
   advanceTo,
   emails,
@@ -493,6 +494,40 @@ it("lets a writer ask for a review, and puts it online after it came back once",
   expect(state).toMatchObject({ review: null, changed: [] });
 });
 
+it("keeps a table from a word processor in one piece, also with a list in a cell", async () => {
+  const id = await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "News");
+  await page.locator(`a[href$="${id}"]`).click();
+  const body = page.getByRole("textbox", { name: "Body" });
+  await body.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await body.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/html",
+      `<table><tr><td><p>Class</p></td><td><b>Price</b></td></tr>
+        <tr><td><p>Vocal</p><ul><li>beginners</li><li>choir</li></ul></td><td>£40</td></tr></table>`,
+    );
+    const paste = { clipboardData, bubbles: true, cancelable: true };
+    element.dispatchEvent(new ClipboardEvent("paste", paste));
+  });
+  await expect(body.getByRole("table")).toHaveCount(1);
+  await expect(body.getByRole("row").last().getByRole("cell")).toHaveText([
+    "Vocalbeginnerschoir",
+    "£40",
+  ]);
+});
+
+it("leads from the settings to what isn't translated yet", async () => {
+  await addJumper("Hat for the summer", 1);
+  const page = await openStudio();
+  await openPage(page, "Settings");
+  await page.getByRole("link", { name: "Languages" }).click();
+  await page.getByRole("list", { name: "Missing in French" }).getByText("Products").click();
+  await expect(page.getByRole("link", { name: "Hat for the summer" })).toBeVisible();
+});
+
 it("publishes a colleague's change only after somebody has looked at it", async () => {
   const id = await addFair();
   const page = await openStudio();
@@ -815,18 +850,28 @@ it("does the same when a card moves as when somebody edits the field", async () 
   await addVisit("haddad", "The Haddads");
   const page = await openStudio();
   const sent = (await emails()).length;
+  // A colleague writes it meanwhile, and it stays.
+  const noteAbout = async (id: string) => {
+    const visit = { collection: "visits", id };
+    const { version } = (await staff.call("records.open", visit)).record;
+    await staff.call("records.change", { ...visit, version, values: { note: "By bus" } });
+  };
   await openPage(page, "School visits");
   await page.getByRole("searchbox", { name: /^Search/u }).fill("Lindqvist");
   await expect(page).toHaveURL(/q=Lindqvist/u);
   await page.getByRole("combobox", { name: "Show as" }).click();
   await page.getByRole("option", { name: "Board" }).click();
   const confirmed = page.getByRole("list", { name: "Confirmed" });
-  await page.getByRole("listitem").filter({ hasText: "The Lindqvists" }).last().dragTo(confirmed);
+  const card = page.getByRole("listitem").filter({ hasText: "The Lindqvists" }).last();
+  await expect(card).toBeVisible();
+  await noteAbout("lindqvist");
+  await card.dragTo(confirmed);
   await expect(page.getByText("The Lindqvists: Confirmed")).toBeVisible();
 
   await page.goto(new URL("/studio/records/visits/haddad", page.url()).href);
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Confirmed" }).click();
+  await noteAbout("haddad");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(messagesOn(page).getByText("Saved")).toBeVisible();
 
@@ -834,10 +879,15 @@ it("does the same when a card moves as when somebody edits the field", async () 
     const { record } = await staff.call("records.open", { collection: "visits", id });
     const { items } = await staff.call("activity.list", { search: null, cursor: null });
     const [last] = items.filter(({ thing }) => thing?.id === id);
-    return { status: record.values["status"], changes: last?.changes };
+    const { status, note } = record.values;
+    return { status, note, changes: last?.changes };
   };
   const edited = await doneTo("haddad");
-  expect(edited).toMatchObject({ status: "Confirmed", changes: [{ label: "Status" }] });
+  expect(edited).toMatchObject({
+    status: "Confirmed",
+    note: "By bus",
+    changes: [{ label: "Status" }],
+  });
   expect(await doneTo("lindqvist")).toEqual(edited);
   await settle();
   expect(await emails()).toHaveLength(sent);
@@ -865,13 +915,19 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
     for (const key of keys) await page.keyboard.press(key);
   };
   await press("ArrowDown", "Space", "ArrowRight", "Escape");
+  // Whoever reads that it is moved can move it again, also when the list takes a while.
+  await page.route("**/staff/call", async (route) => {
+    if (route.request().postData()?.includes("records.list"))
+      await new Promise((later) => setTimeout(later, 1000));
+    await route.continue();
+  });
   await press("Space", "ArrowDown", "ArrowDown", "Space");
-  await expect(page.getByText("Tomi is moved")).toBeVisible();
+  await expect(messagesOn(page).getByText("Tomi is moved")).toBeVisible();
   const moved = page.getByLabel(/^Tomi, .*2 Mar 2027, 10:35 to 11:20, Mira$/u);
   await expect(moved).toBeFocused();
 
   await press("Space", "ArrowRight", "Space");
-  await expect(page.getByText("Mira already has something then.")).toBeVisible();
+  await expect(messagesOn(page).getByText("Mira already has something then.")).toBeVisible();
   await expect(moved).toBeFocused();
   const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
   expect(record.values["startsAt"]).toEqual({ $date: "2027-03-02T10:35:00.000Z" });

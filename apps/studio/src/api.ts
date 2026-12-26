@@ -1,7 +1,6 @@
 import type { PlaceForm } from "@repo/addresses";
 import {
   createStaffClient,
-  StaffCallFailed,
   StaffRefusal,
   type Input,
   type Output,
@@ -9,7 +8,7 @@ import {
   type Tag,
 } from "@repo/staff-client";
 import { queryOptions } from "@tanstack/react-query";
-import i18next, { type TFunction } from "i18next";
+import i18next from "i18next";
 
 import { setLanguage } from "./i18n/index.ts";
 import { reloadAsOneself, roleLookedAt } from "./shell/looked-at.ts";
@@ -75,15 +74,4 @@ export async function loadPlaceForm(country: string): Promise<PlaceForm> {
   const response = await fetch(`/pakshi/addresses/${country}?${query.toString()}`);
   if (!response.ok) throw new Error(`What an address needs in ${country} didn't load.`);
   return response.json();
-}
-
-/** What went wrong, for the person who asked. The Runtime says why it refused something. */
-export function describeError(t: TFunction<"start">, error: Error) {
-  if (error instanceof StaffRefusal) return error.message;
-  // It answered, so the connection is fine.
-  if (error instanceof StaffCallFailed && error.cause === undefined)
-    return error.request === null
-      ? t("error.server")
-      : t("error.serverWithId", { id: error.request });
-  return t("error.connection");
 }

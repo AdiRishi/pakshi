@@ -12,6 +12,7 @@ import {
   wordsKeyOf,
 } from "@repo/definition";
 import {
+  itemLabel,
   itemsIn,
   keyOf,
   problemsIn,
@@ -109,7 +110,8 @@ function showIn(field: FieldDefinition, { next, now, inOther }: Sides, place: Pl
   const items = itemsIn(field, next).flatMap(({ id, fields, values }, index): Stored[] => {
     const isOne = field.kind === "group";
     const path = isOne ? place.path : `${place.path}.${index + 1}`;
-    const label = isOne ? place.label : `${place.label}, ${index + 1}`;
+    const type = textOf(values["type"] ?? null);
+    const label = isOne ? place.label : `${place.label}, ${itemLabel(field, index, type)}`;
     const before = known.find((one) => one.id === id);
     const other = others.find((one) => one.id === id);
     const inside = Object.entries(fields).flatMap(([name, one]) => {
