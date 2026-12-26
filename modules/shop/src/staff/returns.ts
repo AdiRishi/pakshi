@@ -21,6 +21,10 @@ import { shownOrder, refuseWith, saveOnce } from "./refuse.ts";
 
 type Things = StaffInput<"shop.take_back">["things"];
 
+/** How many of a line come back, also if some go on the shelf and others don't. */
+const unitsOf = (things: Things, line: string) =>
+  things.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
+
 /** What the buyer paid for some things of an order that are still theirs. */
 export const priceThings = Effect.fnUntraced(function* ({
   id,
@@ -28,11 +32,9 @@ export const priceThings = Effect.fnUntraced(function* ({
 }: StaffInput<"shop.price_things">) {
   const { currency } = yield* shownOrder(id);
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  const minorUnits = things.reduce((sum, { line, quantity }) => {
-    const found = lines.find((one) => one.id === line);
-    if (!found) return sum;
-    const pool = poolOf(found);
-    return sum + drop(pool, Math.min(quantity, pool.units)).gone.value;
+  const minorUnits = lines.reduce((sum, line) => {
+    const pool = poolOf(line);
+    return sum + drop(pool, Math.min(unitsOf(things, line.id), pool.units)).gone.value;
   }, 0);
   return wireMoney(minorUnits, currency);
 });
@@ -80,7 +82,7 @@ const takeIn = Effect.fnUntraced(function* (
   const statements: Statement<object>[] = [];
   for (const [line, some] of Map.groupBy(things, (thing) => thing.line)) {
     const found = lines.get(line);
-    const units = some.reduce((sum, { quantity }) => sum + quantity, 0);
+    const units = unitsOf(some, line);
     if (!found || units > poolOf(found).units)
       return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
     const { left } = drop(poolOf(found), units);
