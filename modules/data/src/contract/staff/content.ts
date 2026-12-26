@@ -207,6 +207,13 @@ export const content = contract("content", {
             isCurrent: Schema.Boolean,
           }),
         ),
+        /**
+         * For a collection whose pages can be below each other: the page above as its address has it,
+         * and how many pages are below, at any depth.
+         */
+        tree: Schema.NullOr(
+          Schema.Struct({ above: Schema.NullOr(Schema.String), below: Schema.Int }),
+        ),
         /** The names of the actions that fit it as it is published. */
         actions: Schema.Array(Schema.String),
       }),

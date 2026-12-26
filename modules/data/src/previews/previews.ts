@@ -7,6 +7,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
+import { chooseAddresses, withOthersOnline } from "../publishing/addresses.ts";
+import { sayMoves } from "../publishing/below.ts";
 import { findContent, findEntry, languagesWith } from "../publishing/draft.ts";
 import { changesElsewhere, sayLeftOut } from "../publishing/elsewhere.ts";
 import { finished, showable } from "../publishing/finished.ts";
@@ -68,21 +70,32 @@ export const findUnfinished = Effect.fn("content.unfinished")(function* (
   };
 });
 
-/** Says which items the pages in other languages would leave out. */
+/** Says what else changes: items that other languages would leave out, and pages that move along. */
 export const findLeftOut = Effect.fn("content.left_out")(function* (
   input: StaffInput<"content.left_out">,
 ) {
   const { whole: collection } = yield* findForContent(input.collection);
-  const { draft } = yield* findEntry(input);
+  const { draft, live } = yield* findEntry(input);
   const { languages } = (yield* Call).release.definition;
   const chosen = yield* languagesWith(collection, input.languages);
-  const elsewhere = yield* finished(collection, draft, chosen).pipe(
-    Effect.flatMap((values) => changesElsewhere(collection, { ...input, draft, values })),
+  const online = languages.filter((one) => one in live);
+  const says = yield* finished(collection, draft, chosen).pipe(
+    Effect.flatMap((values) =>
+      Effect.all([
+        Effect.map(changesElsewhere(collection, { ...input, draft, values }), (elsewhere) =>
+          sayLeftOut(collection, draft, elsewhere, languages),
+        ),
+        Effect.flatMap(
+          chooseAddresses(collection, [withOthersOnline(collection, { ...input, values }, online)]),
+          (addresses) => sayMoves(collection, addresses, chosen),
+        ),
+      ]),
+    ),
     // Whoever publishes it hears why it can't be.
     Effect.catchTag("Refusal", () => Effect.succeed([])),
   );
   const reader = yield* staffReader;
-  return sayLeftOut(collection, draft, elsewhere, languages).map((said) => write(said, reader));
+  return says.flat().map((said) => write(said, reader));
 });
 
 const readPath = rowsOf(Schema.Struct({ path: Schema.String }));
