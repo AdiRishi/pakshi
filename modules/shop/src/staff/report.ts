@@ -15,8 +15,17 @@ import {
   parcelsOf,
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
-import { itemsIn, type LineRow, linesOf, poolOf, writeTaxes } from "../orders/rows.ts";
+import {
+  hereOf,
+  itemsIn,
+  type LineRow,
+  linesOf,
+  type OrderRow,
+  poolOf,
+  writeTaxes,
+} from "../orders/rows.ts";
 import { drop } from "../rules/books.ts";
+import { giveBack, takeStock } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { onlyIf, placedOrder, refuseWith, saveOnce } from "./refuse.ts";
 
@@ -44,26 +53,74 @@ export const ifStill = Effect.fnUntraced(function* ({ id, order_id, state, decid
   );
 });
 
+type Report = InputOf<typeof orders, "report">;
+
 /** How many of each thing in a parcel nobody can sell any more. */
 const unfitIn = Effect.fnUntraced(function* (
   { things }: ParcelRow,
-  { state, unfit = [] }: Pick<InputOf<typeof orders, "report">, "state" | "unfit">,
+  { state, unfit }: Pick<Report, "state" | "unfit">,
 ) {
-  if (state === "lost") return things.map(({ line, quantity }) => ({ line, unfit: quantity }));
-  const said = Map.groupBy(unfit, ({ line }) => line);
+  // Code can't look into a parcel, so what comes back is for nobody to buy until somebody has.
+  if (state === "lost" || (state === "back" && !unfit))
+    return things.map(({ line, quantity }) => ({ line, unfit: quantity }));
+  const said = Map.groupBy(unfit ?? [], ({ line }) => line);
   const counts = things.map(({ line, quantity }) => ({
     line,
     quantity,
     unfit: (said.get(line) ?? []).reduce((sum, one) => sum + one.quantity, 0),
   }));
-  const isKnown = unfit.every(({ line }) => things.some((thing) => thing.line === line));
+  const isKnown = (unfit ?? []).every(({ line }) => things.some((thing) => thing.line === line));
   if (
-    (state !== "back" && unfit.length) ||
+    (state !== "back" && unfit?.length) ||
     !isKnown ||
     counts.some((one) => one.unfit > one.quantity)
   )
     return yield* staffRefusal("invalid", forStaff.said("parcel.unfit"), { fields: ["unfit"] });
   return counts;
+});
+
+/**
+ * Couriers send their reports late and in any order. An old one changes nothing, except that a parcel
+ * arrived which somebody thought was lost.
+ */
+const isOld = ({ state, reported_at: last }: ParcelRow, said: Report["state"], at: number) =>
+  last !== null && at < last && !(state === "lost" && said === "delivered");
+
+/**
+ * It arrived after staff had decided. If its things are only to be sent again, that is taken back. Either
+ * way they have to see it, because they can have packed them or given the money back.
+ */
+const arriveLate = Effect.fnUntraced(function* (
+  parcel: ParcelRow,
+  { status }: OrderRow,
+  lines: readonly LineRow[],
+  at: number,
+) {
+  const { sql } = yield* Database;
+  const { id, order_id: order, things, decided } = parcel;
+  const lineOf = (id: string) => lines.find((line) => line.id === id);
+  const isStillHere = things.every(({ line, quantity }) => {
+    const found = lineOf(line);
+    return found && hereOf(found) >= quantity;
+  });
+  const undoes = decided === "again" && status === "placed" && isStillHere;
+  yield* saveOnce([
+    yield* ifStill(parcel),
+    sql`UPDATE shop_parcels SET arrived_at = ${at}, reported_at = ${at} WHERE id = ${id}`,
+    ...(undoes
+      ? [
+          ...(yield* giveBack(
+            things.map(({ line, unfit }) => ({
+              variant: lineOf(line)?.variant ?? null,
+              units: unfit,
+            })),
+          )),
+          sql`UPDATE shop_parcel_lines SET unfit = 0 WHERE parcel_id = ${id}`,
+          sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${id}`,
+        ]
+      : []),
+    ...countParcels(sql, order),
+  ]);
 });
 
 /**
@@ -97,22 +154,30 @@ const endPieces = Effect.fnUntraced(function* (
 export const reportParcel = Effect.fn("orders.report")(function* ({
   id,
   parcel: number,
+  at: told,
   ...said
-}: InputOf<typeof orders, "report">) {
+}: Report) {
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   const order = yield* placedOrder(id);
   if (order.collects) return yield* refused(forStaff.said("order.isCollected"));
   const parcel = yield* parcelToReport(id, number);
+  const now = yield* Clock.currentTimeMillis;
+  const at = Math.min(told ?? now, now);
+  const { state, unfit: given } = said;
+  if (isOld(parcel, state, at)) return;
+  // Somebody has said already what of it can be sold, and the courier can't know better.
+  if (state === "back" && parcel.state === "back" && !given) return;
   const isDecided = parcel.decided !== null;
   const strands = isStranded(said);
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const counts = yield* unfitIn(parcel, said);
+  const unfit = JSON.stringify(counts);
   // Its things are promised again by then, or their money went back.
-  if (isDecided && !strands) return yield* refused(forStaff.said("parcel.isDecided"));
-  const unfit = JSON.stringify(yield* unfitIn(parcel, said));
+  if (isDecided && !strands)
+    return state === "delivered" ? yield* arriveLate(parcel, order, lines, at) : undefined;
   const endsNow = order.status === "cancelled" && strands && !isDecided;
   const others = ((yield* parcelsOf([id])).get(id) ?? []).filter((one) => one.id !== parcel.id);
-  const lines = (yield* linesOf([id])).get(id) ?? [];
-  const now = yield* Clock.currentTimeMillis;
   const unfitOf = sql`coalesce((SELECT value ->> 'unfit' FROM json_each(${unfit})
     WHERE value ->> 'line' = x.line_id), 0)`;
   yield* saveOnce([
@@ -128,23 +193,45 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
       : []),
     // What can be sold after all goes into the stock, and what can't leaves it.
     ...(isDecided || endsNow
-      ? [
-          sql`UPDATE shop_variants SET stock = stock + change FROM (
-              SELECT l.variant, sum(${endsNow ? sql`x.units` : sql`x.unfit`} - ${unfitOf}) AS change
-              FROM shop_parcel_lines x JOIN shop_order_lines l ON l.id = x.line_id
-              WHERE x.parcel_id = ${parcel.id} GROUP BY l.variant) AS moved
-            WHERE shop_variants.id = moved.variant`,
-        ]
+      ? yield* giveBack(
+          parcel.things.map(({ line, quantity, unfit: before }, index) => ({
+            variant: lines.find((one) => one.id === line)?.variant ?? null,
+            units: (endsNow ? quantity : before) - (counts[index]?.unfit ?? 0),
+          })),
+        )
       : []),
     sql`UPDATE shop_parcel_lines AS x SET unfit = ${unfitOf} WHERE parcel_id = ${parcel.id}`,
     sql`UPDATE shop_parcels SET ${sql.update({
-      state: said.state,
-      reported_at: said.state === "sent" ? null : now,
+      state,
+      reported_at: at,
+      looked_at: state === "back" && given ? now : null,
+      arrived_at: null,
       ...(endsNow && { decided: "cancelled" }),
     })} WHERE id = ${parcel.id}`,
     ...(endsNow ? yield* endPieces(parcel, lines, !others.some(isOut)) : []),
     ...countParcels(sql, id),
   ]);
+}, transaction);
+
+/** Somebody has read that a parcel arrived after all. */
+export const markArrivalSeen = Effect.fn("orders.arrivalSeen")(function* ({
+  id,
+  parcel: number,
+}: InputOf<typeof orders, "arrival_seen">) {
+  const { sql } = yield* Database;
+  const { id: parcel } = yield* parcelToReport(id, number);
+  yield* sql`UPDATE shop_parcels SET arrived_at = NULL WHERE id = ${parcel}`;
+});
+
+/**
+ * Whether staff can decide about the things of a parcel. It has to be back or lost, nobody may have
+ * decided, and somebody must have looked into one that is back.
+ */
+export const checkUndecided = Effect.fnUntraced(function* (parcel: ParcelRow) {
+  if (!isStranded(parcel) || parcel.decided !== null)
+    return yield* refused(forStaff.said("order.changed"));
+  if (parcel.state === "back" && parcel.looked_at === null)
+    return yield* refused(forStaff.said("parcel.look"));
 });
 
 /** If staff have found out meanwhile that nobody paid, the order waits for its money first. */
@@ -154,15 +241,16 @@ export const sendAgain = Effect.fn("orders.sendAgain")(function* ({
 }: InputOf<typeof orders, "send_again">) {
   const { sql } = yield* Database;
   const parcel = yield* parcelToReport(id, number);
-  if (!isStranded(parcel) || parcel.decided !== null)
-    return yield* refused(forStaff.said("order.changed"));
+  yield* checkUndecided(parcel);
   const lines = itemsIn((yield* linesOf([id])).get(id) ?? []);
   yield* saveOnce([
     yield* ifStill(parcel),
-    ...parcel.things.map(
-      ({ line, unfit }) => sql`UPDATE shop_variants SET stock = stock - ${unfit}
-        WHERE id = ${lines.find((one) => one.id === line)?.variant ?? null}`,
-    ),
+    ...(yield* takeStock(
+      parcel.things.map(({ line, unfit }) => ({
+        variant: lines.find((one) => one.id === line)?.variant ?? null,
+        units: unfit,
+      })),
+    )),
     // Whoever sends its things again may call the new parcel the same.
     sql`UPDATE shop_parcels SET decided = 'again', once = NULL WHERE id = ${parcel.id}`,
     ...countParcels(sql, id),

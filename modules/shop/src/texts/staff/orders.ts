@@ -12,6 +12,7 @@ const en = {
   "did.orders.take_back": "Took things of order {thing} back",
   "did.orders.take_back_and_refund": "Took things of order {thing} back and refunded them",
   "did.orders.report": "Said what became of a parcel of order {thing}",
+  "did.orders.arrival_seen": "Read that a parcel of order {thing} arrived after all",
   "did.orders.send_again": "Let a parcel of order {thing} be sent again",
   "did.orders.cancel_parcel": "Cancelled what was in a parcel of order {thing}",
   "did.orders.cancel_parcel_and_refund":
@@ -58,8 +59,8 @@ const en = {
   "order.none": "There is no such order.",
   "order.tracking":
     "Scan or type the number of the parcel, or paste the whole link, such as https://www.royalmail.com/track/AB123.",
-  "parcel.isDecided":
-    "Somebody has decided already what happens with the things in this parcel, so it can only be back or lost.",
+  "parcel.look":
+    "Look into the parcel first and say what of it can be sold. Nobody has done that yet.",
   "parcel.unfit": "Say it only for a parcel that is back, and for no more than was in it.",
   "parcel.which": "Several parcels of this order have left. Say which one it is, by its number.",
   "return.all":
@@ -89,6 +90,13 @@ const en = {
   "home.back": "A parcel of order {number} came back",
   "home.lost": "A parcel of order {number} is lost",
   "home.strandedWhy": "Send its things again, or cancel them and give the money back.",
+  "home.lookWhy": "Look into it and say what of it can be sold.",
+  "home.arrived": "A parcel of order {number} arrived after all",
+  "home.arrivedAgain": "Its things were to be sent again. That is taken back, so don't pack them.",
+  "home.arrivedTwice": "Its things have left once more, so the buyer gets them twice.",
+  "home.arrivedCancelled": "Its things were cancelled, so the buyer may have them for nothing.",
+  "home.parcels": "{count} orders have a parcel that waits for you",
+  "home.parcelsWhy": "They came back, got lost, or arrived after all.",
   "home.unpaid": "Order {number} isn't paid",
   "home.unpaidWhy":
     "It is packed or partly sent, and its last day to pay is over. Ask the buyer, or take the bill back.",
@@ -108,6 +116,7 @@ const fr = translation<typeof en>()({
   "did.orders.take_back": "A repris des articles de la commande {thing}",
   "did.orders.take_back_and_refund": "A repris et remboursé des articles de la commande {thing}",
   "did.orders.report": "A indiqué ce qu'est devenu un colis de la commande {thing}",
+  "did.orders.arrival_seen": "A lu qu'un colis de la commande {thing} est finalement arrivé",
   "did.orders.send_again": "A remis à envoyer un colis de la commande {thing}",
   "did.orders.cancel_parcel": "A annulé le contenu d'un colis de la commande {thing}",
   "did.orders.cancel_parcel_and_refund":
@@ -155,8 +164,8 @@ const fr = translation<typeof en>()({
   "order.none": "Cette commande n'existe pas.",
   "order.tracking":
     "Scannez ou tapez le numéro du colis, ou collez le lien entier, comme https://www.laposte.fr/suivi/AB123.",
-  "parcel.isDecided":
-    "Quelqu'un a déjà décidé du sort des articles de ce colis : il ne peut plus être que revenu ou perdu.",
+  "parcel.look":
+    "Regardez d'abord dans le colis et indiquez ce qui peut être vendu. Personne ne l'a encore fait.",
   "parcel.unfit":
     "Indiquez-le seulement pour un colis revenu, et pas pour plus d'articles qu'il n'en contenait.",
   "parcel.which": "Plusieurs colis de cette commande sont partis. Indiquez lequel, par son numéro.",
@@ -189,6 +198,14 @@ const fr = translation<typeof en>()({
   "home.back": "Un colis de la commande {number} est revenu",
   "home.lost": "Un colis de la commande {number} est perdu",
   "home.strandedWhy": "Renvoyez ses articles, ou annulez-les et remboursez l'acheteur.",
+  "home.lookWhy": "Regardez dedans et indiquez ce qui peut être vendu.",
+  "home.arrived": "Un colis de la commande {number} est finalement arrivé",
+  "home.arrivedAgain": "Ses articles étaient à renvoyer. C'est annulé : ne les emballez pas.",
+  "home.arrivedTwice": "Ses articles sont repartis entre-temps : l'acheteur les reçoit deux fois.",
+  "home.arrivedCancelled":
+    "Ses articles étaient annulés : l'acheteur les a peut-être sans les avoir payés.",
+  "home.parcels": "{count} commandes ont un colis qui vous attend",
+  "home.parcelsWhy": "Ils sont revenus, perdus, ou finalement arrivés.",
   "home.unpaid": "La commande {number} n'est pas payée",
   "home.unpaidWhy":
     "Elle est prête ou envoyée en partie, et le dernier jour pour la payer est passé. Demandez à l'acheteur, ou retirez la demande de paiement.",

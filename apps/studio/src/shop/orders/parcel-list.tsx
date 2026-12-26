@@ -93,7 +93,7 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
   const call = useOrderCall();
   const [open, setOpen] = useState<"tracking" | "back">();
   const close = () => setOpen(undefined);
-  const { id, number, state, sentAt, tracking, trackingUrl, things, decided } = parcel;
+  const { id, number, state, sentAt, tracking, trackingUrl, things, decided, isUnseen } = parcel;
   if (sentAt === null) return null;
   const isTold = whenTold(parcel, sentAt) !== null;
   const contents = order.lines.flatMap((line) => {
@@ -132,7 +132,7 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
             </Mark>
           </p>
         )}
-        {state === "back" && unfit > 0 && <p>{text.unfit(unfit)}</p>}
+        {state === "back" && !isUnseen && unfit > 0 && <p>{text.unfit(unfit)}</p>}
         {decided && <p className="text-muted-foreground">{text.decided[decided]}</p>}
         {tracking && (
           <p className="flex flex-wrap items-center gap-x-1">
@@ -156,7 +156,12 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
             [
               ...others.map(report),
               {
-                label: state === "back" ? text.correctUnfit : text.reports.back,
+                label:
+                  state !== "back"
+                    ? text.reports.back
+                    : isUnseen
+                      ? text.sayUnfit
+                      : text.correctUnfit,
                 icon: <Undo2 aria-hidden />,
                 onAction: () => setOpen("back"),
               },

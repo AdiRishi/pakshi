@@ -1,10 +1,11 @@
 import { Button, NextStep, toast } from "@repo/ui";
-import { PackageCheck } from "lucide-react";
+import { Check, PackageCheck, PackageOpen } from "lucide-react";
 import { useState } from "react";
 
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
+import { CameBack } from "./came-back.tsx";
 import { Cancel } from "./cancel.tsx";
 import { isUndecided, type Parcel } from "./parcel-list.tsx";
 import { Return } from "./return.tsx";
@@ -12,14 +13,65 @@ import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
 
-/** The parcels that didn't arrive, for somebody to decide what happens with their things. */
+/** The parcels that wait for somebody, because they didn't arrive or did so too late. */
 export const Stranded = ({ order }: { order: Order }) =>
-  order.status !== "cancelled" &&
-  order.parcels
-    .filter(isUndecided)
-    .map((parcel) => <Decide key={parcel.id} order={order} parcel={parcel} />);
+  order.parcels.map((parcel) => {
+    const props = { order, parcel };
+    if (parcel.arrivedAt !== null) return <Arrived key={parcel.id} {...props} />;
+    if (parcel.isUnseen) return <LookInside key={parcel.id} {...props} />;
+    return isUndecided(parcel) && <Decide key={parcel.id} {...props} />;
+  });
 
-function Decide({ order, parcel }: { order: Order; parcel: Parcel }) {
+interface ParcelProps {
+  order: Order;
+  parcel: Parcel;
+}
+
+/** Code said that it is back, and nobody knows yet what of it can be sold. */
+function LookInside({ order, parcel }: ParcelProps) {
+  const text = useWords(words);
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <NextStep
+      title={text.parcelIsBack(parcel.number)}
+      {...(useCan()("orders.fulfil") && {
+        action: {
+          label: text.sayUnfit,
+          icon: <PackageOpen aria-hidden />,
+          onAction: () => setIsOpen(true),
+        },
+      })}
+    >
+      <p>{text.lookWhy}</p>
+      {isOpen && <CameBack order={order} parcel={parcel} onClose={() => setIsOpen(false)} />}
+    </NextStep>
+  );
+}
+
+function Arrived({ order: { id }, parcel: { number, state, decided } }: ParcelProps) {
+  const text = useWords(words);
+  const call = useOrderCall();
+  return (
+    <NextStep
+      title={text.parcelArrived(number)}
+      {...(useCan()("orders.fulfil") && {
+        action: {
+          label: text.seen,
+          icon: <Check aria-hidden />,
+          onAction: () => call("orders.arrival_seen", { id, parcel: number }),
+        },
+      })}
+    >
+      {decided === "cancelled"
+        ? text.arrivedCancelled
+        : state === "delivered"
+          ? text.arrivedAgain
+          : text.arrivedTwice}
+    </NextStep>
+  );
+}
+
+function Decide({ order, parcel }: ParcelProps) {
   const text = useWords(words);
   const can = useCan();
   const call = useOrderCall();

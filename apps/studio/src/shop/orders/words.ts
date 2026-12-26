@@ -8,6 +8,7 @@ export const words = inLanguages({
     lists: {
       to_send: "To send",
       to_collect: "To collect",
+      to_decide: "To decide",
       unpaid: "Unpaid",
       sent: "Sent",
       all: "All",
@@ -15,6 +16,7 @@ export const words = inLanguages({
     none: {
       to_send: "Everything is sent",
       to_collect: "Nobody has anything to collect",
+      to_decide: "No parcel waits for you",
       unpaid: "Every order is paid",
       sent: "Nothing is sent yet",
       all: "No orders yet",
@@ -49,6 +51,10 @@ export const words = inLanguages({
     areSent: (count: number, shown: string) =>
       count === 1 ? "1 order is sent" : `${shown} orders are sent`,
     markDelivered: (count: string) => `Mark ${count} as delivered`,
+    areOthers: (count: number, shown: string) =>
+      count === 1
+        ? "1 order was left alone. It isn't on its way."
+        : `${shown} orders were left alone. They aren't on their way.`,
     areDelivered: (count: number, shown: string) =>
       count === 1 ? "1 order is delivered" : `${shown} orders are delivered`,
     areTakenBack: (count: number, shown: string) =>
@@ -122,6 +128,13 @@ export const words = inLanguages({
     parcelIsBack: (number: number) => `Parcel ${number} came back`,
     parcelIsLost: (number: number) => `Parcel ${number} is lost`,
     strandedWhy: "Nobody sends its things again until you decide.",
+    parcelArrived: (number: number) => `Parcel ${number} arrived after all`,
+    arrivedAgain: "Its things were to be sent again. That is taken back, so don't pack them.",
+    arrivedTwice: "Its things have left once more, so the buyer gets them twice.",
+    arrivedCancelled: "Its things were cancelled, so the buyer may have them for nothing.",
+    seen: "I've seen it",
+    lookWhy: "Look into it and say what of it can be sold. Until then nobody can buy any of it.",
+    sayUnfit: "Say what can be sold…",
     sendAgain: "Send again",
     waitsAgain: (order: string) => `Order ${order} waits to be sent again`,
     cancelParcel: "Cancel these items…",
@@ -282,6 +295,7 @@ export const words = inLanguages({
     lists: {
       to_send: "À envoyer",
       to_collect: "À retirer",
+      to_decide: "À décider",
       unpaid: "Impayées",
       sent: "Envoyées",
       all: "Toutes",
@@ -289,6 +303,7 @@ export const words = inLanguages({
     none: {
       to_send: "Tout est envoyé",
       to_collect: "Personne n'a rien à retirer",
+      to_decide: "Aucun colis ne vous attend",
       unpaid: "Toutes les commandes sont payées",
       sent: "Rien n'est encore envoyé",
       all: "Aucune commande pour l'instant",
@@ -324,6 +339,10 @@ export const words = inLanguages({
     areSent: (count: number, shown: string) =>
       count === 1 ? "1 commande est envoyée" : `${shown} commandes sont envoyées`,
     markDelivered: (count: string) => `Marquer comme livrées : ${count}`,
+    areOthers: (count: number, shown: string) =>
+      count === 1
+        ? "1 commande est restée telle quelle : elle n'est pas en route."
+        : `${shown} commandes sont restées telles quelles : elles ne sont pas en route.`,
     areDelivered: (count: number, shown: string) =>
       count === 1 ? "1 commande est livrée" : `${shown} commandes sont livrées`,
     areTakenBack: (count: number, shown: string) =>
@@ -403,6 +422,15 @@ export const words = inLanguages({
     parcelIsBack: (number: number) => `Le colis ${number} est revenu`,
     parcelIsLost: (number: number) => `Le colis ${number} est perdu`,
     strandedWhy: "Personne ne renvoie ses articles avant votre décision.",
+    parcelArrived: (number: number) => `Le colis ${number} est finalement arrivé`,
+    arrivedAgain: "Ses articles étaient à renvoyer. C'est annulé : ne les emballez pas.",
+    arrivedTwice: "Ses articles sont repartis entre-temps : l'acheteur les reçoit deux fois.",
+    arrivedCancelled:
+      "Ses articles étaient annulés : l'acheteur les a peut-être sans les avoir payés.",
+    seen: "J'ai vu",
+    lookWhy:
+      "Regardez dedans et indiquez ce qui peut être vendu. D'ici là, personne ne peut l'acheter.",
+    sayUnfit: "Indiquer ce qui peut être vendu…",
     sendAgain: "Renvoyer",
     waitsAgain: (order: string) => `La commande ${order} est de nouveau à envoyer`,
     cancelParcel: "Annuler ces articles…",

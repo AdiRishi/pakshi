@@ -62,7 +62,7 @@ export function OrdersPage() {
 }
 
 interface OrdersProps {
-  waiting: { readonly toSend: number; readonly toCollect: number };
+  waiting: { readonly toSend: number; readonly toCollect: number; readonly toDecide: number };
   opens: "to_send" | "to_collect" | "all";
 }
 
@@ -82,11 +82,14 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
     ...(count > 0 && { count }),
   });
   // Many shops send everything, and nobody ever collects there.
+  // Mostly every parcel arrives.
+  const decides = waiting.toDecide > 0 || search.list === "to_decide";
   const collects = waiting.toCollect > 0 || search.list === "to_collect";
   const money = useMoneyList({
     operation: "orders.list",
     lists: [
       list("to_send", waiting.toSend),
+      ...(decides ? [list("to_decide", waiting.toDecide)] : []),
       ...(collects ? [list("to_collect", waiting.toCollect)] : []),
       list("unpaid"),
       list("sent"),
@@ -186,7 +189,9 @@ function Orders(props: OrdersProps) {
     });
     await refreshShopAndMoney(client);
     const count = wanted.length - failed.size;
-    toast.success(text.areDelivered(count, write(count)));
+    if (count > 0) toast.success(text.areDelivered(count, write(count)));
+    const others = chosen.length - wanted.length;
+    if (others > 0) toast.warning(text.areOthers(others, write(others)));
     for (const [order, why] of failed) toast.error(`${nameOf(order)}: ${explain(why)}`);
   };
 

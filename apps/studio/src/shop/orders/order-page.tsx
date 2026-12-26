@@ -110,9 +110,11 @@ function OneOrder({ order }: { order: Order }) {
   const here = isStillHere(order);
   const name = nameOf(order);
   const wasHere = useRef(here);
+  const isTyping = useRef(false);
   useEffect(() => {
     // What somebody was typing is gone with the field.
-    if (wasHere.current && !here && !isOurs(id)) toast.warning(text.isGoneMeanwhile(name));
+    if (wasHere.current && !here && isTyping.current && !isOurs(id))
+      toast.warning(text.isGoneMeanwhile(name));
     wasHere.current = here;
   }, [here, id, name, text]);
   const isWithBuyer = order.lines.some(({ withBuyer }) => withBuyer > 0);
@@ -193,7 +195,15 @@ function OneOrder({ order }: { order: Order }) {
         <NewestNote about={{ kind: "order", collection: null, id }} />
       </div>
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
-        <First order={order} findNext={queue.findNext} onChoose={setChosen} payment={payment} />
+        <First
+          order={order}
+          findNext={queue.findNext}
+          onChoose={setChosen}
+          onType={(isIt) => {
+            isTyping.current = isIt;
+          }}
+          payment={payment}
+        />
       </div>
       <Stranded order={order} />
       <JustDoneNotice />

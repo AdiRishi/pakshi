@@ -234,11 +234,8 @@ it("takes back what it can of many, and names the orders that a colleague has ch
     return items.filter(({ things }) => things.some(({ title }) => title === "Red cap"));
   };
   const [last, ...others] = await list("sent");
-  for (const { id } of others) {
-    const { parcels } = await staff.call("orders.get", { order: id });
-    const [{ id: parcel } = { id: "" }] = parcels;
-    await staff.call("orders.step_back", { id, parcel, from: "sent" });
-  }
+  for (const { id } of others)
+    await staff.call("orders.report", { id, parcel: null, state: "delivered" });
   await page.getByRole("button", { name: /^Take back/u }).click();
 
   const answer = page.getByRole("alert");

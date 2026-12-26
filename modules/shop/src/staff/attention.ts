@@ -12,9 +12,10 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { parcelsThatWait } from "../orders/parcels.ts";
 import { findOrders } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { findQueues } from "./list.ts";
+import { countUndecided, findQueues } from "./list.ts";
 
 /** Orders to send and to collect, and what nobody can buy yet because staff haven't counted it. */
 export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
@@ -50,14 +51,66 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
 });
 
 const mostUnpaid = 10;
-const mostStranded = 10;
-const checkStranded = checkRows(
+const mostParcels = 5;
+const checkParcels = checkRows(
   Schema.Struct({
     number: Schema.Int,
-    state: Schema.Literals(["back", "lost"]),
+    state: Schema.Literals(["back", "lost", "delivered"]),
+    decided: Schema.NullOr(Schema.String),
+    looked_at: Schema.NullOr(Schema.Int),
+    arrived_at: Schema.NullOr(Schema.Int),
     reported_at: Schema.Int,
   }),
 );
+
+/** The parcels that wait for staff, the first ones by themselves and then how many there are. */
+const findParcels = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const rows = yield* checkParcels(
+    yield* sql<object>`SELECT o.number, p.state, p.decided, p.looked_at, p.arrived_at, p.reported_at
+      FROM shop_parcels p JOIN shop_orders o ON o.id = p.order_id
+      WHERE ${sql.literal(parcelsThatWait)} ORDER BY p.reported_at, p.id LIMIT ${mostParcels + 1}`,
+  );
+  const all = yield* countUndecided;
+  const line = {
+    section: "problem",
+    needs: "orders.fulfil",
+    count: null,
+    at: null,
+    by: null,
+  } as const;
+  const why = ({ state, decided, looked_at, arrived_at }: (typeof rows)[number]) => {
+    if (arrived_at !== null)
+      return decided === "cancelled"
+        ? "home.arrivedCancelled"
+        : state === "delivered"
+          ? "home.arrivedAgain"
+          : "home.arrivedTwice";
+    return state === "back" && looked_at === null ? "home.lookWhy" : "home.strandedWhy";
+  };
+  return [
+    ...rows.slice(0, mostParcels).map((row) => {
+      const what = row.arrived_at === null && row.state !== "delivered" ? row.state : "arrived";
+      return {
+        ...line,
+        title: forStaff.said(`home.${what}`, { number: String(row.number) }),
+        detail: forStaff.said(why(row)),
+        at: row.reported_at,
+        opens: { place: "order", id: String(row.number) },
+      } as const;
+    }),
+    ...(rows.length > mostParcels
+      ? [
+          {
+            ...line,
+            title: forStaff.said("home.parcels", { count: all }),
+            detail: forStaff.said("home.parcelsWhy"),
+            opens: { place: "orders", show: "to_decide" },
+          } as const,
+        ]
+      : []),
+  ];
+});
 
 /**
  * Why nobody can buy, what buyers have paid for and isn't there, parcels that didn't arrive, and orders
@@ -73,12 +126,6 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   // The clock has ended all others.
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
-  const stranded = yield* checkStranded(
-    yield* sql<object>`SELECT o.number, p.state, p.reported_at FROM shop_parcels p
-      JOIN shop_orders o ON o.id = p.order_id
-      WHERE p.state IN ('back', 'lost') AND p.decided IS NULL
-      ORDER BY p.reported_at, p.id LIMIT ${mostStranded}`,
-  );
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
     ...(found?.noDelivery
@@ -104,17 +151,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
           } as const,
         ]
       : []),
-    ...stranded.map(
-      ({ number, state, reported_at: at }) =>
-        ({
-          ...problem,
-          needs: "orders.fulfil",
-          title: forStaff.said(`home.${state}`, { number: String(number) }),
-          detail: forStaff.said("home.strandedWhy"),
-          at,
-          opens: { place: "order", id: String(number) },
-        }) as const,
-    ),
+    ...(yield* findParcels),
     ...unpaid.map(
       ({ number, payment_id: payment, pay_until: at }) =>
         ({

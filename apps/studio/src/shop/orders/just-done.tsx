@@ -36,6 +36,13 @@ type Refused = readonly {
   readonly canTryAgain: boolean;
 }[];
 
+/** Whether a parcel is in the shop as it was before the step, whoever took it back. */
+const isBack = async (order: string, parcel: string) => {
+  const { status, parcels } = await api.call("orders.get", { order });
+  const now = parcels.find(({ id }) => id === parcel);
+  return status !== "cancelled" && (!now || (now.state === "packed" && now.sentAt === null));
+};
+
 /** The buyer hears of a step after half a minute. The way back ends a little before that. */
 const mindChanges = 25_000;
 
@@ -77,7 +84,12 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
     isDisabled: isOver,
     onAction: async () => {
       const failed = await inTurns(some, async ({ id, parcel }) => {
-        await api.call("orders.step_back", { id, parcel, from: step });
+        try {
+          await api.call("orders.step_back", { id, parcel, from: step });
+        } catch (error) {
+          // The answer to the first try can have got lost, and then it is taken back already.
+          if (!(error instanceof StaffRefusal) || !(await isBack(id, parcel))) throw error;
+        }
       });
       await refreshShopAndMoney(client);
       const now = [

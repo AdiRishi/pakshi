@@ -22,7 +22,7 @@ export function CameBack({ order, parcel, onClose }: CameBackProps) {
   const form = useForm<{ counts: Chosen }>({
     saved: {
       counts:
-        parcel.state === "back"
+        parcel.state === "back" && !parcel.isUnseen
           ? Object.fromEntries(parcel.things.map(({ line, unfit }) => [line, unfit]))
           : {},
     },

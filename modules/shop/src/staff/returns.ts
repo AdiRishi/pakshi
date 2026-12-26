@@ -24,7 +24,7 @@ import { drop } from "../rules/books.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { paidOrder, refuseWith, saveOnce } from "./refuse.ts";
-import { ifStill, parcelToReport } from "./report.ts";
+import { checkUndecided, ifStill, parcelToReport } from "./report.ts";
 
 type Things = InputOf<typeof orders, "take_back">["things"];
 /** What comes back or is left out, and where it was. */
@@ -92,6 +92,7 @@ const takeIn = Effect.fnUntraced(function* (
   const { staff } = yield* Call;
   if (status === "cancelled" && from === "shelf")
     return yield* staffRefusal("condition", forStaff.said("return.stockBack"));
+  if (parcel) yield* checkUndecided(parcel);
   const lines = new Map(((yield* linesOf([id])).get(id) ?? []).map((line) => [line.id, line]));
   const counter = sql(isReturned(taken) ? "returned" : "cancelled");
   const mostOf = (line: LineRow) =>

@@ -216,7 +216,15 @@ export interface ParcelReport {
   state: ParcelState;
   /** Its `number` in the order. Without it, the order must have only one that has left. */
   parcel?: number;
-  /** Of one that is back, what nobody can sell any more. `line` is the `id` of a line of the order. */
+  /**
+   * When it happened, as the courier says it. Pass it, because couriers send late and in any order: a
+   * report that is older than the last one changes nothing.
+   */
+  at?: Date;
+  /**
+   * Of one that is back, what nobody can sell any more. `line` is the `id` of a line of the order. Without
+   * it, staff look into the parcel first, and nothing of it goes on sale.
+   */
   unfit?: readonly { readonly line: string; readonly quantity: number }[];
 }
 /** For the business. */
@@ -246,7 +254,10 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
      * one before. Nothing is cancelled and no money moves: once a parcel is back or lost, staff decide in
      * Studio what happens with its things.
      *
-     * It is refused as "condition" once staff have decided, and if the buyer collects the order. It is
+     * If a parcel is delivered after staff have decided about it, Home tells them.
+     *
+     * It is refused as "condition" if the buyer collects the order, or gave back some of the parcel before
+     * it is said to be back or lost. It is
      * refused as "invalid" if several parcels have left and `parcel` doesn't say which one it is.
      */
     report(which: { readonly id: string }, report: ParcelReport): Promise<void>;
@@ -381,8 +392,14 @@ export function shopClient(scope: Scope) {
           tracking: tracking ?? null,
         });
       },
-      report: async ({ id }: { readonly id: string }, { state, parcel, unfit }: ParcelReport) =>
-        ask("orders.report", { id, parcel: parcel ?? null, state, ...(unfit && { unfit }) }),
+      report: async ({ id }: { readonly id: string }, { state, parcel, at, unfit }: ParcelReport) =>
+        ask("orders.report", {
+          id,
+          parcel: parcel ?? null,
+          state,
+          ...(at && { at: at.getTime() }),
+          ...(unfit && { unfit }),
+        }),
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },
   };

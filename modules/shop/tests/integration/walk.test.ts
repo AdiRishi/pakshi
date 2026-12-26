@@ -190,8 +190,33 @@ async function walk(seed: number) {
         if (!parcel || state === undefined) return;
         const [first] = parcel.things;
         const isTorn = state === "back" && first !== undefined && next() < 0.5;
-        const unfit = isTorn ? [{ line: first.line, quantity: 1 }] : [];
-        await shop.staff("orders.report", { id, parcel: parcel.number, state, unfit });
+        // Code doesn't say what is torn, and what it says can be older than the last report.
+        const isCode = next() < 0.4;
+        await shop.staff("orders.report", {
+          id,
+          parcel: parcel.number,
+          state,
+          ...(isTorn && !isCode && { unfit: [{ line: first.line, quantity: 1 }] }),
+          ...(!isTorn && !isCode && state === "back" && { unfit: [] }),
+          ...(isCode && { at: shop.now() - Math.floor(next() * 3) * 60 * 60_000 }),
+        });
+      }),
+    /** Two parcels with the same thing are lost, and somebody cancels the first one twice. */
+    cancelTwice: () =>
+      withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
+        const { lines, parcels } = await shop.staff("orders.get", { order: id });
+        const line = lines.find(({ toSend }) => toSend >= 2);
+        if (!line) return;
+        const first = Math.max(0, ...parcels.map(({ number }) => number)) + 1;
+        for (const parcel of [first, first + 1]) {
+          const items = [{ line: line.id, quantity: 1 }];
+          await shop.staff("orders.send", { id, items, tracking: null });
+          await shop.staff("orders.report", { id, parcel, state: "lost" });
+        }
+        const cancel = (once: string) =>
+          shop.staff("orders.cancel_parcel", { id, once, parcel: first });
+        await cancel(`twice ${story.length}`);
+        await expect(cancel(`twice ${story.length} again`)).rejects.toThrow(/changed this order/u);
       }),
     /** A parcel doesn't arrive, and staff decide what happens with its things. */
     roundTrip: () =>
@@ -219,6 +244,9 @@ async function walk(seed: number) {
         await decide?.();
         // One that was lost turns up, or a piece was looked at again.
         if (next() < 0.3) await shop.staff("orders.report", { id, parcel, state: "back" });
+        if (next() < 0.3)
+          await shop.staff("orders.report", { id, parcel, state: "back", unfit: [] });
+        if (next() < 0.3) await shop.staff("orders.report", { id, parcel, state: "delivered" });
       }),
     dispute: async () => {
       const paid = pick(await shop.paymentsAtBank());
@@ -275,7 +303,7 @@ async function walk(seed: number) {
     );
     // Late money and mistakes need some of these after each other.
     const often = all.filter(([one]) =>
-      /^(?:pay|cash|mistake|send|collected|hour|parcel|report|round)/u.test(one),
+      /^(?:pay|cash|mistake|send|collected|hour|parcel|report|round|cancelTwice)/u.test(one),
     );
     const [name, work] = pick([...all, ...often, ...often]) ?? ["nothing", async () => {}];
     story.push(name);
@@ -297,6 +325,7 @@ async function walk(seed: number) {
           "comesBack",
           "count",
           "report",
+
           "decide",
         ].includes(name)
       )

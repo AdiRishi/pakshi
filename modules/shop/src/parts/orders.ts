@@ -9,7 +9,7 @@ import { cancelOrder, changeBuyer } from "../staff/change.ts";
 import { allOrders, chooseOrders, countWaiting, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
 import { showOrder, showSlips } from "../staff/orders.ts";
-import { reportParcel, sendAgain } from "../staff/report.ts";
+import { markArrivalSeen, reportParcel, sendAgain } from "../staff/report.ts";
 import {
   cancelParcel,
   cancelParcelAndRefund,
@@ -35,6 +35,7 @@ const { operations, chooses } = defineModule(contract, {
     change_buyer: changeBuyer,
     price_of: priceThings,
     report: reportParcel,
+    arrival_seen: markArrivalSeen,
     send_again: sendAgain,
     cancel_parcel: cancelParcel,
     cancel_parcel_and_refund: cancelParcelAndRefund,

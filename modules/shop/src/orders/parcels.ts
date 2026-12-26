@@ -33,6 +33,10 @@ const ParcelRow = Schema.Struct({
   told_at: Time,
   /** When staff or the courier said what became of it. */
   reported_at: Time,
+  /** When somebody in the shop said what of it can be sold. Only for one that is back. */
+  looked_at: Time,
+  /** When it arrived after all, until staff have seen that. They had decided about it before. */
+  arrived_at: Time,
   /** What staff decided about one that is back or lost. */
   decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
   things: Schema.fromJsonString(
@@ -56,6 +60,10 @@ export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[])
 export const parcelById = Effect.fnUntraced(function* (order: string, id: string) {
   return (yield* parcelsOf([order])).get(order)?.find((parcel) => parcel.id === id) ?? null;
 });
+
+/** What is true of the parcels that wait for staff, in the words of their index. */
+export const parcelsThatWait = `(arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
+  OR (state = 'back' AND looked_at IS NULL))`;
 
 /** One that has left the shop. */
 export const hasLeft = ({ state }: ParcelRow) => state !== "packed";

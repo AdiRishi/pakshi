@@ -87,10 +87,11 @@ const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
 export const OrdersAsked = Schema.Struct({
   ...sortedListing,
   /**
-   * The first two are queues, with whoever has waited longest first. `where` goes by `at`, `status`
+   * The first two are queues, with whoever has waited longest first. `to_decide` has parcels that are back
+   * or lost, or that arrived after staff had decided about them. `where` goes by `at`, `status`
    * and `country`.
    */
-  show: Schema.Literals(["to_send", "to_collect", "unpaid", "sent", "all"]),
+  show: Schema.Literals(["to_send", "to_collect", "to_decide", "unpaid", "sent", "all"]),
 });
 
 const reading = { staff: { can: "orders.read" } } as const;
@@ -113,9 +114,9 @@ export const orders = contract("orders", {
       reads: true,
     }),
     waiting: operation({
-      says: "How many orders wait to be sent and to be collected. 100 means that many or more.",
+      says: "How many orders wait to be sent, to be collected and for a decision about a parcel. 100 means that many or more.",
       input: {},
-      output: Schema.Struct({ toSend: Schema.Int, toCollect: Schema.Int }),
+      output: Schema.Struct({ toSend: Schema.Int, toCollect: Schema.Int, toDecide: Schema.Int }),
       who: reading,
       reads: true,
     }),
@@ -187,6 +188,10 @@ export const orders = contract("orders", {
               }),
             ),
             reportedAt: Schema.NullOr(Time),
+            /** Whether somebody still has to say what of one that is back can be sold. */
+            isUnseen: Schema.Boolean,
+            /** When it arrived although staff had decided about it, until they have read that. */
+            arrivedAt: Schema.NullOr(Time),
             /** What staff decided about one that is back or lost, or `null` as long as it waits. */
             decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
             tracking: Text,
@@ -331,11 +336,23 @@ export const orders = contract("orders", {
         /** Its `number`. `null` if the order has only one that has left and that nobody decided about. */
         parcel: Schema.NullOr(Schema.Int),
         state: Schema.Literals(reports),
-        /** Of one that is back, what nobody can sell any more. */
+        /** When it happened, if that wasn't now. A report that is older than the last one changes nothing. */
+        at: Schema.optionalKey(Time),
+        /**
+         * Of one that is back, what nobody can sell any more. Without it, somebody in the shop has to look
+         * into the parcel first, and nothing of it goes on sale.
+         */
         unfit: Schema.optionalKey(Schema.Array(Piece)),
       },
       output: Schema.Void,
       who: { ...sending, business: true },
+      ...ofOrder,
+    }),
+    arrival_seen: operation({
+      says: "Somebody has read that a parcel arrived after staff had decided about it, so Home doesn't say it any more.",
+      input: { id: Schema.String, parcel: Schema.Int },
+      output: Schema.Void,
+      who: sending,
       ...ofOrder,
     }),
     send_again: operation({
