@@ -1,7 +1,7 @@
 import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient } from "@repo/staff-client";
 import { env } from "cloudflare:workers";
-import { content, defineSite, field } from "pakshi";
+import { content, defineSite, field, records } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect, it } from "vitest";
 
@@ -18,8 +18,17 @@ const site = defineSite({
         desk: field.select({ options: ["City", "Sport"] }),
         photo: field.image({ optional: true }),
         source: field.text({ private: true }),
+        facts: field.list({ optional: true, fields: { text: field.text() } }),
       },
     }),
+    releases: records({ fields: { headline: field.text() } }),
+  },
+});
+site.action("releases", "prepare", {
+  label: "Prepare",
+  needs: "any staff",
+  async run({ record }) {
+    await site.system.data.articles.drafts.create({ title: record.headline }, { language: "en" });
   },
 });
 const { drafts } = site.system.data.articles;
@@ -32,6 +41,13 @@ const send = (request: Request) => env.RUNTIME.fetch(request);
 const runtime = connectToRuntime({ send, address: "http://127.0.0.1", leave: async () => null });
 const staff = createStaffClient({ send: runtime.askAsStaff });
 const refused = { code: "condition" };
+
+const pixel = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  ),
+  (one) => one.charCodeAt(0),
+);
 
 async function revisionOf(id: string) {
   const { state } = await staff.call("content.open", { collection: "articles", id });
@@ -73,6 +89,43 @@ it("goes on with the draft of a key, until staff have changed it", () =>
     expect([title, desk]).toEqual(["Storm over the harbour", "Sport"]);
   }));
 
+it("never takes away words of staff, however soon after code writes", () =>
+  code.run(async () => {
+    const en = { language: "en", key: "press:3" } as const;
+    const { id } = await drafts.create({ title: "Machine" }, en);
+    const write = async (title: string) =>
+      staff.call("content.save_draft", {
+        collection: "articles",
+        id,
+        language: "en",
+        values: { title },
+        seo: null,
+        revision: await revisionOf(id),
+      });
+    const words = ["A careful headline", "A better one"];
+    for (const title of words) {
+      await write(title);
+      await drafts.update(id, { title: "Machine again" }, { language: "en" });
+    }
+    await expect(drafts.create({ title: "Machine, once more" }, en)).rejects.toMatchObject(refused);
+    const versions = await staff.call("content.versions", { collection: "articles", id });
+    expect(versions.map(({ title }) => title)).toEqual(expect.arrayContaining(words));
+  }));
+
+it("saves nothing if a job brings the same list and the same picture again", () =>
+  code.run(async () => {
+    const photo = () => new File([pixel], "harbour.png", { type: "image/png" });
+    const bring = () =>
+      drafts.create(
+        { title: "Harbour", photo: photo(), facts: [{ text: "Old" }, { text: "Deep" }] },
+        { language: "en", key: "press:4" },
+      );
+    const first = await bring();
+    const revision = await revisionOf(first.id);
+    expect(await bring()).toEqual(first);
+    expect(await revisionOf(first.id)).toBe(revision);
+  }));
+
 it("shows visitors nothing of a draft, and leaves what is online to staff", () =>
   code.run(async () => {
     const { id } = await drafts.create(
@@ -107,3 +160,14 @@ it("makes a draft no second time once it is deleted", () =>
     expect(await drafts.get({ id }, { language: "en" })).toBeNull();
     await expect(again()).rejects.toMatchObject(refused);
   }));
+
+it("names in the log what a button has drafted", async () => {
+  const { id } = await code.run(() =>
+    site.system.data.releases.create({ headline: "Bridge opens" }),
+  );
+  await local.press("releases", "prepare", id);
+  const { items } = await staff.call("activity.list", { search: null, cursor: null, limit: 5 });
+  expect(items.map(({ says }) => says)).toContain(
+    'Wrote on Bridge opens, with the button "Prepare"',
+  );
+});

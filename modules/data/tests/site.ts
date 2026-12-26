@@ -76,6 +76,7 @@ function filesInMemory() {
             saved.set(id, file);
             return id;
           }),
+        findSame: () => Effect.succeed(undefined),
         readBytes: (id) => Effect.promise(async () => saved.get(id)?.arrayBuffer()),
         readPart: (id, { offset, length }) =>
           Effect.sync(() =>

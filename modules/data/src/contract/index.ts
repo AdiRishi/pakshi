@@ -105,7 +105,7 @@ export const drafts = contract("drafts", {
         values: Values,
       },
       output: Row,
-      thing: "entry",
+      thing: "draft",
       waits: true,
     }),
     get: operation({

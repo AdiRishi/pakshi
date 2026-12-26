@@ -412,8 +412,9 @@ site.job("fetch-press", {
 
 - **`site.system.data.<name>.drafts` is what staff see in Studio:** every entry as somebody last wrote it, whether it is online or not. It has `create`, `update`, `get`, `list`, `all` and `delete`. A `single()` has `get` and `update`.
 - **A draft may be unfinished.** Leave out what you don't know. When you read a draft, a field that nobody has filled in is `null`.
-- **With a `key`, the same call again changes the same draft.** So a job can run twice, and a second call with another `language` adds that language. Once staff have changed or deleted the draft, `create` with its key is refused as `condition`, and their text stays. After 30 days a deleted draft is gone, and the key makes a new one.
-- **`update(id, { ... })` also changes what staff wrote.** Studio keeps theirs as an earlier version, and says that your website's code changed it.
+- **With a `key`, the same call again changes the same draft.** So a job can run twice, and a second call with another `language` adds that language. Once staff have written in the draft or deleted it, `create` with its key is refused as `condition` from then on, whatever your code does in between. After 30 days a deleted draft is gone, and the key makes a new one.
+- **`update(id, { ... })` also changes what staff wrote.** Studio always keeps theirs as an earlier version first, and says that your website's code changed it.
+- **The same again saves nothing,** also with a list or a picture, so a job can bring everything each time.
 - **There is no `publish`.** Somebody reads a text before it stands on the website. If your code owns the entries and nobody has to look at them, use [`records()`](./records.mdx).
 - What is online stays as it is until staff publish the draft, and `delete` refuses an entry that is online or planned.
 

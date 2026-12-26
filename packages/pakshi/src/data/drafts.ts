@@ -16,6 +16,8 @@ export const publishing = {
   /** @deprecated */ publish: "Only staff publish, in Studio. Your draft waits for them there.",
   /** @deprecated */ unpublish: "Only staff take something off the website, in Studio.",
   /** @deprecated */ schedule: "Only staff plan when something goes online, in Studio.",
+} as const;
+export const otherDraftWrites = {
   /** @deprecated */ upsert:
     'Use create({ ... }, { key: "press:42" }). The same key finds the same draft.',
 } as const;
@@ -68,6 +70,7 @@ export function draftsOf(scope: Scope, name: string) {
     },
     ...otherNames(otherReads),
     ...otherNames(otherWrites),
+    ...otherNames(otherDraftWrites),
     ...otherNames(publishing),
   };
 }

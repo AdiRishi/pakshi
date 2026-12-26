@@ -24,7 +24,7 @@ import type {
 } from "@repo/module/site";
 
 import type { otherReads, otherWrites } from "./client.ts";
-import type { publishing } from "./drafts.ts";
+import type { otherDraftWrites, publishing } from "./drafts.ts";
 import type {
   Everything,
   Find,
@@ -56,15 +56,16 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
   extends
     OtherNames<typeof otherReads>,
     OtherNames<typeof otherWrites>,
+    OtherNames<typeof otherDraftWrites>,
     OtherNames<typeof publishing> {
   /**
    * Writes a draft in one language. It may be unfinished. With a `key`, the same call again changes
    * the same draft, as in `{ key: `press:${id}` }`, also in another language. Refusals: "invalid",
-   * and "condition" if staff have changed or deleted the draft of that key since.
+   * and "condition" once staff have written in the draft of that key, or deleted it.
    */
   create<P extends boolean = false>(
     values: DraftValues<F>,
-    options?: InLanguage<L> & { key?: string } & AlsoPrivate<P>
+    options?: InLanguage<L> & { key?: string } & AlsoPrivate<P>,
   ): Promise<Draft<F, P>>;
   /**
    * Changes a draft in one language, also one that staff wrote. Studio keeps theirs as an earlier
@@ -73,12 +74,12 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
   update<P extends boolean = false>(
     id: string,
     changes: DraftValues<F>,
-    options?: InLanguage<L> & AlsoPrivate<P>
+    options?: InLanguage<L> & AlsoPrivate<P>,
   ): Promise<Draft<F, P>>;
   /** One draft, by its ID or by the `key` that your code gave it. */
   get<P extends boolean = false>(
     by: { readonly id: string } | { readonly key: string },
-    options?: InLanguage<L> & AlsoPrivate<P>
+    options?: InLanguage<L> & AlsoPrivate<P>,
   ): Promise<Draft<F, P> | null>;
   /** The ones that staff or your code changed last come first. A long text comes without its end. */
   list<
@@ -88,11 +89,13 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
     T extends boolean = false,
   >(
     options: InLanguage<L> &
-      Find<D[N], Filters<D, D[N], "business">, W> & Paged<T, Many> & AlsoPrivate<P>
+      Find<D[N], Filters<D, D[N], "business">, W> &
+      Paged<T, Many> &
+      AlsoPrivate<P>,
   ): Promise<Page<Draft<F, P>, T>>;
   /** All of them: `await` it for a list, or loop over it with `for await`. */
   all<const W extends Filters<D, D[N], "business">, P extends boolean = false>(
-    options?: InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W> & AlsoPrivate<P>
+    options?: InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W> & AlsoPrivate<P>,
   ): Everything<Draft<F, P>>;
   /**
    * Deletes a draft that isn't online or planned. Staff can bring it back for 30 days. Refusals:
@@ -105,11 +108,11 @@ interface DraftClient<F extends Fields, L> extends OtherNames<typeof publishing>
   /** Changes the draft in one language. Studio keeps the one of somebody else as an earlier version. */
   update<P extends boolean = false>(
     changes: DraftValues<F>,
-    options?: InLanguage<L> & AlsoPrivate<P>
+    options?: InLanguage<L> & AlsoPrivate<P>,
   ): Promise<Draft<F, P>>;
   /** `null` until somebody writes the first word. */
   get<P extends boolean = false>(
-    options?: InLanguage<L> & AlsoPrivate<P>
+    options?: InLanguage<L> & AlsoPrivate<P>,
   ): Promise<Draft<F, P> | null>;
 }
 

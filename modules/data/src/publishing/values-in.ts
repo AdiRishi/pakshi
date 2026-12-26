@@ -100,13 +100,15 @@ const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /**
  * The same values with an ID for each item, of the one that stands in its place, if none of them has
- * one. A test and an import write the sections of a page once for each language, in the same order.
+ * one. A test, an import and the site's code write the sections of a page once for each language, in
+ * the same order, and the same again must be the same.
  */
 export const withKnownIds = (fields: Fields, given: Row, was: Stored): Row =>
   Object.fromEntries(
     Object.entries(given).map(([name, value]) => {
       const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
-      if (!field || !hasOwnWords(field)) return [name, value];
+      if (field?.kind !== "list" && field?.kind !== "blocks" && field?.kind !== "group")
+        return [name, value];
       const known = itemsIn(field, was[keyOf(name, field)] ?? null);
       if (field.kind === "group") {
         const group = Option.getOrUndefined(readObject(value));

@@ -65,7 +65,13 @@ import { staffModules } from "./studio/handlers.ts";
 import { mediumThing } from "./studio/media.ts";
 import { oldAddressThing } from "./studio/old-addresses.ts";
 import { chooseRecords } from "./studio/records/list.ts";
-import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
+import {
+  collectionThing,
+  draftThing,
+  entryThing,
+  reportThing,
+  recordsThing,
+} from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
 import { eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.ts";
 import { recordsModule } from "./writing/records.ts";
@@ -160,6 +166,7 @@ export const dataModule: Module<Services> = {
   explainJob: explainDataJob,
   things: {
     entry: entryThing,
+    draft: draftThing,
     collection: collectionThing,
     form: formThing,
     report: reportThing,

@@ -44,6 +44,14 @@ export class Files extends Context.Service<
      */
     readonly save: (file: File, accepts: Accepts) => Effect.Effect<string, Refusal>;
     /**
+     * Which of these files somebody made with the same upload, also if staff have replaced what is in
+     * it since.
+     */
+    readonly findSame: (
+      file: File,
+      among: readonly string[],
+    ) => Effect.Effect<string | undefined, SqlError>;
+    /**
      * What is in a file that somebody has just uploaded, such as subtitles. `undefined` for
      * one that something uses already, because whoever names it may not be allowed to read it.
      */

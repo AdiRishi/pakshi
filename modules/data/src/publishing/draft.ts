@@ -187,6 +187,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
   const { name } = collection;
   const by = staff?.name ?? null;
   const byId = staff?.id ?? null;
+  const isStaffs = staff ? 1 : 0;
   const next = crypto.randomUUID();
   const save = Effect.fnUntraced(function* ({ id, draft, before }: ToStore) {
     const text = writeDraft(draft);
@@ -203,8 +204,9 @@ export const draftsToStore = Effect.fnUntraced(function* (
       return [
         sql<object>`INSERT INTO pakshi_entries
           (collection, id, draft, summary, revision, created_at, updated_at, updated_by,
-            updated_by_id)
-          VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by}, ${byId})`,
+            updated_by_id, is_staffs)
+          VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by}, ${byId},
+            ${isStaffs})`,
         ...use,
       ];
     const { live, changed, rewritten } = yield* compareWithLive(collection, draft, before);
@@ -215,7 +217,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
       sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
         live = ${live}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
         plan_is_old = ${Number(isPlanOld)}, updated_at = ${now}, updated_by = ${by},
-        updated_by_id = ${byId}
+        updated_by_id = ${byId}, is_staffs = max(is_staffs, ${isStaffs})
         WHERE collection = ${name} AND id = ${id}`,
       ...use,
     ];
