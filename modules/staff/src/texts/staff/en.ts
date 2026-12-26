@@ -116,7 +116,6 @@ export const en = {
   "member.noAddress": "This isn't an email address.",
   "name.empty": "Write your name.",
   "name.long": "Use at most 100 characters.",
-  onlyStudio: "Only Studio's own pages can ask this.",
   partGone: "This part of the site isn't there any more.",
   "password.long": "Use at most {most} characters.",
   "password.noEmail":

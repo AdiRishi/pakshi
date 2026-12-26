@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { NotNow, Refused } from "@repo/cloud-contract";
+import { addressAt, studioAt } from "@repo/cloud-contract/project-name";
 import type { Engine, Outcome } from "@repo/cloud-projects";
 import { env } from "cloudflare:workers";
 import { refused } from "pakshi";
@@ -54,8 +55,8 @@ export async function limitTo(
 }
 
 export function addressesOf(name: string) {
-  const { SITES_DOMAIN, STUDIO_DOMAIN } = site.secrets;
-  return { address: `https://${name}.${SITES_DOMAIN}`, studio: `https://${name}.${STUDIO_DOMAIN}` };
+  const domain = sitesDomain();
+  return { address: addressAt(name, domain), studio: studioAt(name, domain) };
 }
 
 /** Where emails and payments lead: its main domain, or the address that every project has. */

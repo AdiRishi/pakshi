@@ -5,7 +5,6 @@ import { answerSignedIn, answerSignIn, answerStaff } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import * as Layer from "effect/Layer";
 
 import { calling } from "../calling.ts";
 import { modules } from "../modules.ts";
@@ -25,9 +24,9 @@ const upload = calling(stranger, answerSignedIn(receivePart)).pipe(
   Effect.catchTag("Refusal", noRelease),
 );
 
-/** What Studio asks for. Only the Runtime's own address has these, and the site's never does. */
-export const staffRoutes = Layer.mergeAll(
-  HttpRouter.add("POST", staffSignInPath, signIn),
-  HttpRouter.add("POST", staffCallPath, call),
-  HttpRouter.add("PUT", staffUploadPath, upload),
-);
+/** What Studio asks for. The Runtime only has these for a page of Studio. */
+export const staffRoutes = [
+  HttpRouter.route("POST", staffSignInPath, signIn),
+  HttpRouter.route("POST", staffCallPath, call),
+  HttpRouter.route("PUT", staffUploadPath, upload),
+];

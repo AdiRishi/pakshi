@@ -128,7 +128,7 @@ type Command =
   | { readonly restoreFrom: string; readonly build: SiteBuild };
 
 /** The site "shop" in an account, and what its owner can do with it. */
-export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
+export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pakshi = "1.0.0") {
   const layersWith = (fetch: typeof globalThis.fetch) =>
     Cloudflare.layer.pipe(
       Layer.provideMerge(
@@ -154,7 +154,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     Effect.runPromise(Effect.provide(effect, layers));
 
   const runtimeOf = (runtime: string) =>
-    runtimeBuildOf("1.0.0", runtimeCode(runtime), [
+    runtimeBuildOf(pakshi, runtimeCode(runtime), [
       { name: "studio/v/local/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
       { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
     ]);

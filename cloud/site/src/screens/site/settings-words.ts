@@ -62,7 +62,8 @@ export const words = inLanguages({
     keyFor: "What it is for",
     keyForHint: "Such as GitHub Actions.",
     keyMade: "Copy the key now. Nobody can see it again.",
-    keyStore: "Store it in the service as the secret PAKSHI_DEPLOY_KEY.",
+    keyStore: (address: string) =>
+      `Store it in the service as the secret PAKSHI_DEPLOY_KEY. Set PAKSHI_CLOUD to ${address}.`,
     madeBy: (by: string, used: string | null) =>
       used ? `Made by ${by}, last used ${used}` : `Made by ${by}, never used`,
     keyDead: "Doesn't work any more, because whoever made it isn't here now",
@@ -185,7 +186,8 @@ export const words = inLanguages({
     keyFor: "À quoi elle sert",
     keyForHint: "Par exemple GitHub Actions.",
     keyMade: "Copiez la clé maintenant. Personne ne pourra la revoir.",
-    keyStore: "Enregistrez-la dans le service comme secret PAKSHI_DEPLOY_KEY.",
+    keyStore: (address) =>
+      `Enregistrez-la dans le service comme secret PAKSHI_DEPLOY_KEY. Donnez à PAKSHI_CLOUD la valeur ${address}.`,
     madeBy: (by, used) =>
       used
         ? `Créée par ${by}, utilisée pour la dernière fois ${used}`

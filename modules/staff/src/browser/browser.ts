@@ -4,13 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import {
-  cookieAttributes,
-  cookiePrefix,
-  openAuth,
-  type Auth,
-  type AuthOptions,
-} from "../sign-in/better-auth.ts";
+import { openAuth, staffCookies, type Auth, type AuthOptions } from "../sign-in/better-auth.ts";
 import { readMadeKeys } from "../sign-in/made-keys.ts";
 
 interface AuthAnswer<Response> {
@@ -65,7 +59,8 @@ const open = (request: Request, options: Options): Browser["Service"] => {
   let auth: Auth | undefined;
   const cookies = request.headers.get("Cookie") ?? "";
   const newCookies: string[] = [];
-  const fullName = (name: string) => `${cookiePrefix(origin)}.${name}`;
+  const { cookiePrefix, defaultCookieAttributes } = staffCookies(origin);
+  const fullName = (name: string) => `${cookiePrefix}.${name}`;
   return {
     origin,
     madeKeys,
@@ -86,7 +81,7 @@ const open = (request: Request, options: Options): Browser["Service"] => {
       return found === undefined ? null : found.slice(start.length);
     },
     setCookie: (name, value, maxAgeSeconds) => {
-      const { path, secure } = cookieAttributes(origin);
+      const { path, secure } = defaultCookieAttributes;
       newCookies.push(
         `${fullName(name)}=${value}; Max-Age=${maxAgeSeconds}; Path=${path}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`,
       );

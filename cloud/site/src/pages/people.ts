@@ -1,7 +1,7 @@
+import { organization } from "@repo/cloud-contract/organization";
 import { action, field, go, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
-import { organization } from "../organization";
 import { listPeople, listRemoved, openPerson } from "../people/list";
 import {
   addToTeam,

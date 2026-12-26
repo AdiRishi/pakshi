@@ -1,10 +1,10 @@
+import { organization } from "@repo/cloud-contract/organization";
 import { getRequest } from "@tanstack/react-start/server";
 import { action, field, query } from "pakshi";
 
 import { orRefuse, refusals } from "../command/answers";
 import { connection } from "../command/connection";
 import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "../command/logins";
-import { organization } from "../organization";
 import { begin } from "../people/beginning";
 import { arrive, listTeams } from "../people/people";
 import { countWaiting } from "../projects/list";
@@ -43,6 +43,7 @@ export const openFrame = query({
     ]);
     return {
       organization: organization.name,
+      address: new URL(site.url("/")).origin,
       id: account.id,
       email: account.email,
       name: account.name,

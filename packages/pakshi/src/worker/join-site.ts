@@ -61,9 +61,11 @@ interface Opened {
   readonly studio: string | null;
 }
 
+const isForRuntime = (path: string) => path === "/pakshi/handle" || path === "/pakshi/definition";
+
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
 export function joinSite({ site, texts, look, serverFunctions, studio }: SiteParts) {
-  const { definition, registry, sitemap } = partsOfSite(site, texts, look, studio);
+  const { definition, registry, sitemap, beforeRequest } = partsOfSite(site, texts, look, studio);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -147,6 +149,11 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
   return {
     definition,
     sitemap,
+    /** The Runtime authenticates its binding separately, including on a developer's computer. */
+    beforeRequest(request: Request, pathname: string) {
+      if (isForRuntime(pathname)) return;
+      return beforeRequest?.(request);
+    },
     ask,
     openWithoutAsking,
     contextIn,
@@ -171,7 +178,7 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
         return runIn(contextFor(request, env, work), () =>
           receive(registry.webhooks, webhook, request, { scope: business, work }),
         );
-      if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
+      if (!isForRuntime(pathname))
         return release.ask(env, new Request(request), work, { readUser });
       const isTrue = await isFromRuntime(request, env, work, caller);
       if (!isTrue)

@@ -1,6 +1,6 @@
-import type { Installation } from "@repo/cloud-projects";
+import type { Installation } from "@repo/cloud-contract/installation";
 
-/** What `cloud/infra` gives the engine. */
+/** What `pakshi host` gives the engine. */
 export interface Bindings {
   readonly INSTALLATION: Installation;
   /** The Cloudflare account of the projects. */

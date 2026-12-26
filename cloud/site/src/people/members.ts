@@ -1,9 +1,9 @@
 import { Refused, type TeamRole } from "@repo/cloud-contract";
+import { organization } from "@repo/cloud-contract/organization";
 import type { RecordOf } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
 import { noteIn } from "../deeds/note";
-import { organization } from "../organization";
 import { limitTo } from "../platform";
 import { closePreviews } from "../projects/previews";
 import { site } from "../site";

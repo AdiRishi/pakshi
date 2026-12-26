@@ -80,7 +80,12 @@ export function defineSite(written: Written) {
       ]),
     ),
   });
-  defined.set(client, { definition, registry, sitemap: site.sitemap ?? [] });
+  defined.set(client, {
+    definition,
+    registry,
+    sitemap: site.sitemap ?? [],
+    beforeRequest: site.beforeRequest,
+  });
   // SAFETY: `Site` describes this client, narrowed to what this definition has.
   return client as never;
 }
@@ -104,6 +109,7 @@ const ownClient = (
 const defined = new WeakMap<object, Defined>();
 interface Defined {
   readonly sitemap: readonly string[];
+  readonly beforeRequest: SiteDefinition["beforeRequest"];
   readonly definition: Scope["definition"];
   readonly registry: HandlerRegistry;
 }
@@ -140,7 +146,7 @@ export function partsOfSite(
   );
   const isChanged = Object.keys(texts).length > 0;
   return {
-    sitemap: parts.sitemap,
+    ...parts,
     definition: {
       ...definition,
       handlers: {
@@ -157,6 +163,5 @@ export function partsOfSite(
       ...(isChanged && { texts }),
       ...(Object.keys(look).length > 0 && { look }),
     },
-    registry,
   };
 }

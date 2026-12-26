@@ -6,8 +6,8 @@ export const restoringTable = "pakshi_restoring";
 
 /**
  * Takes the place of the table above once all records are there, until visitors get a release with
- * them. As long as one of the two is there, the key for a restore opens the site, so a command that
- * stopped can go on, also if the site's code had to be repaired in between.
+ * them. Its only row names the release being tested. While either table is there, the key for a restore
+ * opens the site. A command that stopped can resume even if the site needed a repair.
  */
 export const restoredTable = "pakshi_restored";
 

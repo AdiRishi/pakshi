@@ -446,8 +446,10 @@ export function fakeCloud() {
       await work();
     }
     const [name = "", ...domain] = url.hostname.split(".");
-    if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
-    if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
+    if (domain.join(".") === installation.sitesDomain)
+      return name.endsWith("--studio")
+        ? askRuntime(name.slice(0, -"--studio".length), request, url)
+        : visit(name, url.pathname);
     const fromBindings = await answerBindings(request, bindings);
     if (fromBindings) return fromBindings;
     if (url.hostname === `${accountId}.artifacts.cloudflare.net`)

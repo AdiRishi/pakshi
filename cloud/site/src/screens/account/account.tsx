@@ -1,11 +1,11 @@
-import { Button, CopyText, RadioField, Section, useFormat } from "@repo/ui";
+import { Button, RadioField, Section, useFormat } from "@repo/ui";
 import { getRouteApi } from "@tanstack/react-router";
 import { useAction } from "pakshi/react";
 
 import { Account as OwnDetails } from "../../blocks/account";
 import { chooseLanguage, disconnectComputer } from "../../pages/frame";
 import { useWords } from "../../words";
-import { useMe } from "../frame/frame";
+import { LoginCommand, useMe } from "../frame/frame";
 import { Lines } from "../frame/lines";
 import { Page } from "../frame/page";
 import { orSay } from "../use-do";
@@ -53,7 +53,7 @@ export function Account() {
           ) : (
             <div className="grid gap-1.5">
               <p>{text.none}</p>
-              <CopyText text="npx pakshi login" label={text.copyCommand} />
+              <LoginCommand label={text.copyCommand} />
             </div>
           )}
         </Section>

@@ -53,7 +53,7 @@ export async function tellLeads({
     await site.system.email.send({
       to,
       subject: "Look at your people and your deploy keys on Pakshi",
-      text: `We had to bring this installation of Pakshi back from a backup, so it is ${day}. Your websites and their data weren't touched.\n\nWhatever somebody changed on Pakshi itself between then and ${say(until)} is gone. So people who were removed can be here again, and deploy keys that somebody ended can work again. Whoever came since, and each deploy key and domain that you added, may be missing. A website that moved to another team is in its earlier team again.\n\nPlease look at your team, and at the keys and domains of each website:\n\n${site.url("/sites")}\n\nIf \`npx pakshi\` says that a computer isn't connected, run \`npx pakshi login\` there again.`,
+      text: `We had to bring this installation of Pakshi back from a backup, so it is ${day}. Your websites and their data weren't touched.\n\nWhatever somebody changed on Pakshi itself between then and ${say(until)} is gone. So people who were removed can be here again, and deploy keys that somebody ended can work again. Whoever came since, and each deploy key and domain that you added, may be missing. A website that moved to another team is in its earlier team again.\n\nPlease look at your team, and at the keys and domains of each website:\n\n${site.url("/sites")}\n\nIf \`npx pakshi\` says that a computer isn't connected, copy the login command from your account page and run it there again.`,
       once: `restored:${id}:${to}`,
     });
   await site.system.data.restores.update(id, { toldAt: site.now() });

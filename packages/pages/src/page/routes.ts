@@ -1,3 +1,4 @@
+import { requestingPage } from "@repo/definition/wire";
 import { Call, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -7,7 +8,7 @@ import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { html } from "../html.ts";
 import { forVisitors } from "../texts/index.ts";
 import { show } from "./answers.ts";
-import { isFromThisSite, readVisit, type Visit } from "./visit.ts";
+import { readVisit, type Visit } from "./visit.ts";
 
 type Answer<Services> = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
@@ -35,9 +36,10 @@ const serve = <Services>({ method, path, answer }: PageRoute<Services>) =>
     const say = forVisitors.in(visit.language);
     const work = Effect.gen(function* () {
       if (method === "GET") return yield* answer(visit, new FormData());
-      const form = isFromThisSite(visit)
-        ? yield* Effect.promise(async () => request.formData().catch(() => null))
-        : null;
+      const form =
+        requestingPage(request) === "own"
+          ? yield* Effect.promise(async () => request.formData().catch(() => null))
+          : null;
       if (!form) return yield* explain(visit, 403, say("elsewhere"), say("elsewhereWhy"));
       return yield* answer(visit, form);
     });

@@ -1,4 +1,5 @@
 import { forBetterAuth, openSession } from "@repo/better-auth";
+import { isPlainLocalhost } from "@repo/definition/wire";
 import type { SiteStorage } from "@repo/module/runtime";
 import { betterAuth } from "better-auth";
 import { twoFactor } from "better-auth/plugins/two-factor";
@@ -24,12 +25,13 @@ const day = 86_400;
  */
 const sessionSeconds = 14 * day;
 
-/** On `http://` a browser refuses the prefix, which keeps other addresses from setting a cookie. */
-export const cookiePrefix = (origin: string) =>
-  `${origin.startsWith("https:") ? "__Host-" : ""}pakshi-staff`;
-
-export const cookieAttributes = (origin: string) =>
-  ({ secure: origin.startsWith("https:"), sameSite: "strict", httpOnly: true, path: "/" }) as const;
+export function staffCookies(origin: string) {
+  const secure = !isPlainLocalhost(new URL(origin));
+  return {
+    cookiePrefix: `${secure ? "__Host-" : ""}pakshi-staff`,
+    defaultCookieAttributes: { secure, sameSite: "strict", httpOnly: true, path: "/" },
+  } as const;
+}
 
 /**
  * Better Auth for one request. It starts reading its options at once, and one request in a Worker
@@ -82,8 +84,7 @@ export const openAuth = ({ storage, secret, origin, madeKeys }: AuthOptions) =>
       database: { joins: true, validateSchema: false },
       // Its `__Secure-` prefix would take the place of the stricter `__Host-`.
       useSecureCookies: false,
-      cookiePrefix: cookiePrefix(origin),
-      defaultCookieAttributes: cookieAttributes(origin),
+      ...staffCookies(origin),
       ipAddress: { disableIpTracking: true },
     },
     telemetry: { enabled: false },

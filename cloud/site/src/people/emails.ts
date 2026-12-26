@@ -1,6 +1,6 @@
 import type { TeamRole } from "@repo/cloud-contract";
+import { organization } from "@repo/cloud-contract/organization";
 
-import { organization } from "../organization";
 import { site } from "../site";
 
 const abilities = {

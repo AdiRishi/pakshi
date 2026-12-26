@@ -1,4 +1,4 @@
-import { ActionMenu, CommandPalette, type Place, Shell } from "@repo/ui";
+import { ActionMenu, CommandPalette, CopyText, type Place, Shell } from "@repo/ui";
 import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
@@ -21,6 +21,11 @@ const app = getRouteApi("/_app");
 
 /** What every page knows about whoever looks. */
 export const useMe = () => app.useLoaderData();
+
+export function LoginCommand({ label }: { readonly label: string }) {
+  const { address } = useMe();
+  return <CopyText text={`PAKSHI_CLOUD=${address} npx pakshi login`} label={label} />;
+}
 
 export function Frame({ children }: { readonly children: ReactNode }) {
   const { organization, isAdministrator, hasTeams, teams, waiting } = useMe();

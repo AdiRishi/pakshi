@@ -54,6 +54,7 @@ export type Permission =
   | "Account Settings: Read"
   | "Artifacts: Edit"
   | "DNS: Edit"
+  | "Email Sending: Edit"
   | "Email Sending: Read"
   | "SSL and Certificates: Edit"
   | "Workers KV Storage: Edit"

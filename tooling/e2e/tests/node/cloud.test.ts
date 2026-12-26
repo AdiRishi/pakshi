@@ -186,7 +186,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await writeDefinition({ ...definition, collections: { notes: { made: "records", fields: {} } } });
   const first = await pakshi("deploy", "--prebuilt");
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
-  expect(first.answer).toMatch(/https:\/\/walks\.studio\.example\/studio\//u);
+  expect(first.answer).toMatch(/https:\/\/walks--studio\.sites\.example\/studio\//u);
   expect(first.steps).toContain("Uploading");
   expect(first.answer).toMatch(
     /Its source is saved\.[\s\S]+These stay on this computer: \.dev\.vars/u,
@@ -334,10 +334,12 @@ it("takes somebody from an invitation to a site online, lets them look after it,
 
   await page.goto(`${address}/people`);
   await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
-  await pressAndConfirm(page, "Remove from Arishi");
+  await pressAndConfirm(page, "Remove from Example Organization");
   await expect(page.getByText("By ada@acme.example")).toBeVisible();
   await ravi.reload();
-  await expect(ravi.getByRole("heading", { name: "The sites of Arishi" })).toBeVisible();
+  await expect(
+    ravi.getByRole("heading", { name: "The sites of Example Organization" }),
+  ).toBeVisible();
 }, 180_000);
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {

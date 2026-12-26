@@ -37,7 +37,15 @@ export async function buildSite(files: Readonly<Record<string, string>>, example
 
 /** Runs a built site with its files and a Runtime until the test ends, as Cloudflare does. */
 export async function openBuiltSite(
-  { output, assets }: Awaited<ReturnType<typeof buildSite>>,
+  {
+    output,
+    assets,
+    secrets = {},
+    worker,
+  }: Awaited<ReturnType<typeof buildSite>> & {
+    readonly secrets?: Readonly<Record<string, string>>;
+    readonly worker?: string;
+  },
   /** Each question of the site's code to the Runtime waits for this. */
   letThrough = () => Promise.resolve(),
 ) {
@@ -72,6 +80,12 @@ export async function openBuiltSite(
           ...workerCompatibility,
           manifest: await builtWorker(output),
           env: {
+            ...Object.fromEntries(
+              Object.entries(secrets).map(([name, value]) => [
+                name,
+                { type: "text" as const, value },
+              ]),
+            ),
             // Only a deployed Worker has one, and it hides what broke.
             VERSION: { type: "json", value: { id: "v1" } },
             PAKSHI: {
@@ -105,7 +119,7 @@ export async function openBuiltSite(
     return new Response(await answer.arrayBuffer(), { status: answer.status });
   };
   const runtime = await startLocalRuntime({
-    worker: await runtimeWorker(),
+    worker: worker ?? (await runtimeWorker()),
     address,
     site: async (request) =>
       askSite(new URL(request.url).pathname, { method: "POST", body: await request.text() }),
@@ -114,6 +128,7 @@ export async function openBuiltSite(
     await miniflare.dispose();
     await runtime.stop();
   });
-  await runtime.use(await (await askSite("/pakshi/definition")).json());
-  return { address, runtime };
+  const definition = await (await askSite("/pakshi/definition")).json();
+  await runtime.use(definition);
+  return { address, runtime, definition };
 }

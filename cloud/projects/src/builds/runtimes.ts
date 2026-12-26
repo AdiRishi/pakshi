@@ -1,37 +1,18 @@
+import { About, Files } from "@repo/cloud-contract/runtime";
 import { noAddedModules } from "@repo/definition/hosting";
 import {
   type BuildManifest,
   partsOfVersion,
-  type RuntimeBuild,
-  runtimeCompatibility,
   runtimeModules,
   studioFor,
   versionWith,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 
 import { jsonObject, listObjects } from "../account/bucket.ts";
 import type { Project } from "../platform.ts";
 import { findFile, readFile } from "./store.ts";
 
-const Asset = Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Int });
-
-/** What each deployment has to know. */
-const About = Schema.Struct({
-  accepts: Schema.Struct({ oldest: Schema.Int, newest: Schema.Int }),
-  compatibility: Schema.Struct({ date: Schema.String, flags: Schema.Array(Schema.String) }),
-  studio: Schema.Array(Asset),
-});
-/**
- * The code and Studio. They are one object, because each deployment of a Runtime reads all of it,
- * and Studio alone has almost two hundred files.
- */
-const Files = Schema.Struct({
-  /** The one file that is this version of the Runtime. */
-  code: Schema.Uint8ArrayFromBase64,
-  studio: Schema.Array(Schema.Struct({ ...Asset.fields, bytes: Schema.Uint8ArrayFromBase64 })),
-});
 const folder = "runtimes/";
 const filesEnding = ".files.json";
 const aboutEnding = ".json";
@@ -41,20 +22,6 @@ export const keysOf = (version: string) => ({
 });
 const aboutOf = (version: string) => jsonObject(keysOf(version).about, About);
 const filesOf = (version: string) => jsonObject(keysOf(version).files, Files);
-
-/** The two files that are kept of a version. */
-export const packRuntime = Effect.fnUntraced(function* ({ accepts, code, studio }: RuntimeBuild) {
-  const compatibility = runtimeCompatibility;
-  return yield* Effect.orDie(
-    Effect.all({
-      about: Schema.encodeEffect(Schema.fromJsonString(About))({ accepts, compatibility, studio }),
-      files: Schema.encodeEffect(Schema.fromJsonString(Files))({
-        code: new Uint8Array(code),
-        studio,
-      }),
-    }),
-  );
-});
 
 /** All versions that are stored, in no order. */
 export const listRuntimes = Effect.gen(function* () {

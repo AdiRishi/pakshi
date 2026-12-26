@@ -1,8 +1,9 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
-import { type DeployerPurpose, newDeployerKey } from "@repo/definition/hosting";
-import { env } from "cloudflare:workers";
+import { type DeployerPurpose, newDeployerKey, whichReleasePath } from "@repo/definition/hosting";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import type { Door } from "../../src/door.ts";
 import { backupRules } from "../../src/modules.ts";
 import { inDatabase, rows } from "../support/database.ts";
 import { openDeployer, withKey } from "./deployer.ts";
@@ -65,6 +66,28 @@ it("prepares no release while a restore isn't finished", async () => {
   expect(await refused.text()).toContain("npx pakshi restore");
   await rows("DROP TABLE pakshi_restoring");
   expect((await prepare()).status).toBe(200);
+});
+
+it("lets only the release prepared after a restore answer before it goes live", async () => {
+  const { post } = await openDeployer();
+  const prepare = () => post("/deploy/prepare", JSON.stringify(definition));
+  const activate = (release: number) => post("/deploy/activate", JSON.stringify({ release }));
+  const page = (props: Door) =>
+    exports.default({ props }).fetch(new Request("https://site.example" + whichReleasePath));
+  await prepare();
+  await activate(1);
+  await prepare();
+  await rows("CREATE TABLE pakshi_restored (id TEXT NOT NULL)");
+  await prepare();
+  expect((await page({ door: "site" })).status).toBe(503);
+  expect((await page({ door: "site", release: 1 })).status).toBe(503);
+  expect((await page({ door: "site", release: 2 })).status).toBe(503);
+  expect((await page({ door: "preview", release: 3 })).status).toBe(503);
+  const candidate = await page({ door: "site", release: 3 });
+  expect(candidate.status).toBe(200);
+  expect(await candidate.json()).toEqual({ release: 3 });
+  await activate(3);
+  expect((await page({ door: "site" })).status).toBe(200);
 });
 
 it("lets a restore go on after it stopped, and closes the site to its key once it is live", async () => {

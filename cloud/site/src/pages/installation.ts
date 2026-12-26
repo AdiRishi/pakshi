@@ -1,4 +1,5 @@
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
+import { organization } from "@repo/cloud-contract/organization";
 import { action, field, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
@@ -9,7 +10,6 @@ import { findDifferences, writeDownAll } from "../installation/reconcile";
 import { tellLeads } from "../installation/restores";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, lookAndWriteDown } from "../installation/write-down";
-import { organization } from "../organization";
 import { openAsAdministrator, openProjectFor } from "../people/people";
 import { sitesDomain } from "../platform";
 import { followRecord } from "../projects/wanted";

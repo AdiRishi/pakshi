@@ -2,14 +2,12 @@
   "$schema": "./node_modules/knip/schema.json",
   "include": ["files", "exports", "types"],
   "workspaces": {
-    "apps/cli": { "entry": ["src/{index,vite}.ts"] },
+    "apps/cli": { "entry": ["src/{index,vite,hosted}.ts", "scripts/*.ts"] },
     "apps/docs": { "entry": ["blume.config.ts"] },
     "apps/runtime": { "entry": ["tests/site.mjs", "tests/two-versions.ts", "tests/cut-off.ts"] },
     "cloud/edge": { "entry": ["src/{worker,between}.ts", "tests/runtimes.js"] },
     "cloud/engine": { "entry": ["src/worker.ts", "scripts/*.ts"] },
-    "cloud/infra": { "entry": ["alchemy.run.ts"] },
     "cloud/site": { "entry": ["src/handlers/*.ts"] },
-    "cloud/proof": { "entry": ["driver/*.ts", "scripts/*.ts"] },
     "examples/*": { "entry": ["src/handlers/*.ts", "src/studio/*.tsx", "tools/*.ts"] },
     "tooling/e2e": {
       "entry": [

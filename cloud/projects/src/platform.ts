@@ -1,32 +1,8 @@
+import type { Installation } from "@repo/cloud-contract/installation";
+import { addressAt, studioAt } from "@repo/cloud-contract/project-name";
 import { embedding } from "@repo/definition/hosting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-
-/** What `cloud/infra` made, and prints at its end. */
-export const Installation = Schema.Struct({
-  /** Starts the names of all data of the projects. */
-  prefix: Schema.String,
-  /** The name of the edge Worker. */
-  edge: Schema.String,
-  /** The names of the dispatch namespaces. */
-  sites: Schema.String,
-  runtimes: Schema.String,
-  siteCandidates: Schema.String,
-  previews: Schema.String,
-  /** The ID of the KV namespace. */
-  directory: Schema.String,
-  /** The bucket with the builds of all projects. */
-  builds: Schema.String,
-  sitesDomain: Schema.String,
-  studioDomain: Schema.String,
-  /**
-   * The ID of the zone that takes the domains of customers. `null` without a zone of its own for
-   * `sitesDomain`, because the edge then can't answer for every hostname that leads there.
-   */
-  domainsZone: Schema.NullOr(Schema.String),
-});
-export type Installation = typeof Installation.Type;
 
 /** One installation of Pakshi Cloud. */
 export class Platform extends Context.Service<Platform, Installation>()(
@@ -66,11 +42,8 @@ export const namesOf = ({ id }: Project) =>
 export const nameInMark = (mark: string) =>
   mark.startsWith(markStart) ? mark.slice(markStart.length) : null;
 
-/** An encoded name can't end the host, so what is sent there never reaches somebody else. */
-export const addressAt = (name: string, domain: string) =>
-  `https://${encodeURIComponent(name)}.${domain}`;
 /** Where the edge always finds the site, also if it has a domain of its own. */
 export const siteAddress = ({ name }: Project) =>
   Effect.map(Platform, ({ sitesDomain }) => addressAt(name, sitesDomain));
 export const studioAddress = ({ name }: Project) =>
-  Effect.map(Platform, ({ studioDomain }) => addressAt(name, studioDomain));
+  Effect.map(Platform, ({ sitesDomain }) => studioAt(name, sitesDomain));

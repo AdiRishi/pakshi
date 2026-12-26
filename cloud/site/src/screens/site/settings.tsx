@@ -37,6 +37,7 @@ import {
 } from "../../pages/settings";
 import { moveToTeam, rewindSite, startDeletion, takeSiteOffline } from "../../pages/site";
 import { useWords } from "../../words";
+import { useMe } from "../frame/frame";
 import { Line, Lines } from "../frame/lines";
 import { orRefuseForm, orSay } from "../use-do";
 import { useSite } from "./frame";
@@ -386,6 +387,7 @@ function SetSecret({ wanted, onClose }: { readonly wanted: Wanted; readonly onCl
 }
 
 function Keys({ canChange }: { readonly canChange: boolean }) {
+  const { address } = useMe();
   const { name } = useSite();
   const { keys } = route.useLoaderData();
   const text = useWords(words);
@@ -456,7 +458,7 @@ function Keys({ canChange }: { readonly canChange: boolean }) {
       </FormDialog>
       <Dialog
         title={text.keyMade}
-        description={text.keyStore}
+        description={text.keyStore(address)}
         isOpen={made !== undefined}
         onOpenChange={() => setMade(undefined)}
       >

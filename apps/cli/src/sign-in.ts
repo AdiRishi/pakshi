@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 /** Cloudflare's own command, which comes with this package. A project may not have it in its PATH. */
-const cf = fileURLToPath(new URL("bin/cf", import.meta.resolve("cf/package.json")));
+export const cf = fileURLToPath(new URL("bin/cf", import.meta.resolve("cf/package.json")));
 
 /** What `cf auth whoami` says. It never prints the token, only the file that has it. */
 const WhoAmI = Schema.fromJsonString(
