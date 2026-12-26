@@ -150,6 +150,7 @@ it("narrows and sorts the lists of payments and memberships", async () => {
     amount: money(900),
     buyer: { name: "Ben", email: null },
     language: null,
+    due: null,
     sends: false,
     once: "room",
   });
