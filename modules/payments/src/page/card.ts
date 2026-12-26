@@ -79,7 +79,7 @@ const askForCard = Effect.fnUntraced(function* (
     account,
     amount: 0,
     currency,
-    asked: JSON.stringify(asked),
+    asked,
     terms: 0,
     deal: null,
     expiresAt,

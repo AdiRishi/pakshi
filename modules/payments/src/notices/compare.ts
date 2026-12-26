@@ -107,7 +107,7 @@ const readTime = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
 /** `false` if there is more to do. Another run does it soon. */
 const compare = Effect.fnUntraced(function* (name: string) {
   const provider = yield* (yield* Providers).get(name);
-  const { sql, attempts, alertStaff } = yield* Books;
+  const { sql, attempts, refunds, alertStaff } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { account } = provider;
   const [last] = yield* readUntil(sql`SELECT until FROM payments_compared
@@ -122,9 +122,11 @@ const compare = Effect.fnUntraced(function* (name: string) {
       ),
     );
     // It also forgot which refunds a bank has sent back since, and no provider lists those.
-    yield* sql`UPDATE payments_refunds SET look_at = ${now}
-      WHERE state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.at - returnedWithin}
-        AND attempt_id IN (SELECT id FROM payments_attempts WHERE provider = ${name})`;
+    yield* refunds.updateAll(
+      sql`state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.at - returnedWithin}
+        AND attempt_id IN (SELECT id FROM payments_attempts WHERE provider = ${name})`,
+      { lookAt: now },
+    );
   }
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
@@ -310,7 +312,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       account: provider.account,
       amount: amount.minorUnits,
       currency: amount.currency,
-      asked: JSON.stringify(asked),
+      asked,
       terms: payment.terms,
       deal,
       // Not "asked", so that nobody asks for this charge a second time.

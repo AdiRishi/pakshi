@@ -154,7 +154,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
         account: way,
         amount: latest.amount,
         currency: latest.currency,
-        asked: "{}",
+        asked: null,
         terms: latest.terms,
         deal,
         lookAt: now,

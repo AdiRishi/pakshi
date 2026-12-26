@@ -1,3 +1,4 @@
+import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
@@ -15,7 +16,7 @@ const Buyer = Schema.Struct({ name: Text, email: Text });
 /** It was paid with test keys, so no real money moved. */
 const isTest = Schema.Boolean;
 /** What access opens in each collection: IDs, or "all". */
-const Opens = Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Schema.String)));
+const Opens = Schema.NullOr(OpensItems);
 
 const PaymentLine = Schema.Struct({
   id: Schema.String,

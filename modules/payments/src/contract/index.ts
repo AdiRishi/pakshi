@@ -1,3 +1,4 @@
+import { Opens } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { EmailPartSchema, WireDate, WireMoney } from "@repo/definition/schema";
 import { contract, hook, operation } from "@repo/module/contract";
@@ -6,11 +7,6 @@ import * as Schema from "effect/Schema";
 const Text = Schema.NullOr(Schema.String);
 const Every = Schema.Literals(["month", "year"]);
 
-/** Each collection with an ID, several, or "all" for everything in it, now and later. */
-const Opens = Schema.Record(
-  Schema.String,
-  Schema.Union([Schema.String, Schema.Array(Schema.String)]),
-);
 /** One record, as `{ stays: "..." }`. */
 const OneRecord = Schema.Record(Schema.String, Schema.String).check(
   Schema.makeFilter((record) => Object.keys(record).length === 1 || "Name one record."),

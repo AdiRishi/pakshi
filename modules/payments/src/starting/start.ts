@@ -5,9 +5,11 @@ import type { InputOf } from "@repo/module/contract";
 import { Call, rowsOf, transaction, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
+import { moneyOf } from "../books/money-of.ts";
 import type { Payment } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
 import type { payments } from "../contract/index.ts";
@@ -309,9 +311,7 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
   const { collection, id } = sale.for;
   const [other] = yield* readCurrency(sql`SELECT currency FROM payments
     WHERE state IN ('processing', 'paid') AND currency <> ${sale.amount.currency}
-      AND ((for_collection = ${collection} AND for_id = ${id})
-        OR id IN (SELECT payment_id FROM payments_created
-          WHERE collection = ${collection} AND record_id = ${id})) LIMIT 1`);
+      AND ${moneyOf(sql, { collection, id })} LIMIT 1`);
   if (other)
     return yield* invalid(
       `This record was paid in ${other.currency}, so it can't have a payment in ${sale.amount.currency}.`,
@@ -329,8 +329,8 @@ const hasSameTerms = (
   payment.currency === amount.currency &&
   payment.every === every &&
   payment.opensUntil === until &&
-  JSON.stringify(payment.lines) === JSON.stringify(lines) &&
-  JSON.stringify(payment.opens) === JSON.stringify(opens);
+  Equal.equals(payment.lines, lines) &&
+  Equal.equals(payment.opens, opens);
 
 const nextTerms = (
   known: Payment,

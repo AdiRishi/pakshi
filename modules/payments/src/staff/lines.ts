@@ -11,6 +11,7 @@ import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
 import type { MembershipLine, PaymentLine } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
+import { isGivenBack } from "../rules/money.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -31,11 +32,11 @@ export const isBill = Effect.map(
 );
 
 function standingOf(payment: Payment): PaymentLine["standing"] {
-  const { state, amount, refunded, cancelledAt, failedAt, closedBecause } = payment;
+  const { state, failedAt, closedBecause } = payment;
   switch (state) {
     case "paid":
       if (payment.mistaken) return "mistaken";
-      return (amount > 0 ? refunded >= amount : cancelledAt !== null) ? "refunded" : "paid";
+      return isGivenBack(payment) ? "refunded" : "paid";
     case "processing":
       return "processing";
     case "waiting":
