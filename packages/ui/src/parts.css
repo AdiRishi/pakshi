@@ -57,6 +57,19 @@ a:is([data-slot="button"], [data-slot="menu-item"]) {
   color: var(--ui-muted-foreground);
 }
 
+/* The search at the top of a long list looks like the one of the command palette. */
+[data-slot="select-input"] {
+  width: 100%;
+  height: calc(var(--ui-spacing) * 9);
+  padding-inline: calc(var(--ui-spacing) * 2);
+  border-bottom: 1px solid var(--ui-border);
+  outline: none;
+
+  &::placeholder {
+    color: var(--ui-muted-foreground);
+  }
+}
+
 [data-slot="select-trigger"] {
   max-width: 100%;
 }
