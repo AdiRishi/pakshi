@@ -1,6 +1,6 @@
 import { permissionsIn, type SiteDefinition } from "@repo/definition";
 import { PermissionSchema } from "@repo/definition/schema";
-import { Call, Database, type FindAttention, type Noticed } from "@repo/module/runtime";
+import { Call, Database, isOneOf, type FindAttention, type Noticed } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -14,14 +14,14 @@ import { describePermission } from "./roles.ts";
  */
 export const forgetPermissions = Effect.fnUntraced(function* (site: SiteDefinition) {
   const { sql } = yield* Database;
-  const known = sql`(SELECT value FROM json_each(${JSON.stringify([...permissionsIn(site).keys()])}))`;
+  const known = isOneOf(sql, "value", [...permissionsIn(site).keys()]);
   return [
     sql<object>`UPDATE staff_roles SET
-      can = (SELECT json_group_array(value) FROM json_each(can) WHERE value IN ${known}),
+      can = (SELECT json_group_array(value) FROM json_each(can) WHERE ${known}),
       lost = (SELECT json_group_array(value) FROM (
         SELECT value FROM json_each(coalesce(lost, '[]'))
-        UNION SELECT value FROM json_each(can) WHERE value NOT IN ${known}))
-      WHERE EXISTS (SELECT 1 FROM json_each(can) WHERE value NOT IN ${known})`,
+        UNION SELECT value FROM json_each(can) WHERE NOT ${known}))
+      WHERE EXISTS (SELECT 1 FROM json_each(can) WHERE NOT ${known})`,
   ];
 });
 

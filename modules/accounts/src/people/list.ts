@@ -17,6 +17,7 @@ import {
   checkRows,
   type Chosen,
   Database,
+  isOneOf,
   type HowMuch,
   mayDo,
   type Order,
@@ -151,7 +152,7 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
   if (!/^\d{3,}$/u.test(digits)) return sql`unfinished_since IS NULL AND ${hasWords}`;
   const hasPhone = sql`(${inNumber("phone")} OR EXISTS (
         SELECT 1 FROM json_each(fields) f
-        WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
+        WHERE ${isOneOf(sql, "f.key", phones)}
           AND ${inNumber("f.value")}))`;
   return sql`unfinished_since IS NULL AND (${hasWords} OR ${hasPhone})`;
 });
@@ -182,9 +183,9 @@ const inGroups = Effect.fnUntraced(function* (asked: Where[string]) {
       message:
         'Filter people by "in.group" with the ID of a group, or with { in: [...] } for several.',
     });
-  const ids = JSON.stringify(Predicate.isString(groups) ? [groups] : groups.in);
+  const ids = Predicate.isString(groups) ? [groups] : groups.in;
   return sql`accounts.id IN (SELECT account_id FROM accounts_in_groups
-    WHERE group_id IN (SELECT value FROM json_each(${ids})))`;
+    WHERE ${isOneOf(sql, "group_id", ids)})`;
 });
 
 /** Takes out of `where` what no field of a person says: a group, and what another module knows. */

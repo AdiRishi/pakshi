@@ -3,7 +3,6 @@ import { action, field } from "pakshi";
 import { buyTickets } from "./concerts";
 import { buyCourse, keepProgress } from "./courses";
 import { isStudent, sendHomework } from "./homework";
-import { chooseLetters } from "./letters";
 import { startMembership } from "./membership";
 import { bookLesson, bookPlace, cancelLesson, cancelPlace } from "./timetable";
 import { isTimeZone } from "./when";
@@ -103,11 +102,4 @@ export const send = action({
     if (!(await isStudent())) return refuse("not_a_student");
     await sendHomework(input);
   },
-});
-
-/** The link in the letter is enough, so nobody has to sign in. It says what holds from now on. */
-export const chooseByLink = action({
-  input: { token: field.text(), wantsLetters: field.boolean() },
-  run: async ({ input: { token, wantsLetters }, refuse }) =>
-    (await chooseLetters(token, wantsLetters)) ? wantsLetters : refuse("not_found"),
 });

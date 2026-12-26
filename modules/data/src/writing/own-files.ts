@@ -30,7 +30,7 @@ export const refuseForeignFiles = Effect.fnUntraced(function* (
     ),
   );
   const records = Map.groupBy(users, ({ owner }) => owner.collection);
-  const owned = [...(yield* (yield* Collections).all).values()].filter(
+  const owned = [...(yield* Collections.all).values()].filter(
     ({ name, definition }) => definition.owned && records.has(name),
   );
   for (const { name, table } of owned) {

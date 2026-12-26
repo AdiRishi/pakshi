@@ -315,8 +315,14 @@ export interface OpenedCheckout {
     readonly total: Money;
     /** Give it to `place` with the order, so that nobody pays a total that they haven't read. */
     readonly seen: string;
-    /** The fee and rounded total for cash on delivery, or null when unavailable. */
-    readonly cash: { readonly fee: Money; readonly total: Money; readonly seen: string } | null;
+    /** Paying in cash on delivery, or null when unavailable. */
+    readonly cash: {
+      readonly fee: Money;
+      /** What the shop leaves off so that nobody needs small change. */
+      readonly rounding: Money;
+      readonly total: Money;
+      readonly seen: string;
+    } | null;
   }[];
   /** The `id` of the chosen one, or `null` if there is none. */
   readonly deliveryId: string | null;

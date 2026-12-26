@@ -1,3 +1,4 @@
+import { day, hour } from "@repo/definition/values";
 import { call } from "@repo/module/contract";
 import { Call, Database, Jobs, Limits, log, networkOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -13,10 +14,9 @@ import { Noticed, Standing } from "./answers.ts";
 import { askCourier } from "./ask.ts";
 import { bookingById, type BookingRow, findBookings, writeSaid } from "./rows.ts";
 
-const hour = 60 * 60_000;
 const apart = 6 * hour;
 /** After that, only staff can say what became of a parcel. */
-const longest = 60 * 24 * hour;
+const longest = 60 * day;
 
 export const followParcelJob = call("shop.follow_parcel", {
   input: { booking: Schema.String },

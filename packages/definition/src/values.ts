@@ -1,6 +1,9 @@
 export { readDecimal } from "./values/amounts.ts";
 export { decimalsOf, moneyText } from "./values/currencies.ts";
 export {
+  day,
+  hour,
+  minute,
   dayOf,
   dayText,
   localeFor,

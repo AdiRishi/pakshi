@@ -1,7 +1,15 @@
 import type { Permission } from "@repo/definition";
 import { PermissionSchema } from "@repo/definition/schema";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, mayDo, Refusal, staffReader, staffRefusal } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  isOneOf,
+  mayDo,
+  Refusal,
+  staffReader,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -113,7 +121,7 @@ export const saveView = Effect.fnUntraced(function* ({
   const isSame = (one: string) => one.toLocaleLowerCase() === name.toLocaleLowerCase();
   if (known.some((one) => one.id !== id && isSame(one.name)))
     return yield* staffRefusal("duplicate", forStaff.said("view.taken"), { fields: ["name"] });
-  const mine = JSON.stringify(known.map((one) => one.id));
+  const mine = known.map((one) => one.id);
   const [saved] = yield* sql`INSERT INTO staff_views
         (id, operation, collection, name, asked, view, names, is_counted, changed_at)
       VALUES (${id}, ${list.operation}, ${list.collection}, ${name}, ${question}, ${look},
@@ -121,7 +129,7 @@ export const saveView = Effect.fnUntraced(function* ({
       ON CONFLICT (id) DO UPDATE SET name = excluded.name, asked = excluded.asked,
         view = excluded.view, names = excluded.names, is_counted = excluded.is_counted,
         changed_at = excluded.changed_at
-        WHERE id IN (SELECT value FROM json_each(${mine}))
+        WHERE ${isOneOf(sql, "id", mine)}
       RETURNING id`;
   if (!saved) return yield* gone();
 });

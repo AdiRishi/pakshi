@@ -2,6 +2,8 @@ import type { Json } from "@repo/definition/wire";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
+import type { Statement } from "effect/sql/Statement";
 
 import { Database } from "../database/database.ts";
 import { checkRows } from "../database/rows.ts";
@@ -17,11 +19,11 @@ import {
 import { digestOf, rowKey, writeSeen } from "./seen.ts";
 import { mostChosen } from "./selection.ts";
 
-const usual = 50;
+export const pageSize = 50;
 const mostAtOnce = 100;
 
 /** For what somebody else asks for. Pakshi's own code may read more at once. */
-export const checkLimit = Effect.fnUntraced(function* (limit = usual) {
+export const checkLimit = Effect.fnUntraced(function* (limit = pageSize) {
   if (limit < 1 || limit > mostAtOnce)
     return yield* new Refusal({
       code: "invalid",
@@ -194,3 +196,27 @@ export const readPage = ({
     const seen = total ? writeSeen({ readAt, digest }) : null;
     return { rows, nextCursor, total: all?.total ?? null, seen };
   });
+
+/** The rows after a numeric position and its tie-breaking ID. A bad cursor starts at the top. */
+export function afterPosition(
+  sql: SqlClient,
+  cursor: string | null,
+  columns: Statement<object>,
+  direction: "asc" | "desc",
+) {
+  const [at, last] = cursor?.split(" ") ?? [];
+  if (!last || !Number.isFinite(Number(at))) return sql`1`;
+  const compare = sql.literal(direction === "asc" ? ">" : "<");
+  return sql`${columns} ${compare} (${Number(at)}, ${last})`;
+}
+
+/** Cuts a page out of one row more than it has. */
+export const takePage = <Row>(
+  rows: readonly Row[],
+  keyOf: (row: Row) => readonly [number | null, string],
+  size = pageSize,
+) => {
+  const items = rows.slice(0, size);
+  const last = items.at(-1);
+  return { items, nextCursor: rows.length > size && last ? keyOf(last).join(" ") : null };
+};

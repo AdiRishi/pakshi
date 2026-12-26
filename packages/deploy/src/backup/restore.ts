@@ -285,7 +285,7 @@ export const restoreSite = Effect.fn("restoreSite")(function* <E extends KnownEr
   // Before anything is made for it.
   const { runtime: there, bucket } = plan.found;
   if (there?.label && bucket !== null)
-    yield* readProgress((yield* openRuntime(there, bucket))().askDatabase, id);
+    yield* readProgress((yield* openRuntime(there, bucket)).askDatabase, id);
 
   let files = { erasedFiles: backup.about.erasedFiles, missing: backup.about.missing };
   const deployed = yield* deploySite(plan, (client) =>

@@ -71,8 +71,7 @@ export const rewindSite = Effect.fn("rewindSite")(function* (
   { at, bookmark: given }: Earlier,
 ) {
   const { runtime, bucket } = yield* findRuntime(name);
-  const open = yield* openRuntime(runtime, bucket);
-  const database = open();
+  const database = yield* openRuntime(runtime, bucket);
   const bookmark = given ?? (yield* database.momentAt(at));
   if (bookmark === null) return yield* new NoHistory({ at });
   const { wayBack: unfinished } = yield* look(database);
@@ -85,7 +84,7 @@ export const rewindSite = Effect.fn("rewindSite")(function* (
     yield* report(`This leads back to the records of now: ${command}`);
     // Whatever the database has now is half of an earlier rewind.
     if (unfinished) yield* database.goTo(unfinished.bookmark, null);
-    yield* rewindDatabase(open, { at, bookmark, wayBack });
+    yield* rewindDatabase(database.atVersion, { at, bookmark, wayBack });
     return command;
   });
   const reopen = openAgain(database).pipe(Effect.orElseSucceed(() => false));

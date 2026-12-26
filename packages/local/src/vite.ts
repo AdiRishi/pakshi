@@ -174,24 +174,27 @@ export function pakshi(): PluginOption {
 
   let isBuild = false;
   let isApp = false;
-  let siteChanged: ((modules: readonly EnvironmentModuleNode[]) => void) | undefined;
-  let root = process.cwd();
+  let development: Awaited<ReturnType<typeof develop>> | undefined;
+  let root: string;
   let hasServerFunctions = false;
   const writeOfApp = async () =>
     registerApp(root, { look: (await readLook(root)).look, hasServerFunctions });
   /** What TanStack's names stand for, which Vite puts in their place before it asks anybody. */
   let entries = new Map<string, string>();
-  // Two projects that run at the same time must not find each other's Runtime.
-  const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
-  const runtimeName = `pakshi-runtime-${project}`;
-  // A change of the file starts Vite's server again, and that comes here again.
-  const secrets = readSecrets(root);
-  const siteName = `pakshi-site-${project}`;
+  let runtimeName: string;
+  let siteName: string;
+  let secrets: ReadonlyMap<string, string>;
 
   const joinSite: Plugin = {
     name: "pakshi",
     enforce: "pre",
-    config({ worker, plugins }, { command }) {
+    config({ worker, plugins, root: folder = "." }, { command }) {
+      // Two projects in the same process must not find each other's Runtime.
+      root = resolve(folder);
+      const project = createHash("sha256").update(root).digest("hex").slice(0, 8);
+      runtimeName = `pakshi-runtime-${project}`;
+      siteName = `pakshi-site-${project}`;
+      secrets = readSecrets(root);
       isBuild = command === "build";
       isApp = hasOwnCloudflare(plugins, ours);
       return {
@@ -273,12 +276,14 @@ export function pakshi(): PluginOption {
         if (this.environment.name === "client" || !modules.length) return;
         // What the site doesn't use changes as the app is used to.
         if (isApp && !isPartOf(join(root, generatedFile), modules)) return;
-        siteChanged?.(modules);
+        development?.siteChanged(modules);
         return [];
       },
     },
+    closeServer({ reason }) {
+      if (reason === "close") return development?.stop();
+    },
     async configureServer(server) {
-      let development: Awaited<ReturnType<typeof develop>> | undefined;
       const start = async () => {
         development = await develop(server, {
           root,
@@ -288,7 +293,6 @@ export function pakshi(): PluginOption {
           isApp,
           hasRoutes: hasTanStack(server.config),
         });
-        ({ siteChanged } = development);
       };
       if (isApp) {
         beforeListening(server, root, start);

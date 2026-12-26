@@ -1,4 +1,4 @@
-import { dayOf, isDay } from "@repo/definition/values";
+import { day, dayOf, isDay } from "@repo/definition/values";
 import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import { Call, isOneOf, staffRefusal, transaction } from "@repo/module/runtime";
@@ -82,8 +82,6 @@ export const showMembership = Effect.fnUntraced(function* ({
     story: yield* storyOf(sql`subscription_id = ${id}`),
   };
 });
-
-const day = 86_400_000;
 
 export const pauseMembership = Effect.fnUntraced(function* ({
   membership,

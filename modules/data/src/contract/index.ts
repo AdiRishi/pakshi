@@ -11,14 +11,12 @@ import * as Schema from "effect/Schema";
 
 import { By, Row } from "./row.ts";
 import { Question } from "./staff/records.ts";
+import { Filter, Values } from "./staff/shared.ts";
 
 export type { Row } from "./row.ts";
 export { type EntryName, published } from "./published.ts";
 export { goods } from "./goods.ts";
 export { type ReadyRecord, type RecordName, records } from "./records.ts";
-
-const Filter = Schema.Record(Schema.String, Schema.Json);
-const Values = Schema.Record(Schema.String, Schema.Json);
 
 const inLanguage = {
   /** Its name in the definition. */

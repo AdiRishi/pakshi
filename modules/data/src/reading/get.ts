@@ -62,7 +62,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     needs,
     currencies,
   });
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const written = single
     ? shown.map((row): Row => ({
         ...row,

@@ -181,7 +181,7 @@ it.each([
     const { definition, address, runtime } = await openBuiltSite({
       output,
       assets: join(output, "workers/default/assets"),
-      worker: await readFile(join(cli, "runtime-worker.js"), "utf8"),
+      worker: await readFile(join(cli, "local-worker.js"), "utf8"),
       secrets: {
         ADMINISTRATOR: `ada@${prefix}.example`,
         SITES_DOMAIN: settings.sitesDomain,

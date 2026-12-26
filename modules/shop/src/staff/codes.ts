@@ -1,5 +1,12 @@
 import { wireMoney } from "@repo/definition/wire";
-import { Database, type ReadThing, staffRefusal } from "@repo/module/runtime";
+import {
+  afterPosition,
+  Database,
+  pageSize,
+  type ReadThing,
+  staffRefusal,
+  takePage,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -8,7 +15,6 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { findCodes } from "../cart/code.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
-import { older, pageOf, pageSize } from "../finding/pages.ts";
 import { nameOfCode, whyNotNow } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -23,9 +29,10 @@ export const listCodes = Effect.fnUntraced(function* ({
   const { currency } = yield* shopOfSite;
   const start = nameOfCode(search);
   const rows = yield* findCodes(sql`currency = ${currency}
-      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`} AND ${older(sql, cursor, { time: "created_at", id: "code" })}
+      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`}
+      AND ${afterPosition(sql, cursor, sql`(created_at, code)`, "desc")}
     ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`);
-  const { items, nextCursor } = pageOf(rows, ({ createdAt, code }) => [createdAt, code]);
+  const { items, nextCursor } = takePage(rows, ({ createdAt, code }) => [createdAt, code]);
   const now = yield* Clock.currentTimeMillis;
   return {
     items: items.map((one) => {

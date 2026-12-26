@@ -56,7 +56,7 @@ function keptSince({ definition: { retain } }: Collection, now: number, timeZone
 export const forgetPastRetain = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { send } = yield* Jobs;
-  const collections = [...(yield* (yield* Collections).all).values()];
+  const collections = [...(yield* Collections.all).values()];
   const keeping = collections
     .filter(({ definition }) => definition.retain !== undefined)
     .map(({ name }) => name);
@@ -74,7 +74,7 @@ export const forgetPastRetain = Effect.gen(function* () {
  */
 export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.payloadSchema.Type) {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const collection = collections.get(input.collection);
   if (!collection) return;
   const { name, table } = collection;

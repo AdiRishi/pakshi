@@ -1,11 +1,10 @@
-import { foldText, type FieldDefinition, type Where } from "@repo/definition";
+import { foldText, type FieldDefinition, type Where, isOptional } from "@repo/definition";
 import {
   boundFilter,
   conditionsOf,
   fallbackOf,
   foldedIn,
   searchPhrase,
-  isOptional,
   type Test,
   type TestWriter,
 } from "@repo/fields";

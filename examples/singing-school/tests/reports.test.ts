@@ -4,29 +4,7 @@ import { buy, join } from "../src/actions";
 import { site } from "../src/site";
 import { inChennai, openSchool, placeAfter } from "./school";
 
-const { local, student, visitor } = await openSchool();
-
-it("sends a letter once to each student, until they click on its link", async () => {
-  await student("anu");
-  await student("bala");
-  const sendLetter = async (subject: string) => {
-    const { id } = await visitor.run(() =>
-      site.system.data.letters.create({ subject, text: "The crows send their love." }),
-    );
-    await local.press("letters", "send", id);
-    await local.advance("1 hour");
-    return (await local.emails()).filter((email) => email.subject === subject);
-  };
-
-  const first = await sendLetter("The jasmine is out");
-  expect(first.map(({ to }) => to).toSorted()).toEqual(["anu@example.com", "bala@example.com"]);
-
-  const link = first.find(({ to }) => to === "anu@example.com")?.text.match(/\/letters\/\S+/)?.[0];
-  // What the button of a mail program sends, without cookies.
-  await visitor.fetch(`/${link?.slice(1) ?? ""}`, { method: "POST" });
-  const second = await sendLetter("The mangoes are coming");
-  expect(second.map(({ to }) => to)).toEqual(["bala@example.com"]);
-});
+const { local, student } = await openSchool();
 
 it("tells Asha on the first who came and went, what came in, and who has gone quiet", async () => {
   const [joins, stops, buys] = [

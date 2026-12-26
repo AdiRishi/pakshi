@@ -1,5 +1,6 @@
 import { addressLines } from "@repo/addresses/world";
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isOptional } from "@repo/definition";
+import { TranscriptLines } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import type { Accepts, DescribedFile } from "@repo/files";
 import * as Option from "effect/Option";
@@ -10,7 +11,7 @@ import { amountsOf, keptAmounts } from "../money.ts";
 import { changeLinks, changeParts, linkedFile, linkedFiles, partsIn } from "../text/rich-text.ts";
 import { acceptsOf, anImage, anyFile } from "./accepts.ts";
 import { keyOf } from "./keys.ts";
-import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
+import { fallbackOf, fromScalar, textOf } from "./scalars.ts";
 import { Stored, storedInside, type StoredValue, type Values } from "./values.ts";
 
 const orNothing = <A>(schema: Schema.Codec<A, unknown>) => {
@@ -19,10 +20,9 @@ const orNothing = <A>(schema: Schema.Codec<A, unknown>) => {
 };
 const readImage = orNothing(Schema.Tuple([Schema.String, Schema.String]));
 export const readText = orNothing(Schema.Tuple([Schema.Json, Schema.String]));
-const readLines = Schema.Array(
-  Schema.Struct({ at: Schema.Finite, end: Schema.Finite, text: Schema.String }),
+export const readTranscript = orNothing(
+  Schema.Tuple([Schema.String, TranscriptLines, Schema.String]),
 );
-export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
 export const readItems = orNothing(Schema.Array(Stored));
 
 export type FoundFile = Omit<DescribedFile, "isInLibrary">;

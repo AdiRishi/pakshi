@@ -19,11 +19,10 @@ async function listPasskeys() {
 /** What the page shows. Everything that it returns is in the page, so name only what somebody sees. */
 export const openAccount = query({
   signedIn: true,
-  run: async ({ account: { email, name, phone, wantsLetters } }) => ({
+  run: async ({ account: { email, name, phone } }) => ({
     email,
     name,
     phone,
-    wantsLetters,
     passkeys: await listPasskeys(),
   }),
 });
@@ -33,7 +32,6 @@ export const saveDetails = action({
   input: {
     name: field.text({ optional: true, maxLength: 200 }),
     phone: field.text({ optional: true, format: "phone" }),
-    wantsLetters: field.boolean(),
   },
   run: async ({ input }) => {
     await site.accounts.save(input);

@@ -602,10 +602,9 @@ function divideBlocks(blocks: { readonly [name: string]: Block }) {
 const isOneCurrency = (currency: string | readonly string[]): currency is string =>
   !(currency instanceof Object);
 
-const kind = (name: FieldDefinition["kind"]) => (options?: Without<FieldDefinition, "kind">) =>
-  // SAFETY: A field is its definition as data. What else is in its type, such as `hasDefault`, is
-  // only there for the compiler, and nothing reads it when the site runs.
-  ({ ...options, kind: name }) as never;
+const kind =
+  <K extends FieldDefinition["kind"]>(name: K) =>
+  (options?: Without<FieldDefinition, "kind">) => ({ ...options, kind: name });
 
 type InEach<Text> = { readonly [language: string]: Text };
 const isOneText = (text: WrittenText | InEach<WrittenText>): text is WrittenText =>
@@ -629,8 +628,13 @@ function wireOne(text: WrittenText): WireText {
   return { $text: { document, plain } };
 }
 
-/** Every kind of field. The same ones describe content, records, forms, actions and workflows. */
-export const field: FieldFunctions = {
+type Builders = OtherNames<typeof elsewhere> & {
+  [Name in Exclude<keyof FieldFunctions, keyof typeof elsewhere>]: (
+    ...args: Parameters<FieldFunctions[Name]>
+  ) => Pick<ReturnType<FieldFunctions[Name]>, "kind">;
+};
+
+const builders: Builders = {
   ...otherNames(elsewhere),
   text: kind("text"),
   slug: kind("slug"),
@@ -669,3 +673,8 @@ export const field: FieldFunctions = {
     return kind("blocks")({ ...options, types: fields, ...labels });
   },
 };
+
+/** Every kind of field. The same ones describe content, records, forms, actions and workflows. */
+export const field =
+  // SAFETY: Builders checks the options and kind. Flags such as `hasDefault` exist only for the compiler.
+  builders as FieldFunctions;

@@ -24,7 +24,6 @@ import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
 import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
 import { sayClosed } from "@repo/pages";
-import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -44,9 +43,10 @@ import { doorHeader, type Door } from "./door.ts";
 import { followSite } from "./follow-site.ts";
 import { pages as modulePages, pagesInPreview } from "./modules.ts";
 import { addressRoute } from "./routes/addresses.ts";
-import { emailRoutes } from "./routes/emails.ts";
-import { browserRoutes, commands, publicPages } from "./routes/own-address.ts";
+import { deploymentRoutes } from "./routes/deployer.ts";
+import { browserRoutes, publicPages } from "./routes/own-address.ts";
 import { releaseRoute } from "./routes/release.ts";
+import * as routes from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
 import { servicesOf, type Services } from "./services.ts";
 import type { Host as ObjectHost } from "./shell.ts";
@@ -94,6 +94,7 @@ function answerWhileClosed(
  */
 export function open(host: ObjectHost<Bound>) {
   const { storage, env: bound, version, versions } = host;
+  const local = LOCAL_BUILD && bound.SIMULATED ? routes : undefined;
   /** What goes on after an answer can save a job. */
   const state = {
     waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
@@ -125,8 +126,8 @@ export function open(host: ObjectHost<Bound>) {
     openAgain,
   );
   const pages = HttpRouter.toWebHandler(
-    (bound.SIMULATED
-      ? Layer.mergeAll(visitorRoutes, pretendRoutes, emailRoutes)
+    (local
+      ? Layer.mergeAll(visitorRoutes, local.pretendRoutes, local.emailRoutes)
       : visitorRoutes
     ).pipe(Layer.provideMerge(base)),
     options,
@@ -142,8 +143,11 @@ export function open(host: ObjectHost<Bound>) {
     ).pipe(Layer.provideMerge(base)),
     options,
   );
+  /** A command needs a deployer's key. A staff cookie has no meaning here. */
   const deployer = HttpRouter.toWebHandler(
-    commands(bound.SIMULATED !== undefined).pipe(Layer.provideMerge(base)),
+    (local ? Layer.mergeAll(deploymentRoutes, local.simulationRoutes) : deploymentRoutes).pipe(
+      Layer.provideMerge(base),
+    ),
     options,
   );
   const outside = HttpRouter.toWebHandler(publicPages.pipe(Layer.provideMerge(base)), options);
@@ -227,11 +231,7 @@ export function open(host: ObjectHost<Bound>) {
     run: (one) => run(one, hostFor(null)),
     // Without tables there is nothing to do. A test and a developer's computer move the time themselves.
     isOpen: () =>
-      !isClosed &&
-      !waitsForSite &&
-      !host.resting.get() &&
-      bound.SIMULATED === undefined &&
-      hasTables(),
+      !isClosed && !waitsForSite && !host.resting.get() && local === undefined && hasTables(),
     isLive: () => versions.live() === version,
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
@@ -270,7 +270,7 @@ export function open(host: ObjectHost<Bound>) {
 
   const lifetime = publicReadSeconds * 1000;
   // Online, a previous instance can have left answers at the edge.
-  let keptUntil = bound.SIMULATED ? 0 : Date.now() + lifetime;
+  let keptUntil = local ? 0 : Date.now() + lifetime;
 
   async function answer(request: Request, door: Door, work: Work): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -315,8 +315,7 @@ export function open(host: ObjectHost<Bound>) {
         host,
       );
     }
-    if (bound.SIMULATED && pathname.startsWith("/simulation/"))
-      return deployer.handler(request, ours);
+    if (local && pathname.startsWith("/simulation/")) return deployer.handler(request, ours);
     if (source !== "own") return outside.handler(request, ours);
     if (pathname.startsWith("/pakshi/files/"))
       return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);
@@ -339,7 +338,7 @@ export function open(host: ObjectHost<Bound>) {
       try {
         return await answerAndLog(
           request,
-          { door: door.door ?? "studio", isQuiet: Boolean(bound.SIMULATED) },
+          { door: door.door ?? "studio", isQuiet: Boolean(local) },
           (work) => answer(request, door, work),
         );
       } finally {

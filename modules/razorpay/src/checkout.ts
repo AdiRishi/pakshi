@@ -7,25 +7,26 @@ import {
   type Standing,
 } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
 import { type RazorpayApi, refused } from "./api.ts";
 import { least, mostWithoutBuyer, ours, theirs } from "./currencies.ts";
 import type { mandates } from "./mandates.ts";
-import { Customer, type Order } from "./objects.ts";
+import { Customer } from "./objects.ts";
 import type { orders } from "./orders.ts";
 
 /**
  * A bank can answer days later, and Razorpay asks it for five days. We take such a payment as long as
  * Razorpay allows: https://razorpay.com/docs/payments/payments/capture-settings/api
  */
-const lateDays = 5;
+const captureWindow = Duration.days(5);
 const takeLatePayments = {
   capture: "automatic",
   capture_options: {
-    automatic_expiry_period: lateDays * 24 * 60,
-    manual_expiry_period: lateDays * 24 * 60,
+    automatic_expiry_period: Duration.toMinutes(captureWindow),
+    manual_expiry_period: Duration.toMinutes(captureWindow),
     refund_speed: "normal",
   },
 };
@@ -33,7 +34,7 @@ const takeLatePayments = {
 /** Razorpay's rule for a name. It refuses many real ones, and then it does without. */
 const allowedName = /^[A-Za-z\d][A-Za-z\d .'/@&_()-]{1,98}[A-Za-z\d.)]$/u;
 
-const tenYears = 10 * 365 * 24 * 60 * 60;
+const tenYears = Duration.toSeconds({ days: 10 * 365 });
 
 /**
  * What the buyer allows. "as_presented" means whenever we ask: "monthly" would let the bank refuse a
@@ -50,16 +51,30 @@ const mandateFor = ({ amount, expiresAt }: Checkout, { most, description }: Agre
   description: description.replaceAll(/[^A-Za-z\d .,-]/gu, "").slice(0, 50),
 });
 
+const customerFor = (api: RazorpayApi, buyer: Checkout["buyer"]) =>
+  api
+    .post("customers", Customer, {
+      // With "0", Razorpay gives the customer that has this address already.
+      fail_existing: "0",
+      ...(buyer.email !== null && { email: buyer.email }),
+      ...(buyer.name !== null && allowedName.test(buyer.name) && { name: buyer.name }),
+    })
+    .pipe(
+      Effect.map(({ id }) => id),
+      Effect.catchTag("RazorpayDeclined", (declined) => Effect.fail(refused(declined))),
+    );
+
 export function checkouts(
   api: RazorpayApi,
   keyId: Redacted.Redacted,
   order: ReturnType<typeof orders>,
   mandate: ReturnType<typeof mandates>,
 ) {
-  const standingOf = Effect.fnUntraced(function* (
+  const look = Effect.fn("Razorpay.look")(function* (
     checkout: Checkout,
-    known: typeof Order.Type,
-  ): Effect.fn.Return<Standing, ProviderUnclear> {
+  ): Effect.fn.Return<Standing | null, ProviderUnclear> {
+    const known = yield* order.find(checkout.id);
+    if (!known) return null;
     const payments = yield* order.paymentsOf(known);
     const paid = payments.find(({ captured }) => captured);
     if (paid)
@@ -74,24 +89,6 @@ export function checkouts(
     return payments.some(({ status }) => status === "authorized")
       ? { state: "processing" }
       : { state: "open" };
-  });
-
-  const customerFor = ({ buyer }: Checkout) =>
-    api
-      .post("customers", Customer, {
-        // With "0", Razorpay gives the customer that has this address already.
-        fail_existing: "0",
-        ...(buyer.email !== null && { email: buyer.email }),
-        ...(buyer.name !== null && allowedName.test(buyer.name) && { name: buyer.name }),
-      })
-      .pipe(
-        Effect.map(({ id }) => id),
-        Effect.catchTag("RazorpayDeclined", (declined) => Effect.fail(refused(declined))),
-      );
-
-  const look = Effect.fn("Razorpay.look")(function* (checkout: Checkout) {
-    const known = yield* order.find(checkout.id);
-    return known && (yield* standingOf(checkout, known));
   });
 
   return {
@@ -113,7 +110,7 @@ export function checkouts(
         notes: { pakshi_checkout: id },
         ...(agreement && {
           ...mandateFor(checkout, agreement),
-          customer_id: yield* customerFor(checkout),
+          customer_id: yield* customerFor(api, buyer),
         }),
       });
       if (known.status === "paid")
@@ -146,7 +143,7 @@ export function checkouts(
       const standing = yield* look(checkout);
       if (!standing) return { state: "failed", reason: { because: "nobody_paid", said: null } };
       if (standing.state !== "open") return standing;
-      const lateUntil = new Date(checkout.expiresAt.getTime() + lateDays * 24 * 60 * 60 * 1000);
+      const lateUntil = new Date(checkout.expiresAt.getTime() + Duration.toMillis(captureWindow));
       return { state: "abandoned", lateUntil };
     }),
   };

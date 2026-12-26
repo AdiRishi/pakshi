@@ -36,7 +36,7 @@ import { contentFor } from "./content-rights.ts";
 /** A file that only pages have which this person may not read isn't there for them. */
 const readSight = Effect.gen(function* () {
   const { staff } = yield* Call;
-  const names = [...(yield* (yield* Collections).all).keys()];
+  const names = [...(yield* Collections.all).keys()];
   const reads = (name: string) => mayDo(staff, permissionOn(name, "read"));
   return {
     theirs: names.filter(reads),
@@ -116,7 +116,7 @@ export const listMedia = Effect.fn("media.list")(function* (input: StaffInput<"m
 
 /** The places that have a file, in the drafts, the plans and on the website, for each entry. */
 const placesIn = Effect.fnUntraced(function* (uses: readonly Use[], file: string) {
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const isOnline = (use: Use) => use.parts.has("online");
   const online = yield* readAllOnline(
     uses.filter(isOnline).map((use) => ({ ...use, languages: use.live })),
@@ -141,7 +141,7 @@ const placesIn = Effect.fnUntraced(function* (uses: readonly Use[], file: string
 const namesOf = Effect.fnUntraced(function* (uses: readonly Use[]) {
   const { staff, release } = yield* Call;
   const [first] = release.definition.languages;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const seen = uses.map((use) => {
     const collection = collections.get(use.collection);
     return collection && mayDo(staff, permissionOn(use.collection, "read"))
@@ -180,7 +180,7 @@ export const openMedium = Effect.fn("media.open")(function* ({ id }: StaffInput<
   const content = yield* check("read");
   const { medium, former } = yield* ask(files, "open", { id, sight: yield* readSight });
   const { entries, isHeld, isInVersions } = yield* usesOf(id, content);
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const names = yield* namesOf(entries);
   const uses = entries.flatMap((use, at) => {
     const title = names[at];

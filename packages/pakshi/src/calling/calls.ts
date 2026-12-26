@@ -1,5 +1,10 @@
 import type { Change } from "@repo/data/contract";
-import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
+import {
+  callBody,
+  type CallAnswer,
+  type CallMessage,
+  rememberGuestHeader,
+} from "@repo/definition/wire";
 import type { webhooks, workflows } from "@repo/kernel/contract";
 import type { Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
 import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
@@ -88,12 +93,12 @@ function onSystem(call: string, input: Parameters<Ask>[1], extension: string | n
 }
 
 async function send(context: Context, message: CallMessage, files: readonly File[]) {
-  const request = new Request("https://runtime/call", {
-    method: "POST",
-    ...bodyOf(message, files),
-  });
-  const read = await publicRead(context, message, request).catch(() => undefined);
+  const body = callBody(JSON.stringify(message), files);
+  const headers = new Headers();
+  if (typeof body === "string") headers.set("Content-Type", "application/json");
+  const read = await publicRead(context, message, headers).catch(() => undefined);
   if (read?.answer) return read.answer;
+  const request = () => new Request("https://runtime/call", { method: "POST", headers, body });
   const response = await context.askRuntime(request).catch((cause: unknown) => {
     const why = cause instanceof Error ? cause.message : String(cause);
     throw new RuntimeUnreachable(`Pakshi gave no answer to ${message.call}. ${why}`, { cause });
@@ -107,13 +112,4 @@ async function send(context: Context, message: CallMessage, files: readonly File
   const answer = (await response.json()) as CallAnswer;
   if (read) await read.keep(response.headers, answer).catch(() => undefined);
   return answer;
-}
-
-function bodyOf(message: CallMessage, files: readonly File[]) {
-  const call = JSON.stringify(message);
-  if (!files.length) return { body: call, headers: { "Content-Type": "application/json" } };
-  const body = new FormData();
-  body.set("call", call);
-  for (const [place, file] of files.entries()) body.set(String(place), file);
-  return { body };
 }

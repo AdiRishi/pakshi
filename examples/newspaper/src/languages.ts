@@ -43,22 +43,6 @@ export const words = {
     showPhotos: "Afficher les photos",
     hidePhotos: "Lire sans photos",
     feeds: "Flux RSS :",
-    letter: "La lettre du matin",
-    letterIntro:
-      "Les cinq articles du jour dans votre boîte, chaque matin à 6 h 30. Un lien dans chaque lettre l’arrête.",
-    letterButton: "Recevoir la lettre",
-    letterStop: "Ne plus recevoir cette lettre :",
-    email: "Votre adresse e-mail",
-    letterIn: "En quelle langue ?",
-    letterStates: {
-      demandee:
-        "Presque fini. Nous vous avons écrit : ouvrez le lien de cet e-mail pour confirmer. Si vous recevez déjà la lettre, rien ne change.",
-      attendre: "Trop de demandes depuis cette connexion. Réessayez dans une heure.",
-      incomplete: "Cette adresse e-mail n’est pas complète.",
-      confirmee: "C’est fait. Première lettre au prochain matin, à 6 h 30.",
-      arretee: "C’est fini. Vous ne recevrez plus la lettre, et votre adresse est effacée.",
-      inconnue: "Ce lien ne sert plus. Vous ne recevez pas la lettre avec cette adresse.",
-    },
     tip: "Confier une information",
     tipIntro:
       "Vous avez vu ou reçu quelque chose que les lecteurs devraient savoir ? Écrivez-nous. Seuls les rédacteurs en chef lisent ces messages. Rien n’est publié sans vérification.",
@@ -112,22 +96,6 @@ export const words = {
     showPhotos: "Show photos",
     hidePhotos: "Read without photos",
     feeds: "RSS feeds:",
-    letter: "The morning letter",
-    letterIntro:
-      "The five stories of the day in your inbox, every morning at 6:30. A link in each letter stops it.",
-    letterButton: "Get the letter",
-    letterStop: "Stop this letter:",
-    email: "Your email address",
-    letterIn: "In which language?",
-    letterStates: {
-      demandee:
-        "Almost done. We have written to you: open the link in that email to confirm. If you get the letter already, nothing changes.",
-      attendre: "Too many requests from this connection. Try again in an hour.",
-      incomplete: "This email address isn’t complete.",
-      confirmee: "Done. Your first letter comes next morning at 6:30.",
-      arretee: "It has ended. You won’t get the letter any more, and your address is deleted.",
-      inconnue: "This link no longer works. You don’t get the letter at this address.",
-    },
     tip: "Send us a tip",
     tipIntro:
       "Have you seen or received something that readers should know? Write to us. Only the editors read these messages. We publish nothing before we have checked it.",

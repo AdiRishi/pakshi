@@ -1,3 +1,4 @@
+import { hour } from "@repo/definition/values";
 import { call } from "@repo/module/contract";
 import { Jobs, transaction } from "@repo/module/runtime";
 import { closeUnpaid, isSettled } from "@repo/payments";
@@ -13,8 +14,6 @@ export const closeUnpaidJob = call("shop.close_unpaid", {
   input: { order: Schema.String },
   output: Schema.Void,
 });
-
-const hour = 60 * 60_000;
 
 /** Saves when the clock looks at an order that waits for its money. Each has one such job. */
 export const closeUnpaidAt = Effect.fnUntraced(function* (order: string, at: number) {

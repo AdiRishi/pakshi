@@ -17,6 +17,7 @@ export const ar = translation<typeof en>()({
   order: "الطلب {number}",
   withCode: "{thing} (مع {code})",
   discount: "خصم {code}",
+  rounding: "التقريب",
   forDelivery: "التوصيل",
   total: "المجموع",
   email: "البريد الإلكتروني",

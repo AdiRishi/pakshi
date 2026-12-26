@@ -1,6 +1,7 @@
 import { type Actor, Refused, type Right } from "@repo/cloud-contract";
-import { type BatchOf, refused } from "pakshi";
+import type { BatchOf } from "pakshi";
 
+import { failWith } from "../data/refusals";
 import { site } from "../site";
 import { onlyWith } from "./people";
 
@@ -19,14 +20,11 @@ export async function save(
   write: (data: BatchOf<typeof site.system>) => void,
   isThere = hasChanged,
 ) {
-  try {
-    await site.system.batch((data) => {
+  await site.system
+    .batch((data) => {
       if (by) onlyWith(data, by.right);
       write(data);
-    });
-  } catch (error) {
-    if (refused(error, "duplicate")) throw isThere();
-    if (refused(error, "condition", "not_found")) throw hasChanged();
-    throw error;
-  }
+    })
+    .catch(failWith(isThere, "duplicate"))
+    .catch(failWith(hasChanged, "condition", "not_found"));
 }

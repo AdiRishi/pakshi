@@ -40,7 +40,7 @@ function isPublic({ site, onlyLooks, isOpened }: Context, message: CallMessage) 
 }
 
 /** Only the question and the deployment decide the answer. A guest ID and IP never enter the key. */
-export async function publicRead(context: Context, message: CallMessage, request: Request) {
+export async function publicRead(context: Context, message: CallMessage, requestHeaders: Headers) {
   const { version, origin } = context;
   if (!version || !origin || !isPublic(context, message)) return;
   const until = Date.now() + publicReadSeconds * 1000;
@@ -55,7 +55,7 @@ export async function publicRead(context: Context, message: CallMessage, request
     if ("ok" in answer) return { answer };
   }
 
-  request.headers.set(publicReadHeader, "1");
+  requestHeaders.set(publicReadHeader, "1");
   return {
     async keep(headers: Headers, answer: CallAnswer) {
       if (!("ok" in answer) || Date.now() >= until) return;

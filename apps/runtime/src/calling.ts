@@ -18,7 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Bindings, SiteObject } from "./bindings.ts";
-import { atSimulatedTime } from "./simulation/clock.ts";
+import { localTools } from "./local.ts";
 
 /** What Cloudflare says about this one event. */
 export class Host extends Context.Service<
@@ -65,7 +65,7 @@ const readRelease = Effect.fnUntraced(function* (asked: number | "live") {
 });
 
 const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-  Effect.flatMap(Bindings, ({ SIMULATED }) => (SIMULATED ? atSimulatedTime(work) : work));
+  Effect.flatMap(Bindings, (bound) => localTools(bound)?.atSimulatedTime(work) ?? work);
 
 const readUser = Schema.decodeUnknownSync(Schema.fromJsonString(AppUserSchema));
 
@@ -139,7 +139,7 @@ export const calling = <A, E, R>(
       while (later.length) yield* Effect.all(later.splice(0), { discard: true, concurrency: 4 });
     }).pipe(Effect.provideService(CurrentWork, yield* CurrentWork));
     // A test looks at the result at once, so nothing may still be on its way.
-    if ((yield* Bindings).SIMULATED) yield* runLater;
+    if (localTools(yield* Bindings)) yield* runLater;
     else if (later.length) {
       const services = yield* Effect.context<Bindings | Database>();
       context.waitUntil(Effect.runPromiseWith(services)(inTime(runLater)));

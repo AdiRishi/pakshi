@@ -1,5 +1,4 @@
 export const en = {
-  accountGone: "This account isn't there any more.",
   "address.above": '"{title}" has no address in {language} yet. Publish it there first.',
   "address.inUse": "This page has the address now. Give it another one first.",
   "address.itself": "A page can't be below itself, or below a page that is already below it.",

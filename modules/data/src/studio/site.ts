@@ -53,9 +53,8 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     studio,
   } = release.definition;
   const has = (needs: Needs) => mayDo(staff, needs);
-  const collections = yield* Collections;
-  const all = yield* collections.forStaff;
-  const whole = yield* collections.all;
+  const all = yield* Collections.forStaff;
+  const whole = yield* Collections.all;
   const theirs = [...all.values()].filter(
     (collection) => isForStaff(collection) && has(permissionOn(collection.name, "read")),
   );

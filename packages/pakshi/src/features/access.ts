@@ -1,7 +1,7 @@
 import { wireDate } from "@repo/definition/wire";
 import type { Collection, ReferenceField } from "@repo/module/site";
 
-import type { Answer } from "../calling/calls.ts";
+import { followPages } from "../data/pages.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import { collectionOf, withFullNames, type Scope } from "../scope.ts";
 import type { Person, PersonOf } from "./accounts.ts";
@@ -98,18 +98,14 @@ export function accessSystem(scope: Scope) {
         id,
         ...(whose.to ? { to: holderOf(scope, whose.to) } : { accountId: whose.accountId }),
       }),
-    async *holders(collection: string): AsyncGenerator<Holder<Person>, void> {
-      let cursor: string | null = null;
-      do {
-        const page: Answer<"access.holders"> = await ask("access.holders", {
+    holders: (collection: string): AsyncGenerator<Holder<Person>, void> =>
+      followPages((cursor) =>
+        ask("access.holders", {
           collection: collectionOf(scope, collection).fullName,
           limit: 100,
           cursor,
-        });
-        yield* page.items;
-        cursor = page.nextCursor;
-      } while (cursor !== null);
-    },
+        }),
+      ),
     async give({ opens, until, ...whose }: WrittenWhose & { opens: WrittenOpens; until?: Date }) {
       const given = {
         opens: withFullNames(scope, opens),

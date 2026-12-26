@@ -1,12 +1,18 @@
 import { chooseLanguage } from "@repo/data";
 import { published } from "@repo/data/contract";
 import { productsCollection } from "@repo/definition";
-import { ask, checkPage, Database, type HowMuch } from "@repo/module/runtime";
+import {
+  afterPosition,
+  ask,
+  checkPage,
+  Database,
+  type HowMuch,
+  takePage,
+} from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
 
 import type { ShopInput } from "../contract/index.ts";
-import { older, pageOf } from "../finding/pages.ts";
 import { havingAll } from "../finding/terms.ts";
 import { heldByOthers } from "../orders/held.ts";
 import { shopOfSite } from "../site.ts";
@@ -132,9 +138,9 @@ const findByWords = Effect.fnUntraced(function* (
     : [];
   const found = yield* sql<{ product: string; place: number }>`
     SELECT t.product, t.place FROM ${matching}
-      AND ${older(sql, cursor, { time: "t.place", id: "t.product" })}
+      AND ${afterPosition(sql, cursor, sql`(t.place, t.product)`, "desc")}
     ORDER BY ${sql.literal(isShort ? "+" : "")}t.place DESC, t.product DESC
     LIMIT ${limit + 1} OFFSET ${skip}`;
-  const { items, nextCursor } = pageOf(found, ({ place, product }) => [place, product], limit);
+  const { items, nextCursor } = takePage(found, ({ place, product }) => [place, product], limit);
   return { ids: items.map(({ product }) => product), nextCursor, total: counted?.total ?? null };
 });

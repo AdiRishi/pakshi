@@ -12,7 +12,14 @@ import type { MipsSettings } from "./settings.ts";
 export class MipsDeclined extends Schema.TaggedError<
   MipsDeclined,
   { readonly brand: unique symbol }
->("@repo/mips/MipsDeclined")("MipsDeclined", { message: Schema.String }) {}
+>("@repo/mips/MipsDeclined")("MipsDeclined", {
+  message: Schema.String,
+  missingOrder: Schema.Boolean,
+}) {}
+
+// We only have the text of operation_details to distinguish refusals. See https://docs.mips.mu/
+const keyRefused = /authenti/iu;
+const orderNotFound = /not found|no order|not exist|unknown order/iu;
 
 const Failure = Schema.Struct({
   operation_status: Schema.Literal("fail"),
@@ -70,9 +77,10 @@ export function mipsApi(settings: MipsSettings) {
     );
     const refusal = ok ? refusalIn(text) : "no";
     if (refusal === null) return yield* understand("mIPS", schema, text);
-    const message = `mIPS says: ${hideSecrets(refusal)}`;
-    if (/authenti/iu.test(refusal))
-      return yield* new ProviderUnclear({ message, keyRefused: true });
-    return yield* new MipsDeclined({ message });
+    const details = hideSecrets(refusal);
+    const missingOrder = orderNotFound.test(details);
+    const message = `mIPS says: ${details}`;
+    if (keyRefused.test(refusal)) return yield* new ProviderUnclear({ message, keyRefused: true });
+    return yield* new MipsDeclined({ message, missingOrder });
   });
 }
