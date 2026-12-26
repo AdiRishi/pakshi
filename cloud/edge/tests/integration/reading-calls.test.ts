@@ -53,7 +53,7 @@ const issuer = {
   collects: [],
 };
 const withFields = { include: [], withPrivate: true };
-const firstPage = { limit: 10, cursor: null, page: null, total: false, isAll: false };
+const firstPage = { limit: 10, cursor: null };
 /** What each of them is asked for. A new one needs a line here. */
 const inputs = (booking: string, account: string, file: string) => ({
   "access.has": { collection: "routes", id: "1", accountId: account },

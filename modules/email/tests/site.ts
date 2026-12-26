@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import { noFiles } from "@repo/files/pretend";
 import { attentionLayer, attentionModule } from "@repo/kernel";
@@ -32,7 +32,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Tom & Asha's school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

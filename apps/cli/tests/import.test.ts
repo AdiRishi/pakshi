@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
@@ -9,7 +9,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 import { openFolder } from "./run-command.ts";
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Le Phare",
   timeZone: "Indian/Mauritius",
   languages: ["en", "fr"],

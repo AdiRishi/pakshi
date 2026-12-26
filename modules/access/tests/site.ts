@@ -1,5 +1,5 @@
 import { accountsModule, signedInLayer } from "@repo/accounts/runtime";
-import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
+import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { Database, type Call, type RuleBroken } from "@repo/module/runtime";
@@ -25,7 +25,7 @@ declare global {
 
 const content: CollectionDefinition = { made: "content", fields: {} };
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

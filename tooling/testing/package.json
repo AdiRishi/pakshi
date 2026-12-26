@@ -11,12 +11,13 @@
     "./mistakes": "./src/mistakes.ts",
     "./modules": "./src/modules.ts",
     "./node": "./src/node.ts",
+    "./promise": "./src/promise.ts",
     "./site-object": "./src/site-object.ts",
     "./watched-storage": "./src/watched-storage.ts",
     "./workers": "./src/workers.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit && tsc -p tests",
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p tests/node",
     "test": "vitest run"
   },
   "dependencies": {

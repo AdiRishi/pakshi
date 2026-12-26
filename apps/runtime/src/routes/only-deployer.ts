@@ -1,5 +1,7 @@
 import { AlsoFor, OnlyDeployer, OrderRefused } from "@repo/definition/deployment-api";
 import {
+  commandVersion,
+  commandVersionHeader,
   type DeployerPurpose,
   deployerFileOf,
   restoredTable,
@@ -55,6 +57,17 @@ const refuseAfterRestore = Effect.gen(function* () {
   });
 });
 
+/** The dev server and the tests don't say theirs, because they come with this Runtime. */
+const refuseOlderCommand = Effect.gen(function* () {
+  const { headers } = yield* HttpServerRequest.HttpServerRequest;
+  const theirs = headers[commandVersionHeader];
+  if (theirs === undefined || Number(theirs) >= commandVersion) return;
+  return yield* new OrderRefused({
+    refused:
+      "This version of `@pakshi/cli` is too old for the site. Update it and run the command again.",
+  });
+});
+
 /** Opens a call for a deployer's key, and says what is wrong with what somebody sent. */
 export const onlyDeployer = Layer.effect(
   OnlyDeployer,
@@ -72,6 +85,7 @@ export const onlyDeployer = Layer.effect(
         if (isAllowed === null)
           return HttpServerResponse.text("The bucket didn't answer.", { status: 503 });
         if (!isAllowed) return HttpServerResponse.text("Not found", { status: 404 });
+        yield* refuseOlderCommand;
         yield* Effect.provideContext(refuseAfterRestore, services);
         return yield* Effect.mapError(call, (error) =>
           HttpApiSchemaError.is(error) && error.kind === "Payload"

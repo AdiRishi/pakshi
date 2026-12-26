@@ -1,4 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
+import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
@@ -18,7 +19,7 @@ it("deploys only what was uploaded for the same project", async () => {
     headers: {
       Authorization: `Bearer ${petr.token}`,
       "Content-Type": "application/json",
-      "Pakshi-Contract": "1",
+      [commandVersionHeader]: String(commandVersion),
     },
     body: JSON.stringify({ build: `../../${olga.projectId}/builds/${build}` }),
   });

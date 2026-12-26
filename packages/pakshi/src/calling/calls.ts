@@ -4,7 +4,7 @@ import type { Change, DataCalls } from "@repo/data/contract";
 import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
 import type { email } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
-import type { CallsOf, Input, OperationsOf, Output, Tag } from "@repo/module/contract";
+import type { CallsOf, Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
 import type { payments } from "@repo/payments/contract";
 import type { SearchCalls } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
@@ -16,12 +16,12 @@ import { currentContext, type Context } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
 type SiteCall =
-  | OperationsOf<typeof access>
-  | OperationsOf<typeof accounts>
+  | SiteOperationsOf<typeof access>
+  | SiteOperationsOf<typeof accounts>
   | CallsOf<typeof DataCalls>
-  | OperationsOf<typeof email>
+  | SiteOperationsOf<typeof email>
   | CallsOf<typeof LimitCalls>
-  | OperationsOf<typeof payments>
+  | SiteOperationsOf<typeof payments>
   | CallsOf<typeof SearchCalls>
   | CallsOf<typeof ShopCalls>
   | CallsOf<typeof SiteCalls>;
