@@ -77,9 +77,8 @@ interface Written {
   };
 }
 
-/** Every whole number has these, and what somebody wrote about a field changes nothing. */
-const saysNothing = (name: string, value: Json) =>
-  name === "description" ||
+const omitFromContract = (name: string, value: Json) =>
+  (name === "description" && typeof value === "string") ||
   (name === "minimum" && value === Number.MIN_SAFE_INTEGER) ||
   (name === "maximum" && value === Number.MAX_SAFE_INTEGER);
 
@@ -92,7 +91,7 @@ function describe(schema: Schema.Top): Described {
     onExcessProperty: "error",
   });
   const text = JSON.stringify({ shape, names: definitions }, (name, value: Json) =>
-    saysNothing(name, value) ? undefined : value,
+    omitFromContract(name, value) ? undefined : value,
   ).replaceAll(emptyObject, `{"type":"object","additionalProperties":true}`);
   // SAFETY: Effect has just written it as JSON Schema.
   return JSON.parse(text) as Described;
