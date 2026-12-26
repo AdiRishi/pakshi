@@ -205,7 +205,7 @@ From then on, `npm run build && npx cf deploy --prebuilt` is a whole deployment.
 Every visitor gets the version that Cloudflare chose for them, with Pakshi's pages for it. For Studio, jobs and events there is one rule: **they are with the version that nearly all visitors get.**
 
 - **After a deployment, they follow within seconds** once somebody has opened the site or Studio. Cloudflare can take a minute until all of its servers have a new version, and Pakshi looks again until it has found it. Going back with your tool works the same way.
-- **In a deployment in steps, they stay with the version before** until about nine of ten visitors get the new one.
+- **In a deployment in steps, they stay with the version before** until about nine of ten visitors get the new one. What a visitor sends with the new version is still worked on with that one: staff get the email about a new form, and its event reaches your new code.
 - **A version that doesn't fit the stored data shows an error page to visitors.** Your tool doesn't try it before, as `pakshi deploy` does. Studio and jobs stay with the version before. `npx pakshi failures` says what doesn't fit. Go back with your tool.
 - **After an update of Pakshi,** run `npx pakshi runtime` again and upload it before the site. If the version that is live is too old for the new Runtime, the command says so and changes nothing.
 - **New schedules start with the first visitor or the first look into Studio.** So open the site once after a deployment that changes them.

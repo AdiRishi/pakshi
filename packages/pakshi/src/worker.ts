@@ -17,6 +17,7 @@ import { leaveCookies, readCookie, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
+import { UnknownHandler } from "./handlers/registry.ts";
 import { wayBack } from "./react/way-back.ts";
 import { introduce } from "./worker/introduce.ts";
 import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
@@ -89,6 +90,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         ),
       };
     } catch (error) {
+      if (error instanceof UnknownHandler) return { failed: error.message, isUnknown: true };
       tellFailure("A handler failed", context.work, { handler: name }, error);
       return { failed: error instanceof Error ? error.message : String(error) };
     }

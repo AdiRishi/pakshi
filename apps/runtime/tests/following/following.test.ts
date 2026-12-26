@@ -18,12 +18,14 @@ const withPlaces = (name: string, more: Partial<SiteDefinition> = {}) =>
   });
 
 /** What the owner's tool does: the site's binding leads to this from now on. */
-const deploy = async (...definitions: readonly SiteDefinition[]) => {
-  await env.SITE.fetch("https://site/deploy", {
-    method: "POST",
-    body: JSON.stringify({ definitions }),
-  });
+const deployWith = async (site: {
+  readonly definitions: readonly SiteDefinition[];
+  readonly isSlow?: boolean;
+  readonly older?: number;
+}) => {
+  await env.SITE.fetch("https://site/deploy", { method: "POST", body: JSON.stringify(site) });
 };
+const deploy = (...definitions: readonly SiteDefinition[]) => deployWith({ definitions });
 
 const object = () => env.OBJECT.get(env.OBJECT.idFromName("site"));
 /** Nobody comes. Only the object's own alarm rings. */
@@ -98,10 +100,7 @@ it("works from the first visitor on, with nothing between a deployment and them"
 it("lets no visitor wait until the site has said which release is live", async () => {
   await deploy(one);
   await askAs(one, "rooms");
-  await env.SITE.fetch("https://site/deploy", {
-    method: "POST",
-    body: JSON.stringify({ definitions: [one], isSlow: true }),
-  });
+  await deployWith({ definitions: [one], isSlow: true });
   const began = performance.now();
   const answers = await Promise.all(Array.from({ length: 50 }, () => askAs(two, "halls")));
   expect(new Set(answers.map((answer) => JSON.stringify(answer)))).toEqual(new Set(['{"ok":0}']));
@@ -210,4 +209,48 @@ it("stays with the release before if a new one doesn't fit, and says why", async
   await rest(1);
   expect(await live()).toBe("rooms");
   expect(await askAs(one, "rooms")).toEqual({ ok: 0 });
+});
+
+/** Two versions share the visitors, and only the newer one has a form. Somebody sends it. */
+async function sendNewForm(older: number) {
+  const withForm = withPlaces("rooms", {
+    collections: {
+      wishes: { made: "form", fields: { name: { kind: "text" } }, notify: ["desk@site.example"] },
+    },
+    handlers: { ...one.handlers, events: [{ event: "form.submitted", name: "Thank them" }] },
+  });
+  await deploy(one);
+  await askAs(one, "rooms");
+  await deployWith({ definitions: [one, withForm], older });
+  await askAs(withForm, "wishes");
+  const body = new FormData();
+  body.set("name", "Ben");
+  body.set("pakshi.waited", "60000");
+  const release = await sha256(JSON.stringify(withForm));
+  const answer = await exports.default({ props: { door: "site" } }).fetch(
+    new Request("https://site.example/pakshi/forms/wishes", {
+      method: "POST",
+      headers: { "Pakshi-Release": release, Origin: "https://site.example" },
+      body,
+      redirect: "manual",
+    }),
+  );
+  expect(answer.status).toBe(303);
+  await rest(1);
+  expect(await live()).toBe("rooms");
+}
+
+it("tells staff about a form that only the newer of two versions has", async () => {
+  await sendNewForm(0);
+  // This Runtime has no way to send, so the email waits to be tried again.
+  const emails = await rows("SELECT payload FROM pakshi_jobs WHERE name = 'email.deliver'");
+  expect(emails.map(({ payload }) => String(payload))).toEqual([
+    expect.stringMatching(/desk@site\.example[^]*Ben/u),
+  ]);
+});
+
+it("asks for the version of the site that has a handler", async () => {
+  await sendNewForm(20);
+  const seen = await (await env.SITE.fetch("https://site/seen")).json<string[]>();
+  expect(seen).toContain("event:form.submitted:Thank them");
 });

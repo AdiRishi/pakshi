@@ -23,7 +23,7 @@ const longestPause = 5 * 60_000;
 /** So long after somebody asked as another release than the live one, the Runtime goes on looking. */
 const patience = 15 * 60_000;
 /** A site that nobody visits can still have been deployed with other schedules. */
-const longAgo = 3600_000;
+const longAgo = 24 * 3600_000;
 /** While a release doesn't fit, not every visitor makes the Runtime try it again. */
 const refusedFor = 30_000;
 const aDay = 86_400_000;
@@ -53,6 +53,7 @@ type Services = Effect.Services<
 >;
 const workerKey = "pakshi/worker";
 const lookingKey = "pakshi/looking";
+const lookedKey = "pakshi/looked";
 
 /** What the Runtime still wants to find out. It outlives the object, which ends when nobody comes. */
 interface Looking {
@@ -92,7 +93,7 @@ export function followSite({ site, storage, worker, run, waitUntil, wakeAt }: Su
   const others = new Set<number>();
   let live: number | null | undefined;
   let looking = kv.get<Looking>(lookingKey) ?? null;
-  let looked = 0;
+  let looked = kv.get<number>(lookedKey) ?? 0;
   let look: Promise<void> | undefined;
   let ready: Promise<void> | undefined;
   let turn: Promise<unknown> = Promise.resolve();
@@ -225,6 +226,7 @@ export function followSite({ site, storage, worker, run, waitUntil, wakeAt }: Su
       .then(goOn)
       .finally(() => {
         looked = Date.now();
+        kv.put(lookedKey, looked);
         look = undefined;
       }));
 
