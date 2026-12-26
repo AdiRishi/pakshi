@@ -11,6 +11,7 @@ import type { payments } from "../contract/index.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
+import { totalOf } from "../rules/money.ts";
 import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
@@ -29,6 +30,8 @@ export interface RefundRequest {
   readonly cause: Cause;
   /** What `stateOf` said when staff looked. Something else since then stops the refund. */
   readonly seen?: string;
+  /** What was left of the payment then. Less of it now stops the refund too, and says how much went. */
+  readonly left?: number;
   /** What the shop saves with it, such as the things that came back. */
   readonly also?: readonly Statement<object>[];
 }
@@ -36,6 +39,25 @@ export interface RefundRequest {
 /** Names everything that a refund is worked out from, so that staff agree to what they saw. */
 export const stateOf = ({ goes, payments, subscriptions }: ReturnFacts) =>
   hash(JSON.stringify([goes, payments, subscriptions]));
+
+/** What can still go back of one payment. */
+export const leftOf = ({ payments }: ReturnFacts, id: string) =>
+  totalOf(payments.find((one) => one.id === id)?.holdings ?? []);
+
+/** Refuses whoever looks at a payment as it was before some of its money went back. */
+export const checkLeft = Effect.fnUntraced(function* (
+  now: number,
+  before: number | undefined,
+  currency: string,
+) {
+  if (before === undefined || before === now) return;
+  return yield* staffRefusal(
+    "condition",
+    before > now
+      ? forStaff.said("refund.wentBack", { amount: { minorUnits: before - now, currency } })
+      : forStaff.said("refund.changed"),
+  );
+});
 
 export const refund = Effect.fn("payments.refund")(function* (
   input: InputOf<typeof payments, "refund">,
@@ -127,7 +149,7 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
 });
 
 const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
-  const { target, amount, keep, once, cause, seen, also = [] } = request;
+  const { target, amount, keep, once, cause, seen, left, also = [] } = request;
   const subject = yield* subjectOf(request);
   if (!subject) return;
   if ("payment" in subject && !isArrived(subject)) {
@@ -138,6 +160,8 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
 
   const name = nameOfTarget(request);
   const facts = yield* readFacts(subject);
+  if ("payment" in subject)
+    yield* checkLeft(leftOf(facts, subject.payment.id), left, subject.payment.currency);
   if (seen !== undefined && seen !== (yield* stateOf(facts)))
     return yield* staffRefusal("condition", forStaff.said("refund.changed"));
   const isRepeated = once !== null && (yield* wentBackBefore(facts, name, once));

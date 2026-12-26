@@ -189,15 +189,18 @@ it("treats the payment of an order as any other, for staff and for the site", as
     (await shop.staff("money.payments", { search: "asha", show: "all", cursor: null })).items,
   ).toMatchObject([{ id: payment, title: "Order 1001", standing: "paid" }]);
   expect(await shop.staff("money.payment", { id: payment })).toMatchObject({ order: id });
-  const prepare = () => shop.staff("money.prepare_refund", { payment });
-  const give = async (minorUnits: number, keep: boolean) =>
-    shop.staff("money.refund", {
+  const prepare = () => shop.staff("money.prepare_refund", { payment, left: null });
+  const give = async (minorUnits: number, keep: boolean) => {
+    const { left, seen } = await prepare();
+    return shop.staff("money.refund", {
       payment,
       amount: pounds(minorUnits),
       keep,
-      seen: (await prepare()).seen,
+      left,
+      seen,
       once: `${minorUnits}`,
     });
+  };
 
   expect(await prepare()).toMatchObject({
     left: pounds(5445),

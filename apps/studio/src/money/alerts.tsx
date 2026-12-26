@@ -84,7 +84,7 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
   // Money of a sale went to the bank or came back from it, and only a person knows what that means.
   const decides = refund === null && !asksWhichRefund && wantsDecision && payment !== undefined;
   const { data: prepared } = useQuery({
-    ...ask("money.prepare_refund", { payment: payment?.id ?? "" }),
+    ...ask("money.prepare_refund", { payment: payment?.id ?? "", left: payment?.left ?? null }),
     enabled: decides && canRefund,
   });
 

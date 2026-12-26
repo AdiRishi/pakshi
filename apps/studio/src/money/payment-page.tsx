@@ -65,7 +65,7 @@ export function PaymentPage() {
   });
   if (!payments) return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
-  if (query.data) return <OnePayment key={id} payment={query.data} />;
+  if (query.data) return <OnePayment key={id} payment={query.data} readAt={query.dataUpdatedAt} />;
   return (
     <Page title={title} back={back}>
       <Loaded from={query}>{() => null}</Loaded>
@@ -73,7 +73,12 @@ export function PaymentPage() {
   );
 }
 
-function OnePayment({ payment }: { payment: Payment }) {
+interface OnePaymentProps {
+  payment: Payment;
+  readAt: number;
+}
+
+function OnePayment({ payment, readAt }: OnePaymentProps) {
   const { id, title, amount, buyer, at, link, left } = payment;
   const text = useWords(words);
   const { momentInside } = useFormat();
@@ -81,6 +86,8 @@ function OnePayment({ payment }: { payment: Payment }) {
   const name = useBuyerName()(buyer);
   const back = useBack();
   const [isRefunding, setIsRefunding] = useState(false);
+  // Something may have gone back since then, so the next refund waits until the page knows.
+  const [closedAt, setClosedAt] = useState(0);
   const canGoBack = useCan()("payments.refund") && left.$money[0] > 0;
   const history = useHistoryOf({ kind: "payment", collection: null, id, name: title });
   return (
@@ -95,6 +102,7 @@ function OnePayment({ payment }: { payment: Payment }) {
               {
                 label: text.refund,
                 icon: <Undo2 aria-hidden />,
+                isDisabled: readAt < closedAt,
                 onAction: () => setIsRefunding(true),
               },
             ]
@@ -112,7 +120,15 @@ function OnePayment({ payment }: { payment: Payment }) {
       {link && <SendBill payment={payment} link={link} />}
       <Refunds refunds={payment.refunds} />
       <Story story={payment.story} />
-      {isRefunding && <Refund payment={payment} onClose={() => setIsRefunding(false)} />}
+      {isRefunding && (
+        <Refund
+          payment={payment}
+          onClose={() => {
+            setIsRefunding(false);
+            setClosedAt(Date.now());
+          }}
+        />
+      )}
     </Page>
   );
 }

@@ -203,6 +203,12 @@ export const money = contract("money", {
         payment: Schema.String,
         /** The name for `money.refund`, for `given`. */
         once: Schema.optionalKey(Schema.NonEmptyString),
+        /**
+         * What the page that somebody comes from says is left. If some of it went back since, that is
+         * refused with `condition`, and nobody refunds because of an old page. `null` for a page that
+         * says nothing about it.
+         */
+        left: Schema.NullOr(WireMoney),
       },
       output: Schema.Struct({
         /** What went back already under this name, for when the answer to `money.refund` got lost. */
@@ -240,7 +246,9 @@ export const money = contract("money", {
         amount: WireMoney,
         /** They keep the booking or the access. */
         keep: Schema.Boolean,
-        /** From `money.prepare_refund`. It is refused if something has changed since. */
+        /** From `money.prepare_refund`, like `seen`. */
+        left: WireMoney,
+        /** It is refused if something has changed since. */
         seen: Schema.String,
         /** The same as before, so that two clicks give the money back once. */
         once: Schema.NonEmptyString,

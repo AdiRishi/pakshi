@@ -60,7 +60,11 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const isAll = lines.every(({ id: line, left }) => counts.get(line) === left);
 
   const canRefund = can("payments.refund") && status !== "cancelled";
-  const prepared = useQuery({ ...ask("money.prepare_refund", { payment }), enabled: canRefund });
+  const prepared = useQuery({
+    ...ask("money.prepare_refund", { payment, left: null }),
+    staleTime: 0,
+    enabled: canRefund,
+  });
   const currency = useSite().shop?.currency ?? "";
   const [none, most = none] = [wireMoney(0, currency), prepared.data?.left];
   const isEmpty = prepared.isSuccess && most.$money[0] === 0;

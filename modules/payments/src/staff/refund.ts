@@ -13,7 +13,7 @@ import { askFirst } from "../refunding/ask-first.ts";
 import { decideTaken } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
-import { startRefund, stateOf } from "../refunding/refund.ts";
+import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
@@ -28,16 +28,19 @@ const nameOnce = (once: string) => `staff:${once}`;
 export const prepareRefund = Effect.fnUntraced(function* ({
   payment: id,
   once,
+  left,
 }: InputOf<typeof money, "prepare_refund">) {
   const { payments, refunds, sql } = yield* Books;
   const payment = yield* payments.one(id);
   if (!payment) return yield* missing();
   yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
+  const [given] =
+    once === undefined ? [] : yield* refunds.find(sql`target = ${id} AND once = ${nameOnce(once)}`);
+  // Whoever hears of their own refund doesn't have to know what is left.
+  if (!given) yield* checkLeft(leftOf(facts, id), left?.$money[0], payment.currency);
   const { currency, opens, subscriptionId, accountId } = payment;
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
-  const leftOf = (one: string) =>
-    totalOf(facts.payments.find((other) => other.id === one)?.holdings ?? []);
   const everything = { target: { payment: id }, amount: null, currency: null, keep: false };
   const all = planReturn({ ...everything, anyway: true }, facts);
   if ("refused" in all) return yield* Effect.die(new Error(`Nothing refuses it: ${all.refused}`));
@@ -52,11 +55,9 @@ export const prepareRefund = Effect.fnUntraced(function* ({
     all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
   const others = Map.groupBy(all.parts, (part) => part.payment);
   others.delete(id);
-  const [given] =
-    once === undefined ? [] : yield* refunds.find(sql`target = ${id} AND once = ${nameOnce(once)}`);
   return {
     given: given ? money(given.asked ?? 0) : null,
-    left: money(leftOf(id)),
+    left: money(leftOf(facts, id)),
     cancels: canCancel
       ? {
           records: all.removes,
@@ -68,7 +69,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
             title: facts.rows.payments.get(other)?.title ?? "",
             amount: money(totalOf(parts)),
           })),
-          usual: money(isUsual ? totalOf(all.parts) : leftOf(id)),
+          usual: money(isUsual ? totalOf(all.parts) : leftOf(facts, id)),
         }
       : null,
     byHandAt: yield* byHandAt(payment.paidBy),
@@ -92,6 +93,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
   payment,
   amount,
   keep,
+  left,
   seen,
   once,
 }: InputOf<typeof money, "refund">) {
@@ -107,6 +109,7 @@ export const refundByStaff = Effect.fnUntraced(function* ({
     once: nameOnce(once),
     cause: { _tag: "staff", name: yield* staffName },
     seen,
+    left: left.$money[0],
   }).pipe(Effect.provideService(Call, { ...call, extension: found.extension }));
   yield* decideTaken(payment);
 });

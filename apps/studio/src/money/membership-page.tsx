@@ -73,7 +73,7 @@ function OneMembership({ membership }: { membership: Membership }) {
         canStop
           ? [
               {
-                label: text.stop,
+                label: state === "stopped" ? text.stopNow : text.stop,
                 icon: <CircleStop aria-hidden />,
                 onAction: () => setIsStopping(true),
               },
