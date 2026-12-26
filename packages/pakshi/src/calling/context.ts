@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CallMessage } from "@repo/definition/wire";
 
+import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";
 import type { QuestionsByForm, Thanks } from "../worker/questions.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
@@ -12,6 +13,8 @@ export type Visitor = NonNullable<CallMessage["visitor"]>;
 export interface Context {
   /** For the log, which has the same ID in the Runtime. */
   readonly work: Work;
+  /** For code that isn't given the site, such as a query. */
+  readonly site: Pick<Scope, "ask" | "definition">;
   /** Sends a request to the Runtime Worker. */
   readonly askRuntime: (request: Request) => Promise<Response>;
   /** Looks up a secret of the site among the Worker's bindings. */
@@ -26,6 +29,8 @@ export interface Context {
   readonly page: string;
   /** The page of the site that they were on before this one. */
   readonly cameFrom: string | null;
+  /** The languages that the visitor reads, as a browser writes them. */
+  readonly reads: string;
   /** `null` in a handler. */
   readonly visitor: Visitor | null;
   /** What staff ask in the forms of the site. */
@@ -45,7 +50,7 @@ export interface Context {
 /** What the surroundings of a site say about every piece of its work. */
 type Surroundings = Pick<
   Context,
-  "work" | "askRuntime" | "findSecret" | "workflows" | "onlyLooks" | "origin"
+  "work" | "site" | "askRuntime" | "findSecret" | "workflows" | "onlyLooks" | "origin"
 >;
 
 /** For work without a visitor. Whoever starts it adds what it knows. */
@@ -53,6 +58,7 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   ...surroundings,
   page: "/",
   cameFrom: null,
+  reads: "",
   visitor: null,
   questions: {},
   thanks: null,
@@ -79,7 +85,7 @@ export function currentContext() {
   const context = contexts.getStore();
   if (!context)
     throw new Error(
-      "site only works while it answers a request or runs a handler. Use it inside a server function, a server route or a function in src/handlers.",
+      "site only works while it answers a request or runs a handler. Use it inside a query, an action, a server route or a function in src/handlers.",
     );
   return context;
 }

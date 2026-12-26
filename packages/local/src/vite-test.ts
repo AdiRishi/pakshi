@@ -6,6 +6,7 @@ import type { Plugin } from "vite";
 import type {} from "vitest/config";
 
 import { runtimeWorker } from "./bundled-runtime.ts";
+import { pageFunctions } from "./page-functions.ts";
 import { nothingLeaves, simulatedTexts } from "./runtime.ts";
 
 const setup = "virtual:pakshi/test-setup";
@@ -29,6 +30,7 @@ const storage = { r2Buckets: { FILES: "files" } };
 export function testPlugins(): Plugin[] {
   let testWorker = "";
   return [
+    ...pageFunctions(),
     {
       name: "pakshi:test",
       enforce: "pre",

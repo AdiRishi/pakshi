@@ -221,7 +221,7 @@ it("closes a bill with its record, and money on its way goes back", async () => 
   await guest.payAt(slow.url, { days: 2 });
   const checkout = guest.checkoutIn(await guest.agree(open.url)) ?? "";
   await site.data("data.write", {
-    changes: [{ change: "delete", collection: "stays", mine: false, id: stay, if: null }],
+    changes: [{ change: "delete", collection: "stays", id: stay, if: null }],
   });
   expect((await guest.get(open.url)).text).toContain("This payment was cancelled");
   await site.settleDown();

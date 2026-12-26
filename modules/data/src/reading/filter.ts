@@ -2,8 +2,8 @@ import type { Where } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { holdsMany, type Scalar } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { filterOf, valueOf } from "../conditions/sql.ts";
@@ -12,7 +12,7 @@ import type { SiteCollections } from "../schema/collections.ts";
 import { isContent, type Collection, type StoredField } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
 import { visible } from "./rows.ts";
-import type { Condition } from "./scope.ts";
+import { type Condition, readableTo } from "./scope.ts";
 
 interface Reader {
   readonly collections: SiteCollections;
@@ -28,102 +28,93 @@ const joined = (conditions: readonly Condition[], how: "AND" | "OR"): Condition 
   values: conditions.flatMap(({ values }): readonly Scalar[] => values),
 });
 
+const refuse = (collection: Collection, field: string, message: string, fix?: string) =>
+  new Refusal({
+    code: "invalid",
+    message,
+    ...(fix !== undefined && { fix }),
+    collection: collection.name,
+    fields: [field],
+  });
+
 /**
  * What a read of the site wants. Beside the fields of the collection, it can follow a reference, as
  * in `{ teacher: { city: "Leeds" } }`, and one line of several can be enough.
  */
-export function readFilter(
+export const readFilter = Effect.fnUntraced(function* (
   collection: Collection,
   where: Where,
   reader: Reader,
-): Result.Result<Condition, Refusal> {
+) {
   const { or, ...line } = where;
-  const whole = lineOf(collection, line, reader);
+  const whole = yield* lineOf(collection, line, reader);
   if (or === undefined) return whole;
   const lines = Option.getOrUndefined(readLines(or));
   if (!lines)
-    return Result.fail(
-      new Refusal({
-        code: "invalid",
-        message: `or in a filter of ${collection.name} needs a list, as in or: [{ ... }, { ... }].`,
-        collection: collection.name,
-        fields: ["or"],
-      }),
+    return yield* refuse(
+      collection,
+      "or",
+      `or in a filter of ${collection.name} needs a list, as in or: [{ ... }, { ... }].`,
     );
   if (lines.some((one) => !Object.keys(one).length))
-    return Result.fail(
-      new Refusal({
-        code: "invalid",
-        message: `or in a filter of ${collection.name} has an empty line, and that would match everything.`,
-        fix: "Leave the line out, or say what it should match.",
-        collection: collection.name,
-        fields: ["or"],
-      }),
+    return yield* refuse(
+      collection,
+      "or",
+      `or in a filter of ${collection.name} has an empty line, and that would match everything.`,
+      "Leave the line out, or say what it should match.",
     );
   // Without a line there is nothing that could match.
   const none: Condition = { text: "0", values: [] };
-  return Result.map(
-    Result.all([whole, ...lines.map((one) => lineOf(collection, one, reader))]),
-    ([every, ...some]) => joined([every, some.length ? joined(some, "OR") : none], "AND"),
-  );
-}
+  const some = yield* Effect.forEach(lines, (one) => lineOf(collection, one, reader));
+  return joined([whole, some.length ? joined(some, "OR") : none], "AND");
+});
 
 /** Every part of a line must match. */
-function lineOf(
-  collection: Collection,
-  line: Where,
-  reader: Reader,
-): Result.Result<Condition, Refusal> {
+const lineOf = Effect.fnUntraced(function* (collection: Collection, line: Where, reader: Reader) {
   const references = new Map(
     [...collection.fields.values()].flatMap((stored): [string, StoredField][] => {
       const name = stored.field.kind === "reference" && includedName(stored.name, stored.field);
       return name ? [[name, stored]] : [];
     }),
   );
-  const parts = Object.entries(line).map(([name, wanted]) => {
+  const parts = yield* Effect.forEach(Object.entries(line), ([name, wanted]) => {
     const reference = references.get(name);
-    return reference
-      ? through(collection, reference, name, wanted, reader)
-      : Result.map(readWhere(collection, { [name]: wanted }), (tests) =>
-          filterOf(collection, tests, "e"),
-        );
+    if (reference) return through(collection, reference, name, wanted, reader);
+    return Effect.map(
+      Effect.fromResult(readWhere(collection, { [name]: wanted })),
+      (tests): Condition => filterOf(collection, tests, "e"),
+    );
   });
-  return Result.map(Result.all(parts), (all) =>
-    all.length ? joined(all, "AND") : { text: "1", values: [] },
-  );
-}
+  return parts.length ? joined(parts, "AND") : ({ text: "1", values: [] } satisfies Condition);
+});
 
 /** Follows a reference to what the reader could read there. Of several, one has to match. */
-function through(
+const through = Effect.fnUntraced(function* (
   collection: Collection,
   { name, field }: StoredField,
   followed: string,
   wanted: Where[string],
   { collections, language }: Reader,
-): Result.Result<Condition, Refusal> {
+) {
   const target = field.kind === "reference" ? collections.get(field.to) : undefined;
   const line = Option.getOrUndefined(readLine(wanted));
   if (!target || !line || !Object.keys(line).length)
-    return Result.fail(
-      new Refusal({
-        code: "invalid",
-        message: `${collection.name}.${followed} follows a reference, so its filter needs fields of ${target?.name ?? "what it points at"}.`,
-        fix: `Write ${followed}: { ... }, or filter by ${name}.`,
-        collection: collection.name,
-        fields: [name],
-      }),
+    return yield* refuse(
+      collection,
+      name,
+      `${collection.name}.${followed} follows a reference, so its filter needs fields of ${target?.name ?? "what it points at"}.`,
+      `Write ${followed}: { ... }, or filter by ${name}.`,
     );
+  const reachable = yield* readableTo(target, "t");
+  const filter = filterOf(target, yield* Effect.fromResult(readWhere(target, line)), "t");
   const inLanguage = isContent(target.definition) ? `t.language = ${literal(language)}` : "1";
-  return Result.map(readWhere(target, line), (tests) => {
-    const { text, values } = filterOf(target, tests, "t");
-    const found = `SELECT t.id FROM ${target.source} t
-      WHERE ${visible(target, "t")} AND ${inLanguage} AND ${text}`;
-    const value = valueOf(collection, name, "e");
-    return {
-      text: holdsMany(field)
-        ? `EXISTS (SELECT 1 FROM json_each(${value}) r WHERE r.value IN (${found}))`
-        : `${value} IN (${found})`,
-      values,
-    };
-  });
-}
+  const found = `SELECT t.id FROM ${target.source} t
+    WHERE ${visible(target, "t")} AND ${inLanguage} AND ${reachable.text} AND ${filter.text}`;
+  const value = valueOf(collection, name, "e");
+  return {
+    text: holdsMany(field)
+      ? `EXISTS (SELECT 1 FROM json_each(${value}) r WHERE r.value IN (${found}))`
+      : `${value} IN (${found})`,
+    values: [...reachable.values, ...filter.values],
+  } satisfies Condition;
+});

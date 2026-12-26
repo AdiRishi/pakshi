@@ -7,15 +7,15 @@ import { site } from "./site";
 export async function isStudent() {
   const [courses, bookings, lessons] = await Promise.all([
     listOpenCourses(),
-    site.data.bookings.mine.count(),
-    site.data.lessons.mine.count(),
+    site.data.bookings.count(),
+    site.data.lessons.count(),
   ]);
   return courses.length + bookings + lessons > 0;
 }
 
 export async function listHomework() {
   await site.accounts.require();
-  return await site.data.homework.mine.all({ orderBy: { createdAt: "desc" } });
+  return await site.data.homework.all({ orderBy: { createdAt: "desc" } });
 }
 
 /** Returns what stopped it, for the student. */
@@ -25,14 +25,14 @@ export async function sendHomework(homework: { who: string; note: string; record
     return "Homework is for students. Book a class or start a course first.";
   try {
     await site.rateLimit("homework", { times: 10, per: "day" });
-    await site.data.homework.mine.create(homework);
+    await site.data.homework.create(homework);
   } catch (error) {
     if (refused(error, "too_many"))
       return "Ten recordings in one day! Rest your voice, and send me more tomorrow.";
     if (refused(error, "invalid")) return error.message;
     throw error;
   }
-  await site.email.send({
+  await site.system.email.send({
     to: "staff",
     subject: `Homework from ${homework.who}`,
     text: "Listen and answer in Studio, under Homework.",

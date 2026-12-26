@@ -15,11 +15,10 @@ export interface PageOptions {
 export const listingOf = ({ limit, cursor, page, total }: PageOptions = {}) => ({
   limit: limit ?? refuseToRun("noLimit"),
   cursor: cursor ?? null,
-  page: page ?? null,
-  total: total ?? false,
-  isAll: false,
+  ...(page !== undefined && { page }),
+  ...(total && { total }),
 });
-type Listing = ReturnType<typeof listingOf>;
+type Listing = ReturnType<typeof listingOf> & { readonly isAll?: true };
 
 interface Answered<One> {
   readonly items: readonly One[];
@@ -52,8 +51,6 @@ export function everything<One>(
       const page: Page<One, boolean> = await read({
         limit: atOnce,
         cursor,
-        page: null,
-        total: false,
         isAll: true,
       });
       yield* page.items;

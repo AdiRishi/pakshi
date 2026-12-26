@@ -12,21 +12,50 @@ export interface Condition {
   readonly values: readonly Scalar[];
 }
 
-export interface Asked {
-  readonly mine: boolean;
-  readonly language: string | null;
-}
+/** Whether somebody asks for themselves. The business and staff reach the records of everybody. */
+export const asksForThemselves = Effect.map(Call, ({ actor }) => actor === "visitor");
 
-/** The account of the visitor, for `mine`. */
-export const signedIn = Effect.fnUntraced(function* ({ name, definition }: Collection) {
-  if (!definition.owned)
-    return yield* new Refusal({
-      code: "invalid",
-      message: `The records of ${name} belong to nobody, so there is no mine.`,
-      fix: `Add owned: true to ${name}.`,
-      collection: name,
-    });
+/** Nobody owns these, so only the business can say who may see one. */
+const notTheirs = ({ name }: Collection) =>
+  new Refusal({
+    code: "invalid",
+    message: `${name} has no owner, so only the business reaches its records.`,
+    fix: `Use site.system.data.${name}, and return only what this visitor may see. If each record belongs to the visitor who made it, add owned: true to ${name}.`,
+    collection: name,
+  });
+
+/** The account whose records somebody writes. `null` for the business, which writes those of anybody. */
+export const ownerToWrite = Effect.fnUntraced(function* (collection: Collection) {
+  if (!(yield* asksForThemselves)) return null;
+  if (!collection.definition.owned) return yield* notTheirs(collection);
   return yield* (yield* CurrentAccount).require;
+});
+
+/** No account has this ID, so nothing belongs to it. */
+const nobody = "";
+
+/**
+ * Whose records and files somebody may name in what they write: only their own, so nobody reaches
+ * what somebody else has by pointing at it. `null` for the business, which names anybody's. Ask it
+ * only where the values come from whoever asks.
+ */
+export const namesOnlyOf = Effect.gen(function* () {
+  if (!(yield* Call).visitor) return null;
+  return (yield* (yield* CurrentAccount).id) ?? nobody;
+});
+
+/**
+ * Which records of a collection somebody may read. Content is for everybody. Of the rest, a visitor
+ * gets their own, and none as long as they aren't signed in.
+ */
+export const readableTo = Effect.fnUntraced(function* (collection: Collection, table: string) {
+  const { definition } = collection;
+  const all: Condition = { text: "1", values: [] };
+  if (isContent(definition) || !(yield* asksForThemselves)) return all;
+  if (!definition.owned) return yield* notTheirs(collection);
+  const account = yield* (yield* CurrentAccount).id;
+  if (account === null) return { ...all, text: "0" };
+  return { text: `${table}.account_id = ?`, values: [account] } satisfies Condition;
 });
 
 /** The language to read, which is the first one of the site unless somebody asks for another. */
@@ -40,12 +69,16 @@ export const chooseLanguage = Effect.fnUntraced(function* (asked: string | null)
   });
 });
 
-/** Which rows a caller may see at all. Every read of the site starts with this. */
-export const scopeOf = Effect.fnUntraced(function* (collection: Collection, asked: Asked) {
-  const condition = (text: string, values: readonly Scalar[]): Condition => ({ text, values });
+/** Which rows somebody may see at all. Every read of the site starts with this. */
+export const scopeOf = Effect.fnUntraced(function* (
+  collection: Collection,
+  { language }: { readonly language: string | null },
+) {
   if (isContent(collection.definition))
-    return condition("e.language = ?", [yield* chooseLanguage(asked.language)]);
-  const text = visible(collection, "e");
-  if (!asked.mine) return condition(text, []);
-  return condition(`${text} AND e.account_id = ?`, [yield* signedIn(collection)]);
+    return {
+      text: "e.language = ?",
+      values: [yield* chooseLanguage(language)],
+    } satisfies Condition;
+  const { text, values } = yield* readableTo(collection, "e");
+  return { text: `${visible(collection, "e")} AND ${text}`, values } satisfies Condition;
 });

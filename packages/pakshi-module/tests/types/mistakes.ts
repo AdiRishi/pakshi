@@ -49,7 +49,7 @@ defineExtension({
   needs: ["accounts"],
   data: {},
   // @ts-expect-error
-  setup: (own, _options: {}) => ({ invite: (email: string) => own.accounts.add({ email }) }),
+  setup: (own, _options: {}) => ({ invite: (email: string) => own.system.accounts.add({ email }) }),
 });
 // 128. An extension that sends emails without asking for it
 defineExtension({
@@ -57,7 +57,7 @@ defineExtension({
   data: {},
   setup: (own, _options: {}) => ({
     // @ts-expect-error
-    hello: () => own.email.send({ to: "staff", subject: "x", text: "x" }),
+    hello: () => own.system.email.send({ to: "staff", subject: "x", text: "x" }),
   }),
 });
 const kitepay = definePaymentProvider({

@@ -313,7 +313,7 @@ export function records<
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
   /**
-   * Each record belongs to an account. It gets `accountId`, and `site.data.<name>.mine` reads and
+   * Each record belongs to an account. It gets `accountId`, and `site.data.<name>` reads and
    * writes only the records of the visitor. `whenAccountDeleted` says what happens to them when the
    * account goes.
    */

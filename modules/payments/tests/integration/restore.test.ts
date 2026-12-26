@@ -192,6 +192,80 @@ it("says whose sale it lost and what went back of it, and is silent if all of it
   expect(await words()).toHaveLength(1);
 });
 
+it("follows what happens to a sale that it lost, until nobody has to do anything", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const restore = await site.backUp();
+  await asha.buy({ title: "A course", amount: 2500 });
+  const [paid] = await site.bank.payments();
+  const reference = paid?.reference ?? "";
+  await restore();
+  await site.hourly();
+  const words = async () => (await site.staff("money.alerts", {})).map((one) => one.words);
+  expect(await words()).toEqual([expect.stringContaining("give the money back there")]);
+
+  // Staff do as the alert says, in two parts.
+  await site.bank.takeBack(reference, "refund", 1000);
+  await site.hourly();
+  expect(await words()).toEqual([expect.stringContaining("£10.00 of it went back already")]);
+  await site.bank.takeBack(reference, "refund", 1500);
+  await site.hourly();
+  expect(await words()).toEqual([]);
+  await site.hourly();
+  expect(await words()).toEqual([]);
+});
+
+it("waits for the bank before it calls a disputed sale that it lost done", async () => {
+  const site = await openSite();
+  const restore = await site.backUp();
+  await browserOf(site, "asha").buy({ title: "A course", amount: 2500 });
+  const [paid] = await site.bank.payments();
+  await site.bank.takeBack(paid?.reference ?? "", "dispute", 2500);
+  await restore();
+  await site.hourly();
+  const words = async () => (await site.staff("money.alerts", {})).map((one) => one.words);
+  expect(await words()).toEqual([expect.stringContaining("before the bank has decided")]);
+  await site.advance(40 * day);
+  const [dispute] = await site.bank.refunds();
+  await site.bank.decide(dispute?.id ?? "", "won");
+  await site.hourly();
+  const [after] = await words();
+  expect(after).toContain("asha@home.example paid £25.00");
+  expect(after).not.toContain("decided");
+});
+
+it("doesn't ask staff to give back money for a sale that it finds again", async () => {
+  const site = await openSite();
+  const pay = (payment: string) =>
+    site.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  const mistake = async (payment: string) => {
+    const { left } = await site.staff("money.payment", { id: payment });
+    const wrong = { payment, left, reason: "Another Asha", outcome: "owed" } as const;
+    return site.staff("money.was_a_mistake", wrong);
+  };
+  const asha = browserOf(site, "asha");
+  const { id } = await asha.start({ title: "A course", amount: 2500 });
+  await pay(id);
+  const restore = await site.backUp();
+  const { instead } = await mistake(id);
+  const bill = await site.staff("money.payment", { id: instead ?? "" });
+  await asha.payAt(bill.link ?? "");
+  await restore();
+  await site.hourly();
+  expect(await site.staff("money.alerts", {})).toHaveLength(2);
+
+  // The mistake is gone from the books too, so staff take the money away once more.
+  await mistake(id);
+  await site.hourly();
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id: instead ?? "" })).toMatchObject({
+    standing: "paid",
+  });
+  expect(await site.staff("money.alerts", {})).toEqual([
+    expect.objectContaining({ words: expect.stringContaining("nobody but you knows which cash") }),
+  ]);
+});
+
 it("compares its books in steps, however many payments are open", async () => {
   const site = await openSite();
   const cara = browserOf(site, "cara");

@@ -212,7 +212,7 @@ it("lets an owner set the address of somebody who has what Studio shows to nobod
   const olga = await openAsOwner("Olga");
   const hal = await openAsColleague(olga, "Hal", "helper");
   const accountId = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
-  const letter = { change: "create", collection: "letters", mine: false, id: "a" };
+  const letter = { change: "create", collection: "letters", id: "a" };
   const written = await askAsSite(
     "data.write",
     { changes: [{ ...letter, values: { topic: "Spring", accountId } }] },
@@ -299,7 +299,7 @@ it("gives somebody who lost their mailbox another address, with a code and a lin
   const olga = await openAsOwner("Olga");
   const before = "asha@home.example";
   const id = await addPerson({ email: before, name: "Asha Rao", level: 3 });
-  const letter = { change: "create", collection: "letters", mine: false, id: "a" };
+  const letter = { change: "create", collection: "letters", id: "a" };
   const values = { topic: "Spring", accountId: id };
   await askAsSite("data.write", { changes: [{ ...letter, values }] }, null);
   await rows(`UPDATE accounts SET email_proven = 1, joined_at = 1`);

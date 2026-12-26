@@ -135,7 +135,7 @@ site.action("bookings", "came", {
   needs: "bookings.edit",
   when: { came: false },
   async run({ record }) {
-    await site.data.bookings.update(record.id, { came: true });
+    await site.system.data.bookings.update(record.id, { came: true });
     return `${record.name} is marked as here.`;
   },
 });
@@ -145,9 +145,9 @@ site.action("bookings", "move", {
   needs: "bookings.edit",
   input: { classId: field.reference({ to: "classes", label: "To which class?" }) },
   async run({ record, input }) {
-    await site.data.bookings.update(record.id, input);
-    const to = await site.data.classes.get({ id: input.classId });
-    await site.email.send({
+    await site.system.data.bookings.update(record.id, input);
+    const to = await site.system.data.classes.get({ id: input.classId });
+    await site.system.email.send({
       to: record.email,
       subject: "Your class has changed",
       text: `You are in ${to?.title ?? "another class"} now. ${to?.url ?? ""}`,
@@ -161,7 +161,7 @@ site.action("bookings", "cancel", {
   needs: "payments.refund",
   confirm: "Their place goes to someone else.",
   async run({ record }) {
-    await site.payments.refund({ bookings: record.id });
+    await site.system.payments.refund({ bookings: record.id });
     return "Cancelled. The money is on its way.";
   },
 });
@@ -216,14 +216,14 @@ site.report("next-classes", {
     income: field.money({ currency: "GBP" }),
   },
   async rows() {
-    const classes = await site.data.classes.all({
+    const classes = await site.system.data.classes.all({
       where: { starts: { gt: site.now() } },
       orderBy: { starts: "asc" },
     });
     return Promise.all(
       classes.map(async ({ id, title, starts, price }) => {
-        const booked = await site.data.bookings.count({ where: { classId: id } });
-        const left = await site.data.bookings.left({ classId: id });
+        const booked = await site.system.data.bookings.count({ where: { classId: id } });
+        const left = await site.system.data.bookings.left({ classId: id });
         return { title, starts, booked, left, income: money.times(price, booked) };
       }),
     );

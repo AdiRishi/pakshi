@@ -2,9 +2,9 @@ import { type RecordOf, refused } from "pakshi";
 
 import { site } from "./site";
 
-export async function pack(parcel: RecordOf<typeof site.data.parcels>) {
+export async function pack(parcel: RecordOf<typeof site.system.data.parcels>) {
   try {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       // If someone packed or changed the parcel since it was read, nothing below is saved either.
       data.parcels.update(
         parcel.id,

@@ -59,6 +59,17 @@ export const access = contract("access", {
       who: { visitor: true },
       reads: true,
     }),
+    opened: operation({
+      says: "Which of these entries an account may open.",
+      input: {
+        accountId: Schema.String,
+        collection: Schema.String,
+        ids: Schema.Array(Schema.String),
+      },
+      output: Schema.Array(Schema.String),
+      who: { modules: true },
+      reads: true,
+    }),
     holders: operation({
       says: "Everyone who may open something in a collection now, with the reasons, page by page.",
       input: {
@@ -81,7 +92,7 @@ export const access = contract("access", {
       says: "Gives access without a payment. Giving the same again replaces when it ends.",
       input: { ...whom, opens: Opens, until: Schema.NullOr(WireDate) },
       output: Schema.Void,
-      who: { staff: { can: "people.edit" } },
+      who: { staff: { can: "people.edit" }, business: true },
       many,
       thing: "access",
     }),
@@ -89,7 +100,7 @@ export const access = contract("access", {
       says: "Ends what was given. What somebody paid for stays open until that is refunded or over. Staff hear it if there was nothing to end.",
       input: { ...whom, opens: Opens },
       output: Schema.Void,
-      who: { staff: { can: "people.edit" } },
+      who: { staff: { can: "people.edit" }, business: true },
       many,
       thing: "access",
     }),

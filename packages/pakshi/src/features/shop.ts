@@ -154,7 +154,7 @@ export interface Shop<S extends SiteDefinition> {
     >,
   ): Promise<{ readonly url: string }>;
   readonly orders: {
-    /** For a visitor it finds only their own. In src/handlers it finds any. */
+    /** `site` finds only the visitor's own, and `site.system` any. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;

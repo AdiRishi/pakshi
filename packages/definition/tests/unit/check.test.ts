@@ -1,3 +1,4 @@
+import { siteFormat } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { checkDefinition, checkProvider } from "../../src/check.ts";
@@ -13,7 +14,7 @@ const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en-GB"],

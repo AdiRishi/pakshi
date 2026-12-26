@@ -10,7 +10,7 @@ site.action("lots", "write-off", {
   when: { left: { gt: 0 } },
   confirm: "What is left of it no longer counts as stock.",
   async run({ record }) {
-    await site.data.lots.update(record.id, { left: 0 });
+    await site.system.data.lots.update(record.id, { left: 0 });
     return `${record.left} taken out of the stock.`;
   },
 });
@@ -64,7 +64,7 @@ site.job("monday-email", {
     const showLot = ({ useBy, left, food, shelf }: (typeof soon)[number]) =>
       `${showUseBy(useBy)}: ${left} x ${food}, shelf ${shelf}`;
 
-    await site.email.send({
+    await site.system.email.send({
       to: "staff",
       subject: `This week: ${short.length} short, ${soon.length - late.length} to use soon`,
       text: [

@@ -19,8 +19,8 @@ interface Project {
 /** Reads the memberships each time, so whoever is removed can do nothing from that moment on. */
 export async function findRole(accountId: string, { id, organizationId }: Project) {
   const [everywhere, here] = await Promise.all([
-    site.data.memberships.get({ accountId, organizationId }),
-    site.data.projectMemberships.get({ accountId, projectId: id, organizationId }),
+    site.system.data.memberships.get({ accountId, organizationId }),
+    site.system.data.projectMemberships.get({ accountId, projectId: id, organizationId }),
   ]);
   if (!everywhere && !here) return null;
   return everywhere?.role === "admin" || here?.role === "admin" ? "admin" : "developer";
@@ -40,7 +40,7 @@ export async function openProjectFor(
   name: string,
   needed: Role,
 ) {
-  const project = await site.data.projects.get({ name });
+  const project = await site.system.data.projects.get({ name });
   const isKey = "keyId" in who;
   const role = project && (await (isKey ? checkKey(who, project) : findRole(who.id, project)));
   if (!project || !role) throw new NoProject({ project: name });
@@ -56,7 +56,7 @@ export class NoOrganization extends Error {
 
 /** With the role of somebody in it, or `null` if they aren't. */
 export async function findOrganizationOf(accountId: string, id: string) {
-  const membership = await site.data.memberships.get(
+  const membership = await site.system.data.memberships.get(
     { accountId, organizationId: id },
     { include: { organization: true } },
   );
@@ -72,10 +72,10 @@ export async function openOrganizationFor(accountId: string, id: string, needed:
 
 /** An organization starts with the name or the email address of whoever it was made for. */
 export const renameOrganization = (id: string, name: string) =>
-  site.data.organizations.update(id, { name });
+  site.system.data.organizations.update(id, { name });
 
 export async function listOrganizations(accountId: string) {
-  const memberships = await site.data.memberships.all({
+  const memberships = await site.system.data.memberships.all({
     where: { accountId },
     orderBy: { createdAt: "asc" },
     include: { organization: true },
@@ -93,7 +93,7 @@ interface NewAdmin {
 
 /** Adds an organization with its first admin to a batch, and gives its ID. */
 export function createOrganization(
-  data: BatchOf<typeof site>,
+  data: BatchOf<typeof site.system>,
   { id: accountId, email, name }: NewAdmin,
   settings: { readonly madeFor: string | null; readonly projectLimit?: number },
 ) {
@@ -115,9 +115,9 @@ export async function addOrganization({
   ...account
 }: NewAdmin & { readonly guest: boolean }) {
   const madeFor = account.id;
-  if (guest || (await site.data.organizations.get({ madeFor }))) return;
+  if (guest || (await site.system.data.organizations.get({ madeFor }))) return;
   try {
-    await site.batch((data) => void createOrganization(data, account, { madeFor }));
+    await site.system.batch((data) => void createOrganization(data, account, { madeFor }));
   } catch (error) {
     // They have opened two pages at once.
     if (!refused(error, "duplicate")) throw error;

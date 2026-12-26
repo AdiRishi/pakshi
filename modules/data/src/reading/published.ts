@@ -2,7 +2,7 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { filesIn, findFiles, isOutdated, textOf } from "@repo/fields";
 import type { Files } from "@repo/files";
 import type { siteListing } from "@repo/module/contract";
-import { Call, Database, type Refusal } from "@repo/module/runtime";
+import { Call, Database, type Modules, type Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,7 +27,7 @@ export interface EntryTexts {
   readonly fields: readonly FieldText[];
 }
 
-type Services = Database | Files | Accounts | CurrentAccount | Collections;
+type Services = Database | Files | Accounts | CurrentAccount | Collections | Modules;
 
 /**
  * What visitors can read now, for modules that find it in another way. They name collections of the
@@ -82,7 +82,7 @@ export class Published extends Context.Service<
       const inModule = <A, E>(work: Effect.Effect<A, E, Services | Call>) =>
         Effect.provideContext(work, services);
       const open = (name: string) => Effect.orDie(findCollection(name));
-      const asVisitors = { mine: false, include: [], withPrivate: false } as const;
+      const asVisitors = { include: [], withPrivate: false } as const;
 
       return Published.of({
         find: (collection, by, language) =>

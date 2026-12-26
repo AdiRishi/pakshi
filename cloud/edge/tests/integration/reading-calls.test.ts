@@ -34,7 +34,7 @@ const readingCalls = all.flatMap((one) => {
 
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-const bookings = { collection: "bookings", mine: false, language: null };
+const bookings = { collection: "bookings", language: null };
 const issuer = {
   legalName: "Walks Ltd",
   legalForm: "",
@@ -53,7 +53,7 @@ const issuer = {
   collects: [],
 };
 const withFields = { include: [], withPrivate: true };
-const firstPage = { limit: 10, cursor: null, page: null, total: false, isAll: false };
+const firstPage = { limit: 10, cursor: null };
 /** What each of them is asked for. A new one needs a line here. */
 const inputs = (booking: string, account: string, file: string) => ({
   "access.has": { collection: "routes", id: "1", accountId: account },
@@ -70,6 +70,8 @@ const inputs = (booking: string, account: string, file: string) => ({
   "data.left": { collection: "bookings", place: {} },
   "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], ...firstPage },
   "data.preview": {},
+  "data.read_input": { fields: { name: { kind: "text" } }, values: { name: "Ana" }, files: {} },
+  "data.say_why": { code: "full", problems: [], fields: [], inputs: [], id: "1", reads: "en" },
   "email.list": {},
   "email.logo": {},
   "email.open": { id: "payments.paid" },

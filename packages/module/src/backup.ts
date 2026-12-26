@@ -1,6 +1,9 @@
+/** The time that a copy shows, in milliseconds, for the statements in `afterwards`. */
+export const timeOfCopy = "(SELECT taken_at FROM pakshi_restores ORDER BY rowid DESC LIMIT 1)";
+
 /**
- * What a module says about copying its tables. In the statements, `$moment` stands for the time that
- * the copy shows, in milliseconds.
+ * What a module says about copying its tables. It is SQL, because the command changes the copy on the
+ * computer of whoever makes it, and only this version of the Runtime knows its own tables.
  */
 export interface BackupRules {
   /**

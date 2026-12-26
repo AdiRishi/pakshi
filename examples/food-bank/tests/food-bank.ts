@@ -21,7 +21,7 @@ export async function startFoodBank() {
   const visitor = await local.visitor();
   const run = <T>(code: () => PromiseLike<T>) => visitor.run(code);
   const addPartner = async (name: string) =>
-    (await run(() => site.data.partners.create({ name }))).id;
+    (await run(() => site.system.data.partners.create({ name }))).id;
   const school = await addPartner("Hill School");
   const practice = await addPartner("Quay Practice");
 
@@ -46,7 +46,7 @@ export async function startFoodBank() {
   };
   const newest = () =>
     run(async () => {
-      const { items } = await site.data.referrals.list({
+      const { items } = await site.system.data.referrals.list({
         orderBy: { createdAt: "desc" },
         limit: 1,
       });
@@ -69,12 +69,17 @@ export async function startFoodBank() {
     addFood: (
       name: string,
       lots: { left: number; useBy?: string }[],
-      values: Partial<Parameters<typeof site.data.foods.create>[0]> = {},
+      values: Partial<Parameters<typeof site.system.data.foods.create>[0]> = {},
     ) =>
       run(async () => {
-        const { id } = await site.data.foods.create({ name, shelf: "A1", wanted: 10, ...values });
+        const { id } = await site.system.data.foods.create({
+          name,
+          shelf: "A1",
+          wanted: 10,
+          ...values,
+        });
         for (const lot of lots)
-          await site.data.lots.create({ foodId: id, arrived: lot.left, ...lot });
+          await site.system.data.lots.create({ foodId: id, arrived: lot.left, ...lot });
         return id;
       }),
   };

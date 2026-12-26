@@ -55,7 +55,7 @@ export const makeWish = createServerFn({ method: "POST" })
       if (refused(error, "too_many")) return "You have sent many wishes. Try again in an hour.";
       throw error;
     }
-    await site.data.wishes.create(data);
+    await site.system.data.wishes.create(data);
     throw redirect({ to: "/thanks" });
   });
 ```
@@ -100,6 +100,27 @@ import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!</p> });
 ```
+
+## Who acts: the visitor or the business
+
+`site` acts for the visitor who opened the page. `site.system` acts for the business, and nobody is asked who they are. Both have the same parts with the same names.
+
+| | `site` | `site.system` |
+| --- | --- | --- |
+| Content | What staff published | The same |
+| Records with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own | Everybody's |
+| Other records, and the answers of a form | Aren't there. Whoever has a [private link](./records.mdx#give-somebody-without-an-account-a-link) can read that record. | All of them |
+| `include: { account: true }` and [other people](./accounts.mdx#name-another-person-in-a-record) | Their `id` and `name` | The whole account |
+| `accounts` | `current()` and `require()` | Anybody's account: `get`, `list`, `all`, `add`, `update` |
+| `access` | Whether the visitor may open something | The same for any account, and `give`, `end` and `holders` |
+| `left` on any collection | How many places are free, with those that the visitor holds while they pay | How many are free for somebody else |
+| `payments`, `shop.orders` | `get` and `all` find what the visitor paid or ordered | Everybody's |
+| `email` | Isn't there | `send` |
+
+- **Before a page returns something from `site.system`, check that this visitor may see it.** Pakshi doesn't.
+- **Before you save with `site.system` what a visitor chose, read it with `site.data`.** `site.data`, `site.payments.start` and a form refuse the ID of somebody else's record. `site.system` takes it, because the business may name anybody's.
+- **In `src/handlers` there is no visitor, so only `site.system` works there.** That is also true for a function in another file that a handler calls. `site` throws there with the name to use.
+- `site.now()`, `today`, `at`, `url` and `secrets` are the same for both and stand on `site`.
 
 ## Rules that cost people time
 
@@ -254,7 +275,7 @@ export const Route = createFileRoute("/hooks/weather")({
       async POST({ request }) {
         if (request.headers.get("X-Key") !== site.secrets.WEATHER_KEY)
           return new Response("Not found", { status: 404 });
-        await site.data.wishes.create({ text: "An umbrella" });
+        await site.system.data.wishes.create({ text: "An umbrella" });
         return new Response(null, { status: 204 });
       },
     },

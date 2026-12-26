@@ -8,16 +8,21 @@ import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { include } from "./include.ts";
+import { whatOpens } from "./opened.ts";
 import { present } from "./present.ts";
-import { columnsOf, parseMore, type SavedRow } from "./rows.ts";
-import { chooseLanguage, scopeOf, type Condition } from "./scope.ts";
+import { columnsOf, parseMore, type SavedRow, visible } from "./rows.ts";
+import { asksForThemselves, chooseLanguage, scopeOf, type Condition } from "./scope.ts";
 import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const { sql } = yield* Database;
   const collection = yield* findCollection(input.collection);
-  const scope = yield* scopeOf(collection, input);
+  // Whoever holds a private link reads the record, whoever it belongs to.
+  const scope =
+    "key" in input.by && isPrivateLink(collection, input.by.key)
+      ? { text: visible(collection, "e"), values: [] }
+      : yield* scopeOf(collection, input);
   const by: Condition =
     "id" in input.by
       ? { text: "e.id = ?", values: [input.by.id] }
@@ -34,7 +39,12 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
         [...scope.values, ...by.values],
       );
   const { withPrivate, language, currency } = input;
-  const found = yield* present(collection, rows, { withPrivate, whole: true, currency });
+  const found = yield* present(collection, rows, {
+    withPrivate,
+    ...(withPrivate && { opens: yield* whatOpens(collection, rows) }),
+    whole: true,
+    currency,
+  });
   const collections = yield* (yield* Collections).all;
   const written = single
     ? found.map((row): Row => ({
@@ -49,27 +59,31 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   return all[0] ?? null;
 });
 
+const isPrivateLink = ({ fields }: Collection, key: Row) => {
+  const [name, ...others] = Object.keys(key);
+  return !others.length && fields.get(name ?? "")?.field.kind === "privateLink";
+};
+
 /** The fields of a `unique` rule, a slug or a private link's token. */
 export const keyCondition = Effect.fnUntraced(function* (
   collection: Collection,
   key: Row,
-  { mine, language }: { readonly mine: boolean; readonly language: string | null },
+  { language }: { readonly language: string | null },
 ) {
   const { name, definition, fields } = collection;
   const names = Object.keys(key);
   const same = (rule: readonly string[]) =>
     rule.length === names.length && rule.every((one) => names.includes(one));
   const rules = [
-    ...(definition.unique ?? []),
-    // `mine` already says whose they are.
-    ...(mine
+    // A visitor only finds their own, so the rule needs no account.
+    ...((yield* asksForThemselves)
       ? (definition.unique ?? []).map((rule) => rule.filter((one) => one !== "accountId"))
-      : []),
+      : (definition.unique ?? [])),
     ...[...fields.values()]
       .filter(({ field }) => field.kind === "slug" || field.kind === "privateLink")
       .map((field) => [field.name]),
   ];
-  // `mine` can leave nothing of a rule: each account has one record, and `{}` finds the visitor's.
+  // That can leave nothing of a rule: each account has one record, and `{}` finds the visitor's.
   if (!rules.some(same)) {
     const others = rules.filter((rule) => rule.length).map((rule) => rule.join(" with "));
     return yield* new Refusal({

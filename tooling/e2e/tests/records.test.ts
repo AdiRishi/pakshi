@@ -24,7 +24,7 @@ afterAll(() => local.stop());
 const evening = "2027-03-01";
 async function book(people: number) {
   try {
-    return (await site.data.seats.create({ evening, people })).id;
+    return (await site.system.data.seats.create({ evening, people })).id;
   } catch (error) {
     if (refused(error, "full")) return "full";
     throw error;
@@ -38,7 +38,7 @@ it("sells the last seats once, and finds a booking by its link", async () => {
     expect(tries.filter((one) => one === "full")).toHaveLength(7);
     expect(await site.data.seats.left({ evening })).toBe(0);
 
-    const { items } = await site.data.seats.list({
+    const { items } = await site.system.data.seats.list({
       where: { evening },
       withPrivate: true,
       limit: 10,
@@ -46,9 +46,11 @@ it("sells the last seats once, and finds a booking by its link", async () => {
     const [first, second] = items;
     if (!first || !second) throw new Error("Five bookings were saved.");
     expect(first.link.url).toBe(`https://site.test/seats/${first.link.token}`);
-    expect(await site.data.seats.get({ link: first.link.token })).toMatchObject({ id: first.id });
+    expect(await site.system.data.seats.get({ link: first.link.token })).toMatchObject({
+      id: first.id,
+    });
 
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       data.seats.delete(first.id);
       data.seats.update(second.id, { people: 4 });
     });

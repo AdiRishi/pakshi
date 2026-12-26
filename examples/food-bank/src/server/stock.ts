@@ -3,18 +3,18 @@ import type { RecordOf } from "pakshi";
 import { useSoonDays } from "../rules";
 import { site } from "../site";
 
-type Lot = RecordOf<typeof site.data.lots>;
+type Lot = RecordOf<typeof site.system.data.lots>;
 
 /** Every food with the lots that may still go into a parcel, oldest date first. */
 export async function readStock() {
   const today = site.today();
   const lots: Lot[] = [];
-  for await (const lot of site.data.lots.all({ where: { left: { gt: 0 } } }))
+  for await (const lot of site.system.data.lots.all({ where: { left: { gt: 0 } } }))
     if (!lot.useBy || lot.useBy >= today) lots.push(lot);
   // What has no date keeps, so it goes last.
   lots.sort((a, b) => (a.useBy ?? "9999").localeCompare(b.useBy ?? "9999"));
 
-  const foods = await site.data.foods.all({ orderBy: { name: "asc" } });
+  const foods = await site.system.data.foods.all({ orderBy: { name: "asc" } });
   return foods.map((food) => {
     const own = lots.filter(({ foodId }) => foodId === food.id);
     return { ...food, lots: own, here: own.reduce((sum, { left }) => sum + left, 0) };
@@ -33,7 +33,7 @@ export async function findShortages() {
 
 /** What must be used within ten days, and what is past its date but still on a shelf. */
 export async function findUseSoon() {
-  const lots = await site.data.lots.all({
+  const lots = await site.system.data.lots.all({
     where: { left: { gt: 0 }, useBy: { lte: site.today({ days: useSoonDays }) } },
     orderBy: { useBy: "asc" },
     include: { food: true },

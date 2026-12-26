@@ -1,4 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
+import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
@@ -18,7 +19,7 @@ it("deploys only what was uploaded for the same project", async () => {
     headers: {
       Authorization: `Bearer ${petr.token}`,
       "Content-Type": "application/json",
-      "Pakshi-Contract": "1",
+      [commandVersionHeader]: String(commandVersion),
     },
     body: JSON.stringify({ build: `../../${olga.projectId}/builds/${build}` }),
   });
@@ -58,7 +59,7 @@ it("deletes an organization with the account of the only one in it, unless it ha
   expect(await vera.run(() => listOrganizations(id))).toHaveLength(1);
   expect(await vera.run(() => listKept(id))).toEqual([]);
   expect((await leave(vera)).status).toBe(303);
-  const left = () => site.data.organizations.get({ madeFor: id });
+  const left = () => site.system.data.organizations.get({ madeFor: id });
   expect(await sara.visitor.run(left)).toBeNull();
 });
 
