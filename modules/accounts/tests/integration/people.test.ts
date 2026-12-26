@@ -94,6 +94,24 @@ it("gives an account to somebody whom the site's code adds, with what they told 
   expect(await site.events()).toHaveLength(1);
 });
 
+it("knows who orders again by the address alone, and changes nothing about them", async () => {
+  const site = await openSite();
+  const order = { email: " Ines@Home.example", name: "Ines", phone: "5123 4567", language: "fr" };
+  const id = await site.findOrAdd(order);
+  expect(await site.findOrAdd({ ...order, email: ines, name: "Somebody else" })).toBe(id);
+  // Her brother has the same number and gave no address.
+  expect(await site.findOrAdd({ ...order, email: null, name: "Luc" })).not.toBe(id);
+  expect(await site.ask("accounts.open", { id })).toMatchObject({
+    ok: { email: ines, name: "Ines", language: "fr", hasAccount: false, isEmailProven: false },
+  });
+  expect(await site.events()).toEqual([]);
+
+  const browser = site.browser();
+  await signIn(site, browser, ines);
+  expect(await site.currentId(visitorOf(browser))).toBe(id);
+  expect(await site.findOrAdd(order)).toBe(id);
+});
+
 it("lets staff correct an address until somebody has signed in with it", async () => {
   const site = await openSite();
   const add = async (email: string) =>

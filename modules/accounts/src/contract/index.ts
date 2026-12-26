@@ -169,6 +169,19 @@ export const accounts = contract("accounts", {
       who: changing,
       thing: "account",
     }),
+
+    find_or_add: operation({
+      says: "The person whom something is for, such as an order. Whoever isn't known by the address is added without an account.",
+      input: {
+        email: Schema.NullOr(Schema.String),
+        name: Schema.NullOr(Schema.String),
+        phone: Schema.NullOr(Schema.String),
+        /** One of the site's. */
+        language: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Struct(id),
+      who: { modules: true },
+    }),
   },
   hooks: {
     moved: hook({

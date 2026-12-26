@@ -10,8 +10,9 @@ import {
   simulatedEmails,
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
+import type { InputOf } from "@repo/module/contract";
 import type { Answer } from "@repo/module/host";
-import { answerTo, Database, type Module, Settings, type Visitor } from "@repo/module/runtime";
+import { answerTo, ask, Database, type Module, Settings, type Visitor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -188,6 +189,9 @@ export async function openSite({
       input: Json,
       { visitor, ...caller }: NonNullable<Parameters<typeof site.ask>[2]> = {},
     ) => site.ask(name, input, { ...caller, ...(visitor && { visitor: await known(visitor) }) }),
+    /** Who somebody is that another module has an order of. */
+    findOrAdd: async (person: InputOf<typeof accounts, "find_or_add">) =>
+      (await during(ask(accounts, "find_or_add", person))).id,
     settle: site.settle,
     /** What the command line prints: a link, or why there is none. */
     linkFor: (email: string) =>

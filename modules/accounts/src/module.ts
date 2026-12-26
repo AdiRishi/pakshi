@@ -22,6 +22,7 @@ import { signOutRoutes } from "./pages/sign-out.ts";
 import { addAccount, updateAccount } from "./people/by-site.ts";
 import { changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { deleteAccount } from "./people/delete.ts";
+import { findOrAdd } from "./people/find-or-add.ts";
 import { findPeople } from "./people/finds.ts";
 import { chooseAccounts, listAccounts, openPerson, pageOfAccounts } from "./people/list.ts";
 import {
@@ -74,6 +75,7 @@ export const accountsModule = defineModule(accounts, {
     change: forStudio(changePerson),
     invite: forStudio(invitePerson),
     delete: forStudio(({ id }) => deleteAccount(id)),
+    find_or_add: findOrAdd,
   },
   finds: findPeople,
   chooses: {
