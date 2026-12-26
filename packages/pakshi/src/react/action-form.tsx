@@ -80,7 +80,7 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   values?: F & { readonly [K in Exclude<keyof F, keyof I>]: never };
   /**
    * Shown in place of the form when it worked. An empty line begins a paragraph. Without it, the form
-   * empties and stays.
+   * empties and stays, and `form.done` is true.
    */
   thanks?: string;
   /** Your design around that text, as in `(text) => <div className="card">{text}</div>`. */
@@ -106,6 +106,7 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   const [pending, setPending] = useState(false);
   const element = useRef<HTMLFormElement>(null);
   const pressed = useRef<HTMLElement>(null);
+  const thanked = useRef<HTMLDivElement>(null);
   const isBusy = useRef(false);
 
   const [show] = useState(() => async (ask: () => Promise<AnyAnswer>) => {
@@ -143,15 +144,21 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   }, [filled]);
   useEffect(() => {
     const form = element.current;
-    if (!form || !answer) return;
-    if (answer.ok) form.reset();
-    else goToMistake(form, answer.fields, pressed.current);
+    if (!answer) return;
+    if (!answer.ok) {
+      if (form) goToMistake(form, answer.fields, pressed.current);
+      return;
+    }
+    form?.reset();
+    // The button was off for a moment, or it is gone. Somebody without a mouse would begin at the top.
+    if (pressed.current && document.activeElement === document.body)
+      (thanked.current ?? pressed.current).focus();
   }, [answer]);
 
   const isDone = answer ? answer.ok : opened.isDone;
   if (isDone && thanks !== undefined)
     return (
-      <div id={id} data-form={JSON.stringify(opened)}>
+      <div id={id} ref={thanked} tabIndex={-1} data-form={JSON.stringify(opened)}>
         {showThanks(<Paragraphs text={thanks} />)}
       </div>
     );
@@ -177,6 +184,7 @@ export function ActionForm<I, V, C extends string, F extends Partial<I> = {}>({
         ? { code: answer.code, message: answer.message }
         : null,
     pending,
+    done: isDone,
   });
   // SAFETY: The types of the action name its inputs and its codes. In here, both are any text.
   const content = (children as (form: AnyFormParts) => ReactNode)(parts);

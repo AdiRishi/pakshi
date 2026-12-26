@@ -163,6 +163,14 @@ export const describeRows = <Row extends PersonRow>(rows: readonly Row[]) =>
 export const describeRow = <Row extends PersonRow>(row: Row) =>
   Effect.map(valuesIn([row]), ([values]) => shownAs(row, values));
 
+/** Somebody as they see themselves on the site, without what `visitor: "hidden"` keeps from them. */
+export const describeOwn = Effect.fnUntraced(function* (row: AccountRow) {
+  const fields = accountFields((yield* Call).release.definition);
+  const all = Object.entries(yield* describeRow(row));
+  const seen = all.filter(([name]) => fields[name]?.visitor !== "hidden");
+  return { ...Object.fromEntries(seen), ...shownAs(row) };
+});
+
 export const noAccount = (id: string) =>
   new Refusal({
     code: "not_found",

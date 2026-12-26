@@ -35,7 +35,7 @@ async function stylesFor(texts: readonly string[]) {
     `@import "theme" theme(inline reference); ${names} @tailwind utilities;`,
     { base: ".", loadStylesheet: async (path, base) => ({ path, base, content: theme }) },
   );
-  const strings = texts.flatMap((text) => text.match(/"[^"\n]*"/gu) ?? []);
+  const strings = texts.flatMap((text) => text.match(/"[^"\n]*"|`[^`\n]*`/gu) ?? []);
   const words = new Set(strings.flatMap((text) => text.slice(1, -1).split(/\s+/u)));
   const styles = parse(compiled.build([...words]));
   styles.walkComments((comment) => void comment.remove());

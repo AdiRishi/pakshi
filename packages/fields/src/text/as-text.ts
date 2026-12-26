@@ -9,7 +9,7 @@ import {
   timeOfDayText,
   type Clock,
 } from "@repo/definition/values";
-import type { Json, WireMoney } from "@repo/definition/wire";
+import { linkedPage, type Json, type WireMoney } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -22,6 +22,7 @@ import { textOf } from "../stored/scalars.ts";
 import { Stored, type StoredValue } from "../stored/values.ts";
 import { forVisitors } from "../texts/index.ts";
 import { clockTimeOf } from "./clock-time.ts";
+import { linkedFile } from "./rich-text.ts";
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Stored));
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
@@ -69,6 +70,11 @@ export function asText(field: FieldDefinition, value: StoredValue, reading: Read
       return nameOf(textOf(list[0])) ?? "";
     case "richText":
       return textOf(list[1]);
+    case "link": {
+      const link = textOf(value);
+      const named = linkedPage(link) ?? linkedFile(link);
+      return named ? (nameOf(named.id) ?? "") : link;
+    }
     case "list":
       return Option.getOrElse(readRows(value), () => [])
         .map((item) =>

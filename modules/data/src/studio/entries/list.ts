@@ -14,7 +14,7 @@ import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { ShownCollection } from "../../schema/layout.ts";
 import { literal } from "../../schema/text.ts";
-import { referencesIn } from "../../titles/references.ts";
+import { namedBy } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titlesAndNames } from "../../titles/title.ts";
 import { columnsFor } from "../columns.ts";
 import { findForContent } from "../find.ts";
@@ -97,7 +97,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
       ...state,
     })),
   );
-  const references = summaries.flatMap((stored) => referencesIn(fields, stored));
+  const references = summaries.flatMap((stored) => namedBy(fields, stored));
   const titles = yield* titlesAndNames(collections, references, language);
   return { items, nextCursor, total, seen, titles };
 });

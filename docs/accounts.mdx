@@ -121,7 +121,9 @@ function Mine() {
 
 Link to them with `<a href>`, because the router doesn't know them. `pages.look` in the definition gives them [your colours and fonts](./pages.mdx#the-look-of-the-pages-that-pakshi-serves).
 
-To show one inside a page of your own, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it. Both are a frame with Pakshi's own page in it, as high as its content. Your stylesheet doesn't reach into it, but `pages.look` does.
+For a page of your own in the look of your site, copy the blocks [`sign-in` and `account`](./blocks.mdx#signing-in-and-the-account).
+
+To show Pakshi's page inside one of yours without a block, name that page in the definition, as in `pages: { signIn: "/welcome", account: "/you" }`, and put `<SignIn />` or `<Account />` from `pakshi/react` on it. Both are a frame with Pakshi's own page in it, as high as its content. Your stylesheet doesn't reach into it, but `pages.look` does.
 
 After signing in, people go back to the page where they followed the link. To send them somewhere else, add `?returnTo=` with a path of your site, as in `/pakshi/sign-in?returnTo=/book` or `/welcome?returnTo=/book`.
 
@@ -133,7 +135,7 @@ These three belong to the visitor who asks. All of them but `signIn.open` change
 
 - **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`. A field that is only `private` belongs to the person, so they can change it.
 - **`site.accounts.signOut()`** signs them out. With `{ everywhere: true }`, it does so on all their phones and computers.
-- **`site.accounts.signIn`** has the steps of a sign-in page: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
+- **`site.accounts.signIn`** has the steps of a sign-in page, which the block [`sign-in`](./blocks.mdx#signing-in-and-the-account) uses: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
 
 ```ts title="src/account.ts"
 import { action, field, go } from "pakshi";
@@ -362,7 +364,7 @@ async function addPupil(email: string, teacher: string) {
 ## Rules that cost people time
 
 - **The sign-in page asks for every required account field** that the person may edit. Ask for little, because each question loses people.
-- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. Staff change both in Studio, and your code with `site.system.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
+- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. The account that `signedIn: true` gives to `run` doesn't have it, and neither does `site.accounts.current()`. Your code reads it with `site.system.accounts.get({ id: account.id })`. Staff change both in Studio, and your code with `site.system.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
 - **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `visitor: "read"` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.system.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
 - **Only the person can change an email address that they have signed in with,** because whoever reads that inbox can sign in. They do it at `/pakshi/account`, if people sign in with a code by email. The new address counts once they have typed a code that went there. All their other sessions end then, they sign in with Google again, and the old address gets an email about it. Emails about their orders, payments and subscriptions go to the new one, also about what they bought with the old address without signing in. The links in earlier emails stop working: those to a subscription or an open bill, and each `field.privateLink` in a record that belongs to them. A private link in a record without an owner, such as a ticket that only has an email address, goes on working, because Pakshi can't know whose it is.
 - **Staff can give somebody another address too,** for example when a mailbox is lost. They need a role that shows everything that the account opens, and a code from their authenticator app. Both addresses get an email, and the history of the person says who did it.

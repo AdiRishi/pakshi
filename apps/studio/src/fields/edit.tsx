@@ -30,6 +30,7 @@ import { useEditing, useProblem } from "./editing.ts";
 import { FileField, ImageField } from "./files.tsx";
 import { Group } from "./group.tsx";
 import { ItemsField } from "./items.tsx";
+import { LinkField } from "./link.tsx";
 import { ReferenceField } from "./reference.tsx";
 import { Show } from "./show.tsx";
 import { TranscriptField } from "./transcript.tsx";
@@ -158,6 +159,8 @@ function Input({ beside, ...props }: EditPropsBeside) {
       return <ImageField {...props} field={field} />;
     case "file":
       return <FileField {...props} field={field} />;
+    case "link":
+      return <LinkField {...props} field={field} />;
     case "transcript":
       return <TranscriptField {...props} field={field} beside={beside} />;
     case "group":
@@ -285,13 +288,15 @@ function TextEdit({ value, onChange, ...props }: EditProps<"text">) {
 
 function SlugEdit({ value, onChange, ...props }: EditProps<"slug">) {
   const text = useWords(words);
-  const { collection, language } = useEditing();
+  const { collection, language, addressAbove = "" } = useEditing();
   const { address } = useSite();
   const path = useCollection(collection)?.path;
   const own = useOwn(props);
   const slug = readText(value) ?? "";
   const { host } = new URL(address);
-  const page = path?.replace("$language", language).replace(/\$[^/]+/u, slug || "…");
+  const page = path
+    ?.replace("$language", language)
+    .replace(/\$[^/]+/u, addressAbove + (slug || "…"));
   return (
     <TextField
       {...own}

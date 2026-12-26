@@ -63,4 +63,11 @@ export {
 } from "./stored/scalars.ts";
 export { toSlug } from "./text/slugs.ts";
 export { readAll, readGiven } from "./checking/read.ts";
-export { addressesIn, canNameFiles, namedFiles, withoutFiles } from "./stored/named-files.ts";
+export {
+  addressesIn,
+  canNameFiles,
+  changeLinksIn,
+  linksWithin,
+  namedFiles,
+  withoutFiles,
+} from "./stored/named-files.ts";

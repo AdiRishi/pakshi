@@ -2,5 +2,13 @@
   "header": {
     "says": "The top of every page: the name of the site, its menu, and signing in or the account.",
     "files": ["header.tsx", "parts.ts"]
+  },
+  "sign-in": {
+    "says": "Signing in with a code by email or with Google, for a page of your own.",
+    "files": ["sign-in.tsx", "sign-in-actions.ts", "parts.ts"]
+  },
+  "account": {
+    "says": "What visitors change about themselves: their details, and signing out. It links to their payments.",
+    "files": ["account.tsx", "account-actions.ts", "parts.ts"]
   }
 }

@@ -13,6 +13,7 @@ type OnlyInData =
   | "richText"
   | "transcript"
   | "privateLink"
+  | "link"
   | "list"
   | "blocks"
   | "account"
@@ -30,6 +31,7 @@ const onlyInData = new Set<FieldDefinition["kind"]>([
   "richText",
   "transcript",
   "privateLink",
+  "link",
   "list",
   "blocks",
   "account",

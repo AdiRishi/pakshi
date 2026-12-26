@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
+import { readTyped } from "../reading/links.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Edit, NewRecord } from "./changes.ts";
 import { refuseForeignFiles } from "./own-files.ts";
@@ -44,7 +45,8 @@ export const readNew = Effect.fnUntraced(function* (
   const links = Object.entries(fields).flatMap(([field, options]) =>
     options.kind === "privateLink" ? [[keyOf(field, options), newSecret(20)] as const] : [],
   );
-  const values: Stored = { ...stored, ...Object.fromEntries(links) };
+  const lead = yield* readTyped([stored]);
+  const values: Stored = { ...lead(stored), ...Object.fromEntries(links) };
   const generatedSlugs = Object.entries(fields).flatMap(([field, options]) => {
     if (options.kind !== "slug" || values[keyOf(field, options)] !== null) return [];
     const source = fields[options.from];
@@ -90,9 +92,10 @@ export const readEdit = Effect.fnUntraced(function* (
   const { stored, uploads, problems } = yield* readGiven(fields, Object.fromEntries(set));
   yield* refuseProblems(name, problems);
   if (mine !== null) yield* refuseForeignFiles(collection, mine, stored, uploads);
+  const lead = yield* readTyped([stored]);
   return {
     version: crypto.randomUUID(),
-    values: stored,
+    values: lead(stored),
     add,
     fields: Object.keys(asked),
   } satisfies Edit;

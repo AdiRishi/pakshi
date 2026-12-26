@@ -26,6 +26,15 @@ const definition: SiteDefinition = {
       },
     },
     authors: { made: "content", fields: { name: { kind: "text" } } },
+    guides: {
+      made: "content",
+      path: "/$slug",
+      fields: {
+        title: { kind: "text" },
+        parentId: { kind: "reference", to: "guides", optional: true },
+        slug: { kind: "slug", from: "title", under: "parentId" },
+      },
+    },
     front: {
       made: "single",
       fields: {
@@ -224,7 +233,10 @@ it("publishes what it imports with its own date, and leads old addresses to it",
       words("It "),
       { ...words("blew"), marks: [{ type: "bold" }] },
       words(" & "),
-      { ...words("rained"), marks: [{ type: "link", attrs: { href: "/2019/other.html" } }] },
+      {
+        ...words("rained"),
+        marks: [{ type: "link", attrs: { href: { $path: "/2019/other.html" } } }],
+      },
       words("."),
       { type: "hardBreak" },
       words("All night."),
@@ -319,6 +331,19 @@ it("gives each entry its own address, and the one that a file names to that entr
   const addresses = await Promise.all(names.map((name) => findMoved(`/${name}`)));
   expect(addresses.at(-1)).toBe("/en/news/gale");
   expect(new Set(addresses).size).toBe(60);
+});
+
+it("publishes a page after the one above it, also when they are far apart in the folder", async () => {
+  await writeEntry("guides/a-crew", { fields: { title: "Crew", parentId: "z-boats" } });
+  for (let number = 1; number <= 60; number += 1)
+    await writeEntry(`guides/m-${number}`, { fields: { title: `Harbour ${number}` } });
+  await writeEntry("guides/z-boats", { fields: { title: "Boats" } });
+  expect((await run("guides", "guides", "--publish")).published).toHaveLength(62);
+  const asked = { collection: "guides", language: "en", include: [], withPrivate: false };
+  expect(await ask("data.get", { ...asked, by: { key: { slug: "boats/crew" } } })).toMatchObject({
+    title: "Crew",
+    url: { $path: "/boats/crew" },
+  });
 });
 
 it("can run again: it corrects its own entries, and leaves those that staff have touched", async () => {
