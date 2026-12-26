@@ -14,9 +14,13 @@ export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
       const person = yield* findPerson(id);
       if (!person) return yield* noAccount(id);
       yield* tell(accounts, "erased", { account: id });
+      // Somebody else can have one of the former addresses by now.
+      const addresses = sql<object>`SELECT ${person.email} UNION
+        SELECT address FROM accounts_former_addresses WHERE account_id = ${id}
+          AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = address AND id <> ${id})`;
       yield* batch([
         (yield* Files).forget("accounts", [id]),
-        ...(yield* forgetNames({ accountId: id, address: person.email })),
+        ...(yield* forgetNames({ accountId: id, address: person.email, addresses })),
         sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, { type: "sign-in", email: person.email ?? "" })}`,
         // Their sessions go with it, and what Google calls them.
         sql`DELETE FROM accounts WHERE id = ${id}`,
