@@ -4,6 +4,10 @@ import type { Payer, Payment } from "../books/rows.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { saleOf } from "../starting/sale.ts";
 
+/** Whether this person pays a month or a year of a plan that somebody else has. `payment` is `asPaidBy` them. */
+export const isForAnother = (payment: Payment, payer: Payer | null) =>
+  payment.every !== null && payer !== null && !isSamePerson(payment, payer);
+
 /** What a payment says about its buyer. */
 export const buyerIn = ({
   accountId,
@@ -40,8 +44,9 @@ export const asPaidBy = Effect.fnUntraced(function* (payment: Payment, payer: Pa
   } satisfies Payment;
 });
 
+type Somebody = Pick<Payer, "accountId" | "guest">;
 /** Two people can have the address of a payment, and each of them pays on a page of their own. */
-export const isSamePerson = (one: Payer | null, other: Payer) =>
+export const isSamePerson = (one: Somebody | null, other: Somebody) =>
   one !== null &&
   one.accountId === other.accountId &&
   (one.accountId !== null || one.guest === other.guest);
