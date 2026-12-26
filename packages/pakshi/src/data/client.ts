@@ -20,6 +20,13 @@ export interface FindOptions extends ReadOptions {
 }
 export type ListOptions = FindOptions & PageOptions;
 type AlsoPrivate = Pick<ReadOptions, "withPrivate">;
+export type Group =
+  | string
+  | { readonly part: "day" | "week" | "month" | "year"; readonly of: string };
+export type By = string | { readonly [part: string]: string | undefined };
+export interface TallyOptions extends Pick<FindOptions, "where" | "language" | "withPrivate"> {
+  readonly by?: readonly By[];
+}
 
 /** What reading is called elsewhere. */
 export const otherReads = {
@@ -31,6 +38,8 @@ export const otherReads = {
   /** @deprecated */ query: "Use list({ where, limit }).",
   /** @deprecated */ collect: "Use await all({ where }).",
   /** @deprecated */ paginate: "Use list({ limit, page, total: true }).",
+  /** @deprecated */ groupBy: 'Use count({ by: ["status"] }), or sum("total", { by: ["status"] }).',
+  /** @deprecated */ aggregate: 'Use sum("total"), or count({ where }).',
 } as const;
 /** What writing is called elsewhere. */
 export const otherWrites = {
@@ -91,6 +100,22 @@ function readsOf(scope: Scope, name: string) {
       }),
     );
 
+  const tally = async (sum: string | null, options: TallyOptions) =>
+    scope.ask("data.tally", {
+      ...reading(scope, name, options),
+      where: encodeFilter(name, options.where ?? {}),
+      by: (options.by ?? []).flatMap((by): readonly Group[] =>
+        by instanceof Object
+          ? Object.entries(by).flatMap(([part, of]) =>
+              // SAFETY: The types only let in these parts, and the Runtime names anything else.
+              of ? [{ part: part as "month", of }] : [],
+            )
+          : [by],
+      ),
+      sum,
+      withPrivate: options.withPrivate ?? false,
+    });
+
   return {
     async get(key: ValueObject, options: ReadOptions = {}) {
       if (!(key instanceof Object)) refuseToRun("plainKey");
@@ -110,11 +135,20 @@ function readsOf(scope: Scope, name: string) {
     },
     list: async (options: ListOptions = {}) => read(options, listingOf(options)),
     all: (options: FindOptions = {}) => everything(name, (listing) => read(options, listing)),
-    count: async (options: FindOptions = {}): Promise<number> =>
-      scope.ask("data.count", {
+    async count(options: TallyOptions = {}) {
+      if (options.by)
+        return (await tally(null, options)).map(({ group, count }) => ({ ...group, count }));
+      return scope.ask("data.count", {
         ...reading(scope, name, options),
         where: encodeFilter(name, options.where ?? {}),
-      }),
+      });
+    },
+    async sum(field: string, options: TallyOptions = {}) {
+      const rows = await tally(field, options);
+      return options.by
+        ? rows.map(({ group, count, sum }) => ({ ...group, count, sum }))
+        : rows[0]?.sum;
+    },
     ...otherNames(otherReads),
   };
 }

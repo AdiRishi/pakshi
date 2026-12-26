@@ -15,7 +15,7 @@ import { asksForThemselves, chooseLanguage, scopeOf } from "./scope.ts";
 import { needsAddresses, readSelect } from "./select.ts";
 
 /** What the caller may see, and of that what they want. */
-const conditionsOf = Effect.fnUntraced(function* (
+export const conditionsOf = Effect.fnUntraced(function* (
   collection: Collection,
   input: Pick<DataInput<"data.list">, "where" | "language">,
 ) {

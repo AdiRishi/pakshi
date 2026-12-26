@@ -1523,3 +1523,12 @@ await cookery.data.recipes.get({ slug: "bread" }, { select: { steps: true } });
 // 352. Only some fields, as in another library
 // @ts-expect-error
 await cookery.data.recipes.all({ fields: { title: true } });
+// 353. A sum of a text
+// @ts-expect-error
+await bunkhouse.system.data.stays.sum("name");
+// 354. Groups as in another library
+// @ts-expect-error
+await bunkhouse.system.data.stays.groupBy({ by: ["dormId"] });
+// 355. A row for each moment instead of each month
+// @ts-expect-error
+await bunkhouse.system.data.stays.count({ by: ["createdAt"] });

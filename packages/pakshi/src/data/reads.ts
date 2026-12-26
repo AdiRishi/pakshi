@@ -4,13 +4,17 @@ import type {
   Collections,
   ExactKey,
   Field,
+  Fields,
   Filters,
   KeyOf,
+  Money,
   OrderOf,
   OtherNames,
   PrivateLink,
   Problem,
+  Read,
   ReadOne,
+  Scalar,
   Say,
   Simplify,
   Unavailable,
@@ -141,6 +145,61 @@ export type With<
   : [I, S] extends [never, never]
     ? ReadOne<C, false, L, Whole>
     : Added<Selected<ReadOne<C, false, L, Whole>, S>, All, I>;
+type FieldsOf<C> = C extends Collection<any, infer F, any, any> ? F : never;
+type TimePart = "day" | "week" | "month" | "year";
+type Moment<M, F extends Fields> =
+  | { [K in keyof F]: F[K] extends { kind: "date" | "datetime" } ? K : never }[keyof F]
+  | (M extends "content" ? "publishedAt" : "createdAt" | "updatedAt");
+/** One value that tells groups apart. An amount or a list doesn't. */
+type Grouping<F extends Fields> = {
+  [K in Scalar<F>]: F[K]["kind"] extends "money" | "datetime"
+    ? never
+    : F[K] extends Field<any, infer V, any, any, any, any>
+      ? V extends readonly unknown[]
+        ? never
+        : K
+      : never;
+}[Scalar<F>];
+/** What `by` takes: a field, or a part of a day or a moment. */
+type By<C, Hidden> =
+  C extends Collection<infer M, infer F, any, infer O>
+    ? | Exclude<Grouping<F>, Hidden>
+      | (O extends true ? "accountId" : never)
+      | { readonly [K in TimePart]?: Exclude<Moment<M, F>, Hidden> }
+    : never;
+type Joined<U> = (U extends unknown ? (one: U) => void : never) extends (one: infer All) => void
+  ? All
+  : never;
+type NamedBy<C, Group> = Group extends keyof FieldsOf<C>
+  ? Read<Pick<FieldsOf<C>, Group>, true>
+  : Group extends "accountId"
+    ? { readonly accountId: string | null }
+    : { readonly [K in keyof Group]-?: string | null };
+type GroupOf<C, B> = B extends readonly (infer Group)[] ? Joined<NamedBy<C, Group>> : unknown;
+type Summed<X> =
+  X extends Field<"money", infer V, any, any, any, any>
+    ? V
+    : X extends { kind: "amount" }
+      ? readonly Money[]
+      : number;
+type Summable<F extends Fields> = {
+  [K in keyof F]: F[K] extends { kind: "number" | "money" | "amount" } ? K : never;
+}[keyof F];
+type SumProblem<C, X, Hidden> = X extends Hidden
+  ? Problem<`${X & string} is private. Add withPrivate: true, and check first that this visitor may see it.`>
+  : X extends Summable<FieldsOf<C>>
+    ? unknown
+    : Problem<"sum adds up a number or an amount. To count entries by something, use count({ by: [...] }).">;
+type Tallied<Allowed, W, B, P> = Filtered<Allowed, W> & {
+  /**
+   * One row for each value, as in `by: ["status"]`, or for each month, as in
+   * `by: [{ month: "createdAt" }]`. There is also `day`, `week` and `year`, in the time zone of the
+   * site. What has no entry has no row.
+   */
+  by?: B;
+  /** Lets `by` and `sum` use the private fields. Whoever gets the answer learns something of them. */
+  withPrivate?: P;
+};
 type Selected<Entry, S extends PropertyKey> = [S] extends [never]
   ? Entry
   : Pick<Entry, Extract<keyof Entry, S | "id">>;
@@ -243,5 +302,43 @@ export interface Reads<
       Filtered<Allowed, W> & Sorted<D[N]> & One<I, P, Cur, S, HiddenIn<D[N], P>>
     >
   ): Everything<With<D[N], A, All, I, P, L, false, S>>;
-  count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
+  /**
+   * How many match. With `by` it is a row for each group, as in `count({ by: ["status"] })`, which gives
+   * `[{ status: "new", count: 4 }]`.
+   */
+  count<
+    const W extends Allowed,
+    P extends boolean = false,
+    const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
+  >(
+    ...options: Args<Needs, L, Tallied<Allowed, W, B, P>>
+  ): Promise<
+    [B] extends [never]
+      ? number
+      : readonly Simplify<GroupOf<D[N], B> & { readonly count: number }>[]
+  >;
+  /**
+   * Adds up a number or an amount, as in `sum("total")`, or for each group, as in
+   * `sum("total", { by: [{ month: "createdAt" }] })`. A field in several currencies has one sum for
+   * each of them.
+   */
+  sum<
+    const X extends keyof FieldsOf<D[N]>,
+    const W extends Allowed,
+    P extends boolean = false,
+    const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
+  >(
+    field: X & SumProblem<D[N], X, HiddenIn<D[N], P>>,
+    ...options: Args<Needs, L, Tallied<Allowed, W, B, P>>
+  ): Promise<
+    [B] extends [never]
+      ? Summed<FieldsOf<D[N]>[X]>
+      : readonly Simplify<
+          GroupOf<D[N], B> & {
+            readonly sum: Summed<FieldsOf<D[N]>[X]>;
+            /** How many match, also those without this amount. */
+            readonly count: number;
+          }
+        >[]
+  >;
 }
