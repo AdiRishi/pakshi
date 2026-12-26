@@ -1,0 +1,44 @@
+---
+title: "Find articles by meaning"
+description: "Let readers ask a question and see the best matching passage from each published story."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    stories: content({
+      fields: { title: field.text(), body: field.richText() },
+    }),
+  },
+  search: { stories: ["title", "body"] },
+});
+```
+
+```ts title="src/find.ts"
+import { field, query } from "pakshi";
+import { site } from "./site";
+
+export const find = query({
+  input: { words: field.text({ maxLength: 200 }) },
+  run: async ({ input }) => {
+    await site.rateLimit("search", { times: 20, per: "minute" });
+    const matches = await site.search.find(input.words, { in: ["stories"], limit: 5 });
+    return matches.map(({ entry, passage }) => ({
+      id: entry.id,
+      title: entry.title,
+      excerpt: passage.text,
+    }));
+  },
+});
+```
+
+Use a loader for the first search. For results that change while typing, import `useQuery` from `pakshi/react` and call `useQuery(find, { words })` in a component. Wait until the reader pauses before changing the input. Show `pending` while the previous `data` remains visible, handle `error` and allow an empty list.
+
+Search looks in published content and singles with a path. Choose fields with words. A match in a private field can reveal that an entry is relevant, but `passage.text` is null. Omit sensitive fields from search altogether.
+
+For related articles use `site.search.like({ stories: id }, { limit: 3 })`. Results come best first. The default limit is 10 and the maximum is 20. For exact filters or a list sorted by date use [ordinary reads](./records.mdx). Local search can fall back to words alone. Check the development terminal. After publication, allow time for indexing. Try a phrase from the article before testing a paraphrase.

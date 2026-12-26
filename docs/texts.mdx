@@ -1,0 +1,44 @@
+---
+title: "Translate the site"
+description: "Give staff separate headlines in English and French and change a sentence on the sign-in page."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Club",
+  timeZone: "Europe/London",
+  languages: ["en", "fr"],
+  email: { from: "desk@club.example" },
+  accounts: { join: "anyone" },
+  data: {
+    home: single({
+      path: "/$language",
+      fields: { heading: field.text({ translated: true }), phone: field.text() },
+    }),
+  },
+});
+```
+
+```ts title="src/home.ts"
+import { query } from "pakshi";
+import { site } from "./site";
+
+export const readHome = query(async () => ({
+  language: site.language,
+  home: await site.data.home.get(),
+}));
+```
+
+```json title="src/texts/fr.json"
+{ "accounts.signIn": "Accéder à mon compte" }
+```
+
+Add the route `src/routes/$language.tsx` for `/$language`. Use `readHome()` in its loader. Publish the headline in each language. The phone number stays the same across translations. Set the document's `lang` to match the page.
+
+A language at the start of a path, such as `/fr`, or in `?language=fr` selects it. Otherwise the browser and the site's first language guide the choice. Reads and menus follow `site.language`. You can also request `get({ language: "fr" })` on a single. A handler starts in the first language. Use the event's language for a publication.
+
+Pakshi's own pages can follow the language of the page that led to them. For a direct sign-in link use `/pakshi/sign-in?language=fr`. Pakshi supplies English, French, Hindi, Kreol and Arabic. For another language add the matching file and translate the messages people use. Find the exact keys in `node_modules/pakshi/docs/texts.json`. Copy only sentences you want to replace. Keep the values in braces. For plural forms always provide `other`. A file named `en.json` also covers `en-GB`.
+
+In [imports](./import.mdx), put shared fields and the first language in `fields`. Add `"translations": { "fr": { "fields": { "heading": "Bienvenue" } } }` beside it.

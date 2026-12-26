@@ -1,0 +1,66 @@
+---
+title: "Publish articles and events"
+description: "Give editors a draft for each article and show readers only what staff publish."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    articles: content({
+      label: "Journal",
+      path: "/journal/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        story: field.richText(),
+        featured: field.boolean({ default: false }),
+      },
+    }),
+  },
+});
+```
+
+```ts title="src/articles.ts"
+import { notFound } from "@tanstack/react-router";
+import { field, query } from "pakshi";
+import { site } from "./site";
+
+export const headlines = query(() =>
+  site.data.articles.all({ select: { title: true, slug: true } }),
+);
+
+export const readArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => {
+    const article = await site.data.articles.get(input);
+    if (!article) return notFound();
+    return article;
+  },
+});
+```
+
+`path` tells Pakshi where to preview and link to an entry. Add the [two routes](./pages.mdx) yourself. Without a path, entries can still supply parts of another page. Read one by `{ id }` or `{ slug }`. Use `list({ limit: 20, cursor })` for another page of results. A draft has no public page.
+
+## Prepare a draft from code
+
+```ts title="src/handlers/bulletin.ts"
+import { markdown } from "pakshi";
+import { site } from "../site";
+
+site.job("bulletin", {
+  cron: "0 8 * * 1",
+  async run() {
+    await site.system.data.articles.drafts.create(
+      { title: "Week of " + site.today(), story: markdown("Add the results here.") },
+      { key: "bulletin:" + site.today() },
+    );
+  },
+});
+```
+
+Only staff publish or schedule the draft. Reuse a stable key for the same source article. A repeat changes the same draft until staff edit or delete it. Then `condition` protects their decision. Read it with `drafts.get({ key })` before deciding whether to update by ID. For first publication from files see [import](./import.mdx).
