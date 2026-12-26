@@ -1,4 +1,4 @@
-import { startOf, type Fields } from "@repo/definition";
+import { startOf, type FieldDefinition, type Fields } from "@repo/definition";
 import { type Json, type StoredFile, type StoredImage } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
@@ -81,6 +81,12 @@ export interface Item extends Values {
 }
 const readItemList = reader(z.array(z.catchall(z.object({ id: z.string() }), Json)));
 export const readItems = (value: Json | undefined): readonly Item[] => readItemList(value) ?? [];
+
+/** Whether somebody has to fill it in. A box to tick and an empty list say something already. */
+export const isNeeded = (field: FieldDefinition) =>
+  !("optional" in field && field.optional) &&
+  !["boolean", "list", "blocks", "slug", "transcript"].includes(field.kind) &&
+  !("many" in field && field.many);
 
 /** What a new item or block starts with. */
 export const startingValues = (fields: Fields): Values =>
