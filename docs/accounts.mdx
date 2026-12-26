@@ -160,20 +160,83 @@ const meals = records({
 - **Staff choose the person in Studio** by name, or by email address or phone number if they gave no name. Only staff who may see people read an address or a number there, and only they can choose somebody. So a role that adds such records needs `people.read` too.
 - **The ID stays when the account is deleted.** `cook` then reads as `null`.
 - **Put it beside the lists of a collection, not into one.** Inside a list nothing checks the ID, and `include` doesn't reach it.
-- **The person can't read the record yet.** Name the field in `readers`, and they can:
+- **The person can't read the record yet.** To let them, name the field in [`readers`](#let-that-person-read-the-record).
+
+### Let that person read the record
+
+In this school, children hand in homework. The teacher of the class reads it and writes a remark, which the child reads:
 
 ```ts
-const shared = records({
-  owned: true,
-  whenAccountDeleted: "delete",
-  fields: { dish: field.text(), allergies: field.text({ private: true, optional: true }), cookId: field.account() },
-  readers: ["cookId"],
+const school = defineSite({
+  name: "Hill School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "office@hillschool.example" },
+  accounts: { join: "invited" },
+  data: {
+    classes: records({ fields: { name: field.text(), teacherId: field.account() } }),
+    homework: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        answer: field.text(),
+        teacherId: field.account(),
+      },
+      readers: ["teacherId"],
+    }),
+    remarks: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        homeworkId: field.reference({ to: "homework", whenDeleted: "delete" }),
+        text: field.text(),
+        childId: field.account(),
+      },
+      readers: ["childId"],
+    }),
+  },
 });
+
+/** The teacher comes from the class, and never from the browser. */
+async function handIn(classId: string, answer: string) {
+  const mine = await school.system.data.classes.get({ id: classId });
+  if (mine) await school.data.homework.create({ classId, answer, teacherId: mine.teacherId });
+}
+
+/** For the teacher. `all()` alone would also bring homework of their own. */
+async function listToRead() {
+  const me = await school.accounts.require();
+  return school.data.homework.all({ where: { teacherId: me.id }, include: { account: true } });
+}
+
+/** For the child. */
+async function listMine() {
+  const me = await school.accounts.require();
+  return school.data.homework.all({ where: { accountId: me.id } });
+}
+
+async function remark(homeworkId: string, text: string) {
+  const work = await school.data.homework.get({ id: homeworkId });
+  if (work) await school.data.remarks.create({ homeworkId, text, childId: work.accountId });
+}
+
+/** The new teacher also reads what is there already. */
+async function changeTeacher(classId: string, teacherId: string) {
+  await school.system.data.classes.update(classId, { teacherId });
+  for await (const { id } of school.system.data.homework.all({ where: { classId } }))
+    await school.system.data.homework.update(id, { teacherId });
+}
 ```
 
-`site.data.meals` then has this meal for its owner and for the cook, with its private fields and files. Only the owner changes or deletes it: for the cook, a write is refused with `not_found`. If the cook may do more, such as saying that the meal is ready, find the record with `site.data` first, and then change it with `site.system`.
-
-`readers` names fields and no conditions. Without `owned: true`, the people in `readers` read the records, and only the business writes them. For somebody who sees the records of many people, such as a manager, read with `site.system`, and check who is asking.
+- **A reader has the record in `site.data` like its owner,** with its private fields and files. A `field.privateLink()` is `null` for them, because it is the owner's key.
+- **Only the owner changes or deletes it.** For a reader, a write is refused with `not_found`. If they may do more, such as giving a mark, find the record with `site.data` first, and then change it with `site.system`.
+- **`all()`, `list` and `count()` mix a person's own records with those that they only read.** Say which ones you mean with `where`, on every page of a collection with `readers`.
+- **Whoever owns a record can name anybody as its reader.** So take the reader from your own data, as `handIn` does. Otherwise a child could put homework on the list of any teacher.
+- **The name stands in each record.** Until your code changes the records, the old teacher goes on reading them, and the new one doesn't.
+- **A reader can point at the record in what they write,** as the remark does. With `whenDeleted: "refuse"`, which is the default, the child then couldn't delete their homework any more.
+- **In Studio, only staff who see all of a record choose its readers.** That includes amounts, and fields with `staff: "hidden"`, which only an owner of the site may give to somebody.
+- **`readers` names fields and no conditions.** Without `owned: true`, the people in it read the records, and only the business writes them. For somebody who sees the records of many people, such as a manager, read with `site.system`, and check who is asking.
 
 ## People without an account
 

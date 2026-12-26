@@ -36,9 +36,9 @@ export const ownerToWrite = Effect.fnUntraced(function* (collection: Collection)
 const nobody = "";
 
 /**
- * Whose records and files somebody may name in what they write: only their own, so nobody reaches
- * what somebody else has by pointing at it. `null` for the business, which names anybody's. Ask it
- * only where the values come from whoever asks.
+ * Who names records and files in what they write. They may name the files that are their own and the
+ * records that they may read, so nobody reaches what somebody else has by pointing at it. `null` for
+ * the business, which names anybody's. Ask it only where the values come from whoever asks.
  */
 export const namesOnlyOf = Effect.gen(function* () {
   if (!(yield* Call).visitor) return null;

@@ -352,7 +352,7 @@ export function records<
   /**
    * People beside the owner who read a record: the names of `field.account()` fields, as in
    * `readers: ["cookId"]`. In a page, `site.data` then has the record for each of them too, with its
-   * private fields and files. Only the owner writes it.
+   * private fields and files, but `null` for a `field.privateLink`. Only the owner writes it.
    */
   readers?: R;
   /** What no two records may share, as in `["email", ["roomId", "day"]]`. `get` and `upsert` can find a record by it. */

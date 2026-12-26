@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 275 mistakes.
-- 158 answer with a sentence of Pakshi's in the first line.
+- 277 mistakes.
+- 159 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
-- 108 are TypeScript's own message.
+- 109 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -195,7 +195,7 @@ data: { books: records({ fields: { authorId: field.reference({ to: "authors" }) 
 ```
 
 ```text
-Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
+Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true, false>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
 ```
 
 ## 20. A reference that isn't called ...Id
@@ -2109,7 +2109,7 @@ data: { meals: records({ fields: { cookId: field.account() } }) },
 ```
 
 ```text
-Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true, false>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ## 214. A filter by the person and not by the field that holds the ID
@@ -2828,4 +2828,24 @@ look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
 
 ```text
 Type 'null' is not assignable to type 'string'.
+```
+
+## 264. A reader who isn't an account
+
+```ts
+readers: ["dish"],
+```
+
+```text
+Type '"dish"' is not assignable to type '"cookId"'.
+```
+
+## 265. A change by somebody who only reads
+
+```ts
+await canteen.data.shifts.create({ cookId: "x" });
+```
+
+```text
+Object literal may only specify known properties, and 'cookId' does not exist in type 'Problem<"shifts has no owner, so only the business writes its records. Use site.system.data.shifts. Add owned: true if each one belongs to the visitor who made it.">'.
 ```

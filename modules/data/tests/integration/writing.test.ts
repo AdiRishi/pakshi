@@ -282,7 +282,12 @@ it("lets the people whom a record names in readers read it, and only its owner w
     siteOf({
       meals: collection(
         "records",
-        { day: { kind: "date" }, cookId, note: { kind: "text", private: true, optional: true } },
+        {
+          day: { kind: "date" },
+          cookId,
+          note: { kind: "text", private: true, optional: true },
+          link: { kind: "privateLink", path: "/meals/$token" },
+        },
         { owned: true, unique: [["accountId", "day"]], readers: ["cookId"] },
       ),
       shifts: collection("records", { cookId }, { readers: ["cookId"] }),
@@ -290,6 +295,11 @@ it("lets the people whom a record names in readers read it, and only its owner w
         "records",
         { mealId: { kind: "reference", to: "meals" }, cookId },
         { readers: ["cookId"] },
+      ),
+      remarks: collection(
+        "records",
+        { mealId: { kind: "reference", to: "meals" } },
+        { owned: true },
       ),
     }),
   );
@@ -302,6 +312,11 @@ it("lets the people whom a record names in readers read it, and only its owner w
   expect(await site.get("meals", meal.id, opened, tom)).toMatchObject({
     opened: true,
     note: "No nuts",
+    // With it, he could still read the meal once he isn't its cook any more.
+    link: null,
+  });
+  expect(await site.get("meals", meal.id, opened, asha)).toMatchObject({
+    link: { $link: { url: expect.stringContaining("/meals/") } },
   });
   expect((await site.list("meals", {}, tom)).items).toHaveLength(2);
   expect(await site.count("meals", {}, eve)).toBe(0);
@@ -315,9 +330,17 @@ it("lets the people whom a record names in readers read it, and only its owner w
   ] as const)
     await expect(site.write([write], tom)).rejects.toMatchObject({ code: "not_found" });
 
+  // He may point at what he reads, and Eve can't.
+  await site.create("remarks", { mealId: meal.id }, tom);
+  await expect(site.create("remarks", { mealId: meal.id }, eve)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["mealId"],
+  });
+
   // Whoever gives Tom another address could read them as him, so they need to see them in Studio.
   expect(await site.during(recordsOpened({ account: "tom" }))).toMatchObject([
     { needs: "meals.read" },
+    { needs: "remarks.read" },
   ]);
 
   await site.create("plates", { mealId: meal.id, cookId: "eve" });

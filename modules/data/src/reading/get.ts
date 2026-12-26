@@ -47,7 +47,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const { withPrivate, language, currency } = input;
   const found = yield* present(collection, rows, {
     withPrivate,
-    ...(withPrivate && { opens: yield* whatOpens(collection, rows) }),
+    ...(withPrivate && (yield* whatOpens(collection, rows))),
     whole: true,
     currency,
   });
