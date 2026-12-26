@@ -131,13 +131,17 @@ const takeExport = Effect.fnUntraced(function* <
   yield* fs.remove(folder, { recursive: true, force: true });
   yield* fs.makeDirectory(folder, { recursive: true });
   yield* fs.chmod(folder, 0o700);
-  yield* Effect.tryPromise({
+  const shown = yield* Effect.tryPromise({
     try: () => unpackExport(zip, folder),
     catch: (error) =>
       new BackupFailed({
         detail: `Cloudflare's copy of the database can't be read: ${String(error)}`,
       }),
   });
+  if (shown !== bookmark)
+    return yield* new BackupFailed({
+      detail: "Cloudflare gave a copy of the database from another moment than the one asked for.",
+    });
   yield* fs.remove(zip);
   yield* Effect.sync(() => {
     // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.

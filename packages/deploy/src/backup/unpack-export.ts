@@ -2,7 +2,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { createInflateRaw } from "node:zlib";
+import { crc32, createInflateRaw } from "node:zlib";
 
 /** The files of Cloudflare's export of an object. Nothing else is taken out of the ZIP. */
 const wanted = ["main.sqlite", "main.sqlite-wal", "BOOKMARK.txt"];
@@ -12,6 +12,8 @@ interface Entry {
   /** 0 is stored as it is, 8 is deflate. */
   readonly method: number;
   readonly packed: number;
+  /** The CRC-32 of the file itself. */
+  readonly checksum: number;
   /** Where its header begins in the ZIP. */
   readonly at: number;
 }
@@ -83,6 +85,7 @@ async function readDirectory(path: string): Promise<readonly Entry[]> {
         name: directory.toString("utf8", at + 46, nameEnd),
         method: directory.readUInt16LE(at + 10),
         packed,
+        checksum: directory.readUInt32LE(at + 16),
         at: header,
       });
       at = extraEnd + (commentLength ?? 0);
@@ -93,6 +96,17 @@ async function readDirectory(path: string): Promise<readonly Entry[]> {
   }
 }
 
+/** Lets a file through, and fails at its end if it isn't the one that was packed. */
+const checked = (name: string, checksum: number) =>
+  async function* (bytes: AsyncIterable<Buffer>) {
+    let found = 0;
+    for await (const some of bytes) {
+      found = crc32(some, found);
+      yield some;
+    }
+    if (found !== checksum) throw new Error(`${name} didn't arrive as it was sent.`);
+  };
+
 /**
  * Takes the database out of Cloudflare's export of an object, into `folder`, and gives the bookmark
  * of the moment that it shows.
@@ -101,7 +115,7 @@ export async function unpackExport(zip: string, folder: string) {
   const entries = await readDirectory(zip);
   const file = await open(zip, "r");
   try {
-    for (const { name, method, packed, at } of entries) {
+    for (const { name, method, packed, checksum, at } of entries) {
       if (!wanted.includes(name)) continue;
       const header = Buffer.alloc(30);
       await file.read(header, 0, 30, at);
@@ -112,8 +126,9 @@ export async function unpackExport(zip: string, folder: string) {
         continue;
       }
       const bytes = createReadStream(zip, { start: begins, end: begins + packed - 1 });
-      if (method === 0) await pipeline(bytes, out);
-      else if (method === 8) await pipeline(bytes, createInflateRaw(), out);
+      const check = checked(name, checksum);
+      if (method === 0) await pipeline(bytes, check, out);
+      else if (method === 8) await pipeline(bytes, createInflateRaw(), check, out);
       else throw new Error(`${name} is packed in a way that isn't known here.`);
     }
   } finally {

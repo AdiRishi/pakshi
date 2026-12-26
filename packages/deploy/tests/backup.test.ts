@@ -93,6 +93,39 @@ it("restores into another site, and only into one without data", async () => {
   expect(count(sql, "bookings WHERE token IS NULL")).toBe(0);
 });
 
+it.each([
+  {
+    copy: "that changed on its way",
+    reason: "didn't arrive as it was sent",
+    ask: (url: string) => url,
+    change: (zip: Buffer) => void zip.write("99@shop.example", zip.indexOf("33@shop.example")),
+  },
+  {
+    copy: "of another moment",
+    reason: "from another moment",
+    ask: (url: string) => url.replace(/bookmark=\d+/u, "bookmark=0"),
+    change: () => {},
+  },
+])("takes no copy of the records $copy", async ({ reason, ask, change }) => {
+  const account = fakeAccount();
+  const onItsWay = async (...asked: Parameters<typeof fetch>) => {
+    const { url, headers, method } = new Request(...asked);
+    if (!url.includes("bookmark=")) return account.fetch(...asked);
+    const response = await account.fetch(ask(url), { headers, method });
+    if (!response.ok) return response;
+    const zip = Buffer.from(await response.arrayBuffer());
+    change(zip);
+    return new Response(new Uint8Array(zip), response);
+  };
+  const shop = openShop({ ...account, fetch: onItsWay });
+  const build = buildOf("shop", { handlers });
+  await shop.deploy(build, "new");
+  const database = findDatabase(account, "shop");
+  fillShop(database.sql, account.files, 50, build.definition);
+  noteState(database);
+  await expect(shop.backUp(await openFolder())).rejects.toThrow(reason);
+});
+
 it.each([false, true])("goes on with a backup that stopped anywhere (%s)", async (applied) => {
   const folder = await openFolder();
   const shop = await openBusyShop(5);
