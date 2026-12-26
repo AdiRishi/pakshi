@@ -19,11 +19,11 @@ import { useState } from "react";
 
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite, useSiteLanguageName, type Site } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
-import { refreshShopAndMoney } from "../../shop/data.ts";
 import { deliveriesQuery, type Delivery } from "./data.ts";
 import { words } from "./words.ts";
 

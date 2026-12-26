@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { api, ask } from "../../api.ts";
 import { toasts } from "../../components/toasts.tsx";
-import { refreshShopAndMoney, type Stock } from "../data.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
+import type { Stock } from "../data.ts";
 import {
   batchesOf,
   changesIn,

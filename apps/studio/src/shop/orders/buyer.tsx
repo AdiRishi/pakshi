@@ -1,10 +1,10 @@
+import { CopyButton } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/button.tsx";
-import { CopyIcon } from "../../components/copy-button.tsx";
 import { linkClass } from "../../fields/show.tsx";
 import { useCan } from "../../shell/me.ts";
 import { useSite } from "../../shell/site.ts";
@@ -29,7 +29,7 @@ export function Buyer({ order }: { order: Order }) {
             </span>
           ))}
         </address>
-        {address && <CopyIcon text={lines.join("\n")} label={t("orders.copyAddress")} />}
+        {address && <CopyButton text={lines.join("\n")} label={t("orders.copyAddress")} />}
       </div>
       <p>
         <span className="sr-only">{t("orders.delivery")}: </span>

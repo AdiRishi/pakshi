@@ -1,78 +1,76 @@
-import { useTranslation } from "react-i18next";
+import { Mark, type Tone } from "@repo/ui";
+import type { ReactNode } from "react";
 
-import { Mark, type Tone } from "../components/mark.tsx";
 import { nameDay } from "../format/dates.ts";
+import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
 import type { MembershipLine, PaymentLine } from "./data.ts";
-import { useMoney } from "./words.ts";
+import { useMoney } from "./names.ts";
+import { words } from "./words.ts";
 
 const paymentTones: Record<PaymentLine["standing"], Tone> = {
-  open: "attention",
-  started: "off",
-  later: "waiting",
-  processing: "waiting",
+  open: "waiting",
+  started: "neutral",
+  later: "neutral",
+  processing: "neutral",
   paid: "good",
-  refunded: "off",
+  refunded: "neutral",
   failed: "bad",
-  cancelled: "off",
+  cancelled: "neutral",
 };
 
-/** Where a payment stands, and that it is a test. */
-export function PaymentMark({
-  payment: { standing, refunded, isBack, isTest },
-}: {
+interface PaymentMarkProps {
   payment: Pick<PaymentLine, "standing" | "refunded" | "isBack" | "isTest">;
-}) {
-  const { t } = useTranslation();
+}
+
+/** Where a payment stands, and that it is a test. */
+export function PaymentMark({ payment: { standing, refunded, isBack, isTest } }: PaymentMarkProps) {
+  const text = useWords(words);
   const money = useMoney();
   return (
     <Tested isTest={isTest}>
-      <Mark tone={refunded && !isBack ? "waiting" : paymentTones[standing]}>
+      <Mark tone={paymentTones[standing]}>
         {standing === "paid" && refunded
-          ? t(isBack ? "payments.partBack" : "payments.partGoesBack", { amount: money(refunded) })
+          ? (isBack ? text.partBack : text.partGoesBack)(money(refunded))
           : standing === "refunded" && !isBack
-            ? t("payments.goesBack")
-            : t(`payments.standing.${standing}`)}
+            ? text.goesBack
+            : text.standing[standing]}
       </Mark>
     </Tested>
   );
 }
 
 const membershipTones: Record<MembershipLine["state"], Tone> = {
-  waiting: "waiting",
+  waiting: "neutral",
   active: "good",
   failing: "bad",
-  paused: "attention",
-  stopped: "attention",
-  over: "off",
+  paused: "waiting",
+  stopped: "neutral",
+  over: "neutral",
 };
 
-/** Where a membership stands, and the day when that changes. */
-export function MembershipMark({
-  membership: { state, at, isTest },
-}: {
+interface MembershipMarkProps {
   membership: Pick<MembershipLine, "state" | "at" | "isTest">;
-}) {
-  const { t } = useTranslation();
+}
+
+/** Where a membership stands, and the day when that changes. */
+export function MembershipMark({ membership: { state, at, isTest } }: MembershipMarkProps) {
+  const text = useWords(words);
   const clock = useClock();
   return (
     <Tested isTest={isTest}>
-      <Mark tone={membershipTones[state]}>
-        {t(`memberships.state.${state}`, { when: nameDay(at, clock) })}
-      </Mark>
+      <Mark tone={membershipTones[state]}>{text.membershipState[state](nameDay(at, clock))}</Mark>
     </Tested>
   );
 }
 
-function Tested({ isTest, children }: { isTest: boolean; children: React.ReactNode }) {
-  const { t } = useTranslation();
+function Tested({ isTest, children }: { isTest: boolean; children: ReactNode }) {
+  const text = useWords(words);
   if (!isTest) return children;
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-2">
+    <span className="inline-flex flex-wrap items-baseline gap-x-3">
       {children}
-      <span className="bg-beak-wash text-beak-ink rounded px-1.5 text-sm">
-        {t("payments.test")}
-      </span>
+      <Mark tone="waiting">{text.test}</Mark>
     </span>
   );
 }

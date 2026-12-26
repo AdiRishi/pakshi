@@ -11,6 +11,8 @@ import { FormDialog } from "../../components/dialog.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { Group } from "../../fields/group.tsx";
+import { useWords } from "../../i18n/words.ts";
+import { useMoney } from "../../money/names.ts";
 import {
   amountBack,
   RefundAmount,
@@ -18,7 +20,7 @@ import {
   type TypedAmount,
 } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
-import { useMoney } from "../../money/words.ts";
+import { words as ofMoney } from "../../money/words.ts";
 import { useCan, useHasSecondStep } from "../../shell/me.ts";
 import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
@@ -30,6 +32,7 @@ import { Counter } from "./counter.tsx";
 export function TakeBack({ order, onClose }: { order: Order; onClose: () => void }) {
   const { t } = useTranslation();
   const explain = useExplain();
+  const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const describe = useThings();
   const sayRefund = useRefundWords();
@@ -151,16 +154,14 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
         />
       )}
       <output className="bg-wash block rounded-xl px-4 py-3 text-pretty">
-        <span className="sr-only">{t("refund.summary")}: </span>
+        <span className="sr-only">{ofPayments.summary}: </span>
         {things.length === 0
           ? t("takeBack.nothing")
           : [
               t(restock ? "takeBack.comesBack" : "takeBack.isGone", { things: describe(chosen) }),
               !pays && t("takeBack.noMoney"),
               amount && sayRefund(amount, most, buyer.name),
-              amount &&
-                prepared.data?.byHandAt &&
-                t("refund.byHand", { provider: prepared.data.byHandAt }),
+              amount && prepared.data?.byHandAt && ofPayments.byHand(prepared.data.byHandAt),
               isAll && canComeBack === "some" && t("takeBack.rather"),
             ]
               .filter(Boolean)
