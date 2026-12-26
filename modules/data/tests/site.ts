@@ -235,6 +235,7 @@ export async function openSite(
 
   return {
     queue,
+    events: site.events,
     fileUses: files.uses,
     during,
     call,
