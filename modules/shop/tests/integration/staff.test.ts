@@ -19,7 +19,9 @@ async function sellOne() {
   const id = await asha.buy(post);
   const subjects = async () => {
     await shop.settle();
-    return shop.emails.map(({ to, subject }) => `${to}: ${subject}`);
+    return shop.emails.map(
+      ({ to, subject }) => `${typeof to === "string" ? to : to.staff}: ${subject}`,
+    );
   };
   return { shop, jumper, asha, id, subjects };
 }

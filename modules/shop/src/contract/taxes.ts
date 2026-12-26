@@ -1,0 +1,116 @@
+import { WireMoney } from "@repo/definition/schema";
+import { contract, operation } from "@repo/module/contract";
+import * as Schema from "effect/Schema";
+
+const Text = Schema.NullOr(Schema.String);
+/** Such as "2027-04-01", in the time zone of the business. */
+const Day = Schema.String;
+
+/** One tax, such as VAT at 20%. Two together are for places such as Quebec, with GST and QST. */
+const Part = Schema.Struct({
+  name: Schema.String,
+  /** With up to four decimals, such as 9.975. */
+  percent: Schema.Finite,
+});
+const amounts = {
+  /** Without any, the goods are exempt. With 0%, they are taxed at zero, which an invoice says. */
+  parts: Schema.Array(Part),
+  /** For a piece that costs at most this without the tax, as for clothes in India. */
+  cheaper: Schema.NullOr(Schema.Struct({ upTo: WireMoney, parts: Schema.Array(Part) })),
+};
+
+const Rate = Schema.Struct({
+  ...amounts,
+  /** That of a rate that staff wrote. `null` for one that Pakshi knows. */
+  id: Text,
+  /** `null` for one of Pakshi's that is older than the shop. */
+  from: Schema.NullOr(Day),
+});
+export type ShownRate = typeof Rate.Type;
+
+/** `null` for what most goods are. */
+const kind = Text;
+const place = {
+  country: Schema.String,
+  /** Empty for the whole country. */
+  region: Schema.String,
+};
+
+const settings = { staff: { can: "settings.edit" } } as const;
+
+/** How much tax is in what the shop sells. Where it collects any stands on the issuer of the invoices. */
+export const taxes = contract("taxes", {
+  operations: {
+    places: operation({
+      says: "The places where the shop collects tax, each with its rates now and from later days.",
+      input: {},
+      output: Schema.Struct({
+        /** `null` until staff have written down who issues invoices. The shop collects no tax until then. */
+        issuer: Text,
+        places: Schema.Array(
+          Schema.Struct({
+            ...place,
+            /** In words, such as "Ontario, Canada". */
+            name: Schema.String,
+            /** What a new rate is called there, such as "VAT". */
+            taxName: Schema.String,
+            /** Where Pakshi's rates were read, and when somebody last compared them. */
+            sources: Schema.Array(
+              Schema.Struct({ title: Schema.String, url: Schema.String, checkedOn: Day }),
+            ),
+            /** What most goods are comes first. */
+            kinds: Schema.Array(
+              Schema.Struct({
+                kind,
+                title: Schema.String,
+                /** `null` if nobody has said one. For most goods, nothing can be sold there then. */
+                now: Schema.NullOr(Rate),
+                /** The next one first. */
+                later: Schema.Array(Rate),
+                /** What it is without the rates of staff. */
+                pakshis: Schema.NullOr(Rate),
+              }),
+            ),
+          }),
+        ),
+      }),
+      who: settings,
+      reads: true,
+    }),
+    country: operation({
+      says: "What Pakshi knows of the tax of a country, for a form that asks where a business collects it.",
+      input: { country: Schema.String },
+      /** If it knows no rate, nothing can be sold there from the moment that the shop collects tax. */
+      output: Schema.Struct({ isKnown: Schema.Boolean }),
+      who: settings,
+      reads: true,
+    }),
+    kinds: operation({
+      says: "The kinds of goods that have a tax of their own in this shop, to choose one for a product.",
+      input: {},
+      output: Schema.Array(Schema.Struct({ kind: Schema.String, title: Schema.String })),
+      who: { staff: { can: "products.read" } },
+      reads: true,
+    }),
+    save_rate: operation({
+      says: "Writes a rate for a place and a kind of goods, from a day on. It wins over the one that Pakshi knows. Orders that exist keep theirs.",
+      input: {
+        ...place,
+        /** One that there is, a new word, or "delivery" for a place that taxes it in a way of its own. */
+        kind,
+        from: Day,
+        ...amounts,
+      },
+      output: Schema.Struct({ id: Schema.String }),
+      who: settings,
+      thing: "tax_rate",
+    }),
+    delete_rate: operation({
+      says: "Takes a rate of staff away. The one before it counts again, or the one that Pakshi knows.",
+      input: { id: Schema.String },
+      output: Schema.Void,
+      who: settings,
+      thing: "tax_rate",
+    }),
+  },
+});

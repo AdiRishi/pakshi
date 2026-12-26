@@ -19,6 +19,7 @@ import {
   needsPlace,
   removeIssuer,
   saveIssuer,
+  whereItCollects,
 } from "./issuers/operations.ts";
 import { issuerThing } from "./issuers/thing.ts";
 import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
@@ -116,6 +117,7 @@ export const invoicesModule = defineModule(invoices, {
     issued_between: issuedBetween,
     attach: forEmail,
     needs_place: () => needsPlace,
+    collects: whereItCollects,
     registered: saveRegistration,
     issuers: () => listIssuers,
     country: aboutCountry,

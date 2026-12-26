@@ -1,4 +1,3 @@
-import { placeForm } from "@repo/addresses/world";
 import { inEnglish, type Reader } from "@repo/definition/texts";
 import { decimalsOf } from "@repo/definition/values";
 
@@ -41,13 +40,3 @@ export function titlesOf({ kind, seller }: Document, reader: Reader) {
 /** Such as "GSTIN 08AAPFR1234C1Z5". A number that begins with its name says it only once. */
 export const withName = (name: string, number: string) =>
   number.toLowerCase().startsWith(name.toLowerCase()) ? number : `${name} ${number}`;
-
-/** Such as "Rajasthan, India". */
-export function placeInWords({ country, region }: Document["place"], reader: Reader) {
-  const inWords = new Intl.DisplayNames(reader.locale, { type: "region" }).of(country) ?? country;
-  const form = placeForm(country, reader);
-  const known = form?.regions.find(({ code }) => code === region)?.name;
-  // Where addresses have no region, it is a code that nobody there reads.
-  const typed = form?.rows.flat().includes("region") ? region : "";
-  return [known ?? typed, inWords].filter(Boolean).join(", ");
-}
