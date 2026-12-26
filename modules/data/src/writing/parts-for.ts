@@ -7,7 +7,6 @@ import * as Predicate from "effect/Predicate";
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
-import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { refuseWithoutAccount } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
@@ -110,7 +109,6 @@ export const partsFor = Effect.fnUntraced(function* (
     ...followed.steps.map(run),
     ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
     ...after.map(run),
-    ...(yield* deletedEntries(collections, followed.names)),
     ...(yield* erase),
     { look: finish(collections) },
   ];
