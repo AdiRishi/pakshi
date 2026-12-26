@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtempDisposable, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -141,7 +141,8 @@ const selected = new Set(process.argv.slice(2));
 for (const name of selected)
   if (!pages.some((page) => parse(page).name === name)) throw new Error(`Unknown guide: ${name}`);
 await mkdir(".samples", { recursive: true });
-const output = await mkdtemp(".samples/run-");
+await using samplesDir = await mkdtempDisposable(".samples/run-");
+const output = samplesDir.path;
 const projects: string[] = [];
 const typed = new Map<string, Sample>();
 for (const page of pages) {
@@ -163,4 +164,3 @@ if (projects.length) {
   );
   execFileSync("vitest", ["run", "--root", output], { stdio: "inherit" });
 }
-await rm(output, { recursive: true });
