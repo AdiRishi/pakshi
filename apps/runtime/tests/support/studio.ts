@@ -138,7 +138,7 @@ export async function askAsSite(
   input: Json,
   pressedBy: PressedBy | null,
   /** The session cookie of a visitor, if a page asks for them, or the one of a guest. */
-  who: string | { readonly guest: string } | AppUser | null = null,
+  who: string | { readonly guest: string } | (AppUser & { readonly guest?: string }) | null = null,
   release = 1,
   extension: string | null = null,
 ) {
@@ -148,11 +148,10 @@ export async function askAsSite(
     call,
     input,
     visitor: who && {
-      session: null,
-      guest: null,
+      session: typeof who === "string" ? who : null,
+      guest: typeof who === "string" ? null : (who.guest ?? null),
       preview: null,
       address: null,
-      ...(typeof who === "string" ? { session: who } : "guest" in who ? who : {}),
     },
     extension,
     run: null,

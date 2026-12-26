@@ -88,6 +88,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   jobs: ShopJobs,
   work: [doing(lowStockJob, () => tellLowStock)],
   answers: [
+    answerTo(accounts, "visiting", moveCart),
     answerTo(accounts, "moved", moveCart),
     answerTo(accounts, "readdressed", readdressOrders),
     answerTo(accounts, "claimed", claimOrders),

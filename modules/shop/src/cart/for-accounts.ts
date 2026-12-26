@@ -11,7 +11,8 @@ interface Moved {
   /** `null` in a browser that had no cart. */
   readonly guest: string | null;
   readonly account: string;
-  readonly email: string;
+  /** Only Pakshi sign-in proves an address here. App users claim purchases separately. */
+  readonly email?: string;
 }
 /**
  * The cart of a browser becomes that of the account. If the account has one already, both are joined.
@@ -20,6 +21,11 @@ interface Moved {
 export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: Moved) {
   const { sql, batch } = yield* Database;
   const from = guestCart(guest);
+  if (email === undefined) {
+    const [cart] = yield* sql`SELECT 1 FROM shop_carts WHERE owner = ${from}`;
+    if (!cart) return;
+  }
+  const checkout = email === undefined ? sql`NULL` : sql`order_id`;
   const now = yield* Clock.currentTimeMillis;
   const same = sql`SELECT g.quantity FROM shop_cart_lines g WHERE g.owner = ${from}
       AND g.variant = l.variant AND g.note = l.note`;
@@ -31,7 +37,7 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
           AND l.variant = g.variant AND l.note = g.note)`,
     sql`UPDATE shop_cart_lines SET owner = ${account} WHERE owner = ${from}`,
     sql`INSERT INTO shop_carts (owner, code, order_id, updated_at)
-        SELECT ${account}, code, order_id, updated_at FROM shop_carts WHERE owner = ${from}
+        SELECT ${account}, code, ${checkout}, updated_at FROM shop_carts WHERE owner = ${from}
         ON CONFLICT (owner) DO UPDATE SET code = coalesce(code, excluded.code),
           order_id = coalesce(order_id, excluded.order_id), updated_at = excluded.updated_at`,
     // An account makes one order at a time, and the other must not keep anything from it, unless
@@ -42,6 +48,9 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
           EXCEPT SELECT id FROM shop_orders WHERE guest = ${guest} AND payment_id IS NOT NULL
             AND held_until > ${now})`,
     sql`DELETE FROM shop_carts WHERE owner = ${from}`,
+  ]);
+  if (email === undefined) return;
+  yield* batch([
     sql`UPDATE shop_orders SET account_id = ${account} WHERE guest = ${guest}
         AND account_id IS NULL AND (email IS NULL OR lower(email) = lower(${email}))`,
     ...(yield* keepThingsOf(account, {

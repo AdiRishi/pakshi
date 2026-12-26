@@ -387,6 +387,11 @@ export const accounts = contract("accounts", {
       input: { account: Schema.String, email: Schema.String, person: Schema.NullOr(Schema.String) },
       output: Schema.Void,
     }),
+    visiting: hook({
+      says: "An app user is here with a guest cookie. Bring over the browser's cart without claiming purchases.",
+      input: { account: Schema.String, guest: Schema.String },
+      output: Schema.Void,
+    }),
     moved: hook({
       says: "Somebody signs in, and has proven this address. Give them what belonged to the guest of this browser, if there was one, unless it names another address.",
       input: { guest: Schema.NullOr(Schema.String), account: Schema.String, email: Schema.String },

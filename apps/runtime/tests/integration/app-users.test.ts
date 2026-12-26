@@ -1,3 +1,4 @@
+import { shopCollections } from "@repo/definition";
 import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
@@ -117,6 +118,49 @@ it("shows staff who sent a form even after their address changes", async () => {
   ]);
   await ask("accounts.delete_user", { userId: asha.id });
   expect((await messages()).items).toEqual([]);
+});
+
+it("merges this browser's guest cart when a returning app user signs in", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({
+      pages: { signIn: "/enter" },
+      accounts: { join: "app", signInWith: [], fields: {} },
+      payments: { currencies: { GBP: "stripe" } },
+      shop,
+      collections: shopCollections(shop, "GBP"),
+    }),
+  );
+  const staff = await openAsOwner();
+  const product = { collection: "shop/products", id: "jumper" };
+  const variant = { id: "small", options: [], price: { $money: [1800, "GBP"] } };
+  const { revision } = await staff.call("content.save_draft", {
+    ...product,
+    language: "en",
+    values: { title: "Winter jumper", variants: [variant] },
+    seo: null,
+    revision: null,
+  });
+  await staff.call("content.publish", { ...product, languages: ["en"], revision });
+  await staff.call("stock.count", {
+    once: "first",
+    changes: [{ product: product.id, variant: variant.id, revision: 0, from: 0, to: 5 }],
+  });
+  const user = { ...asha, email: null, emailVerified: false };
+  const phone = { guest: "phone" };
+  const cart = async (who: AppUser | typeof phone, quantity?: number) => {
+    const call = quantity ? "shop.cart.add" : "shop.cart.get";
+    const input = {
+      language: "en",
+      ...(quantity && { variantId: variant.id, quantity, note: null }),
+    };
+    return (await askAsSite(call, input, null, who)).json();
+  };
+  expect(await cart(user, 1)).toMatchObject({ ok: { count: 1 } });
+  expect(await cart(phone, 2)).toMatchObject({ ok: { count: 2 } });
+  expect(await cart({ ...user, ...phone })).toMatchObject({ ok: { count: 3 } });
+  expect(await cart(phone)).toMatchObject({ ok: { count: 0 } });
+  expect(await cart(user)).toMatchObject({ ok: { count: 3 } });
 });
 
 it("keeps userId as a custom field when Pakshi signs people in", async () => {
