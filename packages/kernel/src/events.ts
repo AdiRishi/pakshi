@@ -36,7 +36,7 @@ export const siteModule: Module = {
   calls: SiteCalls,
   jobs: SiteJobs,
   explainJob: () => ({
-    area: "records",
+    needs: "settings.edit",
     title: {
       en: "Something that the site does by itself failed",
       fr: "Quelque chose que le site fait tout seul n'a pas marché",

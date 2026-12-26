@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { EditProps } from "../../fields/edit.tsx";
 import { readItems, type Item, type Values } from "../../fields/values.ts";
+import { useCan } from "../../shell/me.ts";
 import { ProductStock } from "./product-stock.tsx";
 import { VariantsField } from "./variants-field.tsx";
 
@@ -27,6 +28,7 @@ export function ProductVariants({
     return items.length ? items : [first];
   };
   const variants = read(props.value);
+  const canCount = useCan()("stock.edit");
   if (field.kind !== "list") return null;
   return (
     <div className="grid grid-cols-1 gap-8">
@@ -37,7 +39,7 @@ export function ProductVariants({
         variants={variants}
         change={(how) => props.onChange((now) => how(read(now)))}
       />
-      <ProductStock product={id} variants={variants} />
+      {canCount && <ProductStock product={id} variants={variants} />}
     </div>
   );
 }

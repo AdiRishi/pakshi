@@ -20,6 +20,7 @@ export const site = defineSite({
     },
   },
   payments: { currencies: { GBP: "stripe", MUR: "mips" } },
+  roles: { helper: { label: "Helper", can: ["visits.edit"] } },
   shop: { deliverTo: ["GB"] },
   data: {
     homepage: single({

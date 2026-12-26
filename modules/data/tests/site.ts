@@ -1,9 +1,10 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import type {
-  CollectionDefinition,
-  FieldDefinition,
-  Fields,
-  SiteDefinition,
+import {
+  type CollectionDefinition,
+  type FieldDefinition,
+  type Fields,
+  permissionsIn,
+  type SiteDefinition,
 } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
@@ -30,7 +31,7 @@ export const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 1,
+  format: 2,
   name: "A site",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -165,7 +166,7 @@ export async function openSite(first: SiteDefinition) {
         id: "asha",
         name: "Asha",
         email: "asha@example.com",
-        areas: ["content", "records"],
+        permissions: [...permissionsIn(first).keys()],
         hasAuthenticator: false,
         passedSecondStep: false,
         language: "en",

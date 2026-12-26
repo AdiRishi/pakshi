@@ -81,7 +81,7 @@ export const exportRecords = Effect.fn("records.export")(function* (
           },
         ]
       : []),
-    ...columnsOf(definition.fields, words).map(({ heading, cell }) => ({
+    ...(yield* columnsOf(definition.fields, words)).map(({ heading, cell }) => ({
       heading,
       cell: (_: SavedRow, stored: Stored) => cell(stored),
     })),

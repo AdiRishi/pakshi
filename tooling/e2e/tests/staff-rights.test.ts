@@ -11,6 +11,7 @@ const site = defineSite({
   languages: ["en-GB"],
   email: { from: "hello@choir.example" },
   payments: { currencies: { GBP: "stripe" } },
+  roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
   data: { bookings: records({ fields: { name: field.text() } }) },
 });
 const giveBackLater = site.workflow("give-back", {
@@ -20,6 +21,15 @@ const giveBackLater = site.workflow("give-back", {
 });
 site.action("bookings", "cancel", {
   label: "Cancel and give the money back",
+  needs: "bookings.edit",
+  async run({ record }) {
+    await site.payments.refund({ bookings: record.id });
+    return "Cancelled.";
+  },
+});
+site.action("bookings", "refund", {
+  label: "Give the money back",
+  needs: "payments.refund",
   async run({ record }) {
     await site.payments.refund({ bookings: record.id });
     return "Cancelled.";
@@ -27,6 +37,7 @@ site.action("bookings", "cancel", {
 });
 site.action("bookings", "cancel-later", {
   label: "Cancel tonight",
+  needs: "bookings.edit",
   run: ({ record }) => giveBackLater.start({ bookingId: record.id }, { id: record.id }),
 });
 
@@ -84,10 +95,10 @@ it("gives money back through a button only for staff who may do it in Studio", a
     return studio.call("records.run_action", input);
   };
   const helper = await openAs("helper");
-  await expect(press(helper, "cancel")).rejects.toThrow("Your role doesn't include this.");
-  await expect(press(await openAs("manager"), "cancel")).rejects.toThrow(
-    "Connect an authenticator app",
-  );
+  // Neither button says that it gives money back, so Studio asked nobody for a code.
+  const cannot = "This button can't give money back.";
+  await expect(press(helper, "cancel")).rejects.toThrow(cannot);
+  await expect(press(await openAs("manager"), "cancel")).rejects.toThrow(cannot);
   // The workflow goes on without the helper, and still only does what they may do.
   await press(helper, "cancel-later");
   await local.advance("1 minutes");
@@ -97,12 +108,15 @@ it("gives money back through a button only for staff who may do it in Studio", a
   expect(problems).toContainEqual(
     expect.objectContaining({
       detail: expect.stringMatching(
-        /Your role doesn't include this\..* Somebody who may give money back can do it under Payments\./u,
+        /This button can't give money back\. Whoever may give money back can do it under Payments\./u,
       ),
       failedJobs: { ids: [expect.any(String)], canRunAgain: false },
     }),
   );
 
-  expect(await local.press("bookings", "cancel", bookingId)).toBe("Cancelled.");
+  // Nor for a developer, who passes every second step on their own computer.
+  await expect(local.press("bookings", "cancel", bookingId)).rejects.toThrow(cannot);
+  await expect(press(helper, "refund")).rejects.toThrow("Your role doesn't include this.");
+  expect(await local.press("bookings", "refund", bookingId)).toBe("Cancelled.");
   expect(await status()).toBe("refunded");
 });

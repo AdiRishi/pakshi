@@ -1,4 +1,4 @@
-import { labelOf, type Fields, type Where } from "@repo/definition";
+import { labelOf, type Fields, permissionOn, type Where } from "@repo/definition";
 import {
   Call,
   Database,
@@ -28,7 +28,7 @@ const waiting = Effect.map(countWaiting(), (all) =>
     const { waiting: where = {} } = definition;
     const reason = optionIn(definition.fields, where);
     return {
-      area: "records",
+      needs: permissionOn(name, "edit"),
       section: "waiting",
       title: labelOf(name, definition),
       ...(reason !== undefined && { detail: { en: reason, fr: reason } }),
@@ -74,7 +74,7 @@ const needed = Effect.gen(function* () {
     const { en, fr } = namesOf(missing);
     return [
       {
-        area: "content",
+        needs: permissionOn(name, "publish"),
         section: "waiting",
         title: labelOf(name, definition),
         detail: published.length
@@ -120,7 +120,7 @@ const arrived = Effect.gen(function* () {
   return newest.map(({ name, definition, id, at }): Noticed => {
     const label = labelOf(name, definition);
     return {
-      area: "records",
+      needs: permissionOn(name, "read"),
       section: "lately",
       title: titles.find((one) => one.collection === name && one.id === id)?.title || label,
       detail: { en: label, fr: label },
@@ -174,7 +174,7 @@ const entries = Effect.gen(function* () {
     const label = labelOf(collection, definition ?? {});
     const found = titles.find((one) => one.collection === collection && one.id === id)?.title;
     return {
-      area: "content",
+      needs: permissionOn(collection, "read"),
       // The only entry of a single is better known by the name of its page.
       title: (definition?.made === "single" ? undefined : found) || label,
       count: null,
@@ -184,6 +184,7 @@ const entries = Effect.gen(function* () {
   return [
     ...stopped.map((entry): Noticed => ({
       ...about(entry),
+      needs: permissionOn(entry.collection, "publish"),
       section: "problem",
       detail: whyStopped(entry),
       at: entry.updated_at,
@@ -238,10 +239,13 @@ export const dataAttention = Effect.map(
   (all) => all.flat(),
 );
 
-export const explainDataJob: ExplainJob = (name) =>
-  name === "data.notify"
+const readPlace = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));
+
+export const explainDataJob: ExplainJob = (name, payload) => {
+  const { collection } = Option.getOrElse(readPlace(payload), () => ({ collection: "" }));
+  return name === "data.notify"
     ? {
-        area: "records",
+        needs: permissionOn(collection, "read"),
         title: {
           en: "Nobody got an email about something that a visitor sent",
           fr: "Personne n'a reçu d'e-mail pour ce qu'un visiteur a envoyé",
@@ -253,16 +257,17 @@ export const explainDataJob: ExplainJob = (name) =>
       }
     : name === "data.publish"
       ? {
-          area: "content",
+          needs: permissionOn(collection, "publish"),
           title: {
             en: "Something that was planned didn't go online",
             fr: "Quelque chose de prévu n'a pas été mis en ligne",
           },
         }
       : {
-          area: "settings",
+          needs: "settings.edit",
           title: {
             en: "The nightly clean-up failed",
             fr: "Le nettoyage de la nuit n'a pas marché",
           },
         };
+};

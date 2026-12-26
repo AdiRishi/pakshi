@@ -73,7 +73,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   const timeZone = yield* siteTimeZone;
   const alerts = yield* openAlerts(10);
   return alerts.map(({ alert, title, at, payment, subscription }) => ({
-    area: "money",
+    needs: "payments.record",
     section: "problem",
     title: title ?? { en: "Payments", fr: "Paiements" },
     detail: alertWords(alert, timeZone),

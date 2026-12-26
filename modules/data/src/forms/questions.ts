@@ -36,7 +36,7 @@ export const questionsOf = Effect.fnUntraced(function* ({ forms }: DataInput<"fo
 });
 
 export const openQuestions = Effect.fnUntraced(function* ({
-  form,
+  collection: form,
 }: StaffInput<"records.questions">) {
   yield* mayDo(yield* findForRecords(form), "changeQuestions");
   const found = (yield* readQuestions([form])).get(form);
@@ -48,7 +48,7 @@ export const openQuestions = Effect.fnUntraced(function* ({
  * that is saved depends on this list.
  */
 export const saveQuestions = Effect.fnUntraced(function* ({
-  form,
+  collection: form,
   questions,
   revision,
 }: StaffInput<"records.save_questions">) {

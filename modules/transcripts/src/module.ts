@@ -10,9 +10,9 @@ import { write, writeJob } from "./writing/write.ts";
 
 const readWork = Schema.decodeUnknownOption(writeJob.payloadSchema);
 const explainJob: ExplainJob = (_, payload) => {
-  const { name = "", area = "content" } = Option.getOrUndefined(readWork(payload)) ?? {};
+  const { name = "", needs = "settings.edit" } = Option.getOrUndefined(readWork(payload)) ?? {};
   return {
-    area,
+    needs,
     title: {
       en: `The transcript of "${name}" isn't written yet`,
       fr: `La transcription de « ${name} » n'est pas encore écrite`,

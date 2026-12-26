@@ -23,6 +23,7 @@ site.on("subscription.payment_failed", async ({ subscription, buyer }) => {
 
 site.action("horses", "monthly-fee", {
   label: "Email the link for the monthly fee",
+  needs: "horses.edit",
   async run({ record: { id, name, monthly, ownerName, ownerEmail } }) {
     const { url } = await site.payments.start({
       title: `Stable and feed for ${name}`,
@@ -43,6 +44,7 @@ site.action("horses", "monthly-fee", {
 
 site.action("horses", "bill", {
   label: "Send a bill",
+  needs: "horses.edit",
   input: { what: field.text(), amount: field.money({ currency: "GBP" }) },
   async run({ record, input: { what, amount } }) {
     const { url } = await site.payments.start({
@@ -64,7 +66,7 @@ site.action("horses", "bill", {
 
 site.action("lessons", "sorry", {
   label: "Give £10 back",
-  needs: "refunds",
+  needs: "payments.refund",
   async run({ record }) {
     await site.payments.refund(
       { lessons: record.id },

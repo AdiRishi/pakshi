@@ -30,6 +30,7 @@ site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
 
 site.action("projects", "suspend", {
   label: "Suspend",
+  needs: "projects.edit",
   when: { suspended: false },
   confirm:
     "Visitors then find no site, and nobody can deploy. The data, the files and Studio stay.",
@@ -41,6 +42,7 @@ site.action("projects", "suspend", {
 
 site.action("projects", "bring-back", {
   label: "End the suspension",
+  needs: "projects.edit",
   when: { suspended: true },
   confirm: "Visitors get the site again, as it was before.",
   async run({ record }) {
@@ -53,6 +55,7 @@ site.action("projects", "bring-back", {
 
 site.action("projects", "write-down", {
   label: "Write down what visitors get",
+  needs: "projects.edit",
   when: { trouble: { not: null }, run: null },
   confirm: "The record says then what Cloudflare has now. Nothing changes for visitors.",
   run: ({ record }) =>
@@ -66,6 +69,7 @@ site.action("projects", "write-down", {
 
 site.action("projects", "make-as-recorded", {
   label: "Make Cloudflare as the record says",
+  needs: "projects.edit",
   when: { trouble: { not: null }, run: null },
   confirm:
     "This brings back what is missing there. If visitors have a newer release than the record knows, they get the earlier one.",
@@ -78,6 +82,7 @@ site.action("projects", "make-as-recorded", {
 
 site.action("projects", "move", {
   label: "Move it to another organization",
+  needs: "projects.edit",
   confirm:
     "Nobody in the organization that it is in now can open it any more, and its deploy keys and its preview end. The site stays as it is.",
   input: { organizationId: field.reference({ to: "organizations", label: "Organization" }) },
@@ -91,6 +96,7 @@ site.action("projects", "move", {
 
 site.action("organizations", "limit", {
   label: "Set how many projects it can have",
+  needs: "organizations.edit",
   confirm: "Projects that are there already stay, also if this is less.",
   input: { projectLimit: field.number({ min: 0, max: 1000, label: "Projects" }) },
   async run({ record, input }) {
@@ -101,6 +107,7 @@ site.action("organizations", "limit", {
 
 site.action("organizations", "take-from-cloudflare", {
   label: "Take a project from Cloudflare",
+  needs: "organizations.edit",
   confirm:
     "For a site that no project has after a restore. Its people can manage it again. Nothing changes for visitors.",
   input: {

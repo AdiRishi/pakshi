@@ -29,7 +29,7 @@ import { wayOf } from "./data.ts";
 import { asKind, kindNames, kindOf, optionsIn, type Question } from "./questions.ts";
 import { words } from "./words.ts";
 
-const questionsOf = (form: string) => ask("records.questions", { form });
+const questionsOf = (collection: string) => ask("records.questions", { collection });
 
 export function FormSettings() {
   const { collection: name } = getRouteApi("/studio/records/$collection/settings").useParams();
@@ -95,7 +95,7 @@ function Questions({ collection: { name, fields }, saved }: QuestionsProps) {
       }));
       try {
         await api.call("records.save_questions", {
-          form: name,
+          collection: name,
           questions: cleaned,
           revision: saved.revision,
         });

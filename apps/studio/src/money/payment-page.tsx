@@ -15,6 +15,7 @@ import { linkClass, Reference } from "../fields/show.tsx";
 import { formatMoment } from "../format/dates.ts";
 import { Detail, Details } from "../layout/details.tsx";
 import { Page, Section } from "../layout/page.tsx";
+import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite } from "../shell/site.ts";
 import { OwnAlerts } from "./alerts.tsx";
@@ -58,7 +59,7 @@ function OnePayment({ payment }: { payment: Payment }) {
   const money = useMoney();
   const name = useBuyerName()(payment.buyer);
   const [isRefunding, setIsRefunding] = useState(false);
-  const canGoBack = payment.left.$money[0] > 0;
+  const canGoBack = useCan()("payments.refund") && payment.left.$money[0] > 0;
   return (
     <Page
       title={payment.title}

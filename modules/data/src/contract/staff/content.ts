@@ -3,7 +3,9 @@ import * as Schema from "effect/Schema";
 
 import { acting, choosing, listing, nextCursor, Time, Titles, Values } from "./shared.ts";
 
-const staff = { area: "content" } as const;
+const reading = { can: { collection: "read" } } as const;
+const editing = { can: { collection: "edit" } } as const;
+const publishing = { can: { collection: "publish" } } as const;
 
 const entry = {
   collection: Schema.String,
@@ -76,7 +78,7 @@ export const contentCalls = [
       nextCursor,
       titles: Titles,
     }),
-    staff,
+    staff: reading,
   }),
   call("content.open", {
     input: entry,
@@ -111,7 +113,7 @@ export const contentCalls = [
       actions: Schema.Array(Schema.String),
       titles: Titles,
     }),
-    staff,
+    staff: reading,
   }),
   /**
    * Saves what somebody wrote in one language, finished or not. Nobody else sees it before it is
@@ -129,7 +131,7 @@ export const contentCalls = [
       revision: Schema.NullOr(revision),
     },
     output: EntryState,
-    staff,
+    staff: editing,
   }),
   /**
    * Shows the draft to visitors, in all of these languages or in none. What isn't finished is
@@ -139,13 +141,13 @@ export const contentCalls = [
   call("content.publish", {
     input: { ...entry, languages: Schema.Array(Schema.String), revision },
     output: EntryState,
-    staff,
+    staff: publishing,
   }),
   /** Takes it off the site in these languages. The draft stays. */
   call("content.unpublish", {
     input: { ...entry, languages: Schema.Array(Schema.String) },
     output: EntryState,
-    staff,
+    staff: publishing,
   }),
   /**
    * Publishes the draft as it is at that time. It must be finished now. Scheduling again replaces
@@ -154,9 +156,9 @@ export const contentCalls = [
   call("content.schedule", {
     input: { ...entry, languages: Schema.Array(Schema.String), at: Time, revision },
     output: EntryState,
-    staff,
+    staff: publishing,
   }),
-  call("content.unschedule", { input: entry, output: EntryState, staff }),
+  call("content.unschedule", { input: entry, output: EntryState, staff: publishing }),
   /**
    * An address that shows the draft on the site's own page, in one browser. Open it in a new tab.
    * It works once and within 10 minutes. That browser then sees the draft for an hour, also after
@@ -167,7 +169,7 @@ export const contentCalls = [
   call("content.preview", {
     input: { ...entry, language: Schema.String },
     output: Schema.Struct({ url: Schema.String }),
-    staff,
+    staff: reading,
   }),
   /** What the draft still needs in this language before somebody can publish it. */
   call("content.unfinished", {
@@ -178,7 +180,7 @@ export const contentCalls = [
       /** One sentence for each thing, such as "Text, Fact box, Lines: Please fill this in." */
       missing: Schema.Array(Schema.String),
     }),
-    staff,
+    staff: reading,
   }),
   /**
    * The newest first, at most 50: each time that it was published, and each draft that somebody
@@ -198,7 +200,7 @@ export const contentCalls = [
         isPublished: Schema.Boolean,
       }),
     ),
-    staff,
+    staff: reading,
   }),
   /**
    * Makes the draft what it was in that version. Visitors see it once somebody publishes it. What the
@@ -207,7 +209,7 @@ export const contentCalls = [
   call("content.restore_version", {
     input: { ...entry, number: Schema.Int, revision },
     output: EntryState,
-    staff,
+    staff: editing,
   }),
   /**
    * Lets other entries have an address that this one had before. Links to it then no longer lead
@@ -221,10 +223,10 @@ export const contentCalls = [
       slug: Schema.String,
     },
     output: Schema.Null,
-    staff,
+    staff: editing,
   }),
   /** Takes it away from the site and the list. It is kept for 30 days. `in_use` names what needs it. */
-  call("content.delete", { input: { ...entry, revision }, output: Schema.Null, staff }),
+  call("content.delete", { input: { ...entry, revision }, output: Schema.Null, staff: editing }),
   /** The deleted ones of the last 30 days, the newest first. */
   call("content.list_deleted", {
     input: {
@@ -238,11 +240,11 @@ export const contentCalls = [
       ),
       nextCursor,
     }),
-    staff,
+    staff: reading,
   }),
   /** It comes back as a draft. */
-  call("content.bring_back", { input: entry, output: EntryState, staff }),
-  call("content.choices", { ...choosing, staff }),
+  call("content.bring_back", { input: entry, output: EntryState, staff: editing }),
+  call("content.choices", { ...choosing, staff: reading }),
   /** It gets the entry as it is published in this language. */
-  call("content.run_action", { ...acting, staff }),
+  call("content.run_action", { ...acting, staff: reading }),
 ] as const;

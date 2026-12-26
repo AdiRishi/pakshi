@@ -16,7 +16,7 @@ import { FieldList } from "../fields/edit.tsx";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { daysIn, isBlank, type Values } from "../fields/values.ts";
 import { SecondStep } from "../money/second-step.tsx";
-import { useMe } from "../shell/me.ts";
+import { useHasSecondStep } from "../shell/me.ts";
 import { useSite, type Action, type Collection } from "../shell/site.ts";
 
 interface ActionsProps {
@@ -101,11 +101,11 @@ function ActionButton({
   const { action } = props;
   const run = useRun(props);
   const explain = useExplain();
-  const { passedSecondStep } = useMe();
+  const hasSecondStep = useHasSecondStep();
   const asks =
     action.confirm !== null ||
     Object.keys(action.input).length > 0 ||
-    (action.needsCode && !passedSecondStep);
+    (action.needsCode && !hasSecondStep);
   return (
     <>
       <Button

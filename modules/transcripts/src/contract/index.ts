@@ -39,7 +39,7 @@ export const transcripts = contract("transcripts", {
       says: "How far a recording is written down, and what is said in it.",
       input,
       output: Transcript,
-      who: { staff: { area: "own" } },
+      who: { staff: { can: "any staff" } },
       reads: true,
     }),
     /** It takes minutes, and works while nobody looks. */
@@ -47,7 +47,7 @@ export const transcripts = contract("transcripts", {
       says: "Writes down what is said in a recording, or goes on after a failure.",
       input,
       output: Transcript,
-      who: { staff: { area: "own" } },
+      who: { staff: { can: "any staff" } },
     }),
   },
 });

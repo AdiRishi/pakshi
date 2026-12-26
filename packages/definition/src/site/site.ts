@@ -1,7 +1,7 @@
 import type { Fields } from "../fields/fields.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
-import type { Area, Permission } from "./permissions.ts";
+import type { Needs, Permission } from "./permissions.ts";
 
 export interface CapacityRule {
   /** What the site calls it, in `left("bus")` and in a refusal. */
@@ -51,16 +51,16 @@ export interface Handlers {
     readonly label: string;
     readonly confirm?: string;
     readonly when?: Where;
-    /** What staff need on top of what opens the page with the button. */
-    readonly needs?: Permission;
+    /** What staff need on top of seeing the record with the button. */
+    readonly needs: Needs;
     readonly input: Fields;
   }[];
   readonly reports: readonly {
     readonly name: string;
     readonly label: string;
     readonly help?: string;
-    /** Who sees it. Without it, whoever sees records. */
-    readonly needs?: Area;
+    /** Who sees it. */
+    readonly needs: Needs;
     readonly columns: Fields;
   }[];
   readonly workflows: readonly { readonly name: string; readonly input: Fields }[];
@@ -123,6 +123,12 @@ export interface SiteDefinition {
     };
   };
   readonly secrets: readonly string[];
+  /** What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads. */
+  readonly permissions?: { readonly [name: string]: string };
+  /** The site's own roles to start with. An owner changes them in Studio. */
+  readonly roles?: {
+    readonly [name: string]: { readonly label: string; readonly can: readonly Permission[] };
+  };
   /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */
   readonly extensionEvents?: {
     readonly [event: string]: { readonly extension: string; readonly fields: Fields };

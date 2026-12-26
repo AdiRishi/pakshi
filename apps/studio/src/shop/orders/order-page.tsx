@@ -55,7 +55,9 @@ function OneOrder({ order }: { order: Order }) {
       note={
         <span className="flex flex-wrap gap-x-5 gap-y-1">
           <OrderMark status={status} />
-          <span>{`${buyer.name}, ${money(total)}, ${formatMoment(paidAt, clock)}`}</span>
+          <span>
+            {[buyer.name, money(total), formatMoment(paidAt, clock)].filter(Boolean).join(", ")}
+          </span>
         </span>
       }
       actions={status === "paid" && queue.count > 1 && <Others {...queue} />}

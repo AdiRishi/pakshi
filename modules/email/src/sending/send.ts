@@ -104,9 +104,9 @@ const make = Effect.gen(function* () {
     sendToStaff: Effect.fn("Email.sendToStaff")(function* (email) {
       yield* checkSite;
       const { languages } = (yield* Call).release.definition;
-      const { to, area, replyTo, texts, otherwise = chooseLanguage("", languages).texts } = email;
+      const { to, needs, replyTo, texts, otherwise = chooseLanguage("", languages).texts } = email;
       const readers = yield* (
-        to === "staff" ? staff.list(area) : Effect.map(staff.find(to), (reader) => [reader])
+        to === "staff" ? staff.list(needs) : Effect.map(staff.find(to), (reader) => [reader])
       ).pipe(Effect.orDie);
       const letters = yield* Effect.forEach(readers, (reader) =>
         checkEmail({ ...texts[reader.language ?? otherwise], to: reader.email, replyTo }),

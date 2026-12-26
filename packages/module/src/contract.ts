@@ -1,9 +1,9 @@
 export {
   call,
   calls,
-  givesMoneyBack,
   InCall,
-  needsOf,
+  neededFor,
+  permissionsOf,
   type CallsOf,
   type Input,
   type Output,

@@ -18,7 +18,7 @@ export const site = defineSite({
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
   data: {
-    prices: single({
+    fees: single({
       fields: {
         silverMonth: field.money({ currency: "GBP" }),
         silverYear: field.money({ currency: "GBP" }),
@@ -69,10 +69,10 @@ export const joinClub = createServerFn({ method: "POST" })
   .validator(z.object({ level: z.enum(["silver", "gold"]), every: z.enum(["month", "year"]) }))
   .handler(async ({ data: { level, every } }) => {
     await site.accounts.require();
-    const prices = await site.data.prices.get();
+    const fees = await site.data.fees.get();
     const amount = {
-      silver: { month: prices.silverMonth, year: prices.silverYear },
-      gold: { month: prices.goldMonth, year: prices.goldYear },
+      silver: { month: fees.silverMonth, year: fees.silverYear },
+      gold: { month: fees.goldMonth, year: fees.goldYear },
     }[level][every];
     const { url } = await site.payments.start({
       title: level === "gold" ? "Gold member" : "Silver member",
@@ -192,6 +192,7 @@ import { site } from "../site";
 
 site.action("horses", "monthly-fee", {
   label: "Email the link for the monthly fee",
+  needs: "horses.edit",
   async run({ record: { id, name, monthly, ownerEmail } }) {
     const { url } = await site.payments.start({
       title: `Stable and feed for ${name}`,
@@ -239,7 +240,7 @@ With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 
 ## Rules that cost people time
 
-- **`site.data.prices.get()` throws until staff publish the prices,** because money has no default. That is better than a membership for nothing.
+- **`site.data.fees.get()` throws until staff publish the prices,** because money has no default. That is better than a membership for nothing.
 - **Don't store who is a member, and don't work out dates.** `site.access` and `site.payments.subscriptions()` know.
 - **`payment.paid` comes for every renewal.** Check `payment.renewal` before you welcome somebody.
 - **`subscriptions()` leaves out what is over.** In a handler, pass `{ accountId }`.

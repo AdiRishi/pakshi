@@ -1,14 +1,19 @@
-import { Call } from "@repo/module/runtime";
+import { Call, mayDo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { isTestAccount, pretendAccount } from "../provider-tools/account.ts";
 import { noticesTo, Providers, providersIn } from "../providers.ts";
 import { theirLanguage } from "./lines.ts";
 
-/** What staff can't see otherwise: whether anybody can pay, and what is missing for it. */
+/**
+ * What staff can't see otherwise: whether anybody can pay, and what is missing for it. The keys and
+ * what the bank says about them are only for whoever has the settings.
+ */
 export const listProviders = Effect.gen(function* () {
-  const { definition } = (yield* Call).release;
-  return yield* Effect.forEach(providersIn(definition), describe, { concurrency: 3 });
+  const { release, staff } = yield* Call;
+  const all = yield* Effect.forEach(providersIn(release.definition), describe, { concurrency: 3 });
+  if (mayDo(staff, "settings.edit")) return all;
+  return all.map((one) => ({ ...one, missing: [], said: null, noticesTo: null }));
 });
 
 const describe = Effect.fnUntraced(function* (name: string) {

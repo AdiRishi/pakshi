@@ -69,6 +69,7 @@ const desk: SiteDefinition = siteOf({
         collection: "bookings",
         name,
         label: name,
+        needs: "bookings.edit" as const,
         when: { name: "Many" },
         input: {},
       })),
@@ -76,6 +77,7 @@ const desk: SiteDefinition = siteOf({
         collection: "bookings",
         name: "confirm",
         label: "Confirm",
+        needs: "bookings.edit",
         when: { day: { gte: "2027-01-01" } },
         input: { day: { kind: "date" } },
       },
@@ -84,6 +86,7 @@ const desk: SiteDefinition = siteOf({
       {
         name: "busy",
         label: "Busy days",
+        needs: "bookings.read",
         columns: { day: { kind: "date" }, people: { kind: "number" } },
       },
     ],
@@ -120,7 +123,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   const olga = await openAsOwner();
   const id = crypto.randomUUID();
   await olga.call("records.save_questions", {
-    form: "enquiries",
+    collection: "enquiries",
     questions: [
       { id, field: { kind: "select", label: "Which room?", options: ["Attic", "Hall"] } },
     ],
@@ -157,8 +160,8 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
     "https://site.example/contact?from=home&sent=enquiries#form-enquiries",
   ]);
   // The question goes, and the answer stays with the words of the question.
-  const { revision } = await olga.call("records.questions", { form: "enquiries" });
-  await olga.call("records.save_questions", { form: "enquiries", questions: [], revision });
+  const { revision } = await olga.call("records.questions", { collection: "enquiries" });
+  await olga.call("records.save_questions", { collection: "enquiries", questions: [], revision });
   const { items } = await olga.call("records.list", {
     collection: "enquiries",
     show: "all",
@@ -389,10 +392,15 @@ it("shows a button and a report only to staff who may use them", async () => {
   const giveBack = { collection: "bookings", name: "give-back", label: "Give it back", input: {} };
   await openSite({
     ...desk,
+    payments: { currencies: { GBP: "stripe" } },
+    roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
     handlers: {
       ...handlers,
-      actions: [...handlers.actions, { ...giveBack, needs: "refunds" }],
-      reports: [...handlers.reports, { name: "sums", label: "Sums", needs: "money", columns: {} }],
+      actions: [...handlers.actions, { ...giveBack, needs: "payments.refund" }],
+      reports: [
+        ...handlers.reports,
+        { name: "sums", label: "Sums", needs: "payments.read", columns: {} },
+      ],
     },
   });
   const olga = await openAsOwner();
@@ -421,7 +429,7 @@ it("shows a button and a report only to staff who may use them", async () => {
   for (const call of ["reports.run", "reports.export"] as const)
     await expect(hal.call(call, { name: "sums" })).rejects.toMatchObject({ code: "not_allowed" });
 
-  // A manager may give money back, once they have signed in with a code.
+  // A manager may give money back, once they have connected an authenticator app.
   expect(await seenBy(mara)).toEqual([[{ needsCode: true }], ["busy", "sums"]]);
   await expect(press(mara)).rejects.toMatchObject({ code: "second_step" });
   expect(await handlersSeen()).not.toContain("action:bookings.give-back");

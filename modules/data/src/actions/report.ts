@@ -10,7 +10,6 @@ import { columnsOf, sheetName, wordsIn } from "../studio/sheets/columns.ts";
 import { toCsv } from "../studio/sheets/csv.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titlesOf } from "../titles/title.ts";
-import { areaOfReport } from "./actions.ts";
 import { showFields } from "./fill-in.ts";
 
 const mostShown = 1000;
@@ -26,7 +25,7 @@ const askForRows = Effect.fnUntraced(function* (name: string, most = Infinity) {
       en: "This report isn't there any more.",
       fr: "Ce rapport n'existe plus.",
     });
-  yield* checkRights(staff, { area: areaOfReport(report) });
+  yield* checkRights(staff, report.needs);
   const { extension, name: ownName } = ownerOf(name);
   const all = yield* (yield* Site)
     .run(handlerName("report", ownName, extension), {})
@@ -60,7 +59,7 @@ export const exportReport = Effect.fn("reports.export")(function* ({
   name,
 }: StaffInput<"reports.export">) {
   const { report, rows } = yield* askForRows(name);
-  const columns = columnsOf(report.columns, yield* wordsIn(report.columns, rows));
+  const columns = yield* columnsOf(report.columns, yield* wordsIn(report.columns, rows));
   return {
     name: yield* sheetName(report.label),
     csv: toCsv([

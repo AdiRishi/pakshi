@@ -19,7 +19,8 @@ import {
 } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
 import { useMoney } from "../../money/words.ts";
-import { useMe } from "../../shell/me.ts";
+import { useCan, useHasSecondStep } from "../../shell/me.ts";
+import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
 import { useShopCall } from "../use-shop-call.ts";
@@ -32,7 +33,8 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const money = useMoney();
   const describe = useThings();
   const sayRefund = useRefundWords();
-  const { areas, passedSecondStep } = useMe();
+  const hasSecondStep = useHasSecondStep();
+  const can = useCan();
   const { id, buyer, payment, status, canComeBack } = order;
   const lines = order.lines.filter(({ left }) => left > 0);
   const isOne = lines.length === 1 && lines[0]?.left === 1;
@@ -45,7 +47,7 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const [choice, setChoice] = useState<"refund" | "keep">();
   const [typed, setTyped] = useState<TypedAmount>();
   const [tried, setTried] = useState(false);
-  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [isConnecting, setIsConnecting] = useState(false);
 
   const chosen = lines.flatMap((line) => {
     const quantity = counts.get(line.id) ?? 0;
@@ -54,9 +56,10 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
   const things = chosen.map(({ id: line, quantity }) => ({ line, quantity, restock }));
   const isAll = lines.every(({ id: line, left }) => counts.get(line) === left);
 
-  const canRefund = areas.includes("money") && status !== "cancelled";
+  const canRefund = can("payments.refund") && status !== "cancelled";
   const prepared = useQuery({ ...ask("money.prepare_refund", { payment }), enabled: canRefund });
-  const [none, most = none] = [wireMoney(0, order.total.$money[1]), prepared.data?.left];
+  const currency = useSite().shop?.currency ?? "";
+  const [none, most = none] = [wireMoney(0, currency), prepared.data?.left];
   const isEmpty = prepared.isSuccess && most.$money[0] === 0;
   const pays = canRefund && (choice ?? (isEmpty ? "keep" : "refund")) === "refund";
   const price = useQuery({
@@ -97,8 +100,8 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
         setTried(true);
         if (!things.length) return;
         if (!pays) take.mutate({ id, once, things });
-        else if (amount && passedSecondStep) takeAndRefund.mutate({ id, once, things, amount });
-        else if (amount) setIsSigningIn(true);
+        else if (amount && hasSecondStep) takeAndRefund.mutate({ id, once, things, amount });
+        else if (amount) setIsConnecting(true);
       }}
     >
       <Group
@@ -166,5 +169,9 @@ export function TakeBack({ order, onClose }: { order: Order; onClose: () => void
     </FormDialog>
   );
   // Back from there, what somebody chose is still here.
-  return isSigningIn ? <SecondStep onClose={() => setIsSigningIn(false)}>{form}</SecondStep> : form;
+  return isConnecting ? (
+    <SecondStep onClose={() => setIsConnecting(false)}>{form}</SecondStep>
+  ) : (
+    form
+  );
 }

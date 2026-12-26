@@ -15,6 +15,8 @@ export type Json =
 export type WireDate = { readonly $date: string };
 /** Smallest units of the currency, such as pence, and its code. */
 export type WireMoney = { readonly $money: readonly [minor: number, currency: string] };
+/** In the place of an amount, for a member of staff who may not see it. */
+export type HiddenMoney = { readonly $money: null };
 /** Stands for a file that travels beside the JSON, by its place in the request. */
 export type WireFile = { readonly $file: number };
 
@@ -22,6 +24,16 @@ export const wireDate = (date: Date): WireDate => ({ $date: date.toISOString() }
 export const wireMoney = (minor: number, currency: string): WireMoney => ({
   $money: [minor, currency],
 });
+
+/** Takes every amount out of an answer, at any depth. */
+export function withoutAmounts(value: Json): Json {
+  if (Array.isArray(value)) return value.map(withoutAmounts);
+  if (!(value instanceof Object)) return value;
+  if ("$money" in value) return { $money: null } satisfies HiddenMoney;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inside]) => [key, withoutAmounts(inside)]),
+  );
+}
 
 export interface StoredImage {
   readonly id: string;

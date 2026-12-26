@@ -194,9 +194,9 @@ const image = { $image: { id: "port", alt: "The port" } };
 it("publishes nothing whose required authors, topics or sections are empty", async () => {
   const studio = await openStudio(
     siteOf({
-      people: collection("content", { name: text }),
+      writers: collection("content", { name: text }),
       posts: collection("content", {
-        authorIds: { kind: "reference", to: "people", many: true },
+        authorIds: { kind: "reference", to: "writers", many: true },
         topics: { kind: "select", options: ["Sea", "Land"], many: true },
         sections: { kind: "blocks", types: { words: { words: text } } },
       }),
@@ -402,7 +402,7 @@ it("gives a single its defaults until staff publish it", async () => {
   const studio = await openStudio(
     siteOf({
       home: collection("single", { headline: { kind: "text", default: "Hello" } }, { path: "/" }),
-      prices: collection("single", { month: { kind: "money", currency: "GBP" } }),
+      fees: collection("single", { month: { kind: "money", currency: "GBP" } }),
     }),
   );
   const home = studio.entry("home", "home");
@@ -410,9 +410,9 @@ it("gives a single its defaults until staff publish it", async () => {
   await home.save({ headline: "Welcome" });
   await home.publish();
   expect(await home.read()).toMatchObject({ headline: "Welcome", seo: { title: "Welcome" } });
-  await expect(studio.get("prices", "prices")).rejects.toMatchObject({
+  await expect(studio.get("fees", "fees")).rejects.toMatchObject({
     code: "not_found",
-    message: "Nobody has published prices yet, and month has no default.",
+    message: "Nobody has published fees yet, and month has no default.",
   });
 });
 
@@ -572,22 +572,22 @@ it("finds an entry by its old address, and its draft, after its fields got other
 
 it("publishes a draft that names something deleted, if the reference is cleared", async () => {
   const to = (many: boolean) =>
-    ({ kind: "reference", to: "people", many, optional: true, whenDeleted: "clear" }) as const;
+    ({ kind: "reference", to: "writers", many, optional: true, whenDeleted: "clear" }) as const;
   const studio = await openStudio(
     siteOf({
-      people: collection("content", { name: text }),
+      writers: collection("content", { name: text }),
       posts: collection("content", { title: text, authorId: to(false), readerIds: to(true) }),
     }),
   );
   for (const id of ["asha", "tom"]) {
-    const person = studio.entry("people", id);
+    const person = studio.entry("writers", id);
     await person.save({ name: id });
     await person.publish();
   }
   const post = studio.entry("posts", "one");
   await post.save({ title: "One", authorId: "asha", readerIds: ["asha", "tom"] });
   await post.publish();
-  await studio.entry("people", "asha").delete();
+  await studio.entry("writers", "asha").delete();
   await post.save({ title: "Two" });
   await post.publish();
   expect(await post.read()).toMatchObject({ title: "Two", authorId: null, readerIds: ["tom"] });

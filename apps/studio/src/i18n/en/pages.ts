@@ -3,24 +3,6 @@ export const pages = {
     email: "Email",
     emailMissing: "Write your email address.",
   },
-  roles: {
-    owner: {
-      name: "Owner",
-      help: "Does everything, also the team and the settings.",
-    },
-    manager: {
-      name: "Manager",
-      help: "Writes on the website, looks after what comes in, and handles money.",
-    },
-    editor: {
-      name: "Editor",
-      help: "Writes and publishes on the website. Doesn't see bookings or messages.",
-    },
-    helper: {
-      name: "Helper",
-      help: "Looks after bookings, lists and messages. Can't change the website.",
-    },
-  },
   team: {
     you: "(you)",
     invite: "Invite someone",
@@ -356,7 +338,6 @@ export const pages = {
     stepHelp:
       "Giving money back needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
     stepAction: "Set it up",
-    stepSignIn: "Sign in again with a code from your authenticator app. Then you're back here.",
   },
   memberships: {
     title: "Memberships",

@@ -148,20 +148,6 @@ export async function openModules<Services, E>({
   );
 
   let live: Release;
-  /** Stores a release that the database fits. The live one goes on. */
-  const prepare = (next: SiteDefinition) =>
-    run(
-      Effect.forEach([siteModule, ...modules], (one) => one.prepare?.(next) ?? Effect.void).pipe(
-        Effect.andThen(addRelease(next)),
-      ),
-    );
-  const activate = async (number: number) => {
-    await run(activateRelease(number));
-    live = await run(findRelease("live"));
-  };
-  const release = async (next: SiteDefinition) => activate(await prepare(next));
-  await release(definition);
-
   /** Runs something for one caller, and then what it left for later. */
   const during = async <A, E2>(
     work: Effect.Effect<A, E2, Services | Kernel | Call>,
@@ -188,6 +174,25 @@ export async function openModules<Services, E>({
     for (const next of later) await run(next);
     return result;
   };
+
+  /** Stores a release that the database fits. The live one goes on. */
+  const prepare = (next: SiteDefinition) =>
+    run(
+      Effect.forEach([siteModule, ...modules], (one) => one.prepare?.(next) ?? Effect.void).pipe(
+        Effect.andThen(addRelease(next)),
+      ),
+    );
+  const activate = async (number: number) => {
+    const { definition: next } = await run(findRelease(number));
+    const statements = await during(
+      Effect.forEach(modules, (one) => one.goesLive?.(next) ?? Effect.succeed([])),
+      { release: number },
+    );
+    await run(activateRelease(number, statements.flat()));
+    live = await run(findRelease("live"));
+  };
+  const release = async (next: SiteDefinition) => activate(await prepare(next));
+  await release(definition);
 
   const calls = dispatcherOf(
     modules.flatMap((one) => [one.calls ?? [], one.staff ?? []].flat()),

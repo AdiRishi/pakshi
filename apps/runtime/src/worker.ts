@@ -104,7 +104,9 @@ const showFileToStaff = Effect.fnUntraced(function* (
 ) {
   const staff = yield* readStaff(request);
   if (!staff) return new Response("Not found", { status: 404 });
-  return yield* calling(asStaff(staff), showPage(request, host));
+  return yield* showPage(request, host).pipe(
+    Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff) }),
+  );
 });
 
 /**
@@ -149,7 +151,7 @@ export default class Runtime extends WorkerEntrypoint<Bindings, Door> {
     }
     if (props.door === "platform") return platform.handler(request, this.#host());
     if (pathname.startsWith("/pakshi/files/"))
-      return this.#run(showFileToStaff(request, this.#host()));
+      return this.#run(calling({ actor: "visitor" }, showFileToStaff(request, this.#host())));
     return own.handler(request, this.#host());
   }
 

@@ -1,5 +1,6 @@
 /** What the value of a field may be, and how it is stored: for collections, accounts and products. */
 export { asText, textIn } from "./text/as-text.ts";
+export { checkLocked, withHiddenAmounts } from "./locks.ts";
 export { problemsIn } from "./checking/check.ts";
 export {
   type FileUse,

@@ -5,10 +5,12 @@ import type { StaffNeeds } from "../calls/contract.ts";
 /**
  * Who may ask for an operation. The business may ask for each of them, so it doesn't stand here: that
  * is `site.system`, a job and an event. A `visitor` asks for their own things, and the handler has to
- * see to that. Staff ask in Studio, and need this one thing.
+ * see to that. Staff ask in Studio, and need this one thing. `public` is for whoever asks, also
+ * before anybody has signed in.
  */
 interface Who<Staff extends StaffNeeds = StaffNeeds> {
   readonly visitor?: true;
+  readonly public?: true;
   readonly staff?: Staff;
 }
 

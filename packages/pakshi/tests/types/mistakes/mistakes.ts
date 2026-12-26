@@ -52,7 +52,7 @@ await school.shop.checkout({ returnTo: "/" });
 school.on("order.paid", () => {});
 // 9. `mine` on a collection that isn't owned
 // @ts-expect-error
-await food.data.stock.mine.list();
+await food.data.lots.mine.list();
 // 10. No owner for an owned record
 // @ts-expect-error
 await food.data.referrals.create({ family: "Okafor", people: 4 });
@@ -65,12 +65,12 @@ await paper.data.articles.list({ language: "en", where: { section: "id" } });
 // 13. A read inside a batch
 await food.batch((data) => {
   // @ts-expect-error
-  data.stock.get("id");
+  data.lots.get("id");
 });
 // 14. An async batch
 // @ts-expect-error
 await food.batch(async (data) => {
-  data.stock.delete("id");
+  data.lots.delete("id");
 });
 // 15. An option of a select that doesn't exist
 // @ts-expect-error
@@ -106,14 +106,19 @@ records({ fields: { email: field.text() }, unique: ["emial"] });
 // @ts-expect-error
 refused(new Error(), "conflict");
 // 24. A field that a report doesn't have
-// @ts-expect-error
-school.report("x", { label: "X", columns: { name: field.text() }, rows: () => [{ nam: "Asha" }] });
+school.report("x", {
+  label: "X",
+  needs: "any staff",
+  columns: { name: field.text() },
+  // @ts-expect-error
+  rows: () => [{ nam: "Asha" }],
+});
 // 25. Several fields forgotten
 // @ts-expect-error
 await wedding.data.households.create({ name: "The Mehtas" });
 // 26. Increment, as in Prisma
 // @ts-expect-error
-await food.data.stock.update("id", { left: { increment: 1 } });
+await food.data.lots.update("id", { left: { increment: 1 } });
 // 27. An unknown thing to include
 // @ts-expect-error
 await paper.data.articles.get("id", { language: "en", include: { writer: true } });
@@ -188,7 +193,7 @@ await cookery.batch((data) => {
 });
 // 41. `left` without a capacity
 // @ts-expect-error
-food.data.stock.left({ classId: "id" });
+food.data.lots.left({ classId: "id" });
 // 42. A payment that creates content
 await cookery.payments.start({
   title: "x",
@@ -802,6 +807,7 @@ defineSite({
 });
 // 148. A question for staff about a collection that isn't there
 school.action("finishedLessons", "move", {
+  needs: "finishedLessons.edit",
   label: "Move",
   // @ts-expect-error
   input: { roomId: field.reference({ to: "rooms" }) },
@@ -985,3 +991,47 @@ await food.data.referrals.list({ populate: ["account"] });
 // 189. filter
 // @ts-expect-error
 await food.data.referrals.list({ filter: { family: "Okafor" } });
+
+// 190 to 193: what staff may do
+// 190. A button that doesn't say who may press it
+// @ts-expect-error
+school.action("finishedLessons", "undo", { label: "Undo", run: () => {} });
+// 191. A name that Pakshi doesn't have
+school.action("finishedLessons", "undo", {
+  label: "Undo",
+  // @ts-expect-error
+  needs: "money",
+  run: () => {},
+});
+// 192. The same in the code of a button
+school.action("finishedLessons", "undo", {
+  label: "Undo",
+  needs: ["finishedLessons.edit", "payments.refund"],
+  // @ts-expect-error
+  run: ({ staff }) => void staff.can("finishedLessons.delete"),
+});
+// 193. A role with what only an owner has
+defineSite({
+  ...basics,
+  data: { notes: records({ fields: { text: field.text() } }) },
+  roles: {
+    // @ts-expect-error
+    helper: { label: "Helper", can: ["notes.edit", "staff.edit"] },
+  },
+});
+
+// 194. A permission with a letter missing, among several
+school.action("finishedLessons", "check", {
+  label: "Check",
+  // @ts-expect-error
+  needs: ["finishedLessons.edit", "finishedLesson.read"],
+  run: () => {},
+});
+// 195. A report for a role, which is no permission
+school.report("totals", {
+  label: "Totals",
+  // @ts-expect-error
+  needs: "bookkeeper",
+  columns: { name: field.text() },
+  rows: () => [],
+});

@@ -19,7 +19,7 @@ const digest = async (body: ArrayBuffer) =>
 it("goes on with an upload that was interrupted, for the same person only", async () => {
   await openSite(siteOf({}));
   const olga = await openAsOwner();
-  const ravi = await openAsColleague(olga, "Ravi", "editor");
+  const ravi = await openAsColleague(olga, "Ravi", "manager");
   const video = videoOf(17 * mebibyte);
   const start = {
     name: video.name,

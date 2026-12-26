@@ -27,7 +27,16 @@ export type {
   SiteDefinition,
   Where,
 } from "./site/site.ts";
-export { type Area, type Permission, type StaffRights } from "./site/permissions.ts";
+export {
+  type Needs,
+  type PartPermission,
+  type Permission,
+  permissionOn,
+  permissionsIn,
+  type StaffRights,
+  type Verb,
+  withWhatComes,
+} from "./site/permissions.ts";
 export { fieldIn, fieldsIn, isSameEverywhere, isTranslated } from "./fields/translated.ts";
 export {
   categoriesCollection,

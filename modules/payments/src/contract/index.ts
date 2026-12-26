@@ -1,5 +1,5 @@
 import { WireDate, WireMoney } from "@repo/definition/schema";
-import { call, calls, givesMoneyBack } from "@repo/module/contract";
+import { call, calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -127,7 +127,7 @@ export const PaymentsCalls = calls(
     },
     output: Schema.Void,
     // Whatever the button says that asks for it.
-    staff: givesMoneyBack,
+    staff: { can: "payments.refund" },
   }),
   call("payments.subscriptions", {
     input: { accountId: Text },

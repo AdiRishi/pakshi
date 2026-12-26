@@ -14,7 +14,7 @@ import { nameDay } from "../format/dates.ts";
 import { Page } from "../layout/page.tsx";
 import { useMe } from "../shell/me.ts";
 import { useClock } from "../shell/site.ts";
-import { InviteDialog, LinkDialog, RoleChoices, type Link, type Role } from "./invite-dialog.tsx";
+import { InviteDialog, LinkDialog, RoleChoices, type Link } from "./invite-dialog.tsx";
 
 const teamQuery = ask("staff.list", {});
 type Team = Answer<"staff.list">;
@@ -50,7 +50,12 @@ export function TeamPage() {
       {team.data && <Members team={team.data} onOpen={setOpen} />}
       {team.isPending && <Loading rows={3} />}
       {team.isLoadingError && <LoadFailed error={team.error} retry={() => team.refetch()} />}
-      {open?.kind === "invite" && <InviteDialog again={open.again} onClose={close} />}
+      {open?.kind === "invite" && (
+        <InviteDialog
+          again={open.again && { email: open.again.email, role: open.again.role.id }}
+          onClose={close}
+        />
+      )}
       {open?.kind === "role" && <RoleDialog member={open.member} onClose={close} />}
       {open?.kind === "remove" && <RemoveDialog member={open.member} onClose={close} />}
       {open?.kind === "cancel" && <CancelDialog invitation={open.invitation} onClose={close} />}
@@ -89,7 +94,7 @@ function Members({ team, onOpen }: { team: Team; onOpen: (open: Open) => void })
             </p>
             <p className="text-muted-foreground truncate text-sm">{member.email}</p>
           </div>
-          <p>{t(`roles.${member.role}.name`)}</p>
+          <p>{member.role.label}</p>
           {member.id === me.id ? (
             <span className="w-11 lg:w-9" />
           ) : (
@@ -126,7 +131,7 @@ function Members({ team, onOpen }: { team: Team; onOpen: (open: Open) => void })
               {t("team.invited", { day: nameDay(invitation.expiresAt, clock) })}
             </p>
           </div>
-          <p>{t(`roles.${invitation.role}.name`)}</p>
+          <p>{invitation.role.label}</p>
           <Menu
             align="end"
             trigger={
@@ -152,7 +157,7 @@ function Members({ team, onOpen }: { team: Team; onOpen: (open: Open) => void })
 
 /** Changes the team and shows it again. */
 function useTeamChange<Input>(
-  change: (input: Input) => Promise<null>,
+  change: (input: Input) => Promise<void>,
   { done, onClose }: { done: string; onClose: () => void },
 ) {
   const client = useQueryClient();
@@ -169,7 +174,7 @@ function useTeamChange<Input>(
 function RoleDialog({ member, onClose }: { member: Member; onClose: () => void }) {
   const { t } = useTranslation();
   const explain = useExplain();
-  const [role, setRole] = useState<Role>(member.role);
+  const [role, setRole] = useState(member.role.id);
   const save = useTeamChange(() => api.call("staff.change_role", { id: member.id, role }), {
     done: t("common.saved"),
     onClose,

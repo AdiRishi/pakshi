@@ -1,5 +1,5 @@
 import { WireMoney } from "@repo/definition/schema";
-import { call, calls, givesMoneyBack } from "@repo/module/contract";
+import { call, calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -97,7 +97,9 @@ const search = {
   search: Schema.String,
   cursor: Cursor,
 };
-const money = { area: "money" } as const;
+const reading = { can: "payments.read" } as const;
+const recording = { can: "payments.record" } as const;
+const refunding = { can: "payments.refund" } as const;
 
 /** What staff do with money in Studio. */
 export const PaymentsStaffCalls = calls(
@@ -105,7 +107,7 @@ export const PaymentsStaffCalls = calls(
   call("money.payments", {
     input: { ...search, show: Schema.Literals(["all", "bills", "failed", "refunded"]) },
     output: Schema.Struct({ items: Schema.Array(PaymentLine), nextCursor: Cursor }),
-    staff: money,
+    staff: reading,
   }),
   call("money.payment", {
     input: { id: Schema.String },
@@ -137,12 +139,12 @@ export const PaymentsStaffCalls = calls(
       alerts: Alerts,
       story: Story,
     }),
-    staff: money,
+    staff: reading,
   }),
   call("money.memberships", {
     input: { ...search, show: Schema.Literals(["running", "failing", "stopped", "over"]) },
     output: Schema.Struct({ items: Schema.Array(MembershipLine), nextCursor: Cursor }),
-    staff: money,
+    staff: reading,
   }),
   call("money.membership", {
     input: { id: Schema.String },
@@ -166,7 +168,7 @@ export const PaymentsStaffCalls = calls(
       alerts: Alerts,
       story: Story,
     }),
-    staff: money,
+    staff: reading,
   }),
   /** What was paid for a record or by a person, what is open, and what comes next. */
   call("money.about", {
@@ -185,7 +187,7 @@ export const PaymentsStaffCalls = calls(
       payments: Schema.Array(PaymentLine),
       hasMore: Schema.Boolean,
     }),
-    staff: money,
+    staff: reading,
   }),
 
   /** What a refund would do, before anybody agrees to it. */
@@ -214,7 +216,7 @@ export const PaymentsStaffCalls = calls(
       /** For `money.refund`. */
       seen: Schema.String,
     }),
-    staff: money,
+    staff: reading,
   }),
   call("money.refund", {
     input: {
@@ -228,34 +230,34 @@ export const PaymentsStaffCalls = calls(
       once: Schema.NonEmptyString,
     },
     output: Schema.Null,
-    staff: givesMoneyBack,
+    staff: refunding,
   }),
   /** Staff gave the money back outside of Pakshi. */
   call("money.refund_is_done", {
     input: { refund: Schema.String },
     output: Schema.Null,
-    staff: givesMoneyBack,
+    staff: refunding,
   }),
   call("money.refund_again", {
     input: { refund: Schema.String },
     output: Schema.Null,
-    staff: givesMoneyBack,
+    staff: refunding,
   }),
   /** The answer to an alert with `asksWhichRefund`. Pakshi sends the other one. */
   call("money.refund_was_marked", {
     input: { about: Schema.String },
     output: Schema.Null,
-    staff: givesMoneyBack,
+    staff: refunding,
   }),
   /** It ends now, or when what is paid is over. No money goes back either way. */
   call("money.stop", {
     input: { membership: Schema.String, now: Schema.Boolean },
     output: Schema.Null,
-    staff: money,
+    staff: recording,
   }),
 
-  call("money.alerts", { input: {}, output: Alerts, staff: money }),
-  call("money.solved", { input: { about: Schema.String }, output: Schema.Null, staff: money }),
+  call("money.alerts", { input: {}, output: Alerts, staff: reading }),
+  call("money.solved", { input: { about: Schema.String }, output: Schema.Null, staff: recording }),
   /** Asks each provider now whether it works with the keys that Pakshi has. */
   call("money.providers", {
     input: {},
@@ -280,13 +282,13 @@ export const PaymentsStaffCalls = calls(
         noticesTo: Text,
       }),
     ),
-    staff: money,
+    staff: reading,
   }),
   /** For the bookkeeper: each payment and each refund of a time, as a CSV file. Tests stay out. */
   call("money.export", {
     input: { from: Time, until: Time },
     output: Schema.Struct({ name: Schema.String, csv: Schema.String }),
-    staff: money,
+    staff: reading,
   }),
 );
 

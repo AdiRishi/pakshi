@@ -9,7 +9,6 @@ import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { findUnfinished, startPreview } from "../previews/previews.ts";
-import { freeAddress } from "../publishing/free-address.ts";
 import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
@@ -17,6 +16,7 @@ import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry } from "./entries/open.ts";
 import {
+  freeAddressOfEntry,
   publishEntry,
   removeEntry,
   restoreEntry,
@@ -62,7 +62,7 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.unfinished": handle(findUnfinished),
       "content.versions": handle(versionsOfEntry),
       "content.restore_version": handle(restoreEntry),
-      "content.free_address": handle(freeAddress),
+      "content.free_address": handle(freeAddressOfEntry),
       "content.delete": handle(removeEntry),
       "content.list_deleted": handle(listDeleted),
       "content.bring_back": handle(undeleteEntry),

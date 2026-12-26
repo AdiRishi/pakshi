@@ -51,7 +51,7 @@ const records = (
 ): CollectionDefinition => ({ made: "records", fields, ...more });
 
 export const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "A school",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
@@ -103,7 +103,7 @@ export const mira: Staff = {
   id: "mira",
   name: "Mira",
   email: "mira@school.example",
-  areas: ["money"],
+  permissions: ["payments.read", "payments.record", "payments.refund"],
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",

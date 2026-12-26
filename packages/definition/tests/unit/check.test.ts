@@ -13,7 +13,7 @@ const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 1,
+  format: 2,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en-GB"],
@@ -55,8 +55,29 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
 });
 it.each<[string, SiteDefinition, string]>([
   [
+    "a collection with the name of a part of Pakshi",
+    siteOf({ orders: records({ size: text }) }),
+    '"orders" is the name of a part of Pakshi, and its permissions would be taken for that part\'s. Choose another name for this collection.',
+  ],
+  [
+    "a role with a permission that isn't there",
+    siteOf(
+      { shirts: records({ size: text }) },
+      { roles: { helper: { label: "Helper", can: ["shirt.edit"] } } },
+    ),
+    'roles.helper has "shirt.edit", and this site has no such permission. Write a collection or a part of Pakshi and what they may do there, as in "shirts.edit".',
+  ],
+  [
+    "a role with the team, which only an owner has",
+    siteOf(
+      { shirts: records({ size: text }) },
+      { roles: { helper: { label: "Helper", can: ["shirts.edit", "staff.edit"] } } },
+    ),
+    'roles.helper has "staff.edit", and only an owner has it. Remove it.',
+  ],
+  [
     "a rule for accounts on a record",
-    siteOf({ shirts: records({ size: { kind: "text", changeNeeds: "team" } }) }),
+    siteOf({ shirts: records({ size: { kind: "text", changeNeeds: "staff.edit" } }) }),
     "shirts.size has changeNeeds, and only a field of accounts can. Remove it.",
   ],
   [

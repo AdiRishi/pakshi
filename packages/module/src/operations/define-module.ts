@@ -40,6 +40,8 @@ type Parts<Services, Done, Work> = Omit<
   readonly jobs?: Work;
 };
 
+type Defined<Services> = Module<Services> & Required<Pick<Module<Services>, "operations" | "work">>;
+
 /** Says so where the handler stands. */
 type Unknown<Name> = `The contract has no operation "${Name & string}".`;
 
@@ -59,7 +61,7 @@ export function defineModule<
     Done & { readonly [Name in Exclude<keyof Done, keyof Operations>]: Unknown<Name> },
     Work
   >,
-): Module<ServicesOf<Done> | ServicesOfWork<Work[number]>>;
+): Defined<ServicesOf<Done> | ServicesOfWork<Work[number]>>;
 export function defineModule<Name extends string, Services>(
   { id, operations }: Contract<string, Readonly<Record<Name, AnyOperation>>>,
   {
@@ -71,7 +73,7 @@ export function defineModule<Name extends string, Services>(
     Readonly<Record<Name, Handler<AnyOperation, Services>>>,
     readonly Runnable<Services>[]
   >,
-): Module<Services> {
+): Defined<Services> {
   const all = Record.map(operations, ({ says, who, reads, waits, ...schemas }, name) => ({
     about: { says, who, reads, waits },
     ...runnable(`${id}.${name}`, schemas, handlers[name]),

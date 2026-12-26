@@ -3,6 +3,7 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accountsModule } from "@repo/accounts/runtime";
 import type { Collections, Published } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
+import type { Email } from "@repo/email";
 import { emailModule } from "@repo/email/runtime";
 import type { Files } from "@repo/files";
 import { filesModule } from "@repo/files/runtime";
@@ -15,7 +16,7 @@ import {
   siteModule,
   whenLiveOf,
 } from "@repo/kernel";
-import type { Database, Events, Jobs, Module, Site, WorkersAi } from "@repo/module/runtime";
+import type { Database, Events, Jobs, Module, Site, Studio, WorkersAi } from "@repo/module/runtime";
 import type { Providers } from "@repo/payments";
 import { paymentsModule } from "@repo/payments/runtime";
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
@@ -29,10 +30,12 @@ type Services =
   | Accounts
   | CurrentAccount
   | Database
+  | Email
   | Events
   | Files
   | Jobs
   | Site
+  | Studio
   | WorkersAi
   | Collections
   | Published

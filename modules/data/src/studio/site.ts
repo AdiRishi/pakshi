@@ -1,27 +1,35 @@
-import { type Area, isOfShop, labelOf, shopCurrency } from "@repo/definition";
-import { needsOf, type StaffNeeds } from "@repo/module/contract";
-import { Call, Site } from "@repo/module/runtime";
+import {
+  type FieldDefinition,
+  type Fields,
+  isOfShop,
+  labelOf,
+  type Needs,
+  type Permission,
+  permissionOn,
+  shopCurrency,
+} from "@repo/definition";
+import { permissionsOf } from "@repo/module/contract";
+import { asksForCode, Call, mayDo, seesAmounts, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { actionsOn, areaOfReport } from "../actions/actions.ts";
+import { actionsOn } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
-import { fieldsOf } from "../schema/layout.ts";
+import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
 import { allowed, isForContent, isForRecords } from "./find.ts";
 
-/** For a button that asks for nothing more than its page does. */
-const own: StaffNeeds = { area: "own" };
-
 /** Everything that Studio needs to know about the site to draw its menu and its screens. */
 export const openStudio = Effect.fn("studio.open")(function* () {
-  const { staff, release } = yield* Call;
+  const call = yield* Call;
+  const { staff, release } = call;
   const { name, timeZone, languages, handlers, accounts, payments, shop } = release.definition;
-  const has = (area: Area | "own") => area === "own" || staff?.areas.includes(area) === true;
+  const has = (needs: Needs) => mayDo(staff, needs);
   const all = yield* (yield* Collections).all;
   const theirs = [...all.values()].filter(
     (collection) =>
-      (has("content") && isForContent(collection)) || (has("records") && isForRecords(collection)),
+      (isForContent(collection) || isForRecords(collection)) &&
+      has(permissionOn(collection.name, "read")),
   );
 
   const currency = shopCurrency(payments);
@@ -37,25 +45,25 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         name: collection.name,
         label: labelOf(collection.name, definition),
         made: definition.made,
-        fields: fieldsOf(definition),
+        fields: fieldsFor(collection, has, seesAmounts(call)),
         path: definition.path ?? null,
         owned: definition.owned === true,
         showIf: definition.showIf ?? {},
         title: titleOf(all, collection)?.own.name ?? null,
         columns: columnsFor(all, collection),
-        filters: filtersFor(collection),
+        filters: filtersFor(collection, seesAmounts(call)),
         waiting: definition.waiting ?? null,
-        can: allowed(collection),
+        can: canDo(collection, has),
         actions: actionsOn(collection, handlers).flatMap(
-          ({ name, label, confirm = null, needs, input }) => {
-            const { area, secondStep = false } = needs ? needsOf(needs) : own;
-            return has(area) ? [{ name, label, confirm, needsCode: secondStep, input }] : [];
-          },
+          ({ name, label, confirm = null, needs, input }) =>
+            has(needs)
+              ? [{ name, label, confirm, needsCode: permissionsOf(needs).some(asksForCode), input }]
+              : [],
         ),
       };
     }),
     accounts:
-      has("records") && accounts
+      has("people.read") && accounts
         ? {
             join: accounts.join,
             fields: accounts.fields,
@@ -69,10 +77,10 @@ export const openStudio = Effect.fn("studio.open")(function* () {
               })),
           }
         : null,
-    payments: has("money") && payments !== undefined,
+    payments: has("payments.read") && payments !== undefined,
     shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,
     reports: handlers.reports.flatMap((report) =>
-      has(areaOfReport(report))
+      has(report.needs)
         ? [
             {
               name: report.name,
@@ -85,3 +93,45 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     ),
   };
 });
+
+/** What the collection allows and their role as well. */
+function canDo(collection: Collection, has: (needs: Needs) => boolean) {
+  const { name } = collection;
+  const { create, change, delete: remove, changeQuestions } = allowed(collection);
+  const edits = has(permissionOn(name, "edit"));
+  return {
+    create: create && edits,
+    change: change && edits,
+    delete: remove && edits,
+    changeQuestions: changeQuestions && edits,
+    publish: isForContent(collection) && has(permissionOn(name, "publish")),
+  };
+}
+
+/**
+ * The fields as this person can use them. One that they can't change has `readOnly`, and says in
+ * `changeNeeds` what it would take.
+ */
+function fieldsFor(
+  collection: Collection,
+  has: (needs: Needs) => boolean,
+  seesMoney: boolean,
+): Fields {
+  const needsAll = isForContent(collection) ? permissionOn(collection.name, "edit") : undefined;
+  const lock = (field: FieldDefinition, needed: Permission): FieldDefinition =>
+    field.kind === "slug" || field.kind === "privateLink"
+      ? field
+      : { ...field, readOnly: true, changeNeeds: needed };
+  const forThem = (fields: Fields): Fields =>
+    Object.fromEntries(
+      Object.entries(fields).map(([name, field]): [string, FieldDefinition] => {
+        const needed = [needsAll, "changeNeeds" in field ? field.changeNeeds : undefined].find(
+          (one) => one !== undefined && !has(one),
+        );
+        if (needed !== undefined) return [name, lock(field, needed)];
+        if (field.kind === "money" && !seesMoney) return [name, lock(field, "payments.read")];
+        return [name, field.kind === "list" ? { ...field, fields: forThem(field.fields) } : field];
+      }),
+    );
+  return forThem(fieldsOf(collection.definition));
+}

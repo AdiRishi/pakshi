@@ -95,7 +95,14 @@ it("asks a colleague for an authenticator app first, and then goes on with the r
   await page.getByLabel("Code").fill(codeFor(key ?? ""));
   await page.getByRole("button", { name: "Connect" }).click();
   await page.getByRole("button", { name: "I've kept them" }).click();
-  await giveBack(page, "Give back £20.00");
+  await refundOf(page).getByRole("button", { name: "Give back £20.00" }).click();
+  const question = page.getByRole("dialog", { name: "A code from your phone" });
+  await question.getByLabel("Code").fill("000000");
+  await question.getByRole("button", { name: "Go on" }).click();
+  await expect(question).toContainText("This code isn't right.");
+  await question.getByLabel("Code").fill(codeFor(key ?? ""));
+  await question.getByRole("button", { name: "Go on" }).click();
+  await expect(refundOf(page)).toBeHidden();
   await expect(page.getByText("£20.00 goes back. Mira asked for it in Studio.")).toBeVisible();
 });
 

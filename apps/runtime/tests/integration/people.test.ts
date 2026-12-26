@@ -6,6 +6,10 @@ import { expect, it } from "vitest";
 import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const studio = siteOf({
+  roles: {
+    desk: { label: "Front desk", can: ["people.read", "lessons.edit"] },
+    helper: { label: "Helper", can: ["people.edit"] },
+  },
   accounts: {
     join: "anyone",
     signInWith: ["email"],
@@ -15,7 +19,7 @@ const studio = siteOf({
         kind: "select",
         options: ["Member", "Leader"],
         default: "Member",
-        changeNeeds: "team",
+        changeNeeds: "staff.edit",
       },
     },
   },
@@ -46,10 +50,10 @@ async function askAsSite(call: string, input: Json, pressedBy: StaffRights | nul
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
 }
 
-it("shows people to a helper, and leaves giving access to those who handle money", async () => {
+it("shows people to the front desk, and leaves changing them to those who may", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
-  const hana = await openAsColleague(olga, "Hana", "helper");
+  const hana = await openAsColleague(olga, "Hana", "desk");
   const emil = await openAsColleague(olga, "Emil", "editor");
   const accountId = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
   await addPerson({ email: "ravi@home.example", name: "Ravi", level: 1 });
@@ -93,7 +97,10 @@ it("shows people to a helper, and leaves giving access to those who handle money
     id: "first",
     values: { topic: "Breathing", accountId },
   });
-  await hana.call("accounts.delete", { id: accountId });
+  await expect(hana.call("accounts.delete", { id: accountId })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await olga.call("accounts.delete", { id: accountId });
   const { record } = await hana.call("records.open", { collection: "lessons", id: "first" });
   expect(record.deletedAt).not.toBeNull();
   expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toHaveLength(1);
@@ -115,7 +122,11 @@ it("lets only the staff that a field names change it, also through a button of t
   await expect(hana.call("accounts.create", { person, invite: false })).rejects.toMatchObject(
     refused,
   );
-  const helper = { areas: ["records"], hasAuthenticator: false, passedSecondStep: false } as const;
+  const helper = {
+    permissions: ["people.edit"],
+    hasAuthenticator: false,
+    passedSecondStep: false,
+  } as const;
   const answer = await askAsSite("accounts.update", { id, changes: { role: "Leader" } }, helper);
   expect(await answer.json()).toMatchObject({ refused });
 

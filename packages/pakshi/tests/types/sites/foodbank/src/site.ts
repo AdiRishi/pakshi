@@ -21,7 +21,7 @@ export const site = defineSite({
       indexes: [["accountId", "createdAt"], "status"],
       waiting: { status: "waiting" },
     }),
-    stock: records({
+    lots: records({
       fields: { name: field.text(), left: field.number({ min: 0 }) },
       unique: ["name"],
     }),
@@ -29,7 +29,7 @@ export const site = defineSite({
       fields: {
         referralId: field.reference({ to: "referrals", whenDeleted: "delete" }),
         items: field.list({
-          fields: { stockId: field.reference({ to: "stock" }), quantity: field.number({ min: 1 }) },
+          fields: { stockId: field.reference({ to: "lots" }), quantity: field.number({ min: 1 }) },
         }),
         packed: field.boolean({ readOnly: true }),
       },

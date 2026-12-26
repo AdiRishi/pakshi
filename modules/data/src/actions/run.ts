@@ -1,6 +1,5 @@
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { plainWords } from "@repo/fields";
-import { needsOf } from "@repo/module/contract";
 import {
   Call,
   checkRights,
@@ -47,7 +46,7 @@ const run = Effect.fnUntraced(function* (
       fr: "Ce bouton n'existe plus.",
     });
 
-  if (action.needs) yield* checkRights(staff, needsOf(action.needs));
+  yield* checkRights(staff, action.needs);
 
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
@@ -77,12 +76,21 @@ const run = Effect.fnUntraced(function* (
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
   const { extension, name: ownName } = ownerOf(collection.name);
   const answer = yield* (yield* Site)
-    .run(handlerName("action", `${ownName}.${ownerOf(name).name}`, extension), {
-      record,
-      input: filledIn,
-      staff: { id: staff.id, name: staff.name, email: staff.email },
-      language,
-    })
+    .run(
+      handlerName("action", `${ownName}.${ownerOf(name).name}`, extension),
+      {
+        record,
+        input: filledIn,
+        staff: {
+          id: staff.id,
+          name: staff.name,
+          email: staff.email,
+          permissions: staff.permissions,
+        },
+        language,
+      },
+      action.needs,
+    )
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
   if ("refused" in answer) return yield* refuse("condition", plainWords(answer.refused));
   return answer;

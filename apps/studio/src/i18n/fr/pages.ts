@@ -5,24 +5,6 @@ export const pages: typeof english = {
     email: "Adresse e-mail",
     emailMissing: "Saisissez votre adresse e-mail.",
   },
-  roles: {
-    owner: {
-      name: "Propriétaire",
-      help: "Peut tout faire, y compris gérer l'équipe et les réglages.",
-    },
-    manager: {
-      name: "Responsable",
-      help: "Écrit sur le site, s'occupe de ce qui arrive et gère l'argent.",
-    },
-    editor: {
-      name: "Rédaction",
-      help: "Écrit et publie sur le site. Ne voit ni les réservations ni les messages.",
-    },
-    helper: {
-      name: "Aide",
-      help: "S'occupe des réservations, des listes et des messages. Ne modifie pas le site.",
-    },
-  },
   team: {
     you: "(vous)",
     invite: "Inviter quelqu'un",
@@ -363,8 +345,6 @@ export const pages: typeof english = {
     stepHelp:
       "Pour rembourser, il faut une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",
     stepAction: "Relier l'application",
-    stepSignIn:
-      "Reconnectez-vous avec un code de votre application d'authentification. Vous revenez ensuite ici.",
   },
   memberships: {
     title: "Abonnements",

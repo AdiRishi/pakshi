@@ -264,7 +264,7 @@ const nothing = money(0, "GBP");
 
 site.report("months", {
   label: "Money by month",
-  needs: "money",
+  needs: "payments.read",
   columns: {
     month: field.text(),
     arrived: field.money({ currency: "GBP" }),

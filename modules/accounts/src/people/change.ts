@@ -1,12 +1,18 @@
 import type { Json } from "@repo/definition/wire";
-import { readGiven, refuseProblems, storedOr, type Stored, type Values } from "@repo/fields";
+import {
+  checkLocked,
+  readGiven,
+  refuseProblems,
+  storedOr,
+  type Stored,
+  type Values,
+} from "@repo/fields";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
-import { checkLocked } from "../fields/locked.ts";
 import { StoredFields } from "../fields/values.ts";
 import { nameField, splitName, useFiles } from "./create.ts";
 import { describeRow, findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
@@ -98,7 +104,7 @@ export const updateAccount = Effect.fnUntraced(function* (
       yield* refuseProblems("accounts", sums.problems);
       const given = splitName(stored);
       const next = { ...before.fields, ...given.fields, ...sums.stored };
-      yield* checkLocked(before.fields, next);
+      yield* checkLocked(accountFields((yield* Call).release.definition), before.fields, next);
       return { name: "name" in changes ? given.name : before.name, fields: next };
     }),
   );

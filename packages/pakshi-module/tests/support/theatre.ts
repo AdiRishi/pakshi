@@ -121,7 +121,7 @@ export async function openTheatre() {
         id: "m",
         name: "Mira",
         email: "m@x.example",
-        areas: ["money"],
+        permissions: ["payments.read", "payments.record", "payments.refund"],
         hasAuthenticator: true,
         passedSecondStep: true,
         language: "en",

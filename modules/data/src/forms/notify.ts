@@ -1,4 +1,4 @@
-import { labelOf, type Fields } from "@repo/definition";
+import { labelOf, type Fields, permissionOn } from "@repo/definition";
 import { Email, isAddress } from "@repo/email";
 import { filesIn, keyOf, textIn, textOf, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
@@ -164,7 +164,7 @@ export const notify = Effect.fn("data.notify")(function* ({
     Effect.exit(
       sendToStaff({
         to: address,
-        area: "records",
+        needs: permissionOn(name, "read"),
         texts,
         replyTo,
         secret: false,

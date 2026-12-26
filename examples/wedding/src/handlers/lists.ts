@@ -7,6 +7,7 @@ import { barnHolds, seatsOnBus } from "../wedding";
 
 site.report("numbers", {
   label: "How many come",
+  needs: "guests.read",
   columns: {
     what: field.text({ label: "What" }),
     yes: field.number({ label: "Yes" }),
@@ -35,6 +36,7 @@ site.report("numbers", {
 
 site.report("silent", {
   label: "Who hasn't answered",
+  needs: "guests.read",
   help: "Households in which somebody hasn't said yes or no to everything that they are invited to.",
   columns: {
     household: field.text({ label: "Household" }),
@@ -54,12 +56,14 @@ site.report("silent", {
 
 site.report("dinners", {
   label: "For the caterer: dinners",
+  needs: "guests.read",
   columns: { dinner: field.text({ label: "Dinner" }), count: field.number({ label: "How many" }) },
   rows: async () => (await readDinners()).dinners,
 });
 
 site.report("allergies", {
   label: "For the caterer: allergies",
+  needs: "guests.read",
   columns: {
     name: field.text({ label: "Name" }),
     table: field.text({ label: "Table" }),

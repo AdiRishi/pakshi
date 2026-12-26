@@ -126,7 +126,7 @@ it("counts what a site has heard, also when its recording is deleted", async () 
 it("shows what is said only to staff who can see the entry", async () => {
   const site = await openSite(pretendModel().layer);
   const recording = await site.upload(await film());
-  await expect(site.look(recording, { areas: ["records"] })).rejects.toMatchObject({
+  await expect(site.look(recording, { permissions: ["people.read"] })).rejects.toMatchObject({
     code: "not_found",
   });
 });

@@ -4,10 +4,7 @@ import * as Effect from "effect/Effect";
 import { Collections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 
-/**
- * Finds a collection for a call that needs an area. One of the other area, or one that the site hides
- * from staff, isn't there for them.
- */
+/** Finds a collection for a call. One that the site hides from staff isn't there for them. */
 const find = (belongs: (collection: Collection) => boolean) =>
   Effect.fnUntraced(function* (name: string) {
     const collection = (yield* (yield* Collections).all).get(name);
@@ -22,20 +19,16 @@ const find = (belongs: (collection: Collection) => boolean) =>
     );
   });
 
-/** The part of Studio where staff find this collection. `null` for one that the site hides. */
-export function areaOf({ definition }: Collection) {
-  if (isContent(definition)) return "content";
-  return definition.staff === "hidden" ? null : "records";
-}
-export const isForContent = (collection: Collection) => areaOf(collection) === "content";
-export const isForRecords = (collection: Collection) => areaOf(collection) === "records";
+export const isForContent = ({ definition }: Collection) => isContent(definition);
+export const isForRecords = ({ definition }: Collection) =>
+  !isContent(definition) && definition.staff !== "hidden";
 
-/** Content and singles, for the area "content". */
+/** Content and singles, for the calls `content.*`. */
 export const findForContent = find(isForContent);
-/** Records and forms, for the area "records". */
+/** Records and forms, for the calls `records.*`. */
 export const findForRecords = find(isForRecords);
 
-/** Any that Studio has, for a call that looks into both areas. */
+/** Any that Studio has. */
 export const findForStaff = find((one) => isForContent(one) || isForRecords(one));
 
 /** What staff may do with it, whoever they are. */

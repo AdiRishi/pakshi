@@ -4,6 +4,7 @@ import { site } from "../site";
 
 site.action("visits", "confirm", {
   label: "Confirm a day",
+  needs: "visits.edit",
   when: { status: "Waiting" },
   confirm: "The family gets an email with the day that you choose.",
   input: { day: field.date({ label: "Which day?" }) },
@@ -17,6 +18,7 @@ site.action("visits", "confirm", {
 
 site.action("visits", "decline", {
   label: "Decline",
+  needs: "visits.edit",
   when: { status: "Waiting" },
   confirm: "The family gets an email that this doesn't work.",
   async run({ record }) {
@@ -26,6 +28,7 @@ site.action("visits", "decline", {
 
 site.report("visits-by-month", {
   label: "Visits by month",
+  needs: "visits.read",
   help: "How many families have come, or are going to.",
   columns: { month: field.text(), families: field.number(), children: field.number() },
   async rows() {

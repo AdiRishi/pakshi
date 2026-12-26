@@ -3,12 +3,14 @@ import { site } from "../site";
 
 site.action("parcels", "pack", {
   label: "Mark as packed",
+  needs: "parcels.edit",
   when: { packed: false },
   run: ({ record }) => pack(record),
 });
 
 site.action("referrals", "collected", {
   label: "Mark as collected",
+  needs: "referrals.edit",
   when: { status: "packed" },
   confirm: "The school gets an email.",
   async run({ record }) {

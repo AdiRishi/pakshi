@@ -19,7 +19,7 @@ import {
 } from "../src/runtime.ts";
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 2,
   name: "Tom & Asha's school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -34,7 +34,7 @@ const editor = {
   id: "edda",
   name: "Edda",
   email: "edda@school.example",
-  areas: ["records"],
+  permissions: ["people.edit"],
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",

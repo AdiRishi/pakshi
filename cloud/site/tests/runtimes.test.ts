@@ -1,3 +1,4 @@
+import { siteFormat } from "@repo/definition";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { openPlatform } from "../src/platform";
@@ -107,7 +108,10 @@ it("skips projects whose release is too old for a version, and tells their admin
   for (const person of people) await person.deploy("one");
   const before = (await edith.record())?.liveRuntime;
   for (const version of ["5.0.0-new", "6.0.0-new"]) {
-    await publish(edith, version, { oldest: 2, newest: 3 });
+    await publish(edith, version, {
+      oldest: siteFormat + 1,
+      newest: siteFormat + 2,
+    });
     await local.advance("1 minute");
     const { id } = await openRuntime(edith, version);
     expect(await local.press("runtimes", "try", id, { projectId: edith.projectId })).toContain(

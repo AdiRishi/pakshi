@@ -1,7 +1,18 @@
 export type { ExplainJob, FindAttention, Noticed } from "./attention/attention.ts";
 export type { BackupRules } from "./backup.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
-export { checkRights, rightsBehind } from "./calls/rights.ts";
+export {
+  checkNeeds,
+  checkRights,
+  checkSecondStep,
+  fieldIsLocked,
+  mayDo,
+  needsCode,
+  rightsBehind,
+  seesAmounts,
+} from "./calls/rights.ts";
+export { asksForCode, needsAuthenticator } from "./calls/codes.ts";
+export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
 export { Database, RuleBroken } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";

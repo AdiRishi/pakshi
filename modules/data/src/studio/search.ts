@@ -1,4 +1,5 @@
 import type { Where } from "@repo/definition";
+import { Call, seesAmounts, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { filterOf, valueOf } from "../conditions/sql.ts";
@@ -42,13 +43,40 @@ export function searchFor(
   };
 }
 
+interface Asked {
+  readonly search: string | null;
+  readonly where: Where;
+  readonly orderBy: readonly (readonly [name: string, direction: "asc" | "desc"])[];
+}
+
+/** Whoever may not see amounts could still find one by asking which records cost more than another. */
+const checkAmounts = Effect.fnUntraced(function* (
+  { definition: { fields } }: Collection,
+  { where, orderBy }: Asked,
+) {
+  if (seesAmounts(yield* Call)) return;
+  const names = [...Object.keys(where), ...orderBy.map(([name]) => name)];
+  const amount = names.find((name) => fields[name]?.kind === "money");
+  if (amount !== undefined)
+    return yield* staffRefusal(
+      "not_allowed",
+      {
+        en: "Your role doesn't show amounts, so a list can't use them.",
+        fr: "Votre rôle ne montre pas les montants, donc une liste ne peut pas s'en servir.",
+      },
+      { fields: [amount] },
+    );
+});
+
 /** Joins what a list always leaves out with what somebody looks for. */
 export const narrow = Effect.fnUntraced(function* (
   collection: Collection,
   language: string,
   scope: string,
-  { search, where }: { readonly search: string | null; readonly where: Where },
+  asked: Asked,
 ) {
+  yield* checkAmounts(collection, asked);
+  const { search, where } = asked;
   const found = searchFor(yield* (yield* Collections).all, collection, language, search);
   const tests = yield* Effect.fromResult(readWhere(collection, where));
   const filter = filterOf(collection, tests, "e");

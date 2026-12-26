@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { meQuery, onRefusal } from "./api.ts";
 import { useExplain } from "./errors.ts";
 import { useLocale } from "./i18n/index.ts";
+import { CodeQuestion } from "./me/code-question.tsx";
 import { createStudioRouter } from "./router.tsx";
 import { siteQuery } from "./shell/site.ts";
 
@@ -31,6 +32,7 @@ export function App() {
     <QueryClientProvider client={client}>
       <Components>
         <RouterProvider router={router} />
+        <CodeQuestion />
       </Components>
     </QueryClientProvider>
   );

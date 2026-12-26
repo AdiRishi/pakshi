@@ -67,7 +67,7 @@ export function AcceptInvitation() {
   if (!invitation.data) return null;
   const { email, role } = invitation.data;
   return (
-    <SignInFrame title={text.welcome} why={text.mayDo[role]}>
+    <SignInFrame title={text.welcome} why={text.yourRole(role.label)}>
       <StepForm form={form} submit={text.join}>
         <Username email={email} />
         <TextField label={text.name} autoComplete="name" {...form.field("name")} />

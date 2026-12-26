@@ -1,4 +1,8 @@
-import { type Area, type FieldDefinition, type Fields as FieldDefinitions } from "@repo/definition";
+import {
+  type Permission,
+  type FieldDefinition,
+  type Fields as FieldDefinitions,
+} from "@repo/definition";
 import { wireMoney } from "@repo/definition/wire";
 
 import type { Problem } from "./advice.ts";
@@ -108,10 +112,10 @@ interface Common<O extends boolean, P extends boolean, R extends boolean> extend
   readOnly?: R;
   /**
    * For a field of an account that gives somebody power on your pages, such as a role: only staff with
-   * this may change it. "team" is for owners. It holds for your buttons too, and the person can't
+   * this may change it. Only an owner has "staff.edit". It holds for your buttons too, and the person can't
    * change it either, as with `readOnly`.
    */
-  changeNeeds?: Area;
+  changeNeeds?: Permission;
   /**
    * For what visitors may not see until your code says so, such as a paid video. Reads leave the
    * field out until you pass `withPrivate: true`.

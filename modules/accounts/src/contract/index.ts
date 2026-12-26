@@ -86,7 +86,8 @@ const OpenedPerson = Schema.Struct({
   /** The site's own fields, also the private ones. */
   values: Values,
 });
-const staff = { area: "records" } as const;
+const reading = { can: "people.read" } as const;
+const changing = { can: "people.edit" } as const;
 
 /** What staff ask for in Studio. */
 export const AccountsStaffCalls = calls(
@@ -98,9 +99,9 @@ export const AccountsStaffCalls = calls(
       items: Schema.Array(Person),
       nextCursor: Schema.NullOr(Schema.String),
     }),
-    staff,
+    staff: reading,
   }),
-  call("accounts.open", { input: { id: Schema.String }, output: OpenedPerson, staff }),
+  call("accounts.open", { input: { id: Schema.String }, output: OpenedPerson, staff: reading }),
   /** For somebody who hasn't signed in yet. An email that has an account is a `duplicate`. */
   call("accounts.create", {
     input: {
@@ -110,7 +111,7 @@ export const AccountsStaffCalls = calls(
       invite: Schema.Boolean,
     },
     output: OpenedPerson,
-    staff,
+    staff: changing,
   }),
   /** Also what the person can't change, which are the fields with `readOnly`. */
   call("accounts.change", {
@@ -121,14 +122,14 @@ export const AccountsStaffCalls = calls(
       values: Values,
     },
     output: OpenedPerson,
-    staff,
+    staff: changing,
   }),
   /** Sends the email from `accounts.create`, also a second time. */
-  call("accounts.invite", { input: { id: Schema.String }, output: Schema.Void, staff }),
+  call("accounts.invite", { input: { id: Schema.String }, output: Schema.Void, staff: changing }),
   /** Deletes an account with everything that belongs to it. */
   call("accounts.delete", {
     input: { id: Schema.String },
     output: Schema.Void,
-    staff,
+    staff: changing,
   }),
 );

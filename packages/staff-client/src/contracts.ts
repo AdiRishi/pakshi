@@ -4,15 +4,16 @@ import type { ImportCalls } from "@repo/data/contract/importing";
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { FileStaffCalls } from "@repo/files/contract";
 import type { AttentionCalls } from "@repo/kernel/contract";
-import type { CallsOf, StaffOperationsOf } from "@repo/module/contract";
+import type { CallsOf, OperationsOf, StaffOperationsOf } from "@repo/module/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
-import type { SignInCalls, StaffCalls } from "@repo/staff/contract";
+import type { own, signIn, team } from "@repo/staff/contract";
 import type { transcripts } from "@repo/transcripts/contract";
 
 /** Every module with calls for staff has its contract here. */
 export type StaffCall =
-  | CallsOf<typeof StaffCalls>
+  | StaffOperationsOf<typeof own>
+  | StaffOperationsOf<typeof team>
   | CallsOf<typeof AttentionCalls>
   | CallsOf<typeof DataStaffCalls>
   | CallsOf<typeof AccountsStaffCalls>
@@ -23,4 +24,4 @@ export type StaffCall =
   | StaffOperationsOf<typeof transcripts>
   // Only `pakshi import` can ask these. Studio's own address doesn't answer them.
   | CallsOf<typeof ImportCalls>;
-export type SignInCall = CallsOf<typeof SignInCalls>;
+export type SignInCall = OperationsOf<typeof signIn>;

@@ -15,14 +15,14 @@ const explainJob: ExplainJob = (_, payload) => {
   const { to, subject } = readEmail(payload);
   if (subject !== undefined)
     return {
-      area: "records",
+      needs: "people.edit",
       title: {
         en: `${to} didn't get the email "${subject}"`,
         fr: `${to} n'a pas reçu l'e-mail « ${subject} »`,
       },
     };
   return {
-    area: "records",
+    needs: "people.edit",
     title: {
       en: `${to} didn't get an email with a code or a link that is only for them`,
       fr: `${to} n'a pas reçu d'e-mail contenant un code ou un lien personnel`,

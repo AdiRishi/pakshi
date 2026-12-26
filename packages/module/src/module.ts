@@ -1,5 +1,6 @@
 import type { SiteDefinition, UnusedValues } from "@repo/definition";
 import type * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
 import type { ExplainJob, FindAttention } from "./attention/attention.ts";
 import type { BackupRules } from "./backup.ts";
@@ -39,6 +40,13 @@ export interface Module<Services = never> {
     live: SiteDefinition,
     next: SiteDefinition,
   ) => Effect.Effect<readonly UnusedValues[], never, Services>;
+  /**
+   * Statements that are saved together with the switch to a release, also to an earlier one. For what
+   * must be true from its first moment. `whenLive` is for the rest.
+   */
+  readonly goesLive?: (
+    site: SiteDefinition,
+  ) => Effect.Effect<readonly Statement<object>[], never, Services | Call>;
   /**
    * Makes what is outside of Pakshi fit the live release, such as the settings of a payment provider.
    * It runs as a job each time a release goes live, so staff see it when it fails, and it is tried

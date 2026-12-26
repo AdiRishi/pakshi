@@ -1,7 +1,7 @@
 import { call, calls } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-const staff = { area: "own" } as const;
+const staff = { can: "any staff" } as const;
 
 /** From the field that a file is for. An image can have 20 MB. */
 const Accepts = Schema.Struct({
