@@ -2,7 +2,7 @@ import { PermissionSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
-import { Database, Jobs } from "@repo/module/runtime";
+import { Database, Jobs, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -47,16 +47,15 @@ const desks = Semaphore.makeUnsafe(4);
 
 /** Counts what the model will hear, before it is asked, unless the site has used up its day. */
 const mayHear = Effect.fnUntraced(function* (seconds: number, hoursADay: number) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const [, counted] = yield* batch([
-    sql`DELETE FROM transcripts_heard WHERE heard_at <= ${now - 24 * anHour}`,
-    sql`INSERT INTO transcripts_heard (heard_at, seconds) SELECT ${now}, ${seconds}
-      WHERE (SELECT total(seconds) FROM transcripts_heard) < ${hoursADay * 3600}
-      RETURNING seconds`,
-  ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
+  yield* sql`DELETE FROM transcripts_heard WHERE heard_at <= ${now - 24 * anHour}`;
+  const counted = yield* sql`INSERT INTO transcripts_heard (heard_at, seconds)
+    SELECT ${now}, ${seconds}
+    WHERE (SELECT total(seconds) FROM transcripts_heard) < ${hoursADay * 3600}
+    RETURNING seconds`;
   return counted.length > 0;
-});
+}, transaction);
 
 const listen = Effect.fnUntraced(function* (piece: Piece, milliseconds: number) {
   const ear = yield* listening;
@@ -85,42 +84,35 @@ const report = Effect.fnUntraced(function* (
   quietFor: number,
 ) {
   const { sql } = yield* Database;
-  return sql`UPDATE transcripts SET status = ${status}, why = ${why && JSON.stringify(why)},
+  yield* sql`UPDATE transcripts SET status = ${status}, why = ${why && JSON.stringify(why)},
       expected_at = ${(yield* Clock.currentTimeMillis) + quietFor}
     WHERE file_id = ${recording} AND round = ${round} AND at = ${at} AND status <> 'done'`;
 });
 
 /**
- * For a batch that saves the job for a piece. If another job has written that piece meanwhile, the
- * batch would replace the job for the next one, and nobody would go on.
+ * Whether nobody has written this piece meanwhile. If somebody has, a new job for it would replace the
+ * one for the next piece, and nobody would go on.
  */
-export const stillWaits = Effect.fnUntraced(function* ({
+const stillWaits = Effect.fnUntraced(function* ({
   recording,
   round,
   at,
 }: Pick<Work, "recording" | "round" | "at">) {
-  const { sql, guard } = yield* Database;
-  return guard(
-    "transcripts.piece_waits",
-    sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM transcripts
-      WHERE file_id = ${recording} AND round = ${round} AND at = ${at} AND status <> 'done')`,
-  );
+  const progress = yield* readProgress(recording);
+  return progress?.round === round && progress.at === at && progress.status !== "done";
 });
 
 const postpone = Effect.fnUntraced(function* (work: Work, why: Said | null, wait: number) {
-  const { batch } = yield* Database;
+  if (!(yield* stillWaits(work))) return;
   const { save } = yield* Jobs;
   const at = new Date((yield* Clock.currentTimeMillis) + wait);
-  yield* batch([
-    yield* stillWaits(work),
-    yield* report(work, "writing", why, wait + tooQuiet),
-    yield* save(writeJob, work, { key: work.recording, at }),
-  ]).pipe(Effect.catchTag("RuleBroken", () => Effect.void));
-});
+  yield* report(work, "writing", why, wait + tooQuiet);
+  yield* yield* save(writeJob, work, { key: work.recording, at });
+}, transaction);
 
 const writeNext = Effect.fnUntraced(function* (work: Work) {
   const { recording, round, at } = work;
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const { save } = yield* Jobs;
   const started = yield* Clock.currentTimeMillis;
   const progress = yield* readProgress(recording);
@@ -147,28 +139,25 @@ const writeNext = Effect.fnUntraced(function* (work: Work) {
   if (!isLast && piece.uncut) return yield* tooLargeAtOnce(piece.uncut);
   const next = piece.placeAt(end);
   const nextAt = toMilliseconds(next.at);
-  yield* batch([
-    yield* stillWaits(work),
-    sql`INSERT INTO transcripts_pieces (file_id, at, lines)
-      VALUES (${recording}, ${at}, ${JSON.stringify(linesUntil(end, heard, at + piece.delay))})`,
-    sql`UPDATE transcripts SET status = ${isLast ? "done" : "writing"}, why = NULL,
+  const keep = Effect.gen(function* () {
+    // Another job was faster with this piece and goes on, or the recording is gone or another one.
+    if (!(yield* stillWaits(work))) return;
+    yield* sql`INSERT INTO transcripts_pieces (file_id, at, lines)
+      VALUES (${recording}, ${at}, ${JSON.stringify(linesUntil(end, heard, at + piece.delay))})`;
+    yield* sql`UPDATE transcripts SET status = ${isLast ? "done" : "writing"}, why = NULL,
         at = ${nextAt}, byte = ${next.byte}, share = ${isLast ? 1 : next.share},
         piece_seconds = ${length}, expected_at = ${(yield* Clock.currentTimeMillis) + tooQuiet}
-      WHERE file_id = ${recording}`,
-    ...(isLast ? [] : [yield* save(writeJob, { ...work, at: nextAt }, { key: recording })]),
-  ]).pipe(
-    // Another job was faster with this piece and goes on, or the recording is gone or another one.
-    Effect.catchTag("RuleBroken", () => Effect.void),
-  );
+      WHERE file_id = ${recording}`;
+    if (!isLast) yield* yield* save(writeJob, { ...work, at: nextAt }, { key: recording });
+  });
+  yield* transaction(keep);
 });
 
 export const write = Effect.fn("transcripts.write")(function* (work: Work) {
   const done = yield* writeNext(work).pipe(
-    Effect.tapErrorTag("Refusal", ({ message, says = message }) =>
-      Effect.flatten(report(work, "failed", says, 0)),
-    ),
+    Effect.tapErrorTag("Refusal", ({ message, says = message }) => report(work, "failed", says, 0)),
     Effect.tapErrorTag("ListeningFailed", ({ says }) =>
-      Effect.flatten(report(work, "writing", says, longestRetry)),
+      report(work, "writing", says, longestRetry),
     ),
     Effect.catchTag("UsedUp", ({ says }) => postpone(work, says, anHour)),
     desks.withPermitsIfAvailable(1),

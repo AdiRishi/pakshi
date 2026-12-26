@@ -27,7 +27,13 @@ export {
 export { asksForCode, needsAuthenticator } from "./calls/codes.ts";
 export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
-export { Database, letOthersIn, RuleBroken, type SiteStorage } from "./database/database.ts";
+export {
+  Database,
+  letOthersIn,
+  RuleBroken,
+  type SiteStorage,
+  transaction,
+} from "./database/database.ts";
 export { isOneOf, rowsOf } from "./database/rows.ts";
 export type { Migrations } from "./database/migrations.ts";
 export {
