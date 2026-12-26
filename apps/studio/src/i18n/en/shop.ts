@@ -203,9 +203,6 @@ export const shop = {
     dontOffer: "Don't offer {{name}}",
     offer: "Offer {{name}}",
     notOffered: "Not offered:",
-    copy: "Make a copy",
-    copied: "This is the copy",
-    copiedHelp: "Change what is different, and publish it. Its stock has to be counted.",
   },
   codes: {
     title: "Discount codes",

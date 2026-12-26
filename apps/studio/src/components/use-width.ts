@@ -13,4 +13,4 @@ function widthHook(query: string) {
 /** Room for a table. */
 export const useTableRoom = widthHook("(min-width: 44rem)");
 /** Room for the page of the site beside the editor and the menu. */
-export const usePreviewRoom = widthHook("(min-width: 84rem)");
+export const usePreviewRoom = widthHook("(min-width: 80rem)");

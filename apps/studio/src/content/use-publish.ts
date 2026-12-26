@@ -1,12 +1,9 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { useMutation } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
-import { toasts } from "../components/toasts.tsx";
-import { formatMoment } from "../format/dates.ts";
-import { useClock } from "../shell/site.ts";
 import type { Draft } from "./draft.ts";
+import { versionsQuery } from "./use-online.ts";
 
 export type Step =
   | { kind: "publish"; languages: readonly string[] }
@@ -16,12 +13,11 @@ export type Step =
   | { kind: "restore"; number: number };
 
 /** Thrown after the page has shown what is in the way of saving. */
-class NotSaved extends Error {}
+export class NotSaved extends Error {}
 
 /** What can happen to an entry as a whole. Everything that is typed is saved first. */
 export function useSteps(draft: Draft, entry: { collection: string; id: string }) {
-  const { t } = useTranslation();
-  const clock = useClock();
+  const client = useQueryClient();
 
   async function run(step: Step) {
     if (!(await draft.save({ isForced: true }))) throw new NotSaved();
@@ -44,35 +40,18 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
     }
   }
 
-  return useMutation({
-    mutationFn: run,
-    onSuccess: async (state, step) => {
+  return async (step: Step) => {
+    try {
+      const state = await run(step);
       if (step.kind === "restore") draft.receive(await api.call("content.open", entry));
       draft.moveOn(state);
-      const page = state.published.find(({ language }) =>
-        step.kind === "publish" ? step.languages.includes(language) : false,
-      )?.page;
-      toasts.add({
-        title:
-          step.kind === "schedule"
-            ? t("content.did.schedule", { when: formatMoment(step.at, clock) })
-            : t(`content.did.${step.kind}`),
-        ...(page && {
-          actionProps: {
-            children: t("content.seePage"),
-            onClick: () => window.open(page, "_blank", "noreferrer"),
-          },
-        }),
-      });
-    },
-    onError: async (error) => {
+      await client.invalidateQueries({ queryKey: versionsQuery(entry).queryKey });
+    } catch (error) {
       if (error instanceof StaffRefusal && error.code === "condition")
         draft.receive(await api.call("content.open", entry));
-    },
-  });
+      throw error;
+    }
+  };
 }
 
-export type Steps = ReturnType<typeof useSteps>;
-
-/** The error to show. A problem with saving has its own place on the page. */
-export const stepError = (error: Error | null) => (error instanceof NotSaved ? null : error);
+export type RunStep = ReturnType<typeof useSteps>;

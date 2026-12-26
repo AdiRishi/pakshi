@@ -1,11 +1,11 @@
+import { ActionMenu, Button } from "@repo/ui";
 import clsx from "clsx";
 import { Languages as LanguagesIcon } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
-import { Button } from "../components/button.tsx";
-import { Menu, MenuItem } from "../components/menu.tsx";
 import type { Problem } from "../fields/editing.ts";
-import { useSiteLanguageName, useSite } from "../shell/site.ts";
+import { useWords } from "../i18n/words.ts";
+import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { words } from "./editor-words.ts";
 import type { Standing } from "./online.ts";
 
 interface LanguagesProps {
@@ -13,21 +13,24 @@ interface LanguagesProps {
   standingOf: (language: string) => Standing;
   problems: readonly Problem[];
   onChange: (language: string) => void;
-  /** Another language to have in view, where somebody can write beside it. */
-  compare?: {
-    language: string | undefined;
-    onChange: (language: string | undefined) => void;
+  /** Another language to have in view, below each field. */
+  other: {
+    readonly language: string | undefined;
+    readonly onChange: (language: string | undefined) => void;
   };
 }
 
-/** Chooses the language to write in. */
-export function Languages({ value, standingOf, problems, onChange, compare }: LanguagesProps) {
-  const { t } = useTranslation();
+/** Chooses the language to write in, and one to see below it. */
+export function Languages({ value, standingOf, problems, onChange, other }: LanguagesProps) {
+  const text = useWords(words);
   const { languages } = useSite();
   const nameOf = useSiteLanguageName();
+  const others = languages.filter((language) => language !== value);
+  const [only] = others;
+  const shown = other.language === value ? undefined : other.language;
   return (
-    <div className="border-line mb-7 flex flex-wrap items-end justify-between gap-x-4 border-b">
-      <fieldset aria-label={t("languages.write")} className="flex flex-wrap gap-x-5">
+    <div className="border-border flex flex-wrap items-end justify-between gap-x-4 border-b">
+      <fieldset aria-label={text.writeIn} className="flex flex-wrap gap-x-5">
         {languages.map((language) => {
           const standing = standingOf(language);
           const isWrong = problems.some((problem) => problem.language === language);
@@ -37,70 +40,58 @@ export function Languages({ value, standingOf, problems, onChange, compare }: La
               type="button"
               aria-pressed={language === value}
               onClick={() => onChange(language)}
-              className="text-muted-foreground hover:text-ink aria-pressed:border-accent aria-pressed:text-ink -mb-px inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent aria-pressed:font-semibold"
+              className="text-muted-foreground hover:text-foreground aria-pressed:border-foreground aria-pressed:text-foreground -mb-px inline-flex items-center gap-2 border-b-2 border-transparent py-2 font-medium"
             >
               <span
                 aria-hidden
                 className={clsx(
                   "size-2 rounded-full",
                   isWrong
-                    ? "bg-danger"
+                    ? "bg-destructive"
                     : {
-                        published: "bg-accent",
-                        changed: "bg-beak",
-                        draft: "ring-control ring-[1.5px] ring-inset",
+                        published: "bg-success",
+                        changed: "bg-warning",
+                        draft: "border-control border",
                       }[standing],
                 )}
               />
               {nameOf(language)}
               <span className="sr-only">
-                {t(isWrong ? "languages.unfinished" : `content.state.${standing}`)}
+                {isWrong ? text.missing : text.standing[standing](nameOf(language))}
               </span>
             </button>
           );
         })}
       </fieldset>
-      {compare && (
-        <Compare
-          others={languages.filter((language) => language !== value)}
-          compared={compare.language === value ? undefined : compare.language}
-          onChange={compare.onChange}
+      {shown !== undefined ? (
+        <Button
+          variant="quiet"
+          icon={<LanguagesIcon aria-hidden />}
+          label={text.hide(nameOf(shown))}
+          onAction={() => other.onChange(undefined)}
         />
+      ) : others.length === 1 && only !== undefined ? (
+        <Button
+          variant="quiet"
+          icon={<LanguagesIcon aria-hidden />}
+          label={text.show(nameOf(only))}
+          onAction={() => other.onChange(only)}
+        />
+      ) : (
+        <ActionMenu
+          variant="quiet"
+          label={text.showOther}
+          groups={[
+            others.map((language) => ({
+              label: nameOf(language),
+              onAction: () => other.onChange(language),
+            })),
+          ]}
+        >
+          <LanguagesIcon aria-hidden />
+          <span>{text.showOther}</span>
+        </ActionMenu>
       )}
     </div>
-  );
-}
-
-interface CompareProps {
-  others: readonly string[];
-  compared: string | undefined;
-  onChange: (language: string | undefined) => void;
-}
-
-function Compare({ others, compared, onChange }: CompareProps) {
-  const { t } = useTranslation();
-  const nameOf = useSiteLanguageName();
-  const [only] = others;
-  const button = { variant: "quiet", icon: <LanguagesIcon aria-hidden /> } as const;
-  if (compared !== undefined)
-    return (
-      <Button {...button} onClick={() => onChange(undefined)}>
-        {t("languages.stop", { language: nameOf(compared) })}
-      </Button>
-    );
-  if (others.length === 1 && only !== undefined)
-    return (
-      <Button {...button} onClick={() => onChange(only)}>
-        {t("languages.see", { language: nameOf(only) })}
-      </Button>
-    );
-  return (
-    <Menu align="end" trigger={<Button {...button}>{t("languages.compare")}</Button>}>
-      {others.map((language) => (
-        <MenuItem key={language} onClick={() => onChange(language)}>
-          {nameOf(language)}
-        </MenuItem>
-      ))}
-    </Menu>
   );
 }

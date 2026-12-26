@@ -282,7 +282,7 @@ const TimeEdit = ({ value, onChange, ...props }: EditProps<"time">) => (
 );
 
 /** Says whose clock a time is on, for somebody who is in another place than the site. */
-export function useZoneNote(time: number | undefined) {
+function useZoneNote(time: number | undefined) {
   const { zone } = useWords(words);
   const clock = useClock();
   const now = useNow();
