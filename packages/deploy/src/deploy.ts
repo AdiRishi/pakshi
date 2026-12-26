@@ -2,7 +2,7 @@ import { workflowClass } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import type { AssetWithBytes } from "./build/files.ts";
-import { hasOtherModules, runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
+import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { createBucket } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
@@ -156,9 +156,9 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
 
 /**
  * Prepares the release with the new version of the Runtime, on the site's own data, while visitors
- * get the version before. A definition that it refuses changes nothing. Then one row in the site's
- * object makes it the version for everybody. It can stop anywhere: what was uploaded is found
- * again, and the row says which version is in charge.
+ * get the version before. A definition that it refuses changes nothing. The site's object gives this
+ * version to the new release, and to everybody once that is live. It can stop anywhere: what was
+ * uploaded is found again, and the object knows which version is in charge.
  */
 const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
@@ -176,27 +176,15 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   const next = open(code.version);
   yield* fill(next);
   const release = yield* next.prepare(build.definition);
-  const { runtimes } = yield* next.status;
-  if (runtimes.live !== code.version) yield* next.switchRuntime(code.version);
-  const client = open();
-  yield* client.status;
-  const before = runtimes.live;
-  const goBack =
-    runtimes.all.includes(before) && hasOtherModules(before, code.version)
-      ? Effect.ignore(next.switchRuntime(before))
-      : Effect.void;
-  return { client, release, goBack };
+  return { next, release };
 });
 
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
   isMissing ? createWorkflow(names.workflows, names.site, workflowClass) : Effect.void;
 
 /**
- * Does what a plan says. It can stop anywhere, and then visitors still get the live release. The
- * same deployment again finds what is there and goes on. If the process dies while the new release is
- * tested, the live one runs with the new Runtime until then. Pakshi's own versions work with it, but
- * a module that the site added can have changed. After a failure that this program sees, the modules
- * from before come back.
+ * Does what a plan says. It can stop anywhere, and then visitors still get the live release with the
+ * Runtime that it had. The same deployment again finds what is there and goes on.
  */
 export const deploySite = Effect.fn("deploySite")(function* <E = never, R = never>(
   plan: Plan,
@@ -215,11 +203,13 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   if (unchanged) {
     yield* connectWorkflows(plan);
     if (unchanged.activate)
-      yield* (yield* openRuntime(runtime, names.bucket))().activate(unchanged.release);
+      yield* (yield* openRuntime(runtime, names.bucket))(plan.runtime.version).activate(
+        unchanged.release,
+      );
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 
-  const [{ client, release, goBack }, { proof, kept }] = yield* Effect.all(
+  const [{ next, release }, { proof, kept }] = yield* Effect.all(
     [prepareRelease(plan, workers, storage, fill), uploadFiles(site, build.assets)],
     { concurrency: "unbounded" },
   );
@@ -256,15 +246,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       format: build.definition.format,
       secrets: site.label?.secrets ?? 0,
     }),
-  }).pipe(Effect.tapError(() => goBack));
-  const isEverywhere = yield* switchTo(
-    site,
-    { version, release },
-    client,
-    connectWorkflows(plan),
-  ).pipe(
-    // Visitors still get the site from before, with the modules that it was built with.
-    Effect.tapErrorTag(["SiteCrashed", "NoAnswer", "DefinitionRefused"], () => goBack),
-  );
+  });
+  const isEverywhere = yield* switchTo(site, { version, release }, next, connectWorkflows(plan));
   return { release, address, changed: true, isEverywhere };
 });

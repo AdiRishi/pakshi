@@ -375,9 +375,11 @@ When a site takes a module out of `modules`, **its tables stay,** with everythin
 
 If the data may go, let the module delete it before you take it out:
 
-1. Add a last migration to it that drops its tables, as in `["DROP TABLE acme_follow_follows"]`. This is the one time that a migration takes something away.
-2. Leave out the handlers, hooks and jobs that use those tables, and deploy.
-3. Take the module out of `src/site.ts` and deploy again.
+1. Leave out its handlers, hooks and jobs, and what the site's own code asks it, and deploy.
+2. Add a last migration that drops its tables, as in `["DROP TABLE acme_follow_follows"]`, and deploy again. This is the one time that a migration takes something away. The version before still works for some seconds when the tables are gone, and by then it doesn't need them.
+3. Take the module out of `src/site.ts` and deploy.
+
+Jobs of the module that still wait when it is taken out are dropped.
 
 Its ID can't be used for a new start afterwards, because Pakshi remembers which migrations ran.
 

@@ -18,6 +18,7 @@ export {
 } from "./deployment-api/command-version.ts";
 export {
   deployPath,
+  whichReleasePath,
   staffCallPath,
   staffSignInPath,
   staffUploadPath,

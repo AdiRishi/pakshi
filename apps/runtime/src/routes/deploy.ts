@@ -93,13 +93,18 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("switchRuntime", ({ payload }) => switchRuntime(payload.to))
     .handle("leftBehind", ({ payload }) => leftBehind(payload))
     .handle("prepare", ({ payload }) =>
-      prepareRelease(payload).pipe(
-        Effect.map((release) => ({ release })),
-        orRefuse,
-      ),
+      Effect.gen(function* () {
+        const release = yield* prepareRelease(payload);
+        (yield* Versions).prepared(release);
+        return { release };
+      }).pipe(orRefuse),
     )
     .handle("activate", ({ payload: { release } }) =>
-      orRefuse(Effect.as(goLive(release), { live: release })),
+      Effect.gen(function* () {
+        yield* goLive(release);
+        (yield* Versions).activated(release);
+        return { live: release };
+      }).pipe(orRefuse),
     )
     .handle("disconnect", () =>
       calling({ actor: "business" }, disconnectProviders).pipe(
