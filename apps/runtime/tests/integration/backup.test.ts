@@ -1,5 +1,10 @@
 import { type SiteDefinition } from "@repo/definition";
-import { type DeployerPurpose, signDeployerKey } from "@repo/definition/hosting";
+import {
+  deployerFileOf,
+  type DeployerPurpose,
+  newDeployerKey,
+  signDeployerKey,
+} from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -50,6 +55,28 @@ it("prepares no release while a restore isn't finished", async () => {
   expect(await refused.text()).toContain("npx pakshi restore");
   await rows("DROP TABLE pakshi_restoring");
   expect((await prepare()).status).toBe(200);
+});
+
+it("lets a restore go on after it stopped, and closes the database to its key once the site is live", async () => {
+  const { post } = await openDeployer();
+  const prepare = () => post("/deploy/prepare", JSON.stringify(definition));
+  const activate = (release: number) => post("/deploy/activate", JSON.stringify({ release }));
+  await prepare();
+  await activate(1);
+  await rows("UPDATE pakshi_releases SET live_at = 1");
+  await rows("INSERT INTO pakshi_restores VALUES ('the backup', 1, 2)");
+  const { key } = await newDeployerKey(Date.now());
+  const forRestore = key.replace("everything", "restore");
+  await env.FILES.put((await deployerFileOf(forRestore, Date.now())) ?? "", "");
+  const lookAgain = async () => {
+    const batch = [{ sql: "SELECT id FROM pakshi_restores" }];
+    const answer = await withKey(forRestore).post("/deploy/database", JSON.stringify({ batch }));
+    return answer.status;
+  };
+  await prepare();
+  expect(await lookAgain()).toBe(200);
+  await activate(2);
+  expect(await lookAgain()).toBe(422);
 });
 
 it("takes only signed keys on Pakshi Cloud, each for what it is for", async () => {

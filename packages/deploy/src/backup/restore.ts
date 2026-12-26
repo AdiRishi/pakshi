@@ -2,7 +2,6 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
 import { restoringTable } from "@repo/definition/hosting";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -125,12 +124,16 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
     // If the answer gets lost, the same rows come again and are ignored.
     yield* ask([...statements, { sql: `UPDATE ${restoringTable} SET step = ?`, params: [step] }]);
   }
-  const now = yield* Clock.currentTimeMillis;
   yield* ask([
     ...otherStatements(schema, "trigger").map((sql) => ({
       sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
     })),
-    { sql: `UPDATE pakshi_restores SET restored_at = ? WHERE id = ?`, params: [now, id] },
+    {
+      // By the clock of the site's object, which also dates its releases.
+      sql: `UPDATE pakshi_restores SET restored_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+        WHERE id = ?`,
+      params: [id],
+    },
     { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
   ]);
 });

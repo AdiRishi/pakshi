@@ -174,8 +174,10 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
     await walks.forgetTheDead();
     walks.want(online);
     const { cloud, account } = walks;
+    // The Cloud site refuses a restore into a project that is live, whose deployment then ends by itself.
+    const isLive = (walks.activated() ?? null) !== null;
     expect(
-      await restore(walks, folder, { cloud, fetch: account.fetch }),
+      await (isLive ? walks.converge() : restore(walks, folder, { cloud, fetch: account.fetch })),
       `stopped at ${at}`,
     ).toMatchObject({ status: "done" });
     expect(contentOf(databaseOf(account, "runtimes/walks"))).toBe(contentOf(sql));
