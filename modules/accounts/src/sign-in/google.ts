@@ -6,6 +6,7 @@ import * as Redacted from "effect/Redacted";
 
 import { Auth } from "./auth.ts";
 import { authPath } from "./better-auth.ts";
+import type { OfBrowser } from "./browser.ts";
 
 export const googlePath = `${signInPage}/google` as const;
 /** Better Auth decides where Google sends somebody back to. */
@@ -21,10 +22,10 @@ const settings = Effect.gen(function* () {
 });
 
 /** Google's page, where the visitor chooses an account, and the cookies for their way back. */
-export const goToGoogle = Effect.fnUntraced(function* (visit: Visit, returnTo: string) {
+export const goToGoogle = Effect.fnUntraced(function* (browser: OfBrowser, returnTo: string) {
   const { ask } = yield* Auth;
   const { answer } = yield* ask(
-    visit,
+    browser,
     (api, headers) =>
       api.signInSocial({
         body: {

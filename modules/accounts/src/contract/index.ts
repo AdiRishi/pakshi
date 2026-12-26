@@ -76,6 +76,28 @@ const many = { list: "accounts.list", version: "version" } as const;
 /** From `accounts.open`. If the account has changed since, that is refused with `condition`. */
 const versionSeen = { version: Schema.optionalKey(Schema.String) };
 
+/** The browser of the visitor. Only the site knows it, and these operations leave cookies in it. */
+const FromBrowser = Schema.Struct({
+  /** Of the site, such as `https://saanjh.example`. */
+  origin: Schema.String,
+  /** The languages that the visitor reads, as a browser writes them. */
+  reads: Schema.String,
+});
+export type FromBrowser = typeof FromBrowser.Type;
+/** The cookie of this name, which says how far they are. */
+const signingIn = { signingIn: Schema.NullOr(Schema.String) };
+/** A page of the site for afterwards. It is checked each time, because anybody can write another one. */
+const returnTo = { returnTo: Schema.NullOr(Schema.String) };
+/** Whole `Set-Cookie` headers for the answer to the browser. */
+const cookies = { cookies: Schema.Array(Schema.String) };
+const leads = Schema.Struct({
+  /** The whole address of the next page. */
+  to: Schema.String,
+  ...cookies,
+});
+/** The activity log has what staff do, and nobody of them signs a visitor in or out. */
+const byVisitor = { who: { visitor: true }, log: "never" } as const;
+
 const reading = { staff: { can: "people.read" } } as const;
 const changing = { staff: { can: "people.edit" } } as const;
 
@@ -101,6 +123,71 @@ export const accounts = contract("accounts", {
       output: Schema.NullOr(Account),
       who: { visitor: true },
       reads: true,
+    }),
+    open_sign_in: operation({
+      says: "What the site's own sign-in page shows to this browser.",
+      input: {
+        browser: FromBrowser,
+        ...signingIn,
+        /** The cookie of this name, with the site's words for what goes on afterwards. */
+        waiting: Schema.NullOr(Schema.String),
+        ...returnTo,
+      },
+      output: Schema.Struct({
+        isSignedIn: Schema.Boolean,
+        /** The page of the site that they go to afterwards, as a link has it. */
+        returnTo: Schema.String,
+        /** Where a code went. After the first time, it is shortened, as in "a…@home.example". */
+        sentTo: Schema.NullOr(Schema.String),
+        /** Why they are back at the beginning. It is there once. */
+        problem: Schema.NullOr(Schema.String),
+        /** A form that somebody sent in this browser before, and the link that deletes it. */
+        waits: Schema.NullOr(Schema.Struct({ says: Schema.String, deleteAt: Schema.String })),
+        ways: Schema.Array(Schema.Literals(["email", "google"])),
+        join: Schema.Literals(["anyone", "invited"]),
+        ...cookies,
+      }),
+      ...byVisitor,
+      reads: true,
+    }),
+    send_code: operation({
+      says: "Emails a code for signing in. The answer is the same for an address without an account.",
+      input: {
+        browser: FromBrowser,
+        ...signingIn,
+        /** `null` for the one that got the last code from this browser. */
+        email: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Struct(cookies),
+      ...byVisitor,
+      waits: true,
+    }),
+    check_code: operation({
+      says: "Signs the visitor in with the code that went to them, and says where they go on.",
+      input: { browser: FromBrowser, ...signingIn, code: Schema.String, ...returnTo },
+      output: leads,
+      ...byVisitor,
+      waits: true,
+    }),
+    go_to_google: operation({
+      says: "Google's page where the visitor chooses an account.",
+      input: { browser: FromBrowser, ...returnTo },
+      output: leads,
+      ...byVisitor,
+      waits: true,
+    }),
+    sign_out: operation({
+      says: "Ends the session of the visitor, or all that they have.",
+      input: { everywhere: Schema.Boolean },
+      output: Schema.Void,
+      ...byVisitor,
+    }),
+    save: operation({
+      says: "Changes the visitor's own account, and only what the person may change.",
+      input: { changes: Values },
+      output: Account,
+      ...byVisitor,
+      waits: true,
     }),
     get: operation({
       says: "One account, by its ID or its email address, or `null`.",

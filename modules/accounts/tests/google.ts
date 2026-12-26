@@ -1,0 +1,66 @@
+import type { SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import { expect, vi } from "vitest";
+
+import type { Browser } from "./browser.ts";
+import { openSite } from "./site.ts";
+
+/** A site whose visitors can come with Google. `google` is what Google says about the next one. */
+export async function openWithGoogle(
+  join: "anyone" | "invited" = "anyone",
+  pages: SiteDefinition["pages"] = {},
+) {
+  let google = { email: "" };
+  const asked: URLSearchParams[] = [];
+  const part = (value: Json) =>
+    new TextEncoder()
+      .encode(JSON.stringify(value))
+      .toBase64({ alphabet: "base64url", omitPadding: true });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    expect(request.url).toBe("https://oauth2.googleapis.com/token");
+    asked.push(new URLSearchParams(await request.text()));
+    const now = Math.floor(Date.now() / 1000);
+    const claims = {
+      iss: "https://accounts.google.com",
+      aud: "client",
+      iat: now,
+      exp: now + 3600,
+      sub: `google-${google.email}`,
+      name: "Asha Rao",
+      email_verified: true,
+      ...google,
+    };
+    const id_token = `${part({ alg: "RS256", kid: "1" })}.${part(claims)}.x`;
+    return Response.json({ id_token, access_token: "at", token_type: "Bearer", expires_in: 3599 });
+  });
+  const site = await openSite({ accounts: { join, signInWith: ["email", "google"] }, pages });
+  const goToGoogle = async (browser: Browser) => {
+    const { url } = await browser.submit(
+      await browser.open(`/pakshi/sign-in?returnTo=/courses`),
+      "/pakshi/sign-in/google",
+    );
+    expect(url.origin).toBe("https://accounts.google.com");
+    return url.searchParams;
+  };
+  const comeBack = async (browser: Browser, sent: URLSearchParams) => {
+    expect(sent.get("redirect_uri")).toBe("https://school.example/pakshi/auth/callback/google");
+    const answer = new URLSearchParams({ state: sent.get("state") ?? "", code: "g" });
+    return browser.open(`/pakshi/auth/callback/google?${answer.toString()}`);
+  };
+  return {
+    ...site,
+    asked,
+    goToGoogle,
+    comeBack,
+    /** Whom Google names from now on. */
+    nextIs: (email: string) => {
+      google = { email };
+    },
+    /** Goes there and back as somebody with this address. */
+    comeWithGoogle: async (browser: Browser, email: string, hd?: string) => {
+      google = { email, ...(hd !== undefined && { hd }) };
+      return comeBack(browser, await goToGoogle(browser));
+    },
+  };
+}

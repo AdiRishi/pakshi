@@ -12,7 +12,7 @@ import type { ShopCalls } from "@repo/shop/contract";
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError } from "../refusal.ts";
 import { ownName } from "../scope.ts";
-import { currentContext, type Context } from "./context.ts";
+import { currentContext, type Context, isInQuery } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
 type SiteCall =
@@ -64,6 +64,7 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
         actor,
         run: context.run,
         pressedBy: context.pressedBy,
+        ...(isInQuery() && { inQuery: true }),
       },
       files,
     );

@@ -1,8 +1,8 @@
-import { accountsModule, signedInLayer } from "@repo/accounts/runtime";
+import { accountsModule, Auth, signedInLayer } from "@repo/accounts/runtime";
 import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Database, type Call, type RuleBroken } from "@repo/module/runtime";
+import { type Call, Database, type RuleBroken, Settings } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -52,6 +52,8 @@ const readHeard = Schema.decodeUnknownSync(
   }),
 );
 
+const secret = Redacted.make("secret");
+
 type Changes<E> = Effect.Effect<readonly Statement<object>[], E, Call>;
 
 /** Starts the module with real accounts. */
@@ -60,15 +62,17 @@ export async function openSite() {
     definition,
     twice: true,
     modules: [filesModule, accountsModule, accessModule],
-    layer: accessServiceLayer.pipe(
-      Layer.provideMerge(signedInLayer),
-      Layer.provideMerge(
-        Layer.mergeAll(
-          filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") }),
-          pretendEmail(() => undefined),
+    layer: (storage) =>
+      accessServiceLayer.pipe(
+        Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret }))),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            filesLayer({ bucket: env.FILES, secret }),
+            pretendEmail(() => undefined),
+            Settings.layer({}),
+          ),
         ),
       ),
-    ),
   });
   const { ask } = site;
   return {
