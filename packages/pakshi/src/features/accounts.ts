@@ -152,20 +152,23 @@ export interface AccountsSystem<S extends SiteDefinition> {
        * `text` of your own stand in place of the usual ones. The button and how to sign in stay.
        */
       invite?: boolean | Invitation;
+      /**
+       * Also adds somebody whose mailbox a blocked person reads too, such as a child with
+       * `family+asha@`. Without it, `add` refuses them with `not_allowed`. Only pass it if a person
+       * decided that it is somebody else.
+       */
+      isSomebodyElse?: boolean;
     },
   ): Promise<AccountOf<S>>;
   /** Changes everything but the address, also what the person can't change themselves. */
   update(id: string, changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
   /**
    * Keeps somebody out, also if the site is open to their address, and signs them out everywhere.
-   * What is theirs stays. `get` and `list` don't give them any more, and `add` refuses them. It holds
-   * for their mailbox, so `ann+2@` can't come in either. For lists of your own, it answers with every
-   * address that they have had, and with the ID of each account that has one of them.
+   * What is theirs stays. `get` and `list` don't give them any more, and `add` refuses them. Nobody
+   * can make a new account in the same mailbox either, such as with `ann+2@`. Accounts that are there
+   * already go on. It answers with every address that they have had, for lists of your own.
    */
-  block(id: string): Promise<{
-    readonly accounts: readonly string[];
-    readonly addresses: readonly string[];
-  }>;
+  block(id: string): Promise<{ readonly addresses: readonly string[] }>;
   /** Lets them sign in again. */
   unblock(id: string): Promise<void>;
 }
@@ -236,11 +239,14 @@ export function accountsSystem({ ask, definition }: Scope) {
       everything("accounts", (listing) => read(options, listing)),
     async add(
       person: ValueObject,
-      { invite = false }: { readonly invite?: boolean | Invitation } = {},
+      {
+        invite = false,
+        isSomebodyElse = false,
+      }: { readonly invite?: boolean | Invitation; readonly isSomebodyElse?: boolean } = {},
     ): Promise<FoundAccount> {
       const { values, files } = encode(person);
       const invitation = invite === true ? {} : invite || null;
-      return ask("accounts.add", { person: values, invite: invitation }, files);
+      return ask("accounts.add", { person: values, invite: invitation, isSomebodyElse }, files);
     },
     async update(id: string, changes: ValueObject): Promise<FoundAccount> {
       const { values, files } = encode(changes);

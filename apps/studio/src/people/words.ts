@@ -71,6 +71,10 @@ export const words = inLanguages({
     blockTitle: (name: string) => `Block ${name}?`,
     blockWhy:
       "They're signed out everywhere, and can't sign in again until you let them. What belongs to them stays, and a subscription goes on.",
+    blockOthers: (names: string) =>
+      `The same mailbox belongs to ${names} too, who can still sign in.`,
+    sameMailbox: "In the same mailbox",
+    sameMailboxWhy: "A block takes only one of them. Open the other to block that one too.",
     blocked: (name: string) => `${name} is blocked`,
     unblock: "Let them sign in again",
     unblockTitle: (name: string) => `Let ${name} sign in again?`,
@@ -205,6 +209,11 @@ export const words = inLanguages({
     blockTitle: (name) => `Bloquer ${name} ?`,
     blockWhy:
       "Cette personne est déconnectée partout et ne peut plus se connecter tant que vous ne le permettez pas. Ce qui lui appartient reste, et un abonnement continue.",
+    blockOthers: (names) =>
+      `La même boîte e-mail est aussi celle de ${names}, qui peut encore se connecter.`,
+    sameMailbox: "Dans la même boîte e-mail",
+    sameMailboxWhy:
+      "Un blocage n'en concerne qu'une. Ouvrez l'autre personne pour la bloquer aussi.",
     blocked: (name) => `L'accès ${de(name)} est bloqué`,
     unblock: "Permettre la connexion à nouveau",
     unblockTitle: (name) => `Permettre à ${name} de se connecter à nouveau ?`,

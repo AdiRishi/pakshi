@@ -57,6 +57,10 @@ const OpenedPerson = Schema.Struct({
   version: Schema.String,
   /** The site's own fields, also the private ones. */
   values: Values,
+  /** Others with an address of the same mailbox. A block doesn't take these. */
+  sameMailbox: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.NullOr(Schema.String), email: Schema.String }),
+  ),
 });
 
 /** What the list for staff takes. */
@@ -246,6 +250,8 @@ export const accounts = contract("accounts", {
             text: Schema.optionalKey(Schema.String),
           }),
         ),
+        /** For an address of a mailbox that somebody who is blocked reads too. */
+        isSomebodyElse: Schema.optionalKey(Schema.Boolean),
       },
       output: Account,
       waits: true,
@@ -320,9 +326,7 @@ export const accounts = contract("accounts", {
       says: "Keeps a person out, also on a site that is open to their address. It signs them out everywhere, and everything that is theirs stays.",
       input: { ...id, ...versionSeen },
       output: Schema.Struct({
-        /** Theirs, and others with an address of the same mailbox. */
-        accounts: Schema.Array(Schema.String),
-        /** All addresses that these have, and those that they had before. */
+        /** Their address, and those that they had before. */
         addresses: Schema.Array(Schema.String),
       }),
       who: { ...changing, business: true },

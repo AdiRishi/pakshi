@@ -23,7 +23,7 @@ export function maySignIn(join: Join, { email, may_sign_in, is_exception, blocke
   return may_sign_in && (join === "invited" || is_exception);
 }
 
-/** Whether this is another address of somebody who is blocked. */
+/** Whether somebody who is blocked reads this mailbox, maybe with another address. */
 export const isBlocked = Effect.fnUntraced(function* (email: string) {
   const { sql } = yield* Database;
   const [found] = yield* sql`SELECT 1 FROM accounts_blocked_inboxes
@@ -31,9 +31,11 @@ export const isBlocked = Effect.fnUntraced(function* (email: string) {
   return found !== undefined;
 });
 
+/** An account that is there already goes on, also if somebody who is blocked reads its mailbox. */
 export const canSignIn = Effect.fnUntraced(function* (person: Known) {
-  if (!maySignIn(yield* joinOf, person)) return false;
-  return person.email !== null && !(yield* isBlocked(person.email));
+  const { email, may_sign_in: hasAccount } = person;
+  if (email === null || !maySignIn(yield* joinOf, person)) return false;
+  return hasAccount || !(yield* isBlocked(email));
 });
 
 /** Whether somebody whom the site doesn't know yet can come with this address. */

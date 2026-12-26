@@ -25,6 +25,7 @@ import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { phoneKeys } from "./called.ts";
 import { changedAt, comparable, createdAt, filterAccounts } from "./filter.ts";
+import { findSameMailbox } from "./mailbox.ts";
 import { isAccount } from "./may-sign-in.ts";
 import {
   AccountRow,
@@ -234,6 +235,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
     hasSignedIn: hasSignedIn(row),
     version: String(row.version),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
+    sameMailbox: yield* findSameMailbox(row),
   };
 });
 

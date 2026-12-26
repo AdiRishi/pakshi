@@ -72,7 +72,7 @@ export function PersonPage() {
 
 function OnePerson({ person, accounts }: { person: Person; accounts: Accounts }) {
   const { id, email, phone, hasAccount, joinedAt, hasSignedIn, createdAt, invitedAt } = person;
-  const { blockedAt } = person;
+  const { blockedAt, sameMailbox } = person;
   const text = useWords(words);
   const { momentInside } = useFormat();
   const client = useQueryClient();
@@ -226,6 +226,19 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
             />
           </Section>
         )}
+        {sameMailbox.length > 0 && (
+          <Section title={text.sameMailbox} description={text.sameMailboxWhy}>
+            <ul className="grid gap-1.5">
+              {sameMailbox.map((other) => (
+                <li key={other.id}>
+                  <TextLink link={<Link to="/people/$id" params={{ id: other.id }} />}>
+                    {other.name ?? other.email}
+                  </TextLink>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
         <Access accountId={id} name={name} hasAccount={hasAccount} />
         <div id="money" className="empty:hidden">
           <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
@@ -258,7 +271,7 @@ interface PersonActions {
 }
 
 function useActions(person: Person): PersonActions {
-  const { id, email, hasAccount, blockedAt, version } = person;
+  const { id, email, hasAccount, blockedAt, version, sameMailbox } = person;
   const hasMemberships = useSite().accounts?.hasMemberships === true;
   const text = useWords(words);
   const client = useQueryClient();
@@ -300,7 +313,16 @@ function useActions(person: Person): PersonActions {
             asks: {
               kind: "allow",
               question: text.blockTitle(name),
-              consequence: text.blockWhy,
+              consequence: [
+                text.blockWhy,
+                ...(sameMailbox.length
+                  ? [
+                      text.blockOthers(
+                        sameMailbox.map(({ name, email }) => name ?? email).join(", "),
+                      ),
+                    ]
+                  : []),
+              ].join(" "),
               confirm: text.block,
             },
           }

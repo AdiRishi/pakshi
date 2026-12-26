@@ -25,7 +25,7 @@ import { aboutFields, accountFields, splitAbout } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { isBlocked, needsInvitation } from "./may-sign-in.ts";
+import { needsInvitation } from "./may-sign-in.ts";
 import {
   cleanEmail,
   describeRow,
@@ -62,8 +62,6 @@ export const newPerson = Effect.fnUntraced(function* (
     | "unfinished_since"
   >,
 ) {
-  if (person.may_sign_in && person.email !== null && (yield* isBlocked(person.email)))
-    return yield* refuseBlocked;
   const { sql } = yield* Database;
   const now = timeText(yield* Clock.currentTimeMillis);
   const row: PersonRow = {

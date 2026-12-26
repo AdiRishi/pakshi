@@ -24,11 +24,11 @@ export const migrations: Migrations = [
     `CREATE TABLE accounts_former_addresses (
       account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
       address TEXT NOT NULL, PRIMARY KEY (account_id, address)) STRICT, WITHOUT ROWID`,
-    /* The mailboxes of whoever is blocked. One has many addresses, and none of them lets them in. */
+    /* The mailboxes of whoever is blocked. One has many addresses, and none makes a new account. */
     `CREATE TABLE accounts_blocked_inboxes (
-      inbox TEXT PRIMARY KEY,
-      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE)
-      STRICT, WITHOUT ROWID`,
+      inbox TEXT NOT NULL,
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      PRIMARY KEY (inbox, account_id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_newest ON accounts (created_at, id)`,
     `CREATE INDEX accounts_unfinished ON accounts (unfinished_since)
       WHERE unfinished_since IS NOT NULL`,
