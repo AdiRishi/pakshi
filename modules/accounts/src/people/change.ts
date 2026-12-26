@@ -29,14 +29,7 @@ import {
   tellCreated,
   useFiles,
 } from "./create.ts";
-import {
-  findPerson,
-  findPersonByEmail,
-  isSame,
-  noAccount,
-  type PersonRow,
-  versionOf,
-} from "./rows.ts";
+import { findPerson, findPersonByEmail, noAccount, type PersonRow, versionOf } from "./rows.ts";
 
 type Change = Partial<Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at">>;
 
@@ -146,16 +139,14 @@ export const updatePerson = Effect.fnUntraced(function* (
   const fields = { ...aboutFields(definition), ...own };
   const { added, given } = splitChanges(own, changes);
   yield* refuseUnseenAmounts(own, given);
-  const isStale = () => staffRefusal("condition", forStaff.said("person.changed"));
-  const seen = version === undefined ? null : yield* findPerson(id);
-  if (seen && version !== (yield* versionOf(seen))) return yield* isStale();
   // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readGiven(fields, given);
   yield* refuseProblems("accounts", problems);
   return yield* savePerson(
     id,
     Effect.fnUntraced(function* (before) {
-      if (seen && !isSame(seen, before)) return yield* isStale();
+      if (version !== undefined && version !== (yield* versionOf(before)))
+        return yield* staffRefusal("condition", forStaff.said("person.changed"));
       const sums = yield* readGiven(own, addTo(own, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
       const next = splitAbout({ ...before.fields, ...stored, ...sums.stored });

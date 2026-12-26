@@ -1,12 +1,13 @@
 import type { SiteDefinition } from "@repo/definition";
 import { FieldsSchema } from "@repo/definition/schema";
 import { adviceForMissing, isNothingInSql, keyOf, needsValue } from "@repo/fields";
-import { Database, Refusal, releasesThatWereLive } from "@repo/module/runtime";
+import { Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { accountFields, checkFields } from "./kinds.ts";
 
+const readCount = rowsOf(Schema.Struct({ accounts: Schema.Int }));
 const encodeFields = Schema.encodeEffect(Schema.fromJsonString(FieldsSchema));
 
 /**
@@ -18,30 +19,27 @@ export const prepareAccounts = Effect.fn("accounts.prepare")(
     yield* checkFields(site);
     const needed = Object.entries(accountFields(site)).filter(([, field]) => needsValue(field));
     if (!site.accounts || !needed.length) return;
-    const { sql, batch } = yield* Database;
+    const { sql } = yield* Database;
     const fields = yield* Effect.orDie(encodeFields(site.accounts.fields));
     const [known] = yield* sql`SELECT 1 FROM ${sql.literal(releasesThatWereLive)}
       WHERE definition -> '$.accounts.fields' = json(${fields}) LIMIT 1`;
     if (known) return;
-    const counts = yield* batch(
-      needed.map(([name, field]) =>
-        sql.unsafe<{ accounts: number }>(
-          `SELECT count(*) AS accounts FROM accounts
-            WHERE may_sign_in = 1 AND ${isNothingInSql(field, "(fields ->> ?)")}`,
-          [`$."${keyOf(name, field)}"`],
-        ),
-      ),
-    );
-    const problems = needed.flatMap(([name, field], index) => {
-      const accounts = counts[index]?.[0]?.accounts ?? 0;
-      if (!accounts) return [];
-      const who = accounts === 1 ? "1 account has" : `${accounts} accounts have`;
-      return [
-        `accounts.${name} is required, but ${who} no value for it. ${adviceForMissing(field)}`,
-      ];
-    });
+    const problems = yield* Effect.forEach(needed, ([name, field]) => {
+      const path = `$."${keyOf(name, field)}"`;
+      const count = sql.unsafe<object>(
+        `SELECT count(*) AS accounts FROM accounts
+          WHERE may_sign_in = 1 AND ${isNothingInSql(field, "(fields ->> ?)")}`,
+        [path],
+      );
+      return Effect.map(readCount(count), ([{ accounts } = { accounts: 0 }]) => {
+        const who = accounts === 1 ? "1 account has" : `${accounts} accounts have`;
+        return accounts
+          ? `accounts.${name} is required, but ${who} no value for it. ${adviceForMissing(field)}`
+          : [];
+      });
+    }).pipe(Effect.map((all) => all.flat()));
     if (problems.length)
       return yield* new Refusal({ code: "invalid", message: problems.join("\n") });
   },
-  Effect.catchTags({ RuleBroken: Effect.die, SqlError: Effect.die }),
+  Effect.catchTag("SqlError", Effect.die),
 );

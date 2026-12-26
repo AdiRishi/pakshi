@@ -1,8 +1,7 @@
 import type { Values } from "@repo/fields";
-import { Call, Database, hash, Refusal } from "@repo/module/runtime";
+import { Call, Database, hash, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Fragment } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
@@ -42,34 +41,33 @@ const SignedInRow = Schema.Struct({
 });
 export type SignedInRow = typeof SignedInRow.Type;
 
-const contentOf = ({ email, name, phone, language, fields }: PersonRow) =>
-  JSON.stringify([email, name, phone, language, fields]);
 /** Another one after every change, so that staff can't save over what they haven't seen. */
-export const versionOf = (row: PersonRow) => hash(contentOf(row));
-export const isSame = (one: PersonRow, other: PersonRow) => contentOf(one) === contentOf(other);
+export const versionOf = ({ email, name, phone, language, fields }: PersonRow) =>
+  hash(JSON.stringify([email, name, phone, language, fields]));
 
 /** The first column of an address book: one spelling for each address. */
 export const cleanEmail = (email: string) => email.trim().toLowerCase();
 
 type Which = (sql: Database["Service"]["sql"]) => Fragment;
 
-const findRows = Effect.fnUntraced(function* <Row>(
-  Result: Schema.Codec<Row, unknown>,
-  which: Which,
-) {
-  const { sql } = yield* Database;
-  const find = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result,
-    execute: () => sql`SELECT ${sql.literal(personColumns)} FROM accounts WHERE ${which(sql)}`,
-  });
-  return yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
-});
+const readPeople = rowsOf(PersonRow);
+const readAccounts = rowsOf(AccountRow);
+const readSignedIn = rowsOf(SignedInRow);
+
+const peopleWhere = (which: Which) =>
+  Effect.map(
+    Database,
+    ({ sql }) =>
+      sql<object>`SELECT ${sql.literal(personColumns)} FROM accounts WHERE ${which(sql)}`,
+  );
 const findPersonWhere = (which: Which) =>
-  Effect.map(findRows(PersonRow, which), ([row]) => row ?? null);
+  Effect.map(Effect.flatMap(peopleWhere(which), readPeople), ([row]) => row ?? null);
 const findAccountWhere = (which: Which) =>
   Effect.map(
-    findRows(AccountRow, (sql) => sql`may_sign_in = 1 AND ${which(sql)}`),
+    Effect.flatMap(
+      peopleWhere((sql) => sql`may_sign_in = 1 AND ${which(sql)}`),
+      readAccounts,
+    ),
     ([row]) => row ?? null,
   );
 
@@ -77,7 +75,10 @@ export const findPerson = (id: string) => findPersonWhere((sql) => sql`id = ${id
 export const findPersonByEmail = (email: string) =>
   findPersonWhere((sql) => sql`email = ${cleanEmail(email)}`);
 export const findPeopleByIds = (ids: readonly string[]) =>
-  findRows(PersonRow, (sql) => sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
+  Effect.flatMap(
+    peopleWhere((sql) => isOneOf(sql, "id", ids)),
+    readPeople,
+  );
 
 export const findAccount = (id: string) => findAccountWhere((sql) => sql`id = ${id}`);
 export const findAccountByEmail = (email: string) =>
@@ -88,16 +89,10 @@ export const findSignedIn = Effect.gen(function* () {
   const mine = yield* sessionCondition;
   if (mine === null) return null;
   const { sql } = yield* Database;
-  const find = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: SignedInRow,
-    execute: () => sql`SELECT accounts.*,
-        accounts_sessions.id AS session, accounts_sessions.signed_in_at,
-        accounts_sessions.expires_at
-      FROM accounts_sessions JOIN accounts ON accounts.id = accounts_sessions.account_id
-      WHERE ${mine}`,
-  });
-  const [row] = yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
+  const [row] = yield* readSignedIn(sql`SELECT accounts.*,
+      accounts_sessions.id AS session, accounts_sessions.signed_in_at, accounts_sessions.expires_at
+    FROM accounts_sessions JOIN accounts ON accounts.id = accounts_sessions.account_id
+    WHERE ${mine}`);
   if (!row) return null;
   yield* extendSession({ id: row.session, expires_at: row.expires_at });
   return row;

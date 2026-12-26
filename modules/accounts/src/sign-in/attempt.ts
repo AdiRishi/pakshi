@@ -1,12 +1,10 @@
 import { newSecret } from "@repo/definition/values";
 import { readVisitorCookie } from "@repo/definition/wire";
-import { Database, hash } from "@repo/module/runtime";
+import { Database, hash, rowsOf } from "@repo/module/runtime";
 import type { NewCookie, Visit } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 /** How long a code works, and how long somebody can take at Google. */
 export const codeMinutes = 10;
@@ -68,6 +66,7 @@ export const keepAttempt = (secret: string): NewCookie => ({
   seconds: detailsMinutes * 60,
 });
 
+const readAttempts = rowsOf(Attempt);
 const columns = "id, email, code, tries, proven, return_to";
 
 const secretIn = ({ headers, url }: Visit) => readVisitorCookie(headers, "sign-in", url);
@@ -82,14 +81,11 @@ export const findAttempt = (visit: Visit) => {
 export const findBySecret = Effect.fnUntraced(function* (secret: string) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const find = SqlSchema.findOneOption({
-    Request: Schema.String,
-    Result: Attempt,
-    execute: (id) => sql`SELECT ${sql.literal(columns)} FROM accounts_sign_ins
-      WHERE id = ${id} AND expires_at > ${now}`,
-  });
-  const found = yield* Effect.orDie(find(yield* hash(secret)));
-  return Option.isSome(found) ? { ...found.value, secret } : null;
+  const [found] = yield* Effect.orDie(
+    readAttempts(sql`SELECT ${sql.literal(columns)} FROM accounts_sign_ins
+      WHERE id = ${yield* hash(secret)} AND expires_at > ${now}`),
+  );
+  return found ? { ...found, secret } : null;
 });
 
 export const hasTriesLeft = ({ tries }: Attempt) => tries < mostTries;
@@ -103,14 +99,12 @@ export const tryCode = Effect.fnUntraced(function* (visit: Visit, code: string) 
   if (secret === null) return null;
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  const count = SqlSchema.findOneOption({
-    Request: Schema.String,
-    Result: Attempt,
-    execute: (id) => sql`UPDATE accounts_sign_ins SET tries = tries + 1
-      WHERE id = ${id} AND expires_at > ${now} AND tries < ${mostTries} AND code IS NOT NULL
-      RETURNING ${sql.literal(columns)}`,
-  });
-  const found = Option.getOrNull(yield* Effect.orDie(count(yield* hash(secret))));
+  const [found] = yield* Effect.orDie(
+    readAttempts(sql`UPDATE accounts_sign_ins SET tries = tries + 1
+      WHERE id = ${yield* hash(secret)} AND expires_at > ${now} AND tries < ${mostTries}
+        AND code IS NOT NULL
+      RETURNING ${sql.literal(columns)}`),
+  );
   if (!found) return null;
   return { attempt: found, isRight: found.code === (yield* hash(secret, code)) };
 });
