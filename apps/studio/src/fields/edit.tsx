@@ -1,5 +1,5 @@
 import { type FieldDefinition, type Fields } from "@repo/definition";
-import { dayText, moneyText } from "@repo/definition/values";
+import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
   Button,
@@ -262,12 +262,14 @@ function AmountEdit({ value, onChange, ...props }: EditProps<"amount">) {
   const currency = saved ?? picked;
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <MoneyField
-        {...useOwn(props)}
-        currency={currency}
-        value={units}
-        onChange={(amount) => onChange(amount === null ? null : wireMoney(amount, currency))}
-      />
+      <div className="w-44">
+        <MoneyField
+          {...useOwn(props)}
+          currency={currency}
+          value={units}
+          onChange={(amount) => onChange(amount === null ? null : wireMoney(amount, currency))}
+        />
+      </div>
       <SelectField
         label={label}
         choices={currencies.map((one) => ({ value: one, label: one }))}
@@ -275,7 +277,9 @@ function AmountEdit({ value, onChange, ...props }: EditProps<"amount">) {
         onChange={(next) => {
           if (next === null) return;
           setPicked(next);
-          if (units !== null) onChange(wireMoney(units, next));
+          // 25.00 pounds become 25 yen and not 2,500, which has as many of the smallest units.
+          const factor = 10 ** (decimalsOf(next) - decimalsOf(currency));
+          if (units !== null) onChange(wireMoney(Math.round(units * factor), next));
         }}
       />
     </div>
@@ -292,18 +296,19 @@ function PriceEdit({ value, onChange, ...props }: EditProps<"price">) {
     <Group {...useFrame(props)}>
       <div className="flex flex-wrap gap-4">
         {props.field.currencies.map((currency) => (
-          <MoneyField
-            key={currency}
-            label={names.of(currency) ?? currency}
-            currency={currency}
-            value={amounts[currency]?.$money[0] ?? null}
-            onChange={(amount) => {
-              const { [currency]: _, ...others } = amounts;
-              const all =
-                amount === null ? others : { ...others, [currency]: wireMoney(amount, currency) };
-              onChange(Object.keys(all).length > 0 ? all : null);
-            }}
-          />
+          <div key={currency} className="w-44">
+            <MoneyField
+              label={names.of(currency) ?? currency}
+              currency={currency}
+              value={amounts[currency]?.$money[0] ?? null}
+              onChange={(amount) => {
+                const { [currency]: _, ...others } = amounts;
+                const all =
+                  amount === null ? others : { ...others, [currency]: wireMoney(amount, currency) };
+                onChange(Object.keys(all).length > 0 ? all : null);
+              }}
+            />
+          </div>
         ))}
       </div>
       {dropped.length > 0 && (
