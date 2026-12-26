@@ -16,7 +16,6 @@ import {
   type Found,
   type ListView,
   type SavedView,
-  type SearchFound,
 } from "@repo/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -25,6 +24,7 @@ import { useState } from "react";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
+import { findPages, pageOfValue, valueOfPage } from "../content/find-pages.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
@@ -191,23 +191,6 @@ function Target({ leadsTo }: Pick<Item, "leadsTo">) {
   );
 }
 
-/** What a chosen page is called in the field, and which one it is. */
-const pageOf = (value: string) => {
-  const [collection = "", ...id] = value.split(" ");
-  return { collection, id: id.join(" ") };
-};
-const findPages: SearchFound = async (search, { signal, page }) => {
-  const found = await api.call("pages.find", { search: search.trim() || null, page }, { signal });
-  return {
-    items: found.items.map(({ collection, id, title, label }) => ({
-      value: `${collection} ${id}`,
-      label: title,
-      ...(label !== title && { hint: label }),
-    })),
-    hasMore: found.hasMore,
-  };
-};
-
 interface Values {
   path: string;
   kind: "page" | "address";
@@ -232,9 +215,7 @@ function AddressDialog({ item, onSaved, onClose }: AddressDialogProps) {
       path: item?.path ?? "",
       kind: now && "address" in now ? "address" : "page",
       page:
-        now && "id" in now
-          ? { value: `${now.collection} ${now.id}`, label: now.title || text.untitled }
-          : null,
+        now && "id" in now ? { value: valueOfPage(now), label: now.title || text.untitled } : null,
       language: now && "id" in now ? now.language : languages[0],
       address: now && "address" in now ? now.address : "",
     },
@@ -243,7 +224,9 @@ function AddressDialog({ item, onSaved, onClose }: AddressDialogProps) {
       const missing = { mistakes: { [kind]: text.required } };
       if (kind === "page" ? !page : !address.trim()) return missing;
       const to =
-        kind === "page" && page ? { ...pageOf(page.value), language } : { address: address.trim() };
+        kind === "page" && page
+          ? { ...pageOfValue(page.value), language }
+          : { address: address.trim() };
       try {
         await api.call("old_addresses.save", { path, was: item?.path ?? null, to });
       } catch (error) {

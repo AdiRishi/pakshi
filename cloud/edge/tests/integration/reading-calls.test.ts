@@ -56,6 +56,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "email.open": { id: "payments.paid" },
   "email.preview": { id: "payments.paid", language: "en" },
   "forms.questions": { forms: ["questions"] },
+  "menus.get": { name: "main", language: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
   "payments.get": { id: "1" },

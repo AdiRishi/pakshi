@@ -232,7 +232,7 @@ export async function fakeRuntime(
       const values = Object.keys(live?.collections ?? {})
         .filter((name) => !(name in next.collections))
         .map((place) => ({ place, entries: 1, isInside: false }));
-      return Response.json({ values, keptUntil: Date.UTC(2027, 0, 31) });
+      return Response.json({ values, remarks: [], keptUntil: Date.UTC(2027, 0, 31) });
     }
     case "/deploy/prepare": {
       if (hasTable(database, restoringTable))

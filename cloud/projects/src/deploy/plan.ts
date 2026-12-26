@@ -34,7 +34,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
   const leftBehind =
     liveRuntime && !isLive
       ? yield* (yield* openRuntime(project))().leftBehind(manifest.definition)
-      : { values: [], keptUntil: 0 };
+      : { values: [], remarks: [], keptUntil: 0 };
   return {
     /** The release that visitors get now, or `null`. */
     live: site?.release ?? null,

@@ -139,6 +139,18 @@ const sections: readonly Section[] = [
     },
   },
   {
+    title: "`site.menus`",
+    guide: "content",
+    from: {
+      "src/features/menus.ts": {
+        Menus: "Methods",
+        MenuItem: "What `get` returns, one for each entry",
+        MenuLink: "What is in `items`",
+      },
+      "src/definition/site-definition.ts": { Menu: "One of `menus` in the definition" },
+    },
+  },
+  {
     title: "`site.search`",
     guide: "search",
     from: {

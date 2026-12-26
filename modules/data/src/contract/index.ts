@@ -138,6 +138,24 @@ export const DataCalls = calls(
     output: Schema.NullOr(Schema.String),
     reads: true,
   }),
+  /** A menu as visitors see it now, without what isn't online in this language. */
+  call("menus.get", {
+    input: {
+      name: Schema.String,
+      /** `null` on a site with one language. */
+      language: Schema.NullOr(Schema.String),
+    },
+    output: Schema.Array(
+      Schema.Struct({
+        label: Schema.String,
+        url: Schema.NullOr(Schema.Struct({ $path: Schema.String })),
+        items: Schema.Array(
+          Schema.Struct({ label: Schema.String, url: Schema.Struct({ $path: Schema.String }) }),
+        ),
+      }),
+    ),
+    reads: true,
+  }),
   /** Tells the site about something that one of its extensions did. */
   call("events.emit", {
     input: {

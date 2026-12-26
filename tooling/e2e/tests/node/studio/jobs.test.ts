@@ -551,6 +551,26 @@ it("replaces a picture wherever the website shows it", async () => {
   expect(JSON.stringify(after.languages[0]?.values["photo"])).toContain("tent.png");
 });
 
+it("puts a page into the menu of the website, below another entry", async () => {
+  await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  await page.getByRole("button", { name: "Add an entry" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("combobox", { name: "Page" }).click();
+  await page
+    .getByRole("option", { name: /^Spring fair/u })
+    .first()
+    .click();
+  await form.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Actions for “Spring fair”" }).click();
+  await page.getByRole("menuitem", { name: "Move below “Visit us”" }).click();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("The menu is online")).toBeVisible();
+  const shown = await visit("/");
+  expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
+});
+
 it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");
