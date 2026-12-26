@@ -7,6 +7,7 @@ import type {
   Collections,
   Checked,
   ExactKey,
+  Filters,
   Included,
   KeyOf,
   ReadOne,
@@ -25,9 +26,16 @@ import type { Args, Differs, One, PricedIn, Reads, reads, With } from "./reads.t
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
-interface ContentClient<C, All, L, Needs, Cur> extends Reads<C, All, L, Needs, Cur> {
+interface ContentClient<D extends Collections, N extends keyof D, All, L, Needs, Cur> extends Reads<
+  D,
+  N,
+  All,
+  L,
+  Needs,
+  Cur
+> {
   /** How much more staff can plan, by the collection's `capacity`. */
-  readonly left: LeftOf<C>;
+  readonly left: LeftOf<D[N]>;
   readonly create: Wrong<Say<"createContent">>;
   readonly update: Wrong<Say<"changeContent">>;
   readonly upsert: Wrong<Say<"changeContent">>;
@@ -101,8 +109,8 @@ interface Writes<C, F extends Fields, O, Mine, L> extends OtherNames<typeof othe
   ): Promise<void>;
 }
 
-interface RecordsClient<C, F extends Fields, O, All, L, Cur>
-  extends Reads<C, All, L, false, Cur>, Writes<C, F, O, false, L> {
+interface RecordsClient<D extends Collections, N extends keyof D, F extends Fields, O, All, L, Cur>
+  extends Reads<D, N, All, L, false, Cur>, Writes<D[N], F, O, false, L> {
   /**
    * How many places are left, by the collection's `capacity`. With several rules it is what one
    * more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves,
@@ -111,20 +119,29 @@ interface RecordsClient<C, F extends Fields, O, All, L, Cur>
    * are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask
    * about that one alone.
    */
-  readonly left: LeftOf<C>;
+  readonly left: LeftOf<D[N]>;
   /** The same methods, for the visitor's own records only. Someone else's is `null`. */
-  readonly mine: O extends true ? Mine<C, F, O, All, L, Cur> : Unavailable<Say<"notOwned">>;
+  readonly mine: O extends true ? Mine<D, N, F, O, All, L, Cur> : Unavailable<Say<"notOwned">>;
 }
 /** Only the records of the visitor. Anyone who isn't signed in goes to the sign-in page. */
-export interface Mine<C, F extends Fields, O, All, L, Cur>
+export interface Mine<D extends Collections, N extends keyof D, F extends Fields, O, All, L, Cur>
   extends
-    Reads<C, All, L, false, Cur, Without<KeyOf<C>, "accountId">, Omit<WhereOf<C>, "accountId">>,
-    Writes<C, F, O, true, L> {}
+    Reads<
+      D,
+      N,
+      All,
+      L,
+      false,
+      Cur,
+      Without<KeyOf<D[N]>, "accountId">,
+      Omit<Filters<D, D[N]>, "accountId">
+    >,
+    Writes<D[N], F, O, true, L> {}
 
 export type DataClient<D extends Collections, Account, L, Needs> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
     ? M extends "content"
-      ? ContentClient<D[N], Included<D, D[N], Account, L>, L, Needs, PricedIn<D>>
+      ? ContentClient<D, N, Included<D, D[N], Account, L>, L, Needs, PricedIn<D>>
       : M extends "single"
         ? SingleClient<
             D[N],
@@ -133,7 +150,7 @@ export type DataClient<D extends Collections, Account, L, Needs> = {
             Needs extends true ? Differs<D[N]> : false,
             PricedIn<D>
           >
-        : RecordsClient<D[N], F, O, Included<D, D[N], Account, L>, L, PricedIn<D>>
+        : RecordsClient<D, N, F, O, Included<D, D[N], Account, L>, L, PricedIn<D>>
     : never;
 };
 

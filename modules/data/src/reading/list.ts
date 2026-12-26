@@ -1,16 +1,15 @@
 import { checkPage, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { filterOf } from "../conditions/sql.ts";
-import { readWhere } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { readFilter } from "./filter.ts";
 import { include } from "./include.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
-import { scopeOf, type Asked } from "./scope.ts";
+import { chooseLanguage, scopeOf, type Asked } from "./scope.ts";
 
 /** What the caller may see, and of that what they want. */
 const conditionsOf = Effect.fnUntraced(function* (
@@ -18,13 +17,13 @@ const conditionsOf = Effect.fnUntraced(function* (
   input: Asked & Pick<DataInput<"data.list">, "where">,
 ) {
   const scope = yield* scopeOf(collection, input);
-  const filter = filterOf(
-    collection,
-    yield* Effect.fromResult(readWhere(collection, input.where)),
-    "e",
-  );
+  const reader = {
+    collections: yield* (yield* Collections).all,
+    language: yield* chooseLanguage(input.language),
+  };
+  const filter = yield* Effect.fromResult(readFilter(collection, input.where, reader));
   return {
-    text: `${scope.text} AND ${filter.text}`,
+    text: `${scope.text} AND (${filter.text})`,
     values: [...scope.values, ...filter.values],
   };
 });

@@ -707,3 +707,13 @@ const guide = defineSite({
 const [entry] = await guide.menus.get("main", { language: "fr" });
 is<Same<NonNullable<typeof entry>["url"], string | null>>();
 is<Same<NonNullable<typeof entry>["items"][number]["url"], string>>();
+
+// A filter follows a reference, and one line of several can be enough
+await paper.data.articles.list({
+  language: "en",
+  where: {
+    section: { name: { startsWith: "Cul" } },
+    or: [{ title: { contains: "sea" } }, { authors: { name: "Asha" } }],
+  },
+  limit: 5,
+});
