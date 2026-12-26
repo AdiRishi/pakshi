@@ -1,54 +1,97 @@
+import type { KVNamespace } from "@cloudflare/workers-types";
 import { directory } from "@repo/cloud-edge/names";
-import { Account, call, Cloudflare } from "@repo/deploy/shared";
+import { Account, Cloudflare, type CloudflareFailure } from "@repo/deploy/shared";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { Platform } from "../platform.ts";
+import { askBinding } from "./bucket-binding.ts";
 
 // What the edge reads. It can take a minute until a change is there, so nobody decides by it whether
 // a name or a domain is free: see `claims.ts`.
 
+export class Directory extends Context.Service<
+  Directory,
+  {
+    readonly write: (key: string, value: string) => Effect.Effect<void, CloudflareFailure>;
+    readonly remove: (key: string) => Effect.Effect<void, CloudflareFailure>;
+    /** The rest of each key that starts with `prefix`. */
+    readonly list: (prefix: string) => Effect.Effect<readonly string[], CloudflareFailure>;
+  }
+>()("@repo/cloud-projects/Directory") {}
+
 const permission = "Workers KV Storage: Edit";
 
-const namespacePath = Effect.gen(function* () {
-  const { id } = yield* Account;
-  const { directory: namespace } = yield* Platform;
-  return `/accounts/${id}/storage/kv/namespaces/${namespace}`;
-});
+/** Reaches it from anywhere, through Cloudflare's API. */
+export const directoryOverApiLayer = Layer.effect(
+  Directory,
+  Effect.gen(function* () {
+    const { id } = yield* Account;
+    const { directory: namespace } = yield* Platform;
+    const api = yield* Cloudflare;
+    const path = `/accounts/${id}/storage/kv/namespaces/${namespace}`;
+    return {
+      write: (key, value) =>
+        Effect.asVoid(
+          api.call({
+            doing: `write down ${key}`,
+            permission,
+            method: "PUT",
+            path: `${path}/bulk`,
+            body: [{ key, value }],
+            answer: Schema.Unknown,
+          }),
+        ),
+      remove: (key) =>
+        Effect.asVoid(
+          api.call({
+            doing: `forget ${key}`,
+            permission,
+            method: "DELETE",
+            path: `${path}/values/${encodeURIComponent(key)}`,
+            answer: Schema.Unknown,
+          }),
+        ),
+      list: (prefix) =>
+        Effect.map(
+          api.list({
+            doing: `list what starts with ${prefix}`,
+            permission,
+            method: "GET",
+            path: `${path}/keys`,
+            query: { prefix },
+            answer: Schema.Array(Schema.Struct({ name: Schema.String })),
+          }),
+          (keys) => keys.map(({ name }) => name.slice(prefix.length)),
+        ),
+    };
+  }),
+);
 
-const write = Effect.fnUntraced(function* (key: string, value: string) {
-  yield* call({
-    doing: `write down ${key}`,
-    permission,
-    method: "PUT",
-    path: `${yield* namespacePath}/bulk`,
-    body: [{ key, value }],
-    answer: Schema.Unknown,
+/** Reaches it through the binding of a Worker. */
+export const directoryBindingLayer = (namespace: KVNamespace) =>
+  Layer.succeed(Directory, {
+    write: (key, value) => askBinding(`write down ${key}`, () => namespace.put(key, value)),
+    remove: (key) => askBinding(`forget ${key}`, () => namespace.delete(key)),
+    list: Effect.fnUntraced(function* (prefix) {
+      const found: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = yield* askBinding(`list what starts with ${prefix}`, () =>
+          namespace.list({ prefix, ...(cursor !== undefined && { cursor }) }),
+        );
+        found.push(...page.keys.map(({ name }) => name.slice(prefix.length)));
+        cursor = page.list_complete ? undefined : page.cursor;
+      } while (cursor !== undefined);
+      return found;
+    }),
   });
-});
 
-const remove = Effect.fnUntraced(function* (key: string) {
-  yield* call({
-    doing: `forget ${key}`,
-    permission,
-    method: "DELETE",
-    path: `${yield* namespacePath}/values/${encodeURIComponent(key)}`,
-    answer: Schema.Unknown,
-  });
-});
-
-const list = Effect.fnUntraced(function* (prefix: string) {
-  const { list } = yield* Cloudflare;
-  const keys = yield* list({
-    doing: `list what starts with ${prefix}`,
-    permission,
-    method: "GET",
-    path: `${yield* namespacePath}/keys`,
-    query: { prefix },
-    answer: Schema.Array(Schema.Struct({ name: Schema.String })),
-  });
-  return keys.map(({ name }) => name.slice(prefix.length));
-});
+const write = (key: string, value: string) => Directory.use((all) => all.write(key, value));
+const remove = (key: string) => Directory.use((all) => all.remove(key));
+const list = (prefix: string) => Directory.use((all) => all.list(prefix));
 
 /** Lets the runs of a project's workflows go on, or wait. Doing it twice changes nothing. */
 export const tellOnline = (project: string) => write(directory.online(project), "1");
