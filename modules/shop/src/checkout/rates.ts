@@ -35,6 +35,8 @@ export const currentRate = Effect.gen(function* () {
 export const keepRate = Effect.fnUntraced(function* ({ timeZone, payments }: SiteDefinition) {
   const { sql } = yield* Database;
   const { today, parts } = yield* rateOf(timeZone);
+  // Written where it was tomorrow already, before the site moved to a time zone further west.
+  yield* sql`DELETE FROM shop_tax_rates WHERE starts_on > ${today}`;
   const [before, now] = [writeParts(parts), writeParts(partsOf(payments?.tax ?? null))];
   if (before === now) return;
   yield* sql`INSERT INTO shop_tax_rates (id, starts_on, parts)
