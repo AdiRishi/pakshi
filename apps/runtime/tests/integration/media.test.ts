@@ -205,7 +205,12 @@ it("changes nothing that visitors see for somebody who may not publish", async (
     at: Date.now() + 86_400_000,
   });
   await refused();
-  await olga.call("content.publish", { ...nameOf("birds"), languages, revision });
+  const { state: planned } = await olga.call("content.open", nameOf("birds"));
+  await olga.call("content.publish", {
+    ...nameOf("birds"),
+    languages,
+    revision: planned?.revision ?? "",
+  });
   await refused();
 });
 

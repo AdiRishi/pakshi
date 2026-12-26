@@ -55,7 +55,8 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   const review = writeReview({ kind: "asked", by: yield* whoAsks, at, languages });
   yield* batch([
     isUnchanged({ collection: name, id }, revision),
-    sql`UPDATE pakshi_entries SET review = ${review} WHERE collection = ${name} AND id = ${id}`,
+    sql`UPDATE pakshi_entries SET review = ${review}
+      WHERE collection = ${name} AND id = ${id}`,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });
 
@@ -81,7 +82,10 @@ export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry:
 
 const longest = 1000;
 
-/** Leaves it a draft, and says why to whoever asked. */
+/**
+ * Leaves it a draft, and says why to whoever asked. It gets a new revision, so a colleague who has it
+ * open sees this before they can publish it.
+ */
 export const sendBack = Effect.fn("data.sendBack")(function* ({
   note: written,
   ...entry
@@ -97,7 +101,8 @@ export const sendBack = Effect.fn("data.sendBack")(function* ({
   const at = yield* Clock.currentTimeMillis;
   const answer = writeReview({ kind: "sent_back", by, at, note, to: "" });
   const [found] = yield* sql`UPDATE pakshi_entries
-    SET review = json_set(${answer}, '$.to', review ->> '$.by.id')
+    SET review = json_set(${answer}, '$.to', review ->> '$.by.id'),
+      revision = ${crypto.randomUUID()}
     WHERE collection = ${entry.collection} AND id = ${entry.id} AND ${sql.literal(isAsked)}
     RETURNING id`;
   if (!found) return yield* nobodyAsks(entry);

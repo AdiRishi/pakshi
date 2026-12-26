@@ -213,9 +213,6 @@ export const draftsToStore = Effect.fnUntraced(function* (
   const { name } = collection;
   const by = staff?.name ?? null;
   const next = crypto.randomUUID();
-  /** Somebody can take a language offline meanwhile, which doesn't change the revision. */
-  const ofThoseLive = (live: string) => sql`(SELECT json_group_object(l.key,
-    json(${live} -> ('$."' || l.key || '"'))) FROM json_each(pakshi_entries.live) l)`;
   const save = Effect.fnUntraced(function* ({ id, draft, before }: ToStore) {
     const text = writeDraft(draft);
     const summary = yield* summaryOf(collection, draft);
@@ -240,7 +237,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
     return [
       isUnchanged({ collection: name, id }, before.revision),
       sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
-        live = ${ofThoseLive(live)}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
+        live = ${live}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
         plan_is_old = ${Number(isPlanOld)}, updated_at = ${now}, updated_by = ${by}
         WHERE collection = ${name} AND id = ${id}`,
       ...use,

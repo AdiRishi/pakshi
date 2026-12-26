@@ -126,7 +126,7 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
   await expect(
     ravi.call("content.send_back", { ...entry, note: "Fine by me" }),
   ).rejects.toMatchObject({ code: "not_allowed" });
-  await olga.call("content.send_back", { ...entry, note: "Say where it hits first." });
+  const sent = await olga.call("content.send_back", { ...entry, note: "Say where it hits first." });
   expect(await waitingFor(ravi)).toEqual([
     { title: "Storm", detail: "Olga sent it back: Say where it hits first.", by: "Olga" },
   ]);
@@ -135,8 +135,13 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
     code: "condition",
   });
 
-  await ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
-  const online = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  // A colleague who still has the page open hasn't seen that it came back.
+  const english = { ...entry, languages: ["en"] };
+  await expect(olga.call("content.publish", { ...english, revision })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await ravi.call("content.ask_review", { ...english, revision: sent.revision });
+  const online = await olga.call("content.publish", { ...english, revision: sent.revision });
   expect(online).toMatchObject({ review: null, published: [{ language: "en" }] });
   expect(await waitingFor(ravi)).toEqual([]);
 });
