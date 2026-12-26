@@ -79,7 +79,8 @@ const mayOpen = async (courseId: string, lesson: { free: boolean }) =>
   lesson.free || site.access.has("courses", courseId);
 
 export async function readLesson(slug: string, lessonId: string) {
-  const course = await site.data.courses.get(
+  // A free lesson has its film for everybody, and Pakshi opens a course only as a whole.
+  const course = await site.system.data.courses.get(
     { slug },
     { withPrivate: true, currency: await currencyOfVisitor() },
   );

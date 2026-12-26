@@ -1443,3 +1443,13 @@ const listed = action({ run: async () => ({ rows: [{ all: school.data.courses.al
 const rows = await listed();
 // @ts-expect-error
 if (rows.ok) look(rows.value.rows);
+// 259. A private field without looking whether the visitor may open it
+const kept = (await school.data.courses.get({ slug: "raga" }, { withPrivate: true }))!;
+// @ts-expect-error
+look(kept.modules[0]!.lessons[0]!.video);
+// 260. Private fields of a single, for the visitor
+// @ts-expect-error
+await cookery.data.home.get({ withPrivate: true });
+// 266. A field with the name that says whether private fields are there
+// @ts-expect-error
+records({ fields: { opened: field.date() } });

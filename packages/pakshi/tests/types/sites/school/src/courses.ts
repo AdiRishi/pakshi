@@ -50,7 +50,7 @@ export const finishLesson = createServerFn({ method: "POST" })
 
 /** The first lesson is free. The others need access to the course. */
 async function findLesson({ slug, lessonId }: { slug: string; lessonId: string }) {
-  const course = await site.data.courses.get({ slug }, { withPrivate: true });
+  const course = await site.system.data.courses.get({ slug }, { withPrivate: true });
   const lessons = course?.modules.flatMap((module) => module.lessons) ?? [];
   const lesson = lessons.find(({ id }) => id === lessonId);
   if (!course || !lesson) throw notFound();

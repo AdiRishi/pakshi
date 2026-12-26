@@ -1407,6 +1407,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/access':
+        specifier: workspace:*
+        version: link:../access
       '@repo/accounts':
         specifier: workspace:*
         version: link:../accounts
