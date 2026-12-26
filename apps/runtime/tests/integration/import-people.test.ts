@@ -161,9 +161,13 @@ const club = siteOf({
     join: "invited",
     required: ["name"],
     signInWith: ["email"],
-    fields: { city: { kind: "text" } },
+    fields: {
+      city: { kind: "text" },
+      familyId: { kind: "reference", to: "families", optional: true, visitor: "read" },
+    },
   },
   collections: {
+    families: { made: "records", fields: { door: { kind: "text" } } },
     loans: {
       made: "records",
       owned: true,
@@ -315,6 +319,36 @@ it("corrects the address of a row, and refuses it once they have signed in with 
   await rows("UPDATE accounts SET email_proven = 1, may_sign_in = 1");
   expect(await savePerson("other@home.example")).toMatchObject([{ isStaffs: false }]);
   expect(await people()).toEqual(["asha@home.example"]);
+});
+
+it("puts nobody back into a family that staff took them out of, when their row is corrected", async () => {
+  const { ask, olga } = await openClub();
+  const savePerson = (id: string, city: string) =>
+    ask("import.save", {
+      run,
+      collection: "accounts",
+      entries: [
+        { entry: { id, languages: row({ email: old, city, familyId: "rao" }) }, source: city },
+      ],
+    });
+  await ask("import.save", {
+    run,
+    collection: "families",
+    entries: [{ entry: { id: "rao", languages: row({ door: "4" }) }, source: "1" }],
+  });
+  const read = async () => {
+    const [found] = await rows("SELECT id, version, fields FROM accounts");
+    const { "family_id:reference:families": family = null } = JSON.parse(String(found?.["fields"]));
+    return { id: String(found?.["id"]), version: String(found?.["version"]), family };
+  };
+  await savePerson("7", "Leeds");
+  const { id, version, family } = await read();
+  expect(family).toBe("rao");
+  await olga.call("accounts.change", { id, version, values: { familyId: null } });
+  expect(await savePerson("7", "York")).toEqual([null]);
+  // Without an ID for each row, a corrected address makes another row about the same person.
+  expect(await savePerson("8", "York")).toEqual([null]);
+  expect(await read()).toMatchObject({ id, family: null });
 });
 
 it("checks the rules of a person when a row goes to them", async () => {

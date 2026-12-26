@@ -1,6 +1,6 @@
 import type { access } from "@repo/access/contract";
 import type { accounts, limits } from "@repo/accounts/contract";
-import type { data, events, forms, menus } from "@repo/data/contract";
+import type { data, drafts, events, forms, menus } from "@repo/data/contract";
 import type { DataStaffCall } from "@repo/data/contract/staff";
 import type { email } from "@repo/email/contract";
 import type { files } from "@repo/files/contract";
@@ -21,6 +21,7 @@ export type SiteCall =
       | typeof access
       | typeof accounts
       | typeof data
+      | typeof drafts
       | typeof email
       | typeof events
       | typeof forms

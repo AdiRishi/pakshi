@@ -65,7 +65,7 @@ it("starts again on the site's own page once a code is too old, and says why onc
   // The browser drops the cookie after ten minutes.
   browser.cookies.clear();
   expect(await page.check(await site.codeFor(asha), "/courses")).toEqual({
-    to: "https://school.example/welcome?returnTo=%2Fcourses",
+    to: "https://school.example/welcome?returnTo=%2Fcourses&language=en-GB",
   });
   expect(await page.open()).toMatchObject({
     sentTo: null,
@@ -181,7 +181,9 @@ it("comes back to the site's own page when Google doesn't sign somebody in", asy
     return { browser, page, back };
   };
   const stranger = await comeAs("eve@gmail.com");
-  expect(stranger.back.url.href).toBe("https://school.example/welcome?returnTo=%2Fcourses");
+  expect(stranger.back.url.href).toBe(
+    "https://school.example/welcome?returnTo=%2Fcourses&language=en-GB",
+  );
   expect(await stranger.page.open()).toMatchObject({
     problem: expect.stringContaining("eve@gmail.com can't sign in here"),
   });

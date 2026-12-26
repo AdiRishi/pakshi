@@ -1606,3 +1606,25 @@ await gallery.data.reviews.all({ where: { accountId: "x" } });
 // 362. What waits, among what is approved
 // @ts-expect-error
 await gallery.data.reviews.all({ where: { moderation: "waiting" } });
+// 368. A currency from a field that accounts don't have
+defineSite({
+  ...basics,
+  data: {},
+  accounts: { join: "anyone", fields: { plan: field.text({ optional: true }) } },
+  // @ts-expect-error
+  payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
+});
+// 369. A currency from a field that isn't a choice
+defineSite({
+  ...basics,
+  data: {},
+  accounts: { join: "anyone", fields: { plan: field.text({ optional: true }) } },
+  // @ts-expect-error
+  payments: { currencies: { GBP: "stripe" }, currencyFrom: "plan" },
+});
+// 370. Code publishes its draft
+// @ts-expect-error
+await school.system.data.courses.drafts.publish("id");
+// 371. A visitor's page writes a draft
+// @ts-expect-error
+await school.data.courses.drafts.create({ title: "Raag Yaman" });

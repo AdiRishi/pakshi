@@ -246,13 +246,12 @@ export const askForMoney = Effect.fnUntraced(function* ({
   if (buyer.email !== null && !isEmailAddress(buyer.email))
     return yield* wrong("email", said("ask.wrongEmail"));
   const { dueOn, remindAt } = yield* readDue(day);
-  const { languages } = (yield* Call).release.definition;
   const started = yield* startBill({
     bill: once,
     title,
     amount: { minorUnits, currency },
     buyer,
-    language: languages.find((one) => one === language) ?? languages[0],
+    language,
   });
   yield* transaction(
     Effect.gen(function* () {

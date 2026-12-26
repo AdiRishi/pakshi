@@ -1,80 +1,86 @@
-import { nameOfThing, dayOf, dayText, localeFor } from "@repo/definition/values";
-import { useEffect, useEffectEvent } from "react";
-import { createPortal } from "react-dom";
+import { dayOf, dayText, localeFor, nameOfThing } from "@repo/definition/values";
+import { Printout, Sheet, toast } from "@repo/ui";
+import { useMemo, useState } from "react";
 
+import { api } from "../../api.ts";
+import { useWords } from "../../i18n/words.ts";
 import { useSite } from "../../shell/site.ts";
 import type { Slip } from "../data.ts";
+import { words as ofOrders } from "./words.ts";
 
 /** The slip goes to the buyer, so it is in the language of their order. */
 const words = {
-  en: { order: "Order", wish: "Your wish:", thanks: "Thank you for your order." },
-  fr: { order: "Commande", wish: "Votre souhait :", thanks: "Merci pour votre commande." },
+  en: {
+    order: (number: string) => `Order ${number}`,
+    wish: (note: string) => `Your wish: ${note}`,
+    thanks: "Thank you for your order.",
+  },
+  fr: {
+    order: (number: string) => `Commande ${number}`,
+    wish: (note: string) => `Votre souhait : ${note}`,
+    thanks: "Merci pour votre commande.",
+  },
 };
 
-/** Opens the browser's window for printing, with one sheet for each order. */
-export function Slips({ slips, onDone }: { slips: readonly Slip[]; onDone: () => void }) {
-  const done = useEffectEvent(onDone);
-  useEffect(() => {
-    const finish = () => done();
-    window.addEventListener("afterprint", finish);
-    window.print();
-    return () => window.removeEventListener("afterprint", finish);
-  }, []);
-  return createPortal(
-    <div className="only-printed">
-      {slips.map((slip) => (
-        <Sheet key={slip.number} slip={slip} />
-      ))}
-    </div>,
-    document.body,
-  );
+/** Prints what goes into some parcels, with a sheet for each. */
+export function useSlips() {
+  const { nothingToPrint } = useWords(ofOrders);
+  const [slips, setSlips] = useState<readonly Slip[]>();
+  const done = useMemo(() => () => setSlips(undefined), []);
+  return {
+    print: async (orders: readonly string[]) => {
+      const found = await api.call("orders.slips", { orders });
+      if (found.length) setSlips(found);
+      else toast.error(nothingToPrint);
+    },
+    printout: slips && (
+      <Printout onDone={done}>
+        {slips.map((slip) => (
+          <SlipSheet key={slip.number} slip={slip} />
+        ))}
+      </Printout>
+    ),
+  };
 }
 
-function Sheet({ slip }: { slip: Slip }) {
+function SlipSheet({ slip }: { slip: Slip }) {
   const { name: shop, timeZone, languages } = useSite();
   const { number, name, address, delivery, language, paidAt, things } = slip;
   const say = words[language.startsWith("fr") ? "fr" : "en"];
   return (
-    <article lang={language} className="break-after-page last:break-after-auto">
-      <header className="flex justify-between gap-8 border-b pb-4">
-        <h1 className="text-xl">{shop}</h1>
-        <p className="text-right">
-          <strong className="block text-xl">
-            {say.order} {number}
-          </strong>
-          {dayText(dayOf(paidAt, timeZone), localeFor(language, languages))}
-        </p>
-      </header>
-      <address className="my-10 text-lg leading-relaxed not-italic">
-        {(address?.lines ?? [name, delivery]).map((line, index) => (
-          <span key={index} className="block">
-            {line}
-          </span>
-        ))}
-      </address>
-      <table className="w-full border-collapse">
-        <tbody>
-          {things.map(({ quantity, sku, note, ...thing }, index) => (
-            <tr key={index} className="border-t align-top last:border-b">
-              <td className="w-14 py-3 text-lg font-semibold">{quantity} ×</td>
-              <td className="py-3 pr-4">
-                {nameOfThing(thing)}
-                {note && (
-                  <em className="block">
-                    {say.wish} {note}
-                  </em>
-                )}
-              </td>
-              <td className="py-3 text-right">{sku}</td>
-              <td className="w-10 py-3 pl-4">
-                {/* For a pen, by whoever packs it. */}
-                <span className="block size-5 border" />
-              </td>
-            </tr>
+    <div lang={language}>
+      <Sheet
+        title={say.order(number)}
+        sender={
+          <>
+            <strong className="block">{shop}</strong>
+            {dayText(dayOf(paidAt, timeZone), localeFor(language, languages))}
+          </>
+        }
+      >
+        <address className="text-lg not-italic">
+          {(address?.lines ?? [name, delivery]).map((line, index) => (
+            <span key={index} className="block">
+              {line}
+            </span>
           ))}
-        </tbody>
-      </table>
-      <p className="mt-8">{say.thanks}</p>
-    </article>
+        </address>
+        <ul className="border-border divide-border mt-8 divide-y border-y">
+          {things.map(({ quantity, sku, note, ...thing }, index) => (
+            <li key={index} className="flex gap-4 py-2.5">
+              <span className="w-10 shrink-0 font-semibold">{quantity} ×</span>
+              <span className="min-w-0 flex-1">
+                {nameOfThing(thing)}
+                {note && <em className="block">{say.wish(note)}</em>}
+              </span>
+              <span>{sku}</span>
+              {/* For a pen, by whoever packs it. */}
+              <span className="border-foreground size-4 shrink-0 border" />
+            </li>
+          ))}
+        </ul>
+        <p className="mt-8">{say.thanks}</p>
+      </Sheet>
+    </div>
   );
 }

@@ -93,6 +93,11 @@ export type New<F extends Fields, InTest extends boolean = false> = Simplify<
   }
 >;
 
+/** What code writes into a draft. It may be unfinished, and `null` clears a field. */
+export type DraftValues<F extends Fields> = {
+  readonly [K in keyof F]?: InputOf<F[K]> | null;
+};
+
 /** `{ add: -2 }` changes the stored number in one step, so people who save at once all count. */
 export type Changes<F extends Fields> = {
   readonly [K in keyof F]?:

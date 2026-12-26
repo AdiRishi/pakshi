@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 293 mistakes.
-- 172 answer with a sentence of Pakshi's in the first line.
+- 297 mistakes.
+- 176 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
 - 112 are TypeScript's own message.
 
@@ -14,7 +14,7 @@ school.system.data.courses.create({ title: "Raag Yaman" });
 ```
 
 ```text
-Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Only staff write content, in Studio. If your code writes this, make the collection with records().">'.
+Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Only staff publish content, in Studio. Your code prepares a draft with site.system.data.<name>.drafts.create({ ... }). For entries that your code owns, make the collection with records().">'.
 ```
 
 ## 2. Code changes content
@@ -24,7 +24,7 @@ school.system.data.courses.update("id", { title: "Raag Yaman" });
 ```
 
 ```text
-Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change content. Keep what your code changes in a collection made with records().">'.
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change what is online. Your code prepares a draft with site.system.data.<name>.drafts.update(id, { ... }). Keep what your code owns in a collection made with records().">'.
 ```
 
 ## 3. A private field without asking for it
@@ -395,7 +395,7 @@ data.classes.update("id", { places: { add: -1 } });
 ```
 
 ```text
-Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change content. Keep what your code changes in a collection made with records().">'.
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff change what is online. Your code prepares a draft with site.system.data.<name>.drafts.update(id, { ... }). Keep what your code owns in a collection made with records().">'.
 ```
 
 ## 41. `left` without a capacity
@@ -1190,7 +1190,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 ```
 
 ```text
-Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
+Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" |…'.
 ```
 
 ## 124. Search data of an entry without a page
@@ -1200,7 +1200,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 ```
 
 ```text
-Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
+Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" |…'.
 ```
 
 ## 125. Text with parts, without saying how they look
@@ -1310,7 +1310,7 @@ look((await archive.search.find("silence")).map(({ entry }) => entry.title));
 ```
 
 ```text
-Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
+Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: s…'.
 ```
 
 ## 136. A capacity for an option that doesn't exist
@@ -1368,7 +1368,7 @@ look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.tran
 ```
 
 ```text
-Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
+Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: s…'.
 ```
 
 ## 141. A contact form that emails staff, on a site without a sender
@@ -2992,4 +2992,44 @@ await gallery.data.reviews.all({ where: { moderation: "waiting" } });
 
 ```text
 Type '"waiting"' is not assignable to type '"waiting" & Problem<"Only .latest has moderation, in a collection with moderated: true, as in site.data.reviews.latest.all({ where: { moderation: \"waiting\" } }).">'.
+```
+
+## 368. A currency from a field that accounts don't have
+
+```ts
+payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"accounts has no field \"paysIn\". Add it to fields, as in field.select({ options: [\"GBP\", \"EUR\"], optional: true }).">'.
+```
+
+## 369. A currency from a field that isn't a choice
+
+```ts
+payments: { currencies: { GBP: "stripe" }, currencyFrom: "plan" },
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"plan has to be a field.select, whose options are currencies of the site.">'.
+```
+
+## 370. Code publishes its draft
+
+```ts
+await school.system.data.courses.drafts.publish("id");
+```
+
+```text
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Only staff publish, in Studio. Your draft waits for them there.">'.
+```
+
+## 371. A visitor's page writes a draft
+
+```ts
+await school.data.courses.drafts.create({ title: "Raag Yaman" });
+```
+
+```text
+Property 'create' does not exist on type 'Unavailable<"Drafts aren't for visitors. Use site.system.data.<name>.drafts, in a handler or for somebody whom your code has checked.">'.
 ```

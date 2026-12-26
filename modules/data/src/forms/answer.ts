@@ -30,7 +30,7 @@ export function senderOf(
   const isOwn = page?.origin === url.origin;
   const language = languageOfPage(isOwn ? page : url, headers.get("Accept-Language"), site);
   return {
-    visit: { url, params: {}, headers, language, framed: false },
+    visit: { url, params: {}, headers, language, remembers: null, framed: false },
     wantsJson: headers.get("Accept")?.includes("application/json") === true,
     page: isOwn ? page.pathname + page.search : "/",
     place: `#${encodeURIComponent(formAnchor(form))}`,

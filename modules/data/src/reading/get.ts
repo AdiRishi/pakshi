@@ -8,6 +8,7 @@ import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { withoutOwners } from "./approved.ts";
+import { currenciesFor } from "./currencies.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
@@ -21,7 +22,7 @@ import {
   scopeOf,
   seenIn,
 } from "./scope.ts";
-import { needsAddresses, readSelect } from "./select.ts";
+import { readSelect } from "./select.ts";
 import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
@@ -47,18 +48,19 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     ? [single.row]
     : yield* readSaved(
         sql.unsafe(
-          `SELECT ${columnsOf(collection, "e", true, needsAddresses(needs))} FROM ${collection.source} e
+          `SELECT ${columnsOf(collection, "e", true, needs)} FROM ${collection.source} e
             WHERE ${scope.text} AND ${by.text} LIMIT 1`,
           [...scope.values, ...by.values],
         ),
       );
-  const { withPrivate, currency } = input;
+  const { withPrivate } = input;
+  const currencies = yield* currenciesFor(input.currency);
   const shown = yield* present(collection, rows, {
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: true,
     needs,
-    currency,
+    currencies,
   });
   const collections = yield* (yield* Collections).all;
   const written = single
@@ -67,7 +69,8 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
         ...Object.fromEntries(single.gaps.map((name) => [name, null])),
       }))
     : shown;
-  const all = yield* include(collections, collection, written, input.include, input);
+  const asked = { ...input, currencies };
+  const all = yield* include(collections, collection, written, input.include, asked);
   const [one] = yield* withoutOwners(collection, all);
   return one ? pick(one) : null;
 });

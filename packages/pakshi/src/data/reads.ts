@@ -50,7 +50,8 @@ export type PricedIn<D extends Collections> = {
 /** For whatever reads entries. */
 export interface InCurrency<Cur> {
   /**
-   * The currency of a `field.price`. The default is the first one that the site collects. A price
+   * The currency of a `field.price`. The default is the first one that the site collects. A visitor who
+   * has a currency in the field of `payments.currencyFrom` gets that one. A price
    * without an amount in it comes in the first currency of its field that it has one in.
    */
   currency?: [Cur] extends [never]
@@ -114,6 +115,8 @@ type HowMany<Many> = {
   /** How many at most, up to 100. For all of them use `all()`. */
   limit?: Many;
 } & ([Many] extends [never] ? Problem<Say<"noLimit">> : unknown);
+/** What to find, and in which order. */
+export type Find<C, Allowed, W> = Filtered<Allowed, W> & Sorted<C>;
 /** How much of a list. Every list in Pakshi takes these. */
 export type Paged<T extends boolean = boolean, Many extends number = number> = HowMany<Many> & {
   /** For "Show more": the `nextCursor` of the page before. An unknown one starts from the top. */

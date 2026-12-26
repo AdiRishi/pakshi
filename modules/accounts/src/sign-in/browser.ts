@@ -1,7 +1,7 @@
 import { chooseLanguage } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
-import { returnAddress, type Visit } from "@repo/pages";
+import { inLanguage, returnAddress, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { FromBrowser } from "../contract/index.ts";
@@ -37,13 +37,13 @@ export const addressAfter = Effect.fnUntraced(function* (
 
 /** The page of the site where people sign in, for somebody who goes on to `returnTo` afterwards. */
 export const ownSignInPage = Effect.fnUntraced(function* (
-  { url }: Pick<OfBrowser, "url">,
+  { url, language }: Pick<OfBrowser, "url" | "language">,
   returnTo: URL,
 ) {
   const { pages } = (yield* Call).release.definition;
   const page = new URL(pages.signIn ?? signInPage, url);
   page.searchParams.set("returnTo", pathOf(returnTo));
-  return page;
+  return yield* inLanguage(page, language.tag);
 });
 
 /** The address within the site. A path that begins with two slashes would lead to another one. */

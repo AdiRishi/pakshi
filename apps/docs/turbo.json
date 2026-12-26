@@ -1,20 +1,6 @@
 {
   "extends": ["//"],
   "tasks": {
-    "build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**", "!$TURBO_ROOT$/docs/reference.md"]
-    },
-    "test": {
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/README.md",
-        "$TURBO_ROOT$/examples/starter/**",
-        "$TURBO_ROOT$/docs/**",
-        "!$TURBO_ROOT$/docs/reference.md"
-      ]
-    },
-    "typecheck": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**", "!$TURBO_ROOT$/docs/reference.md"]
-    }
+    "build": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"] }
   }
 }

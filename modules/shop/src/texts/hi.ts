@@ -63,5 +63,6 @@ export const hi = translation<typeof en>()({
   "mail.readyHeading": "आपका ऑर्डर तैयार है",
   "mail.to": "इस पते पर भेजा जा रहा है",
   "mail.at": "आप इसे यहाँ से ले सकते हैं",
+  "mail.tracking": "ट्रैकिंग नंबर",
   "mail.track": "पार्सल ट्रैक करें",
 });

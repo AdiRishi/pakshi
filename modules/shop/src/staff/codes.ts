@@ -1,0 +1,126 @@
+import { wireMoney } from "@repo/definition/wire";
+import { Database, type ReadThing, staffRefusal } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import { findCodes } from "../cart/code.ts";
+import type { StaffInput, StaffOutput } from "../contract/staff.ts";
+import { older, pageOf, pageSize } from "../finding/pages.ts";
+import { nameOfCode, whyNotNow } from "../rules/codes.ts";
+import { shopOfSite } from "../site.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { maybeMinor, minorOf } from "./amounts.ts";
+import { timeOf } from "./thing.ts";
+
+export const listCodes = Effect.fnUntraced(function* ({
+  search,
+  cursor,
+}: StaffInput<"shop.codes">) {
+  const { sql } = yield* Database;
+  const { currency } = yield* shopOfSite;
+  const start = nameOfCode(search);
+  const rows = yield* findCodes(sql`currency = ${currency}
+      AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`} AND ${older(sql, cursor, { time: "created_at", id: "code" })}
+    ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`);
+  const { items, nextCursor } = pageOf(rows, ({ createdAt, code }) => [createdAt, code]);
+  const now = yield* Clock.currentTimeMillis;
+  return {
+    items: items.map((one) => {
+      const { code, takes, least, from, until, most, used } = one;
+      return {
+        code,
+        takes: "amount" in takes ? { amount: wireMoney(takes.amount, currency) } : takes,
+        least: least > 0 ? wireMoney(least, currency) : null,
+        from,
+        until,
+        most,
+        used,
+        standing: whyNotNow(one, now)?.is ?? "works",
+      };
+    }),
+    nextCursor,
+  } satisfies StaffOutput<"shop.codes">;
+});
+
+export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.save_code">) {
+  const { sql } = yield* Database;
+  const { currency } = yield* shopOfSite;
+  const { takes, least, from, until, most, isNew } = input;
+  const code = nameOfCode(input.code);
+  const row = {
+    currency,
+    percent: "percent" in takes ? takes.percent : null,
+    amount: "amount" in takes ? yield* minorOf(takes.amount) : null,
+    least: (yield* maybeMinor(least)) ?? 0,
+    starts: from,
+    ends: until,
+    most,
+  };
+  if (!isNew) {
+    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)} WHERE code = ${code}
+      RETURNING code`;
+    if (known.length) return null;
+    return yield* staffRefusal("not_found", forStaff.said("code.gone"));
+  }
+  const added = yield* sql`INSERT INTO shop_codes ${sql.insert({
+    code,
+    ...row,
+    created_at: yield* Clock.currentTimeMillis,
+  })} ON CONFLICT (code) DO NOTHING RETURNING code`;
+  if (!added.length) return yield* staffRefusal("duplicate", forStaff.said("code.taken"));
+  return null;
+});
+
+export const deleteCode = Effect.fnUntraced(function* ({ code }: StaffInput<"shop.delete_code">) {
+  const { sql } = yield* Database;
+  yield* sql`DELETE FROM shop_codes WHERE code = ${code}`;
+  return null;
+});
+
+const Time = Schema.NullOr(Schema.Int);
+const CodeRow = Schema.Struct({
+  currency: Schema.String,
+  percent: Schema.NullOr(Schema.Int),
+  amount: Schema.NullOr(Schema.Int),
+  least: Schema.Int,
+  starts: Time,
+  ends: Time,
+  most: Schema.NullOr(Schema.Int),
+});
+const readCode = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
+
+export const codeThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
+  const { sql } = yield* Database;
+  const code = nameOfCode(Option.getOrElse(readCode(input), () => ({ code: "" })).code);
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: CodeRow,
+    execute: () => sql`SELECT currency, percent, amount, least, starts, ends, most FROM shop_codes
+      WHERE code = ${code}`,
+  });
+  const [row] = yield* read();
+  if (!row) return null;
+  return {
+    kind: "code",
+    id: code,
+    name: code,
+    needs: "prices.edit",
+    fields: {
+      percent: { label: forStaff.said("log.percent"), value: row.percent },
+      amount: {
+        label: forStaff.said("log.amount"),
+        value: row.amount === null ? null : wireMoney(row.amount, row.currency),
+      },
+      least: {
+        label: forStaff.said("log.least"),
+        value: row.least === 0 ? null : wireMoney(row.least, row.currency),
+      },
+      starts: { label: forStaff.said("log.starts"), value: timeOf(row.starts) },
+      ends: { label: forStaff.said("log.ends"), value: timeOf(row.ends) },
+      most: { label: forStaff.said("log.most"), value: row.most },
+    },
+  };
+});

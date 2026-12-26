@@ -1,4 +1,4 @@
-import { Database } from "@repo/module/runtime";
+import { Database, keepThingsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -40,6 +40,10 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
     sql`DELETE FROM shop_carts WHERE owner = ${guest}`,
     sql`UPDATE shop_orders SET account_id = ${account} WHERE guest = ${guest}
         AND account_id IS NULL AND (email IS NULL OR lower(email) = lower(${email}))`,
+    ...(yield* keepThingsOf(account, {
+      kind: "order",
+      ids: sql`SELECT id FROM shop_orders WHERE account_id = ${account}`,
+    })),
   ]);
 });
 
@@ -75,13 +79,24 @@ export const readdressOrders = Effect.fnUntraced(function* ({
     sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
       WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders WHERE ${moving})`,
     sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account} WHERE ${moving}`,
+    ...(yield* keepThingsOf(owner.account, {
+      kind: "order",
+      ids: sql`SELECT id FROM shop_orders WHERE account_id = ${owner.account}`,
+    })),
   ]);
 });
 
-/** The cart goes. Orders stay, as payments do. */
-export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
+interface Erased {
+  readonly account: string;
+  readonly addresses: readonly string[];
+}
+/** The cart goes. Orders stay, as payments do, and what staff wrote about them goes with the person. */
+export const forgetCart = Effect.fnUntraced(function* ({ account, addresses }: Erased) {
   const { sql, batch } = yield* Database;
+  const ids = sql<object>`SELECT id FROM shop_orders WHERE account_id = ${account}
+    OR (account_id IS NULL AND lower(email) IN (SELECT value FROM json_each(${JSON.stringify(addresses)})))`;
   yield* batch([
+    ...(yield* keepThingsOf(account, { kind: "order", ids })),
     sql`DELETE FROM shop_holds WHERE order_id IN
         (SELECT order_id FROM shop_carts WHERE owner = ${account})`,
     sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,

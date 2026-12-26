@@ -184,7 +184,14 @@ export async function openSite({ definition: site = definition, bankIs, seller }
           new Map(
             ids.map((name) => [
               name,
-              { id: name, email: emailOf(name), name: null, phone: null, language: null },
+              {
+                id: name,
+                email: emailOf(name),
+                name: null,
+                phone: null,
+                // Only Chloé has chosen one.
+                language: name === "chloe" ? "fr" : null,
+              },
             ]),
           ),
         );
@@ -197,6 +204,7 @@ export async function openSite({ definition: site = definition, bankIs, seller }
           () => signedOut,
         ),
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
+        chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
           bringIn: () => Effect.die(new Error("Nobody imports people here.")),
