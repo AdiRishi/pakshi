@@ -199,7 +199,7 @@ export const SiteDefinitionSchema = Schema.Struct({
       currencies: Schema.Record(Name, Name),
       /** Those by other authors. Each runs in the site, as `provider:payments.<name>`. */
       providers: optional(Schema.Record(Name, PaymentProvider)),
-      tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite, number: Schema.String })),
+      tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite })),
     }),
   ),
   shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),

@@ -55,6 +55,6 @@ export const site = defineSite({
   accounts: { join: "anyone" },
   payments: {
     currencies: { INR: "razorpay" },
-    tax: { name: "GST", percent: 18, number: "27AAAAA0000A1Z5" },
+    tax: { name: "GST", percent: 18 },
   },
 });

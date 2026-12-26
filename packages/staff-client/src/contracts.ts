@@ -4,6 +4,7 @@ import type { ImportCalls } from "@repo/data/contract/importing";
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { email } from "@repo/email/contract";
 import type { files } from "@repo/files/contract";
+import type { invoices } from "@repo/invoices/contract";
 import type { activity, AttentionCalls, find } from "@repo/kernel/contract";
 import type { CallsOf, OperationsOf, StaffOperationsOf } from "@repo/module/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
@@ -22,6 +23,7 @@ export type StaffCall =
   | CallsOf<typeof DataStaffCalls>
   | StaffOperationsOf<typeof accounts>
   | StaffOperationsOf<typeof access>
+  | StaffOperationsOf<typeof invoices>
   | CallsOf<typeof PaymentsStaffCalls>
   | StaffOperationsOf<typeof email>
   | StaffOperationsOf<typeof files>

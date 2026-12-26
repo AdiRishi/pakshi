@@ -200,4 +200,12 @@ export const migrations: Migrations = [
     /* A plan that waits until staff have decided about its money. */
     `ALTER TABLE payments_subscriptions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    /* Where the buyer is, for the tax and the invoice, if the site or the buyer said it. */
+    `ALTER TABLE payments ADD COLUMN buyer_place TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN buyer_place TEXT`,
+    /* What the tax office calls the thing, for the invoice. */
+    `ALTER TABLE payments ADD COLUMN tax_code TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN tax_code TEXT`,
+  ],
 ];

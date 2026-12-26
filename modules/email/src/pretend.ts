@@ -2,7 +2,7 @@ import { readerOf } from "@repo/definition/texts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { Email } from "./email.ts";
+import { type Attachment, Email } from "./email.ts";
 import { plainText } from "./writing/plain-text.ts";
 import { writeEmail } from "./writing/write.ts";
 
@@ -12,23 +12,29 @@ export interface Written {
   readonly subject: string;
   readonly text: string;
   readonly once: string | undefined;
+  /** The names of the files that hang on it. */
+  readonly attached: readonly string[];
 }
+
+const namesOf = (attachments: readonly Attachment[] = []) => attachments.map(({ name }) => name);
 
 /** For the tests of a module that sends emails: `keep` gets each one, and nothing is saved or sent. */
 export const pretendEmail = (keep: (email: Written) => void) =>
   Layer.succeed(Email, {
-    send: ({ to, subject, parts, once }) =>
-      Effect.sync(() => keep({ to, subject, text: plainText(parts), once })),
-    tell: (kind, facts, { to, reader, once }) =>
+    send: ({ to, subject, parts, once, attachments }) =>
+      Effect.sync(() =>
+        keep({ to, subject, text: plainText(parts), once, attached: namesOf(attachments) }),
+      ),
+    tell: (kind, facts, { to, reader, once, attachments }) =>
       Effect.sync(() => {
         const { subject, parts } = writeEmail(kind, kind.write(facts, reader), reader);
-        keep({ to, subject, text: plainText(parts), once });
+        keep({ to, subject, text: plainText(parts), once, attached: namesOf(attachments) });
       }),
-    tellStaff: (kind, factsFor, { to, once }) =>
+    tellStaff: (kind, factsFor, { to, once, attachments }) =>
       Effect.sync(() => {
         const reader = readerOf("en", {});
         const facts = factsFor({ email: to, language: "en", permissions: null });
         const { subject, parts } = writeEmail(kind, kind.write(facts, reader), reader);
-        keep({ to, subject, text: plainText(parts), once });
+        keep({ to, subject, text: plainText(parts), once, attached: namesOf(attachments) });
       }),
   });
