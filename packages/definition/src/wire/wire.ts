@@ -135,6 +135,8 @@ export interface WireRefusal {
     /** What people call that place. */
     readonly label: string;
     readonly message: string;
+    /** The same for people, before it is in any language. */
+    readonly says?: Said;
   }[];
 }
 

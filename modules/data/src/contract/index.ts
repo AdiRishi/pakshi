@@ -1,3 +1,4 @@
+import { FieldsSchema, SaidSchema } from "@repo/definition/schema";
 import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -161,6 +162,44 @@ export const DataCalls = calls(
     },
     output: Schema.Void,
     log: "never",
+  }),
+  /**
+   * Checks what a page passes to a query or an action of the site, and gives it back with the defaults
+   * and with `null` for what was left out. Nothing is saved.
+   */
+  call("data.read_input", {
+    input: {
+      fields: FieldsSchema,
+      values: Values,
+      /** The files stay with the site. */
+      files: Schema.Record(Schema.String, Schema.Struct({ size: Schema.Int, type: Schema.String })),
+    },
+    output: Row,
+    reads: true,
+  }),
+  /** Says to the visitor why an action of the site stopped. */
+  call("data.say_why", {
+    input: {
+      code: Schema.String,
+      says: Schema.optionalKey(SaidSchema),
+      problems: Schema.Array(
+        Schema.Struct({ path: Schema.String, label: Schema.String, says: SaidSchema }),
+      ),
+      /** The fields that are to blame together, such as those of a `unique` rule. */
+      fields: Schema.Array(Schema.String),
+      /** What the visitor filled in. Only beside one of these can they read something. */
+      inputs: Schema.Array(Schema.String),
+      /** What to tell the site, to find the line in its log. */
+      id: Schema.String,
+      /** As a browser writes the languages that somebody reads. */
+      reads: Schema.String,
+    },
+    output: Schema.Struct({
+      message: Schema.String,
+      /** By the name of the input. */
+      fields: Schema.Record(Schema.String, Schema.String),
+    }),
+    reads: true,
   }),
   /** What staff ask in these forms, for `<Form>`. */
   call("forms.questions", {

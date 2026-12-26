@@ -1,5 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import { isEmailAddress } from "@repo/definition/values";
+import { fitsFormat } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
@@ -12,12 +12,6 @@ import { type Stored, storedInside, type StoredValue } from "../stored/values.ts
 import { partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
-
-const fits = {
-  email: isEmailAddress,
-  phone: (text: string) => /^\+?[\d\s().-]{5,}$/u.test(text),
-  url: (text: string) => /^https?:\/\/[^\s/]+\S*$/u.test(text),
-};
 
 /** Whether nobody has written anything. Spaces are nothing, and so is a text of empty paragraphs. */
 function isBlank(field: FieldDefinition, value: Json) {
@@ -74,7 +68,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         const text = textOf(value);
         const { maxLength = Infinity, format } = field;
         if (text.length > maxLength) report({ is: "too long", most: maxLength, has: text.length });
-        if (format && text && !fits[format](text)) report({ is: "badly written", format });
+        if (format && text && !fitsFormat[format](text)) report({ is: "badly written", format });
         return;
       }
       case "number": {
