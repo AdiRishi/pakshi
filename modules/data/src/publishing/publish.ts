@@ -22,6 +22,7 @@ import { type Part, saveAll, toPart } from "../writing/parts.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
 import { type Address, chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
+import { checkAbove, moveBelow } from "./below.ts";
 import { compareWithLive } from "./changed.ts";
 import {
   emptyDraft,
@@ -217,6 +218,7 @@ const publishValues = Effect.fnUntraced(function* (
   const ids = JSON.stringify(ready.map(({ id }) => id));
 
   const addresses = yield* chooseAddresses(collection, ready);
+  yield* checkAbove(collection, addresses);
   const shown = yield* Effect.forEach(ready, (one) => showEntry(collection, one, addresses, now));
   const parts: readonly Part[] = [
     ...first,
@@ -230,6 +232,7 @@ const publishValues = Effect.fnUntraced(function* (
     ),
     ...(yield* takeAddresses(collection, addresses, now)),
     ...shown.flat(),
+    { look: moveBelow(collection, addresses, now) },
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       SELECT ${name}, value, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])}
       FROM json_each(${ids})`,

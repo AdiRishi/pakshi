@@ -95,6 +95,7 @@ export const words = inLanguages({
 
     address: "Web address",
     addressHint: (address: string) => `${address}. Links to an old address keep working.`,
+    addressesBelow: "Pages below this one move along.",
     addressFollows: "Made from the title",
 
     add: "Add",
@@ -226,6 +227,7 @@ export const words = inLanguages({
     address: "Adresse web",
     addressHint: (address) =>
       `${address}. Les liens vers une ancienne adresse continuent de fonctionner.`,
+    addressesBelow: "Les pages en dessous suivent.",
     addressFollows: "Créée à partir du titre",
 
     add: "Ajouter",

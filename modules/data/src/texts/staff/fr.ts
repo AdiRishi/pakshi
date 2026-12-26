@@ -4,9 +4,15 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   accountGone: "Ce compte n'existe plus.",
+  "address.above":
+    "« {title} » n'a pas encore d'adresse en {language}. Publiez d'abord cette page dans cette langue.",
   "address.inUse": "Cette page a cette adresse en ce moment. Donnez-lui-en d'abord une autre.",
+  "address.itself":
+    "Une page ne peut pas être sous elle-même, ni sous une page qui est déjà sous elle.",
   "address.taken":
     "Une autre page a l'adresse « {slug} », ou l'a eue avant. Choisissez-en une autre.",
+  "address.takenBelow":
+    "Une page sous celle-ci aurait l'adresse « {slug} », qu'une autre page a ou a eue avant. Choisissez-en une autre.",
   "address.takenBy":
     "« {title} » a l'adresse « {slug} », ou l'a eue avant. Choisissez-en une autre, ou libérez-la là-bas.",
   "address.takenByDeleted":

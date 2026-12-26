@@ -239,9 +239,14 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     },
   ): Field<"text", string, string, O, Has<D>, P, S, V> & InLanguages<T, D>;
 
-  /** The readable part of an address, such as `raag-yaman`. No two entries can share one. */
+  /**
+   * The readable part of an address, such as `raag-yaman`. No two entries can share one.
+   *
+   * For pages below other pages, name the reference to the page above in `under`, such as
+   * `parentId`. The slug of the team below "about" is then `about/team`.
+   */
   slug<T extends boolean = false>(
-    options: Named & { from: string; translated?: T },
+    options: Named & { from: string; under?: string; translated?: T },
   ): Field<"slug", string, string, false, true, false> & InLanguages<T>;
 
   richText<

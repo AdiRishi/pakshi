@@ -1,3 +1,4 @@
+import type { FieldDefinition } from "@repo/definition";
 import { withoutQuery } from "@repo/definition/values";
 import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,10 @@ const readPages = rowsOf(
 
 const escape = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 
+/** The slug of a page below another one begins with those above it. */
+const partOf = (field: FieldDefinition | undefined) =>
+  field?.kind === "slug" && field.under !== undefined ? "(.+)" : "([^/]+)";
+
 /**
  * The entry whose page has this address, or had it before. It may not be online. The path is one of
  * `oldPathOf`, so its capitals don't count, and Pakshi writes no slug with one.
@@ -24,7 +29,7 @@ export const findPageAt = Effect.fnUntraced(function* (path: string) {
     if (definition.path === undefined) return [];
     const parts = definition.path.split(/\$(\w+)/u);
     const found = new RegExp(
-      `^${parts.map((part, at) => (at % 2 ? "([^/]+)" : escape(part))).join("")}$`,
+      `^${parts.map((part, at) => (at % 2 ? partOf(fields.get(part)?.field) : escape(part))).join("")}$`,
       "iu",
     ).exec(withoutQuery(path));
     if (!found) return [];

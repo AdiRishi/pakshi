@@ -1,7 +1,11 @@
 export const en = {
   accountGone: "This account isn't there any more.",
+  "address.above": '"{title}" has no address in {language} yet. Publish it there first.',
   "address.inUse": "This page has the address now. Give it another one first.",
+  "address.itself": "A page can't be below itself, or below a page that is already below it.",
   "address.taken": 'Another page has the address "{slug}", or had it before. Choose another one.',
+  "address.takenBelow":
+    'A page below this one would get the address "{slug}", which another page has or had before. Choose another one.',
   "address.takenBy":
     '"{title}" has the address "{slug}", or had it before. Choose another one, or free it there.',
   "address.takenByDeleted":

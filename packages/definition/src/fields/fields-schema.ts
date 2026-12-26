@@ -54,7 +54,13 @@ const Field = Schema.Union([
     format: optional(Schema.Literals(["email", "url", "phone"])),
     maxLength: optional(Schema.Int),
   }),
-  kind("slug", { ...named, ...translated, from: Name }),
+  kind("slug", {
+    ...named,
+    ...translated,
+    from: Name,
+    /** The reference to the page above, whose slug comes first, as in "about/team". */
+    under: optional(Name),
+  }),
   kind("richText", {
     ...common,
     ...translated,
