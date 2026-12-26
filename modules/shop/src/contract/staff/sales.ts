@@ -1,5 +1,5 @@
 import { WireMoney } from "@repo/definition/schema";
-import { call, calls } from "@repo/module/contract";
+import { call, calls, Steps } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { Named, Time } from "./shared.ts";
@@ -24,6 +24,13 @@ export const SalesCalls = calls(
         Schema.Struct({ variant: Schema.String, ...Named.fields, total: WireMoney }),
       ),
     }),
+    staff: { can: "payments.read" },
+    reads: true,
+  }),
+  /** The same orders for a chart: how many there were in each step, and what the buyers paid. */
+  call("shop.sales_over_time", {
+    input: { steps: Steps, until: Time },
+    output: Schema.Array(Schema.Struct({ orders: Schema.Int, total: WireMoney })),
     staff: { can: "payments.read" },
     reads: true,
   }),

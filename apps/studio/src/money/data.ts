@@ -45,6 +45,8 @@ const changes = [
   "shop.price_list",
   "shop.low_stock",
   "shop.sales",
+  "shop.sales_over_time",
+  "money.payouts",
   "orders.slips",
   "shop.stock_changes",
   "shop.codes",

@@ -3,6 +3,7 @@ import { Banknote } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
+import { readTimeAddress } from "../reports/times.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 
@@ -68,6 +69,13 @@ const membership = createRoute({
   component: lazyPage(() => import("./membership-page.tsx"), "MembershipPage"),
 });
 
+const payouts = createRoute({
+  getParentRoute: () => root,
+  path: "payouts",
+  validateSearch: readTimeAddress,
+  component: lazyPage(() => import("./payouts-page.tsx"), "PayoutsPage"),
+});
+
 const invoices = createRoute({
   getParentRoute: () => root,
   path: "invoices",
@@ -81,4 +89,12 @@ const invoice = createRoute({
   component: lazyPage(() => import("../invoices/invoice-page.tsx"), "InvoicePage"),
 });
 
-export const moneyRoute = root.addChildren([list, memberships, membership, invoices, invoice, one]);
+export const moneyRoute = root.addChildren([
+  list,
+  memberships,
+  membership,
+  payouts,
+  invoices,
+  invoice,
+  one,
+]);

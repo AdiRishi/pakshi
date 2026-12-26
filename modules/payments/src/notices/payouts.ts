@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { Providers } from "../providers.ts";
+import { siteTimeZone } from "../site.ts";
 
 const day = 86_400_000;
 /** A provider can write a payout down some days after it was made. */
@@ -35,6 +36,7 @@ export const readPayouts = Effect.fnUntraced(function* (name: string) {
     WHERE provider = ${name} AND account = ${account} AND state = 'paid'`);
   const since = last?.at ?? first?.at;
   if (since == null) return;
+  const timeZone = yield* siteTimeZone;
   const unread = `payouts:${name}:${since}`;
   yield* payouts({ since: new Date(since - overlap), beyond: new Date(since) }).pipe(
     Effect.flatMap(({ settled, until }) =>
@@ -48,7 +50,10 @@ export const readPayouts = Effect.fnUntraced(function* (name: string) {
               amount: amount.minorUnits,
               currency: amount.currency,
               payout: payout.id,
-              paid_out_at: payout.at.getTime(),
+              paid_out_at:
+                typeof payout.at === "string"
+                  ? Temporal.PlainDate.from(payout.at).toZonedDateTime(timeZone).epochMilliseconds
+                  : payout.at.getTime(),
             })} ON CONFLICT DO UPDATE SET payout = excluded.payout, paid_out_at = excluded.paid_out_at`;
           yield* sql`UPDATE payments_compared SET payouts_until = ${until.getTime()}
             WHERE provider = ${name} AND account = ${account}`;
