@@ -7,6 +7,8 @@ export const inside = (language: string) => language.charAt(0).toLowerCase() + l
 export const words = inLanguages({
   en: {
     ...ofLists.en,
+    onlineNone: "Nothing is online yet",
+    onlineNoneWhy: "Visitors see an entry here once somebody publishes it.",
     drafts: "Drafts",
     draftsDone: "No drafts",
     draftsDoneWhy: "Everything here is on your website.",
@@ -19,6 +21,7 @@ export const words = inLanguages({
     planned: "Planned",
     plannedDone: "Nothing is planned",
     plannedDoneWhy: "Open an entry and choose “Publish later”.",
+    missing: "Missing in…",
     missingIn: (language: string) => `Missing in ${language}`,
     missingDone: (language: string) => `Nothing is missing in ${language}`,
     missingDoneWhy: "Everything on your website is there in this language too.",
@@ -46,6 +49,8 @@ export const words = inLanguages({
   },
   fr: {
     ...ofLists.fr,
+    onlineNone: "Rien n'est encore en ligne",
+    onlineNoneWhy: "Une page est ici dès que quelqu'un la publie.",
     drafts: "Brouillons",
     draftsDone: "Aucun brouillon",
     draftsDoneWhy: "Tout ce qui est ici est sur votre site.",
@@ -58,6 +63,7 @@ export const words = inLanguages({
     planned: "Prévus",
     plannedDone: "Rien n'est prévu",
     plannedDoneWhy: "Ouvrez une page et choisissez « Publier plus tard ».",
+    missing: "Manque en…",
     missingIn: (language) => `Manque en ${inside(language)}`,
     missingDone: (language) => `Rien ne manque en ${inside(language)}`,
     missingDoneWhy: "Tout ce qui est sur votre site existe aussi dans cette langue.",
