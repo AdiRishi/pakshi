@@ -51,6 +51,8 @@ function openPage() {
     rewritten: [],
     lacking: [],
     scheduled: null,
+    offline: null,
+    publishedAt: null,
     review: null,
     problem: null,
     lastStep: null,

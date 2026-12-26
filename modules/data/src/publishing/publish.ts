@@ -42,7 +42,7 @@ import { onlyIn, readOnline } from "./online.ts";
 import { stepOf } from "./step.ts";
 import { tellSite } from "./tell-site.ts";
 import { withoutGone } from "./values-in.ts";
-import { keepVersion } from "./versions.ts";
+import { keepPublished } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
 
 export interface ToPublish extends EntryName {
@@ -62,7 +62,8 @@ export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
 
 /** An entry that has everything that it needs to be published. */
 export interface Ready extends ToPublish {
-  readonly entry: Pick<Entry, "draft" | "live"> & Partial<Pick<Entry, "planned" | "planned_by">>;
+  readonly entry: Pick<Entry, "draft" | "live"> &
+    Partial<Pick<Entry, "planned" | "planned_by" | "dated_at">>;
   /** What visitors get. */
   readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
@@ -317,7 +318,7 @@ const showEntry = Effect.fnUntraced(function* (
         ? "more = json_patch(more, excluded.more)"
         : `${column} = excluded.${column}`,
     );
-    const publishedAt = imported?.publishedAt ?? null;
+    const publishedAt = imported?.publishedAt ?? entry.dated_at ?? null;
     if (publishedAt !== null) replace.push("published_at = excluded.published_at");
     return run(
       `INSERT INTO ${table} (id, language, published_at, ${names.join(", ")})
@@ -339,7 +340,7 @@ const showEntry = Effect.fnUntraced(function* (
         one.language,
       ]),
     ),
-    ...(yield* keepVersion(collection, id, out, {
+    ...(yield* keepPublished(collection, id, out, {
       at: now,
       publishedIn: languages,
       ...(isPlanned && { plannedBy: entry.planned_by ?? null }),

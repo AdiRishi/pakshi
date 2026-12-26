@@ -21,6 +21,9 @@ export const words = inLanguages({
 
     add: "Add",
     addSection: "Add a section",
+    addBelow: "Add below",
+    whichBelow: "What comes below?",
+    cancel: "Cancel",
     choose: "Choose…",
     newItem: "New",
     actionsFor: (item: string) => `Actions for ${item}`,
@@ -58,6 +61,9 @@ export const words = inLanguages({
 
     add: "Ajouter",
     addSection: "Ajouter une section",
+    addBelow: "Ajouter en dessous",
+    whichBelow: "Que voulez-vous mettre en dessous ?",
+    cancel: "Annuler",
     choose: "Choisir…",
     newItem: "Nouveau",
     actionsFor: (item) => `Actions pour ${item}`,

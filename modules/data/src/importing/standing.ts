@@ -34,7 +34,8 @@ function standingOf({ table, definition }: Collection) {
         WHERE publish_at IS NOT NULL AND collection = ?1)`,
     isPublished: `EXISTS (SELECT 1 FROM ${identifier(table)} l WHERE l.id = i.entry)`,
     wasPublished: `EXISTS (SELECT 1 FROM pakshi_versions v
-      WHERE v.collection = i.collection AND v.entry = i.entry)`,
+      WHERE v.collection = i.collection AND v.entry = i.entry
+        AND v.published_at IS NOT NULL)`,
   };
 }
 

@@ -26,7 +26,13 @@ import { addressField, valuesFor } from "./reply-values.ts";
 
 type Settings = typeof FormSettings.Type;
 
-const Kept = Schema.fromJsonString(FormSettings);
+const Kept = Schema.fromJsonString(
+  Schema.Struct({
+    ...FormSettings.fields,
+    /** The last person who heard about it has left the team, and nobody has looked at it since. */
+    lostReader: Schema.optionalKey(Schema.Boolean),
+  }),
+);
 const writeKept = Schema.encodeSync(Kept);
 const readKept = rowsOf(Schema.Struct({ settings: Kept, revision: Schema.String }));
 const readEach = rowsOf(Schema.Struct({ form: Schema.String, settings: Kept }));
@@ -65,17 +71,23 @@ const strayIn = (form: Collection, { reply }: Pick<Settings, "reply">) =>
     .flatMap(({ subject, text }) => [subject, text])
     .flatMap((words) => strayBraces(words, valuesFor(form)) ?? []);
 
-/** The forms whose reply a release has overtaken: a question in it is gone, or nobody gets it. */
-export const outdatedReplies = Effect.gen(function* () {
+/**
+ * The forms that need somebody to look at their settings. A release can overtake a reply: a question
+ * in it is gone, or the one for the address.
+ */
+export const formsInNeed = Effect.gen(function* () {
   const { sql } = yield* Database;
   const collections = yield* (yield* Collections).forStaff;
   const all = yield* readEach(sql`SELECT form, settings FROM pakshi_form_settings`);
   return all.flatMap(({ form: name, settings }) => {
     const form = collections.get(name);
+    if (!form) return [];
     const hasReply = Object.keys(settings.reply).length > 0;
-    return form && hasReply && (!addressField(form) || strayIn(form, settings).length)
-      ? [form]
-      : [];
+    const isOutdated = hasReply && (!addressField(form) || strayIn(form, settings).length > 0);
+    return [
+      ...(settings.lostReader ? [{ form, says: "form.lostReader" } as const] : []),
+      ...(isOutdated ? [{ form, says: "form.outdated" } as const] : []),
+    ];
   });
 });
 
@@ -86,9 +98,10 @@ export const forgetAddress = Effect.fnUntraced(function* ({ email }: { readonly 
   for (const { form, settings } of all) {
     if (settings.notify === null || settings.notify === "staff") continue;
     const notify = settings.notify.filter((one) => one.toLowerCase() !== email.toLowerCase());
-    if (notify.length < settings.notify.length)
-      yield* sql`UPDATE pakshi_form_settings SET settings = ${writeKept({ ...settings, notify })},
-        revision = ${crypto.randomUUID()} WHERE form = ${form}`;
+    if (notify.length === settings.notify.length) continue;
+    const next = writeKept({ ...settings, notify, ...(!notify.length && { lostReader: true }) });
+    yield* sql`UPDATE pakshi_form_settings SET settings = ${next},
+      revision = ${crypto.randomUUID()} WHERE form = ${form}`;
   }
 }, Effect.orDie);
 
