@@ -27,7 +27,10 @@ export const takeNumber = Effect.fnUntraced(function* (issuer: Issuer, kind: Kin
   return { prefix, count, number: numberOf(prefix, count, issuer.width) };
 });
 
-/** Whether two formats can give the same letters before a number, now or in another tax year. */
+/**
+ * Whether two formats can give the same number, now or in another tax year. "A" and "A1" can, because
+ * the 11th of the first is the first of the second.
+ */
 export function canMeet(one: string, other: string) {
   const years = String.raw`(?:\d{2}-\d{2}|\d{4})`;
   const fits = (format: string, text: string) =>
@@ -35,9 +38,9 @@ export function canMeet(one: string, other: string) {
       `^${format
         .split("{year}")
         .map((part) => RegExp.escape(part))
-        .join(years)}$`,
+        .join(years)}\\d*$`,
       "u",
-    ).test(text);
+    ).test(text.replace("{year}", "2026"));
   return one === other || fits(one, other) || fits(other, one);
 }
 

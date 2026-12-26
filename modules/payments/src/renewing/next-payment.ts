@@ -37,6 +37,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     extension: one.extension,
     secret: newSecret(20),
     title: one.title,
+    taxCode: one.taxCode,
     price: one.price,
     firstPrice: null,
     amount: one.price,

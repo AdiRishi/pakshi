@@ -66,6 +66,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
   };
   const sale: Sale = {
     title,
+    taxCode: null,
     amount,
     first: null,
     lines,
@@ -286,6 +287,7 @@ const nextTerms = (
   ...known,
   language,
   title: sale.title,
+  taxCode: sale.taxCode,
   price: sale.amount.minorUnits,
   firstPrice: sale.first,
   amount: sale.first ?? sale.amount.minorUnits,
@@ -315,6 +317,7 @@ const newPayment = (
   id: crypto.randomUUID(),
   secret: newSecret(20),
   title: sale.title,
+  taxCode: sale.taxCode,
   price: sale.amount.minorUnits,
   firstPrice: sale.first,
   amount: sale.first ?? sale.amount.minorUnits,

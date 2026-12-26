@@ -19,6 +19,8 @@ export const en = {
   "table.corrects": "Corrects",
   "table.currency": "Currency",
   "table.date": "Date",
+  "table.issuer": "Issued by",
+  "table.issuerNumber": "Tax number of the issuer",
   "table.kind": "Document",
   "table.net": "Before tax",
   "table.number": "Number",

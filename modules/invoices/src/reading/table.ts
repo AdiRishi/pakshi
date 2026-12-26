@@ -22,7 +22,7 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
     ...new Set(documents.flatMap((one) => one.taxes.map(({ name }) => name))),
   ].toSorted();
   const rows = documents.flatMap((document) => {
-    const { kind, number, issuedOn, buyer, place, currency, corrects, lines } = document;
+    const { kind, number, issuedOn, seller, buyer, place, currency, corrects, lines } = document;
     const sign = kind === "invoice" ? 1 : -1;
     const money = (amount: number) => wireMoney(sign * amount, currency);
     return [...Map.groupBy(lines, rateOf)].map(([rate, same]): readonly Cell[] => {
@@ -31,6 +31,8 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
         number,
         say(`kind.${kind}`),
         issuedOn,
+        seller.legalName,
+        seller.taxNumber,
         buyer.name,
         buyer.taxNumber ?? "",
         placeInWords(place, reader),
@@ -52,6 +54,8 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
     say("table.number"),
     say("table.kind"),
     say("table.date"),
+    say("table.issuer"),
+    say("table.issuerNumber"),
     say("table.buyer"),
     say("table.taxNumber"),
     say("table.place"),

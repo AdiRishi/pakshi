@@ -4,7 +4,14 @@ import * as Effect from "effect/Effect";
 import type { Payment } from "../books/rows.ts";
 import { cameFrom, named, toReturn, trouble, writingFor } from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
-import { homeToCompare, lastPlace, placeFields, type TypedPlace } from "./place.ts";
+import {
+  lastPlace,
+  missingOf,
+  placeFields,
+  typedBefore,
+  type TypedMistakes,
+  type TypedPlace,
+} from "./place.ts";
 
 /** What the buyer typed or left out before, and what was wrong. */
 export interface Tried {
@@ -13,7 +20,7 @@ export interface Tried {
   readonly emailError?: string;
   readonly besideError?: string;
   readonly place?: TypedPlace;
-  readonly placeError?: string;
+  readonly placeMistakes?: TypedMistakes;
 }
 
 /** What is bought, what it costs when, what stops, and what the buyer has to say. */
@@ -42,8 +49,8 @@ export const showOffer = Effect.fnUntraced(function* (
   }
 
   const { offer } = shown;
-  const home = yield* homeToCompare(payment);
-  const place = tried.place ?? (home === null ? null : yield* lastPlace(payment));
+  const missing = yield* missingOf(payment);
+  const known = payment.buyerPlace ?? (missing && (yield* lastPlace(payment)));
   const { input } = formParts(visit.language);
   const besides = offer.beside;
   const charged = offer.deal?.waits ? 0 : offer.due;
@@ -65,12 +72,12 @@ export const showOffer = Effect.fnUntraced(function* (
             error: tried.emailError,
             attributes: { type: "email", autocomplete: "email", inputmode: "email" },
           }),
-        home !== null &&
+        missing !== null &&
           placeFields(
-            home,
+            missing,
             visit.language,
-            place ?? { country: home, region: "" },
-            tried.placeError,
+            tried.place ?? typedBefore(missing.country, known),
+            tried.placeMistakes ?? {},
           ),
         besides.length > 0 &&
           html`<fieldset class="field">

@@ -24,6 +24,8 @@ export const fr = translation<typeof en>()({
   "table.corrects": "Corrige",
   "table.currency": "Devise",
   "table.date": "Date",
+  "table.issuer": "Émis par",
+  "table.issuerNumber": "Numéro fiscal de l'émetteur",
   "table.kind": "Document",
   "table.net": "Hors taxe",
   "table.number": "Numéro",

@@ -134,6 +134,8 @@ type OpensFor<S extends SiteDefinition> = S["accounts"] extends object
 interface Sale<S extends SiteDefinition> {
   /** What the buyer reads on the payment page and the receipt. */
   title: string;
+  /** What the tax office calls it, such as the SAC code `"999293"` in India. It stands on the invoice. */
+  taxCode?: string;
   /** In a currency that `payments` names. Read the price on the server, never from the browser. */
   amount: Money<CurrencyOf<S>>;
   /** Only buyers who paid, or whose payment is on its way, come here. It gets `?payment=<id>`. Others return to the page they came from. Never put a private link's token in it: anyone who has the `url` ends up here. */
@@ -319,6 +321,7 @@ export interface Payments<S extends SiteDefinition> {
 
 export interface WrittenSale {
   readonly title: string;
+  readonly taxCode?: string;
   readonly amount: Money;
   readonly returnTo: string;
   readonly buyer?: {
@@ -391,6 +394,7 @@ export function paymentsClient(scope: Scope) {
       const { title, amount, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
       const input = {
         title,
+        taxCode: sale.taxCode ?? null,
         amount: wireMoney(amount.minorUnits, amount.currency),
         returnTo,
         cameFrom: currentContext().page,

@@ -20,7 +20,7 @@ import { showEntrance } from "./entrance.ts";
 import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { offerFor } from "./offer.ts";
-import { homeToCompare, readTypedPlace } from "./place.ts";
+import { missingOf, readTyped } from "./place.ts";
 
 const minute = 60_000;
 /** After this long, the waiting page says that it can take a while. */
@@ -134,21 +134,30 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   });
   const typed = textIn(answers, "email");
   const at = Number(textIn(answers, "at"));
+  const partOf = (name: string) => textIn(answers, name) ?? "";
   const place = {
-    country: textIn(answers, "country") ?? "",
-    region: textIn(answers, "region") ?? "",
+    name: partOf("name"),
+    country: partOf("country"),
+    line1: partOf("line1"),
+    line2: partOf("line2"),
+    city: partOf("city"),
+    region: partOf("region"),
+    postcode: partOf("postcode"),
+    withheld: answers.has("withheld"),
   };
   const again = { ...(typed !== null && { email: typed }), place };
-  const home = yield* homeToCompare(buyer.payment);
-  const buyerPlace =
-    home === null ? buyer.payment.buyerPlace : readTypedPlace(home, place, visit.language);
+  const missing = yield* missingOf(buyer.payment);
+  const { buyerName, buyerPlace } = buyer.payment;
+  const said = missing
+    ? readTyped(missing, place, buyer.payment, visit.language)
+    : { name: buyerName, place: buyerPlace, mistakes: {} };
   const isEmailMissing = buyer.payment.buyerEmail === null && !isEmailAddress(typed ?? "");
-  const isPlaceMissing = home !== null && buyerPlace === null;
-  if (isEmailMissing || isPlaceMissing)
+  const isPlaceWrong = Object.keys(said.mistakes).length > 0;
+  if (isEmailMissing || isPlaceWrong)
     return yield* lookAgain({
       ...again,
       ...(isEmailMissing && { emailError: say("emailWrong") }),
-      ...(isPlaceMissing && { placeError: say("regionMissing") }),
+      placeMistakes: said.mistakes,
     });
 
   const beside = textIn(answers, "beside");
@@ -157,8 +166,8 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     seen: textIn(answers, "seen") ?? "",
     accountId: buyer.payment.accountId,
     email: buyer.payment.buyerEmail ?? typed,
-    name: buyer.payment.buyerName,
-    place: buyerPlace,
+    name: said.name,
+    place: said.place,
     beside: beside === "stop" || beside === "keep" ? beside : null,
     language: visit.language,
   });

@@ -150,4 +150,9 @@ export const ar = translation<typeof en>()({
   "mail.stoppedWhy": "يستمر حتى {day}، ولن يُخصم شيء آخر.",
   "mail.over": "انتهى «{title}»",
   "mail.overWhy": "لم نتمكن من تحصيل الدفعة الأخيرة، لذلك انتهى الاشتراك. لا يترتب عليك أي مبلغ.",
+  name: "اسمك",
+  nameWhy: "يظهر على فاتورتك.",
+  nameMissing: "اكتب اسمك.",
+  withhold: "أفضّل ألا أذكر عنواني",
+  withholdWhy: "عندئذ لا يظهر على فاتورتك إلا اسمك وبلدك.",
 });

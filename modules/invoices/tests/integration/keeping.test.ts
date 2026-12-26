@@ -139,6 +139,44 @@ it("asks which number comes next after a backup was put into a new site", async 
   expect(await site.attention()).toEqual([]);
 });
 
+it("asks for the next number also if the backup is from before the first sale", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const goBack = await site.backUp();
+  site.clock.now += 86_400_000;
+  for (const order of ["one", "two"]) await site.issue(orderOf(order));
+  await site.settle();
+  await goBack();
+  await site.moveBucket([]);
+
+  expect(await site.issue(orderOf("three"))).toBeNull();
+  await site.settle();
+  expect(await site.attention()).toMatchObject([{ title: "Which invoice number comes next?" }]);
+  await site.ask(
+    "invoices.confirm_numbers",
+    { issuers: [{ id, invoice: 3, credit_note: 1 }] },
+    site.asStaff,
+  );
+  await site.settle();
+  expect(await site.issue(orderOf("three"))).toMatchObject({ number: "RJ/26-27/I00003" });
+  // Studio still warns before staff begin with other letters.
+  expect(await site.ask("invoices.issuers", {}, site.asStaff)).toMatchObject({
+    toConfirm: [],
+    mayHaveForgotten: true,
+  });
+});
+
+it("asks nothing after a rewind if nobody has bought anything yet", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  const goBack = await site.backUp();
+  await goBack();
+  await site.issue(orderOf("one"));
+  await site.settle();
+  expect(await site.issue(orderOf("one"))).toMatchObject({ number: "RJ/26-27/I00001" });
+  expect(await site.attention()).toEqual([]);
+});
+
 it("doesn't hold up an email while the bucket is down, and gives no number twice", async () => {
   const site = await openSite();
   await site.saveIssuer();

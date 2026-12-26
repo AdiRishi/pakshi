@@ -63,6 +63,7 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
         returnTo: "/thanks",
         cameFrom: "/shop",
         buyer: { name: null, place: null, email: email ?? null },
+        taxCode: null,
         metadata: {},
         creates: null,
         opens: null,

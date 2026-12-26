@@ -42,6 +42,8 @@ export interface CountryRules {
   /** What a number may look like, where the law says it. */
   readonly number: { readonly length: number; readonly letters: RegExp } | null;
   readonly paper: "A4" | "letter";
+  /** An invoice names its buyer with their address, also a private one. */
+  readonly namesBuyer: boolean;
   /**
    * A tax that has other names on a document: two equal parts where the buyer is in the region of the
    * issuer, and one elsewhere. So a seller has to know the region of its buyer. This is for one that
@@ -108,6 +110,7 @@ const usual: CountryRules = {
   onExport: "why.export",
   number: null,
   paper: "A4",
+  namesBuyer: false,
   byRegion: null,
 };
 
@@ -157,10 +160,13 @@ const known = {
     titles: { invoice: "vat_invoice", credit_note: "credit_note" },
   },
   // Ten years from the end of the business year, so eleven from the day of issue are on the safe side.
+  // Article 242 nonies A of annex II of the tax code asks for the buyer's name and address. A consumer
+  // may object to the address.
   FR: {
     taxNumber: { name: "N° TVA", example: "FR40123456824" },
     otherNumbers: [{ name: "SIREN", example: "123 456 824", isNeeded: true }],
     legalForm: { example: "SAS au capital de 10 000 €" },
+    namesBuyer: true,
     keepsFor: 11,
   },
   US: {
@@ -183,3 +189,9 @@ export const rulesOf = (country: string): CountryRules => ({
   ...usual,
   ...(isKnown(country) && known[country]),
 });
+
+/** What a seller has to ask every buyer for. A region is a part of an address, so it never is both. */
+export function asksBuyersFor({ byRegion, namesBuyer }: CountryRules): "region" | "address" | null {
+  if (byRegion) return "region";
+  return namesBuyer ? "address" : null;
+}

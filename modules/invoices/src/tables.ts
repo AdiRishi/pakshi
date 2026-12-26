@@ -65,7 +65,7 @@ export const migrations: Migrations = [
       secret TEXT PRIMARY KEY, ids TEXT NOT NULL, language TEXT NOT NULL, until INTEGER NOT NULL)
       STRICT, WITHOUT ROWID`,
     /* Each time that the database went back and the copies were read since. `asks` is 1 while staff have
-       to say which numbers come next, because the bucket can't have all copies. */
+       to say which numbers come next, because the bucket can't have all copies, and 2 afterwards. */
     `CREATE TABLE invoices_read_back (restore_id TEXT PRIMARY KEY, asks INTEGER NOT NULL)
       STRICT, WITHOUT ROWID`,
     /* The name of the bucket that has the copies. A backup that is put into a new site gets another

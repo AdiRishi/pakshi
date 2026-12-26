@@ -21,16 +21,33 @@ export const newRestores = Effect.gen(function* () {
   return yield* read();
 });
 
+/** Whether staff have to say which numbers come next after a restore, as `invoices_read_back.asks`. */
+export const answers = {
+  /** Every copy is back. */
+  sure: 0,
+  asked: 1,
+  /** Buyers may still have numbers that nobody here knows, such as those of a business that is gone. */
+  said: 2,
+} as const;
+
 /** Whether staff have to say which numbers come next, because nobody else can know it. */
 export const asksForNumbers = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const [one] = yield* sql`SELECT 1 FROM invoices_read_back WHERE asks = 1 LIMIT 1`;
+  const [one] = yield* sql`SELECT 1 FROM invoices_read_back WHERE asks = ${answers.asked} LIMIT 1`;
+  return one !== undefined;
+});
+
+/** Whether buyers may have numbers that nobody here knows. A new series can meet one of them. */
+export const mayHaveForgotten = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const [one] = yield* sql`SELECT 1 FROM invoices_read_back WHERE asks <> ${answers.sure} LIMIT 1`;
   return one !== undefined;
 });
 
 export const isConfirmed = Effect.flatMap(
   Database,
-  ({ sql }) => sql`UPDATE invoices_read_back SET asks = 0`,
+  ({ sql }) => sql`UPDATE invoices_read_back SET asks = ${answers.said}
+    WHERE asks = ${answers.asked}`,
 );
 
 /** While this is so, no number is given: a buyer can have it already. */

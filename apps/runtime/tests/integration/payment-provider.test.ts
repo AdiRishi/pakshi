@@ -54,6 +54,7 @@ it("simulates a provider by another author, with what it can and can't do", asyn
     amount: { $money: [2000, "MUR"] },
     returnTo: "/thanks",
     cameFrom: "/",
+    taxCode: null,
     metadata: {},
     buyer: { name: null, email: "asha@example.com", place: null },
     creates: null,

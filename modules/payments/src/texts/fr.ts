@@ -157,4 +157,9 @@ export const fr = translation<typeof en>()({
   "mail.over": "« {title} » est terminé",
   "mail.overWhy":
     "Nous n'avons pas pu encaisser le dernier paiement, c'est donc terminé. Vous ne devez rien.",
+  name: "Votre nom",
+  nameWhy: "Il figure sur votre facture.",
+  nameMissing: "Indiquez votre nom.",
+  withhold: "Je préfère ne pas donner mon adresse",
+  withholdWhy: "Votre facture ne portera alors que votre nom et votre pays.",
 });

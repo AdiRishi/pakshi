@@ -187,7 +187,7 @@ it("asks a buyer in India for their state, because the tax depends on it", async
   const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
   await saveIssuer(site, jaipur);
   const asha = browserOf(site, "asha");
-  const sale = { title: "A course", amount: 50_000, currency: "INR" };
+  const sale = { title: "A course", taxCode: "999293", amount: 50_000, currency: "INR" };
   const { id, url } = await asha.start(sale);
   const page = await asha.get(url);
   expect(page.text).toContain("State (India)");
@@ -195,7 +195,11 @@ it("asks a buyer in India for their state, because the tax depends on it", async
   expect(refused.text).toContain("Choose where you are.");
   await asha.payAt(url, { answers: { country: "IN", region: "MH" } });
   expect(await documentsOf(site, id)).toMatchObject([
-    { place: { country: "IN", region: "MH" }, taxes: [{ name: "IGST", amount: 7627 }] },
+    {
+      place: { country: "IN", region: "MH" },
+      lines: [{ code: "999293" }],
+      taxes: [{ name: "IGST", amount: 7627 }],
+    },
   ]);
 
   // The site can say it too, and then nobody is asked.
@@ -209,5 +213,40 @@ it("asks a buyer in India for their state, because the tax depends on it", async
   await asha.payAt(known.url);
   expect(await documentsOf(site, known.id)).toMatchObject([
     { buyer: { name: "Asha Verma" }, taxes: [{ name: "CGST" }, { name: "SGST" }] },
+  ]);
+});
+
+it("asks a buyer of a French business for their name and address, which they can keep", async () => {
+  const site = await openSite({ definition: vat });
+  await saveIssuer(site, {
+    ...school,
+    legalName: "Atelier des Voix",
+    legalForm: "SARL au capital de 10 000 €",
+    place: { ...school.place, city: "Nantes", postcode: "44000", country: "FR" },
+    taxNumberName: "N° TVA",
+    taxNumber: "FR40123456824",
+    otherNumbers: [{ name: "SIREN", number: "123 456 824" }],
+    timeZone: "Europe/Paris",
+    keepsFor: 11,
+  });
+  const guest = browserOf(site, null, "guest-1");
+  const sale = { title: "A course", amount: 1200, email: "elodie@maison.example" };
+  const { id, url } = await guest.start(sale);
+  const page = await guest.get(url);
+  const refused = await guest.press(url, page, { country: "FR" });
+  expect(refused.text).toContain("Write your name.");
+  const address = { line1: "3 rue des Lilas", postcode: "44000", city: "Nantes", country: "FR" };
+  await guest.payAt(url, { answers: { name: "Élodie Martin", ...address } });
+  expect(await documentsOf(site, id)).toMatchObject([
+    { buyer: { name: "Élodie Martin", place: address }, place: { country: "FR" } },
+  ]);
+
+  const other = browserOf(site, null, "guest-2");
+  const second = await other.start({ ...sale, title: "Another course" });
+  await other.payAt(second.url, {
+    answers: { name: "Paul Roy", country: "FR", withheld: "true" },
+  });
+  expect(await documentsOf(site, second.id)).toMatchObject([
+    { buyer: { name: "Paul Roy", place: { line1: "", country: "FR" } } },
   ]);
 });

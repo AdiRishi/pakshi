@@ -7,8 +7,8 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { invoices, Issuer, IssuerForm, Kind } from "../contract/index.ts";
 import { catchUpJob } from "../jobs.ts";
 import { readBack } from "../keeping/read-back.ts";
-import { asksForNumbers, isConfirmed } from "../keeping/restores.ts";
-import { isKnown, rulesOf } from "../rules/countries.ts";
+import { asksForNumbers, isConfirmed, mayHaveForgotten, nameBucket } from "../keeping/restores.ts";
+import { asksBuyersFor, isKnown, rulesOf } from "../rules/countries.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { todayOf } from "../today.ts";
 import { checkIssuer, checkNumbers, kinds } from "./check.ts";
@@ -51,6 +51,7 @@ export const listIssuers = Effect.gen(function* () {
   return {
     issuers: yield* readNext,
     waiting: (yield* Effect.orDie(count())).waiting,
+    mayHaveForgotten: yield* mayHaveForgotten,
     toConfirm: yield* readToConfirm,
   };
 });
@@ -81,6 +82,7 @@ export const aboutCountry = Effect.fnUntraced(function* ({ country }: Input<"cou
     keepsFor,
     isKnown: isKnown(country),
     numberLength: number?.length ?? null,
+    asksBuyersFor: payments?.tax ? asksBuyersFor(rulesOf(country)) : null,
     hasSeveralCurrencies: Object.keys(payments?.currencies ?? {}).length > 1,
     invoiceFormat: unused("INV"),
     creditFormat: unused("CN"),
@@ -190,6 +192,8 @@ export const saveIssuer = Effect.fnUntraced(function* (asked: Input<"save_issuer
       staffRefusal("condition", forStaff.said("issuer.readingBack")),
     ),
   );
+  // So a backup from before the first sale knows its bucket too. The first copy tries it again.
+  yield* Effect.catchTag(nameBucket, "BucketDown", () => Effect.void);
   return yield* save(asked);
 });
 
@@ -213,9 +217,11 @@ export const removeIssuer = Effect.fnUntraced(function* ({ id }: Input<"remove_i
     WHERE id = ${id}`;
 });
 
-/** Where the main issuer is, if a tax there depends on where the buyer is. */
+/** What the law asks of the buyers of the main issuer, and where that one is. */
 export const needsPlace = Effect.gen(function* () {
   const main = (yield* readIssuers).find(({ isMain }) => isMain);
-  if (!main || rulesOf(main.place.country).byRegion === null) return null;
-  return { country: main.place.country };
+  if (!main) return null;
+  const { country } = main.place;
+  const asks = asksBuyersFor(rulesOf(country));
+  return asks && { country, region: asks === "region", address: asks === "address" };
 });

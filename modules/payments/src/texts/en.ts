@@ -149,4 +149,9 @@ export const en = {
   "mail.stoppedWhy": "It lasts until {day}, and nothing more will be charged.",
   "mail.over": '"{title}" has ended',
   "mail.overWhy": "We couldn't collect the last payment, so it has ended. You owe nothing.",
+  name: "Your name",
+  nameWhy: "It stands on your invoice.",
+  nameMissing: "Write your name.",
+  withhold: "I'd rather not say my address",
+  withholdWhy: "Then your invoice has only your name and your country.",
 } as const;

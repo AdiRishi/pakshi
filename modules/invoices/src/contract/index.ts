@@ -131,10 +131,19 @@ export const invoices = contract("invoices", {
       waits: true,
     }),
     needs_place: operation({
-      says: "Whether a seller has to know where its buyer is before they pay, because the tax depends on it.",
+      says: "What a seller has to know of its buyer before they pay, for the tax or for the invoice.",
       input: {},
-      /** Where the issuer is. The region counts for buyers in the same country. */
-      output: Schema.NullOr(Schema.Struct({ country: Schema.String })),
+      /** `null` if it can sell to anybody. */
+      output: Schema.NullOr(
+        Schema.Struct({
+          /** Where the issuer is. */
+          country: Schema.String,
+          /** The tax depends on the region of buyers in the same country. */
+          region: Schema.Boolean,
+          /** The name and the address stand on the invoice. A buyer may keep the address to themselves. */
+          address: Schema.Boolean,
+        }),
+      ),
       who: byModules,
       reads: true,
     }),
@@ -157,6 +166,11 @@ export const invoices = contract("invoices", {
         ),
         /** How many documents wait until somebody issues them. */
         waiting: Schema.Int,
+        /**
+         * The site was put back from a backup once, so buyers may have numbers that nobody here knows.
+         * Say so before staff begin with other letters.
+         */
+        mayHaveForgotten: Schema.Boolean,
         /**
          * The site was put back from a backup, and nobody can know which numbers buyers got since. So
          * nothing is issued until somebody says which come next. Empty mostly.
@@ -193,6 +207,8 @@ export const invoices = contract("invoices", {
         isKnown: Schema.Boolean,
         /** The most characters that a number can have, or `null` if nobody says so. */
         numberLength: Schema.NullOr(Schema.Int),
+        /** What the payment page asks every buyer for, because the law there wants it. */
+        asksBuyersFor: Schema.NullOr(Schema.Literals(["region", "address"])),
         /**
          * The site takes money in several, and a document shows its tax only in its own. Some countries
          * want it in theirs too.

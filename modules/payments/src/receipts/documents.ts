@@ -38,14 +38,14 @@ function taxIn({ name, percent }: Tax, amount: number): TaxEntry {
 }
 
 /** What was sold, at what the buyer paid. What an older plan was still worth is a discount. */
-function lineOf({ title, amount, credit }: Payment, tax: Tax) {
+function lineOf({ title, taxCode, amount, credit }: Payment, tax: Tax) {
   const price = amount + credit;
   return documentLine(
     {
       source: "all",
       title,
       detail: "",
-      code: null,
+      code: taxCode,
       unit: null,
       unitNet: price - taxIn(tax, price).amount,
       noTax: null,
@@ -79,7 +79,7 @@ const issue = Effect.fnUntraced(function* (
 ) {
   const { id: sourceId, currency, language, buyerPlace } = payment;
   // Elsewhere the law takes the place of the seller for what is sold here, wherever the buyer is.
-  const isAsked = (yield* ask(invoices, "needs_place", {})) !== null;
+  const isAsked = (yield* ask(invoices, "needs_place", {}))?.region === true;
   const { country, region } = buyerPlace ?? { country: "", region: "" };
   const issuing = ask(invoices, "issue", {
     ...document,

@@ -236,6 +236,10 @@ it("refuses formats that can make the same number, or grow too long", async () =
   await expect(site.saveIssuer({ ...second, invoiceFormat: "INV-27-28-" })).rejects.toThrow(
     /used already/u,
   );
+  // The 11th of one would be the first of the other.
+  await expect(site.saveIssuer({ ...second, invoiceFormat: "INV-{year}-1" })).rejects.toThrow(
+    /used already/u,
+  );
   // The first hundred would fit.
   await expect(
     site.saveIssuer({ ...second, invoiceFormat: "JAIPUR/{year}/I", width: 2 }),

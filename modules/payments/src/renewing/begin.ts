@@ -104,6 +104,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     extension: payment.extension,
     secret: newSecret(20),
     title: payment.title,
+    taxCode: payment.taxCode,
     price: payment.price,
     currency: payment.currency,
     every: payment.every,

@@ -41,6 +41,7 @@ async function startPlace(more: { readonly [key: string]: Json }, session?: stri
     returnTo: "/thanks",
     cameFrom: "/",
     buyer: { name: null, email: null, place: null },
+    taxCode: null,
     metadata: {},
     creates: null,
     opens: null,

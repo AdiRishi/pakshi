@@ -63,6 +63,8 @@ export const PaymentsCalls = calls(
   call("payments.start", {
     input: {
       title: Schema.NonEmptyString,
+      /** What the tax office calls it, for the invoice. */
+      taxCode: Text,
       amount: WireMoney,
       returnTo: Schema.String.check(Schema.isStartingWith("/")),
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */

@@ -155,4 +155,9 @@ export const mfe = translation<typeof en>()({
   "mail.over": '"{title}" finn fini',
   "mail.overWhy":
     "Nou pa finn kapav gagn dernie peyman-la, alor li finn fini. Ou pa dwa nou nanye.",
+  name: "Ou nom",
+  nameWhy: "Li pou lor ou faktir.",
+  nameMissing: "Ekrir ou nom.",
+  withhold: "Mo prefer pa donn mo ladres",
+  withholdWhy: "Alor lor ou faktir ena zis ou nom ek ou pei.",
 });

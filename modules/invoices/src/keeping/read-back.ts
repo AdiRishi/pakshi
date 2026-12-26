@@ -9,7 +9,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { inBucket } from "./bucket.ts";
 import { fileOf, folder, since } from "./files.ts";
 import { Copy } from "./keep.ts";
-import { forgetBucket, hasSameBucket, newRestores } from "./restores.ts";
+import { answers, forgetBucket, hasSameBucket, newRestores } from "./restores.ts";
 
 const readCopy = Schema.decodeEffect(Copy);
 const day = 86_400_000;
@@ -105,8 +105,10 @@ export const readBack = Effect.gen(function* () {
     isWhole = (yield* bringBack(key, sizes)) && isWhole;
     yield* letOthersIn;
   }
-  const [begun] = yield* sql`SELECT 1 FROM invoices_series LIMIT 1`;
-  const asks = begun && !(isSame && isWhole) ? 1 : 0;
+  // Also one that has never issued anything here, because it may have since the backup.
+  const [issuer] = yield* sql`SELECT 1 FROM invoices_issuers LIMIT 1`;
+  const isSure = isSame && isWhole;
+  const asks = isSure ? answers.sure : issuer ? answers.asked : answers.said;
   if (!isSame) yield* forgetBucket;
   for (const { id } of restores)
     yield* sql`INSERT INTO invoices_read_back (restore_id, asks) VALUES (${id}, ${asks})

@@ -166,6 +166,7 @@ export async function openTheatre() {
           returnTo: "/thanks",
           cameFrom: "/",
           buyer: { name: null, email: "asha@home.example", place: null },
+          taxCode: null,
           metadata: {},
           creates: null,
           opens: null,

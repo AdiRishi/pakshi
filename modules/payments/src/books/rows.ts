@@ -111,6 +111,8 @@ export const Payment = Schema.Struct({
   extension: Text,
   secret: Schema.String,
   title: Schema.String,
+  /** What the tax office calls it, such as a SAC code in India. */
+  taxCode: Text,
   price: Schema.Int,
   /** What a plan costs the first time, if that is another amount. */
   firstPrice: Maybe,
@@ -166,6 +168,8 @@ export const Subscription = Schema.Struct({
   extension: Text,
   secret: Schema.String,
   title: Schema.String,
+  /** What the tax office calls it, such as a SAC code in India. */
+  taxCode: Text,
   price: Schema.Int,
   currency: Schema.String,
   every: Every,

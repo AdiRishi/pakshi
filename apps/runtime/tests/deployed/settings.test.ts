@@ -68,6 +68,7 @@ it("is online without its payment keys, starts no payment and holds no place", a
       amount: { $money: [2500, currency] },
       returnTo: "/booked",
       cameFrom: "/",
+      taxCode: null,
       metadata: {},
       buyer: { name: null, email: "asha@example.com", place: null },
       creates: { bookings: [{ name: "Asha" }] },
