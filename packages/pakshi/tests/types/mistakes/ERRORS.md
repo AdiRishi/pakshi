@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 206 mistakes.
-- 115 answer with a sentence of Pakshi's in the first line.
+- 208 mistakes.
+- 117 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 83 are TypeScript's own message.
 
@@ -2121,4 +2121,24 @@ await cooked.list({ where: { cook: "u1" } });
 
 ```text
 Type 'string' is not assignable to type 'Problem<"Filter by cookId.">'.
+```
+
+## 215. An order by an amount that can be in several currencies
+
+```ts
+await courses.list({ orderBy: { paid: "asc" } });
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"paid can be in several currencies, and an amount in one is neither more nor less than one in another. Sort in your code.">'.
+```
+
+## 216. A price in a form, which has one input for each field
+
+```ts
+gift: field.money({ currency: ["INR", "GBP"] }),
+```
+
+```text
+Property '"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" })."' is missing in type 'Field<"amount", Amount<"GBP"> | Amount<"INR">, Amount<"GBP"> | Amount<"INR">, false, false, false, "edit", "edit">' but required in type 'Problem<"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" }).">'.
 ```

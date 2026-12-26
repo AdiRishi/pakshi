@@ -1168,3 +1168,15 @@ const cooked = defineSite({
 }).data.meals;
 // @ts-expect-error
 await cooked.list({ where: { cook: "u1" } });
+
+// 215. An order by an amount that can be in several currencies
+// @ts-expect-error
+await courses.list({ orderBy: { paid: "asc" } });
+// 216. A price in a form, which has one input for each field
+form({
+  fields: {
+    name: field.text(),
+    // @ts-expect-error
+    gift: field.money({ currency: ["INR", "GBP"] }),
+  },
+});

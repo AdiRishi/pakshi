@@ -132,6 +132,10 @@ export type OrderOf<C> =
             | Prices<F>
             | (M extends "content" | "single" ? "publishedAt" : "createdAt" | "updatedAt")
         ]?: "asc" | "desc";
+      } & {
+        readonly [
+          K in keyof F as F[K] extends { kind: "amount" } ? K : never
+        ]?: Problem<`${K & string} can be in several currencies, and an amount in one is neither more nor less than one in another. Sort in your code.`>;
       }
     : never;
 

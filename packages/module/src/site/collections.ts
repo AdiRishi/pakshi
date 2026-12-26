@@ -107,6 +107,14 @@ type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hid
 type ForAccounts<K, X> = X extends { visitor: "read" | "hidden" }
   ? `visitor belongs to a field of accounts. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
   : never;
+/** What the one input that a form has for a field can't send. */
+type NotInForm<M extends Made, K, X> = M extends "form"
+  ? X extends { kind: "amount" | "price" }
+    ? `A form has one input for ${K & string}, so it takes an amount in one currency, as in field.money({ currency: "GBP" }).`
+    : X extends { kind: "account" }
+      ? `Nobody types the ID of an account into a form. Remove ${K & string}, or write records() from your own code.`
+      : never
+  : never;
 /** Staff save a list and a text as a whole, so what they don't get would be lost. */
 type LostInList<K, X> = X extends { staff: "hidden" }
   ? `${K & string} is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.`
@@ -168,6 +176,7 @@ type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
       : never)
   | FromWrong<F, K>
   | ForAccounts<K, F[K]>
+  | NotInForm<M, K, F[K]>
   | NobodyFills<M, K, F[K], Staff>
   | Inside<M, F[K], Staff>;
 /**

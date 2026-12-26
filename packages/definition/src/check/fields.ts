@@ -82,6 +82,10 @@ function checkField(
         problems.push(
           `${place} holds the ID of an account. Call it like cookId, and include adds cook.`,
         );
+      if (made === "form")
+        problems.push(
+          `${place} names an account, and nobody types its ID into a form. Remove it, or make the collection with records().`,
+        );
       break;
     case "slug":
       if (siblings[field.from]?.kind !== "text")
@@ -125,6 +129,10 @@ function checkField(
         problems.push(`${place} has no currencies, so it could hold no amount. Add them.`);
       if (twice !== undefined)
         problems.push(`${place} has the currency "${twice}" twice. Remove one of them.`);
+      if (made === "form")
+        problems.push(
+          `${place} has several currencies, and a form has one input for each field. Use field.money with one currency.`,
+        );
       if (field.kind === "amount" && field.default) {
         const [, currency] = field.default.$money;
         if (!field.currencies.includes(currency))
