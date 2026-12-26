@@ -393,3 +393,35 @@ it("sells a new product in two sizes and two colours", async () => {
     { isCounted: false },
   ]);
 });
+
+it("pastes warning numbers for several sizes and clears one to follow the shop", async () => {
+  const { product } = await addJumper("Linen jacket", 5);
+  await settle();
+  const page = await openStudio(phone);
+  await page.goto(new URL("/studio/inventory?list=all", page.url()).href);
+  await page.getByRole("combobox", { name: "What are you writing down?" }).click();
+  await page.getByRole("option", { name: "Low stock warnings" }).click();
+  const usual = page.getByRole("textbox", { name: "Shop default" });
+  const small = page.getByRole("textbox", { name: "Warn below: Linen jacket, S" });
+  const save = page.getByRole("button", { name: "Save warnings" });
+  await usual.fill("6");
+  await paste(small, "5\n10");
+  await save.click();
+  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
+  await expect(small).toHaveValue("5");
+  const stock = () => staff.call("stock.of", { products: [product] });
+  expect(await stock()).toMatchObject([
+    { lowAt: 5, isLow: false, free: 5 },
+    { lowAt: 10, isLow: true, free: 5 },
+  ]);
+  await small.click();
+  await small.press("ControlOrMeta+a");
+  await small.press("Backspace");
+  await small.press("Tab");
+  await save.click();
+  await expect(page.getByRole("combobox", { name: "What are you writing down?" })).toBeEnabled();
+  expect(await stock()).toMatchObject([
+    { lowAt: null, isLow: true, free: 5 },
+    { lowAt: 10, isLow: true, free: 5 },
+  ]);
+});

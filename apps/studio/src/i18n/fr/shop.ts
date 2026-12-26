@@ -55,6 +55,9 @@ export const shop: typeof english = {
   },
   stock: {
     howMany: "Combien y en a-t-il ?",
+    low_zero: "Épuisé.",
+    low_one: "Il ne reste qu'un exemplaire à vendre.",
+    low_other: "Il ne reste que {{count}} exemplaires à vendre.",
     uncounted: "Pas encore compté, personne ne peut donc l'acheter.",
     held_one: "Quelqu'un est en train d'en payer un.",
     held_other: "{{count}} sont en train d'être payés.",

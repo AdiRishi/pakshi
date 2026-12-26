@@ -70,6 +70,7 @@ function useList() {
   const rows = query.data?.items.map((item) => ({ ...item, id: item.variant }));
   return {
     rows,
+    usual: query.data?.usual ?? null,
     table: {
       rows,
       total: first.data?.total ?? undefined,
@@ -102,11 +103,10 @@ function useList() {
 
 type Row = Stock & { readonly id: string };
 interface Written {
-  readonly work: Work;
+  readonly usual: number | null;
   readonly numbers: Numbers;
   readonly note: string;
 }
-const nothing: Written = { work: "count", numbers: {}, note: "" };
 
 export function StockPage() {
   const text = useWords(words);
@@ -114,7 +114,7 @@ export function StockPage() {
   const { number } = useFormat();
   const client = useQueryClient();
   const seesProducts = useCan()("products.read");
-  const { rows = [], table } = useList();
+  const { rows = [], table, usual } = useList();
   const [work, setWork] = useState<Work>("count");
   const [opened, setOpened] = useState<Row>();
   /** Names what somebody writes down until it is saved, or they discard it. */
@@ -122,11 +122,17 @@ export function StockPage() {
   /** Those that somebody had counted when they were typed. */
   const [counted, setCounted] = useState<ReadonlySet<string>>(new Set());
 
-  const form = useForm<Pick<Written, "numbers" | "note">>({
-    saved: nothing,
-    save: async ({ note, numbers }) => {
+  const warnings = work === "warnings";
+  const form = useForm<Written>({
+    saved: { numbers: {}, note: "", usual },
+    required: warnings ? ["usual"] : [],
+    save: async ({ note, numbers }, changes) => {
       try {
-        for (const { ask: name, input } of questionsOf(work, said, { once: once.current, note }))
+        for (const { ask: name, input } of questionsOf(work, said, {
+          once: once.current,
+          note,
+          usual: changes.usual ?? undefined,
+        }))
           await api.call(name, input);
       } catch (error) {
         await refreshShopAndMoney(client);
@@ -175,7 +181,7 @@ export function StockPage() {
     setCounted((now) => new Set([...now, ...known]));
     const typed = some.map(([row, units]) => [
       row.variant,
-      typeUnits(numbers[row.variant], row, units),
+      typeUnits(work, numbers[row.variant], row, units),
     ]);
     form.change("numbers", { ...numbers, ...Object.fromEntries(typed) });
   }
@@ -193,13 +199,14 @@ export function StockPage() {
     );
   });
 
-  const freeOf = ({ isCounted, free, held }: Row) => {
+  const freeOf = ({ isCounted, free, held, isLow }: Row) => {
     if (!isCounted) return <Mark tone="waiting">{text.uncounted}</Mark>;
     if (free === null) return text.endless;
     if (free < 0) return <Mark tone="bad">{text.missing(number(-free))}</Mark>;
     if (free === 0) return <Mark tone="bad">{text.soldOut}</Mark>;
     return (
       <>
+        {isLow && <Mark tone="waiting">{text.low}</Mark>}{" "}
         {held > 0 ? text.held(number(free), number(held)) : number(free)}
         {/* A phone has no heading above it. */}
         <span className="@2xl:hidden"> {text.freeOnes}</span>
@@ -210,12 +217,16 @@ export function StockPage() {
     const { variant, onShelf, isCounted } = row;
     if (isEndless(row)) return <span className="text-muted-foreground">{text.endless}</span>;
     const typed = numbers[variant];
-    const known = work === "count" && isCounted && (onShelf ?? -1) >= 0 ? onShelf : null;
+    const known = warnings
+      ? row.lowAt
+      : work === "count" && isCounted && (onShelf ?? -1) >= 0
+        ? onShelf
+        : null;
     return (
       <NumberField
         label={text.numberOf(text.units[work], nameOfThing(row))}
         isLabelHidden
-        min={0}
+        min={warnings ? 1 : 0}
         value={typed ? typed.units : known}
         onChange={(units) => write([[row, { units, isEndless: false }]])}
         error={form.mistakeAt(`numbers.${variant}`)}
@@ -251,8 +262,8 @@ export function StockPage() {
       title={names.stock}
       facts={text.why[work]}
       saving={{
-        submit: text.save(said.length, number(said.length)),
-        note: text.saveWhy,
+        submit: warnings ? text.saveWarnings : text.save(said.length, number(said.length)),
+        note: warnings ? text.warningMail : text.saveWhy,
         done: text.saved,
         onSaved: form.reset,
       }}
@@ -268,8 +279,17 @@ export function StockPage() {
               isDisabled={isWriting}
               hint={isWriting ? text.changeFirst : undefined}
             />
-            {isWriting && (
-              <TextField label={text.note} hint={text.noteWhy} {...form.field("note")} />
+            {warnings ? (
+              <NumberField
+                label={text.usual}
+                min={1}
+                isDisabled={form.isSaving}
+                {...form.field("usual")}
+              />
+            ) : (
+              isWriting && (
+                <TextField label={text.note} hint={text.noteWhy} {...form.field("note")} />
+              )
             )}
           </FieldRow>
         </div>

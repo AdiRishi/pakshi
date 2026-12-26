@@ -37,6 +37,7 @@ export function useCount({ stock, counting }: CountProps) {
     problem: isWrong ? t("fields.notWhole") : isAgain ? t("stock.again") : undefined,
     notes: [
       !isCounted && !typed && t("stock.uncounted"),
+      stock.isLow && text !== null && free !== null && free >= 0 && t("stock.low", { count: free }),
       missing > 0 && t("stock.missing", { count: missing }),
       promised > 0 && missing === 0 && t("stock.promised", { count: promised }),
       held > 0 && t("stock.held", { count: held }),

@@ -20,6 +20,7 @@ export const words = inLanguages({
     freeOnes: "free",
     work: "What are you writing down?",
     works: {
+      warnings: "Low stock warnings",
       count: "What I count",
       receive: "What came in",
       damaged: "What is damaged",
@@ -27,6 +28,8 @@ export const words = inLanguages({
       sold: "What was sold elsewhere",
     },
     why: {
+      warnings:
+        "Warn when fewer than this many are free. Leave a row blank to use the shop default.",
       count: "Count everything on the shelf, also what is sold and not sent yet.",
       receive: "Type how many came. They are added to what is on the shelf.",
       damaged: "Type how many can't be sold any more. They are taken off the shelf.",
@@ -34,12 +37,17 @@ export const words = inLanguages({
       sold: "Type how many you sold in another place, such as a market.",
     },
     units: {
+      warnings: "Warn below",
       count: "On the shelf",
       receive: "Came in",
       damaged: "Damaged",
       lost: "Lost",
       sold: "Sold elsewhere",
     },
+    usual: "Shop default",
+    low: "Low",
+    saveWarnings: "Save warnings",
+    warningMail: "Staff who can see stock get one email a day at most.",
     changeFirst: "Save or discard your numbers before you choose something else.",
     note: "Note",
     noteWhy: "For the history, such as the number of a delivery.",
@@ -96,6 +104,7 @@ export const words = inLanguages({
     freeOnes: "disponibles",
     work: "Que notez-vous ?",
     works: {
+      warnings: "Alertes de stock",
       count: "Ce que je compte",
       receive: "Ce qui est arrivé",
       damaged: "Ce qui est abîmé",
@@ -103,6 +112,8 @@ export const words = inLanguages({
       sold: "Ce qui est vendu ailleurs",
     },
     why: {
+      warnings:
+        "L'alerte se déclenche sous ce seuil. Laissez la case vide pour garder le seuil par défaut.",
       count: "Comptez tout ce qui est en rayon, même ce qui est vendu et pas encore envoyé.",
       receive: "Indiquez combien sont arrivés. Ils s'ajoutent à ce qui est en rayon.",
       damaged: "Indiquez combien ne peuvent plus être vendus. Ils sont retirés du rayon.",
@@ -110,12 +121,18 @@ export const words = inLanguages({
       sold: "Indiquez combien vous avez vendus ailleurs, par exemple sur un marché.",
     },
     units: {
+      warnings: "Seuil d'alerte",
       count: "En rayon",
       receive: "Arrivés",
       damaged: "Abîmés",
       lost: "Perdus",
       sold: "Vendus ailleurs",
     },
+    usual: "Seuil par défaut",
+    low: "Stock faible",
+    saveWarnings: "Enregistrer les alertes",
+    warningMail:
+      "Les membres de l'équipe qui ont accès au stock reçoivent au plus un e-mail par jour.",
     changeFirst: "Enregistrez ou abandonnez vos nombres avant de choisir autre chose.",
     note: "Note",
     noteWhy: "Pour l'historique, par exemple le numéro d'une livraison.",

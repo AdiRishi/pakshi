@@ -29,13 +29,13 @@ import { daysFrom } from "../shop/sales/times.ts";
 import { words } from "./words.ts";
 
 /** How the shop is doing, with only what this person may see. */
-export function ShopParts() {
+export function ShopParts({ isNew }: { isNew: boolean }) {
   const mayOpen = useMayOpen();
   return (
     <>
-      {mayOpen("/shop/sales") && <Sales />}
+      {!isNew && mayOpen("/shop/sales") && <Sales />}
       {mayOpen("/inventory") && <RunningOut />}
-      {mayOpen("/shop/sales") && <BestSellers />}
+      {!isNew && mayOpen("/shop/sales") && <BestSellers />}
     </>
   );
 }
@@ -140,19 +140,18 @@ function RunningOut() {
   const text = useWords(words);
   const { number } = useFormat();
   const query = useQuery({
-    ...ask("stock.list", { show: "low", search: null, cursor: null, limit: 5 }),
+    ...ask("stock.list", { show: "warnings", search: null, cursor: null, limit: 5 }),
     ...followsSales,
   });
   const rows = (query.data?.items ?? []).map((stock): LinkRow => ({
     id: stock.variant,
     label: nameOfThing(stock),
-    end: !stock.isCounted ? (
-      <Mark tone="waiting">{text.notCounted}</Mark>
-    ) : (stock.free ?? 0) > 0 ? (
-      text.left(number(stock.free ?? 0))
-    ) : (
-      <Mark tone="bad">{text.soldOut}</Mark>
-    ),
+    end:
+      (stock.free ?? 0) > 0 ? (
+        text.left(number(stock.free ?? 0))
+      ) : (
+        <Mark tone="bad">{text.soldOut}</Mark>
+      ),
     link: <Link to="/inventory" search={{ list: "all", q: nameOfThing(stock) }} />,
   }));
   if (!rows.length && !query.isLoadingError) return null;
