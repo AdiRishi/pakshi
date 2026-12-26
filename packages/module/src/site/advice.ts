@@ -28,6 +28,7 @@ export const advice = {
   access:
     'Access belongs to accounts. Add accounts: { join: "anyone" } to defineSite in src/site.ts.',
   payments: 'Add payments: { currencies: { GBP: "stripe" } } to defineSite in src/site.ts.',
+  noCart: "site.system has no visitor, and a cart belongs to one. Use site.shop in a page.",
   shop: 'Add shop: { deliverTo: ["GB"] } to defineSite in src/site.ts.',
   email: 'Add email: { from: "hello@your-domain.example" } to defineSite in src/site.ts.',
   businessSends:

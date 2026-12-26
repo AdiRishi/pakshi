@@ -1,0 +1,36 @@
+import { Records } from "@repo/data";
+import { Call } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { Books } from "../books/books.ts";
+import type { Payment } from "../books/rows.ts";
+import { isTheirs } from "../rules/purchase.ts";
+import type { RecordName } from "../rules/taking-over.ts";
+import { currentPerson } from "../starting/people.ts";
+
+/** Whether a payment or a subscription belongs to whoever asks. The business may see all of them. */
+export const mayAsk = Effect.gen(function* () {
+  const { visitor, extension } = yield* Call;
+  const accountId = (yield* currentPerson)?.id ?? null;
+  return (row: Pick<Payment, "accountId" | "guest" | "extension">) =>
+    row.extension === extension &&
+    (visitor === null || isTheirs(row, { accountId, guest: visitor.guest }));
+});
+
+/** Whether whoever asks owns a record. A visitor owns none that belongs to no account. */
+export const owns = Effect.fnUntraced(function* (record: RecordName) {
+  if ((yield* Call).visitor === null) return true;
+  const found = yield* (yield* Records).find(record);
+  const accountId = (yield* currentPerson)?.id ?? null;
+  return accountId !== null && found?.isOwned === true && found.accountId === accountId;
+});
+
+/** Whether whoever asks may cancel a record: it is theirs, or belongs to nobody and they bought it. */
+export const mayCancel = Effect.fnUntraced(function* (record: RecordName) {
+  if (yield* owns(record)) return true;
+  const { sql, payments } = yield* Books;
+  if ((yield* (yield* Records).find(record))?.isOwned !== false) return false;
+  const [bought] = yield* payments.find(sql`id IN (SELECT payment_id FROM payments_created
+    WHERE collection = ${record.collection} AND record_id = ${record.id})`);
+  return bought !== undefined && (yield* mayAsk)(bought);
+});

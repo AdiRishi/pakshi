@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 262 mistakes.
-- 152 answer with a sentence of Pakshi's in the first line.
+- 265 mistakes.
+- 154 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 100 are TypeScript's own message.
+- 101 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2691,4 +2691,34 @@ records({ fields: { opened: field.date() } });
 
 ```text
 Property '"Pakshi uses the name opened itself. Remove the field, or choose another name."' is missing in type 'Field<"date", string, string, false, false, false, "edit", "edit">' but required in type 'Problem<"Pakshi uses the name opened itself. Remove the field, or choose another name.">'.
+```
+
+## 261. Somebody else's payments in a page
+
+```ts
+await Array.fromAsync(school.payments.all({ accountId: "x" }));
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"site finds only what the visitor paid. Remove accountId.">'.
+```
+
+## 262. The subscriptions of nobody
+
+```ts
+await school.system.payments.subscriptions();
+```
+
+```text
+Expected 1 arguments, but got 0.
+```
+
+## 263. A cart without a visitor
+
+```ts
+await store.system.shop.checkout({ returnTo: "/" });
+```
+
+```text
+Object literal may only specify known properties, and 'returnTo' does not exist in type 'Problem<"site.system has no visitor, and a cart belongs to one. Use site.shop in a page.">'.
 ```

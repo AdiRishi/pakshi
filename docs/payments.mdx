@@ -246,16 +246,16 @@ The first payment of a membership can need an answer of the buyer, for example a
 ```ts
 const pounds = (amount: number) => money(amount, "GBP");
 
-/** Cancels the booking and gives back all that was paid for it. The places are free at once. */
-const cancel = (id: string) => site.payments.refund({ bookings: id });
+/** Cancels the booking and gives back all that was paid for it. The places are free at once. Check who asks first. */
+const cancel = (id: string) => site.system.payments.refund({ bookings: id });
 
 /** Cancels it and gives back ten pounds. */
 const cancelLate = (id: string) =>
-  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: false });
+  site.system.payments.refund({ bookings: id }, { amount: pounds(10), keep: false });
 
 /** Gives back ten pounds, and they still come. */
 const sorry = (id: string) =>
-  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
+  site.system.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
 ```
 
 `refund(payment.id)` gives back one payment, deletes the records that it created, and ends the access that it gave. That also works for a payment of zero, such as a free place: no money moves, and the place is free again. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own. In a button, only [staff who may give money back](./studio.mdx#who-may-press-a-button) get through this line.
@@ -420,7 +420,7 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 - **Show `price.text`.** `price.minorUnits` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
 - **Somebody who is signed in finds only what their account paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest paid moves to their account when they sign in with the same email address.
-- **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link), or by reading the record with `site.data` first. That finds only the visitor's own.
+- **In a page, `site.payments` is about the visitor.** `refund` gives back only what they paid, and cancels only their own record, or one without an owner that they bought. Anything else is `not_found`. `list` and `bills` show everything about a record of their own, and of any other only what they paid or started. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and go on with `site.system.payments`.
 - **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
 - **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.
 
