@@ -11,7 +11,7 @@ export const Route = createFileRoute("/$language")({
   loader({ params }) {
     const language = languages.find((known) => known === params.language);
     if (!language) throw notFound();
-    return openFront({ data: { language } });
+    return openFront({ language });
   },
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Front,

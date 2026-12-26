@@ -2,7 +2,8 @@ import { startTestSite } from "pakshi/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Answers } from "../src/answers";
-import { readInvitation, saveAnswers } from "../src/invitation";
+import { sendAnswers } from "../src/calls";
+import { readInvitation } from "../src/invitation";
 import { site } from "../src/site";
 import type { Part } from "../src/wedding";
 
@@ -27,11 +28,11 @@ function invite(name: string, people: number, invitedTo: readonly Part[] = ["wed
     return {
       ids,
       token,
-      answer: (reply: (place: number) => Omit<Answers["guests"][number], "id"> = () => yes) =>
+      answer: (reply: (place: number) => Omit<Answers["guests"][number], "guestId"> = () => yes) =>
         guest.run(() =>
-          saveAnswers(token, {
-            song: "",
-            guests: ids.map((guestId, place) => ({ id: guestId, ...reply(place) })),
+          sendAnswers({
+            token,
+            guests: ids.map((guestId, place) => ({ guestId, ...reply(place) })),
           }),
         ),
       read: () => guest.run(() => readInvitation(token)),
@@ -61,18 +62,18 @@ describe("one household", () => {
 
   it("saves nothing while somebody has no answer or no dinner", async () => {
     const menons = await invite("Menons", 2);
-    expect(await menons.answer((place) => (place ? { ...yes, main: undefined } : yes))).toBe(
-      "incomplete",
-    );
+    const answer = await menons.answer((place) => (place ? { ...yes, main: null } : yes));
+    expect(answer).toMatchObject({ code: "incomplete" });
     expect((await menons.read()).guests).toMatchObject([{ wedding: null }, { wedding: null }]);
   });
 
   it("can't answer for another household", async () => {
     const mine = await invite("Kowalskis", 1);
     const other = await invite("Frasers", 1);
-    const [id = ""] = other.ids;
-    const answer = guest.run(() => saveAnswers(mine.token, { song: "", guests: [{ id, ...yes }] }));
-    expect(await answer).toBe("incomplete");
+    const [guestId = ""] = other.ids;
+    const guests = [{ guestId, ...yes }];
+    const answer = await guest.run(() => sendAnswers({ token: mine.token, guests }));
+    expect(answer).toMatchObject({ code: "incomplete" });
     expect((await other.read()).guests).toMatchObject([{ wedding: null }]);
   });
 });
@@ -80,15 +81,18 @@ describe("one household", () => {
 describe("the bus", () => {
   it("gives the last seat to one of two who ask at once, and passes one on inside a household", async () => {
     const early = await invite("Early", 47);
-    expect(await early.answer(() => ({ ...yes, bus: true }))).toBe("saved");
+    expect(await early.answer(() => ({ ...yes, bus: true }))).toMatchObject({ ok: true });
     const [one, two] = [await invite("One", 2), await invite("Two", 2)];
     const first = (place: number) => ({ ...yes, bus: place === 0 });
-    expect((await Promise.all([one.answer(first), two.answer(first)])).toSorted()).toEqual([
-      "busFull",
+    const both = await Promise.all([one.answer(first), two.answer(first)]);
+    expect(both.map((answer) => (answer.ok ? "saved" : answer.code)).toSorted()).toEqual([
+      "bus_full",
       "saved",
     ]);
     const lucky = (await one.read()).guests.some(({ bus }) => bus) ? one : two;
-    expect(await lucky.answer((place) => ({ ...yes, bus: place === 1 }))).toBe("saved");
+    expect(await lucky.answer((place) => ({ ...yes, bus: place === 1 }))).toMatchObject({
+      ok: true,
+    });
     expect((await lucky.read()).guests).toMatchObject([{ bus: false }, { bus: true }]);
     await early.answer(() => ({ ...yes, wedding: "No", bus: true }));
     expect((await lucky.read()).busSeatsLeft).toBe(47);
@@ -106,10 +110,14 @@ describe("the barn", () => {
 
   it("holds 120, and takes a household as a whole or not at all", async () => {
     const pair = await invite("Pair", 2);
-    expect(await pair.answer()).toBe("barnFull");
+    expect(await pair.answer()).toMatchObject({ code: "barn_full" });
     expect((await pair.read()).guests).toMatchObject([{ wedding: null }, { wedding: null }]);
-    expect(await pair.answer((place) => ({ ...yes, wedding: place ? "Yes" : "No" }))).toBe("saved");
-    expect(await pair.answer((place) => ({ ...yes, wedding: place ? "No" : "Yes" }))).toBe("saved");
+    expect(await pair.answer((place) => ({ ...yes, wedding: place ? "Yes" : "No" }))).toMatchObject(
+      { ok: true },
+    );
+    expect(await pair.answer((place) => ({ ...yes, wedding: place ? "No" : "Yes" }))).toMatchObject(
+      { ok: true },
+    );
     expect(
       await guest.run(() => site.system.data.guests.count({ where: { wedding: "Yes" } })),
     ).toBe(120);

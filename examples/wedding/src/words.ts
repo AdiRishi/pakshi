@@ -47,16 +47,6 @@ const en = {
   sending: "Sending…",
   saved: "Thank you! We have your answers.",
   savedMore: "This page stays here. Come back when something changes.",
-  problems: {
-    closed: (number: string) => `We have stopped counting. Please call Meera on ${phone(number)}.`,
-    barnFull: (number: string) =>
-      `Nothing is saved yet. The barn is so full that there isn't a place for all of you. Please call Meera on ${phone(number)}, and she will look for one.`,
-    busFull:
-      "Nothing is saved yet. There aren't enough seats left on the bus. Please ask for fewer, and send your answers again.",
-    incomplete:
-      "Nothing is saved yet, because an answer is missing. Load this page again and answer for everybody.",
-    offline: "This didn't reach us. Check your internet, and press the button again.",
-  },
   yourAnswers: "Your answers",
   change: "Change our answers",
   closed: (number: string) =>
@@ -75,6 +65,7 @@ const en = {
   addingPhotos: (done: number, all: number) => `Adding ${done} of ${all}…`,
   photoProblem: (name: string) => `${name} couldn't be added.`,
   photoTooLarge: "Photos can have up to 20 MB each.",
+  photosLater: "It is too early for photos.",
   photoLimit: "That was a lot of photos. Please go on in an hour.",
   photoFrom: (name: string) => `Photo from ${name}`,
   morePhotos: "Show more",
@@ -136,16 +127,6 @@ const pl: typeof en = {
   sending: "Wysyłamy…",
   saved: "Dziękujemy! Mamy Wasze odpowiedzi.",
   savedMore: "Ta strona tu zostaje. Wróćcie, jeśli coś się zmieni.",
-  problems: {
-    closed: (number) => `Już policzyliśmy gości. Zadzwońcie do Meery: ${phone(number)}.`,
-    barnFull: (number) =>
-      `Nic nie zostało jeszcze zapisane. Stodoła jest tak pełna, że nie ma miejsca dla Was wszystkich. Zadzwońcie do Meery: ${phone(number)}, a ona poszuka.`,
-    busFull:
-      "Nic nie zostało jeszcze zapisane. W autobusie nie ma tylu wolnych miejsc. Zaznaczcie mniej i wyślijcie odpowiedzi jeszcze raz.",
-    incomplete:
-      "Nic nie zostało jeszcze zapisane, bo brakuje odpowiedzi. Otwórzcie stronę jeszcze raz i odpowiedzcie za każdego.",
-    offline: "To do nas nie dotarło. Sprawdźcie internet i naciśnijcie przycisk jeszcze raz.",
-  },
   yourAnswers: "Wasze odpowiedzi",
   change: "Zmień odpowiedzi",
   closed: (number) =>
@@ -164,6 +145,7 @@ const pl: typeof en = {
   addingPhotos: (done, all) => `Dodajemy ${done} z ${all}…`,
   photoProblem: (name) => `Nie udało się dodać: ${name}.`,
   photoTooLarge: "Jedno zdjęcie może mieć najwyżej 20 MB.",
+  photosLater: "Na zdjęcia jest jeszcze za wcześnie.",
   photoLimit: "To było dużo zdjęć. Resztę dodajcie za godzinę.",
   photoFrom: (name) => `Zdjęcie od: ${name}`,
   morePhotos: "Pokaż więcej",
@@ -180,6 +162,26 @@ const pl: typeof en = {
     reminderSubject: "Przyjedziecie? Leela i Tomasz, 19 czerwca",
     reminder: (day) =>
       `Nie mamy jeszcze wszystkich Waszych odpowiedzi, a kucharz chce wiedzieć, ile kupić ziemniaków. Napiszcie nam do ${day}, także jeśli nie możecie przyjechać.`,
+  },
+};
+
+/** Why the answers of a household weren't saved. Meera's number stands below, where she can help. */
+export const problems = {
+  closed: {
+    en: "We have stopped counting. Please call Meera.",
+    pl: "Już policzyliśmy gości. Zadzwońcie do Meery.",
+  },
+  barn_full: {
+    en: "Nothing is saved yet. The barn is so full that there isn't a place for all of you. Please call Meera, and she will look for one.",
+    pl: "Nic nie zostało jeszcze zapisane. Stodoła jest tak pełna, że nie ma miejsca dla Was wszystkich. Zadzwońcie do Meery, a ona poszuka.",
+  },
+  bus_full: {
+    en: "Nothing is saved yet. There aren't enough seats left on the bus. Please ask for fewer, and send your answers again.",
+    pl: "Nic nie zostało jeszcze zapisane. W autobusie nie ma tylu wolnych miejsc. Zaznaczcie mniej i wyślijcie odpowiedzi jeszcze raz.",
+  },
+  incomplete: {
+    en: "Nothing is saved yet, because an answer is missing. Load this page again and answer for everybody.",
+    pl: "Nic nie zostało jeszcze zapisane, bo brakuje odpowiedzi. Otwórzcie stronę jeszcze raz i odpowiedzcie za każdego.",
   },
 };
 
