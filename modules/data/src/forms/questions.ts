@@ -1,12 +1,10 @@
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { DataInput } from "../contract/index.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { Question } from "../contract/staff/records.ts";
-import { orRefuse, refuseIf } from "../refusals.ts";
 import { findForRecords, mayDo } from "../studio/find.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -18,15 +16,13 @@ const Asked = Schema.Struct({
   revision: Schema.String,
 });
 
+const readAsked = rowsOf(Asked);
+
 /** What staff ask in these forms. A form without questions isn't in it. */
 const readQuestions = Effect.fnUntraced(function* (forms: readonly string[]) {
   const { sql } = yield* Database;
-  const rows = yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Asked,
-    execute: () => sql`SELECT form, questions, revision FROM pakshi_questions
-      WHERE form IN (SELECT value FROM json_each(${JSON.stringify(forms)}))`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  const rows = yield* readAsked(sql`SELECT form, questions, revision FROM pakshi_questions
+    WHERE ${isOneOf(sql, "form", forms)}`);
   return new Map(rows.map((row) => [row.form, row]));
 });
 
@@ -53,21 +49,24 @@ export const saveQuestions = Effect.fnUntraced(function* ({
   questions,
   revision,
 }: StaffInput<"records.save_questions">) {
-  const { sql, batch } = yield* Database;
-  const refuse = yield* refuseIf;
+  const { sql } = yield* Database;
   const { whole } = yield* findForRecords(form);
   yield* mayDo(whole, "changeQuestions");
   const { name } = whole;
   const next = crypto.randomUUID();
   const text = writeQuestions(questions);
-  yield* batch([
-    refuse(
-      staffRefusal("condition", forStaff.said("questions.changed"), { collection: name }),
-      `SELECT 1 WHERE ? IS NOT (SELECT revision FROM pakshi_questions WHERE form = ?)`,
-      [revision, name],
-    ),
-    sql`INSERT INTO pakshi_questions (form, questions, revision) VALUES (${name}, ${text}, ${next})
-      ON CONFLICT (form) DO UPDATE SET questions = excluded.questions, revision = excluded.revision`,
-  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  yield* transaction(
+    Effect.gen(function* () {
+      const found = (yield* readQuestions([name])).get(name);
+      if ((found?.revision ?? null) !== revision)
+        return yield* staffRefusal("condition", forStaff.said("questions.changed"), {
+          collection: name,
+        });
+      yield* sql`INSERT INTO pakshi_questions (form, questions, revision)
+        VALUES (${name}, ${text}, ${next})
+        ON CONFLICT (form) DO UPDATE SET questions = excluded.questions,
+          revision = excluded.revision`;
+    }),
+  );
   return { revision: next };
 });

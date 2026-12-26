@@ -3,19 +3,20 @@ import type { Said } from "@repo/definition/texts";
 import { dayOf, firstDayKept } from "@repo/definition/values";
 import { momentOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs } from "@repo/module/runtime";
+import { Call, Database, Jobs, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { refusalOf, wasPaidFor } from "./refusals.ts";
+import { wasPaidFor } from "./refusals.ts";
 import { Collections } from "./schema/collections.ts";
 import type { Collection } from "./schema/layout.ts";
 import { identifier, literal } from "./schema/text.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { NeededUntil, stillGoing } from "./writing/after-deleting.ts";
 import type { Change } from "./writing/changes.ts";
-import { statementsFor } from "./writing/statements.ts";
+import { partsFor } from "./writing/parts-for.ts";
+import { carryOut } from "./writing/parts.ts";
 
 const atOnce = 100;
 /**
@@ -75,7 +76,7 @@ export const forgetPastRetain = Effect.gen(function* () {
  * stayed, and why the first one did. While somebody pays for a record its time doesn't count.
  */
 export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.payloadSchema.Type) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const collection = collections.get(input.collection);
   if (!collection) return;
@@ -100,12 +101,9 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
       forever: true,
       unlessNeededSince: since,
     };
-    return yield* batch(yield* statementsFor(collections, [change], now)).pipe(
+    return yield* transaction(Effect.flatMap(partsFor(collections, [change], now), carryOut)).pipe(
       Effect.as(null),
-      Effect.catchTag("RuleBroken", (broken) => {
-        const refusal = refusalOf(broken);
-        return refusal ? Effect.succeed(refusal) : Effect.die(broken);
-      }),
+      Effect.catchTag("Refusal", Effect.succeed),
     );
   });
 

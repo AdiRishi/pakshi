@@ -1,15 +1,15 @@
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Database, Refusal, staffRefusal } from "@repo/module/runtime";
+import { Database, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { Row } from "../../contract/index.ts";
 import type { StaffInput } from "../../contract/staff.ts";
-import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
-import { identifier } from "../../schema/text.ts";
 import { forStaff } from "../../texts/staff/index.ts";
-import { statementsFor } from "../../writing/statements.ts";
+import type { Change } from "../../writing/changes.ts";
+import { partsFor } from "../../writing/parts-for.ts";
+import { carryOut } from "../../writing/parts.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo, type Found } from "../find.ts";
 import { recordAfter } from "./open.ts";
@@ -81,39 +81,29 @@ export const deleteRecord = Effect.fnUntraced(function* ({
   return null;
 });
 
-const changedRule = "records.changed_since";
-
 /** Its place, and what no two records share, may belong to somebody else by now. */
 export const bringBackRecord = Effect.fnUntraced(function* ({
   collection: name,
   id,
   version,
 }: StaffInput<"records.bring_back">) {
-  const { batch, guard, sql } = yield* Database;
+  const { sql } = yield* Database;
   const { whole: collection } = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
   const target = { where: { text: "e.id = ?", values: [id] }, account: null };
-  const statements = yield* statementsFor(
+  const again: Change = { change: "bringBack", collection, target, version: crypto.randomUUID() };
+  const parts = yield* partsFor(
     yield* (yield* Collections).all,
-    [{ change: "bringBack", collection, target, version: crypto.randomUUID() }],
+    [again],
     yield* Clock.currentTimeMillis,
   );
-  const isOther =
-    version === undefined
-      ? []
-      : [
-          guard(
-            changedRule,
-            sql.unsafe(
-              `SELECT 1 FROM ${identifier(collection.table)} WHERE id = ? AND version <> ?`,
-              [id, version],
-            ),
-          ),
-        ];
-  yield* batch([...isOther, ...statements]).pipe(
-    Effect.catchTag("RuleBroken", (broken) =>
-      broken.rule === changedRule ? Effect.fail(changedSince(name)) : orRefuse(broken),
-    ),
+  yield* transaction(
+    Effect.gen(function* () {
+      const [other] = yield* sql`SELECT 1 FROM ${sql(collection.table)}
+        WHERE id = ${id} AND version <> ${version ?? null}`;
+      if (other) return yield* changedSince(name);
+      yield* carryOut(parts);
+    }),
   );
   return yield* recordAfter({ collection: name, id });
 });
