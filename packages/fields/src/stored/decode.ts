@@ -204,7 +204,9 @@ export function decode(
     const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
     if ((isSecret && !withPrivate) || (field.kind === "transcript" && !whole)) return [];
     const value = storedOr(name, field, stored);
-    return [[name, value === null ? null : decodeValue(field, value, isPrivate || isSecret)]];
+    if (value !== null) return [[name, decodeValue(field, value, isPrivate || isSecret)]];
+    // Nobody has to ask whether a list is there before going through it.
+    return [[name, field.kind === "list" || field.kind === "blocks" ? [] : null]];
   });
   return Object.fromEntries(values);
 }

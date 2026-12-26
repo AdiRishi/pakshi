@@ -386,7 +386,7 @@ A [form](./forms.mdx) has no `todo`. If staff have to decide something about wha
 - **Records can't be translated and have no drafts.** If staff write it for visitors to read, it is [content](./content.mdx).
 - **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. It works on a collection and on a single field. Mark a field with `staff: "read"` if only your code changes it. With `staff: "hidden"`, Studio never gets the field: no list, search, title or download has it. A hidden collection also gives no names: a record that points at one shows its own first value instead. A hidden field can't be inside a list.
 - **A field that staff can't fill in needs a default or `optional: true`** if staff can add records.
-- **`unique` compares texts letter by letter.** Turn an email address into lower case first, with `z.email().toLowerCase()`.
+- **`unique` compares texts letter by letter,** so "A12" and "a12" are two records. Only a text with `format: "email"` is kept and found in small letters, however somebody typed it.
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.
 - **Name the fields that you filter or sort by in `indexes`.** Without one, a large collection gets slow.
 - **A filter with `undefined` in it is an error,** because it would match everything. Leave the line out instead.

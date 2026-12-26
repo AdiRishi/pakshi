@@ -54,6 +54,9 @@ export function toScalar(field: FieldDefinition, value: Json): Scalar | undefine
     case "time":
       return Predicate.isString(value) && isTimeOfDay(value) ? value : undefined;
     case "text":
+      if (!Predicate.isString(value)) return undefined;
+      // Ann@x.org and ann@x.org reach one person, and `unique` compares letter by letter.
+      return field.format === "email" ? value.toLowerCase() : value;
     case "slug":
     case "select":
     case "reference":

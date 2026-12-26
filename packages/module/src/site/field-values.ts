@@ -29,8 +29,10 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
         ? Long<F[K], Whole, K>
         : never
       : Long<F[K], Whole, K>
-  ]: ValueOf<F[K], P> | (F[K] extends { optional: true } ? null : never);
+  ]: ValueOf<F[K], P> | (F[K] extends { optional: true } ? Empty<F[K]> : never);
 }>;
+/** A list without items is an empty list, so only other fields can be `null`. */
+type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;
 
 type InputOf<X, InTest extends boolean = false> =
   X extends ListField<infer F, any, any>

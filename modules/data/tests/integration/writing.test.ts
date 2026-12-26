@@ -455,3 +455,28 @@ it("forgets a record for good with what belongs to it, also one that was deleted
   await expect(site.delete("families", mehta, true)).rejects.toMatchObject({ code: "not_found" });
   expect(await site.get("families", lind)).toMatchObject({ name: "Lind" });
 });
+
+it("finds an email however it was typed, and reads a list that nobody filled as an empty one", async () => {
+  const site = await openSite(
+    siteOf({
+      members: collection(
+        "records",
+        {
+          email: { kind: "text", format: "email" },
+          visits: { kind: "list", optional: true, fields: { day: { kind: "date" } } },
+        },
+        { unique: [["email"]] },
+      ),
+    }),
+  );
+  const ana = await site.create("members", { email: "Ana@Example.com" });
+
+  expect(ana).toMatchObject({ email: "ana@example.com", visits: [] });
+  expect(await site.get("members", { email: "ANA@example.com" })).toMatchObject({ id: ana.id });
+  const { items } = await site.list("members", { where: { email: "Ana@Example.COM" } });
+  expect(items).toHaveLength(1);
+  await expect(site.create("members", { email: "ana@EXAMPLE.com" })).rejects.toMatchObject({
+    code: "duplicate",
+    fields: ["email"],
+  });
+});

@@ -68,10 +68,12 @@ const meaningOf = (name: string, field: FieldDefinition) =>
   ]);
 
 const emptyOf = (field: FieldDefinition): Json => {
+  // A list without items reads as an empty one, also where it is optional.
+  if (field.kind === "list") return [];
   if ("optional" in field && field.optional) return null;
   if ("default" in field && field.default !== undefined) return field.default;
   if (field.kind === "boolean") return false;
-  return field.kind === "list" || (field.kind === "select" && field.many) ? [] : null;
+  return field.kind === "select" && field.many ? [] : null;
 };
 
 /** What every release should find, as a plain list of what was written. */
@@ -374,7 +376,7 @@ it("keeps the values of renamed fields, while the release before goes on and aft
       people: [{ name: "Asha" }],
       food: [{ type: "dinner", from: "18:30" }],
     },
-    { night: "2027-01-02", reference: "b", food: null },
+    { night: "2027-01-02", reference: "b", food: [] },
   ]);
   const third = { placeId: room, night: "2027-01-03", reference: "c", people: [{ name: "Tom" }] };
   await expect(site.create("stays", { ...third, night: "2027-01-02" })).rejects.toMatchObject({
