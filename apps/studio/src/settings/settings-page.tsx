@@ -8,7 +8,7 @@ import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
-import { emailTones } from "./connections-page.tsx";
+import { toneOfEmails } from "./connections-page.tsx";
 import { deliveriesQuery, type Delivery } from "./delivery/data.ts";
 import { words as deliveryWords } from "./delivery/words.ts";
 import { emailStandingQuery } from "./emails/data.ts";
@@ -75,7 +75,7 @@ function useConnections(enabled: boolean): Line {
   const { data: emails } = useQuery({ ...emailStandingQuery, enabled });
   const { data: items = [] } = useQuery({ ...attentionQuery, enabled });
   const failed = items.filter(({ section }) => section === "problem").length;
-  const noEmails = emails?.from && emailTones[emails.state] === "bad";
+  const noEmails = emails?.from && toneOfEmails(emails) === "bad";
   return {
     detail: [
       ...providers.map(({ title, state }) => works(title, states[state])),

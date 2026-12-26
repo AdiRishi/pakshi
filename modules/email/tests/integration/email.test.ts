@@ -467,4 +467,12 @@ it("says that emails work only while the last one went out", async () => {
   code = "E_RECIPIENT_SUPPRESSED";
   // The page doesn't name whoever didn't get it, because this role may not see people.
   expect(await standing("ben@home.example")).toMatchObject({ state: "refused", why: null });
+  // A release can give the site another address, of which nobody knows anything yet.
+  code = undefined;
+  expect(await standing()).toMatchObject({ state: "ready" });
+  await site.rows("UPDATE email_last SET address = 'old@school.example'");
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+    state: "unused",
+    lastSentAt: null,
+  });
 });

@@ -101,8 +101,9 @@ function Emails() {
       action={canTry ? { label: text.tryEmail, onAction: tryOne } : undefined}
     >
       <Loaded from={query}>
-        {({ state: now, from: address, lastSentAt, why }) =>
-          address === null ? (
+        {(standing) => {
+          const { state: now, from: address, lastSentAt, why } = standing;
+          return address === null ? (
             <>
               <p>
                 <Mark tone="neutral">{text.sendsNone}</Mark>
@@ -112,15 +113,15 @@ function Emails() {
           ) : (
             <>
               <p>
-                <Mark tone={emailTones[now]}>{text.emailStates[now]}</Mark>
+                <Mark tone={toneOfEmails(standing)}>{text.emailStates[now]}</Mark>
               </p>
               <p className="text-pretty">{why ?? text.sends[now](address)}</p>
               {lastSentAt !== null && now !== "pretend" && (
                 <p className="text-muted-foreground">{text.lastSent(momentInside(lastSentAt))}</p>
               )}
             </>
-          )
-        }
+          );
+        }}
       </Loaded>
     </Section>
   );
@@ -135,7 +136,7 @@ const tones: Record<Provider["state"], Tone> = {
   pretend: "neutral",
 };
 
-export const emailTones: Record<Answer<"email.standing">["state"], Tone> = {
+const emailTones: Record<Answer<"email.standing">["state"], Tone> = {
   ready: "good",
   unverified: "bad",
   refused: "bad",
@@ -143,6 +144,10 @@ export const emailTones: Record<Answer<"email.standing">["state"], Tone> = {
   missing: "bad",
   pretend: "neutral",
 };
+
+/** One reader who didn't get theirs says nothing about the others. */
+export const toneOfEmails = ({ state, why }: Answer<"email.standing">) =>
+  state === "refused" && why === null ? "waiting" : emailTones[state];
 
 function OneProvider({ provider }: { provider: Provider }) {
   const text = useWords(words);

@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Delivery } from "./delivery.ts";
+import { senderOf } from "./jobs.ts";
 
 const readLast = rowsOf(
   Schema.Struct({
@@ -24,7 +25,9 @@ function stateAfter(trouble: "sender" | "reader" | "service" | null, sentAt: num
 export const standing = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { email } = (yield* Call).release.definition;
-  const [last] = yield* readLast(sql`SELECT sent_at AS sentAt, trouble, says FROM email_last`);
+  const address = email && senderOf(email.from, "").address;
+  const [last] = yield* readLast(sql`SELECT sent_at AS sentAt, trouble, says FROM email_last
+    WHERE address = ${address ?? null}`);
   const { sentAt = null, trouble = null, says = null } = last ?? {};
   const connected = yield* (yield* Delivery).state;
   return {
