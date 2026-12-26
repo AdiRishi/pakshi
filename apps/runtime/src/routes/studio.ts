@@ -12,8 +12,9 @@ const site = new URL(bindings.SITE_ADDRESS).origin;
 const protection = {
   "Content-Security-Policy": [
     "default-src 'self'",
-    // A photo that is about to be uploaded, and the QR code for an authenticator app.
-    "img-src 'self' blob: data:",
+    // A photo that is about to be uploaded, the QR code for an authenticator app, and the logo in the
+    // preview of an email, whose addresses are those of the site.
+    `img-src 'self' blob: data: ${site}`,
     // TipTap and dnd-kit move things with inline styles.
     "style-src 'self' 'unsafe-inline'",
     // The page of the site beside the editor.

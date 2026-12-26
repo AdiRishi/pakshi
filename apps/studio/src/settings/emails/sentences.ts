@@ -1,0 +1,54 @@
+import { directionOf } from "@repo/definition/texts";
+
+import type { OpenedEmail } from "./data.ts";
+
+type InOneLanguage = OpenedEmail["languages"][number];
+export type Place = OpenedEmail["places"][number];
+export type Sentences = Readonly<Record<Place, string>>;
+type Values = OpenedEmail["values"];
+
+const swap = (text: string, names: ReadonlyMap<string, string>) =>
+  text.replaceAll(/\{([^{}]*)\}/gu, (whole, name: string) => names.get(name) ?? whole);
+
+const inEveryPlace = (sentence: (place: Place) => string): Sentences => ({
+  subject: sentence("subject"),
+  heading: sentence("heading"),
+  opening: sentence("opening"),
+  note: sentence("note"),
+  button: sentence("button"),
+});
+
+/**
+ * A value as people see it in a text, such as "{Number of the order}". Signs that nobody sees keep its
+ * braces around it in an Arabic sentence.
+ */
+export const shownValue = (label: string, language: string) =>
+  directionOf(language) === "rtl" ? `\u2068{${label}}\u2069` : `{${label}}`;
+
+const forPeople = (texts: InOneLanguage["texts"], values: Values, language: string) => {
+  const names = new Map(values.map(({ name, label }) => [name, shownValue(label, language)]));
+  return inEveryPlace((place) => swap(texts[place] ?? "", names));
+};
+
+export const forEmail = (sentences: Sentences, values: Values) => {
+  const names = new Map(values.map(({ name, label }) => [label, `{${name}}`]));
+  return inEveryPlace((place) => swap(sentences[place].replaceAll(/[\u2068\u2069]/gu, ""), names));
+};
+
+/** What the Runtime needs to show it or to send it, also before anybody has saved. */
+export const draftOf = (
+  { id, places, values }: OpenedEmail,
+  language: string,
+  sentences: Sentences,
+) => ({
+  id,
+  language,
+  ...(places.length > 0 && { texts: forEmail(sentences, values) }),
+});
+
+export const pakshisSentences = ({ pakshis, language }: InOneLanguage, values: Values) =>
+  forPeople(pakshis, values, language);
+
+/** What the email says now: the words of the staff, and those of Pakshi where staff have none. */
+export const sentencesNow = ({ pakshis, texts, language }: InOneLanguage, values: Values) =>
+  forPeople({ ...pakshis, ...texts }, values, language);
