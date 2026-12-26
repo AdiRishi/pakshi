@@ -36,7 +36,7 @@ export const fr = translation<typeof en>()({
   "log.phone": "Téléphone",
   "log.secretEmail": "Un e-mail secret",
   "log.to": "À",
-  "log.toStaff": "Toute l'équipe",
+  "log.toStaff": "Membres de l'équipe ayant la permission « {permission} »",
   "person.blocked": "Cette personne est bloquée. Laissez-la d'abord se connecter à nouveau.",
   "person.changed": "Cette fiche a changé entre-temps. Ouvrez-la à nouveau pour voir.",
   "person.gone": "Cette fiche n'existe plus.",

@@ -3,6 +3,7 @@ import { wireMoney } from "@repo/definition/wire";
 import { Call, Database, type ReadThing, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { termOf } from "../catalogue/terms.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { type DeliveryRow, listDeliveries, listZones, writeSteps } from "../delivery/rows.ts";
 import { goUp } from "../rules/delivery-price.ts";
@@ -85,6 +86,21 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
   return null;
 }, transaction);
+
+const mostTagged = 1000;
+
+export const countTagged = Effect.fnUntraced(function* ({ tags }: StaffInput<"shop.count_tagged">) {
+  const { sql } = yield* Database;
+  const languages = JSON.stringify((yield* Call).release.definition.languages);
+  return yield* Effect.forEach(tagsIn(tags.join(",")), (tag) =>
+    Effect.map(
+      sql<{ products: number }>`SELECT count(*) AS products FROM (SELECT DISTINCT product
+        FROM shop_terms WHERE language IN (SELECT value FROM json_each(${languages}))
+          AND term = ${termOf.tag(tag)} LIMIT ${mostTagged})`,
+      ([row]) => ({ tag, products: row?.products ?? 0 }),
+    ),
+  );
+});
 
 export const deleteDelivery = Effect.fnUntraced(function* ({
   id,

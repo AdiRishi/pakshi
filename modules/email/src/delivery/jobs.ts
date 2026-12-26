@@ -1,4 +1,9 @@
-import { EmailPartSchema, EmailPurposeSchema, SaidSchema } from "@repo/definition/schema";
+import {
+  EmailPartSchema,
+  EmailPurposeSchema,
+  PermissionSchema,
+  SaidSchema,
+} from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
 import { Bucket, Call, Database, Refusal, Site, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -7,6 +12,7 @@ import * as Schema from "effect/Schema";
 
 import { readLogo } from "../changing/logo.ts";
 import type { Attachment } from "../email.ts";
+import { StaffAddresses } from "../staff-addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.ts";
 import { Delivery, DeliveryFailed, type DeliveryRefused } from "./delivery.ts";
@@ -16,6 +22,7 @@ export const deliverJob = job("email.deliver", {
   id: Schema.String,
   purpose: EmailPurposeSchema,
   to: Schema.String,
+  staffPermission: Schema.optionalKey(PermissionSchema),
   replyTo: Schema.NullOr(Schema.String),
   unsubscribe: Schema.NullOr(Schema.String),
   subject: Schema.String,
@@ -31,6 +38,7 @@ export const deliverJob = job("email.deliver", {
 /** What staff learn about one that didn't go out. A secret one has no subject here. */
 export const ShownEmail = Schema.Struct({
   to: Schema.String,
+  staffPermission: Schema.optionalKey(PermissionSchema),
   subject: Schema.optionalKey(Schema.String),
 });
 
@@ -92,6 +100,7 @@ export const deliver = Effect.fn("email.deliver")(
       id,
       purpose,
       to,
+      staffPermission,
       replyTo,
       unsubscribe,
       until,
@@ -114,6 +123,11 @@ export const deliver = Effect.fn("email.deliver")(
       });
     const [sent] = yield* sql`SELECT id FROM email_sent WHERE id = ${id}`;
     if (sent) return;
+    // A delivery can wait until tomorrow, by which time the recipient may have changed roles.
+    if (staffPermission) {
+      const readers = yield* (yield* StaffAddresses).list(staffPermission, to).pipe(Effect.orDie);
+      if (!readers.length) return;
+    }
     const { address } = yield* Site;
     const composed = composeEmail(letter, { site, address, logo: yield* readLogo });
     const from = senderOf(site.email.from, site.name);

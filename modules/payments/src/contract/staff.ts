@@ -1,7 +1,7 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
-import { contract, operation, pageOf, sortedListing } from "@repo/module/contract";
+import { contract, operation, pageOf, sortedListing, Steps } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { ways } from "../rules/by-hand.ts";
@@ -540,6 +540,37 @@ export const money = contract("money", {
       who: reading,
       reads: true,
       waits: true,
+    }),
+    payouts: operation({
+      says: "What the payment companies paid into the bank account in a time, for each currency. They say it once a day. Tests stay out.",
+      input: { steps: Steps, until: Time },
+      output: Schema.Array(
+        Schema.Struct({
+          currency: Schema.String,
+          /** What arrived, without the fees. */
+          received: WireMoney,
+          fees: WireMoney,
+          count: Schema.Int,
+          /** What arrived in each step. */
+          overTime: Schema.Array(WireMoney),
+          /** The newest first, at most 100. */
+          latest: Schema.Array(
+            Schema.Struct({
+              /** As the company calls it, such as "po_1RkX". */
+              id: Schema.String,
+              /** Such as "Stripe". */
+              provider: Schema.String,
+              at: Time,
+              received: WireMoney,
+              fees: WireMoney,
+              /** How many payments of buyers were in it. */
+              payments: Schema.Int,
+            }),
+          ),
+        }),
+      ),
+      who: reading,
+      reads: true,
     }),
     export: operation({
       says: "Each payment and each refund of a time as a CSV file, for the bookkeeper, with what the bank account got for it. Tests stay out.",

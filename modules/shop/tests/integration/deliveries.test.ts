@@ -163,6 +163,11 @@ it("offers only ways that take everything in the cart, and names what they don't
   const withLamp = await seen();
   expect(withLamp).toContain("By road, £9.00");
   expect(withLamp).not.toContain("By air");
+  // Staff see a typing mistake, which would let fuel fly.
+  expect(await shop.staff("shop.count_tagged", { tags: ["FUEL", "feul"] })).toEqual([
+    { tag: "FUEL", products: 1 },
+    { tag: "feul", products: 0 },
+  ]);
 
   await asha.add(vase.ids[""] ?? "");
   expect(await seen()).toContain("We can't deliver this to you: Oil lamp and Vase.");

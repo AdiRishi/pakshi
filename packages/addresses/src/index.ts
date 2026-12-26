@@ -1,4 +1,5 @@
 export { type Address, partsOfPlace, type Place, placeIn, type PlacePart } from "./address.ts";
+export { euCountries } from "./eu.ts";
 export {
   autoComplete,
   isNumber,

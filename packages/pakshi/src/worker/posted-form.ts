@@ -4,9 +4,21 @@ import type { Context } from "../calling/context.ts";
 import { actionParameter, parts } from "../page/pack.ts";
 import type { PostedForm } from "../page/typed.ts";
 
-/** Whether an `<ActionForm>` was sent by the browser itself. */
-export const isPostedForm = ({ method, url }: Request) =>
-  method === "POST" && new URL(url).searchParams.has(actionParameter);
+/**
+ * The action that an `<ActionForm>` asks for which the browser itself has sent. Anybody can write the
+ * address of one, and what stands before the site, such as Cloudflare Access, only sees the path of the
+ * page. So it has to be a server function: `serverFunctions` is what their addresses begin with, and an
+ * app without TanStack Start has none.
+ */
+export function postedAction({ method, url }: Request, serverFunctions: string | undefined) {
+  const { origin, searchParams } = new URL(url);
+  const written = searchParams.get(actionParameter);
+  if (method !== "POST" || !written || !serverFunctions) return null;
+  const action = URL.parse(written, origin);
+  // Compared as the site will see it, so without the dots that lead out of there.
+  const isFunction = action?.origin === origin && action.pathname.startsWith(serverFunctions);
+  return isFunction ? action.pathname + action.search : null;
+}
 
 /** For a cookie: which form it is, by its action and what it adds to it. */
 export const nameOfForm = (action: string, fixed: string) =>
@@ -30,14 +42,11 @@ const goTo = (href: string) => new Response(null, { status: 303, headers: { Loca
  */
 export async function answerPostedForm(
   request: Request,
+  action: string,
   visit: Context,
   answer: (request: Request) => Promise<Response> | Response,
 ) {
   const { origin, pathname, searchParams } = new URL(request.url);
-  const action = searchParams.get(actionParameter) ?? "";
-  // TanStack Start refuses a form of another website by comparing it with this address, so nobody else
-  // may choose its origin.
-  if (!/^\/(?!\/)/u.test(action)) return new Response("Not found", { status: 404 });
   const form = await request.formData().catch(() => null);
   if (!form) return new Response("This isn't a form.", { status: 400 });
   const fixed = form.get(parts.values);

@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "test": "playwright install chromium --only-shell && vitest run ${E2E_SHARD:+--shard=$E2E_SHARD}",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p app"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@pakshi/cli": "workspace:*",
     "@pakshi/module": "workspace:*",
     "@playwright/test": "catalog:",
@@ -26,8 +27,10 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "cloudflare-vite-plugin-1": "npm:@cloudflare/vite-plugin@1.72.4",
     "create-pakshi": "workspace:*",
     "effect": "catalog:",
+    "hono": "5.0.5",
     "miniflare": "catalog:",
     "pakshi": "workspace:*",
     "react": "catalog:",
@@ -35,6 +38,7 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
+    "wrangler": "4.177.0",
     "zod": "catalog:"
   }
 }

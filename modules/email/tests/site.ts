@@ -3,8 +3,8 @@ import { readerOf, visitorTexts } from "@repo/definition/texts";
 import { noFiles } from "@repo/files/pretend";
 import { attentionModule } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
-import type { OperationsOf } from "@repo/module/contract";
-import { Bucket, defineEmail, Site } from "@repo/module/runtime";
+import type { InputOf, OperationsOf } from "@repo/module/contract";
+import { Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -65,15 +65,8 @@ interface Options {
   readonly staff?: readonly StaffReader[];
 }
 
-interface Asks {
-  readonly to: string;
-  readonly subject?: string;
-  readonly text?: string;
-  readonly replyTo?: string;
-  readonly unsubscribe?: string;
-  readonly once?: string;
-  readonly secret?: boolean;
-}
+type Send = InputOf<typeof contract, "send">;
+type Asks = Pick<Send, "to"> & Partial<Send> & { readonly text?: string };
 
 const en = {
   sent: "Order {number} is on its way",
@@ -132,7 +125,14 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
         Layer.mergeAll(
           outside,
           Layer.succeed(StaffAddresses, {
-            list: () => Effect.succeed(staff),
+            list: (permission, email) =>
+              Effect.succeed(
+                staff.filter(
+                  (one) =>
+                    (!email || one.email === email) &&
+                    (!permission || one.permissions?.includes(permission)),
+                ),
+              ),
             find: (email) =>
               Effect.succeed(
                 staff.find((one) => one.email === email) ?? {
@@ -158,10 +158,10 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     /** `site.system.email.send`, from a visitor's request or from the event or job that `run` names. */
     send: (
       { to, subject = "Hello", text = "See you soon.", ...more }: Asks,
-      from: { run?: string; extension?: string } = {},
+      from: { run?: string; extension?: string; browser?: Visitor } = {},
     ) => {
       const nothing = { replyTo: null, unsubscribe: null, once: null, secret: false };
-      const input = { to, subject, text, ...nothing, ...more };
+      const input = { to, subject, parts: [{ text }], ...nothing, ...more };
       return ask("email.send", input, from);
     },
     during,

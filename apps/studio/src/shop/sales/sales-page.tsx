@@ -1,130 +1,119 @@
-import { nameOfThing, dayText } from "@repo/definition/values";
-import { type WireMoney } from "@repo/definition/wire";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { nameOfThing } from "@repo/definition/values";
+import { download, Empty, Figure, Figures, Loaded, Section, useFormat } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-import * as z from "zod/mini";
+import { Download } from "lucide-react";
 
 import { api, ask, type Answer } from "../../api.ts";
-import { Segments } from "../../components/choices.tsx";
-import { DownloadButton } from "../../components/download-button.tsx";
-import { Empty, Loading, LoadFailed } from "../../components/states.tsx";
+import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
-import { Page, Section } from "../../layout/page.tsx";
 import { useMoney } from "../../money/names.ts";
-import { words as ofMoney } from "../../money/words.ts";
+import { ChooseTime } from "../../reports/choose-time.tsx";
+import { MoneyChart, useChange } from "../../reports/money-chart.tsx";
+import { NumbersTable } from "../../reports/numbers-table.tsx";
+import { timeOf, type ReportTime } from "../../reports/times.ts";
 import { usePageNames } from "../../shell/menu.tsx";
+import { Page } from "../../shell/page.tsx";
 import { useClock } from "../../shell/site.ts";
 import { OrderTabs } from "../orders/tabs.tsx";
-import { words as orderWords } from "../orders/words.ts";
-import { periodOf, times } from "./times.ts";
+import { words } from "./words.ts";
 
-const route = getRouteApi("/studio/shop/sales");
-const Time = z.catch(z.enum(times), "week");
+type Sold = Answer<"shop.sales">;
 
-/** What was sold in some days, and the same as a file. */
+const { useSearch } = getRouteApi("/studio/shop/sales");
+
+/** What was sold in some days, over time and beside the time before, and the orders as a file. */
 export function SalesPage() {
-  const { t } = useTranslation();
-  const clock = useClock();
+  const text = useWords(words);
   const navigate = useNavigate();
-  const time = Time.parse(route.useSearch().time);
-  const { now, before, days } = periodOf(time, clock);
-  const sales = useQuery({ ...ask("shop.sales", now), placeholderData: keepPreviousData });
-  const earlier = useQuery(ask("shop.sales", before));
+  const address = useSearch();
+  const time = timeOf(address, useClock(), useNow());
+  const { from, until } = time.now;
+  const sales = useQuery(ask("shop.sales", { from, until }));
   return (
     <Page
-      title={t("sales.title")}
-      actions={<DownloadButton make={() => api.call("shop.export_orders", now)} />}
+      title={text.title}
+      tabs={<OrderTabs />}
+      actions={[
+        {
+          label: text.download,
+          icon: <Download aria-hidden />,
+          onAction: async () => {
+            const file = await api.call("shop.export_orders", { from, until });
+            download({ name: file.name, type: "text/csv", content: file.csv });
+          },
+        },
+      ]}
     >
-      <OrderTabs />
-      <Segments
-        label={t("sales.when")}
-        value={time}
-        onChange={(next) => {
-          navigate({ to: "/shop/sales", search: { time: next }, replace: true }).catch(reportError);
+      <ChooseTime
+        address={address}
+        onChange={(search) => {
+          navigate({ to: "/shop/sales", search, replace: true }).catch(reportError);
         }}
-        options={times.map((value) => ({ value, label: t(`sales.times.${value}`) }))}
       />
-      <p className="text-muted-foreground mt-2 mb-6">
-        {[...new Set([days.first, days.last])].map((day) => dayText(day, clock.locale)).join(" – ")}
-      </p>
-      {sales.isPending && <Loading rows={4} />}
-      {sales.isLoadingError && <LoadFailed error={sales.error} retry={() => sales.refetch()} />}
-      {sales.data &&
-        (sales.data.orders ? (
-          <Numbers sales={sales.data} earlier={earlier.data} />
-        ) : (
-          <Empty title={t("sales.none")} />
-        ))}
+      <Loaded from={sales}>
+        {(sold) =>
+          sold.orders ? <Numbers sold={sold} time={time} /> : <Empty title={text.none} />
+        }
+      </Loaded>
     </Page>
   );
 }
 
-type SoldThings = Answer<"shop.sales">;
-
-function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | undefined }) {
-  const { t } = useTranslation();
+function Numbers({ sold, time }: { sold: Sold; time: ReportTime }) {
+  const text = useWords(words);
   const names = usePageNames();
-  const ofPayments = useWords(ofMoney);
-  const ofOrders = useWords(orderWords);
+  const { number } = useFormat();
   const money = useMoney();
-  const amount = (label: string, of: (sold: SoldThings) => WireMoney) => (
-    <Figure label={label} before={earlier && money(of(earlier))}>
-      {money(of(sales))}
-    </Figure>
+  const changeOf = useChange();
+  const { now, before } = time;
+  const { data: earlier } = useQuery(ask("shop.sales", { from: before.from, until: before.until }));
+  const { data: points } = useQuery(
+    ask("shop.sales_over_time", { steps: now.steps, until: now.until }),
+  );
+  const { data: pointsBefore } = useQuery(
+    ask("shop.sales_over_time", { steps: before.steps, until: before.until }),
+  );
+  const change = (of: (sold: Sold) => number, isLessBetter = false) =>
+    earlier ? changeOf(of(sold), of(earlier), isLessBetter) : undefined;
+  const amount = (label: string, which: "total" | "delivery" | "refunded") => (
+    <Figure
+      label={label}
+      value={money(sold[which])}
+      change={change(({ [which]: { $money } }) => $money[0], which === "refunded")}
+    />
   );
   return (
-    <>
-      <dl className="mb-10 grid grid-cols-2 gap-x-8 gap-y-6 lg:grid-cols-4">
-        <Figure label={names.orders} before={earlier && String(earlier.orders)}>
-          {sales.orders}
-        </Figure>
-        {amount(t("sales.total"), ({ total }) => total)}
-        {amount(t("sales.delivery"), ({ delivery }) => delivery)}
-        {amount(t("sales.refunded"), ({ refunded }) => refunded)}
-      </dl>
-      <Section title={t("sales.things")}>
-        <table aria-label={t("sales.things")} className="w-full max-w-[44rem] border-collapse">
-          <thead>
-            <tr className="border-line text-muted-foreground border-b text-sm">
-              <th className="py-1.5 pr-5 text-left font-normal">{ofOrders.items}</th>
-              <th className="py-1.5 pr-5 text-right font-normal">{t("sales.quantity")}</th>
-              <th className="py-1.5 text-right font-normal">{ofPayments.amount}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sales.things.map((thing) => (
-              <tr key={thing.variant} className="border-line border-b">
-                <td className="py-2.5 pr-5 wrap-anywhere">{nameOfThing(thing)}</td>
-                <td className="py-2.5 pr-5 text-right">{thing.quantity}</td>
-                <td className="py-2.5 text-right">{money(thing.total)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Section>
-    </>
-  );
-}
-
-const Figure = ({
-  label,
-  before,
-  children,
-}: {
-  label: string;
-  before: string | undefined;
-  children: ReactNode;
-}) => {
-  const { t } = useTranslation();
-  return (
-    <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="text-xl font-semibold lg:text-2xl">{children}</dd>
-      {before !== undefined && (
-        <dd className="text-muted-foreground text-sm">{t("sales.before", { value: before })}</dd>
+    <div className="grid gap-10">
+      <Figures>
+        <Figure
+          label={names.orders}
+          value={number(sold.orders)}
+          change={change(({ orders }) => orders)}
+        />
+        {amount(text.total, "total")}
+        {amount(text.delivery, "delivery")}
+        {amount(text.refunded, "refunded")}
+      </Figures>
+      {points && pointsBefore && (
+        <MoneyChart
+          title={text.overTime}
+          currency={sold.total.$money[1]}
+          time={time}
+          now={points.map(({ total }) => total)}
+          before={pointsBefore.map(({ total }) => total)}
+        />
       )}
+      <Section title={text.things}>
+        <NumbersTable
+          label={text.things}
+          head={[text.item, text.quantity, text.amount]}
+          rows={sold.things.map((thing) => ({
+            id: thing.variant,
+            cells: [nameOfThing(thing), number(thing.quantity), money(thing.total)],
+          }))}
+        />
+      </Section>
     </div>
   );
-};
+}

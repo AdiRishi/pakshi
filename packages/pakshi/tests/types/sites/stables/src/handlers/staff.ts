@@ -22,7 +22,7 @@ site.on("subscription.payment_failed", {
       (await site.system.data.horses.get({ id: subscription.for.horses }));
     if (horse)
       await site.system.email.send({
-        to: "staff",
+        to: { staff: "payments.read" },
         subject: `The fee for ${horse.name} failed`,
         text: `Pakshi has told ${buyer.email}.`,
       });

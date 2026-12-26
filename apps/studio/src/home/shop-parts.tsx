@@ -21,11 +21,11 @@ import { addDays } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
+import { daysFrom } from "../reports/times.ts";
 import { deliveriesQuery } from "../settings/delivery/data.ts";
 import { useMayOpen } from "../shell/menu.tsx";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { followsSales } from "../shop/data.ts";
-import { daysFrom } from "../shop/sales/times.ts";
 import { words } from "./words.ts";
 
 /** How the shop is doing, with only what this person may see. */

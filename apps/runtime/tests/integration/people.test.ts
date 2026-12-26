@@ -521,7 +521,12 @@ it("keeps no address of a person that the site used as the name of something don
   const id = await addPerson({ email: address, name: "Asha", level: 1 });
   const once = `${address} 2027-03-04`;
   const event = { event: "visit.asked", values: { day: "2027-03-04" }, once };
-  const letter = { subject: "Your visit", text: "Hello", replyTo: null, unsubscribe: null };
+  const letter = {
+    subject: "Your visit",
+    parts: [{ text: "Hello" }],
+    replyTo: null,
+    unsubscribe: null,
+  };
   for (const [call, input] of [
     ["events.emit", event],
     ["data.write", { changes: [], events: [{ ...event, once: `${once} again` }] }],

@@ -43,6 +43,8 @@ const changes = [
   "stock.of",
   "stock.list",
   "shop.sales",
+  "shop.sales_over_time",
+  "money.payouts",
   "orders.slips",
   "stock.history",
   "shop.codes",

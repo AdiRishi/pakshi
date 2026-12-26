@@ -4,6 +4,25 @@ import { partOf } from "./shares.ts";
 
 const million = 1_000_000;
 
+type Region = Pick<Issuer["place"], "country" | "region">;
+
+/**
+ * The parts of a tax by the names that the law gives them between these two places: GST of 18% is CGST
+ * and SGST of 9% each inside a state of India, and IGST between two. Most countries have one name.
+ */
+export function regionalNames(
+  parts: readonly { readonly name: string; readonly ppm: number }[],
+  from: Region,
+  to: Region,
+) {
+  const { byRegion } = rulesOf(from.country);
+  const [tax, ...others] = parts;
+  if (!byRegion || !tax || others.length) return parts;
+  if (to.country !== from.country || to.region !== from.region)
+    return [{ ...tax, name: byRegion.outside }];
+  return byRegion.inside(from.region).map((name) => ({ name, ppm: tax.ppm / 2 }));
+}
+
 /**
  * A line of an invoice with its tax as one again, as its seller knew it before anybody said where the
  * buyer is. Then `inRegion` can give it the names of another place.
@@ -25,22 +44,17 @@ export function asOneTax(line: DocumentLine, country: string): DocumentLine {
 }
 
 /**
- * Gives the tax of a line the names that it has between these two places: GST of 18% is CGST and SGST
- * of 9% each inside a state of India, and IGST between two. It works for a line with one tax, whose
- * seller only knows the whole rate. Each part comes from the price with its tax and is rounded by
- * itself, as `documentLine` gets them from a seller that knows both.
+ * Gives the tax of a line its `regionalNames`. It works for a line with one tax, whose seller only knows
+ * the whole rate. Each part comes from the price with its tax and is rounded by itself, as
+ * `documentLine` gets them from a seller that knows both.
  */
-export function inRegion(
-  line: DocumentLine,
-  from: Pick<Issuer["place"], "country" | "region">,
-  to: { readonly country: string; readonly region: string },
-): DocumentLine {
-  const { byRegion } = rulesOf(from.country);
+export function inRegion(line: DocumentLine, from: Region, to: Region): DocumentLine {
   const [tax, ...others] = line.taxes;
-  if (!byRegion || !tax || others.length) return line;
-  if (to.country !== from.country || to.region !== from.region)
-    return { ...line, taxes: [{ ...tax, name: byRegion.outside }] };
-  const rate = tax.rate / 2;
+  if (!tax || others.length) return line;
+  const [first, second] = regionalNames([{ name: tax.name, ppm: tax.rate }], from, to);
+  if (!first) return line;
+  if (!second) return { ...line, taxes: [{ ...tax, name: first.name }] };
+  const rate = first.ppm;
   const amount = partOf(line.gross, rate, million + tax.rate);
   const net = line.gross - 2 * amount;
   const isPiece = line.quantity === 1;
@@ -50,6 +64,6 @@ export function inRegion(
     unitNet: isPiece && line.discount === 0 ? net : line.unitNet,
     discount: isPiece && line.discount > 0 ? line.unitNet - net : line.discount,
     net,
-    taxes: byRegion.inside(from.region).map((name) => ({ name, rate, taxable: net, amount })),
+    taxes: [first, second].map(({ name }) => ({ name, rate, taxable: net, amount })),
   };
 }

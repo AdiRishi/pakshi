@@ -8,6 +8,7 @@ function textOf(part: EmailPart) {
   if ("heading" in part) return part.heading;
   if ("text" in part) return plain(part.text);
   if ("small" in part) return part.small;
+  if ("picture" in part) return `${part.picture.alt}\n${part.picture.url}`;
   if ("button" in part) return `${part.button.label}\n${part.button.url}`;
   if ("link" in part) return `${part.link.label}\n${part.link.url}`;
   if ("code" in part) return part.code;

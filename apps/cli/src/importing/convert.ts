@@ -1,3 +1,4 @@
+import { productsCollection } from "@repo/definition";
 import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import type { Output, StaffCall } from "@repo/staff-client";
@@ -11,6 +12,7 @@ import {
   type NamedReference,
   readTime,
 } from "./values.ts";
+import { withVariantIds } from "./variant-ids.ts";
 
 /** What the site says about the collection that everything goes into. */
 export type Target = Output<StaffCall, "import.open"> & {
@@ -89,20 +91,24 @@ export function convertEntry(
     for (const address of oldAddresses)
       if (!isOldAddress(address))
         report("oldAddresses", `can't have "${address}". Write one such as "/2019/05/storm.html".`);
+    const values = convertFields(fields, written.fields, {
+      key,
+      products: new Map(Object.entries(products)),
+      timeZone,
+      namesPeople: made === "records",
+      report,
+      refer: (reference) => references.push(reference),
+      idOf(named, field, why) {
+        files.push({ file: named, field });
+        return idOf(named, field, why);
+      },
+    });
     return {
       language,
-      values: convertFields(fields, written.fields, {
-        key,
-        products: new Map(Object.entries(products)),
-        timeZone,
-        namesPeople: made === "records",
-        report,
-        refer: (reference) => references.push(reference),
-        idOf(named, field, why) {
-          files.push({ file: named, field });
-          return idOf(named, field, why);
-        },
-      }),
+      values:
+        collection === productsCollection
+          ? withVariantIds(values, (variant) => entryIdOf(key, `${collection}/${name}`, variant))
+          : values,
       seo: { title: seo.title ?? null, description: seo.description ?? null },
       oldPaths: oldAddresses.filter(isOldAddress),
     };

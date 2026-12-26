@@ -1,3 +1,4 @@
+export type { SiteEmailPart as EmailPart } from "@repo/definition/wire";
 export { content, form, records, single } from "@repo/module/site";
 export type { BatchOf, ChangesOf, RecordOf } from "./data/client-types.ts";
 export { field } from "@repo/module/site";

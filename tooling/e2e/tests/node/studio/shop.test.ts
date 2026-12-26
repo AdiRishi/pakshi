@@ -365,6 +365,29 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
   );
 });
 
+it("reports what was sold in any days, and gives the orders as a file", async () => {
+  const { small } = await addJumper("Mitten", 3);
+  await order([small, small]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await page.getByRole("link", { name: "Sales" }).click();
+  const best = page.getByRole("table", { name: "What sold best" });
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Paid by buyers" })).toBeVisible();
+
+  const choose = async (time: string) => {
+    await page.getByRole("combobox", { name: "When" }).click();
+    await page.getByRole("option", { name: time }).click();
+  };
+  await choose("Last month");
+  await expect(page.getByText("Nobody ordered anything in this time")).toBeVisible();
+  await choose("Today");
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download the orders" }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/^orders-.*\.csv$/u);
+});
+
 it("sells a new product in two sizes and two colours", async () => {
   const page = await openStudio();
   await openPage(page, "Products");
