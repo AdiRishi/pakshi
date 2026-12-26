@@ -12,10 +12,12 @@ export type {
   CourierAddress,
   CourierAnswer,
   CourierBooking,
+  CourierNotice,
   CourierOffer,
   CourierParcel,
   CourierQuestion,
   CourierQuestions,
+  ParcelStanding,
   SiteCourier,
 } from "./wire/courier.ts";
 export type {

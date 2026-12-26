@@ -70,12 +70,31 @@ export type BookingAnswer =
   /** Nothing was booked, or it was cancelled. Nobody pays for it. */
   | { readonly state: "failed"; readonly because?: string | null | undefined };
 
+/** Where a parcel is, as your company says it. */
+export interface ParcelStanding {
+  /**
+   * `waiting`: your company doesn't have it yet. `refused`: it can't be delivered, or the buyer didn't take
+   * it, and it is still with your company. `back`: the shop has it again.
+   */
+  readonly state: "waiting" | "sent" | "refused" | "delivered" | "back" | "lost";
+  /** When that happened. Of two reports, Pakshi believes the later one. */
+  readonly at: Date;
+}
+
+/** Which booking a message of your company is about. */
+export type CourierNotice = { readonly reference: string } | { readonly tracking: string };
+
 /** What the Runtime asks a courier. */
 export interface CourierQuestions {
   readonly offers: CourierParcel;
   readonly book: CourierBooking;
   readonly look: CourierBooking;
   readonly cancel: CourierBooking;
+  readonly follow: CourierBooking & { readonly tracking: string };
+  readonly readNotice: {
+    readonly headers: readonly (readonly [name: string, value: string])[];
+    readonly body: string;
+  };
 }
 export type CourierQuestion = {
   readonly [Name in keyof CourierQuestions]: {
@@ -86,6 +105,8 @@ export type CourierQuestion = {
 export type CourierAnswer =
   | readonly CourierOffer[]
   | BookingAnswer
+  | ParcelStanding
+  | CourierNotice
   | Refused
   | null
   | undefined
@@ -99,4 +120,8 @@ export interface SiteCourier {
   readonly secrets: { readonly [name: string]: string };
   /** Whether a booking can be cancelled from here. */
   readonly cancels: boolean;
+  /** Whether it says where a parcel is. */
+  readonly follows: boolean;
+  /** Whether it can send messages, so that Pakshi hears of a parcel at once. */
+  readonly notices: boolean;
 }

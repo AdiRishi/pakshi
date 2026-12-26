@@ -3,9 +3,11 @@ import type {
   BookingAnswer,
   CourierAnswer,
   CourierBooking,
+  CourierNotice,
   CourierOffer,
   CourierParcel,
   CourierQuestion,
+  ParcelStanding,
   Refused,
   SiteCourier,
 } from "@repo/definition/wire";
@@ -51,6 +53,22 @@ export interface NewCourier<Secret extends string> {
     booking: CourierBooking,
     secrets: Keys<NoInfer<Secret>>,
   ) => Promise<Refused | void>;
+  /**
+   * Where a parcel with this number is, or `null` if your company doesn't know it yet. Pakshi asks some
+   * times a day until it is delivered. Without it, staff say what became of a parcel.
+   */
+  readonly follow?: (
+    booking: CourierBooking & { readonly tracking: string },
+    secrets: Keys<NoInfer<Secret>>,
+  ) => Promise<ParcelStanding | null>;
+  /**
+   * Which booking a message of your company is about, or `null` if it is about none. Pakshi then asks
+   * `follow`, so the message proves nothing and a forged one changes nothing. `body` is as it came.
+   */
+  readonly notice?: (
+    message: { readonly headers: Headers; readonly body: string },
+    secrets: Keys<NoInfer<Secret>>,
+  ) => Promise<CourierNotice | null>;
 }
 
 /** What `defineCourier` was given, for the site that uses the courier. */
@@ -88,9 +106,19 @@ export function defineCourier(courier: NewCourier<string>): Courier {
         return courier.look(about, keys);
       case "cancel":
         return courier.cancel?.(about, keys);
+      case "follow":
+        return courier.follow?.(about, keys);
+      case "readNotice":
+        return courier.notice?.(
+          {
+            headers: new Headers(about.headers.map(([name, value]) => [name, value])),
+            body: about.body,
+          },
+          keys,
+        );
     }
   }
-  const about = { title, secrets, cancels: courier.cancel !== undefined };
+  const about = { title, secrets, cancels: courier.cancel !== undefined, follows: courier.follow !== undefined, notices: courier.notice !== undefined };
   return { id, about, answer } satisfies CourierParts;
 }
 

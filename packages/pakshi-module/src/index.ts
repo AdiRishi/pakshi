@@ -3,10 +3,12 @@ export {
   type Courier,
   type CourierAddress,
   type CourierBooking,
+  type CourierNotice,
   type CourierOffer,
   type CourierParcel,
   defineCourier,
   type NewCourier,
+  type ParcelStanding,
 } from "./courier.ts";
 export { defineExtension } from "./extension.ts";
 export {
