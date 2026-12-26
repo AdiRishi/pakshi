@@ -108,12 +108,6 @@ const forgetOldDrafts = Effect.fnUntraced(function* (now: number) {
   }
 });
 
-type Part = Effect.Effect<
-  unknown,
-  Effect.Error<ReturnType<typeof forgetRecords> | ReturnType<typeof dropUnused>>,
-  Effect.Services<ReturnType<typeof forgetRecords>>
->;
-
 /**
  * Starts the deleting of what a collection keeps no longer than its `retain`, and forgets what was
  * deleted 30 days ago, with its files, and what no release needs any more. What fails doesn't stop

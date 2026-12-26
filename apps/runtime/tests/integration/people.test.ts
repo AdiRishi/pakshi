@@ -562,11 +562,10 @@ it("lets staff put somebody into a family only if they see all that the family m
   const hal = await openAsColleague(olga, "Hal", "helper");
   for (const id of ["rao", "okafor"])
     await olga.call("records.create", { collection: "families", id, values: { name: id } });
-  await askAsSite(
-    "access.share",
-    { collection: "families", id: "rao", opens: { plans: "all" }, until: null },
-    null,
-  );
+  const plans = { collection: "families", opens: { plans: "all" }, until: null };
+  await askAsSite("access.share", { ...plans, id: "rao" }, null);
+  const unknown = await askAsSite("access.share", { ...plans, id: "roa" }, null);
+  expect(await unknown.json()).toMatchObject({ refused: { code: "not_found" } });
 
   const add = (staff: typeof hal, familyId: string, email: string) =>
     staff.call("accounts.create", { person: { email, familyId }, invite: false });

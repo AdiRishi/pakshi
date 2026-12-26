@@ -12,8 +12,6 @@ export interface Pointing {
   readonly whenDeleted: "refuse" | "clear";
   /** Finds whoever points at one of `ids`, which is a list or a query in SQL. */
   readonly find: (ids: string) => string;
-  /** Selects each `account_id` with an `entry` that this person points at. */
-  readonly pairs: string;
   /** Lets them point at none of these any more. */
   readonly clear: (ids: string, now: number) => string;
 }
@@ -39,9 +37,6 @@ export const pointingOf = (definition: SiteDefinition): readonly Pointing[] =>
         label: labelOf(name, field),
         to: field.to,
         whenDeleted: field.whenDeleted === "clear" ? "clear" : "refuse",
-        pairs: field.many
-          ? `SELECT accounts.id AS account_id, value AS entry FROM accounts, ${each}`
-          : `SELECT id AS account_id, fields ->> ${path} AS entry FROM accounts`,
         find: (ids) => `SELECT 1 FROM accounts WHERE ${isPointing(ids)}`,
         clear: (ids, now) =>
           `UPDATE accounts SET fields = ${without(ids)}, updated_at = '${timeText(now)}',
@@ -50,3 +45,20 @@ export const pointingOf = (definition: SiteDefinition): readonly Pointing[] =>
       },
     ];
   });
+
+/**
+ * Selects each `account_id` with the record that it points at, as `through` and `holder`. All fields
+ * share one part of the query, because Cloudflare's SQLite takes no more than five in a `UNION`.
+ * `null` if no field points at anything.
+ */
+export function everyPointing(definition: SiteDefinition): string | null {
+  const places = Object.entries(accountFields(definition)).flatMap(([name, field]) =>
+    field.kind === "reference" ? [[`$."${keyOf(name, field)}"`, field.to]] : [],
+  );
+  if (!places.length) return null;
+  const path = "place.value ->> 0";
+  return `SELECT accounts.id AS account_id, place.value ->> 1 AS through, one.value AS holder
+    FROM accounts CROSS JOIN json_each('${JSON.stringify(places)}') place
+      CROSS JOIN json_each(iif(json_type(accounts.fields, ${path}) = 'array',
+        accounts.fields -> (${path}), json_array(accounts.fields ->> (${path})))) one`;
+}

@@ -42,7 +42,11 @@ export interface AccessSystem<S extends SiteDefinition> {
    * empty list is refused as "invalid".
    */
   give(access: Whose<S> & { opens: NonEmpty<Opens<S>>; until?: Date }): Promise<void>;
-  /** Ends what `give` or staff gave. It leaves paid access alone: refund the payment for that. */
+  /**
+   * Ends what `give` or staff gave. It leaves paid access alone: refund the payment for that. What a
+   * record has ends only here. No refund ends it by itself, neither all of a payment nor a part, so do
+   * it in your handler of `payment.refunded`, once `payment.status` is "refunded".
+   */
   end(access: Whose<S> & { opens: NonEmpty<Opens<S>> }): Promise<void>;
 }
 export interface Holder<A> {

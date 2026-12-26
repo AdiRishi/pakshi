@@ -1,6 +1,6 @@
 import { Person } from "@repo/accounts/contract";
 import { WireDate } from "@repo/definition/schema";
-import { contract, listing, operation, pageOf } from "@repo/module/contract";
+import { contract, hook, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */
@@ -110,7 +110,7 @@ export const access = contract("access", {
       thing: "entry",
     }),
     unshare: operation({
-      says: "Ends what `share` gave.",
+      says: "Ends what `share` gave. Nothing else does, also no refund of what somebody paid for it.",
       input: { ...Holding.fields, opens: Opens },
       output: Schema.Void,
       thing: "entry",
@@ -128,6 +128,13 @@ export const access = contract("access", {
       who: { staff: { can: "people.edit" }, business: true },
       many,
       thing: "access",
+    }),
+  },
+  hooks: {
+    shares: hook({
+      says: "Something is given to a record. Refuse it if there is no such record.",
+      input: Holding.fields,
+      output: Schema.Void,
     }),
   },
 });

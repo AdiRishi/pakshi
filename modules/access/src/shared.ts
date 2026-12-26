@@ -1,12 +1,12 @@
-import { pointingOf } from "@repo/accounts";
+import { everyPointing, pointingOf } from "@repo/accounts";
 import { labelOf, permissionToSee } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import type { access } from "./contract/index.ts";
+import { access } from "./contract/index.ts";
 import { all, itemsOf } from "./opens.ts";
 import { checkTime } from "./time.ts";
 
@@ -21,18 +21,16 @@ type Input<Name extends "share" | "unshare"> = InputOf<typeof access, Name>;
  * Every reason that somebody has now, their own and those of the records that they belong to, as a table
  * for a query. `through` and `holder` name such a record.
  */
+const own = `SELECT account_id, collection, entry, kind, since, until, closes_at,
+  NULL AS through, NULL AS holder FROM access_grants`;
 export const everyGrantText = Effect.map(Call, ({ release }) => {
-  const pairs = pointingOf(release.definition).map(
-    ({ to, pairs: some }) =>
-      `SELECT account_id, '${to}' AS through, entry AS holder FROM (${some})`,
-  );
-  const own = `SELECT account_id, collection, entry, kind, since, until, closes_at,
-    NULL AS through, NULL AS holder FROM access_grants`;
-  const shared = pairs.map(
-    (some) => `SELECT account_id, collection, entry, 'gift', since, until, until, through, holder
-      FROM (${some}) JOIN access_shared USING (through, holder)`,
-  );
-  return `(${[own, ...shared].join(" UNION ALL ")}) access_grants`;
+  const pointing = everyPointing(release.definition);
+  if (pointing === null) return `(${own}) access_grants`;
+  // Two fields can point at the same family. The order of the joins keeps SQLite from going through
+  // all accounts for each family.
+  return `(${own} UNION ALL
+    SELECT DISTINCT account_id, collection, entry, 'gift', since, until, until, through, holder
+    FROM (${pointing}) CROSS JOIN access_shared USING (through, holder)) access_grants`;
 });
 export const everyGrant = Effect.gen(function* () {
   return (yield* Database).sql.literal(yield* everyGrantText);
@@ -59,6 +57,7 @@ export const share = Effect.fnUntraced(function* ({
   until: ends,
 }: Input<"share">) {
   yield* checkHolder(collection);
+  yield* tell(access, "shares", { collection, id });
   const items = yield* itemsOf(opens);
   const until = yield* checkTime(ends);
   const { sql } = yield* Database;

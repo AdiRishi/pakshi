@@ -24,15 +24,34 @@ declare global {
 }
 
 const content: CollectionDefinition = { made: "content", fields: {} };
+const pointsAt = (to: string) =>
+  ({ kind: "reference", to, visitor: "read", optional: true }) as const;
 const definition: SiteDefinition = {
   format: siteFormat,
   name: "A school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
-  collections: { courses: content, books: content, home: { made: "single", fields: {} } },
+  collections: {
+    courses: content,
+    books: content,
+    home: { made: "single", fields: {} },
+    families: { made: "records", fields: {} },
+  },
   pages: {},
   email: { from: "hello@school.example" },
-  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+  accounts: {
+    join: "anyone",
+    signInWith: ["email"],
+    // More than the five parts that Cloudflare's SQLite allows in a UNION.
+    fields: {
+      familyId: pointsAt("families"),
+      payerId: pointsAt("families"),
+      helpsIds: { ...pointsAt("families"), many: true },
+      firstId: pointsAt("courses"),
+      secondId: pointsAt("courses"),
+      thirdId: pointsAt("books"),
+    },
+  },
   secrets: [],
   handlers: {
     events: ["access.started", "access.ended"].map((event) => ({ event, name: "Hear it" })),
