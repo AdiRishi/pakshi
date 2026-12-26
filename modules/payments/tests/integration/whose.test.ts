@@ -80,6 +80,28 @@ it("shows a bill at once to the account whose address the business wrote on it",
   expect(await member.payment(gift.id)).toBeNull();
 });
 
+it("opens a course in the account that the bill names, whoever pays", async () => {
+  const site = await openSite();
+  const sale = { title: "Singing", opens: { videos: "all" }, amount: 5000 } as const;
+  const bill = await business(site).start({ ...sale, ...typed("member") });
+  // Her father has no account, and pays without one.
+  const father = browserOf(site, null, "guest-a");
+  const { text } = await father.get(bill.url);
+  expect(text).toContain("You pay this for somebody else. It goes to their account.");
+  expect(text).not.toContain("member");
+  await father.payAt(bill.url);
+  expect(await father.payment(bill.id)).toMatchObject({ status: "paid", buyer: null });
+  expect(await site.has("member", "videos")).toBe(true);
+
+  // Nobody has signed in with this address yet, so it waits for whoever does.
+  const other = await business(site).start({ ...sale, ...typed("ann") });
+  expect((await father.get(other.url)).location).toContain("/pakshi/sign-in?returnTo=");
+  expect(await browserOf(site, "eve").get(other.url)).toMatchObject({ status: 403 });
+  await browserOf(site, "ann").payAt(other.url);
+  expect(await site.has("ann", "videos")).toBe(true);
+  expect(await site.has("eve", "videos")).toBe(false);
+});
+
 it("tells whoever tried to pay that their bank said no", async () => {
   const { site, url, anna } = await openBill();
   await anna.payAt(url, { answers: typed("anna"), days: 2, bounces: true });

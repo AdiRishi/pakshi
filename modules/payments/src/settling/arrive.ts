@@ -57,7 +57,7 @@ export const deliver = Effect.fnUntraced(function* (
   deal: Deal | null,
 ) {
   const { sql, payments, holdings, note } = yield* Books;
-  const payment = yield* asPaidBy(found, arrived?.attempt.payer ?? null);
+  const payment = asPaidBy(found, arrived?.attempt.payer ?? null);
   if (payment.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
   if (payment.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
   if (arrived && arrived.attempt.terms !== payment.terms)
@@ -210,7 +210,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
   yield* attemptIsPaid(arrived);
   if (isExpected(payment, attempt)) {
     yield* payments.update(payment.id, {
-      ...buyerIn(yield* asPaidBy(payment, attempt.payer)),
+      ...buyerIn(asPaidBy(payment, attempt.payer)),
       state: "paid",
       amount,
       refunded: amount,

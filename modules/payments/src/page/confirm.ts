@@ -87,7 +87,7 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
   const found = yield* (yield* Books).payments.one(id);
   if (!found || found.state === "closed") return { next: "gone" } as const;
   if (found.state !== "open") return { next: "wait" } as const;
-  const payment = yield* asPaidBy(found, payer);
+  const payment = asPaidBy(found, payer);
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
   const shown = yield* offerFor(payment, at, payer);

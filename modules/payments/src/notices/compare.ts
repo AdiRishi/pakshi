@@ -300,7 +300,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
           place: null,
           language,
         };
-  const payment = yield* asPaidBy(found, payer);
+  const payment = asPaidBy(found, payer);
   const now = yield* Clock.currentTimeMillis;
   const shown =
     payment.every !== null && payment.subscriptionId === null

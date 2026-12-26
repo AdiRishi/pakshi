@@ -1,8 +1,4 @@
-import * as Effect from "effect/Effect";
-
 import type { Payer, Payment } from "../books/rows.ts";
-import { needsAccount } from "../starting/buyer.ts";
-import { saleOf } from "../starting/sale.ts";
 
 /** Whether this person pays a month or a year of a plan that somebody else has. `payment` is `asPaidBy` them. */
 export const isForAnother = (payment: Payment, payer: Payer | null) =>
@@ -22,17 +18,17 @@ export const buyerIn = ({
  * A payment as it is once this person has paid it. If it names nobody, it is theirs. If it names an
  * account or an address, it stays with that one, whoever pays, and they only add what was missing.
  */
-export const asPaidBy = Effect.fnUntraced(function* (payment: Payment, payer: Payer | null) {
+export const asPaidBy = (payment: Payment, payer: Payer | null): Payment => {
   if (!payer) return payment;
   const { buyerEmail } = payment;
   const isNamed = payment.accountId !== null || buyerEmail !== null;
   const isTheirAddress = buyerEmail?.toLowerCase() === payer.email?.toLowerCase();
-  // Only an account can have what it opens, and whoever has the card has to be able to stop a plan.
+  // Whoever has the card has to be able to stop a plan.
   const isTheirs =
     !isNamed ||
     (payment.accountId === null &&
       ((payment.every !== null && payment.subscriptionId === null) ||
-        (payer.accountId !== null && (isTheirAddress || (yield* needsAccount(saleOf(payment)))))));
+        (payer.accountId !== null && isTheirAddress)));
   return {
     ...payment,
     accountId: isTheirs ? payer.accountId : payment.accountId,
@@ -41,8 +37,8 @@ export const asPaidBy = Effect.fnUntraced(function* (payment: Payment, payer: Pa
     buyerName: payment.buyerName ?? payer.name,
     buyerPlace: payer.place ?? payment.buyerPlace,
     language: payer.language,
-  } satisfies Payment;
-});
+  };
+};
 
 type Somebody = Pick<Payer, "accountId" | "guest">;
 /** Two people can have the address of a payment, and each of them pays on a page of their own. */

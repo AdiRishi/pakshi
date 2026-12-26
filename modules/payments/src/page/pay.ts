@@ -12,10 +12,10 @@ import { Books } from "../books/books.ts";
 import type { Payer, Payment } from "../books/rows.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
-import { asPaidBy } from "../settling/whose.ts";
+import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { needsAccount } from "../starting/buyer.ts";
-import { currentPerson } from "../starting/people.ts";
+import { currentPerson, personOf } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
@@ -86,12 +86,15 @@ const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
 
 /**
  * The payment as this visitor would pay it, with their account. It answers with a page if they can't
- * go on, for example with the sign-in page. Nothing is saved before they agree.
+ * go on: what it opens needs an account, and it names none yet. Nothing is saved before they agree.
  */
 const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const person = yield* currentPerson;
-  const mustSignIn = yield* needsAccount(saleOf(payment));
-  if (mustSignIn && (!person || (payment.accountId !== null && payment.accountId !== person.id))) {
+  const needsOne = yield* needsAccount(saleOf(payment));
+  const { buyerEmail } = payment;
+  const isForThem =
+    buyerEmail === null || buyerEmail.toLowerCase() === person?.email?.toLowerCase();
+  if (needsOne && payment.accountId === null && !(person && isForThem)) {
     const { say } = yield* writingFor(visit);
     const signIn = yield* signInFor(visit, payment);
     if (!person) return { page: yield* goOn(visit, signIn) };
@@ -112,10 +115,16 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     place: null,
     language: visit.language.tag,
   };
-  const theirs = yield* asPaidBy(payment, payer);
+  const theirs = asPaidBy(payment, payer);
   // Somebody who pays for another person doesn't put their own name on the invoice.
   const name = person && theirs.accountId === person.id ? person.name : null;
-  return { payer, cookies, payment: { ...theirs, buyerName: theirs.buyerName ?? name } };
+  return {
+    payer,
+    cookies,
+    payment: { ...theirs, buyerName: theirs.buyerName ?? name },
+    /** What it opens goes to the account of somebody else, or of somebody who isn't signed in here. */
+    goesToAnother: needsOne && !isSamePerson(theirs, payer),
+  };
 });
 
 export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
@@ -135,7 +144,15 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
     shown.kind === "offer" && shown.offer.isForAnother && buyer.payer.accountId === null;
   const signIn =
     mayBeTheirs && (yield* ownerCanSignIn(payment)) ? yield* signInFor(visit, payment) : null;
-  return yield* showOffer(visit, buyer.payment, shown, { ...tried, signIn });
+  // A name from their account is nothing that whoever has the link has to know.
+  const owner = payment.accountId === null ? null : yield* personOf(payment.accountId);
+  const { buyerName } = payment;
+  return yield* showOffer(visit, buyer.payment, shown, {
+    paysFor: owner?.name === buyerName ? null : buyerName,
+    ...tried,
+    signIn,
+    goesToAnother: buyer.goesToAnother,
+  });
 });
 
 export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {

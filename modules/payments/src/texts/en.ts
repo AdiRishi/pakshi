@@ -18,6 +18,8 @@ export const en = {
   once_year: "This pays one year. Your card isn't kept, and we'll email a link for the next one.",
   once_year_for:
     "This pays one year for {name}. Your card isn't kept, and we'll email {name} a link for the next one.",
+  goesTo: "You pay this for somebody else. It goes to their account.",
+  goesTo_for: "You pay this for {name}. It goes to their account.",
   isYours: "Is this your plan? Sign in to keep your card.",
   stopsNow: 'This takes the place of "{plan}", which stops now.',
   stopsOn: 'This takes the place of "{plan}", which stops on {day}.',
