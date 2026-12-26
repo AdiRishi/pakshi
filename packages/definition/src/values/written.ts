@@ -11,6 +11,10 @@ const emailAddress = new RegExp(
  */
 export const isEmailAddress = (text: string) => text.length <= 254 && emailAddress.test(text);
 
+/** The part after @ in a sign-in rule. */
+export const isEmailDomain = (domain: string) =>
+  domain === domain.toLowerCase() && isEmailAddress(`a@${domain}`);
+
 /** One mailbox has many addresses: with something after a plus, and at Google with dots anywhere. */
 export function inboxOf(address: string) {
   const [local = "", domain = ""] = address.toLowerCase().split("@");

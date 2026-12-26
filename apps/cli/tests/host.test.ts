@@ -2,14 +2,17 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Stdio from "effect/Stdio";
+import * as Stream from "effect/Stream";
 import { expect, it } from "vitest";
 
 import { host } from "../src/commands/host.ts";
 
 const token = "only-for-the-engine";
 
-const run = (fetch: typeof globalThis.fetch) =>
+const run = (fetch: typeof globalThis.fetch, input = "") =>
   host({ name: "club" }).pipe(
+    Effect.provide(Stdio.layerTest({ stdin: Stream.make(new TextEncoder().encode(input)) })),
     Effect.provide(NodeServices.layer),
     Effect.provideService(
       ConfigProvider.ConfigProvider,
@@ -60,4 +63,24 @@ it("asks for the missing permission on the account token when Cloudflare refuses
   );
   await expect(attempt).rejects.toThrow("Zone: Read");
   await expect(attempt).rejects.not.toThrow("cf auth login");
+});
+
+it("rejects a sign-in domain that the website would refuse before creating anything", async () => {
+  const writes: string[] = [];
+  const attempt = run(async (input, init) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    if (init?.method !== "GET") writes.push(pathname);
+    if (pathname.endsWith("/zones"))
+      return Response.json({
+        success: true,
+        errors: [],
+        result: [{ id: "2".repeat(32), name: "example.org", account: { id: "1".repeat(32) } }],
+      });
+    return Response.json(
+      { success: false, errors: [{ code: 10007, message: "Worker not found" }] },
+      { status: 404 },
+    );
+  }, "example.org\nLake House\nexample.c0m\nada@example.org\nclub\n");
+  await expect(attempt).rejects.toThrow("email domains");
+  expect(writes).toEqual([]);
 });

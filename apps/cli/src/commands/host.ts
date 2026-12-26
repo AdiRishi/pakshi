@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { isEmailDomain } from "@repo/definition/values";
 import {
   Account,
   addDomain,
@@ -29,6 +30,7 @@ import { checkAccount, installed, createDirectory, zonesOfToken } from "../host/
 import { checkDomain } from "../host/domain.ts";
 import {
   administrator,
+  askDomains,
   askOrganization,
   confirm,
   HostError,
@@ -81,7 +83,7 @@ const giveLink = Effect.fnUntraced(function* (website: string, address: string, 
     },
     catch: () =>
       new HostError({
-        message: `The website didn't open at ${address}. Wait a minute and run the command again.`,
+        message: `The website didn't open at ${address}.`,
       }),
   });
   const { url, expiresAt } = yield* linkForAccount(website, email);
@@ -119,7 +121,12 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
       });
     const ask = yield* questions;
     const answers = saved ?? (yield* askOrganization(ask));
-    const { sitesDomain, values } = answers;
+    const { sitesDomain } = answers;
+    let values = answers.values;
+    if (action.kind === "host" && saved && !values.domains.every(isEmailDomain)) {
+      yield* Console.error("The saved sign-in domains include an invalid email domain.");
+      values = { ...values, domains: yield* askDomains(ask) };
+    }
     const [{ directory, website, live, main }, domain] = yield* Effect.all(
       [checkAccount(prefix, saved), checkDomain(zones, sitesDomain, prefix, !!saved)],
       { concurrency: 2 },
@@ -150,7 +157,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
         ),
       );
       return {
-        text: `The engine for ${address} has the new token. You can revoke the old one.`,
+        text: `The engine for ${address} has the new token. Before you revoke the old one, deploy a site with a new search index to check that this token can create it.`,
         data: { address },
       };
     }
@@ -159,8 +166,8 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
     if (action.kind === "admin") {
       if (!live || main !== address)
         return yield* new HostError({
-          message:
-            "Finish installing Pakshi with `npx pakshi host` before adding an administrator.",
+          message: "Finish installing Pakshi before adding an administrator.",
+          advice: `Run \`npx @pakshi/cli host --name ${prefix}\`.`,
         });
       admin = yield* administrator(action.email);
     } else if (!live || main !== address)
@@ -244,7 +251,8 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, token: 
           Effect.mapError(
             (error) =>
               new HostError({
-                message: `${error.message} To get a sign-in link, run \`npx pakshi host admin ${admin} --name ${prefix}\`.`,
+                message: error.message,
+                advice: `To get a sign-in link, run \`npx @pakshi/cli host admin ${admin} --name ${prefix}\`.`,
               }),
           ),
         )
@@ -277,8 +285,9 @@ const command = Effect.fnUntraced(function* (name: string, action: Action) {
       if (error._tag === "PermissionMissing")
         reason = `The account token needs "${error.permission}" to ${error.doing}.`;
       if (error._tag === "SignInNeeded") reason = `${error.reason} Check the account token.`;
+      const advice = error instanceof HostError ? error.advice : undefined;
       return new HostError({
-        message: `${reason.replaceAll(Redacted.value(token), "[hidden]")} Run the same command again to continue.`,
+        message: `${reason.replaceAll(Redacted.value(token), "[hidden]")} ${advice ?? "Run the same command again to continue."}`,
       });
     }),
   );

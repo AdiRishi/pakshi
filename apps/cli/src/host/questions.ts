@@ -1,5 +1,5 @@
 import { organization } from "@repo/cloud-contract/organization";
-import { isEmailAddress } from "@repo/definition/values";
+import { isEmailAddress, isEmailDomain } from "@repo/definition/values";
 import { Hostname } from "@repo/deploy";
 import { Prompt } from "effect/cli";
 import * as Config from "effect/Config";
@@ -14,7 +14,7 @@ import { Organization } from "../hosted-workers.ts";
 
 export class HostError extends Schema.TaggedError<HostError, { readonly brand: unique symbol }>(
   "@pakshi/cli/HostError",
-)("HostError", { message: Schema.String }) {}
+)("HostError", { message: Schema.String, advice: Schema.optionalKey(Schema.String) }) {}
 
 const permissions = [
   "Workers Scripts",
@@ -78,6 +78,18 @@ export const administrator = (text: string) =>
         new HostError({ message: "Use a complete email address for the administrator." }),
       );
 
+export const askDomains = Effect.fnUntraced(function* (ask: Effect.Success<typeof questions>) {
+  const domains = (yield* ask(
+    "Which email domains may sign in? Separate them with commas, as in acme.com, acme.org",
+  ))
+    .toLowerCase()
+    .split(/\s*,\s*/u);
+  if (!Schema.is(Schema.NonEmptyArray(Hostname.check(Schema.makeFilter(isEmailDomain))))(domains))
+    return yield* new HostError({ message: "Give one or more email domains, such as acme.com." });
+
+  return domains;
+});
+
 export const askOrganization = Effect.fnUntraced(function* (ask: Effect.Success<typeof questions>) {
   const sitesDomain = (yield* ask("Which domain will you use just for Pakshi?")).toLowerCase();
   if (!Schema.is(Hostname)(sitesDomain))
@@ -89,14 +101,7 @@ export const askOrganization = Effect.fnUntraced(function* (ask: Effect.Success<
     return yield* new HostError({
       message: "Use 1 to 60 characters for the name, without < or >.",
     });
-  const domains = (yield* ask(
-    "Which email domains may sign in? Separate them with commas, as in acme.com, acme.org",
-  ))
-    .toLowerCase()
-    .split(/\s*,\s*/u);
-  if (!Schema.is(Schema.NonEmptyArray(Hostname))(domains))
-    return yield* new HostError({ message: "Give one or more email domains, such as acme.com." });
-
+  const domains = yield* askDomains(ask);
   return {
     sitesDomain,
     values: { name, domains, email: `pakshi@mail.${sitesDomain}`, look: organization.look },
