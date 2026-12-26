@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Database, Events, forgetInActivity } from "@repo/module/runtime";
+import { Database, Events, forgetNames } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { AccountDeletion } from "../hooks.ts";
@@ -14,7 +14,7 @@ export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
   yield* batch([
     ...(yield* prepare(id)),
     (yield* Files).forget("accounts", [id]),
-    yield* forgetInActivity({ accountId: id }),
+    ...(yield* forgetNames({ accountId: id })),
     sql`DELETE FROM accounts_sign_ins WHERE email = ${account.email}`,
     // Its sessions go with it.
     sql`DELETE FROM accounts WHERE id = ${id}`,

@@ -74,7 +74,7 @@ const encodeDone = Schema.encodeSync(ManyDone);
  * refused doesn't stop the others.
  */
 export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
-  const { id, selection, operation, input, staffId, check, choose } = doing;
+  const { id, selection, operation, input, staffId, reader, check, choose } = doing;
   const find = Effect.map(findWork(id, staffId), (work) =>
     work?.operation === operation ? work : undefined,
   );
@@ -95,7 +95,9 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
   }
   // That one of them was refused doesn't refuse the request.
   yield* note({ code: undefined });
-  return { ok: encodeDone(yield* progressOf(id)) } satisfies Answer;
+  return {
+    ok: encodeDone(yield* progressOf(id, forStaff.in(reader)("many.notThere"))),
+  } satisfies Answer;
 });
 
 const over = () => staffRefusal("not_found", forStaff.said("many.over"));

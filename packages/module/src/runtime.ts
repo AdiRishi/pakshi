@@ -1,6 +1,6 @@
 export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
 export { savedWith, writeLineNow } from "./activity/alongside.ts";
-export { forgetInActivity, lineFor } from "./activity/write.ts";
+export { forgetNames, lineFor } from "./activity/write.ts";
 export {
   type ExplainJob,
   type FindAttention,

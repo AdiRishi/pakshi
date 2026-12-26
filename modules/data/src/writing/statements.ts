@@ -1,6 +1,6 @@
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, forgetInActivity } from "@repo/module/runtime";
+import { Database, forgetNames } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -79,12 +79,12 @@ export const statementsFor = Effect.fnUntraced(function* (
     const idsOf = (name: string) => sql.unsafe<{ id: string }>(`SELECT id FROM ${erasedOf(name)}`);
     const uses = yield* Effect.forEach(erased, ({ name }) => files.erase(name, idsOf(name)));
     const lines = yield* Effect.forEach(erased, ({ name }) =>
-      forgetInActivity({ collection: name, ids: idsOf(name) }),
+      forgetNames({ collection: name, ids: idsOf(name) }),
     );
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
       ...uses.flat(),
-      ...lines,
+      ...lines.flat(),
       ...erased.map(({ last }) => run(last)),
       run({ text: "DELETE FROM pakshi_erased" }),
     ];

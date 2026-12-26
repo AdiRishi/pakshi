@@ -245,17 +245,25 @@ const finishing = Effect.fnUntraced(function* (
  * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
  * their own lines. `ids` is a query.
  */
-export const forgetInActivity = Effect.fnUntraced(function* (
+export const forgetNames = Effect.fnUntraced(function* (
   gone:
     | { readonly accountId: string }
     | { readonly collection: string; readonly ids: Statement<object> },
 ) {
   const { sql } = yield* Database;
-  const lines =
+  const [lines, items] =
     "accountId" in gone
-      ? sql`account_id = ${gone.accountId}`
-      : sql`kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids})`;
-  return sql<object>`UPDATE pakshi_activity SET thing_name = NULL, changes = (
-    SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL), '$.of'))
-    FROM json_each(changes)) WHERE ${lines}`;
+      ? [sql`account_id = ${gone.accountId}`, sql`thing_id = ${gone.accountId}`]
+      : [
+          sql`kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids})`,
+          sql`thing_id IN (${gone.ids})`,
+        ];
+  return [
+    sql<object>`UPDATE pakshi_activity SET thing_name = NULL, changes = (
+      SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL), '$.of'))
+      FROM json_each(changes)) WHERE ${lines}`,
+    // What stayed as it was when somebody did something to many.
+    sql<object>`UPDATE pakshi_work_items SET name = NULL, message = NULL
+      WHERE ${items} AND message IS NOT NULL`,
+  ];
 });

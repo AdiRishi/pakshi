@@ -35,8 +35,22 @@ export const activityModule = defineModule(activity, {
         WHERE together IS NOT NULL`,
       `CREATE INDEX pakshi_activity_account ON pakshi_activity (account_id)
         WHERE account_id IS NOT NULL`,
+
+      /* What somebody does to many at once, for a day. The items are those that they chose, in the
+         order of the list, each with the version that it had then. */
+      `CREATE TABLE pakshi_work (
+        id TEXT PRIMARY KEY, staff_id TEXT NOT NULL, operation TEXT NOT NULL, input TEXT NOT NULL,
+        began_at INTEGER NOT NULL, code_session TEXT, code_until INTEGER) STRICT`,
+      `CREATE TABLE pakshi_work_items (
+        number INTEGER PRIMARY KEY,
+        work_id TEXT NOT NULL REFERENCES pakshi_work (id) ON DELETE CASCADE, thing_id TEXT NOT NULL,
+        version TEXT, is_listed INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting',
+        done_by TEXT, name TEXT, message TEXT) STRICT`,
+      `CREATE INDEX pakshi_work_items_state ON pakshi_work_items (work_id, state)`,
+      `CREATE INDEX pakshi_work_items_named ON pakshi_work_items (thing_id) WHERE message IS NOT NULL`,
     ],
   ],
+  backup: { without: ["pakshi_work", "pakshi_work_items"] },
   handlers: { list: listActivity },
   jobs: [doing(forgetJob, () => forgetOld)],
   schedules: ({ timeZone }) => [

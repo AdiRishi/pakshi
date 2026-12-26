@@ -39,7 +39,7 @@ export const findWork = Effect.fnUntraced(function* (id: string, staffId: string
     Request: Schema.Void,
     Result: Work,
     execute: () =>
-      sql`SELECT operation, input FROM staff_work WHERE id = ${id} AND staff_id = ${staffId}`,
+      sql`SELECT operation, input FROM pakshi_work WHERE id = ${id} AND staff_id = ${staffId}`,
   });
   return (yield* read())[0];
 });
@@ -74,7 +74,7 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     where.values,
   );
   const now = yield* Clock.currentTimeMillis;
-  const [begun] = yield* sql`INSERT INTO staff_work (id, staff_id, operation, input, began_at)
+  const [begun] = yield* sql`INSERT INTO pakshi_work (id, staff_id, operation, input, began_at)
     VALUES (${id}, ${staffId}, ${operation}, ${JSON.stringify(input)}, ${now})
     ON CONFLICT DO NOTHING RETURNING id`;
   if (!begun) return;
@@ -83,7 +83,7 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     const ids = [...new Set(selection.ids)];
     if (ids.length > mostChosen) return yield* tooMany();
     const theirs = JSON.stringify(ids);
-    yield* sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
+    yield* sql`INSERT INTO pakshi_work_items (work_id, thing_id, version, is_listed)
       SELECT ${id}, one.value, listed.version, listed.id IS NOT NULL
       FROM json_each(${theirs}) one LEFT JOIN (${found}
         AND ${sql.literal(chosen.id)} IN (SELECT value FROM json_each(${theirs}))) listed
@@ -100,7 +100,7 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   const { now: there, left_out } = counted ?? { now: 0, left_out: 0 };
   if (there !== total) return yield* isOther(total, there);
   if (there - left_out > mostChosen) return yield* tooMany();
-  yield* sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
+  yield* sql`INSERT INTO pakshi_work_items (work_id, thing_id, version, is_listed)
     SELECT ${id}, id, version, 1 FROM (${found} ORDER BY ${sql.literal(inOrder(order))})
     WHERE NOT ${isLeftOut}`;
 }, transaction);
@@ -123,7 +123,7 @@ export const nextItems = Effect.fnUntraced(function* (id: string, most: number) 
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Item,
-    execute: () => sql`SELECT number, thing_id, version, is_listed FROM staff_work_items
+    execute: () => sql`SELECT number, thing_id, version, is_listed FROM pakshi_work_items
       WHERE work_id = ${id} AND state = 'waiting' ORDER BY number LIMIT ${most}`,
   });
   return yield* read();
@@ -149,9 +149,9 @@ export const markDone = Effect.fnUntraced(function* ({ number }: Item, by: strin
   return [
     guard(
       doneOnce,
-      sql`SELECT 1 FROM staff_work_items WHERE number = ${number} AND state <> 'waiting'`,
+      sql`SELECT 1 FROM pakshi_work_items WHERE number = ${number} AND state <> 'waiting'`,
     ),
-    sql<object>`UPDATE staff_work_items SET state = 'done', done_by = ${by} WHERE number = ${number}`,
+    sql<object>`UPDATE pakshi_work_items SET state = 'done', done_by = ${by} WHERE number = ${number}`,
   ];
 });
 
@@ -164,13 +164,13 @@ export const markRefused = Effect.fnUntraced(function* (
   { by, message }: { readonly by: string; readonly message: string },
 ) {
   const { sql } = yield* Database;
-  const marked = yield* sql`UPDATE staff_work_items SET state = 'refused', message = ${message}
+  const marked = yield* sql`UPDATE pakshi_work_items SET state = 'refused', message = ${message}
     WHERE number = ${number} AND (state = 'waiting' OR done_by = ${by}) RETURNING number`;
   return marked.length > 0;
 });
 export const nameRefused = Effect.fnUntraced(function* ({ number }: Item, name: string) {
   const { sql } = yield* Database;
-  yield* sql`UPDATE staff_work_items SET name = ${name} WHERE number = ${number}`;
+  yield* sql`UPDATE pakshi_work_items SET name = ${name} WHERE number = ${number}`;
 });
 
 /** Remembers that a code was right, for the rest of this work, on this browser, for a while. */
@@ -179,7 +179,7 @@ export const rememberCode = Effect.fnUntraced(function* (
   { id: staffId, session }: Member["Service"],
 ) {
   const { sql } = yield* Database;
-  yield* sql`UPDATE staff_work
+  yield* sql`UPDATE pakshi_work
     SET code_session = ${session}, code_until = ${(yield* Clock.currentTimeMillis) + codeLasts}
     WHERE id = ${id} AND staff_id = ${staffId}`;
 });
@@ -188,7 +188,7 @@ export const hadCode = Effect.fnUntraced(function* (
   { id: staffId, session }: Member["Service"],
 ) {
   const { sql } = yield* Database;
-  const found = yield* sql`SELECT 1 FROM staff_work WHERE id = ${id} AND staff_id = ${staffId}
+  const found = yield* sql`SELECT 1 FROM pakshi_work WHERE id = ${id} AND staff_id = ${staffId}
     AND code_session = ${session} AND code_until > ${yield* Clock.currentTimeMillis}`;
   return found.length > 0;
 });
@@ -197,23 +197,28 @@ const Count = Schema.Struct({ done: Schema.Int, left: Schema.Int });
 const Refused = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
-  message: Schema.String,
+  /** `null` if somebody erased it since. */
+  message: Schema.NullOr(Schema.String),
 });
 
-export const progressOf = Effect.fnUntraced(function* (id: string) {
+export const progressOf = Effect.fnUntraced(function* (id: string, forgotten: string) {
   const { sql } = yield* Database;
   const count = SqlSchema.findOne({
     Request: Schema.Void,
     Result: Count,
     execute: () => sql`SELECT count(*) FILTER (WHERE state = 'done') AS done,
-      count(*) FILTER (WHERE state = 'waiting') AS left FROM staff_work_items WHERE work_id = ${id}`,
+      count(*) FILTER (WHERE state = 'waiting') AS left FROM pakshi_work_items WHERE work_id = ${id}`,
   });
   const readRefused = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Refused,
-    execute: () => sql`SELECT thing_id AS id, name, message FROM staff_work_items
+    execute: () => sql`SELECT thing_id AS id, name, message FROM pakshi_work_items
       WHERE work_id = ${id} AND state = 'refused' ORDER BY number`,
   });
   const { done, left } = yield* Effect.orDie(count());
-  return { done, left, refused: left ? [] : yield* readRefused() } satisfies ManyDone;
+  const refused = (left ? [] : yield* readRefused()).map(({ message, ...one }) => ({
+    ...one,
+    message: message ?? forgotten,
+  }));
+  return { done, left, refused } satisfies ManyDone;
 });
