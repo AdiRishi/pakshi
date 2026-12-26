@@ -111,3 +111,9 @@ test("keeps the boxes of a list of tasks", () => {
   const read = readHtml(htmlOf("- [x] Paid\n- [ ] Sent"));
   expect(JSON.stringify(read)).toMatch(/\[x\].*Paid.*\[ \].*Sent/u);
 });
+
+test("keeps the last bold word of a long manual with names such as site_name", () => {
+  const part = "Set site_name, user_id, max_size and is_open before you *start* the **pump**.\n\n";
+  const read = JSON.stringify(readHtml(htmlOf(part.repeat(2_000))));
+  expect(read).not.toContain("**");
+});

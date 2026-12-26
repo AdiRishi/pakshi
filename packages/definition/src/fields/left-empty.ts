@@ -31,7 +31,9 @@ export function isLeftEmpty(field: FieldDefinition, value: Json | undefined): bo
       );
     case "richText": {
       const text = value["$text"];
-      return isObject(text) && text["plain"] === "" && !hasParts(text["document"] ?? null);
+      return (
+        isObject(text) && isBlankText(text["plain"] ?? "") && !hasParts(text["document"] ?? null)
+      );
     }
     default:
       return false;
