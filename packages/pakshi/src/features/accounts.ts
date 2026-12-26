@@ -193,7 +193,7 @@ export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? si
 const anybody = () => refuseToRun("anybodysAccount");
 
 /** Puts the site's own fields and what every account has into wire form. */
-function encodeAccount({ accounts }: Scope["definition"], values: ValueObject) {
+export function encodeAccount({ accounts }: Scope["definition"], values: ValueObject) {
   const files: File[] = [];
   const text = { kind: "text" } as const;
   const known = { email: text, name: text, phone: text, language: text };
