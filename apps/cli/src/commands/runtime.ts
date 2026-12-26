@@ -16,25 +16,9 @@ import { withOwnSite } from "../with-site.ts";
 
 const folder = ".pakshi/runtime";
 
-/** The tools that can upload it, by the file that a project has for each. */
-const tools = [
-  {
-    files: ["alchemy.run.ts"],
-    upload: `Add the Worker in ${folder} to alchemy.run.ts, as the guide "Put a site online" shows, and deploy that`,
-  },
-  {
-    files: ["wrangler.jsonc", "wrangler.json", "wrangler.toml"],
-    upload: `npx wrangler deploy --config ${folder}/wrangler/wrangler.jsonc`,
-  },
-];
-const otherwise = `(cd ${folder} && npx cf deploy --prebuilt)`;
-
-const findUpload = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  for (const { files, upload } of tools)
-    for (const file of files) if (yield* fs.exists(file)) return upload;
-  return otherwise;
-});
+const uploads = `(cd ${folder} && npx cf deploy --prebuilt)
+or, with Wrangler: npx wrangler deploy --config ${folder}/wrangler/wrangler.jsonc`;
+const withAlchemy = `Add the Worker in ${folder} to alchemy.run.ts, as the guide "Put a site online" shows, and deploy that`;
 
 /** For a site that its owner deploys with a tool of their own. */
 export const runtime = () =>
@@ -60,7 +44,8 @@ export const runtime = () =>
         hasSearch: search,
       };
       yield* writeFinishedRuntime(folder, code, settings);
-      const upload = yield* findUpload;
+      const fs = yield* FileSystem.FileSystem;
+      const upload = (yield* fs.exists("alchemy.run.ts")) ? withAlchemy : uploads;
       return {
         text: `Pakshi's Runtime is in ${folder}. Upload it now, and again after each update of Pakshi:\n${upload}\nThen deploy the site, which is built, with your tool. Studio is then at ${settings.studioAddress}.`,
         data: { folder, upload, studio: settings.studioAddress, address: settings.address },

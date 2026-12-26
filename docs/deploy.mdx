@@ -183,7 +183,7 @@ A site is two Workers: your site, and Pakshi's Runtime with the database and Stu
    ```
 
 2. Deploy any Worker with that name first, if there is none yet. An empty page is enough. Cloudflare refuses a Runtime whose site doesn't exist.
-3. Write the Runtime and upload it. The command also builds the site, notes in `pakshi.json` that you deploy it yourself, and prints the line for the tool that it finds in the folder:
+3. Write the Runtime and upload it. The command also builds the site, and notes in `pakshi.json` that you deploy it yourself:
 
    ```sh
    npx pakshi runtime
@@ -221,10 +221,24 @@ A name in `secrets` of the definition belongs to the site's Worker, and Cloudfla
 
 ### With Wrangler
 
-`npx pakshi runtime` prints the line for Wrangler if your folder has a `wrangler.jsonc`. In that file, your site needs these three. Leave out `workflows` if the site has none:
+Upload the Runtime with `npx wrangler deploy --config .pakshi/runtime/wrangler/wrangler.jsonc`. For the site, write `wrangler/wrangler.jsonc` in a folder of its own, because Cloudflare's build refuses a `wrangler.jsonc` beside `vite.config.ts`. Leave out `workflows` if the site has none:
 
 ```json
 {
+  "name": "marlow-dental",
+  "account_id": "<account ID>",
+  "main": "../.cloudflare/output/v1/workers/default/bundle/index.js",
+  "base_dir": "../.cloudflare/output/v1/workers/default/bundle",
+  "no_bundle": true,
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.js"] }],
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../.cloudflare/output/v1/workers/default/assets",
+    "binding": "ASSETS"
+  },
+  "routes": [{ "pattern": "www.marlow-dental.example", "custom_domain": true }],
   "services": [
     { "binding": "PAKSHI", "service": "marlow-dental-runtime", "props": { "door": "site" } }
   ],
@@ -234,6 +248,8 @@ A name in `secrets` of the definition belongs to the site's Worker, and Cloudfla
   ]
 }
 ```
+
+A deployment is then `npm run build && npx wrangler deploy --config wrangler/wrangler.jsonc`.
 
 ### With Alchemy
 
