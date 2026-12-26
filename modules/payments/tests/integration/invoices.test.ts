@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
 import { documentsOf, jaipur, openSchool, saveIssuer, school, vat, withTax } from "../school.ts";
-import { definition, money, openSite } from "../site.ts";
+import { definition, mira, money, openSite } from "../site.ts";
 
 it("sends an invoice with the receipt, and a credit note for what goes back", async () => {
   const site = await openSchool();
@@ -179,6 +179,7 @@ it("corrects an invoice that has the tax of another state, without moving any mo
   expect(form).toMatchObject({ number: "INV-0001", place: { country: "IN", region: "RJ" } });
   const right = {
     payment: id,
+    number: form.number,
     name: "Asha Verma",
     place: { ...form.place, region: "MH" },
     withheld: true,
@@ -188,6 +189,18 @@ it("corrects an invoice that has the tax of another state, without moving any mo
   const fixed = await site.staff("money.correct_invoice", right);
   // Two clicks correct it once.
   expect(await site.staff("money.correct_invoice", right)).toEqual(fixed);
+  // A colleague had the same dialog open.
+  const ravi = { staff: { ...mira, id: "ravi", name: "Ravi" } };
+  const other = { ...right, name: "Asha V.", once: "dialog-2" };
+  expect(await site.staff("money.correct_invoice", other, ravi)).toEqual({
+    ...fixed,
+    colleague: "Mira",
+  });
+  await expect(
+    site.staff("money.correct_invoice", { ...other, number: "INV-0002", name: right.name }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  const { story } = await site.staff("money.payment", { id });
+  expect(story.filter(({ words }) => words.includes("corrected the invoice"))).toHaveLength(1);
   await site.settleDown();
   const documents = await documentsOf(site, id);
   expect(documents.map(({ number, gross }) => [number, gross])).toEqual([

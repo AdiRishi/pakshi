@@ -474,6 +474,8 @@ export const money = contract("money", {
       says: "Takes back an invoice whose buyer or tax is wrong, and issues a new one. No money moves.",
       input: {
         payment: Schema.String,
+        /** The invoice that is wrong, as they saw it. */
+        number: Schema.String,
         name: Schema.String,
         place: PlaceSchema,
         /** Nobody knows their address, only the country and the region. */
@@ -482,8 +484,8 @@ export const money = contract("money", {
         /** Studio makes it when the dialog opens, so that two clicks correct it once. */
         once: Schema.NonEmptyString,
       },
-      /** The new invoice. */
-      output: Schema.Struct({ id: Schema.String, number: Schema.String }),
+      /** The invoice that counts now. If a colleague was faster, it is theirs, and nothing was done. */
+      output: Schema.Struct({ id: Schema.String, number: Schema.String, colleague: Text }),
       who: reading,
       thing: "payment",
     }),

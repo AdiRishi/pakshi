@@ -247,6 +247,7 @@ export const en = {
   "record.no_place":
     "Choose where the buyer is, or say that they keep their address to themselves.",
   "invoice.none": "This payment has no invoice.",
+  "invoice.same": "Nothing is different yet. Write what is right.",
   "invoice.place":
     "This address isn't complete. If you don't know it, say so, and choose only the country and the state.",
   "due.day": "Choose today or a later day, at most a year ahead.",
