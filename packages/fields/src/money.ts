@@ -5,7 +5,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { keyOf } from "./stored/keys.ts";
-import type { Stored } from "./stored/values.ts";
+import type { Stored, StoredValue } from "./stored/values.ts";
 
 const readAmounts = Schema.decodeUnknownOption(
   Schema.Array(Schema.Tuple([Schema.String, Schema.Int])),
@@ -39,14 +39,18 @@ export function isMoney({ kind }: FieldDefinition): boolean {
     case "privateLink":
     case "list":
     case "blocks":
+    case "group":
+    case "address":
+    case "json":
       return false;
   }
 }
 
-/** The fields of a list's items, of each kind of section, or of each block in a formatted text. */
+/** The fields of a group, of a list's items, of each kind of section, or of each block in a text. */
 export function fieldsWithin(field: FieldDefinition): readonly Fields[] {
   switch (field.kind) {
     case "list":
+    case "group":
       return [field.fields];
     case "blocks":
       return Object.values(field.types);
@@ -70,6 +74,7 @@ export function changeWithin(
     Object.fromEntries(Object.entries(inside).map(([type, fields]) => [type, change(fields)]));
   switch (field.kind) {
     case "list":
+    case "group":
       return { ...field, fields: change(field.fields) };
     case "blocks":
       return { ...field, types: each(field.types) };
@@ -132,6 +137,6 @@ export const withoutDropped = (fields: Fields, stored: Stored): Stored =>
     }),
   );
 
-/** How a price is kept: pairs, and not an object, as `Stored` asks. */
-export const storedPrice = (amounts: readonly WireMoney[]): Json =>
+/** How a price is kept: pairs, as `Stored` asks. */
+export const storedPrice = (amounts: readonly WireMoney[]): StoredValue =>
   amounts.map(({ $money: [minor, currency] }) => [currency, minor]);

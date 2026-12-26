@@ -589,3 +589,156 @@ it("makes a role for a weekend, and invites a colleague to it", async () => {
   for (const hidden of ["Club places", "Website", "Products", "Payments", "Settings"])
     await expect(page.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
 });
+
+/** Families that wait for a visit. */
+async function addVisits(names: readonly string[], values: { readonly note?: string } = {}) {
+  const ids = names.map(() => crypto.randomUUID());
+  for (const [at, family] of names.entries())
+    await staff.call("records.create", {
+      collection: "visits",
+      id: ids[at] ?? "",
+      values: {
+        family,
+        email: `family${at}@example.com`,
+        children: 1,
+        days: [{ id: crypto.randomUUID(), day: "2027-03-01" }],
+        ...values,
+      },
+    });
+  return ids;
+}
+
+it("deletes a whole list, goes on after the window closed, and names the one that stays", async () => {
+  const names = Array.from({ length: 30 }, (_, at) => `Class outing ${at + 1}`);
+  const [used = ""] = await addVisits(names);
+  await staff.call("records.create", {
+    collection: "clubPlaces",
+    id: crypto.randomUUID(),
+    values: { child: "Noah", clubId: await addClub(), visitId: used },
+  });
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("outing");
+  await expect(page.getByText("30", { exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select all on this page" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  // The first request only writes down what they chose, and the window closes before the others.
+  let requests = 0;
+  await page.route("**/staff/call", async (route) => {
+    if (!route.request().postData()?.includes('"many"')) return route.continue();
+    requests += 1;
+    return requests < 3 ? route.continue() : route.abort();
+  });
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete 30" }).click();
+  await expect(page.getByRole("button", { name: "Go on" })).toBeVisible();
+  await page.unrouteAll();
+  const list = page.url();
+  const next = await page.context().newPage();
+  await page.close();
+
+  await next.goto(list);
+  await expect(
+    next.getByText("“Delete” for 30 in School visits has stopped", { exact: true }),
+  ).toBeVisible();
+  await next.getByRole("button", { name: "Go on" }).click();
+  const outcome = next.getByRole("alert");
+  await expect(outcome).toContainText("29 are deleted. 1 stayed as it was.");
+  await expect(outcome).toContainText("Class outing 1: Club places still needs this.");
+});
+
+it("deletes the whole list that somebody saw, and nothing that came in since", async () => {
+  await addVisits(Array.from({ length: 52 }, (_, at) => `Harvest tour ${at + 1}`));
+  const page = await openStudio();
+  await page.clock.install();
+  await page.reload();
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("Harvest");
+  await expect(page.getByText("50 of 52", { exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select all on this page" }).click();
+  await page.getByRole("button", { name: "Select all 52" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+
+  // The list reads itself again behind the question.
+  await addVisits(["Harvest tour of a new family"]);
+  await page.clock.fastForward(15_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await expect(page.getByText("Harvest tour of a new family")).toBeVisible();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete 52" }).click();
+  await expect(page.getByText("52 are deleted.").last()).toBeVisible();
+  await expect(page.getByText(/^1 new one came in meanwhile/u)).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Harvest tour/u })).toHaveText([
+    "Harvest tour of a new family",
+  ]);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("52 are back.")).toBeVisible();
+});
+
+it("empties a field in many only when somebody says so and agrees", async () => {
+  const note = "They come by bus";
+  const [first = "", second = ""] = await addVisits(["Mill tour 1", "Mill tour 2"], { note });
+  const noteOf = async (id: string) =>
+    (await staff.call("records.open", { collection: "visits", id })).record.values["note"];
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("Mill");
+  await expect(page.getByText("2", { exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select all on this page" }).click();
+  await page.getByRole("button", { name: "Change…" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("combobox", { name: "What do you want to change?" }).click();
+  await page.getByRole("option", { name: "Note" }).click();
+  await form.getByRole("button", { name: "Change 2" }).click();
+  await expect(form.getByRole("textbox", { name: "Note" })).toHaveAttribute("aria-invalid", "true");
+  expect(await noteOf(first)).toBe(note);
+
+  await form.getByRole("checkbox", { name: "Empty Note" }).click();
+  await form.getByRole("button", { name: "Change 2" }).click();
+  const question = page.getByRole("alertdialog", { name: "Empty Note in 2?" });
+  await question.getByRole("button", { name: "Empty it in 2" }).click();
+  await expect(page.getByText("2 are changed.")).toBeVisible();
+  expect([await noteOf(first), await noteOf(second)]).toEqual([null, null]);
+});
+
+it("shows nothing in a saved list that lost a part of its question", async () => {
+  await addVisits(["Lantern tour"]);
+  const list = { operation: "records.list", collection: "visits" } as const;
+  const id = crypto.randomUUID();
+  await staff.call("staff.save_view", {
+    id,
+    name: "Autumn fair",
+    isCounted: false,
+    list,
+    asked: { collection: "visits", show: "all", search: null, where: {}, orderBy: [] },
+    view: { list: "a list of the page that is gone" },
+  });
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await expect(page.getByRole("link", { name: "Lantern tour" })).toBeVisible();
+  const address = new URL(page.url());
+  address.search = `?list=${id}&q=Lantern`;
+  await page.goto(address.href);
+  await expect(page.getByText("This list doesn't work any more")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lantern tour" })).toHaveCount(0);
+});
+
+it("keeps a list with its number for the whole team", async () => {
+  await addVisits(["Harbour school A", "Harbour school B"]);
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("Harbour");
+  await page.getByRole("button", { name: "Save this list" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("From the harbour");
+  await page.getByRole("checkbox", { name: /how many there are$/u }).click();
+  await page.getByRole("button", { name: "Save list" }).click();
+  await expect(page.getByText("List saved")).toBeVisible();
+
+  const colleague = await openStudio();
+  await openPage(colleague, "School visits");
+  const list = colleague.getByRole("radio", { name: "From the harbour" });
+  await expect(list.locator("[data-count]")).toHaveAttribute("data-count", "2");
+  await list.click();
+  await expect(colleague.getByRole("link", { name: /^Harbour school/u })).toHaveCount(2);
+});

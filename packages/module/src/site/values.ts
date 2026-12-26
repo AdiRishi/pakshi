@@ -10,6 +10,13 @@ export interface RichTextValue<Blocks extends object = {}> {
   readonly plain: string;
 }
 
+/** Formatted text that your code wrote with `markdown()` or `html()`. */
+export interface WrittenText {
+  readonly type: "rich-text";
+  /** The same words without formatting. */
+  readonly plain: string;
+}
+
 export interface ImageValue {
   readonly url: string;
   readonly alt: string;
@@ -38,6 +45,31 @@ export interface TranscriptValue {
   readonly plain: string;
   /** The subtitles as a file, for `<track kind="captions" src={...} />`. */
   readonly url: string;
+}
+
+/** Where somebody lives or a parcel goes. What they left out is an empty text. */
+export interface Address {
+  readonly name: string;
+  /** The street and the number. */
+  readonly line1: string;
+  readonly line2: string;
+  readonly city: string;
+  /** A state, province or county, as its code where the country has codes: "RJ", "OR", "VIC". */
+  readonly region: string;
+  readonly postcode: string;
+  /** Such as "IN". */
+  readonly country: string;
+  readonly phone: string;
+  /** All of it as the post there writes it, with the name and the country, for a page or a label. */
+  readonly lines: readonly string[];
+}
+
+/** What your code writes for an address. The country says what else it needs. */
+export interface NewAddress extends Partial<Address> {
+  readonly line1: string;
+  readonly city: string;
+  /** Its code, such as "IN" or "GB". */
+  readonly country: string;
 }
 
 export interface PrivateLink {

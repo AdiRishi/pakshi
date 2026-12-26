@@ -27,7 +27,7 @@ export function useFilters(collection: Collection): readonly Filter[] {
   ];
 }
 
-interface List extends SavedView {
+export interface List extends SavedView {
   /** What the server narrows it by, beside what somebody filters. */
   readonly where: NonNullable<Collection["todo"]>;
 }
@@ -40,13 +40,14 @@ export function useLists(
   collection: Collection,
   waitingCount: number | undefined,
   isDeleted: boolean,
-): readonly List[] {
+) {
   const text = useWords(words);
   const { todo } = collection;
   const [name, field] = mainFilter(collection) ?? [];
   const waits = todo && name !== undefined ? todo[name] : undefined;
   const states = field?.options.filter((option) => option !== waits) ?? [];
-  return [
+  const everything: List = { id: "all", name: text.all, view: {}, where: {} };
+  const lists: readonly List[] = [
     ...(todo
       ? [
           {
@@ -67,7 +68,7 @@ export function useLists(
           view: {},
           where: { [name]: option },
         }))),
-    { id: "all", name: text.all, view: {}, where: {} },
+    everything,
     ...(isDeleted
       ? [
           {
@@ -80,4 +81,5 @@ export function useLists(
         ]
       : []),
   ];
+  return { lists, everything };
 }

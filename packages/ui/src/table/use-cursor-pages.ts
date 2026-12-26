@@ -13,8 +13,8 @@ export interface Pages {
  * The pages of a list whose server only says where the next one starts. It remembers the way that
  * somebody came, and starts over when the view changes.
  */
-export function useCursorPages({ search, filters, sort }: ListView) {
-  const shown = { search, filters, sort };
+export function useCursorPages({ id, search, filters, sort }: ListView) {
+  const shown = { id, search, filters, sort };
   const [way, setWay] = useState<{ of: typeof shown; cursors: readonly string[] }>({
     of: shown,
     cursors: [],

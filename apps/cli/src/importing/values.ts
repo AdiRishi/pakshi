@@ -2,12 +2,12 @@ import { type FieldDefinition, type Fields } from "@repo/definition";
 import { decimalsOf, isDay, isTimeOfDay } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { momentOf } from "@repo/fields";
+import { readHtml } from "@repo/formatted-text";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { referredId } from "./entry-id.ts";
-import { readHtml } from "./html.ts";
 
 interface Values {
   readonly [name: string]: Json;
@@ -210,6 +210,20 @@ function convertValue(
       });
       return { $text: { document } };
     }
+    case "group": {
+      const values = Option.getOrUndefined(readObject(value));
+      return values
+        ? convertFields(field.fields, values, conversion, `${path}.`)
+        : needs(`an object with ${Object.keys(field.fields).join(", ")}`);
+    }
+    case "address":
+      return Option.isSome(readObject(value))
+        ? value
+        : needs(
+            'an address, such as { "line1": "12 MG Road", "city": "Bengaluru", "country": "IN" }',
+          );
+    case "json":
+      return { $json: value };
     case "list":
       return items((item, place) => {
         const values = Option.getOrUndefined(readObject(item));

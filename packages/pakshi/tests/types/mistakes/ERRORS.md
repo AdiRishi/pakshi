@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 209 mistakes.
-- 118 answer with a sentence of Pakshi's in the first line.
+- 220 mistakes.
+- 127 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 83 are TypeScript's own message.
+- 85 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -1980,7 +1980,7 @@ lines: field.list({ fields: { cost: field.number({ optional: true, staff: "hidde
 ```
 
 ```text
-Property '"cost is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it."' is missing in type 'ListField<{ readonly cost: Field<"number", number, number, true, false, false, "hidden", "edit"> & { readonly whole: true; }; }, false, false, "edit">' but required in type 'Problem<"cost is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.">'.
+Property '"cost is hidden from staff inside a list, a group or a text, and staff save that as a whole, so its value would be lost. Put the field beside it."' is missing in type 'ListField<{ readonly cost: Field<"number", number, number, true, false, false, "hidden", "edit"> & { readonly whole: true; }; }, false, false, "edit">' but required in type 'Problem<"cost is hidden from staff inside a list, a group or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.">'.
 ```
 
 ## 201. A field of accounts that staff couldn't change
@@ -2143,7 +2143,125 @@ gift: field.money({ currency: ["INR", "GBP"] }),
 Property '"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" })."' is missing in type 'Field<"amount", Amount<"GBP"> | Amount<"INR">, Amount<"GBP"> | Amount<"INR">, false, false, false, "edit", "edit">' but required in type 'Problem<"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" }).">'.
 ```
 
-## 217. An email to the owner of a record, who may have no address
+## 217. A group without one of its fields
+
+```ts
+hours: { opens: "09:00" },
+```
+
+```text
+Property 'closes' is missing in type '{ opens: string; }' but required in type '{ readonly closes: string; readonly opens: string; }'.
+```
+
+## 218. An address without a country
+
+```ts
+address: { line1: "1 The Headrow", city: "Leeds" },
+```
+
+```text
+Property 'country' is missing in type '{ line1: string; city: string; }' but required in type 'NewAddress'.
+```
+
+## 219. A filter by a part of an address
+
+```ts
+await shops.list({ where: { address: { city: "Leeds" } } });
+```
+
+```text
+Object literal may only specify known properties, and 'city' does not exist in type 'Problem<"Nothing filters by what is inside address. Put what you filter by into a field of its own.">'.
+```
+
+## 220. A Date in a JSON value
+
+```ts
+answer: field.json<{ asked: Date }>(),
+```
+
+```text
+Type 'JsonField<{ asked: Date; }, false, false>' is not assignable to type 'Problem<"answer keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().">'.
+```
+
+## 221. JSON in a form, where nobody could type it
+
+```ts
+answer: field.json(),
+```
+
+```text
+Type 'JsonField<Json, false, false>' is not assignable to type 'Problem<"Nobody types JSON into a form. Remove answer, or write records() from your own code.">'.
+```
+
+## 222. A group by the name that it has elsewhere
+
+```ts
+records({ fields: { hours: field.object({ opens: field.time() }) } });
+```
+
+```text
+Property 'kind' is missing in type 'Unavailable<"Use field.group({ fields: { ... } }).">' but required in type '{ readonly kind: string; }'.
+```
+
+```ts
+records({ fields: { hours: field.object({ opens: field.time() }) } });
+```
+
+```text
+Object literal may only specify known properties, and 'opens' does not exist in type 'Problem<"Use field.group({ fields: { ... } }).">'.
+```
+
+## 223. A string where formatted text belongs
+
+```ts
+await notes.create({ body: "## Morning" });
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"Write formatted text with markdown() or html()."> | RichTextValue<BlockValues<FieldsOfBlocks<{}>>>'.
+```
+
+## 224. A formatted default without one of the languages
+
+```ts
+rules: single({
+```
+
+```text
+Property '"The default of body has no text for fr. Add it."' is missing in type 'Collection<"single", { body: Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<{}>>>, RichTextValue<BlockValues<FieldsOfBlocks<{}>>>, false, true, fals…' but required in type 'Problem<"The default of body has no text for fr. Add it.">'.
+```
+
+## 225. A string as the default of formatted text
+
+```ts
+records({ fields: { body: field.richText({ default: "**Soon**" }) } });
+```
+
+```text
+Type '"**Soon**"' is not assignable to type '"**Soon**" & Problem<"Write formatted text with markdown() or html().">'.
+```
+
+## 226. An address by another name
+
+```ts
+records({ fields: { where: field.location() } });
+```
+
+```text
+Property 'kind' is missing in type 'Unavailable<"Use field.address(), or two field.number() for a point on a map.">' but required in type '{ readonly kind: string; }'.
+```
+
+## 227. A Date in a JSON value inside a group
+
+```ts
+last: field.group({ fields: { answer: field.json<{ asked: Date }>() } }),
+```
+
+```text
+Property '"answer keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file()."' is missing in type 'GroupField<{ readonly answer: JsonField<{ asked: Date; }, false, false>; }, false, false, "edit">' but required in type 'Problem<"answer keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().">'.
+```
+
+## 228. An email to the owner of a record, who may have no address
 
 ```ts
 to: booking.account.email,

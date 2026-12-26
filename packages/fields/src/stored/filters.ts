@@ -41,6 +41,9 @@ export const isComparable = ({ kind }: FieldDefinition) =>
     "list",
     "blocks",
     "privateLink",
+    "group",
+    "address",
+    "json",
     // An amount in rupees is neither more nor less than one in pounds.
     "amount",
     "price",

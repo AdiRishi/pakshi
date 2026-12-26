@@ -297,6 +297,9 @@ catalogs:
     lucide-react:
       specifier: 1.95.0
       version: 1.95.0
+    marked:
+      specifier: 18.4.4
+      version: 18.4.4
     miniflare:
       specifier: 5.20261217.1
       version: 5.20261217.1
@@ -443,6 +446,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
+      '@repo/formatted-text':
+        specifier: workspace:*
+        version: link:../../packages/formatted-text
       '@repo/local':
         specifier: workspace:*
         version: link:../../packages/local
@@ -470,9 +476,6 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
-      parse5:
-        specifier: 'catalog:'
-        version: 8.1.1
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1904,6 +1907,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../addresses
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
@@ -1926,6 +1932,28 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+
+  packages/formatted-text:
+    dependencies:
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../definition
+      marked:
+        specifier: 'catalog:'
+        version: 18.4.4
+      parse5:
+        specifier: 'catalog:'
+        version: 8.1.1
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/kernel:
     dependencies:
@@ -2072,6 +2100,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../../modules/email
+      '@repo/formatted-text':
+        specifier: workspace:*
+        version: link:../formatted-text
       '@repo/kernel':
         specifier: workspace:*
         version: link:../kernel

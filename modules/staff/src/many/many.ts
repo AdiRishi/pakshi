@@ -132,8 +132,8 @@ const doItem = Effect.fnUntraced(function* <R>(
   by: string,
 ) {
   const one = inputFor(item, input, many);
-  const refuse = Effect.fnUntraced(function* (message: string) {
-    if (!(yield* markRefused(item, { by, message }))) return;
+  const refuse = Effect.fnUntraced(function* (message: string, isHalfway = false) {
+    if (!(yield* markRefused(item, { by, message, isHalfway }))) return;
     const name = yield* nameOf(one);
     if (name !== null) yield* nameRefused(item, name);
   });
@@ -141,9 +141,7 @@ const doItem = Effect.fnUntraced(function* <R>(
   const answer = yield* doOne(one, yield* markDone(item, by));
   if ("ok" in answer) return undefined;
   if ("refused" in answer && stopsAll(answer.refused, many)) return answer;
-  return yield* refuse(
-    "refused" in answer
-      ? forReader(answer.refused, reader).message
-      : forStaff.in(reader)("many.broken"),
-  );
+  return yield* "refused" in answer
+    ? refuse(forReader(answer.refused, reader).message)
+    : refuse(forStaff.in(reader)("many.halfway"), true);
 });

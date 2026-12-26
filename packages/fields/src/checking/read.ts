@@ -1,11 +1,10 @@
 import type { Fields } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 
 import { storedOr } from "../stored/decode.ts";
 import { encode } from "../stored/encode.ts";
 import { keyOf } from "../stored/keys.ts";
-import type { Stored, Values } from "../stored/values.ts";
+import type { Stored, StoredValue, Values } from "../stored/values.ts";
 import { problemsIn } from "./check.ts";
 
 /** Reads and checks the values that somebody changes. The other fields stay as they are. */
@@ -21,7 +20,7 @@ export const readGiven = Effect.fnUntraced(function* (fields: Fields, values: Va
 export const readAll = Effect.fnUntraced(function* (fields: Fields, values: Values) {
   const { stored, uploads, problems } = yield* encode(fields, values);
   const all: Stored = Object.fromEntries(
-    Object.entries(fields).map(([name, field]): [string, Json] => {
+    Object.entries(fields).map(([name, field]): [string, StoredValue] => {
       const key = keyOf(name, field);
       // `null` is an answer, so the default doesn't replace it.
       return [key, key in stored ? (stored[key] ?? null) : storedOr(name, field, stored)];

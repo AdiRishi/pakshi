@@ -1,4 +1,5 @@
 import { fieldsIn } from "@repo/definition";
+import { localeFor } from "@repo/definition/values";
 import { wireDate } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles, textOf } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
@@ -53,10 +54,11 @@ export const present = Effect.fnUntraced(function* (
     const language = textOf(row.language);
     const fields = isPrivate ? all : fieldsIn(all, language);
     const heard = [language, languages[0]];
+    const locale = localeFor(language || languages[0], languages);
     const values = decode(
       fields,
       stored,
-      { ...shown, languages: heard, fileOf, currency },
+      { ...shown, languages: heard, fileOf, currency, locale },
       isPrivate,
     );
     if (!isContent(definition))
@@ -88,6 +90,7 @@ export const present = Effect.fnUntraced(function* (
       languages: heard,
       fileOf,
       currency,
+      locale,
     });
     const image = seo.image && fileOf({ id: seo.image[0], private: false });
     const written = {

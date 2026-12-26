@@ -60,6 +60,8 @@ export const chooseEntries = Effect.fnUntraced(function* (input: StaffInput<"con
     ...(yield* rowsOf(yield* findDrafts(draftsOf(collection, language), language, input))),
     id: "e.id",
     version: "e.revision",
+    addedAt: "e.created_at",
+    changedAt: "e.updated_at",
     names: yield* namedIn(collection, input),
   };
 });
@@ -70,7 +72,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   const collections = yield* (yield* Collections).forStaff;
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const drafts = draftsOf(collection, language);
-  const { rows, nextCursor, total } = yield* readPageOf({
+  const { rows, nextCursor, total, seen } = yield* readPageOf({
     ...(yield* findDrafts(drafts, language, input)),
     columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(collections, drafts, "e", language)} AS title`,
     limit: yield* checkLimit(input.limit),
@@ -96,5 +98,5 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   );
   const references = summaries.flatMap((stored) => referencesIn(fields, stored));
   const titles = yield* titlesAndNames(collections, references, language);
-  return { items, nextCursor, total, titles };
+  return { items, nextCursor, total, seen, titles };
 });

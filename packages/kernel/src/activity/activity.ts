@@ -42,12 +42,15 @@ export const activityModule = defineModule(activity, {
          order of the list, each with the version that it had then. */
       `CREATE TABLE pakshi_work (
         id TEXT PRIMARY KEY, staff_id TEXT NOT NULL, operation TEXT NOT NULL, input TEXT NOT NULL,
-        began_at INTEGER NOT NULL, code_session TEXT, code_until INTEGER) STRICT`,
+        began_at INTEGER NOT NULL, added INTEGER NOT NULL DEFAULT 0,
+        code_session TEXT, code_until INTEGER) STRICT`,
+      `CREATE INDEX pakshi_work_by ON pakshi_work (staff_id)`,
       `CREATE TABLE pakshi_work_items (
         number INTEGER PRIMARY KEY,
         work_id TEXT NOT NULL REFERENCES pakshi_work (id) ON DELETE CASCADE, thing_id TEXT NOT NULL,
         version TEXT, is_listed INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting',
-        done_by TEXT, name TEXT, message TEXT) STRICT`,
+        done_by TEXT, name TEXT, message TEXT,
+        is_halfway INTEGER NOT NULL DEFAULT 0) STRICT`,
       `CREATE INDEX pakshi_work_items_state ON pakshi_work_items (work_id, state)`,
       `CREATE INDEX pakshi_work_items_named ON pakshi_work_items (thing_id) WHERE message IS NOT NULL`,
     ],

@@ -33,7 +33,8 @@ export function Languages({ value, standingOf, problems, onChange, other }: Lang
       <fieldset aria-label={text.writeIn} className="flex flex-wrap gap-x-5">
         {languages.map((language) => {
           const standing = standingOf(language);
-          const isWrong = problems.some((problem) => problem.language === language);
+          // What has no language of its own is missing in each.
+          const isWrong = problems.some((problem) => (problem.language ?? language) === language);
           return (
             <button
               key={language}

@@ -36,6 +36,34 @@ const site: SiteDefinition = siteOf({
   },
 });
 
+const allRooms = {
+  collection: "rooms",
+  show: "all",
+  search: null,
+  where: {},
+  orderBy: [],
+} as const;
+
+const addRooms = async (studio: Studio, count: number) => {
+  for (const id of Array.from({ length: count }, (_, index) => `room${index}`))
+    await studio.call("records.create", { collection: "rooms", id, values: { name: id } });
+};
+
+/** Everything that a list of records finds now, but for a few. */
+async function everythingIn(
+  studio: Studio,
+  list: Omit<Parameters<typeof studio.call<"records.list">>[1], "cursor">,
+  except: readonly string[] = [],
+) {
+  const { total, seen } = await studio.call("records.list", {
+    ...list,
+    limit: 1,
+    cursor: null,
+    total: true,
+  });
+  return { list, total: total ?? 0, seen: seen ?? "", except };
+}
+
 it("does something to all that match but a few, and says why one stayed", async () => {
   await openSite(site);
   const olga = await openAsOwner();
@@ -65,7 +93,7 @@ it("does something to all that match but a few, and says why one stayed", async 
 
   const { limit: _, cursor: __, ...asked } = list;
   const id = crypto.randomUUID();
-  const chosen = { list: asked, total: 45, except: ["Room 20", "Room 21"] };
+  const chosen = await everythingIn(olga, asked, ["Room 20", "Room 21"]);
   const desk = await openAsColleague(olga, "Dora", "desk");
   const remove = { collection: "rooms", forever: false };
   // Somebody added one while Dora was looking at the list.
@@ -130,7 +158,8 @@ it("goes on after a broken connection, and leaves alone what a colleague changed
     search: null,
     where: { state: "New" },
     orderBy: [["updatedAt", "asc"]],
-  };
+  } as const;
+  const everything = await everythingIn(olga, list);
   let requests = 0;
   const shaky = createStaffClient({
     send: (path, init) => {
@@ -143,7 +172,7 @@ it("goes on after a broken connection, and leaves alone what a colleague changed
     studio.callMany(
       "records.change",
       { collection: "bookings", values: { state: "Done" } },
-      { list, total: 45, except: [] },
+      everything,
       { id },
     );
   const id = crypto.randomUUID();
@@ -179,7 +208,58 @@ it("goes on after a broken connection, and leaves alone what a colleague changed
   });
   expect(lines.total).toBe(44);
   expect(await finish(olga, id)).toMatchObject({ done: 44 });
-  await expect(finish(olga, crypto.randomUUID())).rejects.toThrow("43 fewer");
+  await expect(finish(olga, crypto.randomUUID())).rejects.toThrow("44 fewer");
+});
+
+it("leaves alone what came in or changed after somebody read the list, and takes it all back", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  await addRooms(olga, 5);
+  const rename = async (id: string, name: string) => {
+    const { record } = await olga.call("records.open", { collection: "rooms", id });
+    const { version } = record;
+    await olga.call("records.change", { collection: "rooms", id, version, values: { name } });
+  };
+  const remove = { collection: "rooms", forever: false };
+  const press = async (selection: Awaited<ReturnType<typeof everythingIn>>, id: string) =>
+    olga.callMany("records.delete", remove, selection, { id });
+
+  // One goes and another one comes, so there are as many as before.
+  const before = await everythingIn(olga, allRooms);
+  const gone = await olga.call("records.open", { collection: "rooms", id: "room0" });
+  const { version } = gone.record;
+  await olga.call("records.delete", { ...remove, id: "room0", version });
+  await olga.call("records.create", { collection: "rooms", id: "new", values: { name: "New" } });
+  await expect(press(before, crypto.randomUUID())).rejects.toThrow("one less in this list");
+
+  const seen = await everythingIn(olga, allRooms);
+  await olga.call("records.create", {
+    collection: "rooms",
+    id: "later",
+    values: { name: "Later" },
+  });
+  await rename("room1", "Another name");
+  const id = crypto.randomUUID();
+  expect(await press(seen, id)).toMatchObject({
+    done: 4,
+    added: 1,
+    refused: [{ id: "room1", message: expect.stringContaining("changed this"), isHalfway: false }],
+  });
+  const names = async () => {
+    const { items } = await olga.call("records.list", { ...allRooms, cursor: null });
+    return items.map(({ id: one }) => one).sort();
+  };
+  expect(await names()).toEqual(["later", "room1"]);
+
+  const undone = await olga.callMany(
+    "records.bring_back",
+    { collection: "rooms" },
+    { list: { ...allRooms, show: "deleted" }, doneBy: id },
+    { id: crypto.randomUUID() },
+  );
+  expect(undone).toMatchObject({ done: 4, refused: [] });
+  // The one that was deleted before stays deleted.
+  expect(await names()).toEqual(["later", "new", "room1", "room2", "room3", "room4"]);
 });
 
 const refunds: SiteDefinition = {
@@ -202,7 +282,6 @@ const refunds: SiteDefinition = {
     workflows: [],
   },
 };
-const allRooms = { collection: "rooms", show: "all", search: null, where: {}, orderBy: [] };
 const giveBack = { collection: "rooms", action: "give-back", language: "en", input: {} };
 
 /** Each code counts once, and Studio also takes the ones before and after. So no test has to wait. */
@@ -235,11 +314,6 @@ function closeAfterFirst() {
   };
 }
 
-const addRooms = async (studio: Studio, count: number) => {
-  for (const id of Array.from({ length: count }, (_, index) => `room${index}`))
-    await studio.call("records.create", { collection: "rooms", id, values: { name: id } });
-};
-
 it("asks for one code, before it touches the first, and does each once in two windows", async () => {
   await openSite(refunds);
   const olga = await openAsOwner();
@@ -247,14 +321,17 @@ it("asks for one code, before it touches the first, and does each once in two wi
   const before = (await handlersSeen()).length;
   const studio = await withApp(olga);
   const id = crypto.randomUUID();
-  const everything = { list: allRooms, total: 65, except: [] } as const;
-  const press = (onProgress = () => {}) =>
-    studio.callMany("records.run_action", giveBack, everything, { id, onProgress });
-  await expect(press(closeAfterFirst())).rejects.toThrow("closes the window");
-  // Both go on with the other 45 at the same time.
-  expect(await Promise.all([press(), press()])).toEqual([
-    { done: 65, refused: [] },
-    { done: 65, refused: [] },
+  const everything = await everythingIn(olga, allRooms);
+  const begin = studio.callMany("records.run_action", giveBack, everything, {
+    id,
+    onProgress: closeAfterFirst(),
+  });
+  await expect(begin).rejects.toThrow("closes the window");
+  // Both go on with the other 45 at the same time. The Runtime knows which.
+  const goOn = () => studio.goOnWithMany("records.run_action", { id });
+  expect(await Promise.all([goOn(), goOn()])).toEqual([
+    { done: 65, added: 0, refused: [] },
+    { done: 65, added: 0, refused: [] },
   ]);
   expect(studio.asked).toEqual([before]);
   expect((await handlersSeen()).length - before).toBe(65);
@@ -275,7 +352,7 @@ it("stops for somebody who may not do it any more, and names nothing", async () 
   const till = await withApp(tim);
   const before = (await handlersSeen()).length;
   const id = crypto.randomUUID();
-  const everything = { list: allRooms, total: 25, except: [] } as const;
+  const everything = await everythingIn(olga, allRooms);
   const press = (onProgress = () => {}) =>
     till.callMany("records.run_action", giveBack, everything, { id, onProgress });
   await expect(press(closeAfterFirst())).rejects.toThrow("closes the window");
@@ -290,7 +367,7 @@ it("stops for somebody who may not do it any more, and names nothing", async () 
   });
   expect((await handlersSeen()).length - before).toBe(20);
   await owner.call("staff.change_role", { id: his, role: "till" });
-  expect(await press()).toEqual({ done: 25, refused: [] });
+  expect(await press()).toEqual({ done: 25, added: 0, refused: [] });
 });
 
 it("keeps a view for everybody who may see all that it names", async () => {

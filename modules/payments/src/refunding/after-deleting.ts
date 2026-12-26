@@ -39,7 +39,10 @@ const afterDeleting = Layer.effect(
   }),
 );
 
-/** A plan that runs, or a bill that nobody has paid, needs its record until it is over. */
+/**
+ * A plan that runs and money that is on its way need their record until they are over. A payment that
+ * somebody began and left counts from when it began, because it can stay open for ever.
+ */
 const neededUntil = Layer.succeed(NeededUntil, (collection, id) => {
   const latest = (from: string, ends: string) => `coalesce((SELECT max(${ends}) FROM ${from}), 0)`;
   return `max(
@@ -49,7 +52,7 @@ const neededUntil = Layer.succeed(NeededUntil, (collection, id) => {
     )},
     ${latest(
       `payments WHERE for_collection = ${collection} AND for_id = ${id}`,
-      `CASE WHEN state IN ('open', 'waiting', 'processing') THEN ${stillGoing}
+      `CASE WHEN state IN ('waiting', 'processing') THEN ${stillGoing}
         ELSE coalesce(paid_at, cancelled_at, created_at) END`,
     )})`;
 });

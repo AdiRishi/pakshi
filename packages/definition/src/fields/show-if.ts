@@ -63,6 +63,10 @@ export function startOf(field: FieldDefinition): Json {
   if ("default" in field && field.default !== undefined) return field.default;
   if ("optional" in field && field.optional) return null;
   if (field.kind === "boolean") return false;
+  if (field.kind === "group")
+    return Object.fromEntries(
+      Object.entries(field.fields).map(([name, inside]) => [name, startOf(inside)]),
+    );
   const holdsMany =
     field.kind === "list" || field.kind === "blocks" || ("many" in field && field.many === true);
   return holdsMany ? [] : null;

@@ -16,6 +16,7 @@ export type Json =
 export type WireDate = { readonly $date: string };
 /** Smallest units of the currency, such as pence, and its code. */
 export type WireMoney = { readonly $money: readonly [minor: number, currency: string] };
+export type WireText = { readonly $text: RichText };
 /** In the place of an amount, for a member of staff who may not see it. */
 export type HiddenMoney = { readonly $money: null };
 /** Stands for a file that travels beside the JSON, by its place in the request. */
@@ -57,10 +58,10 @@ export interface PrivateLink {
   readonly url: string;
 }
 /** Formatted text as TipTap's JSON. The blocks between its paragraphs hold wire values. */
-export interface RichText {
+export type RichText = {
   readonly document: Json;
   readonly plain: string;
-}
+};
 export interface Transcript {
   /** The subtitle file. */
   readonly id: string;
@@ -85,8 +86,10 @@ export type WireValue =
   | { readonly $image: StoredImage }
   | { readonly $stored: StoredFile }
   | { readonly $link: PrivateLink }
-  | { readonly $text: RichText }
-  | { readonly $transcript: Transcript };
+  | WireText
+  | { readonly $transcript: Transcript }
+  /** What the site's code keeps in a `field.json`, where a `$` means nothing. */
+  | { readonly $json: Json };
 
 /**
  * What the site sends to the Runtime, as `POST https://runtime/call`. With files, it is the part

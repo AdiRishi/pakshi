@@ -3,6 +3,8 @@ import type { Reader } from "@repo/definition/texts";
 import type { EmailRow } from "@repo/definition/wire";
 import { cut, Email, isAddress, type StaffReader } from "@repo/email";
 import {
+  changeWithin,
+  fieldsWithin,
   filesIn,
   holdsMoney,
   keyOf,
@@ -56,17 +58,14 @@ const openFields = (fields: Fields): Fields =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) => {
       if ("private" in field && field.private) return [];
-      return [
-        [name, field.kind === "list" ? { ...field, fields: openFields(field.fields) } : field],
-      ];
+      return [[name, changeWithin(field, openFields)]];
     }),
   );
 
 const hasPrivate = (fields: Fields): boolean =>
   Object.values(fields).some(
     (field) =>
-      ("private" in field && field.private === true) ||
-      (field.kind === "list" && hasPrivate(field.fields)),
+      ("private" in field && field.private === true) || fieldsWithin(field).some(hasPrivate),
   );
 
 /** The form without its private fields. So none of them is in the subject or in "Reply-To" either. */

@@ -16,6 +16,7 @@ export {
 export { messageReader } from "./calls/message.ts";
 export type { Choose } from "./lists/choosing.ts";
 export { inOrder } from "./lists/page.ts";
+export { digestOf, readSeen, rowKey } from "./lists/seen.ts";
 export { type Many, ManyAsked, ManyDone, doneOnce, mostChosen } from "./lists/selection.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";

@@ -8,6 +8,7 @@ import {
   SelectList,
   SelectTrigger,
   SelectValue,
+  type ListItem,
 } from "@ui-sdk/react/select";
 
 import { useUi } from "../app/context.ts";
@@ -23,6 +24,21 @@ interface SearchSelectProps {
   textOf?: ((value: string) => string) | undefined;
   isRequired?: boolean;
   className?: string | undefined;
+}
+
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replaceAll(/[\u0300-\u036F]/gu, "")
+    .toLowerCase();
+
+/** A name that begins with the text comes first, then one with a word that does, then any other. */
+function rank({ label }: ListItem, typed: string) {
+  const [name, wanted] = [plain(label), plain(typed.trim())];
+  if (name.startsWith(wanted)) return 3;
+  const at = name.indexOf(wanted);
+  if (at < 0) return 0;
+  return /[\s(-]/u.test(name[at - 1] ?? "") ? 2 : 1;
 }
 
 /** One of many that somebody knows by name, such as a country. The list opens with a search. */
@@ -42,6 +58,7 @@ export function SearchSelect({
       value={value}
       onValueChange={(chosen) => chosen && onChange(chosen)}
       placeholder={texts.form.choose}
+      filter={rank}
       presentation="auto"
       announcement={texts.results}
     >
@@ -52,12 +69,18 @@ export function SearchSelect({
         <SelectInput aria-label={texts.pick.search} placeholder={texts.pick.search} />
         <SelectEmpty>{texts.pick.nothing}</SelectEmpty>
         <SelectList>
-          {choices.map((choice) => (
-            <SelectItem key={choice.value} value={choice.value} label={choice.label}>
-              {choice.label}
-              <SelectItemIndicator />
-            </SelectItem>
-          ))}
+          {({ items }) =>
+            items.map(
+              (item) =>
+                item instanceof Object &&
+                "value" in item && (
+                  <SelectItem key={String(item.value)} value={item.value} label={item.label}>
+                    {item.label}
+                    <SelectItemIndicator />
+                  </SelectItem>
+                ),
+            )
+          }
         </SelectList>
       </SelectContent>
     </Select>

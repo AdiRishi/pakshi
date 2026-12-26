@@ -1,7 +1,14 @@
 import type { Fields } from "@repo/definition";
 import * as z from "zod/mini";
 
-import { readImage, readItems, readRichText, readText, type Values } from "../fields/values.ts";
+import {
+  readImage,
+  readItems,
+  readObject,
+  readRichText,
+  readText,
+  type Values,
+} from "../fields/values.ts";
 
 /** What the page of the website says about a press in it: the texts there from the inside out. */
 export const Pressed = z.object({
@@ -32,6 +39,8 @@ function leavesOf(fields: Fields, values: Values, prefix = ""): readonly Leaf[] 
         return [{ path, text: plain(readRichText(value)?.plain ?? "") }];
       case "image":
         return [{ path, image: readImage(value)?.id ?? "" }];
+      case "group":
+        return leavesOf(field.fields, readObject(value) ?? {}, `${path}.`);
       case "list":
       case "blocks":
         return readItems(value).flatMap((item, index) => {

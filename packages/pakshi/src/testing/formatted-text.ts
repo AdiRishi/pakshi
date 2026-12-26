@@ -18,6 +18,9 @@ function formatValue(field: FieldDefinition, value: Value): Value {
   switch (field.kind) {
     case "richText":
       return isWritten(value) ? formatText(field, [value].flat()) : value;
+    case "group":
+      // SAFETY: `New` lets a test write only an object here.
+      return value ? formatTexts(field.fields, value as ValueObject) : value;
     case "list":
       return itemsOf(value).map((item) => formatTexts(field.fields, item));
     case "blocks":
