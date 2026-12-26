@@ -24,6 +24,7 @@ export type PermissionOf<S extends SiteDefinition> =
       : "website.read" | "website.edit" | "website.publish")
   | "people.read"
   | "people.edit"
+  | "activity.read"
   | "settings.edit"
   | "staff.edit"
   | (S["payments"] extends object ? "payments.read" | "payments.record" | "payments.refund" : never)

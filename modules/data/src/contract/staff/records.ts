@@ -93,12 +93,14 @@ export const recordCalls = [
       titles: Titles,
     }),
     staff: reading,
+    reads: true,
   }),
   /** Also a deleted one. */
   call("records.open", {
     input: record,
     output: Schema.Struct({ record: SavedRecord, titles: Titles }),
     staff: reading,
+    reads: true,
   }),
   /** Only where `can.create` says so. */
   call("records.create", {
@@ -110,6 +112,7 @@ export const recordCalls = [
     },
     output: SavedRecord,
     staff: editing,
+    thing: "entry",
   }),
   call("records.change", {
     input: {
@@ -120,6 +123,7 @@ export const recordCalls = [
     },
     output: SavedRecord,
     staff: editing,
+    thing: "entry",
   }),
   /**
    * It is kept for 30 days, unless it goes `forever`, which also works for a deleted one. It gives no
@@ -129,9 +133,15 @@ export const recordCalls = [
     input: { ...record, forever: Schema.Boolean },
     output: Schema.Null,
     staff: editing,
+    thing: "entry",
   }),
   /** It is refused if its place has been taken in the meantime. */
-  call("records.bring_back", { input: record, output: SavedRecord, staff: editing }),
+  call("records.bring_back", {
+    input: record,
+    output: SavedRecord,
+    staff: editing,
+    thing: "entry",
+  }),
   /**
    * How many records fit the `todo` of each collection that this person may change, if any do.
    * Cheap enough to ask every minute, because it counts to 100 and
@@ -141,6 +151,7 @@ export const recordCalls = [
     input: {},
     output: Schema.Array(Schema.Struct({ collection: Schema.String, count: Schema.Int })),
     staff: { can: "any staff" },
+    reads: true,
   }),
   /**
    * A file for Excel with every record that the list has, up to 10,000. More are refused with
@@ -156,9 +167,12 @@ export const recordCalls = [
     },
     output: Sheet,
     staff: reading,
+    reads: true,
+    log: "download",
+    thing: "collection",
   }),
-  call("records.choices", { ...choosing, staff: reading }),
-  call("records.run_action", { ...acting, staff: reading }),
+  call("records.choices", { ...choosing, staff: reading, reads: true }),
+  call("records.run_action", { ...acting, staff: reading, thing: "entry" }),
 
   /** What staff ask in a form, below the questions that the site has. */
   call("records.questions", {
@@ -169,6 +183,7 @@ export const recordCalls = [
       revision: Schema.NullOr(Schema.String),
     }),
     staff: reading,
+    reads: true,
   }),
   /**
    * Replaces all of them, in this order. Visitors see it at once. An answer keeps the question as it
@@ -182,6 +197,7 @@ export const recordCalls = [
     },
     output: Schema.Struct({ revision: Schema.String }),
     staff: editing,
+    thing: "collection",
   }),
 
   /** The site works the rows out each time. Each report says who may see it. */
@@ -195,11 +211,15 @@ export const recordCalls = [
       titles: Titles,
     }),
     staff: { can: "any staff" },
+    reads: true,
   }),
   /** All of them as a file for Excel. The site works them out for it again. */
   call("reports.export", {
     input: { name: Schema.String },
     output: Sheet,
     staff: { can: "any staff" },
+    reads: true,
+    log: "download",
+    thing: "report",
   }),
 ] as const;

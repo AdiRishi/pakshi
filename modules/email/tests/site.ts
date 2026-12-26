@@ -73,7 +73,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     definition,
     modules: [
       { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
-      attentionModule,
+      attentionModule([emailModule]),
     ],
     layer: Layer.merge(emailLayer, attentionLayer([emailModule])).pipe(
       Layer.provide([

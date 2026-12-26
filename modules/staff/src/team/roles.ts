@@ -141,6 +141,7 @@ const ours = [
   "products.publish",
   "prices.edit",
   "stock.edit",
+  "activity.read",
   "settings.edit",
 ] as const;
 /** What anybody can do with a collection of the site. */

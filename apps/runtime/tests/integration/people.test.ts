@@ -1,9 +1,7 @@
-import type { StaffRights } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { askAsSite, openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const studio = siteOf({
   roles: {
@@ -33,21 +31,6 @@ const studio = siteOf({
 async function addPerson(person: { email: string; name: string; level: number }) {
   const answer = await askAsSite("accounts.add", { person, invite: false }, null);
   return (await answer.json<{ ok: { id: string } }>()).ok.id;
-}
-
-async function askAsSite(call: string, input: Json, pressedBy: StaffRights | null) {
-  const message = {
-    actor: "business",
-    call,
-    input,
-    visitor: null,
-    extension: null,
-    run: null,
-    pressedBy,
-  };
-  return exports
-    .default({ props: { door: "site", release: 1 } })
-    .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
 }
 
 it("shows people to the front desk, and leaves changing them to those who may", async () => {
@@ -126,6 +109,9 @@ it("lets only the staff that a field names change it, also through a button of t
     permissions: ["people.edit"],
     hasAuthenticator: false,
     passedSecondStep: false,
+    id: "hal",
+    name: "Hal",
+    button: "Make them a teacher",
   } as const;
   const answer = await askAsSite("accounts.update", { id, changes: { role: "Leader" } }, helper);
   expect(await answer.json()).toMatchObject({ refused });

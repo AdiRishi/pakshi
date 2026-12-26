@@ -18,6 +18,9 @@ export function addTexts(id: string, languages: { readonly [language: string]: T
 export const textsOfVisitors = (): TextFile =>
   Object.fromEntries([...(known.get("en") ?? [])].filter(([key]) => !key.includes(".staff.")));
 
+/** The English sentence with this whole name, to find out early that one is missing. */
+export const textNamed = (key: string) => known.get("en")?.get(key);
+
 /** Who reads another language more easily than English, if a text isn't in their own. */
 const nearest = new Map([["mfe", "fr"]]);
 

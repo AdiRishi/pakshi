@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { PressedBy, SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { env, exports } from "cloudflare:workers";
@@ -107,3 +107,19 @@ export async function openAsColleague(owner: Studio, name: string, role: string)
 
 /** Every list of Studio starts like this. */
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
+
+/** Asks as the site's own code does. */
+export async function askAsSite(call: string, input: Json, pressedBy: PressedBy | null) {
+  const message = {
+    actor: "business",
+    call,
+    input,
+    visitor: null,
+    extension: null,
+    run: null,
+    pressedBy,
+  };
+  return exports
+    .default({ props: { door: "site", release: 1 } })
+    .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
+}

@@ -15,6 +15,7 @@ import { findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { keepOldPaths } from "./old-paths.ts";
 import { saveRecords } from "./records.ts";
+import { inRun } from "./run-line.ts";
 import { findImported, rememberImported } from "./standing.ts";
 
 /** The whole entry as a draft. What an earlier import wrote and isn't there any more is gone. */
@@ -88,15 +89,24 @@ const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: 
 });
 
 export const saveImported = Effect.fn("data.saveImported")(function* ({
+  run,
   collection: name,
   entries,
 }: ImportInput<"import.save">) {
   const collection = yield* findCollection(name);
   const save = isContent(collection.definition) ? saveDrafts : saveRecords;
-  return yield* doTogether(entries, (some) => save(collection, some));
+  return yield* doTogether(
+    entries,
+    Effect.fnUntraced(function* (some) {
+      const ids = some.map(({ entry }) => entry.id);
+      const saving = yield* inRun({ collection, run, step: "import", ids });
+      yield* saving(save(collection, some));
+    }),
+  );
 });
 
 export const publishImported = Effect.fn("data.publishImported")(function* ({
+  run,
   collection: name,
   entries,
 }: ImportInput<"import.publish">) {
@@ -104,17 +114,18 @@ export const publishImported = Effect.fn("data.publishImported")(function* ({
   return yield* doTogether(
     entries,
     Effect.fnUntraced(function* (some) {
-      yield* findImported(
-        collection,
-        some.map(({ id }) => id),
-      );
-      yield* publishTogether(
-        collection,
-        some.map(({ publishedAt, ...one }) => ({
-          ...one,
-          collection: name,
-          imported: { publishedAt },
-        })),
+      const ids = some.map(({ id }) => id);
+      yield* findImported(collection, ids);
+      const saving = yield* inRun({ collection, run, step: "publish", ids });
+      yield* saving(
+        publishTogether(
+          collection,
+          some.map(({ publishedAt, ...one }) => ({
+            ...one,
+            collection: name,
+            imported: { publishedAt },
+          })),
+        ),
       );
     }),
   );

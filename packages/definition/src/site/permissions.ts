@@ -19,6 +19,7 @@ export const partPermissions = [
   "products.publish",
   "prices.edit",
   "stock.edit",
+  "activity.read",
   "settings.edit",
   /** The team and its roles. Only an owner has it, and no role can. */
   "staff.edit",
@@ -36,11 +37,10 @@ export type Needs = "any staff" | Permission | readonly Permission[];
 
 /**
  * No collection can have one of these names, because its permissions would be taken for Pakshi's. The
- * last three are here because agents and people expect a part of that name.
+ * last two are here because agents and people expect a part of that name.
  */
 export const partNames: ReadonlySet<string> = new Set([
   ...partPermissions.map((name) => name.slice(0, name.indexOf("."))),
-  "activity",
   "accounts",
   "customers",
 ]);
@@ -52,6 +52,14 @@ export interface StaffRights {
   readonly hasAuthenticator: boolean;
   /** This time they sent a code from it, too. */
   readonly passedSecondStep: boolean;
+}
+
+/** Whoever pressed a button of the site, for all that its code does then. */
+export interface PressedBy extends StaffRights {
+  readonly id: string;
+  readonly name: string;
+  /** What the button says. `null` if it wasn't a button, such as for a report. */
+  readonly button: string | null;
 }
 
 export const permissionOn = (collection: string, verb: Verb): Permission =>
@@ -79,6 +87,7 @@ export function permissionsIn({
   const all: [Permission, readonly Permission[]][] = [
     ["people.read", []],
     ["people.edit", ["people.read"]],
+    ["activity.read", []],
     ["settings.edit", []],
   ];
   if (website.length)

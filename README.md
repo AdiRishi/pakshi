@@ -95,7 +95,7 @@ staff ─> Studio ─> Runtime
 | `index.ts`        | What other modules use, if they use any of it. Exported as `.`.                                                         |
 | The other folders | One for each thing that the module does, such as `refunding/`.                                                          |
 
-An operation says what goes in and out, who may ask for it, whether it only reads and whether it has to wait for something other than the database. The Runtime's list in `apps/runtime/src/modules.ts` names each module once, and so does the list of types in `packages/staff-client/src/contracts.ts`. `modules/access` and `modules/transcripts` have this form. The other modules still describe their calls with `Rpc` from `@repo/module/contract`, until each one moves.
+An operation says what goes in and out, who may ask for it, whether it only reads and whether it has to wait for something other than the database. One that changes something also names its `thing`. The module has a reader for each kind of thing in `things`, and the activity log writes who changed it, with what was there before and after. The Runtime's list in `apps/runtime/src/modules.ts` names each module once, and so does the list of types in `packages/staff-client/src/contracts.ts`. `modules/access` and `modules/transcripts` have this form. The other modules still describe their calls with `Rpc` from `@repo/module/contract`, until each one moves.
 
 Stripe, Razorpay and mIPS answer no calls, so they export only `.`. They implement `@repo/payments/provider`.
 
@@ -108,6 +108,7 @@ A module never has a sentence in its code. It names one, and the sentence is wri
 - `forStaff.said("gone")` only names a sentence, for a refusal, a note or an alert. `write(said, reader)` makes text of it. What goes into the database is what `said` gives, so it can still be read in another language.
 - A text that counts takes `{count}` and has a sentence for each kind of number, as in `{ one: "One left.", other: "{count} left." }`.
 - `Refusal.message` is in English and for whoever writes the site's code. `Refusal.says` is for people.
+- An operation for staff that changes something, or has `log: "download"`, has a sentence for the activity log, `did.<operation>`, such as `"did.shop.mark_sent": "Sent order {thing}"`. The Runtime doesn't start without it. One with `reads: true` changes nothing, so it leaves no line.
 
 `packages/definition/src/texts` is all of it. A site changes the sentences for visitors in [its own files](docs/texts.mdx).
 

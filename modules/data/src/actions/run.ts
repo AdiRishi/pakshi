@@ -1,7 +1,15 @@
 import type { Said } from "@repo/definition/texts";
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { saidTo } from "@repo/fields";
-import { Call, checkRights, Database, Refusal, Site, staffRefusal } from "@repo/module/runtime";
+import {
+  Call,
+  checkRights,
+  Database,
+  Refusal,
+  Site,
+  staffRefusal,
+  writeLineNow,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -59,6 +67,7 @@ const run = Effect.fnUntraced(function* (
   const filledIn = yield* fillIn(collection.name, action.input, input);
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
   const { extension, name: ownName } = ownerOf(collection.name);
+  yield* writeLineNow;
   const answer = yield* (yield* Site)
     .run(
       handlerName("action", `${ownName}.${ownerOf(name).name}`, extension),
@@ -73,7 +82,7 @@ const run = Effect.fnUntraced(function* (
         },
         language,
       },
-      action.needs,
+      { label: action.label, needs: action.needs },
     )
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
   if ("refused" in answer) return yield* refuse("condition", saidTo(answer.refused));

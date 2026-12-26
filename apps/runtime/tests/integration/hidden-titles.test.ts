@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 it("names nothing after a text that the site hides from staff", async () => {
   await openSite(
@@ -49,5 +49,35 @@ it("names nothing after a text that the site hides from staff", async () => {
     "Leeds",
   ]);
   expect(versions.map(({ title }) => title)).toEqual(["Leeds"]);
-  expect(JSON.stringify([sent, home, versions])).not.toContain("landlord");
+  // The code of a button may change it, and the log says only that the record was changed.
+  const change = { change: "update", collection: "enquiries", mine: false, if: null };
+  const id = sent.items[0]?.id ?? "";
+  const pressedBy = {
+    permissions: [],
+    hasAuthenticator: false,
+    passedSecondStep: false,
+    id: "olga",
+    name: "Olga",
+    button: "Sort",
+  };
+  const values = { reason: "The landlord again", town: "York" };
+  const written = await askAsSite(
+    "data.write",
+    { changes: [{ ...change, id, values }] },
+    pressedBy,
+  );
+  expect(await written.json()).toMatchObject({ ok: [{ reason: "The landlord again" }] });
+  const log = await olga.call("activity.list", {
+    staff: null,
+    kinds: [],
+    thing: { kind: "entry", collection: "enquiries", id },
+    search: "",
+    from: null,
+    until: null,
+    cursor: null,
+  });
+  expect(log.items).toMatchObject([
+    { says: 'Changed York, with the button "Sort"', changes: [{ before: "Leeds", after: "York" }] },
+  ]);
+  expect(JSON.stringify([sent, home, versions, log])).not.toContain("landlord");
 });

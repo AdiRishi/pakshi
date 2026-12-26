@@ -90,11 +90,14 @@ async function importTalk({ cloud, project, passOn }: OpenProject) {
       },
     ],
   };
+  const run = crypto.randomUUID();
   const saved = await staff.call("import.save", {
+    run,
     collection: "talks",
     entries: [{ source: "proof", entry }],
   });
   const published = await staff.call("import.publish", {
+    run,
     collection: "talks",
     entries: [{ id, languages, publishedAt: null }],
   });

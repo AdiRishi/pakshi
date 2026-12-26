@@ -3,7 +3,6 @@ import type { Json } from "@repo/definition/wire";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 
@@ -39,19 +38,21 @@ export const decodeInput = <Input>(schema: Schema.Codec<Input, unknown>) => {
     );
 };
 
+/** What the other side reads when something was refused or broke. */
+export const answerFailure = (cause: Cause.Cause<unknown>): Effect.Effect<Answer> => {
+  const error = Cause.squash(cause);
+  if (Schema.is(Refusal)(error))
+    return Effect.succeed({ refused: Schema.encodeSync(Refusal)(error) });
+  return Effect.logError("A call failed", cause).pipe(
+    Effect.as({ failed: "Pakshi could not do this. The reason is in the Runtime's log." }),
+  );
+};
+
 /** Turns every outcome into something that the other side can read. */
 export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
   work.pipe(
-    Effect.exit,
-    Effect.flatMap((exit): Effect.Effect<Answer> => {
-      if (Exit.isSuccess(exit)) return Effect.succeed({ ok: exit.value });
-      const error = Cause.squash(exit.cause);
-      if (Schema.is(Refusal)(error))
-        return Effect.succeed({ refused: Schema.encodeSync(Refusal)(error) });
-      return Effect.logError("A call failed", exit.cause).pipe(
-        Effect.as({ failed: "Pakshi could not do this. The reason is in the Runtime's log." }),
-      );
-    }),
+    Effect.map((ok): Answer => ({ ok })),
+    Effect.catchCause(answerFailure),
   );
 
 /**

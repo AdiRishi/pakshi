@@ -8,6 +8,7 @@ export const AttentionCalls = calls(
     input: {},
     output: Schema.Array(AttentionItem),
     staff: { can: "any staff" },
+    reads: true,
   }),
   /**
    * Tries work again that Pakshi has given up, such as an email or a job of the site. Whoever sees
@@ -17,11 +18,13 @@ export const AttentionCalls = calls(
     input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
     staff: { can: "any staff" },
+    thing: "job",
   }),
   /** Takes it off the list, and it is never done. */
   call("jobs.dismiss", {
     input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
     staff: { can: "any staff" },
+    thing: "job",
   }),
 );

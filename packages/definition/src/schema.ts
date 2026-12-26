@@ -51,7 +51,10 @@ const NeedsSchema: Schema.Codec<Needs> = Schema.Union([
   PermissionSchema,
   Schema.Array(PermissionSchema),
 ]);
-export const StaffRightsSchema = Schema.Struct({
+export const PressedBySchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  button: Schema.NullOr(Schema.String),
   permissions: Schema.Array(PermissionSchema),
   hasAuthenticator: Schema.Boolean,
   passedSecondStep: Schema.Boolean,

@@ -1,0 +1,244 @@
+import { SaidSchema } from "@repo/definition/schema";
+import type { Json } from "@repo/definition/wire";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Statement } from "effect/sql/Statement";
+
+import { Call } from "../calls/call.ts";
+import { type Answer, answerFailure } from "../calls/dispatch.ts";
+import type { Failure } from "../calls/failure.ts";
+import { Database } from "../database/database.ts";
+import { alongside, Pending } from "./alongside.ts";
+import { KeptValue, type Logging, type ReadThing, type Thing } from "./thing.ts";
+
+/** One field that somebody changed. A `null` was empty. */
+export const LoggedChange = Schema.Struct({
+  name: Schema.String,
+  label: SaidSchema,
+  of: Schema.optionalKey(Schema.String),
+  before: KeptValue,
+  after: KeptValue,
+  entry: Schema.optionalKey(Schema.Struct({ collection: Schema.String, id: Schema.String })),
+});
+type LoggedChange = typeof LoggedChange.Type;
+const Changes = Schema.fromJsonString(Schema.Array(LoggedChange));
+const writeChanges = Schema.encodeSync(Changes);
+const writeLabel = Schema.encodeSync(Schema.fromJsonString(SaidSchema));
+
+const isSame = (one: KeptValue, other: KeptValue) => JSON.stringify(one) === JSON.stringify(other);
+/** Nobody reads a whole article in the log, and it has its own versions. */
+const longest = 300;
+const cut = (value: KeptValue) =>
+  Predicate.isString(value) && value.length > longest ? `${value.slice(0, longest)}…` : value;
+
+/** What is different. A thing that was just made has no list, because it can be opened. */
+function compare(before: Thing | null, after: Thing | null): readonly LoggedChange[] {
+  if (!before || !after) return [];
+  const names = new Set([...Object.keys(before.fields), ...Object.keys(after.fields)]);
+  return [...names].flatMap((name) => {
+    const [was, is] = [before.fields[name], after.fields[name]];
+    const field = is ?? was;
+    const [old, next] = [was?.value ?? null, is?.value ?? null];
+    if (!field || isSame(old, next)) return [];
+    const { label, of, entry } = field;
+    return [
+      {
+        name,
+        label,
+        before: cut(old),
+        after: cut(next),
+        ...(of && { of }),
+        ...(entry && { entry }),
+      },
+    ];
+  });
+}
+
+const together = 15 * 60_000;
+
+/** The line that they began a moment ago for the same thing, if nobody came between. */
+const findRunning = Effect.fnUntraced(function* (id: string, thing: Thing) {
+  const { sql } = yield* Database;
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({ id: Schema.String, changes: Changes }),
+    execute: () => sql`SELECT last.id, last.changes FROM pakshi_activity AS mine
+      JOIN pakshi_activity AS last ON last.id = (SELECT id FROM pakshi_activity
+        WHERE kind = ${thing.kind} AND collection IS ${thing.collection ?? null}
+          AND thing_id = ${thing.id} AND id <> mine.id ORDER BY number DESC LIMIT 1)
+      WHERE mine.id = ${id} AND last.staff_id = mine.staff_id AND last.operation = mine.operation
+        AND last.at > mine.at - ${together}`,
+  });
+  return (yield* read())[0];
+});
+
+/** Keeps what was there first, and drops what is as it was. */
+const joined = (first: readonly LoggedChange[], then: readonly LoggedChange[]) => {
+  const all = new Map(first.map((change) => [change.name, change]));
+  for (const change of then)
+    all.set(change.name, { ...change, before: all.get(change.name)?.before ?? change.before });
+  return [...all.values()].filter(({ before, after }) => !isSame(before, after));
+};
+
+interface Deed {
+  readonly operation: string;
+  /** The whole name of the sentence about it. Its places are {thing} and {button}. */
+  readonly did: string;
+  readonly thing: Thing | null;
+  /** For a line that several requests write together. */
+  readonly id?: string;
+}
+
+/** The statement that writes one line, if it isn't there yet, and the ID of that line. */
+export const lineFor = Effect.fnUntraced(function* ({
+  operation,
+  did,
+  thing,
+  id = crypto.randomUUID(),
+}: Deed) {
+  const { sql } = yield* Database;
+  const { staff, pressedBy } = yield* Call;
+  const by = staff ?? pressedBy;
+  const statement = sql<object>`INSERT INTO pakshi_activity ${sql.insert({
+    id,
+    at: yield* Clock.currentTimeMillis,
+    staff_id: by?.id ?? null,
+    staff_name: by?.name ?? null,
+    by_button: staff ? null : (pressedBy?.button ?? null),
+    operation,
+    did,
+    kind: thing?.kind ?? null,
+    collection: thing?.collection ?? null,
+    thing_id: thing?.id ?? null,
+    thing_name: thing && writeLabel(thing.name),
+    needs: thing?.needs ?? null,
+    account_id: thing?.accountId ?? null,
+    note: thing?.note ?? null,
+    changes: "[]",
+    has_failed: 0,
+  })} ON CONFLICT (id) DO NOTHING`;
+  return { id, statement };
+});
+
+interface Asked<Services> extends Logging, Pick<Deed, "operation" | "did"> {
+  readonly input: Json;
+  /** The readers of all modules. */
+  readonly things: { readonly [name: string]: ReadThing<Services> };
+}
+
+type Found = Effect.Success<ReturnType<ReadThing<never>>>;
+const isSeveral = (found: Found): found is readonly (Thing | null)[] => Array.isArray(found);
+
+/**
+ * Does what a member of staff asks, and writes a line about each thing that it is about. The lines are
+ * saved in the batch of the change itself. What was there before and after is added around it. If it
+ * stops halfway, they say so, because what it saved by then is still there. Only a write that doesn't
+ * go through `Database.batch` can still be there without a line, if something fails right after it.
+ */
+export const withLine = <Services, R>(
+  { operation, did, input, log, thing: name, things }: Asked<Services>,
+  work: Effect.Effect<Answer, never, R>,
+): Effect.Effect<Answer, never, R | Services | Call | Database> => {
+  if (log === "never") return work;
+  const read = name === undefined ? undefined : things[name];
+  const look = (done?: Json): Effect.Effect<readonly (Thing | null)[], Failure, Services | Call> =>
+    read && Predicate.isObject(input) && !Array.isArray(input)
+      ? // SAFETY: An object in JSON has a value of JSON under each key.
+        Effect.map(read(input as { readonly [key: string]: Json }, done), (found) =>
+          isSeveral(found) ? found : [found],
+        )
+      : Effect.succeed([null]);
+
+  return Effect.gen(function* () {
+    const before = yield* look();
+    const lines = yield* Effect.forEach(before, (thing) =>
+      lineFor({ operation, did: thing?.did ?? did, thing }),
+    );
+    const statements = lines.map(({ statement }) => statement);
+    const pending = alongside(statements);
+    const answer = yield* work.pipe(Effect.provideService(Pending, pending));
+    const hasFailed = !("ok" in answer);
+    if (hasFailed && !pending.isSaved()) return answer;
+    if (!pending.isSaved()) yield* pending.saveNow;
+    const after = log === "download" ? before : yield* look("ok" in answer ? answer.ok : undefined);
+    const finished = lines.map(({ id }, index) => ({
+      id,
+      did,
+      before: before[index] ?? null,
+      after: after[index] ?? null,
+    }));
+    // It is done by now, so a line that stays short must not look like a failure to them.
+    yield* finish(finished, { log, hasFailed }).pipe(
+      Effect.catchCause((cause) => Effect.logError("A line of the activity stays short", cause)),
+    );
+    return answer;
+  }).pipe(Effect.catchCause(answerFailure));
+};
+
+interface Finished {
+  readonly id: string;
+  readonly did: string;
+  readonly before: Thing | null;
+  readonly after: Thing | null;
+}
+interface How extends Pick<Logging, "log"> {
+  readonly hasFailed: boolean;
+}
+
+/** Adds to the lines what is known only now. */
+const finish = Effect.fnUntraced(function* (lines: readonly Finished[], how: How) {
+  const { batch } = yield* Database;
+  const statements = yield* Effect.forEach(lines, (line) => finishing(line, how));
+  yield* batch(statements.flat());
+});
+
+const finishing = Effect.fnUntraced(function* (
+  { id, did, before, after }: Finished,
+  { log, hasFailed }: How,
+) {
+  const { sql } = yield* Database;
+  const failed = hasFailed
+    ? [sql<object>`UPDATE pakshi_activity SET has_failed = 1 WHERE id = ${id}`]
+    : [];
+  const thing = after ?? before;
+  if (!thing) return failed;
+  const isGone = before !== null && after === null;
+  const changes = compare(before, after);
+  // Studio saves a draft again that is as it was.
+  if (log === "draft" && before && !changes.length)
+    return [sql<object>`DELETE FROM pakshi_activity WHERE id = ${id}`];
+  const running = log === "draft" ? yield* findRunning(id, thing) : undefined;
+  return [
+    ...failed,
+    ...(running ? [sql<object>`DELETE FROM pakshi_activity WHERE id = ${running.id}`] : []),
+    sql<object>`UPDATE pakshi_activity SET kind = ${thing.kind},
+      collection = ${thing.collection ?? null}, thing_id = ${thing.id}, needs = ${thing.needs ?? null},
+      thing_name = ${isGone && thing.isPersonal ? null : writeLabel(thing.name)},
+      account_id = ${thing.accountId ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
+      changes = ${writeChanges(running ? joined(running.changes, changes) : changes)}
+      WHERE id = ${id}`,
+  ];
+});
+
+/**
+ * Forgets who and what something was, because somebody erased it or the account that it belongs to.
+ * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
+ * their own lines. `ids` is a query.
+ */
+export const forgetInActivity = Effect.fnUntraced(function* (
+  gone:
+    | { readonly accountId: string }
+    | { readonly collection: string; readonly ids: Statement<object> },
+) {
+  const { sql } = yield* Database;
+  const lines =
+    "accountId" in gone
+      ? sql`account_id = ${gone.accountId}`
+      : sql`kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids})`;
+  return sql<object>`UPDATE pakshi_activity SET thing_name = NULL, changes = (
+    SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL), '$.of'))
+    FROM json_each(changes)) WHERE ${lines}`;
+});

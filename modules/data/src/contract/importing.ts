@@ -37,6 +37,9 @@ export function normalPath(path: string) {
   }
 }
 
+/** The same for all that one run of the command asks, which is one line of the activity log. */
+const Run = Schema.String.check(Schema.isUUID());
+
 /** One for each entry, in the same order. */
 const Outcomes = Schema.Array(
   /** `null` if it is done. Otherwise it is as it was before, and this says why. */
@@ -114,6 +117,7 @@ export const ImportCalls = calls(
    */
   call("import.save", {
     input: {
+      run: Run,
       collection: Schema.String,
       entries: Schema.Array(
         Schema.Struct({
@@ -131,6 +135,7 @@ export const ImportCalls = calls(
    */
   call("import.publish", {
     input: {
+      run: Run,
       collection: Schema.String,
       entries: Schema.Array(
         Schema.Struct({

@@ -70,12 +70,14 @@ export const access = contract("access", {
       input: { accountId: Schema.String, opens: Opens, until: Schema.NullOr(WireDate) },
       output: Schema.Void,
       who: { staff: { can: "people.edit" } },
+      thing: "access",
     }),
     end: operation({
       says: "Ends what was given. What somebody paid for stays open until that is refunded or over.",
       input: { accountId: Schema.String, opens: Opens },
       output: Schema.Void,
       who: { staff: { can: "people.edit" } },
+      thing: "access",
     }),
   },
 });

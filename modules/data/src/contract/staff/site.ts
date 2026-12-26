@@ -107,5 +107,6 @@ export const siteCalls = [
       ),
     }),
     staff: { can: "any staff" },
+    reads: true,
   }),
 ] as const;

@@ -1,0 +1,87 @@
+import { permissionsIn } from "@repo/definition";
+import { Call, Database, type ReadThing, type Thing } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import { forStaff } from "../texts/staff/index.ts";
+import { describePermission, permissionsOfRole, readRoles } from "./roles.ts";
+
+const Row = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  role: Schema.String,
+  getsEmails: Schema.BooleanFromBit,
+  hasAuthenticator: Schema.BooleanFromBit,
+});
+const readInput = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.optionalKey(Schema.String),
+    email: Schema.optionalKey(Schema.String),
+  }),
+);
+
+/** A colleague or an invitation, and whoever asks if the input names nobody. */
+export const memberThing: ReadThing<Database, Thing | null> = Effect.fnUntraced(function* (input) {
+  const asked = Option.getOrUndefined(readInput(input));
+  const { sql } = yield* Database;
+  const { staff } = yield* Call;
+  const email = asked?.email?.trim().toLowerCase() ?? null;
+  const id = asked?.id ?? (email === null ? (staff?.id ?? null) : null);
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Row,
+    execute: () => sql`SELECT id, name, role, getsEmails,
+        coalesce(twoFactorEnabled, 0) AS hasAuthenticator FROM staff_users WHERE id = ${id}
+      UNION ALL SELECT id, email, role, 0, 0 FROM staff_invitations
+        WHERE id = ${id} OR email = ${email}`,
+  });
+  const [row] = yield* read();
+  if (!row) return null;
+  return {
+    kind: "member",
+    needs: "staff.edit",
+    id: row.id,
+    name: row.name,
+    fields: {
+      name: { label: forStaff.said("log.name"), value: row.name },
+      role: {
+        label: forStaff.said("log.role"),
+        value: { $says: (yield* readRoles).get(row.role)?.label ?? row.role },
+      },
+      getsEmails: {
+        label: forStaff.said("log.getsEmails"),
+        value: row.getsEmails,
+      },
+      hasAuthenticator: {
+        label: forStaff.said("log.hasAuthenticator"),
+        value: row.hasAuthenticator,
+      },
+    },
+  };
+});
+
+const readRole = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
+
+/** A role, with a field for each thing that somebody with it may do. */
+export const roleThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
+  const { id } = Option.getOrElse(readRole(input), () => ({ id: "" }));
+  const { definition } = (yield* Call).release;
+  const roles = yield* readRoles;
+  const role = roles.get(id);
+  if (!role) return null;
+  const can = yield* permissionsOfRole(roles, id);
+  return {
+    kind: "role",
+    needs: "staff.edit",
+    id,
+    name: role.label,
+    fields: Object.fromEntries(
+      [...permissionsIn(definition).keys()].map((permission) => [
+        permission,
+        { label: describePermission(definition, permission), value: can.includes(permission) },
+      ]),
+    ),
+  };
+});

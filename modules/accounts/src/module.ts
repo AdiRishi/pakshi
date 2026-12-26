@@ -22,6 +22,7 @@ import { linkRoutes } from "./pages/link.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
+import { accountThing } from "./people/thing.ts";
 import { rateLimitLayer } from "./rate-limit.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
 import { migrations } from "./tables.ts";
@@ -32,6 +33,7 @@ export const accountsModule: Module<Database> = {
   backup: { without: ["accounts_sessions", "accounts_sign_ins"] },
   calls: AccountsCalls.merge(LimitCalls),
   staff: AccountsStaffCalls,
+  things: { account: accountThing },
   jobs: AccountsJobs,
   prepare: prepareAccounts,
   leavesBehind,

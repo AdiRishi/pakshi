@@ -1,5 +1,5 @@
 import { Files } from "@repo/files";
-import { Database } from "@repo/module/runtime";
+import { Database, forgetInActivity } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { rememberPlace } from "../capacity/guards.ts";
@@ -72,12 +72,15 @@ export const statementsFor = Effect.fnUntraced(function* (
     const { sql } = yield* Database;
     const files = yield* Files;
     const erased = eraseRecords(collections, followed.names);
-    const uses = yield* Effect.forEach(erased, ({ name }) =>
-      files.erase(name, sql.unsafe<{ id: string }>(`SELECT id FROM ${erasedOf(name)}`)),
+    const idsOf = (name: string) => sql.unsafe<{ id: string }>(`SELECT id FROM ${erasedOf(name)}`);
+    const uses = yield* Effect.forEach(erased, ({ name }) => files.erase(name, idsOf(name)));
+    const lines = yield* Effect.forEach(erased, ({ name }) =>
+      forgetInActivity({ collection: name, ids: idsOf(name) }),
     );
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
       ...uses.flat(),
+      ...lines,
       ...erased.map(({ last }) => run(last)),
       run({ text: "DELETE FROM pakshi_erased" }),
     ];

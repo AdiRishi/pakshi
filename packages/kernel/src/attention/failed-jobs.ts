@@ -6,10 +6,12 @@ import {
   Jobs,
   mayDo,
   type Module,
-  staffRefusal,
   type Noticed,
+  type ReadThing,
+  staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
@@ -128,3 +130,25 @@ export const dismiss = Effect.fnUntraced(function* <Services>(
   yield* sql`DELETE FROM pakshi_jobs_failed
       WHERE id IN (SELECT value FROM json_each(${these}))`;
 });
+
+const readIds = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.String) }));
+
+/** The jobs that somebody runs again or dismisses, for the activity log. */
+export const jobThing = <Services>(modules: readonly Module<Services>[]): ReadThing<Database> =>
+  Effect.fnUntraced(function* (input) {
+    const { sql } = yield* Database;
+    const { ids } = Option.getOrElse(readIds(input), () => ({ ids: [] }));
+    const read = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: Failed,
+      execute: () => sql`SELECT id, name, payload FROM pakshi_jobs_failed
+        WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+    });
+    const jobs = new Map((yield* read()).map((one) => [one.id, one]));
+    return ids.map((id) => {
+      const found = jobs.get(id);
+      if (!found) return null;
+      const { needs, title } = explain(modules, found);
+      return { kind: "job", id, name: title, needs, fields: {} };
+    });
+  });

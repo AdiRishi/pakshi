@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { Outcomes } from "@repo/data/contract/importing";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
@@ -160,6 +160,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
   if (!dryRun) {
     const upload = uploader(staff, files);
     const slugs = slugsOf(target);
+    const run = randomUUID();
     // The site's database does one thing at a time, and visitors wait for it as well. So it gets
     // one group after the other, while the files of the next ones are on their way.
     const oneAtATime = yield* Semaphore.make(1);
@@ -214,7 +215,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
             uploaded.get(`${kind} ${file}`) ?? null;
           return { entry: convertEntry(target, named, idOf).entry, source };
         });
-        return yield* write(() => staff.call("import.save", { collection, entries }));
+        return yield* write(() => staff.call("import.save", { run, collection, entries }));
       }),
     );
     // Once all are there, because one can point at another. Those whose files name their addresses
@@ -232,7 +233,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
           languages: entry.languages.map(({ language }) => language),
           publishedAt,
         }));
-        return write(() => staff.call("import.publish", { collection, entries }));
+        return write(() => staff.call("import.publish", { run, collection, entries }));
       },
     );
   }

@@ -74,8 +74,8 @@ export function defineModule<Name extends string, Services>(
     readonly Runnable<Services>[]
   >,
 ): Defined<Services> {
-  const all = Record.map(operations, ({ says, who, reads, waits, ...schemas }, name) => ({
-    about: { says, who, reads, waits },
+  const all = Record.map(operations, ({ says, who, reads, waits, logging, ...schemas }, name) => ({
+    about: { says, who, reads, waits, logging },
     ...runnable(`${id}.${name}`, schemas, handlers[name]),
   }));
   return { ...rest, id, operations: Object.values(all), work: jobs ?? [] };

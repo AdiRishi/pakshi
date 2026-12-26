@@ -139,6 +139,23 @@ it("stops a thief who guesses codes from many networks, and tells whose session 
   expect(await owner.get("staff.me")).toMatchObject({ email: "owner@birds.example" });
 });
 
+it("says in the log that something stopped halfway, if it had saved a part", async () => {
+  const { owner, rows } = await openStudio();
+  const count = (...numbers: number[]) => owner.call("shop.count", { numbers });
+  expect(await count(-1)).toEqual(refused("invalid"));
+  expect(await count(3, -1)).toEqual(refused("invalid"));
+  expect(await count(4, 5)).toEqual({ ok: null });
+  expect(await rows("SELECT number FROM shop_counts")).toHaveLength(3);
+  const all = { staff: null, kinds: [], thing: null, search: "", from: null, until: null };
+  const { items } = await owner.get<{ items: { operation: string; hasFailed: boolean }[] }>(
+    "activity.list",
+    { ...all, cursor: null },
+  );
+  expect(
+    items.filter(({ operation }) => operation === "shop.count").map(({ hasFailed }) => hasFailed),
+  ).toEqual([false, true]);
+});
+
 it("does nothing that a page of another site asks for", async () => {
   const { owner } = await openStudio();
   const change = JSON.stringify({
