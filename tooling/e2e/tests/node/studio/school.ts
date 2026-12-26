@@ -154,7 +154,7 @@ async function call(
 
 /** A family signs up on the website. */
 export const addPerson = (person: { email: string; name: string; phone?: string }) =>
-  call("accounts.add", { person, invite: false });
+  call("accounts.add", { person, invite: null });
 
 async function publish(
   collection: string,

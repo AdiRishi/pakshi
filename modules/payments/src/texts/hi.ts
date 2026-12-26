@@ -96,7 +96,23 @@ export const hi = translation<typeof en>()({
   "mail.renews": "इसका भुगतान {day} तक हो चुका है। उसके बाद {amount} {every} कटेंगे।",
   "mail.renewsByLink":
     "इसका भुगतान {day} तक हो चुका है। उससे पहले हम आपको अगले पेमेंट ({amount}) के लिए ईमेल से लिंक भेजेंगे।",
-  "mail.manage": "इसे बंद करने या कार्ड बदलने के लिए:\n{link}",
+  "mail.receiptHeading": "आपका भुगतान मिल गया",
+  "mail.freeHeading": "यह आपका है",
+  "mail.total": "कुल भुगतान",
+  "mail.due": "देय रक़म",
+  "mail.goesBack": "आपको वापस मिलेगा",
+  "mail.takenBack": "आपके बैंक ने वापस लिया",
+  "mail.manage": "इसे बंद करें या कार्ड बदलें",
+  "mail.startsHeading": "यह {day} को शुरू होगा",
+  "mail.backHeading": "आपका पैसा वापस आ रहा है",
+  "mail.disputedHeading": "आपके बैंक ने पैसा वापस ले लिया",
+  "mail.failedHeading": "आपका भुगतान नहीं हो पाया",
+  "mail.failedLink": "अभी भुगतान करें या दूसरा कार्ड इस्तेमाल करें",
+  "mail.toPayHeading": "भुगतान का समय आ गया है",
+  "mail.payHere": "अभी भुगतान करें",
+  "mail.stoppedHeading": "आपने इसे बंद कर दिया",
+  "mail.stoppedKeep": "मन बदल गया? इसे जारी रखें",
+  "mail.overHeading": "यह ख़त्म हो गया है",
   "mail.starts": '"{title}" बाद में शुरू होगा',
   "mail.startsWhy":
     "आज कोई पैसा नहीं कटा। यह प्लान {day} को शुरू होगा, और {amount} का पहला भुगतान तभी देना होगा।",
@@ -112,17 +128,14 @@ export const hi = translation<typeof en>()({
   "mail.failedWhy": 'आपके बैंक ने "{title}" के {amount} नहीं दिए। आपसे कोई पैसा नहीं लिया गया।',
   "mail.failedPlan":
     "हम अगले कुछ दिनों में फिर कोशिश करेंगे। भुगतान न होने पर यह प्लान {day} को ख़त्म हो जाएगा।",
-  "mail.failedLink": "अभी भुगतान करें या दूसरा कार्ड इस्तेमाल करें:\n{link}",
   "mail.failedSale":
     "जो हमने आपके लिए रोककर रखा था, वह अब दूसरों के लिए भी खुला है। आप हमारी वेबसाइट पर फिर से शुरू कर सकते हैं।",
   "mail.toPay": "भुगतान का समय: {title}",
   "mail.toPayWhy":
     '"{title}" के लिए {amount} का अगला भुगतान {day} को देना है। आपकी मंज़ूरी के बिना कोई पैसा नहीं कटेगा।',
   "mail.toPayEnds": "भुगतान न होने पर यह प्लान {day} को ख़त्म हो जाएगा।",
-  "mail.payHere": "यहाँ भुगतान करें:\n{link}",
   "mail.stopped": 'आपने "{title}" को बंद कर दिया',
   "mail.stoppedWhy": "यह प्लान {day} तक चलेगा, और कोई और पैसा नहीं कटेगा।",
-  "mail.stoppedKeep": "अगर उससे पहले आपका मन बदल जाए:\n{link}",
   "mail.over": '"{title}" ख़त्म हो गया है',
   "mail.overWhy": "हम पिछला भुगतान नहीं ले पाए, इसलिए यह प्लान ख़त्म हो गया है। आपको कुछ नहीं देना है।",
 });

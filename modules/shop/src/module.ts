@@ -24,6 +24,7 @@ import { renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
+import { orderReady, orderSent } from "./orders/emails.ts";
 import { getOrder, listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention } from "./staff/attention.ts";
@@ -77,6 +78,7 @@ export const shopModule: Module<Database | Jobs | Published | Collections | File
   },
   jobs: ShopJobs,
   attention: findAttention,
+  emails: [orderSent, orderReady],
   prepare: ({ shop }) => {
     const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
     return unknown.length

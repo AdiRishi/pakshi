@@ -1,7 +1,7 @@
 import { CurrentAccount, Accounts } from "@repo/accounts";
 import { placeForm } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
-import { Database, Site } from "@repo/module/runtime";
+import { Database, readerFor, Site } from "@repo/module/runtime";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
 import { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";
@@ -35,14 +35,23 @@ const message = Effect.fnUntraced(function* (
   });
 });
 
-/** The order of this address, with the cart that it is made of, if it is the visitor's. */
-const findOrder = Effect.fnUntraced(function* ({ url }: Visit) {
+/**
+ * The order of this address, with the cart that it is made of, if it is the visitor's. The page speaks
+ * the language that the site has asked for, and else that of the browser, which the order then keeps.
+ */
+const findOrder = Effect.fnUntraced(function* (asked: Visit) {
+  const { url } = asked;
   const { sql } = yield* Database;
   const [order] = yield* findOrders(sql`secret = ${url.pathname.split("/")[3] ?? ""}`);
-  if (!order || !(yield* isTheirs)(order)) return null;
+  if (!order || !(yield* isTheirs)(order)) return { visit: asked, order: null, owner: null };
   const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
     WHERE order_id = ${order.id}`;
-  return { order, owner: cart?.owner ?? null };
+  const language = order.follows_browser ? asked.language : yield* readerFor(order.language);
+  return {
+    visit: { ...asked, language },
+    order: { ...order, language: language.tag },
+    owner: cart?.owner ?? null,
+  };
 });
 
 /** What the page says instead once nobody can change the order any more. */
@@ -128,19 +137,15 @@ const showForm = Effect.fnUntraced(function* (
   return yield* show(visit, page);
 });
 
-export const showCheckout = Effect.fnUntraced(function* (visit: Visit) {
-  const found = yield* findOrder(visit);
-  if (found?.order.state !== "open" || found.owner === null)
-    return yield* instead(visit, found?.order ?? null);
-  const { order, owner } = found;
+export const showCheckout = Effect.fnUntraced(function* (asked: Visit) {
+  const { visit, order, owner } = yield* findOrder(asked);
+  if (order?.state !== "open" || owner === null) return yield* instead(visit, order);
   return yield* showForm(visit, order, yield* look(order, owner, new FormData()));
 });
 
-export const answerCheckout = Effect.fnUntraced(function* (visit: Visit, form: FormData) {
-  const found = yield* findOrder(visit);
-  if (found?.order.state !== "open" || found.owner === null)
-    return yield* instead(visit, found?.order ?? null);
-  const { order, owner } = found;
+export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: FormData) {
+  const { visit, order, owner } = yield* findOrder(asked);
+  if (order?.state !== "open" || owner === null) return yield* instead(visit, order);
   const say = forVisitors.in(visit.language);
   const seen = yield* look(order, owner, form);
   if (form.get("looks") === "yes" || !seen.quote.things.length)

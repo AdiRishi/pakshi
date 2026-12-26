@@ -15,6 +15,7 @@ import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
 export { checkProvider, checkProviders } from "./check/payments.ts";
 export { includedName } from "./check/included-name.ts";
+export { isFontNames } from "./check/look.ts";
 export { checkSchedule } from "./check/schedule.ts";
 
 /** A site knows its handlers only once their files have run. */

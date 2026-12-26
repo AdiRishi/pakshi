@@ -1,7 +1,7 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import { type SiteDefinition, withWhatComes } from "@repo/definition";
-import { Email } from "@repo/email";
+import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { OperationsOf } from "@repo/module/contract";
@@ -73,9 +73,8 @@ const nobody = Layer.mergeAll(
       exists: () => sql<object>`SELECT 1`,
     })),
   ),
-  Layer.succeed(Email, {
-    send: () => Effect.die(new Error("This site sends no emails.")),
-    sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+  pretendEmail(() => {
+    throw new Error("This site sends no emails.");
   }),
 );
 

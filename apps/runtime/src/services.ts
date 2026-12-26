@@ -9,7 +9,7 @@ import {
 } from "@repo/accounts/runtime";
 import { orRefuse, Records } from "@repo/data";
 import { dataLayer } from "@repo/data/runtime";
-import { emailLayer } from "@repo/email/runtime";
+import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { attentionLayer, SiteLayer, waitForExport } from "@repo/kernel";
 import {
@@ -162,7 +162,7 @@ const services = Layer.mergeAll(
   Layer.provideMerge(followChanges.pipe(Layer.provideMerge(searchIndex))),
   Layer.provideMerge(signedInLayer),
   Layer.provideMerge(
-    Layer.mergeAll(emailLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
+    Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
   ),
   Layer.provideMerge(Layer.mergeAll(delivery, staffAddressesServiceLayer)),
   Layer.provideMerge(kernel),

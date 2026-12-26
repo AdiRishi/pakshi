@@ -29,7 +29,7 @@ const studio = siteOf({
 
 /** The site's own code makes an account, as an import would. */
 async function addPerson(person: { email: string; name: string; level: number }) {
-  const answer = await askAsSite("accounts.add", { person, invite: false }, null);
+  const answer = await askAsSite("accounts.add", { person, invite: null }, null);
   return (await answer.json<{ ok: { id: string } }>()).ok.id;
 }
 

@@ -189,7 +189,26 @@ async function addSinger(email: string) {
 }
 ```
 
-If the person has an account already, `add` returns it unchanged and sends nothing, so it can run twice. Without `invite`, nobody hears about the account. To send a text of your own, leave `invite` out and use [`site.email.send`](./email.mdx). `add` also works on a site where anyone can join, for example for somebody who calls.
+If the person has an account already, `add` returns it unchanged and sends nothing, so it can run twice. Without `invite`, nobody hears about the account.
+
+An invitation from Studio names the member of staff. In your code, say who invites, and write a subject and first sentences of your own if you like. The button and how to sign in always stand below them:
+
+```ts
+async function addPupil(email: string, teacher: string) {
+  await site.accounts.add(
+    { email, voice: "Soprano" },
+    {
+      invite: {
+        from: teacher,
+        subject: "Your lessons start on Monday",
+        text: `${teacher} has put you on the list. You find your lessons and your notes here.`,
+      },
+    },
+  );
+}
+```
+
+`add` also works on a site where anyone can join, for example for somebody who calls.
 
 ## Rules that cost people time
 

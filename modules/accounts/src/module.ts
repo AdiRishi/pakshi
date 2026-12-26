@@ -1,4 +1,4 @@
-import type { Database, Module } from "@repo/module/runtime";
+import type { Database, Module, Site } from "@repo/module/runtime";
 import { pageRoutes } from "@repo/pages";
 import * as Layer from "effect/Layer";
 
@@ -12,6 +12,7 @@ import {
 } from "./calls.ts";
 import { AccountsCalls, AccountsStaffCalls, LimitCalls } from "./contract/index.ts";
 import { accountsServiceLayer } from "./directory.ts";
+import { codeEmail, invitationEmail, strangerEmail } from "./emails.ts";
 import { leavesBehind } from "./fields/left-behind.ts";
 import { prepareAccounts } from "./fields/prepare.ts";
 import { accountRoutes } from "./pages/account.ts";
@@ -27,7 +28,7 @@ import { rateLimitLayer } from "./rate-limit.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
 import { migrations } from "./tables.ts";
 
-export const accountsModule: Module<Database> = {
+export const accountsModule: Module<Database | Site> = {
   id: "accounts",
   migrations,
   backup: { without: ["accounts_sessions", "accounts_sign_ins"] },
@@ -37,6 +38,7 @@ export const accountsModule: Module<Database> = {
   jobs: AccountsJobs,
   prepare: prepareAccounts,
   leavesBehind,
+  emails: [codeEmail, strangerEmail, invitationEmail],
   schedules: ({ accounts, timeZone }) => [
     ...(accounts
       ? [

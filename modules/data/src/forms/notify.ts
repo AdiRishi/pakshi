@@ -1,6 +1,7 @@
 import { type Fields, labelOf, permissionOn } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
-import { Email, isAddress } from "@repo/email";
+import type { EmailRow } from "@repo/definition/wire";
+import { cut, Email, isAddress } from "@repo/email";
 import { filesIn, keyOf, type Stored, textIn, textOf } from "@repo/fields";
 import { Files } from "@repo/files";
 import { call } from "@repo/module/contract";
@@ -17,6 +18,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
+import { formEmail, type Notice } from "./notice.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
 export const notifyJob = call("data.notify", {
@@ -66,9 +68,9 @@ function withoutPrivate({ fields, definition, ...collection }: ShownCollection):
  * The email holds everything that isn't private, because whoever reads it on a phone wants to answer
  * at once.
  */
-const compose = Effect.fnUntraced(function* (
+const describe = Effect.fnUntraced(function* (
   collection: ShownCollection,
-  isWhole: boolean,
+  hasMore: boolean,
   row: SavedRow,
   reader: Reader,
 ) {
@@ -102,17 +104,34 @@ const compose = Effect.fnUntraced(function* (
   const page = (yield* Studio).linkTo(
     `/records/${encodeURIComponent(name)}?open=${encodeURIComponent(String(row.id))}`,
   );
+  const form = labelOf(name, definition);
   return {
-    subject: title
-      ? say("notify.title", { form: labelOf(name, definition), name: title })
-      : labelOf(name, definition),
-    text: [
-      ...lines.map(({ question, answer }) => `${question}\n${answer}`),
-      ...(isWhole ? [] : [say("notify.more")]),
-      say("notify.open", { page }),
-    ].join("\n\n"),
-  };
+    form,
+    title: title ? forStaff.said("notify.title", { form, name: title }) : form,
+    ...shorten(lines),
+    hasMore,
+    page,
+  } satisfies Notice;
 });
+
+/** One answer, and all of them, so that an email takes them in every script. */
+const [longest, longestAll] = [2_000, 20_000];
+
+/** What an email has of the answers. The beginning of a very long one is enough to know what it is. */
+function shorten(lines: readonly { readonly question: string; readonly answer: string }[]) {
+  let room = longestAll;
+  const answers: EmailRow[] = [];
+  for (const { question, answer } of lines) {
+    if (room <= 0) break;
+    const shown = cut(answer, Math.min(longest, room));
+    room -= question.length + shown.length;
+    answers.push([question, shown]);
+  }
+  const isWhole =
+    answers.length === lines.length &&
+    answers.every(([, shown], index) => shown === lines[index]?.answer);
+  return { answers, isShortened: !isWhole };
+}
 
 /** The visitor's address, so that an answer goes to them. */
 function replyAddress({ fields }: Collection, stored: Stored) {
@@ -133,7 +152,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   const to = form?.definition.notify;
   if (!form || !to) return;
   const collection = withoutPrivate(form);
-  const isWhole = !hasPrivate(form.definition.fields);
+  const hasMore = hasPrivate(form.definition.fields);
   const { languages } = (yield* Call).release.definition;
   const [row] = yield* sql.unsafe<SavedRow>(
     `SELECT ${columnsOf(collection, "e", true)}, 
@@ -142,18 +161,17 @@ export const notify = Effect.fn("data.notify")(function* ({
     [id],
   );
   if (!row) return;
-  const texts = yield* Effect.all(
-    yield* forEachStudioLanguage((reader) => compose(collection, isWhole, row, reader)),
+  const notices = yield* Effect.all(
+    yield* forEachStudioLanguage((reader) => describe(collection, hasMore, row, reader)),
   );
   const replyTo = replyAddress(collection, storedIn(collection, row));
-  const { sendToStaff } = yield* Email;
+  const { tellStaff } = yield* Email;
   // One wrong address must not keep the others from hearing about it.
   const results = yield* Effect.forEach(to === "staff" ? ["staff"] : to, (address) =>
     Effect.exit(
-      sendToStaff({
+      tellStaff(formEmail, notices, {
         to: address,
         needs: permissionOn(name, "read"),
-        texts,
         replyTo,
         secret: false,
         once: `data:notify:${id}:${address}`,

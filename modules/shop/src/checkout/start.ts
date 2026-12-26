@@ -54,7 +54,13 @@ const open = Effect.fnUntraced(function* (
   const items = cart.lines.flatMap(({ variant, given }) =>
     given > 0 ? [{ variant, quantity: given }] : [],
   );
-  const visit = { language, return_to: returnTo, came_from: cameFrom, updated_at: now };
+  const visit = {
+    language,
+    follows_browser: Number(asked === null),
+    return_to: returnTo,
+    came_from: cameFrom,
+    updated_at: now,
+  };
   yield* batch([
     guard(
       changed,

@@ -19,7 +19,10 @@ export const en = {
   notInvited:
     "{email} has no account here. Only people who were invited can sign in, with the address that the invitation was for.",
   codeTitle: "Enter your code",
-  codeLead: "We sent an email to {email}. The code in it works for {minutes} minutes.",
+  codeLead: {
+    one: "We sent an email to {email}. The code in it works for {count} minute.",
+    other: "We sent an email to {email}. The code in it works for {count} minutes.",
+  },
   code: "Code",
   codeHelp: "8 digits. If you can't find the email, look in your spam folder.",
   codeWrong: "This isn't the code from the last email we sent.",
@@ -57,14 +60,23 @@ export const en = {
     "You signed in a while ago. To be sure that it's you, sign in once more, and then you can delete your account.",
   goOn: "Go on",
   "mail.code": "{code} is your code for {site}",
-  "mail.codeText":
-    "Your code for {site} is {code}. It works for {minutes} minutes, in the browser where you asked for it.\n\nNever give it to anybody. Nobody from {site} will ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.",
-  "mail.stranger": "Signing in to {site}",
+  "mail.codeHeading": "Your code",
+  "mail.codeText": {
+    one: "Type it in the browser where you asked for it. It works for {count} minute.",
+    other: "Type it in the browser where you asked for it. It works for {count} minutes.",
+  },
+  "mail.codeCare":
+    "Never give it to anybody. Nobody from {site} will ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.",
+  "mail.strangerHeading": "There is no account for this address",
   "mail.strangerText":
-    "Somebody, perhaps you, tried to sign in to {site} with this address.\n\nThere is no account for this address, and only people who were invited have one. If you were invited, sign in with the address that the invitation was for.\n\nIf it wasn't you, you can ignore this email.",
+    "Somebody, perhaps you, tried to sign in to {site} with it. Only people who were invited have an account. If you were, sign in with the address that the invitation was for.",
+  "mail.strangerCare": "If it wasn't you, you can ignore this email.",
+  "mail.invitedHeading": "Welcome to {site}",
+  "mail.invitedText": "{from} has made you an account. Sign in whenever you like.",
+  "mail.signIn": "Sign in",
+  "mail.invitedCare": "If you didn't expect this email, you can ignore it.",
+  "mail.stranger": "Signing in to {site}",
   "mail.invited": "You have an account at {site}",
-  "mail.invitedText":
-    "You have an account at {site} now. Sign in here:\n\n{link}\n\n{how}\n\nIf you didn't expect this email, you can ignore it.",
   "mail.byCode":
     "Use this email address, {email}. You then get a code by email, so you don't need a password.",
   "mail.byGoogle": "Use your Google account with this email address, {email}.",

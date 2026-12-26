@@ -98,7 +98,23 @@ export const fr = translation<typeof en>()({
   "mail.renews": "C'est payé jusqu'au {day}. Ensuite, nous débitons {amount} {every}.",
   "mail.renewsByLink":
     "C'est payé jusqu'au {day}. Avant cela, nous vous enverrons un lien pour payer les {amount} suivants.",
-  "mail.manage": "Pour l'arrêter ou changer de carte :\n{link}",
+  "mail.receiptHeading": "Nous avons reçu votre paiement",
+  "mail.freeHeading": "C'est à vous",
+  "mail.total": "Vous avez payé",
+  "mail.due": "À payer",
+  "mail.goesBack": "Montant remboursé",
+  "mail.takenBack": "Votre banque a repris",
+  "mail.manage": "Arrêter l'abonnement ou changer de carte",
+  "mail.startsHeading": "Cela commence le {day}",
+  "mail.backHeading": "Votre remboursement est en route",
+  "mail.disputedHeading": "Votre banque a repris l'argent",
+  "mail.failedHeading": "Votre paiement n'a pas fonctionné",
+  "mail.failedLink": "Payer maintenant ou utiliser une autre carte",
+  "mail.toPayHeading": "C'est le moment de payer",
+  "mail.payHere": "Payer maintenant",
+  "mail.stoppedHeading": "Vous avez arrêté l'abonnement",
+  "mail.stoppedKeep": "Vous avez changé d'avis ? Garder l'abonnement",
+  "mail.overHeading": "C'est terminé",
   "mail.starts": "« {title} » commence plus tard",
   "mail.startsWhy":
     "Rien n'a été débité aujourd'hui. Cela commence le {day}, et le premier paiement de {amount} est dû à cette date.",
@@ -114,17 +130,14 @@ export const fr = translation<typeof en>()({
   "mail.failedWhy": "Votre banque n'a pas payé {amount} pour « {title} ». Rien n'a été débité.",
   "mail.failedPlan":
     "Nous réessaierons dans les prochains jours. Sans paiement, cela se termine le {day}.",
-  "mail.failedLink": "Pour payer maintenant ou utiliser une autre carte :\n{link}",
   "mail.failedSale":
     "Ce que nous gardions pour vous est de nouveau libre. Vous pouvez recommencer sur notre site.",
   "mail.toPay": "C'est le moment de payer : {title}",
   "mail.toPayWhy":
     "Le prochain paiement de {amount} pour « {title} » est dû le {day}. Rien n'est débité sans votre accord.",
   "mail.toPayEnds": "Sans paiement, cela se termine le {day}.",
-  "mail.payHere": "Payer ici :\n{link}",
   "mail.stopped": "Vous avez arrêté « {title} »",
   "mail.stoppedWhy": "Cela dure jusqu'au {day}, et rien d'autre ne sera débité.",
-  "mail.stoppedKeep": "Si vous changez d'avis avant cette date :\n{link}",
   "mail.over": "« {title} » est terminé",
   "mail.overWhy":
     "Nous n'avons pas pu encaisser le dernier paiement, c'est donc terminé. Vous ne devez rien.",

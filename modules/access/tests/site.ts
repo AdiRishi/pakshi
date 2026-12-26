@@ -5,7 +5,7 @@ import {
   signedInLayer,
 } from "@repo/accounts/runtime";
 import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
-import { Email } from "@repo/email";
+import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { Database, type Call, type RuleBroken } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -82,7 +82,7 @@ export async function openSite() {
       Layer.provideMerge(
         Layer.mergeAll(
           filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
-          Layer.succeed(Email, { send: () => Effect.void, sendToStaff: () => Effect.void }),
+          pretendEmail(() => undefined),
         ),
       ),
     ),
@@ -91,7 +91,7 @@ export async function openSite() {
   return {
     ask,
     addAccount: async (email: string) => {
-      const answer = await ask("accounts.add", { person: { email }, invite: false });
+      const answer = await ask("accounts.add", { person: { email }, invite: null });
       const Added = Schema.Struct({ ok: Schema.Struct({ id: Schema.String }) });
       return Schema.decodeUnknownSync(Added)(answer).ok.id;
     },

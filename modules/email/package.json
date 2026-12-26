@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
+    "./pretend": "./dist/pretend.js",
     "./contract": "./dist/contract/index.js",
     "./runtime": "./dist/runtime.js"
   },
@@ -16,6 +17,7 @@
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@repo/definition": "workspace:*",
+    "@repo/files": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
     "effect": "catalog:"

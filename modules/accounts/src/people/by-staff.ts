@@ -1,6 +1,6 @@
 import { inEnglish } from "@repo/definition/texts";
 import type { Values } from "@repo/fields";
-import { staffRefusal } from "@repo/module/runtime";
+import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { forStaff } from "../texts/staff/index.ts";
@@ -12,7 +12,13 @@ import { findById, noAccount } from "./rows.ts";
 
 const isKnown = forStaff.said("address.taken");
 
-export const createPerson = Effect.fn("accounts.create")(function* ({ person, invite }: Adding) {
+/** The invitation names the member of staff. */
+const whoAsks = Effect.map(Call, ({ staff }) => ({ from: staff?.name }));
+
+export const createPerson = Effect.fn("accounts.create")(function* ({
+  person,
+  invite,
+}: Pick<Adding, "person"> & { readonly invite: boolean }) {
   const { row, isNew } = yield* findOrAdd(person);
   if (!isNew)
     return yield* staffRefusal("duplicate", isKnown, {
@@ -27,7 +33,7 @@ export const createPerson = Effect.fn("accounts.create")(function* ({ person, in
         },
       ],
     });
-  if (invite) yield* emailInvitation(row.email);
+  if (invite) yield* emailInvitation(row.email, yield* whoAsks);
   return yield* openAccount(row);
 });
 
@@ -51,5 +57,5 @@ export const invitePerson = Effect.fn("accounts.invite")(function* ({
 }) {
   const account = yield* findById(id);
   if (!account) return yield* noAccount(id);
-  yield* emailInvitation(account.email);
+  yield* emailInvitation(account.email, yield* whoAsks);
 });

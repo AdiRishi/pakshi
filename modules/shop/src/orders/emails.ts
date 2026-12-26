@@ -1,0 +1,163 @@
+import type { Place } from "@repo/addresses";
+import { addressLines } from "@repo/addresses/world";
+import type { Reader } from "@repo/definition/texts";
+import type { EmailPart } from "@repo/definition/wire";
+import { Call, Database, defineEmail, mayDo } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { inLanguage, listDeliveries } from "../checkout/deliveries.ts";
+import { forVisitors } from "../texts/index.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { findOrders, linesOf, type OrderRow, stillTheirs } from "./rows.ts";
+
+/** What an email about an order says of it. */
+interface OrderNews {
+  readonly number: string;
+  readonly name: string;
+  readonly things: readonly {
+    readonly title: string;
+    readonly options: { readonly [name: string]: string };
+    readonly quantity: number;
+  }[];
+}
+
+const newsOf = Effect.fnUntraced(function* ({ id, number, name }: OrderRow) {
+  const things = stillTheirs((yield* linesOf([id])).get(id) ?? []);
+  return {
+    number: String(number),
+    name: name ?? "",
+    things: things.map(({ title, options, quantity }) => ({ title, options, quantity })),
+  } satisfies OrderNews;
+});
+
+export const sentNews = (order: OrderRow) =>
+  Effect.map(newsOf(order), (news) => ({
+    ...news,
+    address: order.address,
+    tracking: order.tracking_url,
+  }));
+
+/** Where the buyer comes for it, and when, as staff say it now. */
+export const placeOf = Effect.fnUntraced(function* (order: OrderRow) {
+  const ways = yield* listDeliveries(order.currency);
+  const [first] = (yield* Call).release.definition.languages;
+  const help = ways.find(({ id }) => id === order.delivery_id)?.help ?? {};
+  return [order.delivery_name, inLanguage(help, order.language, first)].filter(Boolean).join("\n");
+});
+
+export const readyNews = Effect.fnUntraced(function* (order: OrderRow) {
+  return { ...(yield* newsOf(order)), place: yield* placeOf(order) };
+});
+
+/** The address as its country writes it. Nothing for an order without one. */
+export const whereItGoes = (
+  address: Place | null,
+  name: string,
+  reader: Reader,
+): readonly EmailPart[] =>
+  address
+    ? [
+        {
+          facts: [
+            [
+              forVisitors.in(reader)("mail.to"),
+              addressLines({ ...address, name }, reader.locale).join("\n"),
+            ],
+          ],
+        },
+      ]
+    : [];
+
+export const whereToCollect = (place: string, reader: Reader): readonly EmailPart[] =>
+  place ? [{ facts: [[forVisitors.in(reader)("mail.at"), place]] }] : [];
+
+/** The last order that somebody paid, for staff who may see orders. */
+const lastOrder = Effect.fnUntraced(function* (collects: boolean) {
+  const { sql } = yield* Database;
+  const { staff } = yield* Call;
+  if (!staff || !mayDo(staff, "orders.read")) return undefined;
+  const [order] = yield* findOrders(sql`paid_at IS NOT NULL AND collects = ${collects ? 1 : 0}
+    ORDER BY paid_at DESC LIMIT 1`);
+  return order;
+}, Effect.orDie);
+
+const thingsOf = ({ things }: OrderNews) => ({
+  things: things.map(({ title, options, quantity }) => ({
+    title: quantity > 1 ? `${title} × ${quantity}` : title,
+    detail: Object.values(options).join(", "),
+  })),
+});
+
+const labels = {
+  number: forStaff.said("value.number"),
+  name: forStaff.said("value.name"),
+};
+
+const asha: OrderNews = {
+  number: "1282",
+  name: "Asha Rao",
+  things: [
+    { title: "Moor jumper", options: { Size: "S", Colour: "Moss" }, quantity: 1 },
+    { title: "Wool socks", options: { Size: "38 to 40" }, quantity: 2 },
+  ],
+};
+
+const ashasParcel = {
+  ...asha,
+  address: {
+    line1: "12 MG Road",
+    line2: "",
+    city: "Bengaluru",
+    region: "KA",
+    postcode: "560001",
+    country: "IN",
+  },
+  tracking: "https://track.example/IN4839201",
+};
+
+export const orderSent = defineEmail({
+  id: "shop.sent",
+  title: forStaff.said("email.sent"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.sent",
+    heading: "mail.sentHeading",
+    opening: "mail.sentText",
+    button: "mail.track",
+  },
+  labels,
+  write: (
+    order: OrderNews & { readonly address: Place | null; readonly tracking: string | null },
+    reader,
+  ) => {
+    const { number, name, address, tracking } = order;
+    return {
+      values: { number, name },
+      url: tracking ?? undefined,
+      parts: [thingsOf(order), ...whereItGoes(address, name, reader)],
+    };
+  },
+  example: Effect.gen(function* () {
+    const order = yield* lastOrder(false);
+    return order ? yield* sentNews(order) : ashasParcel;
+  }).pipe(Effect.orDie),
+});
+export const orderReady = defineEmail({
+  id: "shop.ready",
+  title: forStaff.said("email.ready"),
+  says: forVisitors,
+  texts: { subject: "mail.ready", heading: "mail.readyHeading", opening: "mail.readyText" },
+  labels,
+  write: (
+    /** Where the buyer comes for it, and when. */
+    order: OrderNews & { readonly place: string },
+    reader,
+  ) => ({
+    values: { number: order.number, name: order.name },
+    parts: [thingsOf(order), ...whereToCollect(order.place, reader)],
+  }),
+  example: Effect.gen(function* () {
+    const order = yield* lastOrder(true);
+    return order ? yield* readyNews(order) : { ...asha, place: "7 Chhipa Mohalla\n10:00 - 18:00" };
+  }).pipe(Effect.orDie),
+});
