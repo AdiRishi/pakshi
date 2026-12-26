@@ -4,6 +4,12 @@ export { decode } from "./data/decode.ts";
 export type { New, Read } from "@repo/module/site";
 export type { Fields } from "@repo/module/site";
 export type { Currency } from "@repo/module/site";
+export {
+  type AddedModule,
+  type AddedModuleParts,
+  type AnyContract,
+  addedModuleFrom,
+} from "./definition/added-module.ts";
 export { extensionFrom, type ExtensionParts } from "./definition/extension-parts.ts";
 export type { DataCheck } from "./definition/mistakes.ts";
 export type { Extension, PaymentProvider } from "./definition/site-definition.ts";

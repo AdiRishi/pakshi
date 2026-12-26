@@ -16,6 +16,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
+import { refuseMissing } from "../missing-module.ts";
 import { backupRules, modules, whenLive } from "../modules.ts";
 import { simulationMigrations } from "../simulation/clock.ts";
 import { openCandidate } from "./candidate.ts";
@@ -67,12 +68,14 @@ const refuseHalfRestored = Effect.gen(function* () {
 
 const prepare = Effect.fnUntraced(function* (definition: SiteDefinition) {
   yield* refuseHalfRestored;
+  const missing = refuseMissing(definition);
+  if (missing) return yield* missing;
   const simulation = {
     id: "simulation",
     migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],
   };
   const all = (yield* Bindings).SIMULATED ? [...modules, simulation] : modules;
-  yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
+  yield* migrate(all);
   yield* prepareModules(definition);
   return { release: yield* addRelease(definition) };
 }, orRefuse);

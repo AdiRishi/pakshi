@@ -1,10 +1,11 @@
 import { fileURLToPath } from "node:url";
 
 import { cloudflareTest, getRunnerName } from "@cloudflare/vitest-plugin";
-import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
+import { addedModulesFile, fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import type { Plugin } from "vite";
 import type {} from "vitest/config";
 
+import { modulesOfSite } from "./added-modules.ts";
 import { runtimeWorker } from "./bundled-runtime.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { pageFunctions } from "./page-functions.ts";
@@ -30,6 +31,7 @@ const storage = { r2Buckets: { FILES: "files" } };
 /** Vitest runs a site in Cloudflare's own runtime, with its handlers and pages, beside Pakshi's Runtime. */
 export function testPlugins(): Plugin[] {
   let testWorker = "";
+  let root = "";
   return [
     handlerFiles(),
     ...pageFunctions(),
@@ -47,6 +49,7 @@ export function testPlugins(): Plugin[] {
       }),
       configureVitest({ project }) {
         testWorker = getRunnerName(project);
+        root = project.config.root;
       },
       resolveId: (id) => (id.endsWith(setup) ? `\0${setup}` : undefined),
       load: (id) => (id === `\0${setup}` ? setupCode : undefined),
@@ -64,8 +67,14 @@ export function testPlugins(): Plugin[] {
           {
             name: runtime,
             ...workerCompatibility,
-            modules: true,
-            script: await runtimeWorker(),
+            modules: [
+              { type: "ESModule", path: "worker.js", contents: await runtimeWorker() },
+              {
+                type: "ESModule",
+                path: addedModulesFile,
+                contents: (await modulesOfSite(root)).code,
+              },
+            ],
             ...storage,
             durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
             images: { binding: "IMAGES" },

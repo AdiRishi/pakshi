@@ -1,4 +1,4 @@
-import { type BuildManifest, findMissingSecrets } from "@repo/deploy/shared";
+import { type BuildManifest, findMissingSecrets, versionWith } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { filesMissing, checkLimits } from "../builds/offer.ts";
@@ -46,7 +46,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
             ? ["Create the search"]
             : []),
           ...(missing ? [`Upload ${missing === 1 ? "1 file" : `${missing} files`}`] : []),
-          ...(liveRuntime?.runtime === version
+          ...(liveRuntime?.runtime === versionWith(version, manifest.added?.hash ?? null)
             ? []
             : [`Start Pakshi's Runtime, version ${version}`]),
           "Make the database fit the site's definition",
