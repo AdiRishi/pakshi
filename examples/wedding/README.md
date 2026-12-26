@@ -16,11 +16,11 @@ pnpm pakshi import days texts/days --local --publish
 pnpm pakshi import notes texts/notes --local --publish
 ```
 
-After [`pakshi deploy`](../../docs/deploy.mdx), run the same two commands without `--local` for the live site. `pnpm check` builds the site, runs the tests and checks the types.
+After `pakshi deploy`, run the same two commands without `--local` for the live site. `pnpm check` builds the site, runs the tests and checks the types.
 
 ## How the couple uses it
 
-1. Under **Households**, add a household, and press **Add the people**. A list that is in a spreadsheet already can come in with [`pakshi import`](../../docs/import.mdx#records-from-a-spreadsheet), as `households.csv` and then `guests.csv`.
+1. Under **Households**, add a household, and press **Add the people**. A list that is in a spreadsheet already can come in with `pakshi import`, as `households.csv` and then `guests.csv`.
 2. Read **Front page and invitation**, and publish it in both languages. Then press **Send the invitations**. Every household that has people, an email address and no invitation yet gets one. Press it again after you add more households.
 3. Watch **How many come** and **Who hasn't answered**. The reminder goes out by itself, a week before the last day to answer.
 4. Make **Tables**, and press **Put them at a table** on each household. You can also choose a table for one guest.
