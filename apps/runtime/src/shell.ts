@@ -152,6 +152,14 @@ async function readShort(request: Request, most: number) {
   return new Blob(parts).text();
 }
 
+/** The object writes the line of each request that it answers, so this is for one that it didn't. */
+function failed<Thrown>(request: Request, what: string, thrown?: Thrown) {
+  const id = requestIdOf(request);
+  const why = thrown === undefined ? {} : problemOf(thrown);
+  writeLine("error", { what, request: id, method: request.method, ...why });
+  return answerBroken(request, id);
+}
+
 interface Sending {
   /** The text of a call, which can be sent more than once. */
   readonly body?: string;
@@ -220,19 +228,10 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         // It has the salt of somebody's password in it. The object only asks whoever can answer, and
         // this holds also if it is wrong about that.
         if (answer.headers.has(wantedKeysHeader))
-          throw new Error("Nobody is there to make the keys that the object wants.");
+          return failed(request, "The site's object asked somebody for keys who can't make them");
         return await withStoredBody({ bucket, images }, request, answer);
       } catch (error) {
-        const id = requestIdOf(request);
-        // The object writes the line of each request, and this one never got an answer from it.
-        if (error instanceof Error)
-          writeLine("error", {
-            what: "The site's object gave no answer",
-            request: id,
-            method: request.method,
-            ...problemOf(error),
-          });
-        return answerBroken(request, id);
+        return failed(request, "The site's object gave no answer", error);
       }
     }
 

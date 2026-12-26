@@ -150,8 +150,10 @@ export async function tellRequest(
   work.waiting = null;
   for (const thrown of waiting.values()) tellForgotten(work, { door, method }, thrown);
   const [status, ms] = [response.status, Date.now() - began];
-  // A page can answer like this and tell nobody why.
-  const level = status >= 500 && !work.hasFailed ? "error" : "info";
+  // A page can answer like this and tell nobody why. Whoever says when to come back is only closed,
+  // as Pakshi is while the records are being restored.
+  const isClosed = status === 503 && response.headers.has("Retry-After");
+  const level = status >= 500 && !isClosed && !work.hasFailed ? "error" : "info";
   writeLine(level, { what: "Request", request: work.request, door, method, status, ms });
   return response;
 }

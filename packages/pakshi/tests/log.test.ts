@@ -40,13 +40,19 @@ it("says once why the site's own code failed, and answers instead of throwing it
   expect(written.join("\n")).not.toMatch(/private-key|asha/u);
 });
 
-it("counts an answer as a failure that nobody explained", async () => {
+it("counts an answer as a failure that nobody explained, and not that the site is closed", async () => {
+  const headers = { "Retry-After": "60" };
   const { open } = openSite(site, {
     isOnline: true,
-    pages: async () => new Response("Something went wrong", { status: 503 }),
+    pages: async (request) =>
+      new Response("Not now", { status: 503, ...(request.url.endsWith("/closed") && { headers }) }),
   });
   await open("/");
-  expect(lines()).toMatchObject([{ what: "Request", level: "error", status: 503 }]);
+  await open("/closed");
+  expect(lines()).toMatchObject([
+    { what: "Request", level: "error", status: 503 },
+    { what: "Request", level: "info", status: 503 },
+  ]);
 });
 
 const asha = "asha@home.example";
