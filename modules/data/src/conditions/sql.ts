@@ -3,13 +3,14 @@ import {
   boundFilter,
   conditionsOf,
   fallbackOf,
+  foldedIn,
+  searchPhrase,
   isOptional,
   type Test,
   type TestWriter,
 } from "@repo/fields";
 import * as Predicate from "effect/Predicate";
 
-import { foldedIn } from "../schema/folded.ts";
 import { storedValue, type Collection, type StoredField } from "../schema/layout.ts";
 import { allOf, identifier, literal } from "../schema/text.ts";
 import { showIfOf, testsOf } from "./tests.ts";
@@ -98,11 +99,11 @@ export function candidates(
   word: string,
   bind: (value: string) => string,
 ) {
-  if (collection.isPreview || !/^.{3}/su.test(word)) return "1";
+  const phrase = searchPhrase(word);
+  if (collection.isPreview || !phrase) return "1";
   const index = identifier(foldedIn(collection.isDrafts ? "pakshi_entries" : collection.table));
   const row = collection.isDrafts || collection.readIn ? "row" : "rowid";
-  const phrase = JSON.stringify(word).slice(1, -1).replaceAll('"', '""');
-  return `${alias}.${row} IN (SELECT rowid FROM ${index} WHERE folded MATCH ${bind(`"${phrase}"`)})`;
+  return `${alias}.${row} IN (SELECT rowid FROM ${index} WHERE folded MATCH ${bind(phrase)})`;
 }
 
 const lettersOf =

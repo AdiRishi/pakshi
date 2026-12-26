@@ -1,12 +1,11 @@
 import { foldText } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import type { Stored } from "@repo/fields";
+import { foldedValues, type Stored } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
-import { foldedValues } from "../schema/folded.ts";
 import {
   assignment,
   type Collection,

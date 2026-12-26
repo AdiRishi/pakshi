@@ -1,5 +1,5 @@
 import { differsByLanguage, isTranslated } from "@repo/definition";
-import type { Stored } from "@repo/fields";
+import { foldedValues, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, type Events, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -15,7 +15,6 @@ import { published } from "../contract/published.ts";
 import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
-import { foldedValues } from "../schema/folded.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";

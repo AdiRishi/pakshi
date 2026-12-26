@@ -1,12 +1,19 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
-import { addressesIn, asRead, holdsMany, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
+import {
+  foldedValues,
+  addressesIn,
+  asRead,
+  holdsMany,
+  namedFiles,
+  type Stored,
+  wordsAsRead,
+} from "@repo/fields";
 import { Database, isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { readSaved, type SavedRow, valuesIn } from "../reading/rows.ts";
 import { Collections, isForStaff, type SiteCollections } from "../schema/collections.ts";
-import { foldedValues } from "../schema/folded.ts";
 import {
   type Collection,
   isContent,

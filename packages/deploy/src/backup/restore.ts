@@ -126,7 +126,7 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
   yield* ask([
     // An external content index has no rows of its own, and the triggers were off while copying.
     ...schema.flatMap(({ name, sql }) =>
-      sql.startsWith("CREATE VIRTUAL TABLE") && /using fts5\(.*\bcontent\s*=\s*'[^']+'/isu.test(sql)
+      sql.startsWith("CREATE VIRTUAL TABLE") && name.startsWith("pakshi_folded_")
         ? [{ sql: `INSERT INTO ${quoted(name)}(${quoted(name)}) VALUES ('rebuild')` }]
         : [],
     ),

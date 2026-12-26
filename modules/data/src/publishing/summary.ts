@@ -1,9 +1,8 @@
 import { isGallery, type FieldDefinition } from "@repo/definition";
-import { isMoney, itemsIn, keyOf, type StoredValue } from "@repo/fields";
+import { foldedValues, isMoney, itemsIn, keyOf, type StoredValue } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { foldedValues } from "../schema/folded.ts";
 import { columnTypeOf, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { type Draft } from "./draft.ts";

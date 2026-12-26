@@ -49,7 +49,7 @@ export function searchFor(
   collection: ShownCollection,
   language: string,
   search: string | null,
-): Condition {
+): Condition & { readonly scan: boolean } {
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
   const fields = [...collection.fields.values()];
   const own = fields.flatMap(({ name, field }) =>
@@ -63,11 +63,11 @@ export function searchFor(
   const texts = inherited
     ? [...own, titleColumn(collections, collection, "e", language, true)]
     : own;
-  if (!words.length) return { text: "1", values: [] };
+  if (!words.length) return { text: "1", values: [], scan: false };
   const parts = Array.from({ length: Math.ceil(texts.length / atOnce) }, (_, index) =>
     texts.slice(index * atOnce, (index + 1) * atOnce),
   );
-  if (!parts.length) return { text: "0", values: [] };
+  if (!parts.length) return { text: "0", values: [], scan: false };
   const hasWord = parts
     .map((part) => `instr(concat_ws(char(10), ${part.join(", ")}), ?) > 0`)
     .join(" OR ");
@@ -76,13 +76,15 @@ export function searchFor(
     values.push(value);
     return "?";
   };
+  let scan = true;
   const tests = words.map(foldText).map((word) => {
     const outside = inherited || fields.some(({ field }) => defaultMatches(field, word));
     const narrow = outside ? "1" : candidates(collection, "e", word, bind);
+    if (narrow !== "1") scan = false;
     values.push(...parts.map(() => word));
     return `(${narrow} AND (${hasWord}))`;
   });
-  return { text: tests.join(" AND "), values };
+  return { text: tests.join(" AND "), values, scan };
 }
 
 export interface Asked {
@@ -129,9 +131,10 @@ export const narrow = Effect.fnUntraced(function* (
   );
   const all = [{ text: `(${scope})`, values: [] }, found, filter, ...ofOthers];
   return {
+    scan: found.scan,
     text: all.map(({ text }) => text).join(" AND "),
     values: all.flatMap(({ values }) => values),
-  } satisfies Condition;
+  };
 });
 
 const rowsAtOnce = 20_000;
@@ -142,15 +145,14 @@ const readLast = rowsOf(Schema.Struct({ last: Schema.NullOr(Schema.Int) }));
 const readRows = rowsOf(Schema.Struct({ row: Schema.Int }));
 
 /**
- * Looks for words in a large collection piece by piece. SQLite has to read each entry for them, and
- * nobody else gets an answer from the site's object while it does. The list still has the whole
+ * Short words and names from other entries can require a scan. Break it into pieces because
+ * nobody else gets an answer while SQLite reads the table. The list still has the whole
  * condition, for what changed in between. It can't be used inside a transaction.
  */
-export const inPieces = Effect.fnUntraced(function* <Asked extends ListAsked>(
-  asked: Asked,
-  search: string | null,
-) {
-  if (!search?.trim() || asked.wanted.text.includes("folded MATCH")) return asked;
+export const inPieces = Effect.fnUntraced(function* <
+  Asked extends ListAsked & { wanted: { scan: boolean } },
+>(asked: Asked) {
+  if (!asked.wanted.scan) return asked;
   const { sql } = yield* Database;
   const { collection, wanted } = asked;
   const row = collection.isDrafts ? "e.row" : "e.rowid";

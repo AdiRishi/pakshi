@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { foldedIn, textIndex } from "@repo/fields";
 import { Database, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { readWhere } from "../conditions/tests.ts";
 import { openCollections, readPlaces, type SiteCollections } from "./collections.ts";
 import { refuseSharedEmails } from "./emails.ts";
-import { foldedIn, indexExisting, textIndex } from "./folded.ts";
+import { indexExisting } from "./folded.ts";
 import { indexesOf } from "./indexes.ts";
 import {
   assignment,

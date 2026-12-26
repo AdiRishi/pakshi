@@ -1,3 +1,4 @@
+import { foldedIn } from "@repo/fields";
 import { Database, isOneOf, rowsOf, storedDefinitions, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -6,7 +7,6 @@ import * as Schema from "effect/Schema";
 import { eachForItself } from "../each-for-itself.ts";
 import { openCollections, readPlaces } from "./collections.ts";
 import { dropCopies, withoutKeys } from "./drop-copies.ts";
-import { foldedIn } from "./folded.ts";
 import { indexesOf } from "./indexes.ts";
 import { collectionOf, tablesOf } from "./layout.ts";
 import { identifier } from "./text.ts";
