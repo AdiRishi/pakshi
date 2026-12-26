@@ -29,6 +29,7 @@ export default defineMeta({
     "deploy",
     "recover-a-site",
     "extensions",
+    "modules",
     "reference",
   ],
 });

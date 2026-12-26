@@ -9,6 +9,7 @@ Run these commands in the site's folder. They work for the site in `pakshi.json`
 | --- | --- | --- |
 | A new version of the site is broken | `npx pakshi rollback`, which keeps all records | Up to 30 days |
 | Records are missing or wrong | [Rewind the records](#rewind-the-records) | 30 days |
+| A new version of a [module](./modules.mdx) is broken | Deploy the source from before. `rollback` brings back the site and leaves the newer module | |
 | The site or the Cloudflare account is gone | [Restore a backup](#restore-a-backup) | To your last backup |
 
 ## Rewind the records
