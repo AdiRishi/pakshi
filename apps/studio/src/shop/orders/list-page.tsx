@@ -1,12 +1,13 @@
-import { DataTable, useFormat, type Column, type Selected } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { DataTable, toast, useFormat, useUi, type Column, type Selected } from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Printer, Send } from "lucide-react";
+import { PackageCheck, Printer, Send } from "lucide-react";
 
 import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
+import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMoney } from "../../money/names.ts";
 import { useMoneyList } from "../../money/use-list.ts";
 import { NoteMark } from "../../notes/notes.tsx";
@@ -22,6 +23,7 @@ import { OrderMark } from "./order-mark.tsx";
 import { toParcel } from "./parcels.ts";
 import { useSlips } from "./slips.tsx";
 import { OrderTabs } from "./tabs.tsx";
+import { inTurns } from "./turns.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
 
@@ -33,6 +35,8 @@ const statuses = [
   "started",
   "unpaid",
   "sent",
+  "not_delivered",
+  "delivered",
   "collected",
   "cancelled",
 ] as const;
@@ -119,6 +123,8 @@ function Orders(props: OrdersProps) {
   const navigate = useNavigate();
   const can = useCan();
   const slips = useSlips();
+  const client = useQueryClient();
+  const { explain } = useUi();
   const titleOf = ({ number, buyer }: ListedOrder) =>
     [number, buyer.name || buyer.email].filter(Boolean).join(" ");
   const columns: readonly Column<ListedOrder>[] = [
@@ -169,6 +175,21 @@ function Orders(props: OrdersProps) {
   ];
   const { table, known, search, show, now } = useOrders(columns, props);
 
+  /** From the courier's list. Every parcel of them that is out has arrived. */
+  const markDelivered = async (chosen: readonly ListedOrder[]) => {
+    const wanted = chosen.filter(({ status }) => status === "sent");
+    const failed = await inTurns(wanted, async ({ id }) => {
+      const { parcels } = await api.call("orders.get", { order: id });
+      for (const { number: parcel, state } of parcels)
+        if (state === "sent" || state === "refused")
+          await api.call("orders.report", { id, parcel, state: "delivered" });
+    });
+    await refreshShopAndMoney(client);
+    const count = wanted.length - failed.size;
+    toast.success(text.areDelivered(count, write(count)));
+    for (const [order, why] of failed) toast.error(`${nameOf(order)}: ${explain(why)}`);
+  };
+
   const bulkActions = (selected: Selected) => {
     const choice = { ...selected, ...now };
     const print = {
@@ -189,7 +210,13 @@ function Orders(props: OrdersProps) {
         await navigate({ to: "/orders/send", state: { parcels } });
       },
     };
-    return show === "to_send" ? [print, send] : [print];
+    const delivered = {
+      label: text.markDelivered(write(selected.count)),
+      icon: <PackageCheck aria-hidden />,
+      onAction: async () => markDelivered(await readChosen(choice)),
+    };
+    if (show === "to_send") return [print, send];
+    return show === "sent" ? [print, delivered] : [print];
   };
   return (
     <Page title={names.orders} tabs={<OrderTabs />}>

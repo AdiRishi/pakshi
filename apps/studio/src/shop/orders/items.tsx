@@ -22,7 +22,9 @@ export function Items({ order }: { order: Order }) {
   const lines = isStillHere(order)
     ? [
         ...order.lines.filter(({ toSend }) => toSend > 0),
-        ...order.lines.filter(({ toSend, withBuyer }) => toSend === 0 && withBuyer > 0),
+        ...order.lines.filter(
+          ({ toSend, withBuyer, stranded }) => toSend === 0 && withBuyer + stranded > 0,
+        ),
       ]
     : order.lines;
   const [first, ...others] = lines;
@@ -69,7 +71,7 @@ function Item({ line, isHere, hasPicture, hasWish, isCancelled }: ItemProps) {
   const money = useMoney();
   const products = useCollection(productsCollection);
   const { product, image, sku, note, missing, total } = line;
-  const { quantity, toSend, withBuyer, cancelled, returned } = line;
+  const { quantity, toSend, withBuyer, stranded, cancelled, returned } = line;
   const count = isHere ? toSend : quantity;
   const name = nameOfThing(line);
   return (
@@ -107,6 +109,9 @@ function Item({ line, isHere, hasPicture, hasWish, isCancelled }: ItemProps) {
           <span className="text-muted-foreground">
             {toSend > 0 ? text.sentOf(withBuyer, toSend) : text.isGone}
           </span>
+        )}
+        {stranded > 0 && (
+          <span className="text-muted-foreground">{text.didNotArrive(stranded)}</span>
         )}
         {cancelled > 0 && !isCancelled && (
           <span className="text-muted-foreground">{text.wasLeftOut(cancelled)}</span>

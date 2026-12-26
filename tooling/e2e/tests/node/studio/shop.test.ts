@@ -24,6 +24,16 @@ const paste = async (field: Locator, text: string) =>
       new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
     );
   }, text);
+/** The page of the only order that has this product and is still to be sent. */
+async function openOrder(title: string) {
+  const asked = { show: "to_send", search: null, cursor: null, limit: 100 } as const;
+  const { items } = await staff.call("orders.list", asked);
+  const { id = "", number } =
+    items.find(({ things }) => things.some((thing) => thing.title === title)) ?? {};
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  return { page, id, name: await numberOf(page) };
+}
 const chooseToSend = async (page: Page, name: RegExp, count: number) => {
   const boxes = page.getByRole("checkbox", { name });
   await expect(boxes).toHaveCount(count);
@@ -113,6 +123,47 @@ it("sends one item now and the other one later", async () => {
   await page.goto(page.url().replace(/orders.*/u, `orders/${title.replace("Order ", "")}`));
   await expect(page.getByText("Parcel 2: Sun hat, M")).toBeVisible();
   await expect(page.getByText("Sent", { exact: true })).toBeVisible();
+});
+
+it("sends an order with the last of two scans", async () => {
+  const { small } = await addJumper("Grey scarf", 1);
+  await order([small]);
+  const { page, name } = await openOrder("Grey scarf");
+  await expect(page.getByLabel("Tracking number")).toBeFocused();
+  for (const scanned of ["WRONG1", "RIGHT2"]) {
+    await page.keyboard.type(scanned);
+    await page.keyboard.press("Enter");
+  }
+  await expect(page.getByLabel("Tracking number")).toHaveValue("RIGHT2");
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(`${name} is sent`)).toBeVisible();
+});
+
+it("decides about a parcel that came back with a torn piece", async () => {
+  const { product, small, medium } = await addJumper("Silk shawl", 4);
+  await order([small, medium]);
+  const { page, id, name } = await openOrder("Silk shawl");
+  await staff.call("orders.send", { id, tracking: "AB9" });
+  await page.reload();
+  const choose = async (name: string) => {
+    await page.getByRole("button", { name: "What to do with parcel 1" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  };
+  await choose("The buyer refused it");
+  await expect(page.getByText(/^Refused at the door/u)).toBeVisible();
+  await choose("It came back…");
+  const dialog = page.getByRole("dialog", { name: "Parcel 1 came back" });
+  await dialog.getByRole("textbox", { name: "Silk shawl, S" }).fill("1");
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await openPage(page, "Home");
+  await page.getByRole("link", { name: `A parcel of ${name.toLowerCase()} came back` }).click();
+  await page.getByRole("button", { name: "Send again" }).click();
+  await expect(page.getByText("To send", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Tracking number" })).toBeVisible();
+  // Another one goes to the buyer for the torn one.
+  expect(await stockOf(product)).toEqual({ S: 2, M: 3 });
 });
 
 it("sends many orders with one scan after the other, and takes all of them back", async () => {
