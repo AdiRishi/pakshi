@@ -1,6 +1,14 @@
 import { decode, filesIn, findFiles } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
-import { Call, checkLimit, type Chosen, Database, readPage } from "@repo/module/runtime";
+import {
+  Call,
+  checkLimit,
+  checkPage,
+  type Chosen,
+  Database,
+  type HowMuch,
+  readPage,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -30,8 +38,7 @@ interface Asked {
   readonly limit?: number | undefined;
   readonly cursor: string | null;
   readonly total?: boolean | undefined;
-  /** The words that made the condition, so that a cursor can't go on with others. */
-  readonly search?: string | null;
+  readonly search: string | null;
 }
 /** Whoever came last is first. */
 const rowsOf = (wanted: Statement<object>) => {
@@ -49,15 +56,15 @@ const rowsOf = (wanted: Statement<object>) => {
 /** One page of people. */
 const readPeople = Effect.fnUntraced(function* (
   wanted: Statement<object>,
-  { search = null, ...asked }: Asked,
+  /** The words that made the condition, so that a cursor can't go on with others. */
+  search: string | null,
+  howMuch: HowMuch,
 ) {
   const rows = rowsOf(wanted);
   const page = yield* readPage({
     ...rows,
+    ...howMuch,
     columns: personColumns,
-    limit: yield* checkLimit(asked.limit),
-    cursor: asked.cursor,
-    total: asked.total,
     list: ["accounts", rows.where.text, search],
   });
   return { ...page, rows: yield* Effect.orDie(readRows(page.rows)) };
@@ -70,8 +77,9 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
 }: Input<"page">) {
   const { sql } = yield* Database;
   const wanted = sql`may_sign_in = 1 AND (${yield* filterAccounts(where)})`;
-  const { rows, nextCursor } = yield* readPeople(wanted, page);
-  return { items: yield* describeRows(yield* Effect.orDie(readAccounts(rows))), nextCursor };
+  const { rows, nextCursor, total } = yield* readPeople(wanted, null, yield* checkPage(page));
+  const items = yield* describeRows(yield* Effect.orDie(readAccounts(rows)));
+  return { items, nextCursor, total };
 });
 
 /**
@@ -98,10 +106,17 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
 });
 
 /** Everybody, for Studio. */
-export const listAccounts = Effect.fn("accounts.list")(function* (
-  asked: Asked & { readonly search: string | null },
-) {
-  const { rows, nextCursor, total, seen } = yield* readPeople(yield* matching(asked.search), asked);
+export const listAccounts = Effect.fn("accounts.list")(function* ({
+  search,
+  limit,
+  cursor,
+  total: withTotal,
+}: Asked) {
+  const { rows, nextCursor, total, seen } = yield* readPeople(yield* matching(search), search, {
+    limit: yield* checkLimit(limit),
+    cursor,
+    total: withTotal,
+  });
   return {
     items: rows.map(showListed),
     nextCursor,

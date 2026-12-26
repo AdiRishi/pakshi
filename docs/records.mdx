@@ -90,20 +90,25 @@ A record is saved when `create` returns. If something stops it, `create` throws,
 All collections read the same way.
 
 ```ts
-const loan = await site.data.loans.get("the id");
-const late = await site.data.loans.list({
+const loan = await site.data.loans.get({ id: "the id" });
+const { items, total } = await site.data.loans.list({
   where: { returned: false, until: { lt: site.today() } },
   orderBy: { until: "asc" },
   include: { tool: true },
+  limit: 24,
+  page: 2,
+  total: true,
 });
-const total = await site.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
-for await (const { email } of site.data.loans.all({ where: { returned: false } })) console.log(email);
+const open = await site.data.loans.all({ where: { returned: false } });
+const thisYear = await site.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
 ```
 
-- `get` takes an ID, or an object with what finds exactly one: `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
+- `get` takes what finds exactly one: `{ id }`, `{ slug }`, `{ link: token }` for a private link, or the fields of a `unique` rule. It returns `null` if there is nothing.
 - Every line of `where` must match. A value alone means "is equal to". The operators are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains` for text, and `has` for a field with `many: true`. `null` finds what is empty.
-- `list` brings 25 records unless you pass a `limit` of up to 100. Follow `nextCursor` for the next page, or use `all()`.
-- A `cursor` that comes out of an address can be anything. One that isn't a cursor of this list is refused as `"invalid"`, so catch that and show the first page.
+- `list` brings one page, with at most `limit` records, up to 100. With `total: true`, `total` is the number of all matches.
+- For page numbers, pass `page`, from 1. For "Show more", pass the `nextCursor` of the page before as `cursor`, and nobody sees a record twice while others add some. A cursor can come out of an address, so one that nobody knows starts from the top. A page number from an address needs a check of yours, because `0` and `1.5` are refused.
+- A loop of your own that keeps `nextCursor` for later, as in the steps of a workflow, also starts again from the top if a release has changed the field that you filter by. So make each step safe to repeat, such as with `once` for an email. A loop over `all()` stops with an error instead.
+- `all` brings every match. `await` gives a list, and refuses more than 1,000. A loop such as `for await (const loan of site.data.loans.all())` has no limit, so use that in a job.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
 
 ## Give somebody without an account a link
@@ -112,7 +117,7 @@ for await (const { email } of site.data.loans.all({ where: { returned: false } }
 
 ```ts
 async function sendLink(id: string) {
-  const loan = await site.data.loans.get(id, { withPrivate: true, include: { tool: true } });
+  const loan = await site.data.loans.get({ id }, { withPrivate: true, include: { tool: true } });
   if (!loan) return;
   await site.email.send({
     to: loan.email,
@@ -152,7 +157,7 @@ async function giveBack(id: string) {
 
 ```ts
 async function swapDays(first: string, second: string) {
-  const [one, two] = await Promise.all([site.data.loans.get(first), site.data.loans.get(second)]);
+  const [one, two] = await Promise.all([site.data.loans.get({ id: first }), site.data.loans.get({ id: second })]);
   if (!one || !two) return;
   await site.batch((data) => {
     data.loans.update(one.id, { from: two.from, until: two.until }, { if: { version: one.version } });
@@ -356,13 +361,13 @@ async function bookForFree(classId: string) {
 }
 
 async function cancel(bookingId: string) {
-  const booking = await yoga.data.bookings.mine.get(bookingId, { include: { class: true } });
+  const booking = await yoga.data.bookings.mine.get({ id: bookingId }, { include: { class: true } });
   if (!booking) return;
-  const { items } = await yoga.data.freeClasses.mine.list({ where: { bookingId } });
+  const used = await yoga.data.freeClasses.mine.all({ where: { bookingId } });
   const aDayBefore = (booking.class?.starts.getTime() ?? 0) - 24 * 60 * 60 * 1000;
   const isInTime = yoga.now().getTime() < aDayBefore;
   await yoga.batch((data) => {
-    if (isInTime) for (const { id } of items) data.freeClasses.delete(id);
+    if (isInTime) for (const { id } of used) data.freeClasses.delete(id);
     data.bookings.delete(bookingId);
   });
 }
@@ -463,7 +468,7 @@ await site.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Ca
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.
 - **Name the fields that you filter or sort by in `indexes`.** Without one, a large collection gets slow.
 - **A filter with `undefined` in it is an error,** because it would match everything. Leave the line out instead.
-- **`site.data.loans.get(id)` finds everybody's records.** For what belongs to a visitor with an account, use [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account).
+- **`site.data.loans.get({ id })` finds everybody's records.** For what belongs to a visitor with an account, use [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account).
 
 ## Refusals
 
@@ -485,6 +490,6 @@ A refusal is an error that a visitor or a colleague caused. Nothing was saved. C
 
 ```ts
 const email = new URL("https://example.com").searchParams.get("email") ?? undefined;
-await site.data.loans.list({ where: { email } });
+await site.data.loans.list({ where: { email }, limit: 10 });
 // Error: email may be undefined, and that would match everything. Check it first.
 ```

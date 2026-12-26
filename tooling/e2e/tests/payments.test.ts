@@ -46,7 +46,7 @@ it("sells the last place once, and frees it again with a refund", async () => {
   });
 
   await guest.run(async () => {
-    const [booking] = (await site.data.bookings.list()).items;
+    const [booking] = (await site.data.bookings.list({ limit: 10 })).items;
     expect(booking).toMatchObject({ name: "asha", paymentId: asha.id });
     expect(await site.payments.list({ bookings: booking?.id ?? "" })).toMatchObject([
       { status: "paid", buyer: null, amount: { minorUnits: 1250 } },
@@ -55,7 +55,7 @@ it("sells the last place once, and frees it again with a refund", async () => {
   });
   await local.refund(asha.id);
   await guest.run(async () => {
-    expect((await site.data.bookings.list()).items).toEqual([]);
+    expect((await site.data.bookings.list({ limit: 10 })).items).toEqual([]);
     expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(1);
   });
 });

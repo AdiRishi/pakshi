@@ -45,7 +45,7 @@ async function upgrade(
 
 export async function tryRuntime(runtime: Runtime, projectId: string) {
   const { name: version } = runtime;
-  const project = await site.data.projects.get(projectId, { include: { liveBuild: true } });
+  const project = await site.data.projects.get({ id: projectId }, { include: { liveBuild: true } });
   if (!project) return "This project isn't there any more.";
   if (project.liveRuntime === version) return `${project.name} has this version already.`;
   const reason = refuseVersion(project.liveBuild?.format, runtime);

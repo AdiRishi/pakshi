@@ -68,9 +68,9 @@ it("keeps back a message that can say what somebody wrote", async () => {
     },
     // A form that the site passes on as it came.
     () => site.data.notes.create({ text: "Hello", ...Object.fromEntries([[asha, "1"]]) }),
-    () => site.data.notes.list(),
+    () => site.data.notes.list({ limit: 1 }),
     () =>
-      site.data.notes.list().catch((cause: Error) => {
+      site.data.notes.list({ limit: 1 }).catch((cause: Error) => {
         throw new Error(`It wasn't saved: ${cause.message}`, { cause });
       }),
   ];

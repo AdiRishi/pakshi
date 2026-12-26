@@ -15,9 +15,12 @@ async function limitChanges({ id }: Project) {
 export async function listSecrets({ id, name }: Project) {
   await limitTo(20, "secret list", id, "minute");
   await limitTo(120, "secret list", id);
-  const project = await site.data.projects.get(id, {
-    include: { wantedBuild: true, refusedBuild: true },
-  });
+  const project = await site.data.projects.get(
+    { id },
+    {
+      include: { wantedBuild: true, refusedBuild: true },
+    },
+  );
   const build = project?.refusedBuild ?? project?.wantedBuild;
   return foundIn(await openPlatform().listSecrets({ id, name }, build?.hash));
 }

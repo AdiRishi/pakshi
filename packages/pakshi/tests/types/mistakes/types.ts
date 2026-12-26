@@ -45,7 +45,7 @@ is<Same<NonNullable<NonNullable<typeof article>["section"]>["name"], string>>();
 // @ts-expect-error `authors` wasn't asked for
 look(article?.authors);
 
-const owned = await food.data.referrals.list({ include: { account: true } });
+const owned = await food.data.referrals.list({ include: { account: true }, limit: 5 });
 // Somebody without an account has no address or lacks what a new account must have.
 is<Same<NonNullable<(typeof owned.items)[number]["account"]>["school"], string | null>>();
 school.on("access.ended", ({ reason, account }) => {
@@ -64,7 +64,10 @@ await school.data.finishedLessons.mine.upsert({ lesson: "x" }, { courseId: "c" }
 
 // A filter that is built in parts still works.
 const family = Math.random() > 0.5 ? "Okafor" : null;
-await food.data.referrals.list({ where: { status: "waiting", ...(family && { family }) } });
+await food.data.referrals.list({
+  where: { status: "waiting", ...(family && { family }) },
+  limit: 5,
+});
 // A batch returns what its callback returns.
 const newId = await food.batch((data) => data.lots.create({ name: "Rice", left: 1 }));
 is<Same<typeof newId, string>>();
@@ -113,10 +116,14 @@ is<
   >
 >();
 is<Same<Parameters<typeof hall.data.visits.left>[0], { readonly day: string }>>();
-await hall.data.hires.list({ where: { status: { in: ["new", "agreed"] }, paymentId: null } });
+await hall.data.hires.list({
+  where: { status: { in: ["new", "agreed"] }, paymentId: null },
+  limit: 5,
+});
 await hall.data.rooms.list({
   where: { price: { lte: money(20, "GBP") } },
   orderBy: { price: "asc" },
+  limit: 5,
 });
 const hire = (await hall.data.hires.get({ code: "x" }))!;
 await hall.data.hires.update(hire.id, {
@@ -321,13 +328,13 @@ const gym = defineSite({
 });
 is<Same<number, Awaited<ReturnType<typeof gym.data.swims.left>>>>();
 await gym.data.profiles.mine.get({});
-await gym.data.profiles.mine.get("id");
+await gym.data.profiles.mine.get({ id: "id" });
 await gym.data.profiles.mine.get({ link: "token" }, { withPrivate: true });
 await gym.data.profiles.get({ accountId: "a" });
 
 // Draft 10
 import { RichText, seoHead } from "pakshi/react";
-const piece = (await paper.data.articles.get("id", { language: "en" }))!;
+const piece = (await paper.data.articles.get({ id: "id" }, { language: "en" }))!;
 is<Same<typeof piece.url, string>>();
 seoHead(piece.seo);
 is<Same<typeof piece.opinionBy, string | null>>();
@@ -337,7 +344,7 @@ look(
     blocks: { photo: ({ photo }) => photo.url, quote: ({ who }) => who },
   }),
 );
-look(RichText({ value: (await cookery.data.recipes.get("id"))!.ingredients }));
+look(RichText({ value: (await cookery.data.recipes.get({ id: "id" }))!.ingredients }));
 
 // Draft 11
 const physio = records({
@@ -403,8 +410,8 @@ for (const found of await koz.search.find("shoes")) {
   else is<Same<typeof found.passage.text, string>>();
 }
 is<Same<NonNullable<Awaited<ReturnType<typeof koz.shop.products.get>>>["url"], string>>();
-look((await koz.data.talks.get("id", { withPrivate: true }))!.words.lines);
-look((await koz.data.links.get("id"))!.url);
+look((await koz.data.talks.get({ id: "id" }, { withPrivate: true }))!.words.lines);
+look((await koz.data.links.get({ id: "id" }))!.url);
 is<Same<RecordOf<typeof koz.data.suppliers>["url"], string>>();
 
 // Only what is translated needs a language.
@@ -480,7 +487,7 @@ const weekly = defineSite({
   },
 });
 await weekly.data.classes.create({ weekday: "Tuesday", ends: "10:30" });
-const evening = await weekly.data.classes.list({ where: { starts: { gte: "18:00" } } });
+const evening = await weekly.data.classes.list({ where: { starts: { gte: "18:00" } }, limit: 5 });
 look(evening.items.map(({ starts }) => weekly.at("2027-06-01", starts)));
 
 // A block with a label for staff has the same type as one without.
@@ -510,7 +517,7 @@ const magazine = defineSite({
     }),
   },
 });
-const tale = (await magazine.data.stories.get("id"))!;
+const tale = (await magazine.data.stories.get({ id: "id" }))!;
 look(
   RichText({
     value: tale.body,
@@ -534,7 +541,7 @@ await boutique.cart.applyCode("x", { language: "fr" });
 await boutique.checkout({ returnTo: "/order", language: "fr" });
 await koz.shop.cart.add("id", 1, { note: "Happy birthday" });
 for (const { slug } of await koz.shop.categories())
-  await koz.shop.products.list({ category: slug });
+  await koz.shop.products.list({ category: slug, limit: 5 });
 
 // A price is written with an amount for each currency, read as one amount, and sorts by it.
 const priced = defineSite({
@@ -561,7 +568,7 @@ const course = await classes.create({
 });
 is<Same<(typeof course)["price"]["currency"], "INR" | "GBP">>();
 is<Same<NonNullable<(typeof course)["paid"]>["currency"], "INR" | "GBP">>();
-await classes.list({ currency: "GBP", orderBy: { price: "asc" } });
+await classes.list({ currency: "GBP", orderBy: { price: "asc" }, limit: 5 });
 is<Same<ReturnType<typeof money.zero<"GBP">>["currency"], "GBP">>();
 look(money.add(money.zero("GBP"), money(25, "GBP")).minorUnits + 1);
 
@@ -574,13 +581,13 @@ const meals = defineSite({
   accounts: { join: "anyone" },
   data: { meals: records({ fields: { dish: field.text(), cookId: field.account() } }) },
 }).data.meals;
-const meal = (await meals.get("id", { include: { cook: true } }))!;
+const meal = (await meals.get({ id: "id" }, { include: { cook: true } }))!;
 is<Same<typeof meal.cook, { readonly id: string; readonly name: string | null } | null>>();
-await meals.list({ where: { cookId: meal.cookId } });
+await meals.list({ where: { cookId: meal.cookId }, limit: 5 });
 
 // Amounts add up when both can only be in one currency, or once the code has looked.
 look(money.add(money(1, "GBP"), money(2, "GBP"), money(3, "GBP")));
-const some = (await classes.list({ currency: "GBP" })).items[0]!;
+const some = (await classes.list({ currency: "GBP", limit: 1 })).items[0]!;
 if (some.price.currency === "GBP") look(money.subtract(some.price, money(1, "GBP")));
 const sumOf = <C extends "INR" | "GBP">(first: Money<C>, second: Money<C>) =>
   money.add(first, second);

@@ -25,7 +25,7 @@ export async function previewWith(
 ) {
   if (previewBuildId === null || version === liveRuntime) return {};
   const [build, runtime] = await Promise.all([
-    site.data.builds.get(previewBuildId),
+    site.data.builds.get({ id: previewBuildId }),
     site.data.runtimes.get({ name: version }),
   ]);
   return build && runtime && refuseVersion(build.format, runtime) !== null ? previewIsOver() : {};
@@ -68,7 +68,8 @@ export async function putPreview(project: Project, hash: string) {
     }),
   );
   // It can take a minute until the preview answers.
-  if ((await site.data.projects.get(project.id))?.previewAddress !== address) throw isEnded();
+  if ((await site.data.projects.get({ id: project.id }))?.previewAddress !== address)
+    throw isEnded();
   return { address, until, problem };
 }
 
@@ -87,7 +88,7 @@ async function clear({ id, name }: Pick<Project, "id" | "name">) {
   try {
     const { status } = await openPlatform().endPreview({ id, name }, async () => {
       // Somebody can have made another one a moment ago.
-      const until = (await site.data.projects.get(id))?.previewUntil;
+      const until = (await site.data.projects.get({ id }))?.previewUntil;
       return !!until && until <= site.now();
     });
     if (status === "done")
@@ -116,7 +117,7 @@ async function drop(project: Pick<Project, "id" | "name">) {
 }
 
 export async function dropPreview(projectId: string) {
-  const project = await site.data.projects.get(projectId);
+  const project = await site.data.projects.get({ id: projectId });
   if (project?.previewUntil) await drop(project);
 }
 

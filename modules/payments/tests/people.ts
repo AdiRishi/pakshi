@@ -134,6 +134,9 @@ export async function listOf(site: TestSite, collection: string) {
     orderBy: [],
     limit: 100,
     cursor: null,
+    page: null,
+    total: false,
+    isAll: false,
   });
   // SAFETY: Every record has an ID.
   return items as readonly { readonly id: string; readonly [field: string]: Json }[];

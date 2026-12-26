@@ -9,7 +9,6 @@ import type {
   ExactKey,
   Included,
   KeyOf,
-  OrderOf,
   ReadOne,
   UpsertKey,
   WhereOf,
@@ -17,131 +16,12 @@ import type {
   Changes,
   New,
   Simplify,
-  Field,
   Fields,
   OtherNames,
-  Problem,
 } from "@repo/module/site";
 
-import type { otherReads, otherWrites } from "./client.ts";
-
-export type Page<T> = {
-  readonly items: readonly T[];
-  /** Pass it back as `cursor` for the next page. `null` on the last one. */
-  readonly nextCursor: string | null;
-};
-
-/** The currencies that the prices of a site are in. A read in any other one would find no amount. */
-export type PricedIn<D extends Collections> = {
-  [N in keyof D]: D[N] extends Collection<any, infer F, any, any>
-    ? {
-        [K in keyof F]: F[K] extends Field<"price", infer Value, any, any, any, any, any, any>
-          ? Value extends { readonly currency: infer Cur }
-            ? Cur
-            : never
-          : never;
-      }[keyof F]
-    : never;
-}[keyof D];
-
-/** For whatever reads entries. */
-export interface InCurrency<Cur> {
-  /**
-   * The currency of a `field.price`. The default is the first one that the site collects. A price
-   * without an amount in it comes in the first currency of its field that it has one in.
-   */
-  currency?: [Cur] extends [never]
-    ? Problem<"No collection of this site has a field.price, so a read has no currency to choose.">
-    : Cur;
-}
-
-export type One<I extends PropertyKey, P, Cur> = InCurrency<Cur> & {
-  /** Brings what a reference points at. It is `null` if that isn't published. */
-  include?: { readonly [K in I]?: true };
-  /** Adds the fields marked `private`. Check that this visitor may see them first. */
-  withPrivate?: P;
-  /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
-  /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
-  /** @deprecated */ depth?: Problem<"Use include, as in include: { course: true }.">;
-  /** @deprecated */ locale?: Problem<"Use language.">;
-};
-type Filtered<Allowed, W> = {
-  /** As in `{ status: "open", seats: { gte: 2 }, repliedAt: null }`. Every line must match. */
-  where?: W & Checked<W, Allowed>;
-  /** @deprecated */ filter?: Problem<"Use where.">;
-};
-type Sorted<C> = {
-  orderBy?: OrderOf<C>;
-  /** @deprecated */ sort?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
-  /** @deprecated */ order?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
-  /** @deprecated */ sortBy?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
-};
-type Paged = {
-  /** Up to 100. The default is 25. */
-  limit?: number;
-  cursor?: string | null;
-  /** @deprecated */ take?: Problem<"Use limit.">;
-  /** @deprecated */ first?: Problem<"Use limit.">;
-  /** @deprecated */ pageSize?: Problem<"Use limit.">;
-  /** @deprecated */ perPage?: Problem<"Use limit.">;
-  /** @deprecated */ skip?: Problem<"Use cursor, with the nextCursor of the page before.">;
-  /** @deprecated */ offset?: Problem<"Use cursor, with the nextCursor of the page before.">;
-};
-
-type With<C, All, I extends keyof All, P extends boolean, L, Whole extends boolean = true> = [
-  I,
-] extends [never]
-  ? ReadOne<C, P, L, Whole>
-  : Simplify<ReadOne<C, P, L, Whole> & Pick<All, I>>;
-
-/** A site with several languages must say which one. */
-type InLanguage<L> = { language: L };
-/** Whether something in these fields is another in each language, also inside a list or a group. */
-type InEach<F> = {
-  [K in keyof F]: F[K] extends { translated: true }
-    ? true
-    : F[K] extends { readonly fields: infer Inside }
-      ? InEach<Inside>
-      : F[K] extends { readonly types: infer Types }
-        ? { [T in keyof Types]: InEach<Types[T]> }[keyof Types]
-        : false;
-}[keyof F];
-/** Whether the languages of a collection differ. A single in which nothing is translated is the same in all of them. */
-export type Differs<C> = C extends { readonly made: "single"; readonly fields: infer F }
-  ? true extends InEach<F>
-    ? true
-    : false
-  : true;
-type Args<Needs, L, O> = Needs extends true
-  ? [options: O & InLanguage<L>]
-  : [
-      options?: O & {
-        /** For the content that `include` brings, and for `url`. The default is the site's first language. */ language?: L;
-      },
-    ];
-
-/** Reads are the same for every collection. */
-declare const reads: unique symbol;
-interface Reads<C, All, L, Needs, Cur, Key = KeyOf<C>, Allowed = WhereOf<C>> extends OtherNames<
-  typeof otherReads
-> {
-  /** For the types only. */
-  readonly [reads]?: { readonly of: C; readonly language: L };
-  /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
-  get<const K extends string | Key, I extends keyof All = never, P extends boolean = false>(
-    idOrKey: K & (K extends string ? unknown : ExactKey<K, Key>),
-    ...options: Args<Needs, L, One<I, P, Cur>>
-  ): Promise<With<C, All, I, P, L> | null>;
-  /** One page of them. */
-  list<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & Paged & One<I, P, Cur>>
-  ): Promise<Page<With<C, All, I, P, L, false>>>;
-  /** Every match, for a `for await` loop in a job. */
-  all<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & One<I, P, Cur>>
-  ): AsyncIterable<With<C, All, I, P, L, false>>;
-  count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
-}
+import type { otherWrites } from "./client.ts";
+import type { Args, Differs, One, PricedIn, Reads, reads, With } from "./reads.ts";
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 

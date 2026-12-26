@@ -106,7 +106,7 @@ export const remove = createServerFn({ method: "POST" })
     problemOf(async () => {
       const { id: me } = await site.accounts.require();
       if ("organization" in place) {
-        const own = await site.data.memberships.mine.get(id);
+        const own = await site.data.memberships.mine.get({ id });
         const organization = await openOrganizationFor(
           me,
           place.organization,
@@ -114,7 +114,7 @@ export const remove = createServerFn({ method: "POST" })
         );
         return removeMember(organization.id, id);
       }
-      const own = await site.data.projectMemberships.mine.get(id);
+      const own = await site.data.projectMemberships.mine.get({ id });
       const { project } = await openForVisitor(place.project, own ? "developer" : "admin");
       return removeProjectMember(project.id, id);
     }),

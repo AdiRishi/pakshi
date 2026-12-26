@@ -147,10 +147,6 @@ it("turns every page once while others add records, in any order", async () => {
   const both = [...start.items, ...next.items].map(({ id }) => id);
   expect(new Set(both).size).toBe(60);
 
-  const { nextCursor } = await site.list("items", { limit: 1 });
-  await expect(
-    site.list("items", { limit: 1, cursor: nextCursor, where: { color: "red" } }),
-  ).rejects.toMatchObject({ code: "invalid" });
   await expect(site.list("items", { where: { colour: "red" } })).rejects.toMatchObject({
     code: "invalid",
     message: expect.stringContaining("Use size, color, name"),
@@ -290,10 +286,41 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
   });
 });
 
-it("refuses a cursor that isn't one", async () => {
+it("turns pages by their number, and says how many there are on each", async () => {
   const site = await openSite(siteOf({ items: collection("records", { name: text }) }));
-  for (const cursor of ["garbage", "page 2", "é"])
-    await expect(site.list("items", { cursor })).rejects.toMatchObject({ code: "invalid" });
+  for (const name of ["a", "b", "c", "d", "e"]) await site.create("items", { name });
+  const byName = { orderBy: [["name", "asc"]], limit: 2, total: true } as const;
+  const page = async (number: number, more: Parameters<typeof site.list>[1] = {}) => {
+    const { items, total, nextCursor } = await site.list("items", {
+      ...byName,
+      page: number,
+      ...more,
+    });
+    return { names: items.map(({ name }) => name), total, isLast: nextCursor === null };
+  };
+  expect(await page(1)).toEqual({ names: ["a", "b"], total: 5, isLast: false });
+  expect(await page(3)).toEqual({ names: ["e"], total: 5, isLast: true });
+  expect(await page(9)).toEqual({ names: [], total: 5, isLast: true });
+  expect(await page(1, { where: { name: { gt: "c" } } })).toMatchObject({ total: 2 });
+
+  const { nextCursor } = await site.list("items", byName);
+  for (const wrong of [{ page: 0 }, { page: 2, cursor: nextCursor }, { limit: 101 }, { limit: 0 }])
+    await expect(site.list("items", wrong)).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("starts from the top with a cursor that it doesn't know, unless somebody reads all", async () => {
+  const site = await openSite(siteOf({ items: collection("records", { name: text }) }));
+  for (const name of ["a", "b", "c"]) await site.create("items", { name });
+  const byName = { orderBy: [["name", "asc"]], limit: 2 } as const;
+  const { nextCursor: ofAnother } = await site.list("items", { limit: 1 });
+  for (const cursor of ["garbage", "page 2", "é", ofAnother]) {
+    const { items } = await site.list("items", { ...byName, cursor });
+    expect(items.map(({ name }) => name)).toEqual(["a", "b"]);
+    // Whoever goes through all of them would read the first ones again.
+    await expect(site.list("items", { ...byName, cursor, isAll: true })).rejects.toMatchObject({
+      code: "invalid",
+    });
+  }
 });
 
 it("brings the records of one batch back in the order in which they were made", async () => {
@@ -341,19 +368,10 @@ it("gives and sorts a price in the currency that a page asks for, and refuses a 
   expect(await cheapestIn("GBP")).toEqual([dear.GBP, price.GBP]);
   expect(await cheapestIn("INR")).toEqual([price.INR, dear.INR]);
   await expect(cheapestIn("USD")).rejects.toMatchObject({ code: "invalid", fields: ["price"] });
-  const inPounds = await site.list("courses", {
-    currency: "GBP",
-    orderBy: [["price", "asc"]],
-    limit: 1,
-  });
-  await expect(
-    site.list("courses", {
-      currency: "INR",
-      orderBy: [["price", "asc"]],
-      limit: 1,
-      cursor: inPounds.nextCursor,
-    }),
-  ).rejects.toMatchObject({ code: "invalid" });
+  const cheapest = { orderBy: [["price", "asc"]], limit: 1 } as const;
+  const { nextCursor: cursor } = await site.list("courses", { ...cheapest, currency: "GBP" });
+  const inRupees = await site.list("courses", { ...cheapest, currency: "INR", cursor });
+  expect(inRupees.items).toMatchObject([{ price: price.INR }]);
 
   const refused = { code: "invalid", fields: ["price"] };
   await expect(

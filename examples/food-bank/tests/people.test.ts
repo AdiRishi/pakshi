@@ -8,7 +8,7 @@ const { local, run, school } = await startFoodBank();
 
 it("lets a volunteer into the warehouse once staff take them on", async () => {
   await local.submit("volunteers", { name: "Ravi", email: "ravi@example.com", canDrive: true });
-  const { items } = await run(() => site.data.volunteers.list());
+  const { items } = await run(() => site.data.volunteers.list({ limit: 1 }));
   const ravi = await local.visitor({ email: "ravi@example.com" });
   expect((await ravi.run(findDesk)).warehouse).toBe(false);
 

@@ -5,7 +5,7 @@ import { sendCallLinks } from "./timetable";
 site.on("payment.paid", async ({ payment, created }) => {
   for (const { id, classId, starts, who, timeZone } of created.bookings) {
     await sendCallLinks.start({ kind: "class", visitId: id, starts }, { id });
-    const weekly = await site.data.classes.get(classId);
+    const weekly = await site.data.classes.get({ id: classId });
     await site.email.send({
       to: payment.buyer.email,
       subject: `${who} has a place on ${momentIn(timeZone, starts)}`,
@@ -24,7 +24,7 @@ site.on("payment.paid", async ({ payment, created }) => {
 
   const [first] = created.tickets;
   if (first) {
-    const concert = await site.data.concerts.get(first.concertId);
+    const concert = await site.data.concerts.get({ id: first.concertId });
     await site.email.send({
       to: first.email,
       subject: `Your tickets for ${concert?.title ?? "the concert"}`,

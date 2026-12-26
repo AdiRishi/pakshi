@@ -143,10 +143,11 @@ export type OrderOf<C> =
       }
     : never;
 
-/** What finds exactly one: a slug, a private link's token, or the fields of a `unique` rule. */
+/** What finds exactly one: its ID, a slug, a private link's token, or the fields of a `unique` rule. */
 export type KeyOf<C> =
   C extends Collection<any, infer F, infer U, infer O>
-    ? | {
+    ? | { readonly id: string }
+      | {
           [K in keyof F]: F[K] extends Field<"slug" | "privateLink", any, any, any, any, any>
             ? { readonly [Q in K]: string }
             : never;

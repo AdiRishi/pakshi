@@ -58,7 +58,7 @@ it("tells the operator when a site can't come back after a suspension", async ()
   await local.press("projects", "bring-back", mona.projectId);
 
   expect(await mona.status()).toMatchObject({ live: null, working: null });
-  const project = await mona.visitor.run(() => site.data.projects.get(mona.projectId));
+  const project = await mona.visitor.run(() => site.data.projects.get({ id: mona.projectId }));
   expect(project?.trouble).toContain("no longer has the build");
 });
 
@@ -89,7 +89,7 @@ it("starts a run again that died, and tells the operator what the platform faile
   );
   await local.press("projects", "bring-back", nina.projectId);
   const readTrouble = () =>
-    nina.visitor.run(async () => (await site.data.projects.get(nina.projectId))?.trouble);
+    nina.visitor.run(async () => (await site.data.projects.get({ id: nina.projectId }))?.trouble);
   expect(await readTrouble()).toEqual(expect.any(String));
   vi.stubGlobal("fetch", works);
   await local.advance("2 minutes");

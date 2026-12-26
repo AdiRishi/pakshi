@@ -28,7 +28,7 @@ export async function writeDown(
   { id, name }: Pick<Project, "id" | "name">,
   { live, known, goesAt, preview }: Seen,
 ) {
-  const project = await site.data.projects.get(id);
+  const project = await site.data.projects.get({ id });
   if (!project) return;
   const online = live && (await noteLive(id, live));
   if (live) await noteSource({ id, name }, live.build);

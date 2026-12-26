@@ -14,7 +14,7 @@ site.action("referrals", "collected", {
   when: { status: "packed" },
   confirm: "The school gets an email.",
   async run({ record }) {
-    const account = await site.accounts.get(record.accountId);
+    const account = await site.accounts.get({ id: record.accountId });
     if (!account) return "The school no longer has an account.";
     // First, so that the button is still there if this stops halfway. `once` keeps it to one email.
     await site.email.send({
