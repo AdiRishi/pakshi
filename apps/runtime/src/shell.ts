@@ -4,19 +4,17 @@ import type {
   DurableObjectState,
   Fetcher,
   ImagesBinding,
-  MessageBatch,
   R2Bucket,
 } from "@cloudflare/workers-types";
 import {
-  deadQueueEnding,
   deployPath,
   siteObjectName,
   staffCallPath,
   staffSignInPath,
   versionHeaderName,
 } from "@repo/definition/hosting";
+import { createRewinding, rewindingTable } from "@repo/definition/hosting";
 import { newSecret } from "@repo/definition/values";
-import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
 import { withStoredBody } from "@repo/files/runtime";
 import {
   madeKeysHeader,
@@ -46,8 +44,8 @@ import { studioAssets, studioFile } from "./studio-files.ts";
  * newest version in the script, and an older Runtime runs inside it until a deployment has
  * switched. So nothing here may go away or change its meaning, and a new member has to be
  * optional for a Runtime that doesn't know it. The same holds for the header that says the door,
- * for the addresses `/job` and `/clock` that the Worker asks, and for the headers that name a stored
- * file, that say that a question comes a second time, and that ask for the keys of passwords.
+ * and for the headers that name a stored file, that say that a question comes a second time, and that
+ * ask for the keys of passwords.
  */
 export interface Host<Bound> {
   /** The object's database. */
@@ -55,10 +53,17 @@ export interface Host<Bound> {
   /** Keeps the object awake for work that goes on after an answer. */
   readonly waitUntil: (work: Promise<unknown>) => void;
   /**
-   * Starts the object again once this answer has left, as after its database was taken to another
-   * moment.
+   * Takes the database to another moment, once this answer has left. `wayBack` names the state of
+   * today if the other one is earlier, and the object is closed with it before it answers anybody.
    */
-  readonly restart: () => void;
+  readonly goTo: (moment: {
+    readonly bookmark: string;
+    readonly wayBack: { readonly bookmark: string; readonly at: number } | null;
+  }) => Promise<void>;
+  /** Names this life of the object. What an earlier one was doing has ended with it. */
+  readonly life: string;
+  /** Calls the live Runtime's `wake` then, also if nobody asks anything until then. */
+  readonly wakeAt: (time: number | null) => void;
   /**
    * Signs what lasts, such as sessions and the addresses of private files. The object makes it once,
    * and nobody else ever has it. It isn't in a backup.
@@ -80,6 +85,8 @@ export interface Host<Bound> {
 
 interface Runtime {
   readonly fetch: (request: Request) => Promise<Response>;
+  /** Does what is due. */
+  readonly wake: () => Promise<void>;
 }
 
 /** What the module of a version exports. */
@@ -97,7 +104,10 @@ interface ShellBound {
   readonly OBJECT: DurableObjectNamespace;
   /** Where Cloudflare should make the object. It only counts for the first request to it. */
   readonly LOCATION_HINT?: DurableObjectLocationHint;
-  /** The site's bucket. The object says which file an answer is, and the Worker sends it. */
+  /**
+   * The site's bucket. The object says which file an answer is, and the Worker sends it. The object
+   * leaves a note for itself there before it goes back in time.
+   */
   readonly FILES: R2Bucket;
   /** Makes the smaller copies of photos. */
   readonly IMAGES: ImagesBinding;
@@ -108,6 +118,16 @@ interface ShellBound {
 
 const liveKey = "pakshi/live";
 const ownKey = "pakshi/key";
+const sessionKey = "pakshi/session";
+const noteKey = "pakshi/note";
+/** In the site's bucket. The step back takes away whatever the database would know of it. */
+const noteFile = "pakshi/rewind.json";
+
+/** What the object leaves for itself before its database goes to another moment. */
+interface Note {
+  readonly id: string;
+  readonly wayBack: { readonly bookmark: string; readonly at: number } | null;
+}
 
 /** Only a deployment names a version, and each version checks its key itself. */
 const namesVersion = (request: Request) =>
@@ -229,47 +249,76 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         return new Response("Pakshi made a mistake.", { status: 500 });
       return withStoredBody({ bucket, images }, answer);
     }
-
-    /** Each job succeeds or fails alone, so one that fails doesn't make the queue repeat the others. */
-    override async queue({ queue, messages }: MessageBatch<JobDelivery["job"]>) {
-      await Promise.all(
-        messages.map(async (message) => {
-          const delivery: JobDelivery = {
-            job: message.body,
-            attempts: message.attempts,
-            dead: queue.endsWith(deadQueueEnding),
-          };
-          try {
-            const answer = await this.#ask(
-              new Request("https://runtime/job", {
-                method: "POST",
-                body: JSON.stringify(delivery),
-              }),
-              { door: "platform" },
-            );
-            // SAFETY: the Runtime in this Worker's own object wrote the answer.
-            const { again } = (await answer.json()) as JobOutcome;
-            if (again === null) message.ack();
-            else message.retry({ delaySeconds: again });
-          } catch {
-            // The object started again in the middle, as after a deployment, or a restore is under way.
-            message.retry();
-          }
-        }),
-      );
-    }
-
-    override async scheduled() {
-      await this.#ask(new Request("https://runtime/clock", { method: "POST" }), {
-        door: "platform",
-      });
-    }
   }
 
   /** The site's object: its database, and the Runtime that runs beside it. */
   class SiteObject extends DurableObject<Bound> {
     readonly #open = new Map<string, Promise<Runtime>>();
+    readonly #life = crypto.randomUUID();
     #live: string | undefined;
+    /** `undefined` until this life of the object has set or read it. */
+    #wakesAt: number | null | undefined;
+
+    constructor(...given: ConstructorParameters<typeof DurableObject<Bound>>) {
+      super(...given);
+      void this.ctx.blockConcurrencyWhile(() => this.#comeToLife());
+    }
+
+    /**
+     * Finds out whether the database went to another moment, before anybody gets an answer. The first
+     * part of a bookmark changes with each such step, and also when the object is stopped for another
+     * reason, but not when it only rested. So it says when to look for the note. Without it, the
+     * site would answer with records that don't fit it, and would do once more what was done since.
+     */
+    async #comeToLife() {
+      const { storage } = this.ctx;
+      const [session = ""] = (await storage.getCurrentBookmark()).split("-");
+      if (storage.kv.get<string>(sessionKey) === session) return;
+      const file = await this.env.FILES.get(noteFile);
+      // SAFETY: only `goTo` below writes it.
+      const note = file && ((await file.json()) as Note);
+      if (note && storage.kv.get<string>(noteKey) !== note.id) {
+        const { wayBack } = note;
+        if (wayBack) {
+          storage.sql.exec(`DROP TABLE IF EXISTS ${rewindingTable}`);
+          storage.sql.exec(createRewinding);
+          storage.sql.exec(
+            `INSERT INTO ${rewindingTable} VALUES (?, ?)`,
+            wayBack.bookmark,
+            wayBack.at,
+          );
+        }
+        storage.kv.put(noteKey, note.id);
+      }
+      storage.kv.put(sessionKey, session);
+      // The alarm of the other moment came back with the database, and Cloudflare never rings it.
+      const alarm = await storage.getAlarm();
+      if (alarm !== null) await storage.setAlarm(Math.max(alarm, Date.now()));
+    }
+
+    #wakeAt(time: number | null) {
+      if (time === this.#wakesAt) return;
+      this.#wakesAt = time;
+      const { storage } = this.ctx;
+      this.ctx.waitUntil(time === null ? storage.deleteAlarm() : storage.setAlarm(time));
+    }
+
+    async #goTo({ bookmark, wayBack }: { bookmark: string; wayBack: Note["wayBack"] }) {
+      const note: Note = { id: crypto.randomUUID(), wayBack };
+      await this.env.FILES.put(noteFile, JSON.stringify(note));
+      await this.ctx.storage.onNextSessionRestoreBookmark(bookmark);
+      this.ctx.waitUntil(
+        scheduler.wait(0).then(() => this.ctx.abort("The site's database went to another moment.")),
+      );
+    }
+
+    /** Cloudflare rings again if this fails, and gives up after some times. */
+    override async alarm() {
+      this.#wakesAt = undefined;
+      const version = this.#liveVersion;
+      const load = versions[version];
+      if (load) await (await this.#runtime(version, load)).wake();
+    }
 
     /** A row that names a version which this script doesn't have counts for nothing. */
     get #liveVersion() {
@@ -298,12 +347,9 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         open({
           storage: this.ctx.storage,
           waitUntil: (work) => this.ctx.waitUntil(work),
-          restart: () =>
-            this.ctx.waitUntil(
-              scheduler
-                .wait(0)
-                .then(() => this.ctx.abort("The site's database went to another moment.")),
-            ),
+          goTo: (moment) => this.#goTo(moment),
+          life: this.#life,
+          wakeAt: (time) => this.#wakeAt(time),
           key: this.#key,
           renewKey: () => {
             this.#makeKey();

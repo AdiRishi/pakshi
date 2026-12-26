@@ -76,7 +76,6 @@ interface Options {
   readonly texts?: NonNullable<SiteDefinition["texts"]>;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
   readonly refusesEmails?: string;
-  readonly beforeSending?: () => void;
 }
 
 const refusing = (code: string) =>
@@ -112,7 +111,6 @@ export async function openSite({
   languages = ["en-GB", "fr"],
   texts = {},
   refusesEmails,
-  beforeSending,
 }: Options = {}) {
   const site = await openModules({
     definition: definitionWith(settings, { timeZone, pages: ownPages, languages, texts }),
@@ -124,7 +122,6 @@ export async function openSite({
       { id: "email-simulation", migrations: simulatedEmailMigrations },
       cartsModule,
     ],
-    ...(beforeSending && { beforeSending }),
     ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
     layer: (storage) =>
       Layer.merge(signedInLayer, Auth.layer({ storage, secret })).pipe(

@@ -1,6 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { call, calls } from "@repo/module/contract";
-import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
+import { dispatcherOf, migrate } from "@repo/module/host";
 import { Call, Database, Jobs, Refusal, type SiteStorage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,13 +8,14 @@ import * as Schema from "effect/Schema";
 
 import {
   addRelease,
-  deliver,
   jobMigrations,
   activateRelease,
   releaseMigrations,
+  runTaken,
+  type Taken,
+  takeJobs,
   tick,
   whenLiveOf,
-  type Delivery,
 } from "../src/index.ts";
 import { inObject } from "./site-object.ts";
 
@@ -44,18 +45,11 @@ const definition: SiteDefinition = {
 export const openKitchen = () => inObject(open);
 
 async function open(storage: SiteStorage) {
-  const queue: JobMessage[] = [];
   const cooked: string[] = [];
   let broken = false;
   const later: Effect.Effect<void>[] = [];
 
-  const kernel = Layer.mergeAll(
-    Jobs.layer({
-      sendBatch: async (messages) => {
-        queue.push(...messages.map(({ body }) => body));
-      },
-    }),
-  ).pipe(Layer.provideMerge(Database.layer(storage)));
+  const kernel = Layer.mergeAll(Jobs.layer).pipe(Layer.provideMerge(Database.layer(storage)));
   const handlers = Layer.mergeAll(
     Orders.toLayer(
       Effect.gen(function* () {
@@ -139,8 +133,14 @@ async function open(storage: SiteStorage) {
   ]);
   const site = dispatcherOf([Orders]);
   const work = dispatcherOf([Work]);
+  const take = (life = "one") => during(takeJobs(life, 10));
+  const finish = (job: Taken) =>
+    during(
+      runTaken(job, (name, payload) =>
+        name === whenLive.job ? whenLive.run(payload) : work.run(name, payload),
+      ),
+    );
   return {
-    queue,
     cooked,
     breakStove: (value: boolean) => (broken = value),
     ask: async (tag: string, payload: { readonly [key: string]: string | number }) => {
@@ -152,11 +152,21 @@ async function open(storage: SiteStorage) {
       await during(Effect.flatMap(whenLive.save, (jobs) => activateRelease(number, jobs)));
       for (const next of later.splice(0)) await run(next);
     },
-    deliver: (delivery: Delivery) =>
+    /** What waits, the oldest first. */
+    waiting: () =>
+      inObject(({ sql }) =>
+        sql.exec("SELECT id, name, payload, attempts FROM pakshi_jobs ORDER BY rowid").toArray(),
+      ),
+    take,
+    finish,
+    /** Does what is due, as one life of the object. */
+    work: async (life = "one") => {
+      for (const job of await take(life)) await finish(job);
+    },
+    /** Wants the same dish under the same key, in place of the one before. */
+    askAgain: (dish: string) =>
       during(
-        deliver(delivery, (name, payload) =>
-          name === whenLive.job ? whenLive.run(payload) : work.run(name, payload),
-        ),
+        Effect.flatMap(Jobs, (jobs) => Effect.flatten(jobs.save(cookJob, { dish }, { key: "a" }))),
       ),
     tick: (...schedules: Parameters<typeof tick>[0]) => during(tick(schedules)),
     /** Does something with the kernel's services, as part of no call of the site. */

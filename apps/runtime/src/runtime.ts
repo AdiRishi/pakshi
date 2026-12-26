@@ -1,7 +1,10 @@
 import { accountPages } from "@repo/accounts/runtime";
+import type { SiteDefinition } from "@repo/definition";
 import { deployPath, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
+import { findRelease } from "@repo/kernel";
 import { asStaff, Call } from "@repo/module/runtime";
+import { sayClosed } from "@repo/pages";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
 import * as Cause from "effect/Cause";
@@ -15,6 +18,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
+import { openWork } from "./background.ts";
 import { type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
@@ -22,7 +26,6 @@ import { pages as modulePages, pagesInPreview } from "./modules.ts";
 import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
 import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
 import { emailRoutes } from "./routes/emails.ts";
-import { platformRoutes } from "./routes/platform.ts";
 import { releaseRoute } from "./routes/release.ts";
 import { siteRoutes } from "./routes/site.ts";
 import { staffRoutes } from "./routes/staff.ts";
@@ -49,21 +52,32 @@ const readDoor = Schema.decodeUnknownSync(
     Schema.Union([
       Schema.Struct({ door: Schema.Literal("site"), release: Schema.optionalKey(Schema.Int) }),
       Schema.Struct({ door: Schema.Literal("preview"), release: Schema.Int }),
-      Schema.Struct({ door: Schema.Literal("platform") }),
       Schema.Struct({}),
     ]),
   ),
 );
 
-const whileClosed = "The records of this site are being restored. Try again in a few minutes.";
-
 /** Says it in the form that whoever asks can read: the site's code, Studio, or a person. */
-function answerWhileClosed({ door }: Door, pathname: string) {
+function answerWhileClosed(
+  { url, headers }: Request,
+  { door }: Door,
+  site: SiteDefinition | null,
+): Response {
+  const { pathname } = new URL(url);
+  const wanted = headers.get("Pakshi-Language") ?? headers.get("Accept-Language") ?? "";
+  const { text, language } = sayClosed(wanted, site);
   if (door === undefined && pathname.startsWith("/staff/"))
-    return Response.json({ failed: whileClosed }, { status: 503 });
+    return Response.json({ failed: text }, { status: 503 });
   if ((door === "site" || door === "preview") && pathname === "/call")
-    return Response.json({ refused: { code: "closed", message: whileClosed } });
-  return new Response(whileClosed, { status: 503, headers: { "Retry-After": "60" } });
+    return Response.json({ refused: { code: "closed", message: text } });
+  return new Response(text, {
+    status: 503,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Content-Language": language,
+      "Retry-After": "60",
+    },
+  });
 }
 
 /**
@@ -72,7 +86,10 @@ function answerWhileClosed({ door }: Door, pathname: string) {
  */
 export function open(host: ObjectHost<Bound>) {
   const { storage, env: bound, version, versions } = host;
-  const state = { waitUntil: host.waitUntil };
+  /** What goes on after an answer can save a job. */
+  const state = {
+    waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => work.plan())),
+  };
   const key = Redacted.make(host.key);
   const services = servicesOf(bound, storage, key).pipe(
     Layer.provideMerge(
@@ -117,7 +134,6 @@ export function open(host: ObjectHost<Bound>) {
     ).pipe(Layer.provideMerge(base)),
     options,
   );
-  const platform = HttpRouter.toWebHandler(platformRoutes.pipe(Layer.provideMerge(base)), options);
   const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes, studioAddressRoute);
   const own = HttpRouter.toWebHandler(
     (bound.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
@@ -158,6 +174,23 @@ export function open(host: ObjectHost<Bound>) {
     );
   });
 
+  let isPrepared = false;
+  /** Whether a deployment has made the tables of the jobs. */
+  const hasTables = () =>
+    (isPrepared ||=
+      storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_jobs'").toArray().length >
+      0);
+
+  /** That of the live release, or `null` before the tables have one. */
+  const findDefinition = () =>
+    run(
+      findRelease("live").pipe(
+        Effect.map(({ definition }) => definition),
+        Effect.catchCause(() => Effect.succeed(null)),
+      ),
+      hostFor(),
+    );
+
   const isBeingFilled = () =>
     storage.sql
       .exec("SELECT 1 FROM sqlite_schema WHERE name IN (?, ?)", restoringTable, rewindingTable)
@@ -165,28 +198,50 @@ export function open(host: ObjectHost<Bound>) {
   // Half of a site's data looks like all of it. Only a deployer begins and ends this.
   let isClosed = isBeingFilled();
 
+  const work = openWork({
+    storage,
+    life: host.life,
+    waitUntil: host.waitUntil,
+    wakeAt: host.wakeAt,
+    run: (one) => run(one, hostFor()),
+    // Without tables there is nothing to do. A test and a developer's computer move the time themselves.
+    isOpen: () => !isClosed && bound.SIMULATED === undefined && hasTables(),
+    mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
+  });
+
+  async function answer(request: Request): Promise<Response> {
+    const door: Door = readDoor(request.headers.get(doorHeader) ?? "{}");
+    const { pathname } = new URL(request.url);
+    if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
+      try {
+        return await own.handler(request, hostFor());
+      } finally {
+        isClosed = isBeingFilled();
+        // A deployment can change what is planned, and a command can have opened the site again.
+        if (request.method !== "GET") work.soon();
+      }
+    if (isClosed) return answerWhileClosed(request, door, await findDefinition());
+    if (door.door === "site" || door.door === "preview") {
+      const onlyReads = door.door === "preview";
+      const host = hostFor(door.release, onlyReads);
+      if (pathname === "/call") return calls.handler(request, host);
+      const page = showPage(request, host, onlyReads ? previewed : pages);
+      return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
+    }
+    if (pathname.startsWith("/pakshi/files/"))
+      return run(calling({ actor: "visitor" }, showFileToStaff(request, hostFor())), hostFor());
+    return own.handler(request, hostFor());
+  }
+
   return {
     async fetch(request: Request): Promise<Response> {
-      const door: Door = readDoor(request.headers.get(doorHeader) ?? "{}");
-      const { pathname } = new URL(request.url);
-      if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
-        try {
-          return await own.handler(request, hostFor());
-        } finally {
-          isClosed = isBeingFilled();
-        }
-      if (isClosed) return answerWhileClosed(door, pathname);
-      if (door.door === "site" || door.door === "preview") {
-        const onlyReads = door.door === "preview";
-        const host = hostFor(door.release, onlyReads);
-        if (pathname === "/call") return calls.handler(request, host);
-        const page = showPage(request, host, onlyReads ? previewed : pages);
-        return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
+      try {
+        return await answer(request);
+      } finally {
+        work.plan();
       }
-      if (door.door === "platform") return platform.handler(request, hostFor());
-      if (pathname.startsWith("/pakshi/files/"))
-        return run(calling({ actor: "visitor" }, showFileToStaff(request, hostFor())), hostFor());
-      return own.handler(request, hostFor());
     },
+    /** The object calls it at the time that `wakeAt` said. */
+    wake: () => work.wake(),
   };
 }

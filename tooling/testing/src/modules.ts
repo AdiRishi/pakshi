@@ -10,6 +10,7 @@ import {
   limitsModule,
   releasesModule,
   siteModule,
+  takeJobs,
   tick,
 } from "@repo/kernel";
 import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
@@ -69,7 +70,7 @@ interface Options<Services, E> {
   readonly clock?: { now: number };
   /** Stands between the modules and the database, to watch it or to cut it off. */
   readonly storage?: (real: SiteStorage) => SiteStorage;
-  /** Runs before the queue takes something. */
+  /** Runs before a test sees the jobs that are due. If it throws, they stay in the database. */
   readonly beforeSending?: () => void;
   /** Lets the queue bring each job twice at the same moment, because it can. */
   readonly twice?: boolean;
@@ -107,14 +108,7 @@ export async function openModules<Services, E>({
   const events: { readonly name: string; readonly event: (typeof SiteJob.Type)["input"] }[] = [];
 
   const kernel = Events.layer.pipe(
-    Layer.provideMerge(
-      Jobs.layer({
-        sendBatch: async (messages) => {
-          beforeSending?.();
-          queue.push(...messages.map(({ body }) => body));
-        },
-      }),
-    ),
+    Layer.provideMerge(Jobs.layer),
     Layer.provideMerge(
       Layer.mergeAll(
         Modules.layer(modules, { areAll: false }),
@@ -159,6 +153,28 @@ export async function openModules<Services, E>({
     ),
   );
 
+  /** Puts the jobs that are due into `queue`, where a test sees them and does them one by one. */
+  const collect = async () => {
+    const due = await run(takeJobs("a test", 1000));
+    if (!due.length) return;
+    try {
+      beforeSending?.();
+    } catch {
+      return run(Effect.flatMap(Database, ({ sql }) => sql`UPDATE pakshi_jobs SET runner = NULL`));
+    }
+    const { secretOf } = Context.get(context, Jobs);
+    for (const { id, name, payload, is_secret: isSecret } of due)
+      queue.push({
+        id,
+        name,
+        payload: secretOf(id) ?? payload,
+        ...(isSecret && { shown: payload }),
+      });
+    await run(
+      Effect.flatMap(Database, ({ sql }) => sql`DELETE FROM pakshi_jobs WHERE runner IS NOT NULL`),
+    );
+  };
+
   let live: Release;
   /** Runs something for one caller, and then what it left for later. */
   const during = async <A, E2>(
@@ -184,6 +200,7 @@ export async function openModules<Services, E>({
     });
     const result = await run(Effect.provideService(work, Call, call));
     for (const next of later) await run(next);
+    await collect();
     return result;
   };
 
@@ -236,7 +253,7 @@ export async function openModules<Services, E>({
   };
   /** Does all that is due, and what that adds. */
   const settle = async () => {
-    await during(Effect.flatMap(Jobs, ({ sweep }) => sweep));
+    await collect();
     while (await work());
   };
 
@@ -249,7 +266,7 @@ export async function openModules<Services, E>({
     if (!clock) throw new Error("Give openModules a clock that it can move.");
     for (;;) {
       await settle();
-      const [saved] = await rows("SELECT min(due_at) AS at FROM pakshi_jobs_saved");
+      const [saved] = await rows("SELECT min(due_at) AS at FROM pakshi_jobs");
       const due = saved?.["at"] ?? null;
       if (due === null || Number(due) > time) break;
       clock.now = Math.max(clock.now, Number(due));

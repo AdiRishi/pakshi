@@ -8,15 +8,8 @@ import { readOwnTexts } from "../changing/texts.ts";
 import { deliverJob, remember } from "../delivery/jobs.ts";
 import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
-import { forVisitors } from "../texts/index.ts";
 import { writeEmail } from "../writing/write.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
-
-const notNow = new Refusal({
-  code: "too_many",
-  message: "The email could not be sent just now. Try again in a minute.",
-  says: forVisitors.said("notNow"),
-});
 
 type Sending = Pick<NewEmail, "once" | "secret">;
 interface Name {
@@ -57,7 +50,7 @@ const make = Effect.gen(function* () {
     const taken = yield* sql`INSERT INTO email_once (key, forget_at) VALUES (${key}, ${forgetAt})
       ON CONFLICT DO NOTHING RETURNING key`;
     return taken.length > 0;
-  }, transaction);
+  });
 
   /** Saves what goes to each person, all of it or nothing. */
   const save = Effect.fnUntraced(
@@ -74,31 +67,16 @@ const make = Effect.gen(function* () {
         until: secret ? secret.until : null,
         ...letter,
       }));
-      if (!secret)
-        return yield* transaction(
-          Effect.gen(function* () {
-            if (name && !(yield* claim(name))) return;
-            for (const one of deliveries) yield* yield* jobs.save(deliverJob, one);
-          }),
-        );
-      if (name && !(yield* claim(name))) return;
-      yield* Effect.forEach(deliveries, (one) =>
-        jobs.sendSecret(deliverJob, one, { to: one.to }),
-      ).pipe(
-        // Else the next try would take it for sent.
-        Effect.tapError(() =>
-          name ? sql`DELETE FROM email_once WHERE key = ${name.key}` : Effect.void,
-        ),
+      yield* transaction(
+        Effect.gen(function* () {
+          if (name && !(yield* claim(name))) return;
+          for (const one of deliveries)
+            if (secret) yield* jobs.saveSecret(deliverJob, one, { to: one.to });
+            else yield* yield* jobs.save(deliverJob, one);
+        }),
       );
     },
-    Effect.catchTags({
-      // Nothing keeps a secret email for later, so whoever caused it has to try again.
-      QueueFailed: (failed) =>
-        Effect.logError("A secret email didn't get into the queue", failed).pipe(
-          Effect.andThen(notNow),
-        ),
-      SqlError: Effect.die,
-    }),
+    Effect.catchTag("SqlError", Effect.die),
   );
 
   return Email.of({

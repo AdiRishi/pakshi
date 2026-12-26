@@ -17,7 +17,7 @@ import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
 import { backupRules, modules, whenLive } from "../modules.ts";
-import { simulationMigrations } from "../simulation/queue.ts";
+import { simulationMigrations } from "../simulation/clock.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
 

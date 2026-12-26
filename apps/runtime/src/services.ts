@@ -37,7 +37,6 @@ import { Releases } from "./calling.ts";
 import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { providers } from "./providers.ts";
-import { simulatedQueue } from "./simulation/queue.ts";
 
 const kernelOf = (bound: Bound, storage: SiteStorage, key: Redacted.Redacted) =>
   Layer.mergeAll(
@@ -51,7 +50,7 @@ const kernelOf = (bound: Bound, storage: SiteStorage, key: Redacted.Redacted) =>
       address: bound.SITE_ADDRESS,
     }),
     Studio.layer(bound.STUDIO_ADDRESS),
-    Events.layer.pipe(Layer.provideMerge(Jobs.layer(bound.JOBS ?? simulatedQueue(storage)))),
+    Events.layer.pipe(Layer.provideMerge(Jobs.layer)),
     FetchHttpClient.layer,
     Layer.succeed(
       WorkersAi,

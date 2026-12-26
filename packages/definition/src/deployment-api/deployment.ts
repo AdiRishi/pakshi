@@ -178,8 +178,16 @@ const database = HttpApiGroup.make("database")
       query: { at: Schema.FiniteFromString },
       success: Moment,
     }),
-    /** Takes the whole database to a moment. The object starts again with it. */
-    HttpApiEndpoint.post("goTo", "/database/go", { payload: Moment }),
+    /**
+     * Takes the whole database to a moment. The object starts again with it. `wayBack` is the state
+     * of today, if the other one is earlier. The site is then closed until a command opens it.
+     */
+    HttpApiEndpoint.post("goTo", "/database/go", {
+      payload: Schema.Struct({
+        ...Moment.fields,
+        wayBack: Schema.NullOr(Schema.Struct({ ...Moment.fields, at: Schema.Int })),
+      }),
+    }),
   )
   .prefix(deployPath)
   .middleware(OnlyDeployer);

@@ -1,13 +1,15 @@
-import { sweepAfter } from "@repo/module/host";
 import type { Migrations, Module } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
   [
-    /* A job that was saved together with a change, until the queue has it. */
-    `CREATE TABLE pakshi_jobs_saved (
+    /* Work for later, until it succeeded. `runner` is the life of the site's object in which it runs
+       now. One that is saved again gets another `revision`. The payload of a secret one is only in
+       the object's memory, and here is what staff may see of it. */
+    `CREATE TABLE pakshi_jobs (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL,
-      due_at INTEGER NOT NULL, revision TEXT NOT NULL) STRICT`,
-    `CREATE INDEX pakshi_jobs_saved_due ON pakshi_jobs_saved (due_at)`,
+      is_secret INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0, revision TEXT NOT NULL, runner TEXT) STRICT`,
+    `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at) WHERE runner IS NULL`,
     /* A job that failed at least once and hasn't succeeded since. `says` tells staff why, if the
        job knows. Without `can_run_again`, staff can only dismiss it. */
     `CREATE TABLE pakshi_jobs_failed (
@@ -30,8 +32,8 @@ export const jobsModule: Module = {
     without: ["pakshi_schedules"],
     afterwards: [
       // The site itself was doing these. What was planned for later still has to happen.
-      `DELETE FROM pakshi_jobs_saved WHERE due_at <= $moment + ${sweepAfter}`,
-      // The queue isn't in the copy, so nobody brings them again, and staff have to look.
+      `DELETE FROM pakshi_jobs WHERE due_at <= $moment OR attempts > 0`,
+      // Nobody tries these again, so staff have to look.
       `UPDATE pakshi_jobs_failed SET status = 'failed' WHERE status = 'retrying'`,
     ],
   },

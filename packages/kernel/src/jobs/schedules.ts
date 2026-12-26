@@ -1,4 +1,4 @@
-import { Database, Jobs, Refusal, type Schedule } from "@repo/module/runtime";
+import { Database, Refusal, type Schedule } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Cron from "effect/Cron";
 import * as Effect from "effect/Effect";
@@ -33,8 +33,8 @@ export const nextRun = Effect.fnUntraced(function* (
 const keepFailures = 30 * 86_400_000;
 
 /**
- * Runs every minute. It starts the schedules that are due and sends what was left behind. It
- * compares what is stored with what the live release wants, so a release needs no step of its own.
+ * Saves a job for each schedule that is due. It compares what is stored with what the live release
+ * wants, so a release needs no step of its own, only this once.
  */
 export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
   const { sql, batch } = yield* Database;
@@ -58,7 +58,7 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
     // After an outage it runs once for the time that it missed. Its ID says which run it is, so two
     // checks at the same moment start one job.
     const start: readonly Statement<object>[] = [
-      sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
+      sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
         SELECT ${`${name}@${row.next_at}`}, ${job}, ${JSON.stringify(payload)}, ${now},
           ${crypto.randomUUID()}
         FROM pakshi_schedules WHERE name = ${name} AND next_at = ${row.next_at}
@@ -77,5 +77,4 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
   for (const { name } of wanted) known.delete(name);
   for (const name of known.keys()) yield* sql`DELETE FROM pakshi_schedules WHERE name = ${name}`;
   yield* sql`DELETE FROM pakshi_jobs_failed WHERE failed_at < ${now - keepFailures}`;
-  yield* (yield* Jobs).sweep;
 });

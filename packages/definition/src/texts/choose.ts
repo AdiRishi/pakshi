@@ -3,7 +3,7 @@ import type { Reader, Said } from "./said.ts";
 import { mainPart, speaks, write } from "./write.ts";
 
 /** The languages that Pakshi has for visitors. */
-export const ours = ["en", "fr", "hi", "mfe", "ar"];
+export const ours: readonly [string, ...string[]] = ["en", "fr", "hi", "mfe", "ar"];
 
 /** What the browser asks for, the most wanted first. */
 const wantedIn = (acceptLanguage: string) =>
