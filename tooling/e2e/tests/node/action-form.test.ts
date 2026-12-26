@@ -21,6 +21,7 @@ export const site = defineSite({
       fields: { glaze: field.text(), kiln: field.text(), photo: field.image({ optional: true }) },
     }),
     questions: form({ fields: { name: field.text({ maxLength: 30 }) } }),
+    wishes: records({ fields: { text: field.text() } }),
   },
 });
 `,
@@ -61,6 +62,67 @@ export const breakPot = action({
   input: { id: field.text() },
   run: async ({ input }) => { await site.data.pots.delete(input.id); },
 });
+`,
+  "src/wishes.ts": `
+import { action, field, go, query } from "pakshi";
+import { site } from "./site";
+
+export const allWishes = query(async () =>
+  (await site.system.data.wishes.all()).map(({ text }) => text),
+);
+export const makeWish = action({
+  input: { text: field.text() },
+  run: async ({ input }) => {
+    await site.system.data.wishes.create(input);
+    return go("/wishes");
+  },
+});
+export const forgetWish = action({ input: { text: field.text() }, run: async () => {} });
+`,
+  "src/routes/__root.tsx": `
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { allWishes, forgetWish } from "../wishes";
+
+export const Route = createRootRoute({ loader: () => allWishes(), component: Root });
+
+function Root() {
+  const wishes = Route.useLoaderData();
+  return (
+    <html lang="en">
+      <head><HeadContent /></head>
+      <body>
+        {wishes.map((text) => (
+          <ActionForm key={text} action={forgetWish} values={{ text }}>
+            {() => <button>Forget {text}</button>}
+          </ActionForm>
+        ))}
+        <Outlet />
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+`,
+  "src/routes/wish.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { makeWish } from "../wishes";
+
+export const Route = createFileRoute("/wish")({ component: Wish });
+
+function Wish() {
+  return (
+    <ActionForm action={makeWish}>
+      {(form) => <><input {...form.field("text")} aria-label="Wish" /><button>Make it</button></>}
+    </ActionForm>
+  );
+}
+`,
+  "src/routes/wishes.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/wishes")({ component: () => <h1>Your wishes</h1> });
 `,
   "src/routes/pots.tsx": `
 import { createFileRoute } from "@tanstack/react-router";
@@ -385,4 +447,13 @@ it("refuses a form that another website sends", async () => {
   expect(await sent("https://evil.example")).toBe(403);
   const elsewhere = `/pots?pakshi-action=${encodeURIComponent("https://evil.example/_serverFn/1")}`;
   expect(await sent("https://evil.example", elsewhere)).toBe(404);
+}, 60_000);
+
+it("goes to the next page while a form that is new there still asks for its rules", async () => {
+  const { page, address } = await openPots();
+  await page.goto(`${address}/wish`, { waitUntil: "networkidle" });
+  await page.getByLabel("Wish").fill("A blue bowl");
+  await page.getByRole("button", { name: "Make it" }).click();
+  await expect(page.getByRole("heading")).toHaveText("Your wishes");
+  await expect(page.getByRole("button")).toHaveText("Forget A blue bowl");
 }, 60_000);
