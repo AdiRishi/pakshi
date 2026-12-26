@@ -1,0 +1,212 @@
+import { Access } from "@repo/access";
+import type { Said } from "@repo/definition/texts";
+import { newSecret } from "@repo/definition/values";
+import { staffRefusal, tell } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { Books } from "../books/books.ts";
+import { nameFor } from "../books/names.ts";
+import { type Attempt, type Deal, type Payment, recordFor } from "../books/rows.ts";
+import { runTheirs } from "../books/theirs.ts";
+import { payments as contract } from "../contract/index.ts";
+import { announce } from "../receipts/announce.ts";
+import { changeAccess } from "../renewing/access.ts";
+import { saveSubscription } from "../renewing/saving.ts";
+import { closeNextPayment } from "../renewing/stop.ts";
+import { totalOf } from "../rules/money.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { refundAlert } from "./link.ts";
+import { refundOnce } from "./refund.ts";
+
+/** So long an order keeps its things while its buyer is asked for the money again. */
+const keepsFor = 30 * 86_400_000;
+
+interface Mistake {
+  readonly payment: Payment;
+  /** How staff wrote it down. */
+  readonly attempt: Attempt;
+  readonly staff: string;
+  readonly reason: string;
+  /** `owed`: the buyer still has to pay. `cancel`: what they bought goes too. */
+  readonly outcome: "owed" | "cancel";
+}
+
+const { said } = forStaff;
+const refuse = (why: Said) => staffRefusal("condition", why);
+
+/**
+ * Takes away money that staff had written down and that never came. The payment stays in the books with
+ * a refund of all of it beside it, because the buyer can have a receipt and an invoice by now. It gives
+ * the ID of the payment that takes its place, or `null`.
+ */
+export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
+  const { payment, staff, reason, outcome } = mistake;
+  const { sql, payments, refunds, holdings, solved } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
+  const target = { payment: payment.id };
+  const cause = { _tag: "mistake", name: staff, reason } as const;
+
+  const back = yield* refunds.find(sql`source = ${payment.id}`);
+  if (back.some(({ state }) => state === "done")) return yield* refuse(said("mistake.wentBack"));
+  const own = (yield* holdings.of([payment.id])).get(payment.id) ?? [];
+  const left = totalOf(own.filter(({ source }) => source === payment.id));
+  if (left < payment.amount - payment.refunded) return yield* refuse(said("mistake.counted"));
+
+  // Nobody has to give this back any more, because nobody ever had it.
+  for (const one of back) {
+    yield* refunds.update(one.id, {
+      state: "done",
+      cause,
+      name: yield* nameFor("refund", one.attemptId, one.id, "mistake"),
+      doneAt: now,
+      lookAt: null,
+      countsAt: one.countsAt ?? now,
+    });
+    yield* solved(refundAlert(one.id));
+  }
+  const amount = { minorUnits: left, currency: payment.currency };
+  if (left > 0) yield* refundOnce({ target, amount, keep: true, once: "staff:mistake", cause });
+  else {
+    const details = { amount: 0, mistaken: true, removed: [] };
+    yield* announce("refunded", ["mistake", payment.id], target, details);
+  }
+  yield* payments.update(payment.id, { mistaken: true });
+
+  if (outcome === "owed") return yield* oweAgain(mistake, now);
+  yield* refundOnce({
+    target,
+    // What others paid for the same thing stays until staff give it back.
+    amount: { ...amount, minorUnits: 0 },
+    keep: false,
+    once: "staff:mistake:cancel",
+    cause: { _tag: "staff", name: staff },
+  });
+  return null;
+});
+
+/** Makes the payment that takes the place of this one, with the same thing, price and day. */
+const oweAgain = Effect.fnUntraced(function* ({ payment, attempt, staff }: Mistake, now: number) {
+  const { sql, payments, note } = yield* Books;
+  const { purchase } = payment;
+  const started =
+    purchase === null ? [] : yield* payments.find(sql`purchase = ${purchase} AND state = 'open'`);
+  const [other] = started;
+  // The site has asked for the same bill again already.
+  if (other && recordFor(payment)) {
+    yield* payments.update(payment.id, { instead: other.id });
+    return other.id;
+  }
+  const id = yield* nameFor("payment", payment.id, "again");
+  const bill: Payment = {
+    ...payment,
+    id,
+    secret: newSecret(20),
+    purchase: other || payment.every !== null ? null : purchase,
+    bill: payment.bill ?? `again:${payment.id}`,
+    price: payment.amount,
+    firstPrice: null,
+    credit: 0,
+    terms: 0,
+    refunded: 0,
+    goods: null,
+    creates: [],
+    heldUntil: null,
+    opens: null,
+    opensUntil: null,
+    every: null,
+    state: "open",
+    cancelledAt: null,
+    subscriptionId: null,
+    renewal: false,
+    deal: null,
+    paidBy: null,
+    paidAt: null,
+    version: 0,
+  };
+  yield* payments.insert({ ...bill, ...(yield* sameThing({ payment, attempt }, id, now)) });
+  yield* sql`UPDATE payments_created SET payment_id = ${id} WHERE payment_id = ${payment.id}`;
+  yield* payments.update(payment.id, { instead: id, cancelledAt: now });
+  yield* note({ payment: id }, { _tag: "asked_again", staff });
+  return id;
+});
+
+/** Takes back what the payment had bought, and gives what the new one has to say to buy it again. */
+const sameThing = Effect.fnUntraced(function* (
+  { payment, attempt }: Pick<Mistake, "payment" | "attempt">,
+  id: string,
+  now: number,
+) {
+  const { goods, accountId, opens, opensUntil, every } = payment;
+  if (goods !== null) {
+    const until = now + keepsFor;
+    const order = { order: goods, payment: payment.id, instead: id, until };
+    const waits = (yield* tell(contract, "owed", order)).some(Boolean);
+    return waits ? { goods, heldUntil: until } : {};
+  }
+  if (every !== null) {
+    const deal = attempt.deal ?? payment.deal;
+    return deal && (yield* owePeriod(payment, deal, id, now)) ? planOf(payment, deal) : {};
+  }
+  if (accountId !== null && opens)
+    yield* runTheirs(
+      (yield* Access).end({ accountId, kind: "payment", id: payment.id }, "refunded"),
+    );
+  const [made, ...more] = payment.creates;
+  const isOne = made !== undefined && !more.length;
+  return {
+    opens,
+    opensUntil,
+    ...(isOne && { forCollection: made.collection, forId: made.id }),
+  };
+});
+
+const planOf = ({ price, opens, every, subscriptionId, renewal }: Payment, deal: Deal) => ({
+  price,
+  opens,
+  every,
+  subscriptionId,
+  renewal,
+  deal: { ...deal, waits: false },
+});
+
+/**
+ * The period that a membership is in counts as unpaid again. `false` if another one was paid since, or
+ * if the membership is over. Then the money is only a bill, and changes nothing about it.
+ */
+const owePeriod = Effect.fnUntraced(function* (
+  payment: Payment,
+  { starts, calendar, stops }: Deal,
+  id: string,
+  now: number,
+) {
+  const { sql, payments, subscriptions, note } = yield* Books;
+  const one = yield* subscriptions.one(payment.subscriptionId);
+  const isRunning = one?.state === "active" && one.replacedBy === null;
+  if (!isRunning || one.lastPayment !== payment.id || payment.credit > 0 || stops.length)
+    return false;
+  if ((yield* payments.one(one.nextPayment))?.state === "processing")
+    return yield* refuse(said("mistake.processing"));
+  yield* closeNextPayment(one);
+  const before = yield* payments.find(sql`subscription_id = ${one.id} AND state = 'paid'
+    AND mistaken = 0 AND id <> ${payment.id}`);
+  yield* saveSubscription(one.id, {
+    countedFrom: calendar.from,
+    periods: Math.max(0, calendar.periods - 1),
+    paidFrom: starts,
+    paidUntil: starts,
+    lastPayment: before.at(-1)?.id ?? null,
+    nextPayment: id,
+    owedSince: now,
+    failedAt: now,
+    failures: 0,
+  });
+  // It opens again with the payment, and the time before this period is paid.
+  yield* changeAccess(one, {
+    until: new Date(starts),
+    closesAt: new Date(now),
+    closesAs: "payment_failed",
+  });
+  yield* note({ payment: payment.id, subscription: one.id }, { _tag: "owed" });
+  return true;
+});

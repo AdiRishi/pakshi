@@ -150,7 +150,8 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   return isDone ? null : ({ payment } satisfies Subject);
 });
 
-const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
+/** A refund inside the transaction of whoever asks, who has asked the bank first if it has to. */
+export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, keep, once, cause, seen, left, also = [] } = request;
   const subject = yield* subjectOf(request);
   if (!subject) return;

@@ -1,7 +1,10 @@
+import { OpensItems } from "@repo/access/contract";
+import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { ways } from "../rules/by-hand.ts";
 import { Subscription } from "./index.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -13,7 +16,7 @@ const Buyer = Schema.Struct({ name: Text, email: Text });
 /** It was paid with test keys, so no real money moved. */
 const isTest = Schema.Boolean;
 /** What access opens in each collection: IDs, or "all". */
-const Opens = Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Schema.String)));
+const Opens = Schema.NullOr(OpensItems);
 
 const PaymentLine = Schema.Struct({
   id: Schema.String,
@@ -33,6 +36,8 @@ const PaymentLine = Schema.Struct({
     "paid",
     /** Nothing of it is left. */
     "refunded",
+    /** Staff had written it down, and the money never came. */
+    "mistaken",
     "failed",
     "cancelled",
   ]),
@@ -79,6 +84,8 @@ const Alerts = Schema.Array(
     subscription: Text,
     /** The money that should go back, for `money.refund_is_done` and `money.refund_again`. */
     refund: Text,
+    /** The provider can be asked again. It can't for money that staff took themselves. */
+    canTryAgain: Schema.Boolean,
     /** Staff cancel what was bought, give back the rest or do neither. */
     wantsDecision: Schema.Boolean,
     /**
@@ -127,6 +134,12 @@ export const money = contract("money", {
         /** Such as "Stripe", and its own name for the payment. */
         provider: Text,
         reference: Text,
+        /** Staff took the money, so no provider knows of it. */
+        byHand: Schema.NullOr(Schema.Literals(ways)),
+        /** Staff wrote this bill, and can take it back. */
+        isOwnBill: Schema.Boolean,
+        /** The payment that takes the place of this one, because the buyer still has to pay. */
+        instead: Text,
         refunds: Schema.Array(
           Schema.Struct({
             id: Schema.String,
@@ -197,6 +210,99 @@ export const money = contract("money", {
       reads: true,
     }),
 
+    ask: operation({
+      says: "Makes a bill for anything, with a link where somebody can pay it. It can go out by email.",
+      input: {
+        title: Schema.NonEmptyString,
+        amount: WireMoney,
+        buyer: Buyer,
+        /** For the page and the emails. `null` for the first language of the site. */
+        language: Text,
+        /** Pakshi sends them the link. */
+        sends: Schema.Boolean,
+        /** Studio makes it when the dialog opens, so that two clicks make one bill. */
+        once: Schema.NonEmptyString,
+      },
+      output: Schema.Struct({ id: Schema.String, url: Schema.String }),
+      who: recording,
+      thing: "payment",
+      // Another amount closes the page of the bank that is open for this one.
+      waits: true,
+    }),
+    take_bill_back: operation({
+      says: "Closes a bill of `money.ask` that nobody has paid.",
+      input: { payment: Schema.String },
+      output: Schema.Void,
+      who: recording,
+      thing: "payment",
+      waits: true,
+    }),
+    prepare_record: operation({
+      says: "What staff have to know before `money.record`, because the tax or the invoice depends on it.",
+      input: { payment: Schema.String },
+      output: Schema.Struct({
+        /** What nobody has said about the buyer yet, or `null`. */
+        missing: Schema.NullOr(
+          Schema.Struct({
+            /** Where the business is. */
+            country: Schema.String,
+            name: Schema.Boolean,
+            /** For buyers in the same country, one of `regions`. */
+            region: Schema.Boolean,
+            /** They may keep it to themselves. */
+            address: Schema.Boolean,
+            regions: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+          }),
+        ),
+        /** What they said the last time. */
+        place: Schema.NullOr(PlaceSchema),
+      }),
+      who: recording,
+      reads: true,
+    }),
+    record: operation({
+      says: "Says that staff have the money for an open payment, such as in cash. What it pays for is delivered.",
+      input: {
+        payment: Schema.String,
+        way: Schema.Literals(ways),
+        /** The day on which they got it, such as "2027-03-04", on the calendar of the site. */
+        day: Schema.String,
+        /** What `money.prepare_record` says is missing. */
+        buyer: Schema.NullOr(
+          Schema.Struct({
+            name: Schema.String,
+            place: PlaceSchema,
+            /** They would rather not say their address. */
+            withheld: Schema.Boolean,
+          }),
+        ),
+      },
+      output: Schema.Void,
+      who: recording,
+      thing: "payment",
+      waits: true,
+    }),
+    was_a_mistake: operation({
+      says: "Takes away money that staff had written down and that never came. The payment stays in the books.",
+      input: {
+        payment: Schema.String,
+        /** From `money.payment`. If some of it went back since, that is refused with `condition`. */
+        left: WireMoney,
+        reason: Schema.NonEmptyString,
+        /**
+         * `owed`: they still have to pay, so a new bill takes its place, and what they bought waits for
+         * that. `cancel`: what they bought goes too.
+         */
+        outcome: Schema.Literals(["owed", "cancel"]),
+      },
+      /** The bill that takes its place. */
+      output: Schema.Struct({ instead: Text }),
+      who: recording,
+      thing: "payment",
+      // The bank says first what went back of other payments for the same thing.
+      waits: true,
+    }),
+
     prepare_refund: operation({
       says: "What a refund would do, before anybody agrees to it.",
       input: {
@@ -232,6 +338,8 @@ export const money = contract("money", {
         ),
         /** Pakshi can't send it, so staff give it back there, such as at "mIPS". */
         byHandAt: Text,
+        /** Staff took the money themselves, so they give it back themselves. */
+        wasByHand: Schema.Boolean,
         /** For `money.refund`. */
         seen: Schema.String,
       }),

@@ -1,4 +1,4 @@
-import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "@repo/data";
+import { AfterDeleting, isDeleted, NeededUntil, stillGoing } from "@repo/data";
 import { Call, Jobs } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -16,8 +16,7 @@ const afterDeleting = Layer.effect(
   AfterDeleting,
   Effect.map(Effect.all([Books, Jobs]), ([books, jobs]) => {
     const { sql, payments, subscriptions, attempts } = books;
-    const isGone = (collection: string, id: string) =>
-      sql.unsafe<object>(`(${collection}, ${id}) IN ${deletedRecords}`);
+    const isGone = (collection: string, id: string) => isDeleted(sql, collection, id);
     return Effect.gen(function* () {
       if (!(yield* Call).release.definition.payments) return [];
       const now = yield* Clock.currentTimeMillis;

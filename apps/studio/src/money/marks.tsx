@@ -15,6 +15,7 @@ const paymentTones: Record<PaymentLine["standing"], Tone> = {
   processing: "neutral",
   paid: "good",
   refunded: "neutral",
+  mistaken: "neutral",
   failed: "bad",
   cancelled: "neutral",
 };

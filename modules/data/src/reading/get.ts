@@ -69,13 +69,16 @@ export const keyCondition = Effect.fnUntraced(function* (
       .filter(({ field }) => field.kind === "slug" || field.kind === "privateLink")
       .map((field) => [field.name]),
   ];
-  if (!names.length || !rules.some(same))
+  // `mine` can leave nothing of a rule: each account has one record, and `{}` finds the visitor's.
+  if (!rules.some(same)) {
+    const others = rules.filter((rule) => rule.length).map((rule) => rule.join(" with "));
     return yield* new Refusal({
       code: "invalid",
-      message: `${name} can't be found by ${names.join(" and ") || "nothing"}. ${rules.length ? `Use the ID, or ${rules.map((rule) => rule.join(" with ")).join(", or ")}.` : "Use the ID."}`,
+      message: `${name} can't be found by ${names.join(" and ") || "nothing"}. Use ${["the ID", ...others].join(", or ")}.`,
       collection: name,
       fields: names,
     });
+  }
 
   const values = names.map((one) => {
     const field = fields.get(one)?.field ?? { kind: "text" };
@@ -112,7 +115,7 @@ export const keyCondition = Effect.fnUntraced(function* (
     } satisfies Condition;
   }
   return {
-    text: names.map((one) => `${valueOf(collection, one, "e")} = ?`).join(" AND "),
+    text: names.map((one) => `${valueOf(collection, one, "e")} = ?`).join(" AND ") || "1",
     values: known,
   } satisfies Condition;
 });

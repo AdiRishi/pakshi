@@ -8,7 +8,11 @@ const language = "en-GB";
 
 export const openHomepage = createServerFn().handler(async () => {
   const homepage = await site.data.homepage.get({ language });
-  const { items } = await site.data.articles.list({ language, orderBy: { publishedAt: "desc" } });
+  const { items } = await site.data.articles.list({
+    language,
+    orderBy: { publishedAt: "desc" },
+    limit: 10,
+  });
   const menu = await site.menus.get("main", { language });
   return { homepage, news: items, menu };
 });

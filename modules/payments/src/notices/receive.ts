@@ -34,7 +34,7 @@ const answer = (status: number, text = "") => HttpServerResponse.text(text, { st
 
 const receive = Effect.gen(function* () {
   const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
-  const name = new URL(request.url).pathname.split("/")[3] ?? "";
+  const name = (yield* HttpRouter.params)["provider"] ?? "";
   const { payments } = (yield* Call).release.definition;
   if (!Object.values(payments?.currencies ?? {}).includes(name)) return answer(404, "Not found");
   const body = yield* Effect.promise(async () => request.text());

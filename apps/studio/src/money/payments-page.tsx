@@ -10,6 +10,7 @@ import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
 import { AllAlerts } from "./alerts.tsx";
 import { ChoosePeriod } from "./bookkeeper.tsx";
+import { useAskForMoney } from "./by-hand/ask.tsx";
 import { paymentLists, paymentsQuery, type PaymentLine } from "./data.ts";
 import { CannotPay } from "./getting-paid.tsx";
 import { PaymentMark } from "./marks.tsx";
@@ -25,6 +26,7 @@ export function PaymentsPage() {
   const navigate = useNavigate();
   const whileHere = useWhileHere();
   const [isChoosing, setIsChoosing] = useState(false);
+  const asking = useAskForMoney();
   const columns = [
     { name: "title", label: text.what, isText: true, cell: ({ title }: PaymentLine) => title },
     {
@@ -69,6 +71,7 @@ export function PaymentsPage() {
           onAction: () => setIsChoosing(true),
         },
       ]}
+      {...(asking.action && { mainAction: asking.action })}
       tabs={<MoneyTabs />}
     >
       <div className="mb-6 grid gap-6 empty:hidden">
@@ -105,6 +108,7 @@ export function PaymentsPage() {
         empty={{ title: text.none, text: text.noneWhy }}
       />
       {isChoosing && <ChoosePeriod onClose={() => setIsChoosing(false)} />}
+      {asking.dialog}
     </Page>
   );
 }

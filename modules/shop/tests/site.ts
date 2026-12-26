@@ -20,6 +20,7 @@ import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import {
   inDatabase,
+  type PretendBank,
   pretendBank,
   pretendMigrations,
   pretendProvider,
@@ -41,13 +42,7 @@ import * as Predicate from "effect/Predicate";
 
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
-import {
-  checkoutRoutes,
-  followProducts,
-  orderGoods,
-  shopLayer,
-  shopModule,
-} from "../src/runtime.ts";
+import { checkoutRoutes, followProducts, shopLayer, shopModule } from "../src/runtime.ts";
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -88,6 +83,15 @@ const definition: SiteDefinition = {
     workflows: [],
   },
 };
+
+/** Every question begins with the mood of the bank, and a real one never answers at once. */
+const slow = (bank: PretendBank): PretendBank => ({
+  ...bank,
+  mood: Effect.andThen(
+    Effect.promise(() => scheduler.wait(0)),
+    bank.mood,
+  ),
+});
 
 /** Looks after the whole shop. */
 export const mira: Staff = {
@@ -153,7 +157,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       Providers.of({
         about: aboutWith(find),
         missing: () => Effect.succeed(missingKeys),
-        get: () => Effect.succeed(pretendProvider({ bank: pretendBank(store) })),
+        get: () => Effect.succeed(pretendProvider({ bank: slow(pretendBank(store)) })),
       }),
     ),
   );
@@ -172,7 +176,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     layer: shopLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, orderGoods, providers, Books.layer)),
+      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
       Layer.provideMerge(followProducts),
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),

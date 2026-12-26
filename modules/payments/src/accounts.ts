@@ -41,7 +41,7 @@ const theirs = Effect.fnUntraced(function* ({ account, proven }: Owner) {
   const asGuest = sql`account_id IS NULL AND lower(buyer_email) = ${proven?.toLowerCase() ?? null}`;
   return {
     payments: sql`(account_id = ${account} OR (${asGuest}
-      AND (state <> 'open' OR renewal = 1 OR for_id IS NOT NULL)))`,
+      AND (state <> 'open' OR renewal = 1 OR for_id IS NOT NULL OR bill IS NOT NULL)))`,
     subscriptions: sql`(account_id = ${account} OR (${asGuest}))`,
   };
 });

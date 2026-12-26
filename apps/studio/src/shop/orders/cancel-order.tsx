@@ -7,6 +7,7 @@ import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
+import { useWhoGivesBack } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
 import { words as ofMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
@@ -37,7 +38,8 @@ function AskCancel({ order, onClose }: CancelOrderProps) {
     toasts.add({ title: t("orders.isCancelled", { number }) });
     onClose();
   });
-  const { left, byHandAt } = prepared.data ?? {};
+  const left = prepared.data?.left;
+  const whoGivesBack = useWhoGivesBack();
   const things = describe(order.things);
   const error = cancel.error ?? prepared.error;
   return (
@@ -49,7 +51,7 @@ function AskCancel({ order, onClose }: CancelOrderProps) {
           {sentAt === null
             ? t("orders.cancelRestocks", { things })
             : t("orders.cancelSent", { things })}{" "}
-          {byHandAt && ofPayments.byHand(byHandAt)}
+          {prepared.data && whoGivesBack(prepared.data)}
         </>
       }
       action={t("orders.cancel")}

@@ -1,5 +1,5 @@
 import type { PressedBy } from "../site/permissions.ts";
-import type { Said } from "../texts/said.ts";
+import type { WireRefusal } from "./refusal.ts";
 
 /**
  * How values cross between the site and the Runtime. Both sides speak JSON, and what JSON can't say
@@ -114,28 +114,6 @@ export interface CallMessage {
   readonly pressedBy: PressedBy | null;
   /** The visitor with `site`, and the business with `site.system`. */
   readonly actor: "visitor" | "business";
-}
-
-export interface WireRefusal {
-  readonly _tag: "Refusal";
-  readonly code: string;
-  readonly message: string;
-  /** For people, in the language of whoever reads it. Without it, `message` is for everybody. */
-  readonly says?: Said;
-  readonly fix?: string;
-  readonly collection?: string;
-  /** The `name` of the rule in `capacity` that is full. */
-  readonly rule?: string;
-  readonly fields?: readonly string[];
-  /** What is wrong with each field, for whoever filled it in. */
-  readonly problems?: readonly {
-    readonly field: string;
-    /** The same field, or a place inside it, such as "sections.2.title". */
-    readonly path: string;
-    /** What people call that place. */
-    readonly label: string;
-    readonly message: string;
-  }[];
 }
 
 export type CallAnswer =

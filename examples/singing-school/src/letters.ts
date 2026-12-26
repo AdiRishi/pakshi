@@ -2,7 +2,7 @@ import { site } from "./site";
 
 /** Sends one letter to fifty students, and returns where the next fifty start. */
 export async function sendSome(letterId: string, cursor: string | null) {
-  const letter = await site.data.letters.get(letterId);
+  const letter = await site.data.letters.get({ id: letterId });
   if (!letter) return null;
   const { items, nextCursor } = await site.accounts.list({
     where: { wantsLetters: true },

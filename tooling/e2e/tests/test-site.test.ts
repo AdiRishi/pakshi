@@ -49,8 +49,8 @@ it("starts on the day that a test chooses, and lets people sign in there", async
   expect(site.today()).toBe("2031-04-20");
   const asha = await local.visitor({ email: "asha@example.com" });
   await asha.run(() => site.data.readers.mine.create({ paper: "Saturday" }));
-  const all = await asha.run(() => site.data.readers.mine.list());
-  expect(all.items[0]?.createdAt.toISOString()).toMatch(/^2031-04-19T20:0/u);
+  const [first] = await asha.run(() => site.data.readers.mine.all());
+  expect(first?.createdAt.toISOString()).toMatch(/^2031-04-19T20:0/u);
 });
 
 it("publishes formatted text, and a translation of the same entry", async () => {
@@ -67,7 +67,7 @@ it("publishes formatted text, and a translation of the same entry", async () => 
   await local.publish("stories", { title: "A quay", body: "It opens." }, { id, language: "en" });
   const visitor = await local.visitor();
   const read = (language: "en" | "fr") =>
-    visitor.run(() => site.data.stories.get(id, { language }));
+    visitor.run(() => site.data.stories.get({ id }, { language }));
 
   expect(await read("fr")).toMatchObject({
     title: "Un quai",
@@ -105,7 +105,7 @@ it("sends a form as a visitor, tells staff, and says what is wrong with one", as
     kinds: ["Sea", "Money"],
   });
   const visitor = await local.visitor();
-  const { items } = await visitor.run(() => site.data.tips.list());
+  const { items } = await visitor.run(() => site.data.tips.list({ limit: 10 }));
   expect(items).toMatchObject([
     {
       message: "The quay is sinking",

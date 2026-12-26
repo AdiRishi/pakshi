@@ -1,5 +1,6 @@
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 
+import type { Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { AmountInput, type Amount } from "./amount-input.tsx";
 import { useMoney } from "./names.ts";
@@ -65,5 +66,17 @@ export function useRefundWords() {
     return rest > 0
       ? text.some(money(amount), name, money(wireMoney(rest, currency)))
       : text.goesTo(money(amount), name);
+  };
+}
+
+/** Gives a function that says who has to give the money back, or `null` if Pakshi does it. */
+export function useWhoGivesBack() {
+  const text = useWords(words);
+  return ({
+    byHandAt,
+    wasByHand,
+  }: Pick<Answer<"money.prepare_refund">, "byHandAt" | "wasByHand">) => {
+    if (wasByHand) return text.yourself;
+    return byHandAt === null ? null : text.byHand(byHandAt);
   };
 }

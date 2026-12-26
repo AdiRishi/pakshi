@@ -71,7 +71,7 @@ it("invites every household, reminds only those who are silent, once, and then c
 
 it("shows photos only to somebody with a link", async () => {
   const { id } = await addHousehold({ name: "Menons" });
-  const household = await guest.run(() => site.data.households.get(id, { withPrivate: true }));
+  const household = await guest.run(() => site.data.households.get({ id }, { withPrivate: true }));
   const token = household?.link.token ?? "";
   const pixel = Uint8Array.fromBase64(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",

@@ -130,10 +130,10 @@ When staff change the address of a published entry, the old address leads to the
 
 - **A new site has no content.** Fill it with [`pakshi import`](./import.mdx), or let staff write it. A page reads a `single()` before staff have published it. A field has its default until then, and `null` if it has none, also a field that staff must fill in. So a page shows nothing for what is `null`, and code that sells something checks the price first. Until staff have published a single with such a field, the first page of Studio says that the website needs it. Text, formatted text, numbers, amounts, booleans, selects, days and times of day can have a default, as in `field.money({ currency: "GBP", default: money(25, "GBP") })` or `field.richText({ default: markdown("Ask at **the desk**.") })`. Pictures, moments and lists can't.
 - **A field is required unless you say `optional: true`.** An empty optional field reads as `null`, and a list or sections without items as `[]`. A list, sections and a choice of several need at least one entry unless they are optional. Nothing is published without its required fields, also not a block in a formatted text or an item of a list. Studio, `local.publish` and `pakshi import` all name what is missing, so your page doesn't have to check.
-- **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
+- **`list` needs a `limit`, and `all()` brings every entry.** See [Read](./records.mdx#read) for filters, sorting and pages, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
 - **Say how many fit.** `field.reference({ to: "articles", many: true, max: 4 })` lets staff choose four, for a page with four places. `max` also works for `field.select` with `many: true`, and for `field.list`.
-- **Filter by the entry's own fields.** To filter by something about a referenced entry, read that one first and filter by its ID.
+- **A filter can follow a reference,** as in `where: { authors: { name: "Maria" } }`. It finds what is published in the language of the read.
 - **Formatted text isn't a string.** Show it with `<RichText>`, or use `body.plain` for an email or a feed.
 - **Something that code changes isn't content,** such as a counter of views or the stock. Keep it in [records](./records.mdx) that point at the entry.
 
@@ -313,10 +313,7 @@ const readHours = () => bilingual.data.hours.get();
 async function listForEveryone(language: Language) {
   const { items: originals } = await bilingual.data.articles.list({ language: "fr", limit: 20 });
   const ids = originals.map(({ id }) => id);
-  const { items: translations } = await bilingual.data.articles.list({
-    language,
-    where: { id: { in: ids } },
-  });
+  const translations = await bilingual.data.articles.all({ language, where: { id: { in: ids } } });
   return originals.map(
     (original) => translations.find(({ id }) => id === original.id) ?? original,
   );

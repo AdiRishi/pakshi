@@ -45,9 +45,9 @@ export const tableOf = <Row extends { readonly id: string; readonly createdAt: n
   const encode = Schema.encodeSync(row);
   const encodeSome = Schema.encodeSync(some);
 
-  /** The oldest first. */
-  const find = (where: Statement<object>) =>
-    read(sql`SELECT ${columns} FROM ${table} WHERE ${where} ORDER BY created_at, rowid`);
+  /** The oldest first, or in another `order`. */
+  const find = (where: Statement<object>, order = sql<object>`created_at, rowid`) =>
+    read(sql`SELECT ${columns} FROM ${table} WHERE ${where} ORDER BY ${order}`);
   const updateAll = (where: Statement<object>, changes: Partial<Row>) =>
     sql`UPDATE ${table} SET ${sql.update(inColumns(encodeSome(changes)))}
       ${sql.literal(counts ? ", version = version + 1" : "")} WHERE ${where}`;

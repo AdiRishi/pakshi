@@ -3,6 +3,7 @@ import type { Reader } from "@repo/definition/texts";
 import { transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
@@ -179,7 +180,7 @@ const prepare = Effect.fnUntraced(function* (
     account: provider.account,
     amount,
     currency,
-    asked: JSON.stringify(asked),
+    asked,
     terms: payment.terms,
     deal,
     expiresAt,
@@ -212,7 +213,7 @@ const isTheSame = (
   (attempt.state === "asked" || attempt.state === "open") &&
   attempt.terms === terms &&
   attempt.amount === amount &&
-  JSON.stringify(attempt.deal) === JSON.stringify(deal) &&
+  Equal.equals(attempt.deal, deal) &&
   checkoutOf(attempt).buyer.email === buyerEmail &&
   (attempt.expiresAt ?? 0) > now + holdAfter;
 

@@ -68,12 +68,12 @@ import { z } from "zod";
 import { site } from "./site";
 
 export const listClasses = createServerFn().handler(async () => {
-  const { items } = await site.data.classes.list({
+  const classes = await site.data.classes.all({
     where: { starts: { gt: site.now() } },
     orderBy: { starts: "asc" },
   });
   return Promise.all(
-    items.map(async ({ id, title, price }) => ({
+    classes.map(async ({ id, title, price }) => ({
       id,
       title,
       price: price.text,
@@ -87,7 +87,7 @@ const booking = z.object({ classId: z.string(), email: z.email().toLowerCase(), 
 export const bookClass = createServerFn({ method: "POST" })
   .validator(booking)
   .handler(async ({ data }) => {
-    const cookery = await site.data.classes.get(data.classId);
+    const cookery = await site.data.classes.get({ id: data.classId });
     if (!cookery || cookery.starts <= site.now()) throw notFound();
     let url;
     try {
@@ -112,7 +112,7 @@ import { site } from "../site";
 
 site.on("payment.paid", async ({ created }) => {
   for (const { classId, email, link } of created.bookings) {
-    const cookery = await site.data.classes.get(classId);
+    const cookery = await site.data.classes.get({ id: classId });
     await site.email.send({
       to: email,
       subject: `See you at ${cookery?.title ?? "your class"}`,
@@ -190,7 +190,7 @@ site.on("payment.refunded", async ({ removed }) => {
       orderBy: { createdAt: "asc" },
       limit: 1,
     });
-    const cookery = await site.data.classes.get(classId);
+    const cookery = await site.data.classes.get({ id: classId });
     for (const { id, email } of items) {
       if (!cookery) continue;
       await site.email.send({
@@ -211,7 +211,7 @@ The deposit `creates` the record. The rest is a bill `for` it. Its `url` works i
 
 ```ts
 async function askForTheRest(bookingId: string) {
-  const found = await site.data.bookings.get(bookingId);
+  const found = await site.data.bookings.get({ id: bookingId });
   if (!found) return;
   const { url } = await site.payments.start({
     title: "The rest for your class",
@@ -226,6 +226,20 @@ async function askForTheRest(bookingId: string) {
 ```
 
 `once` is the name of the bill within the record. For bills that can come again, such as repairs, give each its own name, such as the date or `crypto.randomUUID()`. `payments.list({ bookings: id })` shows what was paid for a record, and `payments.bills({ bookings: id })` what is still open. In `payment.paid`, `payment.for` and `payment.once` say which bill it was.
+
+## Cash, bank transfers and other bills
+
+Staff do these in Studio under Payments, and you write no code for them:
+
+- **They say that something is paid** if they have the money already, in cash or by bank transfer. It works for each open payment: a booking that somebody has started, a bill, or the next month of a membership. Your site gets the same `payment.paid`, and the buyer the same receipt.
+- **They ask somebody for a payment** for anything that the site doesn't sell. Pakshi emails the link, or staff send it themselves. Such a bill stays open until it is paid or staff take it back.
+- **They say that it was a mistake** if the money never came, for example because somebody else paid. The payment stays in the books with the same amount taken off, and staff choose what is true now:
+  - **They still have to pay.** A new bill for the same thing takes the place of the old one, and the old link leads to it. A booking keeps its place, and an order waits up to 30 days for its payment. What `opens` had opened is closed until they pay. A membership whose month is owed ends after seven days without payment.
+  - **Cancel what they bought too.** It goes as with a refund of all of the money.
+
+  Your site gets `payment.refunded` in both cases, and `removed` has the records only if they were cancelled. The buyer gets an email that says it was a mistake.
+
+The first payment of a membership can need an answer of the buyer, for example about an older one. Then Studio says so, and staff send the link.
 
 ## Give money back
 
@@ -358,11 +372,11 @@ await school.data.courses.create({
   name: "Raga",
   price: { GBP: money(49, "GBP"), INR: money(4999, "INR") },
 });
-const { items } = await school.data.courses.list({
+const [cheapest] = await school.data.courses.all({
   currency: "INR",
   orderBy: { price: "asc" },
 });
-items[0]?.price; // money(4999, "INR")
+cheapest?.price; // money(4999, "INR")
 ```
 
 - **A read gives one amount,** in the `currency` that it asks for. Staff fill in every currency in Studio, and a write without one of them is refused.

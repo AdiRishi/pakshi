@@ -342,8 +342,16 @@ it("lists all accounts in pages, narrowed by the site's own fields", async () =>
       nextCursor: Schema.NullOr(Schema.String),
     }),
   });
+  const everybody = {
+    where: {},
+    limit: 100,
+    cursor: null,
+    page: null,
+    total: false,
+    isAll: false,
+  };
   const page = async (where: Json, more: { limit?: number; cursor?: string | null } = {}) => {
-    const input = { where, limit: 100, cursor: null, ...more };
+    const input = { ...everybody, where, ...more };
     return Schema.decodeUnknownSync(Page)(await site.ask("accounts.page", input)).ok;
   };
   const names = async (where: Json) => (await page(where)).items.map(({ name }) => name).toSorted();
@@ -367,12 +375,8 @@ it("lists all accounts in pages, narrowed by the site's own fields", async () =>
     "ravi",
   ]);
   expect(first.items[0]).not.toHaveProperty("notes");
-  expect(
-    await site.ask("accounts.page", { where: { photo: "x" }, limit: 1, cursor: null }),
-  ).toMatchObject({
+  expect(await site.ask("accounts.page", { ...everybody, where: { photo: "x" } })).toMatchObject({
     refused: { message: expect.stringContaining("There is no accounts.photo to filter by") },
   });
-  expect(await site.ask("accounts.page", { where: {}, limit: 1, cursor: "?" })).toMatchObject({
-    refused: { code: "invalid" },
-  });
+  expect((await page({}, { limit: 2, cursor: "?" })).items).toEqual(first.items);
 });

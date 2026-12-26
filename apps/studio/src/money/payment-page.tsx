@@ -34,6 +34,8 @@ import { Page } from "../shell/page.tsx";
 import { useSite } from "../shell/site.ts";
 import { OwnAlerts } from "./alerts.tsx";
 import { Buyer } from "./buyer.tsx";
+import { useByHand } from "./by-hand/use-by-hand.tsx";
+import { words as byHandWords } from "./by-hand/words.ts";
 import type { Payment } from "./data.ts";
 import { PaymentMark } from "./marks.tsx";
 import { useBuyerName, useMoney, useNames } from "./names.ts";
@@ -89,6 +91,8 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
   // Something may have gone back since then, so the next refund waits until the page knows.
   const [closedAt, setClosedAt] = useState(0);
   const canGoBack = useCan()("payments.refund") && left.$money[0] > 0;
+  const isOld = readAt < closedAt;
+  const byHand = useByHand(payment, () => setClosedAt(Date.now()));
   const history = useHistoryOf({ kind: "payment", collection: null, id, name: title });
   return (
     <Page
@@ -96,19 +100,20 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
       back={back}
       state={<PaymentMark payment={payment} />}
       facts={`${money(amount)}, ${name}, ${momentInside(at)}`}
-      actions={
-        canGoBack
+      actions={[
+        ...byHand.record.map((action) => ({ ...action, isDisabled: isOld })),
+        ...(canGoBack
           ? [
               {
                 label: text.refund,
                 icon: <Undo2 aria-hidden />,
-                isDisabled: readAt < closedAt,
+                isDisabled: isOld,
                 onAction: () => setIsRefunding(true),
               },
             ]
-          : []
-      }
-      more={[history]}
+          : []),
+      ]}
+      more={[byHand.more.map((action) => ({ ...action, isDisabled: isOld })), history]}
       aside={
         <Section title={text.details}>
           <Details payment={payment} />
@@ -120,6 +125,7 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
       {link && <SendBill payment={payment} link={link} />}
       <Refunds refunds={payment.refunds} />
       <Story story={payment.story} />
+      {byHand.dialog}
       {isRefunding && (
         <Refund
           payment={payment}
@@ -184,6 +190,7 @@ function useInvoices({ id, refunds }: Payment) {
 function Details({ payment }: { payment: Payment }) {
   const text = useWords(words);
   const { title: invoicesTitle } = useWords(ofInvoices);
+  const ofByHand = useWords(byHandWords);
   const invoices = useInvoices(payment);
   const { language } = useUi();
   const money = useMoney();
@@ -232,6 +239,15 @@ function Details({ payment }: { payment: Payment }) {
         ...Object.entries(payment.metadata).map(
           ([key, value]) => [labelOf(key, {}), value] as const,
         ),
+        [ofByHand.paidWith, payment.byHand && ofByHand.ways[payment.byHand]],
+        [
+          ofByHand.instead,
+          payment.instead !== null && (
+            <TextLink link={<Link to="/payments/$id" params={{ id: payment.instead }} />}>
+              {ofByHand.seeInstead}
+            </TextLink>
+          ),
+        ],
         [
           text.reference(provider ?? ""),
           provider && reference && <span className="select-all">{reference}</span>,

@@ -152,7 +152,7 @@ it("keeps a preview through a deployment and a new Runtime, if that takes its bu
   // As a build from long ago that somebody looks at again.
   expect((await show(uma, "one")).address).toBe(address);
   await uma.visitor.run(async () => {
-    const id = (await site.data.projects.get(uma.projectId))?.previewBuildId ?? "";
+    const id = (await site.data.projects.get({ id: uma.projectId }))?.previewBuildId ?? "";
     await site.data.builds.update(id, { format: 0 });
   });
   await upgrade("8.0.0-next");

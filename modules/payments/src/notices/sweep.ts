@@ -57,7 +57,7 @@ export const sweep = Effect.gen(function* () {
 const closeForgotten = Effect.gen(function* () {
   const { sql, payments, watched } = yield* Books;
   const latest = (yield* Clock.currentTimeMillis) - forgetOpenAfter;
-  const old = yield* payments.find(sql`state = 'open' AND for_id IS NULL
+  const old = yield* payments.find(sql`state = 'open' AND for_id IS NULL AND bill IS NULL
     AND subscription_id IS NULL AND created_at < ${latest}
     AND id NOT IN (SELECT payment_id FROM payments_attempts
       WHERE ${watched} AND payment_id IS NOT NULL)`);

@@ -18,7 +18,7 @@ import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { refreshShopAndMoney, type Payment } from "./data.ts";
 import { useBuyerName, useMoney, useNames } from "./names.ts";
-import { useRefundWords } from "./refund-amount.tsx";
+import { useRefundWords, useWhoGivesBack } from "./refund-amount.tsx";
 import { SecondStep } from "./second-step.tsx";
 import { words } from "./words.ts";
 
@@ -116,7 +116,8 @@ function RefundForm({
   const money = useMoney();
   const sayRefund = useRefundWords();
   const name = useBuyerName()(payment.buyer);
-  const { left, cancels, byHandAt, seen } = prepared;
+  const whoGivesBack = useWhoGivesBack();
+  const { left, cancels, byHandAt, wasByHand, seen } = prepared;
   const { titleOf, labelOf, opened } = useNames(cancels?.records ?? [], cancels?.opens ?? null);
   const [, currency] = left.$money;
   const [seenFirst] = useState(seen);
@@ -162,7 +163,7 @@ function RefundForm({
       }
       const said = byHandAt
         ? text.nowByHand(money(amount), byHandAt)
-        : text.refunded(money(amount), name);
+        : (wasByHand ? text.nowYourself : text.refunded)(money(amount), name);
       toast.success(units > 0 ? said : text.cancelled);
       onClose();
       return undefined;
@@ -192,7 +193,7 @@ function RefundForm({
   const happens = amount && [
     goesBack(amount),
     ends && (keeps ? text.theyKeep : text.isCancelled(list.format(ends))),
-    byHandAt && !isNothing && text.byHand(byHandAt),
+    !isNothing && whoGivesBack(prepared),
     payment.isTest && text.testWhy,
   ];
   const overlay = {

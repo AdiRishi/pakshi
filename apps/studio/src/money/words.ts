@@ -47,6 +47,7 @@ export const words = inLanguages({
       processing: "On its way",
       paid: "Paid",
       refunded: "Refunded",
+      mistaken: "Never paid",
       failed: "Failed",
       cancelled: "Cancelled",
     },
@@ -118,6 +119,9 @@ export const words = inLanguages({
     accessEnds: (what: string) => `access to ${what}`,
     byHand: (provider: string) =>
       `Pakshi can't refund with ${provider}. You do that there, and Studio reminds you until it's done.`,
+    yourself:
+      "This wasn't paid online, so you give the money back yourself. Studio reminds you until it's done.",
+    nowYourself: (amount: string, name: string) => `Now give ${amount} back to ${name}`,
     refundConfirm: (amount: string) => `Refund ${amount}`,
     refunded: (amount: string, name: string) => `${amount} goes back to ${name}`,
     noMoney: "No money goes back.",
@@ -234,6 +238,7 @@ export const words = inLanguages({
       processing: "En route",
       paid: "Payé",
       refunded: "Remboursé",
+      mistaken: "Jamais payé",
       failed: "Échoué",
       cancelled: "Annulé",
     },
@@ -304,6 +309,9 @@ export const words = inLanguages({
     accessEnds: (what) => `l'accès à ${what}`,
     byHand: (provider) =>
       `Pakshi ne peut pas rembourser avec ${provider}. Vous le faites là-bas, et Studio vous le rappelle jusqu'à ce que ce soit fait.`,
+    yourself:
+      "Cela n'a pas été payé en ligne, vous rendez donc l'argent vous-même. Studio vous le rappelle jusqu'à ce que ce soit fait.",
+    nowYourself: (amount, name) => `Rendez maintenant ${amount} à ${name}`,
     refundConfirm: (amount) => `Rembourser ${amount}`,
     refunded: (amount, name) => `${name} récupère ${amount}`,
     noMoney: "Aucun argent n'est remboursé.",

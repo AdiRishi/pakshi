@@ -21,9 +21,9 @@ const soonest = () => hoursAfter(site.now(), 1);
 
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
 async function listMeetings(currency: Pays = "INR") {
-  const [{ items: classes }, { items: daysOff }] = await Promise.all([
-    site.data.classes.list({ limit: 100, currency }),
-    site.data.daysOff.list({ where: { starts: { gt: site.now() } }, limit: 100 }),
+  const [classes, daysOff] = await Promise.all([
+    site.data.classes.all({ currency }),
+    site.data.daysOff.all({ where: { starts: { gt: site.now() } } }),
   ]);
   const days = Array.from({ length: DAYS_AHEAD }, (_, ahead) => site.today({ days: ahead }));
   return classes
@@ -61,15 +61,14 @@ export const listOpenMeetings = async (currency?: Pays) => keepFree(await listMe
 
 /** The free 45 minutes in the hours that Asha has opened, around her classes. */
 export async function listFreeTimes() {
-  const [meetings, { items: windows }] = await Promise.all([
+  const [meetings, windows] = await Promise.all([
     listMeetings(),
-    site.data.openHours.list({
+    site.data.openHours.all({
       where: {
         ends: { gt: site.now() },
         starts: { lt: site.at(site.today({ days: DAYS_AHEAD }), "00:00") },
       },
       orderBy: { starts: "asc" },
-      limit: 100,
     }),
   ]);
   const times = windows.flatMap(({ starts, ends }) => {
@@ -176,7 +175,7 @@ async function cancel(
 }
 
 export const cancelPlace = async (id: string) =>
-  cancel(await site.data.bookings.mine.get(id), () => site.data.bookings.mine.delete(id));
+  cancel(await site.data.bookings.mine.get({ id }), () => site.data.bookings.mine.delete(id));
 
 export const cancelLesson = async (id: string) =>
-  cancel(await site.data.lessons.mine.get(id), () => site.data.lessons.mine.delete(id));
+  cancel(await site.data.lessons.mine.get({ id }), () => site.data.lessons.mine.delete(id));

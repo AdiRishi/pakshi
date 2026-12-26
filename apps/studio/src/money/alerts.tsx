@@ -75,7 +75,7 @@ interface OwnAlertProps {
 }
 
 function OwnAlert({ alert, payment }: OwnAlertProps) {
-  const { about, words: says, refund, wantsDecision, asksWhichRefund } = alert;
+  const { about, words: says, refund, canTryAgain, wantsDecision, asksWhichRefund } = alert;
   const text = useWords(words);
   const solve = useSolve();
   const canRefund = useCan()("payments.refund");
@@ -93,7 +93,8 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
     onAction: () => setOpen({ kind: "settle", way }),
   });
   const actions = (): readonly Action[] => {
-    if (refund !== null) return canRefund ? [settle("isDone"), settle("again")] : [];
+    if (refund !== null)
+      return canRefund ? [settle("isDone"), ...(canTryAgain ? [settle("again")] : [])] : [];
     if (asksWhichRefund)
       return canRefund ? [settle("wasMarked", text.wasMarked), ...solve(about, text.wasOther)] : [];
     if (!decides) return solve(about);

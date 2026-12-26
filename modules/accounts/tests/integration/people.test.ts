@@ -5,7 +5,14 @@ import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
 
 const ines = "ines@home.example";
 const school = { kind: "text" } as const;
-const everybody = { where: {}, limit: 100, cursor: null };
+const everybody = {
+  where: {},
+  limit: 100,
+  cursor: null,
+  page: null,
+  total: false,
+  isAll: false,
+};
 
 type Site = Awaited<ReturnType<typeof openSite>>;
 

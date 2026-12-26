@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { site } from "../site";
 
-const listSightings = createServerFn().handler(() => site.data.sightings.mine.list());
+const listSightings = createServerFn().handler(() => site.data.sightings.mine.list({ limit: 50 }));
 
 const sighting = z.object({ photo: z.file().max(10_000_000), species: z.string().min(1) });
 

@@ -12,6 +12,7 @@ import {
   notice,
   show,
   type Visit,
+  textIn,
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -23,7 +24,7 @@ import { forVisitors } from "../texts/index.ts";
 import { codeInput } from "./code.ts";
 import { forOwner, isRecent, signInAgain } from "./owner.ts";
 import { accountPath, newAddressPath } from "./paths.ts";
-import { textIn, tooOften } from "./sign-in.ts";
+import { tooOften } from "./sign-in.ts";
 
 const checkPath = `${newAddressPath}/code` as const;
 
