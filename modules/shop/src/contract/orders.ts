@@ -255,7 +255,7 @@ export const orders = contract("orders", {
       reads: true,
     }),
     slips: operation({
-      says: "What goes into some parcels, and to whom, in the order that you ask for them.",
+      says: "Prepare slips in the requested order. The next bulk send checks the quantities on the latest slip.",
       input: {
         orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
         /** Of a single order: the parcel that has left, or what somebody has chosen for the next one. */
@@ -282,7 +282,7 @@ export const orders = contract("orders", {
         }),
       ),
       who: reading,
-      reads: true,
+      log: "never",
     }),
     send: operation({
       says: "Says that a parcel of an order was sent, with everything that is there or with some of it. The buyer gets an email about it.",

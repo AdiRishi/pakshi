@@ -146,6 +146,7 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
   const parcels = only && "parcel" in only ? yield* parcelsOf(ids) : null;
+  const printed: [string, number][] = [];
   /** What goes in now, and what comes later because it isn't there or somebody left it here. */
   const packed = (order: OrderRow) => {
     const all = lines.get(order.id) ?? [];
@@ -156,33 +157,41 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
     }
     if (!waits.length) return { things: stillTheirs(order, all), later: [] };
     const chosen = only && "items" in only ? only.items : null;
-    const now = (line: LineRow) =>
-      Math.min(
-        line.quantity - notHere(missing(line)),
-        chosen ? (chosen.find((one) => one.line === line.id)?.quantity ?? 0) : line.quantity,
+    const things: LineRow[] = [];
+    const later: LineRow[] = [];
+    for (const line of itemsIn(all)) {
+      const left = hereOf(line);
+      const quantity = Math.min(
+        left - notHere(missing(line)),
+        chosen ? (chosen.find((one) => one.line === line.id)?.quantity ?? 0) : left,
       );
-    const some = (of: (line: LineRow) => number) =>
-      waits.map((line) => ({ ...line, quantity: of(line) })).filter(({ quantity }) => quantity > 0);
-    return {
-      things: some(now),
-      later: some((line) => line.quantity - now(line)),
-    };
+      printed.push([line.id, quantity]);
+      if (quantity > 0) things.push({ ...line, quantity });
+      if (quantity < left) later.push({ ...line, quantity: left - quantity });
+    }
+    return { things, later };
   };
   const slips = new Map(
-    found.map((order) => [
-      order.id,
-      {
-        number: String(order.number),
-        name: order.name ?? "",
-        // It goes to the buyer.
-        address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
-        delivery: costOf(lines.get(order.id) ?? []).delivery.title,
-        language: order.language,
-        paidAt: order.paid_at,
-        things: packed(order).things.map(slipped),
-        later: packed(order).later.map(slipped),
-      },
-    ]),
+    found.map((order) => {
+      const { things, later } = packed(order);
+      return [
+        order.id,
+        {
+          number: String(order.number),
+          name: order.name ?? "",
+          // It goes to the buyer.
+          address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
+          delivery: costOf(lines.get(order.id) ?? []).delivery.title,
+          language: order.language,
+          paidAt: order.paid_at,
+          things: things.map(slipped),
+          later: later.map(slipped),
+        },
+      ] as const;
+    }),
   );
+  if (printed.length)
+    yield* sql`UPDATE shop_order_lines SET on_slip = j.value ->> 1
+      FROM json_each(${JSON.stringify(printed)}) j WHERE shop_order_lines.id = j.value ->> 0`;
   return orders.flatMap((id) => slips.get(id) ?? []);
 });

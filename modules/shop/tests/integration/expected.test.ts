@@ -124,3 +124,20 @@ it("quotes the last delivery needed across separate cart lines, without selling 
     { problem: "This is sold out." },
   ]);
 });
+
+it("requires a fresh slip before a bulk send if another piece can now leave", async () => {
+  const { shop, asha, delivery, variant, order } = await waitingForStock();
+  await shop.staff("stock.receive", { once: "one", things: [{ variant, units: 1 }] });
+  await shop.staff("stock.expect", delivery);
+  await asha.add(variant, 2);
+  const id = await asha.buy(post);
+  const print = () => shop.staff("orders.slips", { orders: [id] });
+  const send = () => shop.staff("orders.send", { id, tracking: "RM1", canTakeBack: true });
+  expect(await print()).toMatchObject([{ things: [{ quantity: 1 }], later: [{ quantity: 1 }] }]);
+  await shop.staff("stock.arrive", { id: delivery.id, units: 2 });
+  await expect(send()).rejects.toThrow(/slip/u);
+  expect((await order(id)).parcels).toEqual([]);
+  expect(await print()).toMatchObject([{ things: [{ quantity: 2 }], later: [] }]);
+  await send();
+  expect((await order(id)).parcels).toMatchObject([{ things: [{ quantity: 2 }] }]);
+});

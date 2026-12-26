@@ -131,7 +131,8 @@ export const markSent = Effect.fn("orders.send")(function* ({
   yield* orderThat("is sent", id);
   const lines = yield* linesOfOrder(id);
   const missing = yield* missingOf([id]);
-  const wanted = items ?? pieces(lines, (line) => hereOf(line) - notHere(missing(line)));
+  const packable = (line: LineRow) => hereOf(line) - notHere(missing(line));
+  const wanted = items ?? pieces(lines, packable);
   const parcels = (yield* parcelsOf([id])).get(id);
   const before = parcels?.find((one) => once !== undefined && one.once === once);
   if (before) {
@@ -140,9 +141,11 @@ export const markSent = Effect.fn("orders.send")(function* ({
     if (hasLeft(before) && isRepeated) return { parcel: before.id };
     return yield* staffRefusal("condition", forStaff.said("order.once", { once: once ?? "" }));
   }
+  if (!items && lines.some((line) => line.on_slip !== null && line.on_slip !== packable(line)))
+    return yield* staffRefusal("condition", forStaff.said("order.slipChanged"));
   if (items) {
     yield* checkChosen(items, lines);
-    if (lines.some((line) => unitsOf(items, line.id) > hereOf(line) - notHere(missing(line))))
+    if (lines.some((line) => unitsOf(items, line.id) > packable(line)))
       return yield* staffRefusal("condition", forStaff.said("stock.notHere"));
   }
   if (!wanted.length) {
@@ -159,6 +162,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_send", "part_sent")),
     ...parcel.statements,
+    sql`UPDATE shop_order_lines SET on_slip = NULL WHERE order_id = ${id} AND on_slip IS NOT NULL`,
     yield* emailBuyer(id, { about: "sent", parcel: parcel.id }, canTakeBack),
   ]);
   return { parcel: parcel.id };
