@@ -46,28 +46,25 @@ const linesFor = (
     };
   };
   return [
-    ...things.map(
-      ({ product, variant, title, options, sku, note, quantity, price, comesOn }, position) => {
-        const amount = price * quantity;
-        const value = lines[position] ?? 0;
-        return {
-          ...line(position, value),
-          kind: "item",
-          comes_on: comesOn,
-          product,
-          variant,
-          title,
-          options: writeOptions(options),
-          sku,
-          hs_code: hsCodes[position] ?? null,
-          note,
-          quantity,
-          price,
-          amount,
-          discount: amount - value,
-        };
-      },
-    ),
+    ...things.map(({ product, variant, title, options, sku, note, quantity, price }, position) => {
+      const amount = price * quantity;
+      const value = lines[position] ?? 0;
+      return {
+        ...line(position, value),
+        kind: "item",
+        product,
+        variant,
+        title,
+        options: writeOptions(options),
+        sku,
+        hs_code: hsCodes[position] ?? null,
+        note,
+        quantity,
+        price,
+        amount,
+        discount: amount - value,
+      };
+    }),
     {
       ...line(things.length, price),
       kind: "delivery",

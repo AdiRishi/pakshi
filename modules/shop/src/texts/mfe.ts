@@ -5,6 +5,8 @@ import type { en } from "./en.ts";
 export const mfe = translation<typeof en>()({
   "account.order":
     "Ena enn komann ki pankor peye oubien ki ankor lor sime. Kan li finn arive oubien finn anile, kapav efase.",
+  stockLate: "Sa livrezon-la an retar.",
+  stockUndated: "Nou pankor ena enn dat.",
   expected: "Nou pe atann sa lartik-la rant an stok le {day}.",
   "mail.expected": "Dat pou komann {number} finn sanze",
   "mail.expectedHeading": "Enn nouvo dat pou ou komann",

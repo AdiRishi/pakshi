@@ -3,13 +3,15 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import type { LineRow } from "../orders/rows.ts";
+import { today } from "./free.ts";
 
 export interface Shortage {
   readonly missing: number;
   readonly waiting: number;
+  readonly late: number;
   readonly comesOn: string | null;
 }
-const onShelf: Shortage = { missing: 0, waiting: 0, comesOn: null };
+export const onShelf: Shortage = { missing: 0, waiting: 0, late: 0, comesOn: null };
 
 /**
  * Number the pieces beyond the shelf from zero. A line and a delivery each cover an interval of
@@ -43,12 +45,15 @@ export const allocation = Effect.fnUntraced(function* (variants: Statement<objec
     FROM wanted w LEFT JOIN supply s ON s.variant = w.variant AND s.finish > w.start
       AND s.finish - s.units < w.start + w.to_send
     WHERE w.start + w.to_send > 0 ORDER BY s.day`;
+  const now = yield* today;
   const lines = new Map<string, Shortage>();
   const orders = new Map<string, Set<string>>();
   const dates = new Map<string, string>();
   for (const { id, order_id, short, delivery, day, units } of rows) {
-    const waiting = (lines.get(id)?.waiting ?? 0) + (delivery === null ? 0 : units);
-    lines.set(id, { missing: short - waiting, waiting, comesOn: day });
+    const previous = lines.get(id) ?? onShelf;
+    const waiting = previous.waiting + (delivery === null ? 0 : units);
+    const late = previous.late + (day !== null && day < now ? units : 0);
+    lines.set(id, { missing: short - waiting, waiting, late, comesOn: day });
     if (day !== null) dates.set(order_id, day);
     if (delivery !== null) {
       const buyers = orders.get(delivery) ?? new Set();

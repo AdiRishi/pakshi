@@ -145,7 +145,13 @@ export interface Order {
     /** How many of these came back. */
     readonly returned: number;
     readonly note: string | null;
-    /** When the shop expects the last piece. Show this day to the buyer. */
+    /** Pieces waiting for an incoming delivery, including late ones. */
+    readonly waiting: number;
+    /** How many of those pieces are overdue on the shop's calendar. */
+    readonly late: number;
+    /** Pieces with no delivery scheduled. */
+    readonly missing: number;
+    /** Expected day for the remaining waiting pieces, or null if none have a current date. */
     readonly comesOn: string | null;
     /** What the buyer paid for all of them, after the discount. */
     readonly total: Money;

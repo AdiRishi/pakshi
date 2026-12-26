@@ -142,6 +142,28 @@ it("requires a fresh slip before a bulk send if another piece can now leave", as
   expect((await order(id)).parcels).toMatchObject([{ things: [{ quantity: 2 }] }]);
 });
 
+it("separates pieces with a date from those still without one on the order and in the email", async () => {
+  const { shop, asha, delivery, variant } = await waitingForStock();
+  await shop.staff("stock.expect", { ...delivery, units: 1 });
+  await shop.staff("stock.expect", { ...delivery, id: "second", day: second });
+  await asha.add(variant, 3);
+  const id = await asha.buy(post);
+  await shop.staff("stock.arrive", { id: delivery.id, units: 0 });
+  await shop.staff("stock.reschedule", {
+    id: "second",
+    from: second,
+    day: "2027-03-20",
+    tellBuyers: true,
+  });
+  await shop.settle();
+  const page = await asha.order(id);
+  expect(page?.lines).toMatchObject([{ quantity: 3, waiting: 2, missing: 1 }]);
+  for (const text of [(await asha.get(page?.url ?? "")).text, shop.emails.at(-1)?.text]) {
+    expect(text).toContain("Moor jumper, S × 2. We expect this in stock on 20 March 2027.");
+    expect(text).toContain("Moor jumper, S × 1. We don't have a date yet.");
+  }
+});
+
 it("releases a cancelled preorder even when staff say they put nothing back", async () => {
   const { shop, asha, ben, delivery, variant, order, jumper } = await waitingForStock();
   await shop.staff("stock.expect", delivery);
@@ -159,6 +181,19 @@ it("releases a cancelled preorder even when staff say they put nothing back", as
   expect(await shop.staff("stock.of", { products: [jumper.id] })).toMatchObject([
     { onShelf: 2, free: 1, promised: 1 },
   ]);
+});
+
+it("calls an overdue delivery late on the buyer's order until it moves", async () => {
+  const { shop, asha, delivery, variant } = await waitingForStock();
+  await shop.staff("stock.expect", delivery);
+  await asha.add(variant);
+  const id = await asha.buy(post);
+  await shop.advance(2 * day);
+  const page = await asha.order(id);
+  expect(page?.lines).toMatchObject([{ late: 1, comesOn: null }]);
+  const { text } = await asha.get(page?.url ?? "");
+  expect(text).toContain("This delivery is late.");
+  expect(text).not.toContain("in stock on 11 March");
 });
 
 it("reports the same free units in the low stock email as on Home", async () => {

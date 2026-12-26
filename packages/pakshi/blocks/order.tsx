@@ -7,6 +7,8 @@ import { link, notice, quiet, strong } from "./parts";
 /** Write these in the language of your site. */
 const words = {
   expected: "We expect this in stock on",
+  late: "This delivery is late.",
+  undated: "We don't have a date yet.",
   gone: "We can't find this order",
   goneWhy:
     "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
@@ -109,14 +111,9 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
     <div data-block="order" className="grid max-w-xl content-start gap-6">
       <h1 className="m-0 text-3xl font-semibold wrap-anywhere">{title}</h1>
       {why !== undefined && <p className="m-0">{why}</p>}
-      {lines.map(
-        (line) =>
-          line.comesOn && (
-            <p key={line.id} className={notice}>
-              {nameOf(line)}. {words.expected} <Time value={line.comesOn} />.
-            </p>
-          ),
-      )}
+      {lines.map((line) => (
+        <StockNotice key={line.id} line={line} />
+      ))}
       {toPay && (
         <a href={toPay.url} className={strong}>
           {words.pay(toPay.amount.text)}
@@ -265,3 +262,25 @@ const Row = ({
     <dd className="m-0 whitespace-nowrap tabular-nums">{amount}</dd>
   </div>
 );
+
+function StockNotice({ line }: { line: OpenedOrder["lines"][number] }) {
+  const { comesOn, waiting, late, missing } = line;
+  const about = (quantity: number, message: ReactNode) => (
+    <p className={notice}>
+      {nameOf(line)} × {quantity}. {message}
+    </p>
+  );
+  return (
+    <>
+      {comesOn &&
+        about(
+          waiting - late,
+          <>
+            {words.expected} <Time value={comesOn} />.
+          </>,
+        )}
+      {late > 0 && about(late, words.late)}
+      {missing > 0 && about(missing, words.undated)}
+    </>
+  );
+}

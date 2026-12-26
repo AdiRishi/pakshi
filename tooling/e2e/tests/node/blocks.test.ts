@@ -349,7 +349,9 @@ it("leads whoever has paid to the page of their order, which opens on another de
   expect(answer?.headers()["referrer-policy"]).toBe("same-origin");
   await expect(elsewhere.getByRole("term").filter({ hasText: "Celadon bowl" })).toBeVisible();
   await expect(
-    elsewhere.getByText(`We expect this in stock on 1 March ${year}.`, { exact: false }),
+    elsewhere.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
+      exact: true,
+    }),
   ).toBeVisible();
   // The data of the page is in its HTML too.
   expect(await elsewhere.content()).not.toContain("emily@home.example");

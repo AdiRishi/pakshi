@@ -4,6 +4,8 @@ import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
   "account.order": "هناك طلب لم يُدفع بعد أو ما زال في الطريق. يمكن الحذف بعد وصوله أو إلغائه.",
+  stockLate: "تأخرت هذه الشحنة.",
+  stockUndated: "لم يتحدد الموعد بعد.",
   expected: "نتوقع توفر هذا المنتج في المخزون يوم {day}.",
   "mail.expected": "تغيّر موعد الطلب {number}",
   "mail.expectedHeading": "موعد جديد لطلبك",

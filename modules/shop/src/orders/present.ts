@@ -7,7 +7,7 @@ import { currentBuyer } from "../cart/owner.ts";
 import type { Order } from "../contract/index.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { shopOfSite } from "../site.ts";
-import { missingOf } from "../stock/allocation.ts";
+import { missingOf, onShelf } from "../stock/allocation.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
   findOrders,
@@ -19,6 +19,7 @@ import {
   type OrderRow,
   siteStatusOf,
 } from "./rows.ts";
+import { stockForBuyer } from "./stock-notice.ts";
 
 /** An account with more has a list in Studio. */
 const mostOfMine = 100;
@@ -43,7 +44,7 @@ export const presentOrder = Effect.fnUntraced(function* (
         title,
         options,
         quantity,
-        comesOn: order.status === "placed" ? missing({ id }).comesOn : null,
+        ...stockForBuyer(order.status === "placed" ? missing({ id }) : onShelf),
         cancelled,
         sent,
         returned,
