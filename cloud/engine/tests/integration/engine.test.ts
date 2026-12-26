@@ -59,7 +59,7 @@ it("asks whoever wants a deployment what is wanted, although that is another Wor
     asked += 1;
     return null;
   };
-  // There is no record of the project any more, or not yet.
+  // Another run works on the project, says the Cloud site.
   expect(await engine.converge(walks, { wanted })).toMatchObject({ status: "later" });
   expect(asked).toBeGreaterThan(0);
 });
