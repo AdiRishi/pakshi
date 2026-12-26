@@ -184,7 +184,14 @@ export async function openSite({ definition: site = definition, bankIs, seller }
           new Map(
             ids.map((name) => [
               name,
-              { id: name, email: emailOf(name), name: null, phone: null, language: null },
+              {
+                id: name,
+                email: emailOf(name),
+                name: null,
+                phone: null,
+                // Only Chloé has chosen one.
+                language: name === "chloe" ? "fr" : null,
+              },
             ]),
           ),
         );

@@ -6,4 +6,4 @@ export { button, form, formParts, hidden, notice } from "./page/forms.ts";
 export { ifReadable, inkOn, isLight, isSeen, palettesFor } from "./palette.ts";
 export { pageRoutes, type PageRoute } from "./page/routes.ts";
 export { textIn } from "./page/typed.ts";
-export { cameFrom, returnAddress, type Visit } from "./page/visit.ts";
+export { cameFrom, inLanguage, returnAddress, type Visit } from "./page/visit.ts";

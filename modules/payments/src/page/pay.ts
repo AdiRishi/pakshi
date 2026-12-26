@@ -2,7 +2,16 @@ import { Accounts } from "@repo/accounts";
 import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
-import { goOn, html, leave, type NewCookie, show, type Visit, textIn } from "@repo/pages";
+import {
+  goOn,
+  html,
+  inLanguage,
+  leave,
+  type NewCookie,
+  show,
+  type Visit,
+  textIn,
+} from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -20,7 +29,7 @@ import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
-import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
+import { cameFrom, message, readerIn, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { needsOwner, offerFor } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
@@ -39,7 +48,10 @@ const findPayment = Effect.fnUntraced(function* (visit: Visit) {
 /** With the page in the language of what is paid. */
 const openPage = Effect.fnUntraced(function* (asked: Visit) {
   const payment = yield* findPayment(asked);
-  return { payment, visit: { ...asked, language: yield* languageOf(payment, asked.language) } };
+  // Nobody knew what the buyer reads, so their browser says it.
+  if (!payment || payment.followsBrowser) return { payment, visit: asked };
+  const language = yield* readerIn(payment.language, asked.language);
+  return { payment, visit: { ...asked, language } };
 });
 
 const nowhere = Effect.fnUntraced(function* (visit: Visit) {
@@ -80,7 +92,7 @@ const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const own = visit.framed ? undefined : pages.signIn;
   const url = new URL(own ?? signInPage, visit.url);
   url.searchParams.set("returnTo", yield* payUrl(payment));
-  return url.href;
+  return (yield* inLanguage(url, visit.language.tag)).href;
 });
 
 /** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
