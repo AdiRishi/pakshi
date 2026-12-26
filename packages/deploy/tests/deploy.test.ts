@@ -341,6 +341,41 @@ it("runs the modules that a site added, and goes on with them after a rollback",
   expect(shop.addedModules()).toBe("the modules follow and count");
 });
 
+it("finishes what stopped right before the end, before it does anything else", async () => {
+  const account = fakeAccount();
+  const shop = openShop(account);
+  await shop.deploy(buildOf("one"), "old");
+  const cut: typeof account.fetch = async (input, init) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    return pathname === "/deploy/activate"
+      ? new Response("cut", { status: 500 })
+      : account.fetch(input, init);
+  };
+  const stopped = openShop({ ...account, fetch: cut });
+  await expect(stopped.deploy(buildOf("two"), "new")).rejects.toThrow("Visitors already get");
+  expect(await shop.page()).toMatchObject({ page: "two" });
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("old"));
+
+  // The next one is refused, and by then visitors have the Runtime of theirs for good.
+  const refused = buildOf("three", { payments: { currencies: { GBP: "strype" } } });
+  await expect(shop.deploy(refused, "newer")).rejects.toThrow("strype");
+  expect(shop.activated()).toBe(2);
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("new"));
+});
+
+it("stops before visitors get a site whose Runtime another deployment took away", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"), "old");
+  shop.account.before("/pakshi/release", async () => {
+    const refused = buildOf("theirs", { payments: { currencies: { GBP: "strype" } } });
+    await expect(shop.deploy(refused, "newer")).rejects.toThrow("strype");
+  });
+  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toThrow("Run it again");
+  expect(await shop.page()).toMatchObject({ page: "one" });
+  await shop.deploy(buildOf("ours"), "new");
+  expect(await shop.page()).toMatchObject({ page: "ours" });
+});
+
 it("changes nothing for a release that the Runtime can't work with", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"));

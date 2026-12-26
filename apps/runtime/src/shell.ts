@@ -89,10 +89,12 @@ export interface Host<Bound> {
     /** The one that visitors get. */
     readonly live: () => string;
     readonly switchTo: (version: string) => void;
+    /** The latest releases, the newest first. */
+    readonly prepared: () => readonly Prepared[];
     /** Says that this version has prepared a release, which gets it from now on, also before it is live. */
-    readonly prepared: (release: number) => void;
+    readonly prepare: (release: number) => void;
     /** Gives this version to everybody, because a release is live. */
-    readonly activated: (release: number) => void;
+    readonly activate: (release: number) => void;
   };
 }
 
@@ -139,7 +141,7 @@ const [mostTries, pauseBetweenTries] = [60, 10_000];
 const patience = 5_000;
 
 const liveKey = "pakshi/live";
-const newestKey = "pakshi/newest";
+const releasesKey = "pakshi/releases";
 const ownKey = "pakshi/key";
 const restingKey = "pakshi/resting";
 const sessionKey = "pakshi/session";
@@ -147,13 +149,23 @@ const noteKey = "pakshi/note";
 /** In the site's bucket. The step back takes away whatever the database would know of it. */
 const noteFile = "pakshi/rewind.json";
 
-/** The newest release, and the version of the Runtime that prepared it. */
-interface Newest {
+/** A release, and the version of the Runtime that prepared it. */
+interface Prepared {
   readonly release: number;
   readonly version: string;
-  /** Once it is live: what the others still get for a while. */
-  readonly before?: { readonly version: string; readonly until: number };
 }
+/** Which version each release gets while not everybody has the same one. */
+interface Releases {
+  /** The latest ones, the newest first. */
+  readonly prepared: readonly Prepared[];
+  /** The last one that a deployment has made live. */
+  readonly live: number | null;
+  /** When everybody got another version of the Runtime. */
+  readonly switchedAt: number;
+}
+const noReleases: Releases = { prepared: [], live: null, switchedAt: 0 };
+/** Far more than two people deploy at once. */
+const mostPrepared = 20;
 
 /** What the object leaves for itself before its database goes to another moment. */
 interface Note {
@@ -453,26 +465,30 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return this.#live;
     }
 
+    get #releases() {
+      return this.ctx.storage.kv.get<Releases>(releasesKey) ?? noReleases;
+    }
+
     /**
      * The version for a request. A site that adds, changes or takes out a module needs the Runtime that
      * was made for it: when it is tested before it is live, and while some visitors still get the one
-     * from before. A rollback asks at `whichReleasePath` whether a release will go on working, so only the
-     * live version can say that about an older one.
+     * from before. A rollback asks at `whichReleasePath` whether a release will go on working, so only
+     * the live version can say that about an older one.
      */
     #versionFor(request: Request) {
       const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
-      const newest = this.ctx.storage.kv.get<Newest>(newestKey);
-      if (!newest || door.door !== "site" || door.release === undefined) return this.#liveVersion;
-      const { release, version, before } = newest;
-      const own =
-        door.release === release
-          ? version
-          : before &&
-              Date.now() < before.until &&
-              new URL(request.url).pathname !== whichReleasePath
-            ? before.version
-            : undefined;
-      return own !== undefined && Object.hasOwn(versions, own) ? own : this.#liveVersion;
+      const { release } = door.door === "site" ? door : {};
+      const { prepared, live, switchedAt } = this.#releases;
+      const own = prepared.find((one) => one.release === release)?.version;
+      if (release === undefined || own === undefined || !Object.hasOwn(versions, own))
+        return this.#liveVersion;
+      const isNewer = live === null || release > live;
+      const isSpreading =
+        live !== null &&
+        release < live &&
+        Date.now() < switchedAt + untilEverywhere &&
+        new URL(request.url).pathname !== whichReleasePath;
+      return isNewer || isSpreading ? own : this.#liveVersion;
     }
 
     get #key() {
@@ -515,17 +531,29 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           versions: {
             all,
             live: () => this.#liveVersion,
-            switchTo: (wanted) => this.#switchTo(wanted),
-            prepared: (release) => {
-              if (version === this.#liveVersion) return;
-              this.ctx.storage.kv.put(newestKey, { release, version } satisfies Newest);
+            // Whoever says it like this means everybody, whatever a deployment said before.
+            switchTo: (wanted) => {
+              this.#switchTo(wanted);
+              this.ctx.storage.kv.delete(releasesKey);
             },
-            activated: (release) => {
-              const live = this.#liveVersion;
-              if (version === live) return;
-              this.#switchTo(version);
-              const before = { version: live, until: Date.now() + untilEverywhere };
-              this.ctx.storage.kv.put(newestKey, { release, version, before } satisfies Newest);
+            prepared: () => this.#releases.prepared,
+            prepare: (release) => {
+              const { prepared, ...others } = this.#releases;
+              const latest = [{ release, version }, ...prepared].slice(0, mostPrepared);
+              this.ctx.storage.kv.put(releasesKey, {
+                ...others,
+                prepared: latest,
+              } satisfies Releases);
+            },
+            activate: (release) => {
+              const { prepared, switchedAt } = this.#releases;
+              const isOther = version !== this.#liveVersion;
+              if (isOther) this.#switchTo(version);
+              this.ctx.storage.kv.put(releasesKey, {
+                prepared,
+                live: release,
+                switchedAt: isOther ? Date.now() : switchedAt,
+              } satisfies Releases);
             },
           },
         }),

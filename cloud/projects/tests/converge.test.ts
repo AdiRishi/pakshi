@@ -2,7 +2,7 @@ import { setTimeout } from "node:timers/promises";
 
 import { expect, it } from "vitest";
 
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { buildOf, foundBy, openWalks, runtimeOf } from "./project.ts";
 
 const search = { articles: ["title"] };
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });
@@ -450,4 +450,22 @@ it("never touches a project with the same name, and finds what has no record", a
     behind,
     problems: [expect.stringContaining("Artifacts: Edit")],
   });
+});
+
+it("replaces a live Runtime that answers nothing any more", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("old"), "first");
+  const first = runtimeOf("first").version;
+  const fetch: typeof walks.account.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const [database] = walks.account.databases.values();
+    const asked = request.headers.get("Pakshi-Version") ?? database?.liveRuntime ?? first;
+    return new URL(request.url).pathname.startsWith("/deploy/") && asked === first
+      ? new Response("broken", { status: 500 })
+      : walks.account.fetch(request);
+  };
+  await walks.wantBuild(buildOf("new"), "second");
+  await walks.cloudWith(fetch).converge(walks.project, walks.record);
+  expect(await walks.page()).toMatchObject({ page: "new" });
+  expect(walks.activated()).toBe(2);
 });

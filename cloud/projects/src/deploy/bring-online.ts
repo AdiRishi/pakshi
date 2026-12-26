@@ -28,7 +28,6 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
 ) {
   const deployment = yield* openDeployment(project, want, step, atFirst);
   const { runtime, runtimeSettings, siteSettings, open, payments } = deployment;
-  const live = open();
   /** Making a release live gives everybody the version of the Runtime that is asked for it. */
   const next = open(runtime.version);
 
@@ -41,7 +40,7 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       site.settings === siteSettings.settings &&
       isUpload(found.runtime, runtimeSettings.label);
     if (!site || !isDeployed) yield* deployRelease(deployment, found);
-    else if ((yield* live.status).live !== site.release)
+    else if ((yield* next.status).live !== site.release)
       yield* step(`Making release ${site.release} live`, next.activate(site.release));
     else {
       yield* step("Letting its workflows go on", tellOnline(project.name));

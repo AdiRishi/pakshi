@@ -95,25 +95,25 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { searchIndex }: Storage,
   open: OpenRuntime,
+  /** What the live Runtime says, or `null` if it doesn't. */
+  status: Effect.Success<ReturnType<typeof finishLast>>,
 ) {
   const { site, runtime } = workers;
   const isFirst = !hasSiteObject(runtime.live);
   const liveCode = isFirst
     ? null
     : yield* readVersion(runtime.name, runtime.live.id, { withCode: true });
-  const inCharge = liveCode
-    ? yield* open().status.pipe(
-        Effect.map(({ runtimes }) => runtimes.live),
-        Effect.timeout(patienceWithLive),
-        Effect.orElseSucceed(() => null),
-      )
-    : null;
+  const inCharge = status?.runtimes.live ?? null;
+  // Visitors have a release that nobody could make live, and it needs the version that prepared it.
+  const forVisitors = status?.newer.find(({ release }) => release === site.label?.release)?.version;
   const others = (liveCode?.modules ?? []).filter((module) => {
     const version = runtimeVersionOf(module);
     return version !== undefined && version !== code.version;
   });
   const kept =
-    inCharge === null ? others : others.filter((module) => runtimeVersionOf(module) === inCharge);
+    inCharge === null
+      ? others
+      : others.filter((module) => [inCharge, forVisitors].includes(runtimeVersionOf(module)));
   const replaced = new Set(code.studio.map(({ path }) => path));
   const record = liveCode && readAssetsRecord(liveCode);
   const studio = yield* uploadAssets(
@@ -157,6 +157,26 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
         isFirst ? Effect.void : Effect.ignore(deployVersion(runtime.name, runtime.live.id)),
       ),
     );
+  return version;
+});
+
+/**
+ * Makes the release live that visitors have, if a deployment stopped right before that. From then on it
+ * doesn't matter that the next one isn't finished. Answers what the live Runtime says, or `null` if it
+ * doesn't. A site whose release can't become live has to be replaced all the same.
+ */
+const finishLast = Effect.fn("finishLast")(function* ({ label }: ClaimedWorker, open: OpenRuntime) {
+  const ask = open().status.pipe(
+    Effect.timeout(patienceWithLive),
+    Effect.orElseSucceed(() => null),
+  );
+  const status = yield* ask;
+  const theirs = status?.newer.find(({ release }) => release === label?.release);
+  if (!theirs) return status;
+  yield* open(theirs.version)
+    .activate(theirs.release)
+    .pipe(Effect.timeout(patienceWithLive), Effect.ignore);
+  return yield* ask;
 });
 
 /**
@@ -173,23 +193,25 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
 ) {
   const { build, runtime: code, found } = plan;
   const open = yield* openRuntime(workers.runtime, found.names.bucket);
+  const status = hasSiteObject(workers.runtime.live) ? yield* finishLast(workers.site, open) : null;
+  let { live: runtime } = workers.runtime;
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");
-    yield* uploadRuntime(plan, workers, storage, open);
+    runtime = yield* uploadRuntime(plan, workers, storage, open, status);
   }
   yield* report("Preparing the database");
   const next = open(code.version);
   yield* fill(next);
   const release = yield* next.prepare(build.definition);
-  return { next, release };
+  return { next, release, runtime };
 });
 
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
   isMissing ? createWorkflow(names.workflows, names.site, workflowClass) : Effect.void;
 
 /**
- * Does what a plan says. It can stop anywhere, and then visitors still get the live release with the
- * Runtime that it had. The same deployment again finds what is there and goes on.
+ * Does what a plan says. It can stop anywhere. Visitors then have the release from before or the new
+ * one, each with its own Runtime, and the next deployment finishes what is left.
  */
 export const deploySite = Effect.fn("deploySite")(function* <E = never, R = never>(
   plan: Plan,
@@ -214,7 +236,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 
-  const [{ next, release }, { proof, kept }] = yield* Effect.all(
+  const [{ next, release, runtime: ours }, { proof, kept }] = yield* Effect.all(
     [prepareRelease(plan, workers, storage, fill), uploadFiles(site, build.assets)],
     { concurrency: "unbounded" },
   );
@@ -253,6 +275,12 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       secrets: site.label?.secrets ?? 0,
     }),
   });
-  const isEverywhere = yield* switchTo(site, { version, release }, next, connectWorkflows(plan));
+  const isEverywhere = yield* switchTo(
+    site,
+    { version, release },
+    next,
+    // Another deployment can have uploaded a Runtime that doesn't have this version any more.
+    Effect.andThen(connectWorkflows(plan), checkStillLive({ name: runtime.name, live: ours })),
+  );
   return { release, address, changed: true, isEverywhere };
 });
