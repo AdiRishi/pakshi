@@ -35,12 +35,13 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { countAttempt } from "./browser/attempts.ts";
 import { Browser, Browsers } from "./browser/browser.ts";
 import { ownOperations, signInOperations, viewOperations } from "./calls.ts";
 import { doMany } from "./many/many.ts";
 import { hadCode, rememberCode } from "./many/work.ts";
 import { checkCode } from "./sign-in/codes.ts";
-import { askForKeys, type WantedKey } from "./sign-in/made-keys.ts";
+import { askForKeys, mostWithPassword, type WantedKey } from "./sign-in/made-keys.ts";
 import { keysForMember, keysForSignIn } from "./sign-in/wanted-keys.ts";
 import { Member, readMember, staffOf } from "./team/member.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -56,6 +57,8 @@ const Message = Schema.Struct({
   many: Schema.optionalKey(ManyAsked),
 });
 const readMessage = messageReader(Message);
+/** Of somebody whom nobody knows yet, who must not make the Runtime hold much. */
+const readShortMessage = messageReader(Message, { most: mostWithPassword });
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /**
@@ -89,8 +92,13 @@ class KeysWanted extends Data.TaggedError("KeysWanted")<{
 
 /** Goes on once the Worker in front has made the keys of the passwords in a request. */
 const awaitKeys = Effect.fnUntraced(function* (wanted: readonly WantedKey[]) {
-  if (wanted.length > 0 && !(yield* Browser).madeKeys.length)
-    return yield* new KeysWanted({ wanted });
+  const { madeKeys } = yield* Browser;
+  if (wanted.length === 0 || madeKeys?.length) return;
+  if (madeKeys) return yield* new KeysWanted({ wanted });
+  // Nobody would make them, and the question would tell a stranger the salts. It happens after an
+  // update, while an older Worker is in front, and to whoever writes the address in another way.
+  yield* onlyRefusals(countAttempt(null));
+  return yield* staffRefusal("invalid", forStaff.said("isUpdating"));
 });
 
 /** Does something for the browser that sends this request, if one of Studio's pages asked. */
@@ -123,7 +131,7 @@ export const answerSignIn = (() => {
   const { answer } = dispatcherOf([], signInOperations);
   return forBrowser(
     Effect.gen(function* () {
-      const { call, input } = (yield* readMessage).message;
+      const { call, input } = (yield* readShortMessage).message;
       yield* awaitKeys(yield* onlyRefusals(keysForSignIn(call, input)));
       return yield* answer(call, input);
     }),

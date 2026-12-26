@@ -17,7 +17,12 @@ import {
 } from "@repo/definition/hosting";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
 import { withStoredBody } from "@repo/files/runtime";
-import { madeKeysHeader, withMadeKeys } from "@repo/staff/runtime";
+import {
+  madeKeysHeader,
+  mostWithPassword,
+  wantedKeysHeader,
+  withMadeKeys,
+} from "@repo/staff/runtime";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
 import { againHeader, doorHeader, type Door } from "./door.ts";
@@ -118,19 +123,39 @@ const isCall = ({ method, url, headers }: Request, { door }: Door) =>
   new URL(url).pathname === "/call" &&
   headers.get("Content-Type") === "application/json";
 
-/** What staff ask, which can have a password in it. An upload comes as a form, and goes through as it is. */
+/**
+ * What staff ask, which can have a password in it. An upload comes as a form, and goes through as it
+ * is. The object knows more ways to write these addresses. It refuses a password that came by one.
+ */
 const mayHavePassword = ({ method, url, headers }: Request, { door }: Door) =>
   door === undefined &&
   method === "POST" &&
   [staffSignInPath, staffCallPath].includes(new URL(url).pathname) &&
   !headers.get("Content-Type")?.startsWith("multipart/form-data");
 
+/** The text of a short body, or `null` for a longer one, which can still be sent on as it is. */
+async function readShort(request: Request, most: number) {
+  const reader = request.clone().body?.getReader();
+  if (!reader) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (let { done, value } = await reader.read(); !done; { done, value } = await reader.read()) {
+    size += value?.byteLength ?? 0;
+    if (size > most) {
+      await reader.cancel();
+      return null;
+    }
+    if (value) parts.push(value);
+  }
+  return new Blob(parts).text();
+}
+
 interface Sending {
   /** The text of a call, which can be sent more than once. */
   readonly body?: string;
   readonly isAgain?: boolean;
   /** What the Worker made of the passwords in it. */
-  readonly madeKeys?: string | null;
+  readonly madeKeys?: string;
 }
 
 export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
@@ -164,7 +189,9 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
      */
     async #ask(request: Request, door: Door) {
       if (mayHavePassword(request, door)) {
-        const body = await request.text();
+        const body = await readShort(request, mostWithPassword);
+        // Nothing so long has a password in it, and the object asks who sends it before it reads it.
+        if (body === null) return this.#send(request, door);
         return withMadeKeys((madeKeys) => this.#send(request, door, { body, madeKeys }));
       }
       const isLook = request.method === "GET" || request.method === "HEAD";
@@ -186,7 +213,12 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const { FILES: bucket, IMAGES: images, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
         return studioFile(STUDIO, { request, path: pathname, siteAddress });
-      return withStoredBody({ bucket, images }, await this.#ask(request, props));
+      const answer = await this.#ask(request, props);
+      // It has the salt of somebody's password in it. The object only asks whoever can answer, and
+      // this holds also if it is wrong about that.
+      if (answer.headers.has(wantedKeysHeader))
+        return new Response("Pakshi made a mistake.", { status: 500 });
+      return withStoredBody({ bucket, images }, answer);
     }
 
     /** Each job succeeds or fails alone, so one that fails doesn't make the queue repeat the others. */

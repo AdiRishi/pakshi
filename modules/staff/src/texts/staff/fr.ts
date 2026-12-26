@@ -46,6 +46,7 @@ export const fr = translation<typeof en>()({
   "did.staff.save_role": "A modifié le rôle {thing}",
   "did.staff.save_settings": "A modifié ses propres réglages",
   "did.staff.save_view": "A enregistré la vue {thing}",
+  isUpdating: "Pakshi est en cours de mise à jour. Réessayez dans une minute.",
   "find.team": "Équipe",
   "link.over": "Ce lien ne marche plus. Demandez-en un autre.",
   "log.getsEmails": "Reçoit les e-mails du site",

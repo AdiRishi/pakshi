@@ -21,7 +21,7 @@ export const checkNewPassword = (password: string, field = "password") => {
 
 /** What the table keeps of a new password. It is the last one in every request that has one. */
 export const newHash = Effect.gen(function* () {
-  const made = (yield* Browser).madeKeys.at(-1);
+  const made = (yield* Browser).madeKeys?.at(-1);
   return made ? hashOf(made) : yield* Effect.die(new Error("Nobody made a key of the password."));
 });
 

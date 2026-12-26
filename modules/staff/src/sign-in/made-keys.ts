@@ -16,19 +16,28 @@ export type WantedKey = typeof WantedKey.Type;
 const MadeKey = Schema.Struct({ salt: Schema.String, key: Schema.String });
 type MadeKey = typeof MadeKey.Type;
 
-/** Says that the body has the keys that the object needs. Nobody outside ever sees that answer. */
-const wantedHeader = "Pakshi-Wanted-Keys";
-/** Only the Worker in front sets it, and takes away what somebody else sent under this name. */
+/**
+ * Says that the body has the keys that the object needs, with the salts that it keeps. The Worker in
+ * front never passes such an answer on.
+ */
+export const wantedKeysHeader = "Pakshi-Wanted-Keys";
+/**
+ * Only the Worker in front sets it, and takes away what somebody else sent under this name. An empty
+ * list says that it can make keys and send this request again. Without the header it can't, and then
+ * nothing may ask for them.
+ */
 export const madeKeysHeader = "Pakshi-Made-Keys";
+/** In bytes. Whatever has a password in it is shorter: an address or a link, and two passwords. */
+export const mostWithPassword = 16_384;
 
 const WantedKeys = Schema.fromJsonString(Schema.Array(WantedKey));
 const MadeKeys = Schema.fromJsonString(Schema.Array(MadeKey));
 
 export const askForKeys = (wanted: readonly WantedKey[]) =>
-  new Response(Schema.encodeSync(WantedKeys)(wanted), { headers: { [wantedHeader]: "1" } });
+  new Response(Schema.encodeSync(WantedKeys)(wanted), { headers: { [wantedKeysHeader]: "1" } });
 
-export const readMadeKeys = ({ headers }: Request): readonly MadeKey[] =>
-  Option.getOrElse(Schema.decodeUnknownOption(MadeKeys)(headers.get(madeKeysHeader)), () => []);
+export const readMadeKeys = ({ headers }: Request): readonly MadeKey[] | null =>
+  Option.getOrNull(Schema.decodeUnknownOption(MadeKeys)(headers.get(madeKeysHeader)));
 
 export const newSalt = () => randomBytes(16).toString("hex");
 
@@ -51,13 +60,10 @@ export const isMadeFor = (hash: string) => (made: MadeKey) => {
   return ours.byteLength === theirs.byteLength && timingSafeEqual(ours, theirs);
 };
 
-/**
- * For the Worker in front of the object. `ask` sends the request, the second time with the value of
- * `madeKeysHeader`.
- */
-export async function withMadeKeys(ask: (keys: string | null) => Promise<Response>) {
-  const answer = await ask(null);
-  if (!answer.headers.has(wantedHeader)) return answer;
+/** For the Worker in front of the object. `ask` sends the request with a value of `madeKeysHeader`. */
+export async function withMadeKeys(ask: (keys: string) => Promise<Response>) {
+  const answer = await ask(Schema.encodeSync(MadeKeys)([]));
+  if (!answer.headers.has(wantedKeysHeader)) return answer;
   const wanted = Schema.decodeSync(WantedKeys)(await answer.text());
   const made: MadeKey[] = [];
   for (const one of wanted) made.push(await makeKey(one));

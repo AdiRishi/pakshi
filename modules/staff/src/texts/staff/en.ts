@@ -40,6 +40,7 @@ export const en = {
   "did.staff.save_role": "Changed the role {thing}",
   "did.staff.save_settings": "Changed their own settings",
   "did.staff.save_view": "Saved the view {thing}",
+  isUpdating: "Pakshi is being updated. Try again in a minute.",
   "find.team": "Team",
   "link.over": "This link doesn't work any more. Ask for a new one.",
   "log.getsEmails": "Gets emails from the site",

@@ -1,6 +1,11 @@
 export { staffLayer, staffModule } from "./module.ts";
 export { answerSignedIn, answerSignIn, answerStaff } from "./requests.ts";
-export { madeKeysHeader, withMadeKeys } from "./sign-in/made-keys.ts";
+export {
+  madeKeysHeader,
+  mostWithPassword,
+  wantedKeysHeader,
+  withMadeKeys,
+} from "./sign-in/made-keys.ts";
 export { signInDeveloper } from "./sign-in/developer.ts";
 export { linkForOwner } from "./team/link-for-owner.ts";
 export { readStaff } from "./team/member.ts";

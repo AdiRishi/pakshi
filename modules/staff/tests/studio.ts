@@ -168,7 +168,7 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     const body = await request.text();
     return withMadeKeys((keys) => {
       const headers = new Headers(request.headers);
-      if (keys !== null) headers.set(madeKeysHeader, keys);
+      headers.set(madeKeysHeader, keys);
       return inObject(new Request(request.url, { method: "POST", headers, body }));
     });
   };

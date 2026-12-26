@@ -14,7 +14,7 @@ export interface AuthOptions {
   /** The Runtime's own address, as this request used it. */
   readonly origin: string;
   /** The Worker in front has made them of the passwords in this request. */
-  readonly madeKeys: ReturnType<typeof readMadeKeys>;
+  readonly madeKeys: NonNullable<ReturnType<typeof readMadeKeys>>;
 }
 
 const day = 86_400;

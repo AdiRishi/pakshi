@@ -42,8 +42,11 @@ export class Browser extends Context.Service<
     readonly address: string | null;
     /** The one that Studio is shown in. */
     readonly language: TextLanguage;
-    /** Of the passwords in this request, in the order in which they were wanted. */
-    readonly madeKeys: AuthOptions["madeKeys"];
+    /**
+     * Of the passwords in this request, in the order in which they were wanted. Empty if nobody has
+     * asked for them yet, and `null` if nobody can.
+     */
+    readonly madeKeys: AuthOptions["madeKeys"] | null;
     /** Asks Better Auth for this browser, and passes on the cookies that it answers with. */
     readonly ask: <Response>(
       question: (api: Auth["api"], headers: Headers) => Promise<AuthAnswer<Response>>,
@@ -74,7 +77,7 @@ const open = (request: Request, options: Options): Browser["Service"] => {
     ask: Effect.fnUntraced(function* (question) {
       const { response, headers } = yield* Effect.tryPromise({
         try: () => {
-          auth ??= openAuth({ ...options, origin, madeKeys });
+          auth ??= openAuth({ ...options, origin, madeKeys: madeKeys ?? [] });
           return question(auth.api, new Headers({ Cookie: cookies }));
         },
         catch: (error) =>
