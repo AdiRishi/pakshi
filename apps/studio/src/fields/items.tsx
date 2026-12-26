@@ -1,8 +1,14 @@
-import { blockLabelOf, isGallery, type Fields, withOtherIds } from "@repo/definition";
+import {
+  blockLabelOf,
+  isGallery,
+  withOtherIds,
+  type FieldDefinition,
+  type Fields,
+} from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
 import { ActionMenu, Button, Disclosure, GroupField, Mark, SortableList, toast } from "@repo/ui";
 import { CircleAlert, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
@@ -64,9 +70,16 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   const nameOf = (item: Item) =>
     [titleOf(item), field.kind === "blocks" && summaryOf(item)].filter(Boolean).join(", ");
 
+  /** The item below which somebody chooses what comes next. */
+  const [below, setBelow] = useState<string>();
   const added = useRef<string>(undefined);
   const toggle = (id: string, isOpen: boolean) =>
     setOpen((now) => new Set(isOpen ? [...now, id] : [...now].filter((other) => other !== id)));
+
+  const startOf = (type: string): Values => ({
+    ...startingValues((field.kind === "blocks" && field.types[type]) || {}),
+    type,
+  });
 
   /** Puts it behind another one, or at the end, and opens it. */
   function add(values: Values, behind?: Item) {
@@ -78,6 +91,7 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
       }),
     );
     toggle(id, true);
+    setBelow(undefined);
     added.current = id;
   }
 
@@ -161,7 +175,15 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                       groups={[
                         isFull
                           ? []
-                          : [{ label: text.duplicate, onAction: () => add(copyOf(item), item) }],
+                          : [
+                              { label: text.duplicate, onAction: () => add(copyOf(item), item) },
+                              field.kind === "blocks"
+                                ? { label: text.addBelow, onAction: () => setBelow(item.id) }
+                                : {
+                                    label: text.addBelow,
+                                    onAction: () => add(startingValues(field.fields), item),
+                                  },
+                            ],
                         [{ label: text.remove, onAction: () => remove(item) }],
                       ]}
                     />
@@ -186,6 +208,13 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                     />
                   </div>
                 </Disclosure>
+                {field.kind === "blocks" && below === item.id && (
+                  <Kinds
+                    field={field}
+                    onChoose={(type) => add(startOf(type), item)}
+                    onCancel={() => setBelow(undefined)}
+                  />
+                )}
               </div>
             );
           }}
@@ -204,9 +233,9 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
             <ActionMenu
               label={text.addSection}
               groups={[
-                Object.entries(field.types).map(([type, fields]) => ({
+                Object.keys(field.types).map((type) => ({
                   label: blockLabelOf(field, type),
-                  onAction: () => add({ ...startingValues(fields), type }),
+                  onAction: () => add(startOf(type)),
                 })),
               ]}
             >
@@ -217,6 +246,35 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
         </div>
       )}
     </GroupField>
+  );
+}
+
+interface KindsProps {
+  field: Extract<FieldDefinition, { kind: "blocks" }>;
+  onChoose: (type: string) => void;
+  onCancel: () => void;
+}
+
+/** What can come between two sections. */
+function Kinds({ field, onChoose, onCancel }: KindsProps) {
+  const text = useWords(words);
+  const id = useId();
+  const box = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => box.current?.querySelector("button")?.focus(), []);
+  return (
+    <fieldset
+      ref={box}
+      aria-labelledby={id}
+      className="bg-muted my-1.5 flex flex-wrap items-center gap-2 p-3"
+    >
+      <p id={id} className="w-full font-semibold">
+        {text.whichBelow}
+      </p>
+      {Object.keys(field.types).map((type) => (
+        <Button key={type} label={blockLabelOf(field, type)} onAction={() => onChoose(type)} />
+      ))}
+      <Button variant="quiet" label={text.cancel} onAction={onCancel} />
+    </fieldset>
   );
 }
 
