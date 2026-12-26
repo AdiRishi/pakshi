@@ -2,10 +2,12 @@ import { shopCollections } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import {
+  advanceTo,
   listing,
   openAsColleague,
   openAsOwner,
   openSite,
+  readEmails,
   settle,
   siteOf,
 } from "../support/studio.ts";
@@ -109,6 +111,12 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   expect(await find("low")).toEqual(["jumper", "scarf"]);
   expect(await find("uncounted")).toEqual(["mug"]);
 
+  await olga.call("stock.set_warnings", {
+    usual: 2,
+    changes: [{ variant: "jumper-M", lowAt: 10 }],
+  });
+  expect(await find("low")).toEqual(["jumper"]);
+
   const pounds = (amount: number) => ({ $money: [amount, "GBP"] });
   expect(await olga.call("shop.price_list", { products: ["draft", "jumper"] })).toEqual([
     { product: "jumper", from: pounds(1800), to: pounds(2100) },
@@ -119,4 +127,38 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   await expect(
     rita.call("content.list", { ...asked, where: { "shop.stock": "sold_out" } }),
   ).rejects.toMatchObject({ code: "not_allowed" });
+});
+
+it("sends the nightly stock email only to staff who can see stock", async () => {
+  await openSite(site);
+  const owner = await openAsOwner("Olga");
+  const reader = await openAsColleague(owner, "Rita", "reader");
+  const product = { collection: "shop/products", id: "scarf" };
+  const variants = [{ id: "wool", options: [], price: { $money: [900, "GBP"] } }];
+  const { revision } = await owner.call("content.save_draft", {
+    ...product,
+    revision: null,
+    language: "en",
+    values: { title: "Wool scarf", variants },
+    seo: null,
+  });
+  await owner.call("content.publish", { ...product, languages: ["en"], revision });
+  await owner.call("stock.count", {
+    once: "shelf",
+    changes: [{ product: product.id, variant: "wool", revision: 0, from: 0, to: 6 }],
+  });
+  const settings = { usual: 7, changes: [] };
+  await expect(reader.call("stock.set_warnings", settings)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(owner.call("stock.set_warnings", { usual: 0, changes: [] })).rejects.toMatchObject({
+    code: "invalid",
+  });
+  await owner.call("stock.set_warnings", settings);
+  await settle();
+  await advanceTo(Date.now() + 2 * 86_400_000);
+  const warnings = (await readEmails()).filter(({ text }) => text.includes("Wool scarf"));
+  expect(warnings).toMatchObject([
+    { to: "olga@site.example", text: expect.stringContaining("/studio/inventory") },
+  ]);
 });

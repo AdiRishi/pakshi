@@ -35,6 +35,9 @@ export const shop = {
   },
   stock: {
     howMany: "How many are there?",
+    low_zero: "Sold out.",
+    low_one: "Only one left to sell.",
+    low_other: "Only {{count}} left to sell.",
     uncounted: "Not counted yet, so nobody can buy it.",
     held_one: "Somebody is paying for one of these now.",
     held_other: "{{count}} of these are being paid for now.",

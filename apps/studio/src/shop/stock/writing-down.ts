@@ -1,15 +1,15 @@
 import type { Question } from "../../api.ts";
 import type { Stock } from "../data.ts";
 
-/** What somebody writes down: what is on the shelf, what came in, or why something is gone. */
-export const works = ["count", "receive", "damaged", "lost", "sold"] as const;
+/** What somebody writes down: a count, a change in stock or a warning number. */
+export const works = ["count", "receive", "damaged", "lost", "sold", "warnings"] as const;
 export type Work = (typeof works)[number];
 
 /** What somebody typed for a variant. */
 export interface Typed extends Pick<Stock, "product" | "revision"> {
-  /** What was on the shelf when they began. Only the difference counts. */
+  /** The original count or warning number. Of a count, only the difference counts. */
   readonly from: number | null;
-  /** Empty while they are still typing. */
+  /** Empty for a warning that follows the shop, or while typing a count. */
   readonly units: number | null;
   /** They say that it never runs out. */
   readonly isEndless: boolean;
@@ -19,10 +19,17 @@ export type Numbers = Readonly<Record<string, Typed>>;
 
 /** Whatever is sent meanwhile, the number that somebody saw first stays. */
 export const typeUnits = (
+  work: Work,
   before: Typed | undefined,
-  { product, revision, onShelf }: Pick<Stock, "product" | "revision" | "onShelf">,
+  { product, revision, onShelf, lowAt }: Pick<Stock, "product" | "revision" | "onShelf" | "lowAt">,
   typed: Pick<Typed, "units" | "isEndless">,
-): Typed => ({ product, revision, from: onShelf, ...before, ...typed });
+): Typed => ({
+  product,
+  revision,
+  from: work === "warnings" ? lowAt : onShelf,
+  ...before,
+  ...typed,
+});
 
 /** Leaves out what isn't filled in, and what is as it was. For something new, "none" says something too. */
 export const saidIn = (
@@ -31,6 +38,7 @@ export const saidIn = (
   isCounted: (variant: string) => boolean,
 ): readonly (readonly [variant: string, typed: Typed])[] =>
   Object.entries(numbers).filter(([variant, { from, units, isEndless }]) => {
+    if (work === "warnings") return units !== from;
     if (isEndless) return from !== null;
     if (work !== "count") return units !== null && units > 0;
     return units !== null && (units !== from || !isCounted(variant));
@@ -40,6 +48,7 @@ export const saidIn = (
 const mostAtOnce = 100;
 
 type Asked =
+  | { readonly ask: "stock.set_warnings"; readonly input: Question<"stock.set_warnings"> }
   | { readonly ask: "stock.count"; readonly input: Question<"stock.count"> }
   | { readonly ask: "stock.receive"; readonly input: Question<"stock.receive"> }
   | { readonly ask: "stock.take_out"; readonly input: Question<"stock.take_out"> };
@@ -51,10 +60,23 @@ type Asked =
 export function questionsOf(
   work: Work,
   said: ReturnType<typeof saidIn>,
-  { once, note }: { readonly once: string; readonly note: string },
+  {
+    once,
+    note,
+    usual,
+  }: { readonly once: string; readonly note: string; readonly usual: number | undefined },
 ): readonly Asked[] {
   const parts = Map.groupBy(said, (_, index) => Math.floor(index / mostAtOnce));
+  if (work === "warnings" && usual !== undefined && !parts.size) parts.set(0, []);
   return [...parts].map(([part, some]): Asked => {
+    if (work === "warnings")
+      return {
+        ask: "stock.set_warnings",
+        input: {
+          ...(part === 0 && usual !== undefined && { usual }),
+          changes: some.map(([variant, { units }]) => ({ variant, lowAt: units })),
+        },
+      };
     const named = { once: `${once}:${part}`, note };
     if (work === "count")
       return {

@@ -71,6 +71,9 @@ const rules = {
     UNION SELECT variant FROM (SELECT variant, units, free,
       lag(free, 1, 0) OVER (PARTITION BY variant ORDER BY id) AS before FROM shop_stock_moves)
       WHERE before + units <> free`,
+  "a warning disagrees with what is free": `SELECT id FROM shop_variants v CROSS JOIN shop_stock_settings s
+    WHERE (v.low_since IS NOT NULL) <> (v.on_sale = 1 AND v.counted = 1 AND v.stock IS NOT NULL
+      AND v.stock < coalesce(v.low_at, s.low_at))`,
   "a code is counted wrong": `SELECT code FROM shop_codes c WHERE used <>
     (SELECT count(*) FROM shop_orders o WHERE o.code = c.code AND o.status = 'placed')`,
   "a draft has money": `SELECT o.id FROM shop_orders o JOIN ${money} m ON m.order_id = o.id
@@ -139,6 +142,7 @@ const tables = [
   "parcel_lines",
   "variants",
   "stock_moves",
+  "stock_settings",
   "codes",
   "returns",
 ] as const;
