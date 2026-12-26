@@ -206,7 +206,7 @@ export function fakeAccount() {
         return refuse(400, 11000, "No such queue.");
       bindings.push(binding);
     }
-    const { assets, exports: _, ...rest } = body;
+    const { assets, ...rest } = body;
     const files = assets ? manifests.get(assets.jwt) : new Map<string, string>();
     if (!files || [...files.values()].some((hash) => !uploaded.has(hash)))
       return refuse(400, 10021, "The files are not complete.");
@@ -305,6 +305,16 @@ export function fakeAccount() {
         if (method === "GET")
           return answer({ deployments: worker.deployments.map((versions) => ({ versions })) });
         const { versions } = await body(Bodies.deployment);
+        // A version without the class can be uploaded, and never deployed. The text is the one of a
+        // real account on 26 Dec 2026, which showed no number with it.
+        const namesClass = ({ version_id }: (typeof versions)[number]) =>
+          Object.keys(worker.versions.find(({ id }) => id === version_id)?.exports ?? {}).length > 0;
+        if (databases.has(worker.name) && !versions.every(namesClass))
+          return refuse(
+            400,
+            10021,
+            "Durable Object exports reconciliation failed:\n- [provisioned_class_missing_from_config] class 'SiteObject': class 'SiteObject' has a provisioned Durable Object namespace but is not declared in `exports`. Every provisioned class must be declared in `exports` (live or tombstone); silent drift is not permitted.",
+          );
         worker.deployments.unshift(versions);
         worker.unsettled = 5;
         return answer({});
