@@ -20,6 +20,8 @@ export interface Shown {
   readonly opens?: ((id: string) => boolean) | undefined;
   /** Whether they get the private link of one that they open. */
   readonly hasLink?: ((id: string) => boolean) | undefined;
+  /** Whether a visitor may read an entry themselves. Its private files then have an address that lasts. */
+  readonly byRight?: ((id: string) => boolean) | undefined;
   readonly whole: boolean;
   /** The currency in which to give a price, as `currencyOf` reads it. */
   readonly currency?: string | undefined;
@@ -58,14 +60,23 @@ export const present = Effect.fnUntraced(function* (
     stored: storedIn(collection, row),
     seo: parseSeo(row.seo ?? "{}"),
   }));
-  const fileOf = yield* findFiles(
-    entries.flatMap(({ stored, seo }) => [
-      ...filesIn(all, stored, isPrivate),
-      ...(seo.image ? [{ id: seo.image[0], private: false }] : []),
-    ]),
-  );
+  const isTheirs = (row: SavedRow) => shown.byRight?.(textOf(row.id)) ?? false;
+  const findFor = (byRight: boolean) =>
+    findFiles(
+      entries.flatMap(({ row, stored, seo }) =>
+        isTheirs(row) === byRight
+          ? [
+              ...filesIn(all, stored, isPrivate),
+              ...(seo.image ? [{ id: seo.image[0], private: false }] : []),
+            ]
+          : [],
+      ),
+      { byRight },
+    );
+  const [theirs, given] = [yield* findFor(true), yield* findFor(false)];
 
   return entries.map(({ row, stored, seo }): Row => {
+    const fileOf = isTheirs(row) ? theirs : given;
     const language = textOf(row.language);
     const fields = isPrivate ? all : fieldsIn(all, language);
     const heard = [language, languages[0]];

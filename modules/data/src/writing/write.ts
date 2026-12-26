@@ -7,6 +7,7 @@ import type { SqlError } from "effect/sql/SqlError";
 
 import type { DataInput, Row } from "../contract/index.ts";
 import { notifyAbout } from "../forms/notify.ts";
+import { rightsTo } from "../reading/opened.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
@@ -95,7 +96,8 @@ const presentSaved = Effect.fnUntraced(function* (
   withPrivate: boolean,
 ) {
   const files = yield* Files;
-  const all = present(collection, rows, { withPrivate, whole: true });
+  const { byRight } = yield* rightsTo(collection, rows, { withPrivate: false });
+  const all = present(collection, rows, { withPrivate, whole: true, byRight });
   return yield* all.pipe(
     Effect.retry({ times: 2 }),
     Effect.catchTag("SqlError", (error) =>

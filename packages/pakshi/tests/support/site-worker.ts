@@ -82,6 +82,7 @@ export function openSite(
     code: () => Promise<Result>,
     cookie = "",
     page = "/courses?page=2",
+    headers: Readonly<Record<string, string>> = {},
   ) => {
     const id = crypto.randomUUID();
     const result = Promise.withResolvers<Result>();
@@ -89,7 +90,7 @@ export function openSite(
       await code().then(result.resolve, result.reject);
       return new Response("A page");
     });
-    const response = open(page, { headers: { Cookie: cookie, "X-Visit": id } });
+    const response = open(page, { headers: { ...headers, Cookie: cookie, "X-Visit": id } });
     return { result: await result.promise, response: await response };
   };
 

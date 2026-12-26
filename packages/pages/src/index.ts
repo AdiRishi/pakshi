@@ -1,4 +1,4 @@
-export type { NewCookie } from "./cookies.ts";
+export { type NewCookie, writeCookie } from "./cookies.ts";
 export { Html, html, inBold, type Part } from "./html.ts";
 export { sayClosed } from "./page/closed.ts";
 export { goOn, leave, show, type Page } from "./page/answers.ts";
