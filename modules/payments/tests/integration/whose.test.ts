@@ -2,7 +2,7 @@ import { accounts } from "@repo/accounts/contract";
 import { tell } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
-import { browserOf, business, createRecord } from "../people.ts";
+import { browserOf, business, createRecord, type SeenPage } from "../people.ts";
 import { day, openSite, type Sale } from "../site.ts";
 
 type Browser = ReturnType<typeof browserOf>;
@@ -25,6 +25,8 @@ async function openBill(sale: Sale = {}) {
   const [anna, ben] = [browserOf(site, null, "guest-a"), browserOf(site, null, "guest-b")];
   return { site, id, url, comeBack, anna, ben };
 }
+/** The link for what is owed, on the page of a plan. */
+const payLinkIn = ({ html }: SeenPage) => /href="([^"]*\/pakshi\/pay\/\w+)"/u.exec(html)?.[1] ?? "";
 const typed = (name: string) => ({ email: `${name}@home.example` });
 
 it("sells a bill that names nobody to whoever pays it", async () => {
@@ -145,10 +147,10 @@ it("takes one month from somebody who pays for the plan of another person", asyn
   await site.bank.feel({ charges: "paid" });
   const [plan] = await ben.plans();
   const manage = await ben.get(plan?.manageUrl ?? "");
-  const link = /href="([^"]*\/pakshi\/pay\/\w+)"/u.exec(manage.html)?.[1] ?? "";
+  const link = payLinkIn(manage);
 
   const page = await anna.get(link);
-  expect(page.text).toContain("This pays one month. Your card isn't kept.");
+  expect(page.text).toContain("This pays one month. Your card isn't kept");
   expect(page.text).not.toContain("until you stop it");
   await anna.payAt(link);
   const [renewal] = await site.rows("SELECT id FROM payments WHERE renewal = 1 AND state = 'paid'");
@@ -189,4 +191,27 @@ it("lets somebody who paid as a guest read it once they sign in", async () => {
   await ben.payAt(url);
   await site.during(tell(accounts, "moved", { guest: "guest-b", account: "ben", ...typed("ben") }));
   expect(await browserOf(site, "ben").payment(id)).toMatchObject({ status: "paid", buyer: null });
+});
+
+it("keeps the card of an owner who signs in on another device", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ title: "The club", every: "month" });
+  await site.bank.feel({ charges: "declined" });
+  await site.advance(32 * day);
+  await site.bank.feel({ charges: "paid" });
+  const [plan] = await asha.plans();
+  const manage = await asha.get(plan?.manageUrl ?? "");
+  const link = payLinkIn(manage);
+
+  const phone = await browserOf(site, null, "her-phone").get(link);
+  expect(phone.text).toContain("Is this your plan? Sign in to keep your card.");
+  const signIn = /href="([^"]*returnTo=[^"]*)"/u.exec(phone.html)?.[1] ?? "";
+  expect(new URL(signIn).searchParams.get("returnTo")).toBe(link);
+  // Eve is signed in, and it isn't hers.
+  expect((await browserOf(site, "eve").get(link)).text).not.toContain("Is this your plan?");
+  const signedIn = browserOf(site, "asha", "her-phone");
+  expect((await signedIn.get(link)).text).not.toContain("isn't kept");
+  await signedIn.payAt(link);
+  expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
 });

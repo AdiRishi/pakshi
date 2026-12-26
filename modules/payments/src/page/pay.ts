@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
@@ -66,6 +67,23 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   return yield* message(visit, say("closed"), say("closedWhy"), { more: back });
 });
 
+/** The page for signing in, which leads back to this payment. */
+const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
+  const { pages } = (yield* Call).release.definition;
+  const own = visit.framed ? undefined : pages.signIn;
+  const url = new URL(own ?? signInPage, visit.url);
+  url.searchParams.set("returnTo", yield* payUrl(payment));
+  return url.href;
+});
+
+/** Whether the owner of a plan can sign in, so that their card is kept. */
+const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
+  const { accounts } = (yield* Call).release.definition;
+  return accountId === null
+    ? accounts?.join === "anyone"
+    : yield* (yield* Accounts).canSignIn(accountId);
+});
+
 /**
  * The payment as this visitor would pay it, with their account. It answers with a page if they can't
  * go on, for example with the sign-in page. Nothing is saved before they agree.
@@ -75,12 +93,9 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const mustSignIn = yield* needsAccount(saleOf(payment));
   if (mustSignIn && (!person || (payment.accountId !== null && payment.accountId !== person.id))) {
     const { say } = yield* writingFor(visit);
-    const { pages } = (yield* Call).release.definition;
-    const own = visit.framed ? undefined : pages.signIn;
-    const signIn = new URL(own ?? signInPage, visit.url);
-    signIn.searchParams.set("returnTo", yield* payUrl(payment));
-    if (!person) return { page: yield* goOn(visit, signIn.href) };
-    const more = html`<p><a class="button" href="${signIn.href}">${say("signIn")}</a></p>`;
+    const signIn = yield* signInFor(visit, payment);
+    if (!person) return { page: yield* goOn(visit, signIn) };
+    const more = html`<p><a class="button" href="${signIn}">${say("signIn")}</a></p>`;
     return { page: yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 }) };
   }
   const known = (yield* Call).visitor?.guest ?? null;
@@ -115,12 +130,12 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
   if (buyer.page) return buyer.page;
   const now = yield* Clock.currentTimeMillis;
   if (isNoLongerKept(payment, now)) return yield* leave(visit, yield* cameFrom(payment));
-  return yield* showOffer(
-    visit,
-    buyer.payment,
-    yield* offerFor(buyer.payment, now, buyer.payer),
-    tried,
-  );
+  const shown = yield* offerFor(buyer.payment, now, buyer.payer);
+  const mayBeTheirs =
+    shown.kind === "offer" && shown.offer.isForAnother && buyer.payer.accountId === null;
+  const signIn =
+    mayBeTheirs && (yield* ownerCanSignIn(payment)) ? yield* signInFor(visit, payment) : null;
+  return yield* showOffer(visit, buyer.payment, shown, { ...tried, signIn });
 });
 
 export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {
