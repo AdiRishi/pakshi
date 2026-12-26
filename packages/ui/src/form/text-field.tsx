@@ -5,7 +5,7 @@ import {
   PasswordInputToggle,
 } from "@ui-sdk/react/password-input";
 import { Textarea } from "@ui-sdk/react/textarea";
-import type { HTMLInputAutoCompleteAttribute } from "react";
+import { useState, type HTMLInputAutoCompleteAttribute } from "react";
 
 import { useUi } from "../app/context.ts";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
@@ -26,6 +26,11 @@ interface TextFieldProps extends FieldProps<string> {
   unreadable?: string | undefined;
   /** What they can put in at the cursor. */
   pieces?: readonly Piece[];
+  /**
+   * For a field that a scanner types into. It can have the focus on a phone without its keyboard, which
+   * would cover half of the page. A finger in the field opens the keyboard.
+   */
+  isScanned?: boolean;
 }
 
 /** Says that a text is too long. The browser would cut off the end of a pasted one in silence. */
@@ -44,8 +49,10 @@ export const TextField = ({
   isReadOnly = false,
   unreadable,
   pieces = [],
+  isScanned = false,
   ...field
 }: TextFieldProps) => {
+  const [isTouched, setIsTouched] = useState(false);
   const { hasLeft, onBlur } = useHasLeft();
   const { control, putIn } = usePutIn<HTMLInputElement>(field);
   return (
@@ -60,6 +67,8 @@ export const TextField = ({
         placeholder={placeholder}
         autoComplete={autoComplete}
         readOnly={isReadOnly}
+        inputMode={isScanned && !isTouched ? "none" : undefined}
+        onPointerDown={() => setIsTouched(true)}
         {...(autoComplete === "one-time-code" && { autoCapitalize: "none", spellCheck: false })}
         // An address has its own direction, also between Arabic words.
         lang={lang}
