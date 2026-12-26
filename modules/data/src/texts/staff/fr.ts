@@ -55,6 +55,10 @@ export const fr = translation<typeof en>()({
   "did.forms.save_settings": "A modifié les réglages de {thing}",
   "did.reports.export": "A téléchargé le rapport {thing}",
   "draft.changed": "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
+  "neededBy.one":
+    "« {name} » dans {collection} en a encore besoin. Choisissez-y d'abord autre chose, ou supprimez-le.",
+  "neededBy.more":
+    "« {name} » et {more} de plus dans {collection} en ont encore besoin. Choisissez-y d'abord autre chose, ou supprimez-les.",
   "full.taken": "{name} a déjà quelque chose à ce moment-là.",
   "full.then": "{name} n'a plus de place à ce moment-là.",
   "full.now": "{name} n'a plus de place.",

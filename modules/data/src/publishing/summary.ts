@@ -1,6 +1,5 @@
 import { isGallery, type FieldDefinition } from "@repo/definition";
-import { type Json } from "@repo/definition/wire";
-import { isMoney } from "@repo/fields";
+import { isMoney, itemsIn, keyOf, type StoredValue } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -23,14 +22,30 @@ export const fitsInList = (field: FieldDefinition) =>
     field.kind !== "privateLink" &&
     !(field.kind === "text" && field.multiline));
 
+/** What a list shows of a field, or what its search looks through in a group or an address. */
+function shortOf(field: FieldDefinition, value: StoredValue): StoredValue {
+  if (fitsInList(field) || field.kind === "address") return value;
+  if (field.kind !== "group") return null;
+  return itemsIn(field, value).map(({ fields, values }) =>
+    Object.fromEntries(
+      Object.entries(fields).flatMap(([name, inside]) => {
+        const key = keyOf(name, inside);
+        const isPrivate = "private" in inside && inside.private === true;
+        const short = isPrivate ? null : shortOf(inside, values[key] ?? null);
+        return short === null ? [] : [[key, short]];
+      }),
+    ),
+  );
+}
+
 /** The short values of a draft in each language, so that a list never has to read whole drafts. */
 export const summaryOf = Effect.fnUntraced(function* (collection: Collection, draft: Draft) {
   const { languages } = (yield* Call).release.definition;
-  const short = [...collection.fields.values()].filter(({ field }) => fitsInList(field));
+  const fields = [...collection.fields.values()];
   const summary = languages.map((language) => {
     const values = valuesIn(collection, draft, language, languages);
-    const own = short.flatMap(({ key }): [string, Json][] => {
-      const value = values[key] ?? null;
+    const own = fields.flatMap(({ key, field }): [string, StoredValue][] => {
+      const value = shortOf(field, values[key] ?? null);
       return value === null ? [] : [[key, value]];
     });
     return [language, Object.fromEntries(own)];

@@ -699,7 +699,7 @@ it("deletes a whole list, goes on after the window closed, and names the one tha
   await next.getByRole("button", { name: "Go on" }).click();
   const outcome = next.getByRole("alert");
   await expect(outcome).toContainText("29 are deleted. 1 stayed as it was.");
-  await expect(outcome).toContainText("Class outing 1: Club places still needs this.");
+  await expect(outcome).toContainText("Class outing 1: “Noah” in Club places still needs this.");
 });
 
 it("deletes the whole list that somebody saw, and nothing that came in since", async () => {
