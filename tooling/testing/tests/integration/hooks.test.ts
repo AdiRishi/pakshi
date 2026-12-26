@@ -12,7 +12,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { openModules } from "../../src/modules.ts";
 
@@ -117,6 +117,19 @@ it("names the module that waited or broke at a hook, and saves nothing", async (
   expect(await leaving(() => Effect.die(new TypeError("order is undefined")))).toBe(
     "shop failed in members.left.",
   );
+});
+
+it("says in the log which module broke, and nothing that somebody wrote", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const choir = await openChoir(
+    joins("shop", ({ name }) => Effect.die(new TypeError(`${name} has no order`))),
+  );
+  await choir.ask("members.leave", { name: "Asha" });
+  expect(log.mock.calls).toMatchObject([
+    [{ error: "ModuleFailed < TypeError", module: "shop", doing: "members.left" }],
+  ]);
+  expect(JSON.stringify(log.mock.calls)).not.toContain("Asha");
+  log.mockRestore();
 });
 
 it("stops the Runtime from starting if the order can't be right", () => {

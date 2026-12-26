@@ -41,6 +41,11 @@ interface Caller {
   readonly signInPath: string;
 }
 
+/** Pakshi could not do it. The Runtime's log has the reason, under the same ID. */
+class RuntimeFailed extends Error {
+  override readonly name = "RuntimeFailed";
+}
+
 export function callerOf({ extension, actor, signInPath }: Caller): Ask {
   return async (call, input, files = []) => {
     const context = currentContext();
@@ -63,7 +68,7 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
       if (answer.refused.code === "closed") throw closedRedirect(context);
       throw new RefusalError(answer.refused);
     }
-    if ("failed" in answer) throw new Error(answer.failed);
+    if ("failed" in answer) throw new RuntimeFailed(answer.failed);
     // SAFETY: Pakshi's own Runtime answers, in the form that the contract gives for this call.
     return decode(answer.ok) as Answer<typeof call>;
   };

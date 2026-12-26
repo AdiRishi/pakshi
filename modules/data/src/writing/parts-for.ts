@@ -1,6 +1,6 @@
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, forgetInActivity } from "@repo/module/runtime";
+import { Database, forgetNames } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -11,6 +11,7 @@ import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { isPaidFor, refuseWithoutAccount, wasPaidFor } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
+import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
 import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
@@ -78,14 +79,18 @@ export const partsFor = Effect.fnUntraced(function* (
     const files = yield* Files;
     const erased = eraseRecords(collections, followed.names);
     const idsOf = (name: string) => sql.unsafe<object>(`SELECT id FROM ${erasedOf(name)}`);
-    const uses = yield* Effect.forEach(erased, ({ name }) => files.erase(name, idsOf(name)));
-    const lines = yield* Effect.forEach(erased, ({ name }) =>
-      forgetInActivity({ collection: name, ids: idsOf(name) }),
+    const uses = yield* Effect.forEach(erased, ({ collection: { name } }) =>
+      files.erase(name, idsOf(name)),
     );
+    const lines = yield* Effect.forEach(erased, ({ collection }) => {
+      const { name } = collection;
+      const addresses = sql.unsafe<object>(selectEmails(collection, erasedOf(name)));
+      return forgetNames({ collection: name, ids: idsOf(name), addresses });
+    });
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
       ...uses.flat(),
-      ...lines,
+      ...lines.flat(),
       ...erased.map(({ last }) => run(last)),
       run({ text: "DELETE FROM pakshi_erased" }),
     ];

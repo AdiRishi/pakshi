@@ -1,6 +1,6 @@
 import { Records, type RecordName } from "@repo/data";
 import { Email } from "@repo/email";
-import { Call, Events, type EventPayload, readerFor } from "@repo/module/runtime";
+import { Call, Events, type EventPayload, readerFor, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -210,7 +210,7 @@ const sendEmail = Effect.fnUntraced(
   },
   // The site has no email any more, or the address can't be one. The money is where it should be.
   Effect.catchTag("Refusal", (refusal) =>
-    Effect.logWarning("An email about a payment wasn't sent", refusal),
+    log.warning("An email about a payment wasn't sent", refusal),
   ),
 );
 

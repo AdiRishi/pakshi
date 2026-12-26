@@ -38,7 +38,7 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const reader = yield* staffReader;
-  const valueFor = (value: typeof KeptValue.Type) =>
+  const valueFor = (value: KeptValue) =>
     value instanceof Object && "$says" in value ? write(value.$says, reader) : value;
   const { limit, cursor, total: counts, ...asked } = input;
   const { thing, together, kinds, from, until } = asked;
@@ -88,7 +88,7 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
       const about: Said = mayRead
         ? (line.thing_name ?? forStaff.said("log.gone"))
         : forStaff.said("log.hidden");
-      const what = { key: line.did, values: { thing: about, button: line.note ?? "" } };
+      const what = { key: line.did, values: { thing: about, note: line.note ?? "" } };
       return {
         id: line.id,
         at: line.at,
@@ -112,12 +112,15 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
                 name: mayRead && line.thing_name !== null ? write(line.thing_name, reader) : null,
               },
         changes: mayRead
-          ? line.changes.map(({ label, of, entry = null, before, after }) => ({
-              label: of === undefined ? write(label, reader) : `${write(label, reader)} (${of})`,
-              entry,
-              before: valueFor(before),
-              after: valueFor(after),
-            }))
+          ? line.changes
+              .filter(({ needs }) => needs === undefined || mayDo(staff, needs))
+              .map(({ label, of, entry = null, before, after, isForgotten = false }) => ({
+                label: of === undefined ? write(label, reader) : `${write(label, reader)} (${of})`,
+                entry,
+                before: valueFor(before),
+                after: valueFor(after),
+                isForgotten,
+              }))
           : [],
       };
     }),

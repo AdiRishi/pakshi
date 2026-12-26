@@ -5,6 +5,7 @@ import { neededFor, permissionsOf } from "@repo/module/contract";
 import {
   activityAt,
   answering,
+  answerRefusal,
   type Besides,
   dispatcherOf,
   ManyAsked,
@@ -81,10 +82,6 @@ const answerJson = (answer: Answer, status: number, cookies: readonly string[]) 
     }),
   );
 
-const refusedAnswer = (refusal: Refusal): Answer => ({
-  refused: Schema.encodeSync(Refusal)(refusal),
-});
-
 /** The Worker in front has work to do first, and then the same request comes again. */
 class KeysWanted extends Data.TaggedError("KeysWanted")<{
   readonly wanted: readonly WantedKey[];
@@ -110,10 +107,10 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal | KeysWanted, 
     const browser = (yield* Browsers).open(request);
     if (!isFromStudio(request)) {
       const strange = staffRefusal("not_allowed", forStaff.said("onlyStudio"));
-      return answerJson(refusedAnswer(strange), 403, []);
+      return answerJson(yield* answerRefusal(strange), 403, []);
     }
     const answer = yield* work.pipe(
-      Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.succeed(refusedAnswer(refusal))),
+      Effect.catchIf(Schema.is(Refusal), answerRefusal),
       Effect.catchIf(
         (error) => error instanceof KeysWanted,
         (wanted) => Effect.succeed(wanted),

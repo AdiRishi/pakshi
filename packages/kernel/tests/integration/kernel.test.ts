@@ -35,8 +35,13 @@ it("shows staff a failing job until it succeeds", async () => {
   expect(await kitchen.rows("SELECT status, error FROM pakshi_jobs_failed")).toEqual([
     { status: "retrying", error: "The stove is off." },
   ]);
+  const request = () => kitchen.rows("SELECT request FROM pakshi_jobs_failed");
+  const first = await request();
+  expect(await kitchen.deliver({ message, attempts: 2, dead: false })).toBe(false);
+  // Studio shows it, and it finds every attempt in the log.
+  expect(await request()).toEqual(first);
   kitchen.breakStove(false);
-  expect(await kitchen.deliver({ message, attempts: 2, dead: false })).toBe(true);
+  expect(await kitchen.deliver({ message, attempts: 3, dead: false })).toBe(true);
   expect(kitchen.cooked).toEqual(["dal"]);
   expect(await kitchen.rows("SELECT id FROM pakshi_jobs_failed")).toEqual([]);
 });
