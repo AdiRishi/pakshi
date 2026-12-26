@@ -20,10 +20,10 @@ import {
   orderStatuses,
 } from "../contract/orders.ts";
 import { havingAll } from "../finding/terms.ts";
-import { presentOrder } from "../orders/present.ts";
+import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
-import { orderLine, refundedOf } from "./lines.ts";
+import { notedAmong, orderLine, refundedOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 
 const isPaid = "status = 'placed' AND paid_at IS NOT NULL AND fulfilment_state";
@@ -35,6 +35,7 @@ const conditions: Record<ListedOrder["status"], string> = {
   to_send: `${isPaid} IN ('unsent', 'packed') AND collects = 0`,
   to_collect: `${isPaid} = 'unsent' AND collects = 1`,
   ready: `${isPaid} = 'packed' AND collects = 1`,
+  part_sent: `${isPaid} = 'part_sent'`,
   sent: `${isPaid} = 'sent'`,
   collected: `${isPaid} = 'delivered'`,
   cancelled: "status = 'cancelled'",
@@ -48,9 +49,9 @@ type Show = (typeof OrdersAsked.Type)["show"];
  * is still here, because it reads the same words there. The plus signs keep it from sorting all that was
  * ever sent, where the index by time has the newest at once.
  */
-const stillHere = "fulfilment_state IN ('unsent', 'packed')";
+const stillHere = "fulfilment_state IN ('unsent', 'packed', 'part_sent')";
 const views: Record<Show, string> = {
-  to_send: `${stillHere} AND ${conditions.to_send}`,
+  to_send: `${stillHere} AND ((${conditions.to_send}) OR (${conditions.part_sent}))`,
   to_collect: `${stillHere} AND status = 'placed' AND paid_at IS NOT NULL AND collects = 1`,
   unpaid: `${stillHere} AND ((${conditions.started}) OR (${conditions.unpaid}))`,
   sent: "+status = 'placed' AND +fulfilment_state IN ('sent', 'delivered')",
@@ -107,8 +108,11 @@ export const listOrders = Effect.fn("orders.list")(function* (
   const lines = yield* linesOf(ids);
   const refunded = yield* refundedOf(orders);
   const missing = yield* missingOf(ids);
+  const isNoted = yield* notedAmong(ids);
   return {
-    items: orders.map((one) => orderLine(one, lines.get(one.id) ?? [], refunded(one), missing)),
+    items: orders.map((one) =>
+      orderLine(one, lines.get(one.id) ?? [], refunded(one), missing, isNoted(one.id)),
+    ),
     nextCursor,
     total,
     seen,
@@ -142,6 +146,7 @@ export const countWaiting = Effect.fnUntraced(function* () {
 const statesOf: Record<Order["status"], readonly ListedOrder["status"][]> = {
   unpaid: ["unpaid"],
   paid: ["to_send", "to_collect", "ready"],
+  part_sent: ["part_sent"],
   sent: ["sent"],
   collected: ["collected"],
   cancelled: ["cancelled"],
@@ -169,9 +174,8 @@ export const allOrders = Effect.fn("orders.all")(function* ({
   });
   const ids = (yield* checkIds(page.rows)).map(({ id }) => id);
   const orders = inOrderOf(ids, yield* findOrders(isOneOf(sql, "id", ids)));
-  const lines = yield* linesOf(ids);
   return {
-    items: orders.map((one) => presentOrder(one, lines.get(one.id) ?? [])),
+    items: orders.map(yield* presenterFor(ids)),
     nextCursor: page.nextCursor,
     total: page.total,
   };

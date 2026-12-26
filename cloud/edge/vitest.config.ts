@@ -9,6 +9,7 @@ const read = (file: string) => readFileSync(fileURLToPath(import.meta.resolve(fi
 export default workerTests({
   main: "./src/worker.ts",
   miniflare: {
+    bindings: { INSTALLATION: "try" },
     kvNamespaces: ["DIRECTORY"],
     durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
     workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },

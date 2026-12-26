@@ -1,5 +1,5 @@
 import { labelOf } from "@repo/definition";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, keepThingsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -64,7 +64,15 @@ export const eraseRecords = Effect.fnUntraced(function* ({
       forever: false,
     }));
   const deletions = yield* partsFor(collections, changes, now, "account");
-  yield* carryOut([...rules, ...left, ...others, ...deletions]);
+  const { sql } = yield* Database;
+  const theirs = yield* Effect.forEach(owned, ({ name, table }) =>
+    keepThingsOf(account, {
+      kind: "entry",
+      collection: name,
+      ids: sql`SELECT id FROM ${sql(table)} WHERE account_id = ${account}`,
+    }),
+  );
+  yield* carryOut([...rules, ...theirs.flat(), ...left, ...others, ...deletions]);
 });
 
 /**

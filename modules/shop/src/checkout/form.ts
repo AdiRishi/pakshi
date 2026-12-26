@@ -1,12 +1,13 @@
 import { autoComplete, isNumber, type PlaceForm, type PlacePart } from "@repo/addresses";
 import type { Reader } from "@repo/definition/texts";
 import { describeThing, moneyText } from "@repo/definition/values";
-import { button, form, formParts, hidden, html, notice } from "@repo/pages";
+import { attributes, form, formParts, hidden, html, notice } from "@repo/pages";
 
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { type Field, fieldsOf, type Mistakes, type Typed } from "./answers.ts";
 import { followCountry, ofCountry, showFields } from "./follow-country.ts";
-import { textOf, type Difference, type Quote } from "./quote.ts";
+import { followDelivery, ofDelivery } from "./follow-delivery.ts";
+import { deliveryOf, textOf, totalWith, type Difference, type Quote } from "./quote.ts";
 
 export interface Shown {
   readonly path: string;
@@ -44,9 +45,10 @@ const tell = (difference: Difference, say: SayToBuyers, currency: string) => {
 const nameOfCountry = (country: string, { locale }: Reader) =>
   new Intl.DisplayNames(locale, { type: "region" }).of(country) ?? country;
 
-/** What is in the order and what it costs, before the delivery. */
+/** What is in the order and what it costs. */
 const sums = (
-  { things, code, subtotal, discount }: Quote,
+  { things, code, discount }: Quote,
+  chosen: { readonly price: string; readonly total: string } | undefined,
   say: SayToBuyers,
   money: (minorUnits: number) => string,
 ) =>
@@ -65,46 +67,72 @@ const sums = (
         <dd>${money(-discount)}</dd>
       </div>`
     }
-    <div class="total">
-      <dt>${say("beforeDelivery")}</dt>
-      <dd>${money(subtotal - discount)}</dd>
-    </div>
+    ${
+      chosen &&
+      html`<div>
+          <dt>${say("forDelivery")}</dt>
+          <dd id="${ofDelivery.price}">${chosen.price}</dd>
+        </div>
+        <div class="total">
+          <dt>${say("total")}</dt>
+          <dd id="${ofDelivery.total}" aria-live="polite">${chosen.total}</dd>
+        </div>`
+    }
   </dl>`;
 
-const deliveries = (
-  { quote, typed, mistakes, language }: Shown,
+type Way = Quote["deliveries"][number];
+
+/** What the page says for one way of delivery. */
+const writeWay = (
+  quote: Quote,
+  way: Way,
   say: SayToBuyers,
   money: (minorUnits: number) => string,
 ) => {
-  const ways = quote.deliveries;
-  if (!ways.length)
+  const amount = totalWith(quote, way);
+  const total = money(amount);
+  return {
+    amount,
+    total,
+    price: way.price === 0 ? say("free") : money(way.price),
+    button: amount === 0 ? say("placeOrder") : say("pay", { amount: total }),
+  };
+};
+
+const deliveries = (
+  { quote, language }: Shown,
+  chosen: Way | undefined,
+  say: SayToBuyers,
+  money: (minorUnits: number) => string,
+) => {
+  if (!chosen)
     return notice(say("none", { country: nameOfCountry(quote.country, language) }), true);
-  // With one way there is nothing to choose.
-  const chosen = ways.length === 1 ? ways[0]?.id : typed.delivery;
   return html`<fieldset class="field">
     <legend>${say("delivery")}</legend>
-    ${ways.map(
-      ({ id, name, help, price }, index) =>
-        html`<label class="check"
-          ><input
-            type="radio"
-            name="delivery"
-            value="${id}"
-            ${index === 0 && html`id="field-delivery"`}
-            ${id === chosen && html`checked`}
-          />
-          <span
-            >${name}, <strong>${price === 0 ? say("free") : money(price)}</strong>${
-              help && html`<span class="help"><br />${help}</span>`
-            }</span
-          ></label
-        >`,
-    )}
-    ${mistakes.delivery !== undefined && html`<p class="wrong">${mistakes.delivery}</p>`}
+    ${quote.deliveries.map((way) => {
+      const { amount, total, price, button } = writeWay(quote, way, say, money);
+      return html`<label class="check"
+        ><input${attributes({
+          type: "radio",
+          name: "delivery",
+          value: way.id,
+          checked: way === chosen,
+          "data-amount": amount,
+          "data-price": price,
+          "data-total": total,
+          "data-button": button,
+        })} />
+        <span
+          >${way.name}, <strong>${price}</strong>${
+            way.help && html`<span class="help"><br />${way.help}</span>`
+          }</span
+        ></label
+      >`;
+    })}
   </fieldset>`;
 };
 
-/** The page for the address and the delivery. */
+/** The page for the address and the delivery, whose button asks for the money. */
 export function checkoutForm(shown: Shown) {
   const { path, back, quote, countries, language, place, typed, mistakes } = shown;
   const { codeProblem, trouble } = shown;
@@ -112,6 +140,8 @@ export function checkoutForm(shown: Shown) {
   const parts = formParts(language);
   const money = (minorUnits: number) => moneyText(minorUnits, quote.currency, language.locale);
   const collects = quote.deliveries.some((way) => way.collects);
+  const chosen = deliveryOf(quote, typed.delivery);
+  const ofChosen = chosen && writeWay(quote, chosen, say, money);
   const { input, select } = parts;
   const ofPlace = (part: PlacePart) => {
     const about = {
@@ -151,7 +181,6 @@ export function checkoutForm(shown: Shown) {
     ["email", say("email")],
     ["name", say("name")],
     ["phone", say("phone")],
-    ["delivery", say("delivery")],
     ...place.rows.flat().map((part) => [part, place.labels[part]] as const),
   ];
   const wrong = labels.flatMap(([name, label]) => {
@@ -162,14 +191,14 @@ export function checkoutForm(shown: Shown) {
   return {
     title: say("title"),
     wide: true,
-    ...(countries.length > 1 && { script: followCountry }),
+    script: `${followDelivery}${countries.length > 1 ? followCountry : ""}`,
     body: html`<p class="lead">${say("lead")}</p>
       ${parts.mistakes(wrong)} ${trouble !== null && notice(trouble, true)}
       <div id="${ofCountry.sums}">
         ${quote.differences.map((difference) => notice(tell(difference, say, quote.currency)))}
         ${codeProblem !== null && notice(codeProblem)}
         <h2>${say("yourOrder")}</h2>
-        ${sums(quote, say, money)}
+        ${sums(quote, ofChosen, say, money)}
       </div>
       ${form(
         { to: path },
@@ -177,6 +206,7 @@ export function checkoutForm(shown: Shown) {
         html`<button hidden></button>`,
         html`<div id="${ofCountry.seen}">
           ${hidden("seen", textOf(quote))}${hidden(fieldsOf, quote.country)}
+          ${ofChosen && hidden("total", String(ofChosen.amount))}
         </div>`,
         input({
           name: "email",
@@ -206,21 +236,17 @@ export function checkoutForm(shown: Shown) {
         </div>`,
         countries.length > 1 ? chooseCountry : hidden("country", quote.country),
         html`<div id="${ofCountry.place}">
-          ${deliveries(shown, say, money)}
+          ${deliveries(shown, chosen, say, money)}
           ${
-            quote.deliveries.length > 0 && [
+            ofChosen && [
               html`<h2>${say("address")}</h2>
                 ${collects && html`<p>${say("addressOnly")}</p>`}`,
               place.rows.flat().map(ofPlace),
+              html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`,
             ]
-          }
-          ${
-            // With another country there may be a way.
-            (quote.deliveries.length > 0 || countries.length > 1) && button(say("goOn"))
           }
         </div>`,
       )}
-      <p class="help">${say("goOnWhy")}</p>
       <p class="others"><a href="${back}" target="_top">${say("back")}</a></p>`,
   };
 }

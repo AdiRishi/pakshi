@@ -1,6 +1,6 @@
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, forgetNames } from "@repo/module/runtime";
+import { Call, Database, forgetThings } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -99,7 +99,7 @@ export const partsFor = Effect.fnUntraced(function* (
     const lines = yield* Effect.forEach(erased, ({ collection }) => {
       const { name } = collection;
       const addresses = sql.unsafe<object>(selectEmails(collection, erasedOf(name)));
-      return forgetNames({ collection: name, ids: idsOf(name), addresses });
+      return forgetThings({ kind: "entry", collection: name, ids: idsOf(name), addresses });
     });
     return [
       ...erased.flatMap(({ steps }) => steps.map(run)),
@@ -163,7 +163,12 @@ const accountsIn = (changes: readonly Change[]): readonly Named[] =>
         const id = values[key];
         return Predicate.isString(id) ? [{ name, id }] : [];
       });
-    const owner = "record" in change ? change.record.accountId : null;
+    const owner =
+      "record" in change
+        ? change.record.accountId
+        : "edit" in change
+          ? (change.edit.accountId ?? null)
+          : null;
     const named = idsIn(
       "record" in change ? change.record.values : "edit" in change ? change.edit.values : {},
     );

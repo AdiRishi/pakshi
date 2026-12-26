@@ -7,7 +7,7 @@ import { accountId, dyingConnection, liveModulesOf, runtimeCode } from "@repo/te
 import * as Schema from "effect/Schema";
 
 import { type Cloud, openCloud, type Outcome, type Wish } from "../src/index.ts";
-import { fakeCloud, type FakeCloud } from "./fake-cloud.ts";
+import { fakeCloud, type FakeCloud, scriptOf } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 
 const definition: SiteDefinition = {
@@ -97,8 +97,8 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
   const converge = () => cloud.converge(project, record);
 
   /** Uploads what is missing, and says what was. */
-  async function upload({ manifest, files }: Build) {
-    const offer = foundBy(await cloud.offerBuild(project, manifest));
+  async function upload({ manifest, files }: Build, needed: readonly string[] = []) {
+    const offer = foundBy(await cloud.offerBuild(project, manifest, needed));
     for (const { hash } of offer.missing)
       account.putObject(`projects/${id}/files/${hash}`, new Uint8Array(files.get(hash) ?? []));
     return { build: offer.build, missing: offer.missing };
@@ -178,11 +178,11 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     /** What the live Runtime is bound to under a name. */
     boundTo: (name: string) =>
       account.scripts
-        .get(`runtimes/${project.name}`)
+        .get(scriptOf.runtime(project.name))
         ?.bindings.find((binding) => binding.name === name),
     /** The file with the modules of the project's site, beside the version that visitors get. */
     addedModules() {
-      const script = account.scripts.get(`runtimes/${project.name}`);
+      const script = account.scripts.get(scriptOf.runtime(project.name));
       const [database] = account.databases.values();
       return script && database && liveModulesOf(script, database);
     },

@@ -794,6 +794,52 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  cloud/engine:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/cloud-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@repo/cloud-projects':
+        specifier: workspace:*
+        version: link:../projects
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@effect/platform-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@pakshi/cli':
+        specifier: workspace:*
+        version: link:../../apps/cli
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   cloud/infra:
     dependencies:
       '@alchemy.run/cloudflare':
@@ -802,6 +848,9 @@ importers:
       '@repo/cloud-edge':
         specifier: workspace:*
         version: link:../edge
+      '@repo/cloud-engine':
+        specifier: workspace:*
+        version: link:../engine
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
@@ -824,6 +873,9 @@ importers:
 
   cloud/projects:
     dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
       '@repo/cloud-contract':
         specifier: workspace:*
         version: link:../contract
@@ -843,6 +895,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
@@ -943,6 +998,9 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.171.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -952,6 +1010,9 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.95.0(@types/react@19.3.4)(react@19.3.1)
       pakshi:
         specifier: workspace:*
         version: link:../../packages/pakshi

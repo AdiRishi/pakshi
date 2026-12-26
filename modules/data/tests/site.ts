@@ -149,6 +149,8 @@ const accountsInMemory = Layer.effectContext(
         chosenIn: () => Effect.map(id, (known) => (known === "ravi" ? "INR" : null)),
       }),
       Context.add(Accounts, {
+        bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+        countUninvited: Effect.succeed(0),
         describe: (ids) =>
           Effect.succeed(
             new Map(

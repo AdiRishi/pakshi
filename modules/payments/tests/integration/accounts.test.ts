@@ -177,7 +177,7 @@ it("stops the subscriptions of an account that is deleted, and keeps the books",
   const asha = browserOf(site, "asha");
   const id = await asha.buy({ title: "Membership", every: "month", opens: { videos: "all" } });
   const open = await asha.start({ title: "A course", opens: { courses: "ragas" } });
-  await site.during(tell(accounts, "erased", { account: "asha" }));
+  await site.during(tell(accounts, "erased", { account: "asha", addresses: [] }));
   await site.settleDown();
   expect(site.events.map(({ name }) => name)).toContain("subscription.ended");
   await site.advance(40 * day);

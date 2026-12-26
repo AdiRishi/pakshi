@@ -64,9 +64,9 @@ it("keeps a project offline until all data of a backup is there", async () => {
   expect(await xenia.status()).toMatchObject({ restoring: true, working: null, live: null });
   expect(await fill(xenia, "SELECT 1, 'two'")).toEqual([[[1, "two"]]]);
 
-  await local.press("projects", "suspend", xenia.projectId);
-  await expect(fill(xenia, "SELECT 1")).rejects.toThrow("suspended");
-  await local.press("projects", "bring-back", xenia.projectId);
+  await xenia.takeOffline();
+  await expect(fill(xenia, "SELECT 1")).rejects.toThrow("was taken offline");
+  await xenia.bringBack();
   expect(await fill(xenia, "SELECT 1")).toEqual([[[1]]]);
   expect(await xenia.page()).toBeNull();
 
@@ -180,7 +180,7 @@ it("takes the records back once when two people want it at the same time", async
   expect((await thea.status()).rewind).toMatchObject({ id: second.id, undo: expect.any(Date) });
 });
 
-it("leaves the data of a project alone while it is deleted or suspended", async () => {
+it("leaves the data of a project alone while it is deleted or offline", async () => {
   const [rosa, quinn] = [await invite("rosa"), await invite("quinn")];
   await rosa.deploy("one");
   await quinn.deploy("one");
@@ -189,14 +189,12 @@ it("leaves the data of a project alone while it is deleted or suspended", async 
     ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) }));
 
   // It is wanted, and right before it begins somebody takes the site offline.
-  before("/deploy/database/moment", () =>
-    local.press("projects", "suspend", rosa.projectId).then(() => {}),
-  );
+  before("/deploy/database/moment", () => rosa.takeOffline());
   await rewind(rosa).catch(() => {});
   await local.advance("3 minutes");
   expect(await rosa.page()).toBeNull();
-  await expect(rewind(rosa)).rejects.toThrow("suspended");
-  await local.press("projects", "bring-back", rosa.projectId);
+  await expect(rewind(rosa)).rejects.toThrow("was taken offline");
+  await rosa.bringBack();
   await local.advance("5 minutes");
   expect(await rosa.page()).toBe("one");
   expect(await rosa.status()).toMatchObject({

@@ -40,14 +40,19 @@ export function useQuery<I, O>(query: Query<I, O>, ...input: Args<I>): UsedQuery
       setRunning((count) => count + 1);
       try {
         const data = await query(...asked.input);
-        if (own !== last) return;
+        if (own !== last) return true;
         setFound({ data, for: asked.text });
         setFailure(null);
+        return true;
       } catch (error) {
-        if (own !== last) return;
-        if (isRedirect(error)) return router.navigate(router.resolveRedirect(error).options);
+        if (own !== last) return true;
+        if (isRedirect(error)) {
+          await router.navigate(router.resolveRedirect(error).options);
+          return true;
+        }
         // SAFETY: The router and React show whatever is thrown while a component renders.
         setFailure({ error: error as Error, for: asked.text });
+        return false;
       } finally {
         setRunning((count) => count - 1);
       }

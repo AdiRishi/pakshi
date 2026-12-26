@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 
 import type { Outcomes } from "@repo/data/contract/importing";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
@@ -36,9 +36,21 @@ interface ToImport {
   readonly isPublished: boolean;
 }
 
-const sourceOf = ({ entry }: NamedEntry, { files }: Converted, found: Found) =>
-  createHash("sha256")
-    .update(JSON.stringify([entry, files.map(({ file }) => found.get(file)?.hash ?? null)]))
+const sourceOf = (
+  { key }: Target,
+  { entry, account }: NamedEntry,
+  { files }: Converted,
+  found: Found,
+) =>
+  createHmac("sha256", key)
+    .update(
+      JSON.stringify([
+        entry,
+        files.map(({ file }) => found.get(file)?.hash ?? null),
+        // An empty cell says something else than no column.
+        ...(account === undefined ? [] : [account]),
+      ]),
+    )
     .digest("hex");
 
 type Found = ReadonlyMap<string, ImportFile>;
@@ -82,7 +94,7 @@ const findOut = (target: Target, entries: readonly NamedEntry[], files: Found) =
       report(`names ${file}${why}`);
       return null;
     });
-    const source = sourceOf(named, converted, files);
+    const source = sourceOf(target, named, converted, files);
     const before = known.get(converted.entry.id);
     const plan = !before
       ? "new"
@@ -121,7 +133,8 @@ const count = (entries: number) => (entries === 1 ? "1 entry" : `${entries} entr
 
 /** What the folder has for this collection: one file for each entry, or a spreadsheet of records. */
 const readEntries = Effect.fnUntraced(function* (folder: string, target: Target) {
-  if (target.made === "records") return yield* readTable(folder, target);
+  if (target.made === "records" || target.made === "people")
+    return yield* readTable(folder, target);
   const { entries, mistakes } = yield* readFolder(folder);
   const [, second] = entries;
   if (target.made !== "single" || !second) return { entries, mistakes };
@@ -167,6 +180,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const toPublish = all.filter(
     ({ plan, isPublished }) =>
       publish &&
+      target.made !== "people" &&
       (target.made !== "records" || target.moderated) &&
       plan !== "left" &&
       !(plan === "same" && isPublished),
@@ -271,12 +285,22 @@ export const importFolder = Effect.fn("importFolder")(function* (
 
   const namesOf = (some: readonly ToImport[]) =>
     some.map(({ converted }) => converted.name).filter((name) => !left.has(name));
+  /** The file says something else, and what is there stays. */
+  const isSame = ({ converted, plan }: ToImport) =>
+    plan === "changed" && checked.same.has(converted);
+  const bringsPeople =
+    target.made === "people" ||
+    all.some(({ converted: { entry } }) => entry.account) ||
+    Object.values(target.fields).some(({ kind }) => kind === "account");
+  const uninvited =
+    bringsPeople && !dryRun ? yield* ask(() => staff.call("import.uninvited", {})) : 0;
   return {
     made: target.made,
+    uninvited,
     moderated: target.moderated,
     new: namesOf(all.filter(({ plan }) => plan === "new")),
-    changed: namesOf(all.filter(({ plan }) => plan === "changed")),
-    same: namesOf(all.filter(({ plan }) => plan === "same")),
+    changed: namesOf(all.filter((one) => one.plan === "changed" && !isSame(one))),
+    same: namesOf(all.filter((one) => one.plan === "same" || isSame(one))),
     left: [...left],
     published: namesOf(toPublish),
     remarks: [...leftOut, ...checked.remarks],

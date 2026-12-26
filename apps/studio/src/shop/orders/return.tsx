@@ -1,15 +1,5 @@
-import { nameOfThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import {
-  CheckField,
-  FormDialog,
-  MoneyField,
-  Notice,
-  NumberField,
-  RadioField,
-  toast,
-  useForm,
-} from "@repo/ui";
+import { CheckField, FormDialog, MoneyField, Notice, RadioField, toast, useForm } from "@repo/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -22,17 +12,20 @@ import { words as ofMoney } from "../../money/words.ts";
 import { useCan, useHasSecondStep } from "../../shell/me.ts";
 import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
+import { type Chosen, chosenOf, Counts } from "./counts.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
 interface ReturnProps {
   order: Order;
+  /** `shelf`: it never leaves. `buyer`: it came back. */
+  from: "shelf" | "buyer";
   onClose: () => void;
 }
 
 interface Asked {
   /** How many of each line, by its ID. */
-  readonly counts: Readonly<Record<string, number>>;
+  readonly counts: Chosen;
   readonly restock: boolean;
   readonly money: "refund" | "keep" | null;
   /** What somebody wrote in the place of the usual amount, in the smallest unit. */
@@ -40,7 +33,7 @@ interface Asked {
 }
 
 /** Some things of an order come back, or can't be sent, with their money or without. */
-export function Return({ order, onClose }: ReturnProps) {
+export function Return({ order, from, onClose }: ReturnProps) {
   const text = useWords(words);
   const ofPayments = useWords(ofMoney);
   const money = useMoney();
@@ -49,10 +42,12 @@ export function Return({ order, onClose }: ReturnProps) {
   const hasSecondStep = useHasSecondStep();
   const call = useOrderCall();
   const currency = useSite().shop?.currency ?? "";
-  const { id, buyer, status, sentAt, canComeBack } = order;
-  const lines = order.lines.filter(({ left }) => left > 0);
+  const { id, buyer, status, canLeaveOut } = order;
+  const isHere = from === "shelf";
+  const mostOf = ({ toSend, withBuyer }: Order["lines"][number]) => (isHere ? toSend : withBuyer);
+  const lines = order.lines.filter((line) => mostOf(line) > 0);
   const [only] = lines;
-  const isOne = lines.length === 1 && only?.left === 1;
+  const isOne = lines.length === 1 && only !== undefined && mostOf(only) === 1;
   // It names this dialog, so that nothing comes back twice if the first answer gets lost.
   const [once] = useState(() => crypto.randomUUID());
   const [isConnecting, setIsConnecting] = useState(false);
@@ -68,10 +63,7 @@ export function Return({ order, onClose }: ReturnProps) {
   const paysIn = ({ money: chosen }: Asked) =>
     canRefund && (chosen ?? (mostUnits > 0 ? "refund" : "keep")) === "refund";
   const thingsIn = ({ counts, restock }: Asked) =>
-    lines.flatMap(({ id: line }) => {
-      const quantity = counts[line] ?? 0;
-      return quantity > 0 ? [{ line, quantity, restock }] : [];
-    });
+    chosenOf(lines, counts).map((one) => ({ ...one, restock }));
 
   const form = useForm<Asked>({
     saved: {
@@ -91,8 +83,8 @@ export function Return({ order, onClose }: ReturnProps) {
         setIsConnecting(true);
         return;
       }
-      if (amount) await call("orders.take_back_and_refund", { id, once, things, amount });
-      else await call("orders.take_back", { id, once, things });
+      if (amount) await call("orders.take_back_and_refund", { id, once, from, things, amount });
+      else await call("orders.take_back", { id, once, from, things });
       toast.success(amount ? text.isRefunded(money(amount), buyer.name) : text.isNoted);
       onClose();
     },
@@ -115,7 +107,7 @@ export function Return({ order, onClose }: ReturnProps) {
   const amount = pays ? amountIn(values) : undefined;
   // Until then the amount is the one of what was chosen before.
   const isAsking = prepared.isLoading || (pays && !values.typed && price.isFetching);
-  const isAll = lines.every(({ id: line, left }) => values.counts[line] === left);
+  const isAll = lines.every((line) => values.counts[line.id] === mostOf(line));
   const happens = [
     amount ? sayRefund(amount, most, buyer.name) : text.noMoney,
     amount && prepared.data && whoGivesBack(prepared.data),
@@ -128,8 +120,8 @@ export function Return({ order, onClose }: ReturnProps) {
         if (!isOpen) onClose();
       }}
       form={{ ...form, isSaving: form.isSaving || isAsking }}
-      title={sentAt === null ? text.leaveOutTitle : text.returnTitle}
-      description={sentAt === null ? text.leaveOutHelp : text.returnHelp}
+      title={isHere ? text.leaveOutTitle : text.returnTitle}
+      description={isHere ? text.leaveOutHelp : text.returnHelp}
       submit={amount ? text.confirmRefund(money(amount)) : text.confirmReturn}
       needsPerson={
         pays && things.length
@@ -137,29 +129,17 @@ export function Return({ order, onClose }: ReturnProps) {
           : undefined
       }
     >
-      <div className="grid gap-3">
-        {lines.map((line) => (
-          <NumberField
-            key={line.id}
-            label={nameOfThing(line)}
-            hasSteps
-            min={0}
-            max={line.left}
-            unit={text.howMany(line.left)}
-            value={values.counts[line.id] ?? 0}
-            onChange={(count) => {
-              form.change("counts", { ...values.counts, [line.id]: count ?? 0 });
-              form.change("typed", null);
-            }}
-          />
-        ))}
-        {form.field("counts").error !== undefined && (
-          <p role="alert" className="text-destructive">
-            {text.nothing}
-          </p>
-        )}
-      </div>
-      {isAll && canComeBack === "some" && <Notice tone="waiting">{text.rather}</Notice>}
+      <Counts
+        lines={lines}
+        mostOf={mostOf}
+        counts={values.counts}
+        onChange={(counts) => {
+          form.change("counts", counts);
+          form.change("typed", null);
+        }}
+        error={form.field("counts").error}
+      />
+      {isAll && isHere && canLeaveOut === "some" && <Notice tone="waiting">{text.rather}</Notice>}
       <CheckField label={text.restock} hint={text.restockHint} {...form.field("restock")} />
       {canRefund && (
         <RadioField

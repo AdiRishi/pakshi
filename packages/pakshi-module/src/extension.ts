@@ -10,7 +10,7 @@ import {
   type Site,
 } from "pakshi/extension";
 
-type Needs = "accounts" | "payments" | "email";
+type Needs = "accounts" | "payments" | "email" | "shop";
 type Host<D extends Collections, N extends Needs, E extends Record<string, Fields> = {}> = Site<
   { name: string; timeZone: string; languages: readonly [string]; data: D; events: E } & ([
     N,
@@ -20,7 +20,8 @@ type Host<D extends Collections, N extends Needs, E extends Record<string, Field
     ("accounts" extends N ? { accounts: { join: "anyone" } } : {}) &
     ("payments" extends N
       ? { payments: { currencies: { readonly [C in Currency]: "stripe" } } }
-      : {})
+      : {}) &
+    ("shop" extends N ? { shop: { deliverTo: readonly string[] } } : {})
 >;
 type Own<D extends Collections, E extends Record<string, Fields>, N extends Needs> = Pick<
   Host<D, N>,
@@ -72,8 +73,15 @@ export const defineExtension =
   }: {
     /** Permanent. Its data belongs to this name. */
     id: string;
-    data: D & DataCheck<NoInfer<D>, "accounts" extends NoInfer<N> ? true : false>;
-    /** Features that the site must have. You get `own.system.accounts` and `own.payments`, which work with your own data. A sale in a currency that the site doesn't collect is refused as "invalid", before anything is held. */
+    data: D &
+      DataCheck<
+        NoInfer<D>,
+        "accounts" extends NoInfer<N> ? true : false,
+        never,
+        true,
+        "shop" extends NoInfer<N> ? true : false
+      >;
+    /** Features that the site must have. You get `own.system.accounts` and `own.payments`, which work with your own data. With `"shop"`, a field can point at `"shop/products"`. A sale in a currency that the site doesn't collect is refused as "invalid", before anything is held. */
     needs?: readonly N[];
     events?: E & EventCheck<NoInfer<E>>;
     setup: (own: Own<D, E, N>, options: Options) => Methods;

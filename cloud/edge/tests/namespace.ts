@@ -1,16 +1,26 @@
+import { env } from "cloudflare:workers";
+
+import { scriptNames } from "../src/names.ts";
+
 interface Asked {
   readonly project: string;
   readonly door: string;
   readonly path: string;
 }
 
-/** Workers for Platforms only runs on Cloudflare. This one has the projects that `answers` has. */
+/**
+ * Workers for Platforms only runs on Cloudflare. This one has the scripts of the projects and the
+ * previews that `answers` has.
+ */
 export function fakeNamespace(answers: {
   readonly [project: string]: (request: Request) => Promise<Response> | Response;
 }) {
   const asked: Asked[] = [];
   const namespace: Pick<DispatchNamespace, "get"> = {
-    get: (project, args) => {
+    get: (script, args) => {
+      const isOf = (name: string) =>
+        Object.values(scriptNames).some((nameOf) => nameOf(env.INSTALLATION, name) === script);
+      const project = Object.keys(answers).find(isOf) ?? "";
       const answer = answers[project];
       const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         // As Cloudflare says it.

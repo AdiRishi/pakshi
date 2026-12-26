@@ -9,6 +9,7 @@ import { usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
 import { useMoney } from "../../money/names.ts";
 import { useMoneyList } from "../../money/use-list.ts";
+import { NoteMark } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
@@ -28,6 +29,7 @@ const statuses = [
   "to_send",
   "to_collect",
   "ready",
+  "part_sent",
   "started",
   "unpaid",
   "sent",
@@ -124,7 +126,12 @@ function Orders(props: OrdersProps) {
       name: "status",
       label: text.state,
       onPhone: "below",
-      cell: (order) => <OrderMark order={order} />,
+      cell: (order) => (
+        <span className="inline-flex flex-wrap gap-x-3">
+          <OrderMark order={order} />
+          {order.hasNotes && <NoteMark />}
+        </span>
+      ),
     },
     {
       name: "things",

@@ -6,6 +6,7 @@ import type {
   Fields,
   Problem,
   ReferenceField,
+  ShopProducts,
   Simplify,
   Taken,
   WrittenText,
@@ -22,13 +23,19 @@ import type { Extension, PaymentProvider, SiteDefinition } from "./site-definiti
  * compiler prints first, and leaves every other key as it was written.
  */
 
-type BadReference<D, F> = {
+type BadReference<D, F, HasShop> = {
   [K in keyof F]: F[K] extends ReferenceField<infer To, any, any>
     ? To extends keyof D
       ? never
-      : `${K & string} points at "${To}", and data has no collection of that name.`
+      : PointsNowhere<K, To, HasShop>
     : never;
 }[keyof F];
+/** `never` for a product, if the site sells some. */
+type PointsNowhere<K, To extends string, HasShop> = To extends ShopProducts
+  ? HasShop extends true
+    ? never
+    : `${K & string} points at a product. Add shop to the site, or needs: ["shop"] to the extension.`
+  : `${K & string} points at "${To}", and data has no collection of that name.`;
 /** `max` names a required number in the collection that the reference points at. */
 type BadMax<D, F, Q> = Q extends readonly (infer One)[]
   ? BadMax<D, F, One>
@@ -67,9 +74,9 @@ type NamesPerson<F> = {
 }[keyof F];
 /** Without the fields that can't exist, which their builder has reported already. */
 type Possible<F> = { [K in keyof F as [F[K]] extends [never] ? never : K]: F[K] };
-type Across<D, C, HasAccounts, L extends string, HasEmail> =
+type Across<D, C, HasAccounts, L extends string, HasEmail, HasShop> =
   C extends Collection<any, infer F, any, infer O, infer Q>
-    ? | BadReference<D, Possible<F>>
+    ? | BadReference<D, Possible<F>, HasShop>
       | BadMax<D, F, Q>
       | BadDefault<Possible<F>, L>
       | (O extends true
@@ -85,10 +92,16 @@ type Across<D, C, HasAccounts, L extends string, HasEmail> =
           : never)
     : never;
 /** What must hold for the collections of a site or an extension, which doesn't know the languages. */
-export type DataCheck<D, HasAccounts, L extends string = never, HasEmail = true> = {
-  readonly [N in keyof D]: [Across<D, D[N], HasAccounts, L, HasEmail>] extends [never]
+export type DataCheck<
+  D,
+  HasAccounts,
+  L extends string = never,
+  HasEmail = true,
+  HasShop = false,
+> = {
+  readonly [N in keyof D]: [Across<D, D[N], HasAccounts, L, HasEmail, HasShop>] extends [never]
     ? D[N]
-    : Problem<Across<D, D[N], HasAccounts, L, HasEmail>>;
+    : Problem<Across<D, D[N], HasAccounts, L, HasEmail, HasShop>>;
 };
 
 /** The fields of something that isn't a collection, such as what staff fill in before a button runs. */
@@ -237,7 +250,8 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
       S[K],
       S extends { accounts: object } ? true : false,
       LanguagesOf<S>,
-      S extends { email: object } ? true : false
+      S extends { email: object } ? true : false,
+      S extends { shop: object } ? true : false
     >
   : K extends "accounts" | "payments" | "shop" | "pages" | "email"
     ? Options<S, K>

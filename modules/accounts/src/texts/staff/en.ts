@@ -1,4 +1,6 @@
 export const en = {
+  "address.hadBySeveral":
+    "Several people here had the address {email} before. Write the one that each has now.",
   "address.proven":
     'They have signed in already, so it takes a code to give them another address, with "Change the address".',
   "address.taken": "Somebody here has this address already.",

@@ -4,6 +4,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { readText } from "./read-text.ts";
+
 const inOneLanguage = {
   fields: Schema.Record(Schema.String, Schema.Json),
   oldAddresses: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -28,9 +30,13 @@ const decode = decodeInput(Schema.fromJsonString(EntryFile));
 export interface NamedEntry {
   /** What tells it from the others: the name of its file without `.json`, or the key of its row. */
   readonly name: string;
+  /** What the command calls it, where its name has the address of somebody. */
+  readonly shownAs?: string;
   /** Where it is, for messages. */
   readonly file: string;
   readonly entry: EntryFile;
+  /** The email address of whom a record belongs to, or `null` for nobody. */
+  readonly account?: string | null;
 }
 export interface Mistake {
   readonly file: string;
@@ -58,7 +64,7 @@ export const readFolder = Effect.fnUntraced(function* (folder: string) {
   const entries: NamedEntry[] = [];
   const mistakes: Mistake[] = [];
   for (const file of files)
-    yield* fs.readFileString(path.join(folder, file)).pipe(
+    yield* readText(path.join(folder, file)).pipe(
       Effect.flatMap(decode),
       Effect.match({
         onSuccess: (entry) =>

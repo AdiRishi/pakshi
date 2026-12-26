@@ -1,3 +1,4 @@
+import { scriptNames } from "@repo/cloud-edge/names";
 import * as Effect from "effect/Effect";
 
 import { findTags } from "../account/scripts.ts";
@@ -14,15 +15,18 @@ import {
 } from "./labels.ts";
 
 /**
- * The three scripts of a project. Each has the project's name, in a namespace of its own. The
- * Runtime's script also has the site's object, and with it the project's database.
+ * The three scripts of a project, each in a namespace of its own. The Runtime's script also has the
+ * site's object, and with it the project's database.
  */
 export const scriptsOf = ({ name }: Pick<Project, "name">) =>
-  Effect.map(Platform, ({ sites, siteCandidates, runtimes }) => ({
-    site: { namespace: sites, name },
-    siteCandidate: { namespace: siteCandidates, name },
-    runtime: { namespace: runtimes, name },
-  }));
+  Effect.map(Platform, ({ prefix, sites, siteCandidates, runtimes }) => {
+    const site = scriptNames.site(prefix, name);
+    return {
+      site: { namespace: sites, name: site },
+      siteCandidate: { namespace: siteCandidates, name: site },
+      runtime: { namespace: runtimes, name: scriptNames.runtime(prefix, name) },
+    };
+  });
 
 /** The tags of all three scripts, or `null` for one that isn't there. */
 const findAllTags = Effect.fnUntraced(function* (project: Pick<Project, "name">) {
