@@ -207,6 +207,8 @@ export async function openSite({ definition: site = definition, bankIs, seller }
         chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
+          bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+          countUninvited: Effect.succeed(0),
           describe,
           titles: () => Effect.succeed(new Map()),
           canSignIn: () => Effect.succeed(true),

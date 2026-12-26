@@ -20,6 +20,8 @@ export { Account } from "./cloudflare/account.ts";
 export { uploadAssets } from "./cloudflare/assets.ts";
 export {
   type ApiCall,
+  type ApiPath,
+  at,
   call,
   Cloudflare,
   ensure,
@@ -46,6 +48,7 @@ export { exportObject } from "./cloudflare/objects.ts";
 export { createBucket, deleteBucket, deleteFiles, findBucket } from "./cloudflare/storage.ts";
 export { createVectors, deleteVectors, findVectors, listVectors } from "./cloudflare/vectors.ts";
 export { codeUpdate, type NewBinding } from "./cloudflare/workers.ts";
+export { Failures, failuresIn, LogLine, type LogOfSite, requestIn } from "./failures.ts";
 export { Progress, report } from "./progress.ts";
 export {
   aboutRuntime,

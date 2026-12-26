@@ -5,7 +5,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { call } from "./client.ts";
+import { type ApiPath, at, call } from "./client.ts";
 
 const permission = "Workers Scripts: Edit";
 
@@ -30,11 +30,11 @@ const Uploaded = Schema.Struct({ jwt: Schema.optionalKey(Schema.String) });
 export interface AssetsOwner {
   readonly name: string;
   /** The Worker in Cloudflare's API, below the account. */
-  readonly path: string;
+  readonly path: ApiPath;
 }
 export const ownAssets = (worker: string): AssetsOwner => ({
   name: worker,
-  path: `/workers/scripts/${worker}`,
+  path: at`/workers/scripts/${worker}`,
 });
 
 /** On Pakshi Cloud this runs in a Worker, which has 128 MB of memory. */
@@ -72,7 +72,7 @@ export const uploadAssets = Effect.fn("uploadAssets")(function* <E = never, R = 
       doing: `take the files of ${worker}`,
       permission,
       method: "POST",
-      path: `/accounts/${id}${owner}/assets-upload-session`,
+      path: at`/accounts/${id}${owner}/assets-upload-session`,
       body: {
         manifest: Object.fromEntries(assets.map(({ path, hash, size }) => [path, { hash, size }])),
       },
@@ -106,7 +106,7 @@ export const uploadAssets = Effect.fn("uploadAssets")(function* <E = never, R = 
         doing: `take the files of ${worker}`,
         permission,
         method: "POST",
-        path: `/accounts/${id}/workers/assets/upload`,
+        path: at`/accounts/${id}/workers/assets/upload`,
         query: { base64: "true" },
         body: form,
         token,

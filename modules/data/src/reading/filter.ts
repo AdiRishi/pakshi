@@ -1,4 +1,4 @@
-import type { Where } from "@repo/definition";
+import { isOfShop, type Where } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { holdsMany, type Scalar } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
@@ -108,6 +108,13 @@ const through = Effect.fnUntraced(function* (
 ) {
   const known = field.kind === "reference" ? collections.get(field.to) : undefined;
   const target = known && (yield* seenIn(known, asked));
+  if (target && isOfShop(target.name))
+    return yield* refuse(
+      collection,
+      name,
+      `${collection.name}.${followed} is a product, and nothing filters by what is in one.`,
+      `Filter by ${name}. site.shop.products finds products by their words or their category.`,
+    );
   const line = Option.getOrUndefined(readLine(wanted));
   if (!target || !line || !Object.keys(line).length)
     return yield* refuse(

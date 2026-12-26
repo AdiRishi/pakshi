@@ -1,4 +1,4 @@
-import { productsCollection } from "@repo/definition";
+import { categoriesCollection, productsCollection } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import type { Column, Filter, ListView } from "@repo/ui";
 import { lazy, type ComponentType } from "react";
@@ -9,7 +9,9 @@ import type { EditProps } from "../../fields/edit.tsx";
 import type { Values } from "../../fields/values.ts";
 import type { Language } from "../../i18n/index.ts";
 import { loadPart } from "../../shell/part.ts";
-import { listWords } from "./list-words.ts";
+import { asTree } from "./category-tree.ts";
+import { useCountColumn } from "./count-column.ts";
+import { categoryWords, listWords } from "./list-words.ts";
 import { usePriceColumn } from "./price-column.ts";
 import { useStockColumn } from "./stock-column.ts";
 import { useStockFilter } from "./stock-filter.ts";
@@ -24,6 +26,8 @@ interface Additions {
     rows: readonly Row[],
   ) => readonly Column<Row>[];
   readonly useFilters: () => OwnFilters;
+  /** The order of the whole list while nobody looks for something in it. */
+  readonly arrange?: typeof asTree;
   /** What the list and the page say here in place of their usual words. */
   readonly words?: Readonly<Record<Language, Partial<ListWords>>>;
   /** Copies an entry with more than its fields, such as the stock of a product. */
@@ -50,5 +54,15 @@ const forProducts: Additions = {
   copyEntry: (product, copy) => api.call("shop.copy_product", { product, copy }),
 };
 
-export const additionsTo = (collection: string) =>
-  collection === productsCollection ? forProducts : nothing;
+const forCategories: Additions = {
+  ...nothing,
+  useColumns: useCountColumn,
+  arrange: asTree,
+  words: categoryWords,
+};
+
+const all = new Map([
+  [productsCollection, forProducts],
+  [categoriesCollection, forCategories],
+]);
+export const additionsTo = (collection: string) => all.get(collection) ?? nothing;

@@ -14,7 +14,13 @@ import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
 import { backupRules, modules } from "../modules.ts";
-import { liveRelease, goLive, prepareRelease, refuseHalfRewound } from "../releases.ts";
+import {
+  goLive,
+  knownReleases,
+  liveRelease,
+  prepareRelease,
+  refuseHalfRewound,
+} from "../releases.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
 
@@ -27,7 +33,10 @@ const status = Effect.gen(function* () {
     accepts: acceptedFormats,
     live: live && live.number,
     runtimes: { live: versions.live(), all: versions.all },
-    releases: versions.releases(),
+    releases: (yield* knownReleases).map((release) => ({
+      release,
+      version: versions.versionOf(release),
+    })),
   };
 }).pipe(orRefuse);
 
@@ -96,7 +105,7 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("prepare", ({ payload }) =>
       Effect.gen(function* () {
         const release = yield* prepareRelease(payload);
-        (yield* Versions).prepare(release);
+        (yield* Versions).prepare(release, yield* knownReleases);
         return { release };
       }).pipe(orRefuse),
     )

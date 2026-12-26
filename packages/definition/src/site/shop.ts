@@ -13,6 +13,9 @@ export const shopCurrency = (payments: SiteDefinition["payments"]) =>
 const title: FieldDefinition = { kind: "text", translated: true, maxLength: 200 };
 const slug: FieldDefinition = { kind: "slug", from: "title", translated: true };
 
+/** A line and no list, because it is quick to type and one cell of a spreadsheet. */
+const tags = { kind: "text", optional: true, maxLength: 500 } as const satisfies FieldDefinition;
+
 /** What the shop copies of each variant when its product is published, for tax and delivery. */
 export const variantFacts = {
   barcode: { kind: "text", optional: true, maxLength: 64, label: "Barcode" },
@@ -68,6 +71,7 @@ const productFields = (currency: string): Fields => ({
     whenDeleted: "clear",
     label: "Categories",
   },
+  tags: { ...tags, help: "Words with commas between them, such as: linen, summer." },
   slug,
 });
 
@@ -96,7 +100,45 @@ export const shopCollections = (
   [categoriesCollection]: {
     made: "content",
     label: names.categories ?? "Categories",
-    fields: { title, slug },
+    fields: {
+      title,
+      parentId: {
+        kind: "reference",
+        to: categoriesCollection,
+        optional: true,
+        label: "Inside of",
+        help: "A category also has the products of those that are inside of it.",
+      },
+      image: { kind: "image", optional: true, label: "Picture" },
+      description: { kind: "text", translated: true, multiline: true, optional: true },
+      position: {
+        kind: "number",
+        optional: true,
+        label: "Place in the menu",
+        help: "Such as 1 for the first. Those without a number come after it, by their names.",
+      },
+      rule: {
+        kind: "group",
+        optional: true,
+        label: "Products that come by themselves",
+        help: "Beside those that somebody puts into this category.",
+        fields: {
+          tags: { ...tags, help: "With one of these tags, such as: linen, summer." },
+          days: { kind: "number", optional: true, min: 1, label: "New for so many days" },
+        },
+      },
+      onlyInStock: { kind: "boolean", default: false, label: "Hide what is sold out" },
+      firstIds: {
+        kind: "reference",
+        to: productsCollection,
+        many: true,
+        optional: true,
+        whenDeleted: "clear",
+        label: "Products that stand first",
+        help: "In this order. The others of this category follow, the newest first.",
+      },
+      slug,
+    },
   },
 });
 

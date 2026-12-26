@@ -17,6 +17,7 @@ export {
   releasedCommandVersion,
 } from "./deployment-api/command-version.ts";
 export {
+  activatePath,
   deployPath,
   whichReleasePath,
   staffCallPath,

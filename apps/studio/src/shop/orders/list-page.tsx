@@ -29,6 +29,7 @@ const statuses = [
   "to_send",
   "to_collect",
   "ready",
+  "part_sent",
   "started",
   "unpaid",
   "sent",

@@ -34,6 +34,8 @@ export interface Bound {
   readonly JOBS_A_MINUTE?: string;
   /** How long a site on Pakshi Cloud may let the AI listen to recordings. */
   readonly HOURS_HEARD_A_DAY?: string;
+  /** How many codes for signing in Pakshi Cloud sends for a site in a day. */
+  readonly CODES_A_DAY?: string;
   /** Cloudflare Email Service. */
   readonly EMAIL?: SendEmail;
   /** Each says `fromPakshi`, so that the site runs what the Runtime asks for. */
@@ -66,10 +68,10 @@ export class Versions extends Context.Service<
     /** The one that visitors get. */
     readonly live: () => string;
     readonly switchTo: (version: string) => void;
-    /** The latest releases and the version of each, if it is still there. */
-    readonly releases: () => readonly { readonly release: number; readonly version: string }[];
-    /** Gives this one to a release that it has prepared. */
-    readonly prepare: (release: number) => void;
+    /** The version of a release, or `null` if it isn't there any more. */
+    readonly versionOf: (release: number) => string | null;
+    /** Gives this one to a release that it has prepared. `known` are all that Pakshi keeps. */
+    readonly prepare: (release: number, known: readonly number[]) => void;
     /** Makes this one live, together with a release. */
     readonly activate: (release: number) => void;
   }

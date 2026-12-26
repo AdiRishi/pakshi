@@ -47,7 +47,7 @@ it("gives an order to everybody who has paid, also if staff find out that nothin
   await asha.add(jumper.ids["S"] ?? "");
   const { url: paying, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
-  expect((await asha.comeBack(paying)).text).toContain("Your payment is on its way");
+  expect((await asha.comeBack(paying)).location).toMatch(/^\/pakshi\/order\//u);
   expect((await asha.cart()).count).toBe(0);
   const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
   expect(await stock()).toEqual({ stock: 0, held: 0, toSend: 1 });

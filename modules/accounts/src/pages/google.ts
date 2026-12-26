@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { accountSettings } from "../people/rows.ts";
 import { arrive } from "../sign-in/arrive.ts";
 import { addressAfter, ownSignInPage } from "../sign-in/browser.ts";
-import { sendCode, tooOften } from "../sign-in/code.ts";
+import { progressAfter, sendCode, tooOften } from "../sign-in/code.ts";
 import { backFromGoogle, googlePath, googleReturnPath, goToGoogle } from "../sign-in/google.ts";
 import { mayGoElsewhere } from "../sign-in/limits.ts";
 import { forget, progressOf, remember } from "../sign-in/progress.ts";
@@ -33,7 +33,7 @@ const backToSite = Effect.fnUntraced(function* (
           Effect.map((sent) => {
             switch (sent.is) {
               case "sent":
-                return { sentTo: sent.email, isNew: true };
+                return progressAfter(sent, visit, { isNew: true });
               case "too_many":
                 return { problem: write(tooOften("tooMany", sent.minutes), language) };
               case "no_address":

@@ -2,6 +2,7 @@ import { Database, keepThingsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { newLink } from "../order-page/url.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 interface Moved {
@@ -66,7 +67,7 @@ interface Readdressed extends Owner {
   readonly before: string;
   readonly now: string;
 }
-/** Emails about an order go to the new address, and staff find the order by it. */
+/** Emails about an order go to the new address, with a new link, and staff find the order by it. */
 export const readdressOrders = Effect.fnUntraced(function* ({
   before: old,
   now,
@@ -78,7 +79,8 @@ export const readdressOrders = Effect.fnUntraced(function* ({
   yield* batch([
     sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
       WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders WHERE ${moving})`,
-    sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account} WHERE ${moving}`,
+    sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account}, link = ${newLink(sql)}
+      WHERE ${moving}`,
     ...(yield* keepThingsOf(owner.account, {
       kind: "order",
       ids: sql`SELECT id FROM shop_orders WHERE account_id = ${owner.account}`,
@@ -90,7 +92,10 @@ interface Erased {
   readonly account: string;
   readonly addresses: readonly string[];
 }
-/** The cart goes. Orders stay, as payments do, and what staff wrote about them goes with the person. */
+/**
+ * The cart goes. Orders stay, as payments do, and what staff wrote about them goes with the person. No
+ * link in an old email opens them any more.
+ */
 export const forgetCart = Effect.fnUntraced(function* ({ account, addresses }: Erased) {
   const { sql, batch } = yield* Database;
   const ids = sql<object>`SELECT id FROM shop_orders WHERE account_id = ${account}
@@ -101,6 +106,7 @@ export const forgetCart = Effect.fnUntraced(function* ({ account, addresses }: E
         (SELECT order_id FROM shop_carts WHERE owner = ${account})`,
     sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,
     sql`DELETE FROM shop_carts WHERE owner = ${account}`,
+    sql`UPDATE shop_orders SET link = ${newLink(sql)} WHERE id IN (${ids})`,
   ]);
 });
 

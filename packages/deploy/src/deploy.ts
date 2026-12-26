@@ -175,9 +175,7 @@ const finishLast = Effect.fn("finishLast")(function* ({ label }: ClaimedWorker, 
   const status = yield* ask;
   const theirs = status?.releases.find(({ release }) => release === label?.release);
   if (!theirs || theirs.release === status?.live) return status;
-  yield* open(theirs.version)
-    .activate(theirs.release)
-    .pipe(Effect.timeout(patienceWithLive), Effect.ignore);
+  yield* open().activate(theirs.release).pipe(Effect.timeout(patienceWithLive), Effect.ignore);
   return yield* ask;
 });
 
@@ -205,7 +203,8 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   const next = open(code.version);
   yield* fill(next);
   const release = yield* next.prepare(build.definition);
-  return { next, release, runtime };
+  // Whoever makes the release live asks no version, because the object knows which one it has.
+  return { client: open(), release, runtime };
 });
 
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
@@ -232,13 +231,11 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   if (unchanged) {
     yield* connectWorkflows(plan);
     if (unchanged.activate)
-      yield* (yield* openRuntime(runtime, names.bucket))(plan.runtime.version).activate(
-        unchanged.release,
-      );
+      yield* (yield* openRuntime(runtime, names.bucket))().activate(unchanged.release);
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 
-  const [{ next, release, runtime: ours }, { proof, kept }] = yield* Effect.all(
+  const [{ client, release, runtime: ours }, { proof, kept }] = yield* Effect.all(
     [prepareRelease(plan, workers, storage, fill), uploadFiles(site, build.assets)],
     { concurrency: "unbounded" },
   );
@@ -280,7 +277,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   const isEverywhere = yield* switchTo(
     site,
     { version, release },
-    next,
+    client,
     // Another deployment can have uploaded a Runtime that doesn't have this version any more.
     Effect.andThen(connectWorkflows(plan), checkStillLive({ name: runtime.name, live: ours })),
   );

@@ -60,17 +60,18 @@ it("keeps somebody without an account away from the site's code until they sign 
 });
 
 it("lets nobody in on an invited site whom staff only wrote down, until they invite them", async () => {
-  const site = await openSite({ accounts: { join: "invited", fields: { school } } });
+  const tier = { kind: "text", visitor: "read" } as const;
+  const site = await openSite({ accounts: { join: "invited", fields: { school, tier } } });
   const id = await addCaller(site);
   await signIn(site, site.browser(), ines);
   expect((await site.emails()).map(({ subject }) => subject)).toEqual([
     "Signing in to Tom & <Asha>",
   ]);
 
-  expect(await site.ask("accounts.invite", { id })).toMatchObject({
-    refused: { problems: [{ path: "school" }] },
-  });
-  await change(site, id, { school: "Hill Road", language: "fr" });
+  // The site asks them for their school, and nobody but staff can say the tier.
+  const refused = await site.ask("accounts.invite", { id });
+  expect(refused).toMatchObject({ refused: { problems: [{ path: "tier" }] } });
+  await change(site, id, { tier: "Gold", language: "fr" });
   await site.ask("accounts.invite", { id });
   expect((await site.emails()).at(-1)).toMatchObject({
     to: ines,

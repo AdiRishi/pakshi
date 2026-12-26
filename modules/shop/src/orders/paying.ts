@@ -5,11 +5,13 @@ import { type OrderPayment, orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { orderUrl } from "../order-page/url.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
 import { endHolds, holdLonger } from "./holds.ts";
+import { parcelsOf } from "./parcels.ts";
 import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 import { awaitMoney, cancelOrder, type Described, payOrder, placeOrder } from "./steps.ts";
 
@@ -20,7 +22,11 @@ const describe = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderById(id);
   // Nobody paid it for a month, so it was deleted.
   if (!order) return null;
-  return { order, lines: (yield* linesOf([id])).get(id) ?? [] } satisfies Described;
+  return {
+    order,
+    lines: (yield* linesOf([id])).get(id) ?? [],
+    parcels: (yield* parcelsOf([id])).get(id) ?? [],
+  } satisfies Described;
 });
 
 /** Money of the buyer that is still there. An order for nothing has a payment of nothing. */
@@ -71,7 +77,7 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
     if (waits) yield* payOrder(now, last.paidAt ?? (yield* Clock.currentTimeMillis));
     return waits;
   }
-  const isHere = order.fulfilment_state === "unsent" || order.fulfilment_state === "packed";
+  const isHere = ["unsent", "packed", "part_sent"].includes(order.fulfilment_state);
   const isNeverPaid = payments.every(({ state, isMistaken }) => state === "closed" || isMistaken);
   const wasPaid = !waits || payments.some(({ isMistaken }) => isMistaken);
   if (onItsWay) {
@@ -116,5 +122,8 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
   const where = order.collects
     ? whereToCollect(yield* placeOf(order, delivery.title), reader)
     : whereItGoes(order.address, order.name ?? "", reader);
-  return [table, ...where];
+  const page: EmailPart = {
+    link: { label: say("page.see"), url: (yield* orderUrl(order)).href },
+  };
+  return [table, page, ...where];
 });

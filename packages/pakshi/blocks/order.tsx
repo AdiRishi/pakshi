@@ -1,0 +1,218 @@
+import type { OpenedOrder } from "pakshi";
+import { Time } from "pakshi/react";
+import type { ReactNode } from "react";
+
+import { link, notice, quiet, strong } from "./parts";
+
+/** Write these in the language of your site. */
+const words = {
+  gone: "We can't find this order",
+  goneWhy:
+    "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
+  toPay: "We're waiting for your payment",
+  paying: "Your payment is on its way",
+  payingWhy: "You don't have to pay again. We'll email you when the money is here.",
+  thanks: (name: string) => `Thank you, ${name}`,
+  thanksWhy: "We have your order and your payment. We'll write to you when it is on its way.",
+  thanksCollect:
+    "We have your order and your payment. We'll write to you when you can come for it.",
+  ready: "Your order is ready",
+  sent: "We sent your order on",
+  partSent: "A part of your order is on its way",
+  parcel: (number: number) => `Parcel ${number}`,
+  later: "This comes in another parcel:",
+  notSent: (count: number) => `${count} left out`,
+  collected: "You have collected your order",
+  cancelled: "Your order is cancelled",
+  pay: (amount: string) => `Pay ${amount}`,
+  track: "See where it is",
+  tracking: "Tracking number",
+  order: (number: string) => `Order ${number}`,
+  returned: (count: number) => `${count} came back`,
+  discount: (code: string) => `Discount with ${code}, taken off above`,
+  delivery: "Delivery",
+  total: "Total",
+  refunded: "Gone back to you",
+  goingBack: "On its way back to you",
+  leftOut: "The name, the address and the tracking are only here for 30 days.",
+  signIn: "Sign in to see everything",
+  goesTo: "It goes to",
+  collectAt: "You can collect it here",
+  shop: "Go to the shop",
+};
+
+/** What matters now: the heading, and a sentence below it if there is more to say. */
+function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
+  const { status, number, toPay, collect, buyerName, parcels, total, refunded, goingBack } = order;
+  const sentAt = parcels.at(-1)?.sentAt;
+  const back = refunded.minorUnits + goingBack.minorUnits;
+  switch (status) {
+    case "cancelled":
+      return [words.cancelled];
+    case "unpaid":
+      return toPay ? [words.toPay] : [words.paying, words.payingWhy];
+    case "part_sent":
+      return [words.partSent];
+    case "sent":
+      return [
+        <>
+          {words.sent} {sentAt && <Time value={sentAt} show="date" />}
+        </>,
+      ];
+    case "collected":
+      return [words.collected];
+    case "paid":
+      if (back > 0 && back >= total.minorUnits) return [words.order(number)];
+      if (collect?.isReady) return [words.ready];
+      return [words.thanks(buyerName ?? ""), collect ? words.thanksCollect : words.thanksWhy];
+  }
+}
+
+/** `order` is what `openOrder` gives, from the loader of your page. */
+export function Order({ order }: { readonly order: OpenedOrder | null }) {
+  if (!order)
+    return (
+      <div data-block="order" className="grid max-w-xl content-start gap-6">
+        <h1 className="m-0 text-3xl font-semibold">{words.gone}</h1>
+        <p className={notice}>{words.goneWhy}</p>
+        <a href="/" className={link}>
+          {words.shop}
+        </a>
+      </div>
+    );
+  const { number, status, lines, discount, delivery, total, refunded, goingBack } = order;
+  const { toPay, collect, address, parcels, leftOut } = order;
+  const isInParts = status === "part_sent" || parcels.length > 1;
+  const waiting = lines
+    .map((line) => ({ ...line, quantity: line.quantity - line.cancelled - line.sent }))
+    .filter(({ quantity }) => quantity > 0);
+  const [title, why] = newsIn(order);
+  const place = collect?.place.split("\n") ?? address?.lines ?? [];
+  return (
+    <div data-block="order" className="grid max-w-xl content-start gap-6">
+      <h1 className="m-0 text-3xl font-semibold wrap-anywhere">{title}</h1>
+      {why !== undefined && <p className="m-0">{why}</p>}
+      {toPay && (
+        <a href={toPay.url} className={strong}>
+          {words.pay(toPay.amount.text)}
+        </a>
+      )}
+      {parcels.map(({ number: place, things, tracking, trackingUrl }) => (
+        <section key={place} className="grid justify-items-start gap-3 empty:hidden">
+          {isInParts && (
+            <>
+              <h2 className="m-0 text-xl font-semibold">{words.parcel(place)}</h2>
+              <Things things={things} />
+            </>
+          )}
+          {trackingUrl !== null && (
+            <a href={trackingUrl} className={quiet}>
+              {words.track}
+            </a>
+          )}
+          {tracking !== null && (
+            <p className="m-0">
+              {words.tracking}: <bdi>{tracking}</bdi>
+            </p>
+          )}
+        </section>
+      ))}
+      {status === "part_sent" && (
+        <section className="grid gap-3">
+          <p className="m-0">{words.later}</p>
+          <Things things={waiting} />
+        </section>
+      )}
+      <section className="grid gap-3">
+        <h2 className="m-0 text-xl font-semibold">{words.order(number)}</h2>
+        <dl className="divide-border border-border m-0 divide-y border-y">
+          {lines.map(({ id, quantity, cancelled, returned, total: amount, ...line }) => (
+            <Row
+              key={id}
+              name={nameOf(line)}
+              help={[
+                quantity > 1 && `× ${quantity}`,
+                cancelled > 0 && status !== "cancelled" && words.notSent(cancelled),
+                returned > 0 && words.returned(returned),
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              amount={amount.text}
+            />
+          ))}
+          <Row name={words.delivery} amount={delivery.text} />
+          <Row
+            name={words.total}
+            help={discount ? words.discount(discount.code) : ""}
+            amount={total.text}
+          />
+          {refunded.minorUnits > 0 && <Row name={words.refunded} amount={refunded.text} />}
+          {goingBack.minorUnits > 0 && <Row name={words.goingBack} amount={goingBack.text} />}
+        </dl>
+      </section>
+      {place.length > 0 && status !== "cancelled" && (
+        <section className="grid gap-2">
+          <h2 className="m-0 text-xl font-semibold">{collect ? words.collectAt : words.goesTo}</h2>
+          <address className="not-italic">
+            {place.map((line) => (
+              <bdi key={line} className="block">
+                {line}
+              </bdi>
+            ))}
+          </address>
+        </section>
+      )}
+      {leftOut && (
+        <p className={notice}>
+          <span>{words.leftOut}</span>
+          {leftOut.signInUrl !== null && (
+            <a href={leftOut.signInUrl} className={link}>
+              {words.signIn}
+            </a>
+          )}
+        </p>
+      )}
+      <a href="/" className={link}>
+        {words.shop}
+      </a>
+    </div>
+  );
+}
+
+interface Thing {
+  readonly title: string;
+  readonly options: { readonly [name: string]: string };
+}
+const nameOf = ({ title, options }: Thing) => [title, ...Object.values(options)].join(", ");
+
+const Things = ({
+  things,
+}: {
+  readonly things: readonly (Thing & { readonly quantity: number })[];
+}) => (
+  <ul className="m-0 pl-5">
+    {things.map(({ quantity, ...thing }, index) => (
+      <li key={index}>
+        {nameOf(thing)}
+        {quantity > 1 && ` × ${quantity}`}
+      </li>
+    ))}
+  </ul>
+);
+
+const Row = ({
+  name,
+  help = "",
+  amount,
+}: {
+  readonly name: string;
+  readonly help?: string;
+  readonly amount: string;
+}) => (
+  <div className="flex justify-between gap-4 py-3">
+    <dt className="min-w-0 wrap-anywhere">
+      {name} {help && <span className="block text-sm">{help}</span>}
+    </dt>
+    <dd className="m-0 whitespace-nowrap tabular-nums">{amount}</dd>
+  </div>
+);

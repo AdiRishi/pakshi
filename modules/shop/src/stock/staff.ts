@@ -6,12 +6,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
-import { heldByOthers } from "../catalogue/stock.ts";
 import { takeVariants } from "../catalogue/variants.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { pageOf, pageSize } from "../finding/pages.ts";
+import { heldByOthers } from "../orders/held.ts";
+import { saveOnce } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { refuseWith, saveOnce } from "./refuse.ts";
+import { correctStock } from "./change.ts";
 
 type Standing = StaffOutput<"shop.stock">[number];
 type StockRow = Pick<Standing, "product" | "variant" | "stock" | "held" | "toSend"> & {
@@ -84,36 +85,26 @@ export const changeStock = Effect.fnUntraced(function* ({
   changes,
 }: StaffInput<"shop.change_stock">) {
   const { sql } = yield* Database;
-  const refuse = yield* refuseWith;
   const { staff } = yield* Call;
   const at = yield* Clock.currentTimeMillis;
   const known = JSON.stringify(changes.map(({ product, variant }) => [product, variant]));
   const taken = yield* takeVariants(
     sql`SELECT value ->> 0 AS product, value ->> 1 AS variant FROM json_each(${known})`,
   );
-  const statements = changes.flatMap(({ variant, from, to }) => [
-    sql<object>`INSERT INTO shop_stock_changes ${sql.insert({
-      once,
-      variant,
-      from_stock: from,
-      to_stock: to,
-      at,
-      by: staff?.name ?? null,
-    })}`,
-    ...(from === null || to === null
-      ? [sql<object>`UPDATE shop_variants SET stock = ${to}, counted = 1 WHERE id = ${variant}`]
-      : [
-          refuse(
-            forStaff.said("stock.bought"),
-            sql`SELECT 1 FROM shop_variants WHERE id = ${variant} AND ${to - from} < 0
-              AND stock + ${to - from} < 0`,
-          ),
-          // It is empty if a colleague stopped counting these, and stays so.
-          sql<object>`UPDATE shop_variants SET stock = stock + ${to - from}, counted = 1
-            WHERE id = ${variant}`,
-        ]),
-  ]);
-  yield* saveOnce([...taken, ...statements], "shop_stock_changes.");
+  const statements = yield* Effect.forEach(changes, ({ variant, from, to }) =>
+    Effect.map(correctStock(variant, from, to), (corrected) => [
+      sql<object>`INSERT INTO shop_stock_changes ${sql.insert({
+        once,
+        variant,
+        from_stock: from,
+        to_stock: to,
+        at,
+        by: staff?.name ?? null,
+      })}`,
+      ...corrected,
+    ]),
+  );
+  yield* saveOnce([...taken, ...statements.flat()], "shop_stock_changes.");
   return null;
 });
 

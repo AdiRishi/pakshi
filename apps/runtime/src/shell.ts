@@ -7,6 +7,7 @@ import type {
   R2Bucket,
 } from "@cloudflare/workers-types";
 import {
+  activatePath,
   deployPath,
   siteObjectName,
   staffCallPath,
@@ -87,10 +88,10 @@ export interface Host<Bound> {
     /** The one that visitors get. */
     readonly live: () => string;
     readonly switchTo: (version: string) => void;
-    /** The latest releases whose version the script still has. */
-    readonly releases: () => readonly Listed[];
-    /** Gives this version to a release, because it has prepared it. */
-    readonly prepare: (release: number) => void;
+    /** The version of a release, or `null` if the script doesn't have it any more. */
+    readonly versionOf: (release: number) => string | null;
+    /** Gives this version to a release, because it has prepared it. `known` are all that Pakshi keeps. */
+    readonly prepare: (release: number, known: readonly number[]) => void;
     /** Makes this version the live one, together with the release that runs with it. */
     readonly activate: (release: number) => void;
   };
@@ -156,19 +157,16 @@ interface Listed {
  * tested, is live, or was live until a moment ago and some of Cloudflare's servers still have it.
  * Studio, jobs and everybody who comes without a release get the version of the live one.
  *
- * So nobody has to know which release is newer. If the script doesn't have a version any more, its
- * releases get the live one. A deployment and a rollback ask a release at `whichReleasePath` whether
- * it works with its version before visitors get it, and make it live with that same version.
+ * Only the object looks up which version that is, in `#versionFor`. An order to make a release live
+ * comes with a release too, so it reaches that same version, and what a deployment or a rollback has
+ * tested is what goes live. If the script doesn't have a version any more, its releases get the live
+ * one. That is as long remembered as Pakshi knows the release.
  */
 interface Releases {
-  /** The latest ones, the newest first. */
   readonly listed: readonly Listed[];
   /** What a release gets that isn't listed: the version that was live before there was a list. */
   readonly others: string;
 }
-/** Far more than are ever tested, live or about to go at the same time. */
-const mostListed = 20;
-
 /** What the object leaves for itself before its database goes to another moment. */
 interface Note {
   readonly id: string;
@@ -472,23 +470,34 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return saved ?? { listed: [], others: this.#liveVersion };
     }
 
-    /** Lists this version for a release. */
-    #list(release: number, version: string) {
+    /** Lists this version for a release, and says which of the others stay in the list. */
+    #list(release: number, version: string, isKnown: (release: number) => boolean) {
       const { listed, others } = this.#releases;
-      const before = listed.filter((one) => one.release !== release);
-      this.ctx.storage.kv.put(releasesKey, {
-        listed: [{ release, version }, ...before].slice(0, mostListed),
-        others,
-      } satisfies Releases);
+      const before = listed.filter((one) => one.release !== release && isKnown(one.release));
+      const next: Releases = { listed: [{ release, version }, ...before], others };
+      this.ctx.storage.kv.put(releasesKey, next);
     }
 
     /** See `Releases`. */
-    #versionFor(request: Request) {
-      const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
-      if (door.door !== "site" || door.release === undefined) return this.#liveVersion;
+    #versionFor(release: number) {
       const { listed, others } = this.#releases;
-      const own = listed.find(({ release }) => release === door.release)?.version ?? others;
-      return Object.hasOwn(versions, own) ? own : this.#liveVersion;
+      const own = listed.find((one) => one.release === release)?.version ?? others;
+      return Object.hasOwn(versions, own) ? own : null;
+    }
+
+    /** The release with which somebody comes: that of the site, or the one that they make live. */
+    async #releaseOf(request: Request) {
+      const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
+      if (door.door === "site") return door.release;
+      if (door.door !== undefined || new URL(request.url).pathname !== activatePath)
+        return undefined;
+      // The Runtime reads it again, and asks who sends it.
+      try {
+        const asked: { readonly release?: number } = JSON.parse(await request.clone().text());
+        return asked.release;
+      } catch {
+        return undefined;
+      }
     }
 
     get #key() {
@@ -539,11 +548,11 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
                 others: wanted,
               } satisfies Releases);
             },
-            releases: () =>
-              this.#releases.listed.filter((one) => Object.hasOwn(versions, one.version)),
-            prepare: (release) => this.#list(release, version),
+            versionOf: (release) => this.#versionFor(release),
+            prepare: (release, known) =>
+              this.#list(release, version, (other) => known.includes(other)),
             activate: (release) => {
-              this.#list(release, version);
+              this.#list(release, version, () => true);
               this.#switchTo(version);
             },
           },
@@ -555,7 +564,9 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     override async fetch(request: Request) {
       const named = namesVersion(request) ? request.headers.get(versionHeaderName) : null;
-      const version = named ?? this.#versionFor(request);
+      const release = named === null ? await this.#releaseOf(request) : undefined;
+      const own = release === undefined ? null : this.#versionFor(release);
+      const version = named ?? own ?? this.#liveVersion;
       // Anybody can send the header, and an object has more names than its versions.
       const load = Object.hasOwn(versions, version) ? versions[version] : undefined;
       if (!load) return new Response("This Runtime has no such version.", { status: 404 });

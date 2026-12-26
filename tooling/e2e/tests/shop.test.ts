@@ -9,6 +9,7 @@ const site = defineSite({
   email: { from: "hello@moorandloom.example" },
   accounts: { join: "anyone" },
   data: {},
+  pages: { order: "/order" },
   payments: {
     currencies: { GBP: "stripe" },
     tax: { name: "VAT", percent: 20 },
@@ -24,6 +25,17 @@ site.on("order.paid", {
   name: "Note the order",
   run: ({ order }) => void paid.push(`${order.number} ${order.total.text}`),
 });
+let failures = 0;
+site.on("order.paid", {
+  name: "Send the first hat from the other warehouse",
+  run: async ({ order }) => {
+    const [hats] = order.lines;
+    if (hats?.title !== "Warehouse hat") return;
+    const items = [{ line: hats.id, quantity: 1 }];
+    await site.system.shop.orders.send(order, { items, once: "hats", tracking: "HAT1" });
+    if (failures++ === 0) throw new Error("The warehouse doesn't answer.");
+  },
+});
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
@@ -36,8 +48,9 @@ const pounds = (amount: number) => money(amount, "GBP");
 await local.shop.addDelivery({ name: "Royal Mail", price: pounds(3.95), countries: ["GB"] });
 
 const checkOut = (visitor: TestVisitor) =>
-  visitor.run(async () => (await site.shop.checkout({ returnTo: "/order" })).url);
-const orderIn = (path: string) => new URL(path, "https://site.example").searchParams.get("order");
+  visitor.run(async () => (await site.shop.checkout()).url);
+const linkIn = (path: string) =>
+  new URL(path, "https://site.example").searchParams.get("order") ?? "";
 
 it("sells two sizes with a code, and gives a part of the money back", async () => {
   await local.shop.addCode({ code: "SPRING10", percent: 10 });
@@ -66,29 +79,62 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   });
 
   const { returnedTo } = await local.pay(await checkOut(guest));
-  expect(returnedTo).toMatch(/^\/order\?order=/u);
-  const id = orderIn(returnedTo) ?? "";
-  const order = await guest.run(async () => site.shop.orders.get({ id }));
+  const link = linkIn(returnedTo);
+  const order = await guest.run(async () => site.shop.orders.get({ link }));
+  const id = order?.id ?? "";
+  expect(order?.url).toMatch(new RegExp(`/order\\?order=${link}$`, "u"));
   expect(order).toMatchObject({ status: "paid", total: { text: "£54.80" } });
   expect(paid).toEqual([`${order?.number} £54.80`]);
 
-  await local.shop.send(id, { tracking: "https://post.example/AB1" });
+  await local.shop.send(id, { tracking: "https://post.example/AB1", items: { [small]: 2 } });
+  await guest.run(async () => {
+    expect(await site.shop.orders.get({ link })).toMatchObject({
+      status: "part_sent",
+      lines: [{ sent: 2 }, { sent: 0 }],
+      parcels: [{ number: 1, trackingUrl: "https://post.example/AB1", sentAt: expect.any(Date) }],
+    });
+  });
+  await local.shop.send(id);
   await local.shop.takeBack(id, { [small]: 1 });
-  const emails = (await local.emails()).slice(-3);
+  const emails = (await local.emails()).slice(-4);
   expect(emails.map(({ subject }) => subject)).toEqual([
     `Your receipt: Order ${order?.number}`,
+    `Your order ${order?.number} is on its way`,
     `Your order ${order?.number} is on its way`,
     `Your money goes back: Order ${order?.number}`,
   ]);
   // Half of £36.00, less 10%.
-  expect(emails[2]?.text).toContain("£16.20");
-  await guest.run(async () => {
-    expect(await site.shop.orders.get({ id })).toMatchObject({ status: "sent" });
-    expect((await site.shop.cart.get()).count).toBe(0);
-  });
+  expect(emails[3]?.text).toContain("£16.20");
+  await guest.run(async () => expect((await site.shop.cart.get()).count).toBe(0));
+  // The email can be opened on another device.
   await (
     await local.visitor()
-  ).run(async () => expect(await site.shop.orders.get({ id })).toBeNull());
+  ).run(async () => {
+    expect(await site.shop.orders.get({ link })).toMatchObject({
+      status: "sent",
+      refunded: { text: "£16.20" },
+    });
+    expect(await site.shop.orders.get({ link: id })).toBeNull();
+  });
+});
+
+it("sends a part of an order a single time, also if its handler runs again", async () => {
+  const { variantIds } = await local.shop.addProduct({
+    title: "Warehouse hat",
+    variants: [{ price: pounds(20), stock: 9 }],
+  });
+  const guest = await local.visitor();
+  await guest.run(() => site.shop.cart.add(variantIds[0] ?? "", 3));
+  const { returnedTo } = await local.pay(await checkOut(guest));
+  await local.advance("1 day");
+  expect(failures).toBeGreaterThan(1);
+  const link = linkIn(returnedTo);
+  expect(await guest.run(() => site.shop.orders.get({ link }))).toMatchObject({
+    status: "part_sent",
+    lines: [{ quantity: 3, sent: 1 }],
+    parcels: [{ tracking: "HAT1" }],
+  });
+  expect((await local.emails()).filter(({ text }) => text.includes("HAT1"))).toHaveLength(1);
 });
 
 it("shows the picture of a variant in the basket, and else the first one of the product", async () => {
@@ -145,7 +191,8 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: null }]),
   );
   const { returnedTo } = await local.pay(await checkOut(ben));
-  const id = orderIn(returnedTo) ?? "";
+  const link = linkIn(returnedTo);
+  const { id = "" } = (await ben.run(async () => site.shop.orders.get({ link }))) ?? {};
 
   // The site's own code works through the orders as staff do.
   await ben.run(async () => {
@@ -155,7 +202,10 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     await orders.send({ id }, { tracking: "https://post.example/BC2" });
     await expect(orders.send({ id })).rejects.toMatchObject({ code: "condition" });
     expect(await orders.all({ status: "sent" })).toContainEqual(
-      expect.objectContaining({ id, trackingUrl: "https://post.example/BC2" }),
+      expect.objectContaining({
+        id,
+        parcels: [expect.objectContaining({ trackingUrl: "https://post.example/BC2" })],
+      }),
     );
   });
   expect((await local.emails()).at(-1)?.text).toContain("https://post.example/BC2");

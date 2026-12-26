@@ -8,20 +8,23 @@ import { words } from "./words.ts";
 
 interface CorrectTrackingProps {
   order: Order;
+  parcel: Order["parcels"][number];
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }
 
-export function CorrectTracking({ order, ...overlay }: CorrectTrackingProps) {
+export function CorrectTracking({ order, parcel, ...overlay }: CorrectTrackingProps) {
   const text = useWords(words);
   const call = useOrderCall();
-  const { id, buyer, tracking, trackingUrl } = order;
+  const { id, buyer } = order;
+  const { tracking, trackingUrl } = parcel;
   const form = useForm({
     saved: { tracking: tracking ?? trackingUrl ?? "", tellBuyer: true },
     save: (values) =>
       atFields(() =>
         call("orders.correct_tracking", {
           id,
+          parcel: parcel.id,
           tracking: values.tracking.trim() || null,
           tellBuyer: values.tellBuyer,
         }),

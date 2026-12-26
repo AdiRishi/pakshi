@@ -3,9 +3,10 @@ import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { activateRelease, addRelease, findRelease } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
-import { Database, log, Refusal, transaction } from "@repo/module/runtime";
+import { Database, log, Refusal, transaction, rowsOf } from "@repo/module/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Bindings, SiteObject } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
@@ -37,6 +38,15 @@ export const refuseHalfRewound = Effect.gen(function* () {
 export const liveRelease = Effect.gen(function* () {
   if (!(yield* hasTable("pakshi_releases"))) return null;
   return yield* findRelease("live").pipe(Effect.catchTag("Refusal", () => Effect.succeed(null)));
+});
+
+const readNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
+/** The numbers of all releases that Pakshi keeps. */
+export const knownReleases = Effect.gen(function* () {
+  if (!(yield* hasTable("pakshi_releases"))) return [];
+  const { sql } = yield* Database;
+  const rows = yield* readNumbers(sql`SELECT number FROM pakshi_releases ORDER BY number DESC`);
+  return rows.map(({ number }) => number);
 });
 
 /** Makes the tables that this version of the Runtime needs for a definition. */

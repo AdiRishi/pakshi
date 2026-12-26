@@ -59,7 +59,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
     (SELECT count(*) FROM (SELECT 1 FROM shop_variants WHERE stock < 0 LIMIT ${mostCounted})) AS short`;
   // The clock has ended all others.
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
-    AND fulfilment_state = 'packed' ORDER BY pay_until LIMIT ${mostUnpaid}`);
+    AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
     ...(found?.noDelivery

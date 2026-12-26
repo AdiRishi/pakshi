@@ -23,7 +23,7 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   const { releases, runtimes } = yield* open().status;
   const versionOf = (release: number) => releases.find((one) => one.release === release)?.version;
   if (wanted === live) {
-    yield* open(versionOf(live)).activate(live);
+    yield* open().activate(live);
     return { release: live, from: live, hasOtherModules: false };
   }
 
@@ -48,8 +48,8 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
 
   const { release, format, label } = target;
   const own = versionOf(release);
-  const client = open(own);
-  const refused = refuseFormat(format, (yield* client.status).accepts);
+  const { accepts } = yield* open(own ?? undefined).status;
+  const refused = refuseFormat(format, accepts);
   if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
   const sameSecrets = label.secrets === site.label.secrets;
   if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);
@@ -60,7 +60,7 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
         change: new Map(),
         tag: writeLabel({ ...label, secrets: site.label.secrets }),
       });
-  yield* switchTo(site, { version, release }, client);
-  const hasOtherModules = own === undefined && partsOfVersion(runtimes.live).added !== null;
+  yield* switchTo(site, { version, release }, open());
+  const hasOtherModules = !own && partsOfVersion(runtimes.live).added !== null;
   return { release, from: live, hasOtherModules };
 });

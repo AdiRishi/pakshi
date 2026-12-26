@@ -18,6 +18,21 @@ export const entrypoints = {
   email: "Email",
 } as const;
 
+/**
+ * What a project's scripts are called. Cloudflare names a database after the script that has it, and
+ * keeps logs and counts by a script's name, for a whole account. So each name starts with that of the
+ * installation, and two of them in one account can have a project with the same name. An installation
+ * has no hyphen in its name, and a project never two in a row, so no two scripts get the same one.
+ */
+export const scriptNames = {
+  /** The site and its candidate, each in a namespace of its own, and a preview. */
+  site: (installation: string, name: string) => `${installation}-${name}`,
+  runtime: (installation: string, name: string) => `${installation}-${name}--pakshi`,
+};
+/** The project or the preview of one of these scripts. */
+export const nameInScript = (installation: string, script: string) =>
+  script.slice(installation.length + 1).replace(/--pakshi$/u, "");
+
 /** Which project asks. Only the platform writes the bindings, so nobody can name another one. */
 export interface ProjectProps {
   readonly project: string;
@@ -42,3 +57,6 @@ export const directory = {
 
 /** What `runWorkflow` answers in place of a site that isn't online. */
 export const offlineAnswer = "offline";
+
+/** How many codes for signing in a project may send in a day. Its Runtime knows, and stops strangers before. */
+export const codesADay = 2_000;

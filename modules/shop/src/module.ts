@@ -1,7 +1,8 @@
 import { accounts } from "@repo/accounts/contract";
 import { countries } from "@repo/addresses/world";
 import type { Collections } from "@repo/data";
-import { published } from "@repo/data/contract";
+import { goods, published } from "@repo/data/contract";
+import { productsCollection } from "@repo/definition";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
@@ -16,16 +17,19 @@ import { forgetCart, moveCart, readdressOrders, whatTheyOrdered } from "./cart/f
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
-import { followProducts, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
+import { presentProducts } from "./catalogue/product.ts";
+import { followCatalogue, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { keepRate } from "./checkout/rates.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
+import { getOrder } from "./order-page/open.ts";
+import { orderRoutes } from "./order-page/page.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
 import { orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
 import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
-import { getOrder, listMine } from "./orders/present.ts";
+import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { codes } from "./parts/codes.ts";
 import { deliveries } from "./parts/deliveries.ts";
@@ -39,6 +43,9 @@ import { findOrders } from "./staff/finds.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { tidy, tidyJob } from "./tidy.ts";
+
+/** What buyers see before they pay and afterwards. */
+export const shopPages = Layer.mergeAll(checkoutRoutes, orderRoutes);
 
 const ShopJobs = calls(termsJob, tellBuyerJob, closeUnpaidJob, tidyJob);
 
@@ -62,13 +69,16 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
     answerTo(accounts, "readdressed", readdressOrders),
     answerTo(accounts, "erased", forgetCart),
     answerTo(accounts, "opens", whatTheyOrdered),
-    answerTo(published, "changed", followProducts),
+    answerTo(published, "changed", followCatalogue),
     answerTo(published, "fitting", fittingProducts),
+    answerTo(goods, "describes", ({ collection, rows, language }) =>
+      collection === productsCollection ? presentProducts(rows, language) : Effect.succeed(null),
+    ),
     answerTo(orderMoney, "changed", followMoney),
     answerTo(orderMoney, "ends", endsUnpaid),
     answerTo(orderMoney, "receipt", describeOnReceipt),
   ],
-  pages: checkoutRoutes,
+  pages: shopPages,
   finds: findOrders,
   waits: findWaiting,
   attention: findAttention,

@@ -127,10 +127,13 @@ async function walk(seed: number) {
           );
           if (order?.["fulfilment_state"] !== "sent")
             await shop.staff("orders.send", { id, tracking: null });
+          const { parcels } = await shop.staff("orders.get", { order: id });
           const { instead } = await neverCame(String(order?.["payment_id"]), "owed");
           const bill = { payment: instead ?? "", cancels: false };
           await shop.staff("money.take_bill_back", bill);
-          await shop.staff("orders.step_back", { id, from: "sent" });
+          for (const { id: parcel, state } of parcels)
+            if (state === "sent")
+              await shop.staff("orders.step_back", { id, parcel, from: "sent" });
         },
       ),
     takeBillBack: async () => {
@@ -147,25 +150,37 @@ async function walk(seed: number) {
     },
     send: () =>
       withOrder("collects = 0", (id) => shop.staff("orders.send", { id, tracking: null })),
+    sendPart: () =>
+      withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
+        const { lines } = await shop.staff("orders.get", { order: id });
+        const line = pick(lines.filter(({ toSend }) => toSend > 0));
+        const items = [{ line: line?.id ?? "", quantity: 1 }];
+        if (line) await shop.staff("orders.send", { id, items, tracking: null });
+      }),
     ready: () => withOrder("collects = 1", (id) => shop.staff("orders.ready", { id })),
     collected: () => withOrder("collects = 1", (id) => shop.staff("orders.collected", { id })),
     stepBack: () =>
       withOrder("fulfilment_state <> 'unsent'", async (id) => {
+        const { parcels } = await shop.staff("orders.get", { order: id });
+        const parcel = pick(parcels)?.id ?? "";
         const from = pick(["ready", "sent", "collected"] as const) ?? "sent";
-        await shop.staff("orders.step_back", { id, from });
+        await shop.staff("orders.step_back", { id, parcel, from });
       }),
     comesBack: () =>
       withOrder("paid_at IS NOT NULL", async (id) => {
         const { lines } = await shop.staff("orders.get", { order: id });
-        const line = pick(lines.filter(({ left }) => left > 0));
+        const from = pick(["shelf", "buyer"] as const) ?? "shelf";
+        const line = pick(
+          lines.filter(({ toSend, withBuyer }) => (from === "shelf" ? toSend : withBuyer) > 0),
+        );
         if (!line) return;
         const things = [{ line: line.id, quantity: 1, restock: true }];
         const once = `back ${story.length}`;
         const isRefunded = next() < 0.5;
         const amount = await shop.staff("orders.price_of", { id, things });
         if (isRefunded && amount.$money[0] > 0)
-          await shop.staff("orders.take_back_and_refund", { id, once, things, amount });
-        else await shop.staff("orders.take_back", { id, once, things });
+          await shop.staff("orders.take_back_and_refund", { id, once, from, things, amount });
+        else await shop.staff("orders.take_back", { id, once, from, things });
       }),
     dispute: async () => {
       const paid = pick(await shop.paymentsAtBank());
@@ -230,7 +245,9 @@ async function walk(seed: number) {
     } catch (error) {
       // Something can be sold out or cancelled by then, and staff and buyers hear that.
       if (!(error instanceof Refusal) && !String(error).includes("Nobody can pay")) throw error;
-      if (["send", "ready", "collected", "stepBack", "comesBack", "count"].includes(name))
+      if (
+        ["send", "sendPart", "ready", "collected", "stepBack", "comesBack", "count"].includes(name)
+      )
         changed = await changedIn(shop, tables);
     }
     await shop.settle();

@@ -12,7 +12,7 @@ import { namesOnlyOf, ownerToWrite, type Condition } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import type { Change, NewRecord, Target } from "./changes.ts";
+import type { Change, Edit, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { readStored } from "./lost-private.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";
@@ -29,6 +29,9 @@ const ownerIn = Effect.fnUntraced(function* (
   if (!definition.owned) return { accountId: null, rest: values };
   const { accountId, ...rest } = values;
   if (account !== null && accountId === undefined) return { accountId: account, rest };
+  // As a record is there whose account was deleted.
+  if (account === null && accountId === null && definition.whenAccountDeleted === "keep")
+    return { accountId: null, rest };
   const given = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.NonEmptyString)(accountId));
   if (account === null && given !== undefined) return { accountId: given, rest };
   return yield* new Refusal({
@@ -55,8 +58,11 @@ const readCondition = Effect.fnUntraced(function* (collection: Collection, asked
 
 const byId = (id: string): Condition => ({ text: "e.id = ?", values: [id] });
 
+/** `owner` is whom a record belongs to from now on. Only an import can give it to somebody else. */
+export type AskedChange = Asked & { readonly owner?: string | null };
+
 /** Checks one change of the site and makes it ready. */
-export const readChange = Effect.fnUntraced(function* (collection: Collection, asked: Asked) {
+export const readChange = Effect.fnUntraced(function* (collection: Collection, asked: AskedChange) {
   const { name, definition } = collection;
   if (isContent(definition))
     return yield* new Refusal({
@@ -87,7 +93,12 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
     case "update": {
       const before = (yield* Call).staff ? yield* readStored(collection, target) : {};
       const values = yield* withHiddenAmounts(fields, asked.values, before);
-      const edit = yield* readEdit(collection, values, account);
+      const read = yield* readEdit(collection, values, account);
+      const { owner } = asked;
+      const edit: Edit =
+        owner === undefined
+          ? read
+          : { ...read, accountId: owner, fields: [...read.fields, "accountId"] };
       if ((yield* Call).staff) {
         const after = { ...before, ...edit.values };
         yield* checkLocked(fields, before, after, { mayBring: true });

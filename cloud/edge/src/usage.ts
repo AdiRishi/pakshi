@@ -1,8 +1,12 @@
+import type { EmailPurpose } from "@repo/definition/wire";
 import { DurableObject } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
+import { isForgottenRun } from "./errors.ts";
 import { openWorkflows } from "./limits.ts";
 
+/** Each kind of email has a count of its own, so that letters never use up the codes for signing in. */
+type Counted = `emails ${EmailPurpose}` | "workflows";
 interface Limit {
   readonly most: number;
   readonly seconds: number;
@@ -32,16 +36,19 @@ export class Usage extends DurableObject<Bindings> {
     return sql;
   }
 
-  /** Counts what a project gives away, or gives `false` if that is more than it may in this time. */
-  async take(what: "emails" | "workflows", amount: number, { most, seconds }: Limit) {
+  /**
+   * Counts what a project uses. If that is more than it may in this time, it counts nothing, and gives
+   * the time from which there is room again.
+   */
+  async take(what: Counted, amount: number, { most, seconds }: Limit) {
     const { kv } = this.ctx.storage;
     const now = Date.now();
     const known = kv.get<Count>(what);
     const count = known && known.until > now ? known : { amount: 0, until: now + seconds * 1000 };
-    if (count.amount + amount > most) return false;
+    if (count.amount + amount > most) return count.until;
     kv.put(what, { ...count, amount: count.amount + amount });
     await this.#tidyLater();
-    return true;
+    return null;
   }
 
   /** Counts runs of workflows as open, or gives `false` if the project has too many. */
@@ -80,8 +87,7 @@ export class Usage extends DurableObject<Bindings> {
           const run = await this.env.WORKFLOWS.get(id);
           if (ended.has((await run.status()).status)) this.endRun(id);
         } catch (error) {
-          // Cloudflare forgets a run some days after it has ended.
-          if (String(error).includes("not_found")) this.endRun(id);
+          if (error instanceof Error && isForgottenRun(error)) this.endRun(id);
         }
       }),
     );

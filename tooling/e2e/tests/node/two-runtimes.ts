@@ -144,7 +144,8 @@ export async function openRuntimes(versions: { readonly [version: string]: boole
     /** Prepares a release with a version of the Runtime, and gives its number. */
     prepare: async (version: string, hasModule: boolean): Promise<number> =>
       (await order("prepare", definition(hasModule), version)).release,
-    activate: (version: string, release: number) => order("activate", { release }, version),
+    /** Nobody names a version, because the object knows which one the release has. */
+    activate: (release: number) => order("activate", { release }),
     /** What a rewind does. */
     switchTo: (version: string) => order("runtime", { to: version }, version),
     /** Whether the release says that it works, as a deployment and a rollback ask it. */
@@ -154,19 +155,11 @@ export async function openRuntimes(versions: { readonly [version: string]: boole
           headers: asSite(release),
         })
       ).ok,
-    /** What the Runtime says to a rollback. */
-    versionOf: async (release: number): Promise<string | undefined> => {
-      const answer = await miniflare.dispatchFetch("https://studio.example/deploy/status", {
-        headers: { Authorization: `Bearer ${key}` },
-      });
-      const { releases }: { releases: { release: number; version: string }[] } = JSON.parse(
-        await answer.text(),
-      );
-      return releases.find((one) => one.release === release)?.version;
-    },
-    /** The jobs that wait. */
+    /** The jobs of the module that wait. */
     jobs: async (): Promise<{ attempts: Json; dueAt: Json }[]> => {
-      const batch = [{ sql: "SELECT attempts, due_at FROM pakshi_jobs" }];
+      const batch = [
+        { sql: "SELECT attempts, due_at FROM pakshi_jobs WHERE name = 'acme-follow.tell'" },
+      ];
       const [waiting]: [[Json, Json][]] = await order("database", { batch });
       return waiting.map(([attempts, dueAt]) => ({ attempts, dueAt }));
     },

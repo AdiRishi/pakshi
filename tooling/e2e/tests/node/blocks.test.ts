@@ -3,13 +3,22 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { type BrowserContextOptions, chromium, expect } from "@playwright/test";
+import { createStaffClient } from "@repo/staff-client";
 import { it, onTestFinished } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
 
 const shipped = join(dirname(fileURLToPath(import.meta.resolve("pakshi"))), "blocks");
 const blocks = await Promise.all(
-  ["parts.ts", "sign-in.tsx", "sign-in-actions.ts", "account.tsx", "account-actions.ts"].map(
+  [
+    "parts.ts",
+    "sign-in.tsx",
+    "sign-in-actions.ts",
+    "account.tsx",
+    "account-actions.ts",
+    "order.tsx",
+    "order-queries.ts",
+  ].map(
     async (name) => [`src/blocks/${name}`, await readFile(join(shipped, name), "utf8")] as const,
   ),
 );
@@ -25,7 +34,9 @@ export const site = defineSite({
   languages: ["en-GB"],
   email: { from: "hello@hill-lane.example" },
   accounts: { join: "anyone" },
-  pages: { signIn: "/welcome", account: "/you" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"] },
+  pages: { signIn: "/welcome", account: "/you", order: "/order" },
   data: {
     home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     pots: records({ owned: true, whenAccountDeleted: "delete", fields: { glaze: field.text() } }),
@@ -44,6 +55,13 @@ export const firePot = action({
   input: { glaze: field.text() },
   refusals: { sign_in: "Sign in, and your pot is fired." },
   run: async ({ input }) => { await site.data.pots.create(input); },
+});
+export const buy = action({
+  input: { variant: field.text() },
+  run: async ({ input }) => {
+    await site.shop.cart.add(input.variant, 2);
+    return site.shop.checkout();
+  },
 });
 `,
   "src/routes/pots.tsx": `
@@ -67,6 +85,31 @@ export const Route = createFileRoute("/pots")({
       <Link to="/welcome">Come in</Link>
     </main>
   ),
+});
+`,
+  "src/routes/buy.$variant.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { buy } from "../pots";
+
+export const Route = createFileRoute("/buy/$variant")({
+  component: () => (
+    <ActionForm action={buy} values={Route.useParams()}>
+      {() => <button>Buy it</button>}
+    </ActionForm>
+  ),
+});
+`,
+  "src/routes/order.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { Order } from "../blocks/order";
+import { openOrder } from "../blocks/order-queries";
+
+export const Route = createFileRoute("/order")({
+  validateSearch: (search) => ({ order: String(search.order ?? "") }),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => openOrder(deps),
+  component: () => <Order order={Route.useLoaderData()} />,
 });
 `,
   "src/routes/welcome.tsx": `
@@ -111,7 +154,7 @@ async function openPottery(options: BrowserContextOptions = {}) {
     await page.getByLabel("Code", { exact: true }).fill(code);
     await page.getByRole("button", { name: "Sign in" }).click();
   };
-  return { address, page, askForCode, type };
+  return { address, runtime, browser, page, askForCode, type };
 }
 
 it("signs somebody in on the site's own page, and does what they had begun", async () => {
@@ -243,3 +286,56 @@ it("signs in with a passkey, from the field for the address and with the button"
     "Signing in with a passkey didn't work. Try again, or use a code by email.",
   );
 }, 60_000);
+
+it("leads whoever has paid to the page of their order, which opens on another device too", async () => {
+  const { address, runtime, browser, page } = await openPottery();
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const variant = crypto.randomUUID();
+  const [language, collection] = ["en-GB", "shop/products"];
+  const price = { $money: [1800, "GBP"] };
+  const values = { title: "Celadon bowl", variants: [{ id: variant, options: [], price }] };
+  const entry = { collection, id: crypto.randomUUID() };
+  const { revision } = await staff.call("content.save_draft", {
+    ...entry,
+    language,
+    values,
+    seo: null,
+    revision: null,
+  });
+  await staff.call("content.publish", { ...entry, languages: [language], revision });
+  await staff.call("shop.change_stock", {
+    once: "first",
+    changes: [{ product: entry.id, variant, from: 0, to: 5 }],
+  });
+  await staff.call("shop.save_delivery", {
+    id: "post",
+    name: { [language]: "Royal Mail" },
+    help: {},
+    goesTo: ["GB"],
+    notTo: [],
+    collects: false,
+    price: { $money: [395, "GBP"] },
+    freeFrom: null,
+  });
+
+  await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Buy it" }).click();
+  for (const [label, text] of Object.entries({
+    "Email address": "emily@home.example",
+    Name: "Emily Carter",
+    "Street and number": "14 Hill Road",
+    "Town or city": "Leeds",
+    Postcode: "LS1 1AA",
+  }))
+    await page.getByLabel(label, { exact: true }).fill(text);
+  await page.getByRole("button", { name: "Pay £39.95" }).click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
+
+  const elsewhere = await browser.newPage();
+  const answer = await elsewhere.goto(page.url());
+  expect(answer?.headers()["referrer-policy"]).toBe("same-origin");
+  await expect(elsewhere.getByText("Celadon bowl")).toBeVisible();
+  // The data of the page is in its HTML too.
+  expect(await elsewhere.content()).not.toContain("emily@home.example");
+});

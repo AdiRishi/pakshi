@@ -2,13 +2,10 @@ import { dayOf } from "@repo/definition/values";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
-  CopyButton,
   NextStep,
   Notice,
-  Section,
   StepForm,
   TextField,
-  TextLink,
   toast,
   useForm,
   useFormat,
@@ -18,7 +15,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { Copy, HandHelping, PackageCheck } from "lucide-react";
 import { useState } from "react";
 
-import { Anchor } from "../../components/anchor.tsx";
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { wayOf } from "../../lists/way.ts";
@@ -26,7 +22,8 @@ import type { Payment } from "../../money/data.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
-import { CorrectTracking } from "./correct-tracking.tsx";
+import { chosenOf, Counts, type Items } from "./counts.tsx";
+import { whenTold } from "./parcel-list.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { useScanOnButton } from "./use-scan-on-button.ts";
@@ -34,6 +31,8 @@ import { words } from "./words.ts";
 
 interface StepProps {
   order: Order;
+  /** Hears what somebody has chosen for the next parcel, for its slip. */
+  onChoose: (items: Items) => void;
   /** Gives the order that waits next, to go on with. */
   findNext: () => Promise<string | undefined>;
 }
@@ -42,12 +41,13 @@ interface FirstProps extends StepProps {
   payment: Payment | undefined;
 }
 
-/** What an order waits for, or else where it is. It is what most people open the page for. */
+/** What an order waits for. One that is sent waits for nothing, and its parcels stand first. */
 export function First({ payment, ...props }: FirstProps) {
   const { order } = props;
   const canSend = useCan()("orders.fulfil");
   switch (order.status) {
     case "to_send":
+    case "part_sent":
       return canSend && <Send {...props} />;
     case "to_collect":
       return canSend && <GetReady {...props} />;
@@ -58,7 +58,6 @@ export function First({ payment, ...props }: FirstProps) {
       return <Unpaid order={order} payment={payment} />;
     case "sent":
     case "collected":
-      return <WhereItIs order={order} />;
     case "cancelled":
       return null;
   }
@@ -67,8 +66,9 @@ export function First({ payment, ...props }: FirstProps) {
 /** Goes on with the next order that waits. That page says what was done to this one, with a way back. */
 function useGoOn({ order: { id, number }, findNext }: StepProps) {
   const navigate = useNavigate();
-  return async (step: "sent" | "ready", at: number) => {
-    const state = { justDone: { orders: [{ id, name: number ?? id }], step, at } };
+  return async (step: "sent" | "ready", { parcel, at }: { parcel: string; at: number }) => {
+    const orders = [{ id, parcel, name: number ?? id }];
+    const state = { justDone: { orders, step, at } };
     const next = await findNext();
     await navigate(
       next === undefined
@@ -79,32 +79,59 @@ function useGoOn({ order: { id, number }, findNext }: StepProps) {
 }
 
 function Send(props: StepProps) {
-  const { order } = props;
+  const { order, onChoose } = props;
   const text = useWords(words);
   const call = useOrderCall();
   const goOn = useGoOn(props);
-  const { id, buyer, lines, missing } = order;
+  const { id, buyer, missing, parcels } = order;
+  const lines = order.lines.filter(({ toSend }) => toSend > 0);
+  // Staff took this one back, and it kept what they had typed.
+  const before = parcels.find(({ state }) => state === "packed");
+  // Whoever packs sends what is there, unless they choose something else.
+  const [isPart, setIsPart] = useState(missing > 0);
+  // It names this parcel, so that nothing goes twice if the first answer gets lost.
+  const [once, setOnce] = useState(() => crypto.randomUUID());
   const form = useForm({
-    saved: { tracking: order.tracking ?? order.trackingUrl ?? "" },
-    save: ({ tracking }) =>
+    saved: {
+      tracking: before?.tracking ?? before?.trackingUrl ?? "",
+      counts: Object.fromEntries(
+        lines.map((line): [string, number] => [line.id, line.toSend - line.missing]),
+      ),
+    },
+    check: ({ counts }) => ({ counts: chosenOf(lines, counts).length ? undefined : text.nothing }),
+    save: ({ tracking, counts }) =>
       atFields(async () => {
         const typed = tracking.trim();
         const at = Date.now();
         try {
-          await call("orders.send", { id, tracking: typed || null, canTakeBack: true });
+          const { parcel } = await call("orders.send", {
+            id,
+            // Whoever sends some of the same thing at this moment has changed what is left of it.
+            items: chosenOf(lines, counts).map((item) => ({
+              ...item,
+              of: lines.find(({ id: line }) => line === item.line)?.toSend ?? 0,
+            })),
+            once,
+            tracking: typed || null,
+            canTakeBack: true,
+          });
+          // The order can stay open, and what goes next is another parcel.
+          setOnce(crypto.randomUUID());
+          await goOn("sent", { parcel, at });
         } catch (error) {
           // The page shows what a colleague did, and this form is gone with what was typed.
           if (error instanceof StaffRefusal && error.code === "condition")
             toast.error(text.wasFaster(nameOf(order), typed));
           throw error;
         }
-        await goOn("sent", at);
       }),
   });
   const around = useScanOnButton((element) => element.querySelector("input")?.focus());
-  const items = lines.reduce((sum, { left }) => sum + left, 0);
+  const { counts } = form.values;
+  const items = chosenOf(lines, counts).reduce((sum, { quantity }) => sum + quantity, 0);
+  const all = lines.reduce((sum, { toSend }) => sum + toSend, 0);
   return (
-    <NextStep title={text.sendTitle(items)}>
+    <NextStep title={text.sendTitle(items, order.status === "part_sent" && items === all)}>
       <div ref={around} className="text-foreground mt-3 grid gap-4">
         {missing > 0 && <Notice tone="waiting">{text.missingWhy(missing)}</Notice>}
         <StepForm
@@ -114,12 +141,32 @@ function Send(props: StepProps) {
           needsPerson={{ kind: "send", consequence: text.sendWhy(buyer.name) }}
           takesFocus
         >
+          {/* First, because the number is on the parcel once it is packed. The scanner's field has the focus. */}
           <TextField
             label={text.tracking}
             hint={`${text.trackingHint} ${text.sendWhy(buyer.name)}`}
             isScanned
             {...form.field("tracking")}
           />
+          {isPart ? (
+            <Counts
+              lines={lines}
+              mostOf={({ toSend }) => toSend}
+              counts={counts}
+              onChange={(changed) => {
+                form.change("counts", changed);
+                onChoose(chosenOf(lines, changed));
+              }}
+              error={form.field("counts").error}
+            />
+          ) : (
+            all > 1 && (
+              <div className="-ms-3">
+                <Button label={text.sendPart} variant="quiet" onAction={() => setIsPart(true)} />
+              </div>
+            )
+          )}
+          {items < all && items > 0 && <p>{text.restWaits(all - items)}</p>}
         </StepForm>
       </div>
     </NextStep>
@@ -150,8 +197,8 @@ function GetReady(props: StepProps) {
         icon: <PackageCheck aria-hidden />,
         onAction: async () => {
           const at = Date.now();
-          await call("orders.ready", { id, canTakeBack: true });
-          await goOn("ready", at);
+          const { parcel } = await call("orders.ready", { id, canTakeBack: true });
+          await goOn("ready", { parcel, at });
         },
       }}
     >
@@ -168,8 +215,9 @@ function HandOver({ order }: { order: Order }) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const collected = useCollected(order);
-  const { buyer, readyAt } = order;
-  const told = whenTold(order, readyAt);
+  const { buyer, parcels } = order;
+  const parcel = parcels.find(({ state }) => state === "packed");
+  const told = parcel ? whenTold(parcel, parcel.packedAt) : null;
   return (
     <NextStep
       title={text.waitsForBuyer(buyer.name)}
@@ -183,10 +231,6 @@ function HandOver({ order }: { order: Order }) {
     </NextStep>
   );
 }
-
-/** When the buyer got the email about the last step. One about a step before doesn't count. */
-const whenTold = ({ toldAt }: Order, stepAt: number | null) =>
-  toldAt !== null && stepAt !== null && toldAt >= stepAt ? toldAt : null;
 
 function Unpaid({ order, payment }: Pick<FirstProps, "order" | "payment">) {
   const text = useWords(words);
@@ -219,55 +263,5 @@ function Unpaid({ order, payment }: Pick<FirstProps, "order" | "payment">) {
     >
       {isOver ? text.payByPackedWhy : text.payByWhy}
     </NextStep>
-  );
-}
-
-const aMinute = 60_000;
-
-/** The answer for a buyer who calls. */
-function WhereItIs({ order }: { order: Order }) {
-  const text = useWords(words);
-  const { momentInside } = useFormat();
-  const now = useNow();
-  const canSend = useCan()("orders.fulfil");
-  const [isCorrecting, setIsCorrecting] = useState(false);
-  const { status, sentAt, tracking, trackingUrl } = order;
-  if (sentAt === null) return null;
-  const when = momentInside(sentAt);
-  if (status === "collected")
-    return <Section title={text.whereIsIt}>{text.collectedAt(when)}</Section>;
-  const isTold = whenTold(order, sentAt) !== null;
-  return (
-    <Section
-      title={text.whereIsIt}
-      action={
-        canSend
-          ? {
-              label: tracking || trackingUrl ? text.correct : text.add,
-              about: text.tracking,
-              onAction: () => setIsCorrecting(true),
-            }
-          : undefined
-      }
-    >
-      <p>
-        {text.sentAt(when)}.{" "}
-        {isTold ? text.told : now - sentAt < aMinute ? text.isTold : text.wasNotTold}
-      </p>
-      {tracking && (
-        <p className="flex items-center gap-1">
-          <span className="text-muted-foreground">{text.tracking}:</span>
-          <span className="select-all">{tracking}</span>
-          <CopyButton text={tracking} label={text.copyTracking} />
-        </p>
-      )}
-      {trackingUrl && (
-        <p>
-          <TextLink link={<Anchor href={trackingUrl} target="_blank" />}>{text.follow}</TextLink>
-        </p>
-      )}
-      {!tracking && !trackingUrl && <p className="text-muted-foreground">{text.noTracking}</p>}
-      <CorrectTracking order={order} isOpen={isCorrecting} onOpenChange={setIsCorrecting} />
-    </Section>
   );
 }

@@ -1,5 +1,13 @@
 import { type Json } from "@repo/definition/wire";
-import { leaveToRelease, releaseOf, runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
+import {
+  isOfLaterRelease,
+  leaveToRelease,
+  releaseOf,
+  runTaken,
+  takeJobs,
+  type Taken,
+  tick,
+} from "@repo/kernel";
 import { dispatcherOf, never, tellJob } from "@repo/module/host";
 import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
@@ -49,22 +57,22 @@ export const startSchedules = calling(
 ).pipe(Effect.catchTag("Refusal", () => Effect.void));
 
 /**
- * One attempt of a job, for the live release or for a newer one that saved it. That one can have a
- * module that only its own version of the Runtime has.
+ * One attempt of a job, for the live release or for a newer one that saved it. A later release can have
+ * a module that this version of the Runtime lacks, also if somebody went back from it.
  */
 export const runJob = (job: Taken) =>
-  releaseOf(job).pipe(
-    Effect.flatMap((release) => {
-      const isKnown = jobs.has(job.name) || job.name === whenLive.job;
-      if (!isKnown && release !== null) return leaveToRelease(job);
-      return calling(
-        { actor: "business", run: job.id },
-        Effect.flatMap(runTaken(job, run), (isGivenUp) =>
-          // If the email itself fails, the nightly job tries it again.
-          isGivenUp && job.name !== tellJob._tag ? tellSoon : Effect.void,
-        ),
-      ).pipe(Effect.updateService(Host, (host) => ({ ...host, release })));
-    }),
+  Effect.gen(function* () {
+    const isKnown = jobs.has(job.name) || job.name === whenLive.job;
+    if (!isKnown && (yield* isOfLaterRelease(job))) return yield* leaveToRelease(job);
+    const release = yield* releaseOf(job);
+    yield* calling(
+      { actor: "business", run: job.id },
+      Effect.tap(runTaken(job, run), (isOver) =>
+        // If the email itself fails, the nightly job tries it again.
+        isOver && job.name !== tellJob._tag ? tellSoon : Effect.void,
+      ),
+    ).pipe(Effect.updateService(Host, (host) => ({ ...host, release })));
+  }).pipe(
     // The table still has it as running, so it comes due again by itself.
     Effect.catchCause((cause) => log.error("A job could not run", cause)),
   );

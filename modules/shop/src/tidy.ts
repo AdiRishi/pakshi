@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { refreshNew } from "./catalogue/terms.ts";
 import { closeUnpaidAt } from "./orders/close-unpaid.ts";
 
 const day = 86_400_000;
@@ -24,6 +25,7 @@ interface Old {
  */
 export const tidy = Effect.fn("shop.tidy")(function* () {
   const { sql, batch } = yield* Database;
+  yield* refreshNew;
   const now = yield* Clock.currentTimeMillis;
   const before = now - keepCarts;
   yield* batch([
@@ -52,6 +54,8 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
       })),
       // One that was paid at this moment stays, with everything that belongs to it.
       sql`DELETE FROM shop_orders WHERE id IN ${theirs} AND status <> 'placed'`,
+      sql`DELETE FROM shop_parcel_lines WHERE parcel_id IN (SELECT id FROM shop_parcels
+        WHERE order_id IN ${theirs} AND order_id NOT IN (SELECT id FROM shop_orders))`,
       ...["shop_order_lines", "shop_order_terms", "shop_holds", "shop_parcels", "shop_returns"].map(
         (table) => sql`DELETE FROM ${sql(table)} WHERE order_id IN ${theirs}
           AND order_id NOT IN (SELECT id FROM shop_orders)`,

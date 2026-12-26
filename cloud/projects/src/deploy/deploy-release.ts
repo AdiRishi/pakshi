@@ -40,7 +40,7 @@ const finishLast = Effect.fn("finishLast")(function* (deployment: Deployment, { 
   const theirs = status?.releases.find(({ release }) => release === site?.release);
   if (!theirs || theirs.release === status?.live) return;
   yield* deployment
-    .open(theirs.version)
+    .open()
     .activate(theirs.release)
     .pipe(Effect.timeout(patienceWithLive), Effect.ignore);
 });

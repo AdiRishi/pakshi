@@ -7,6 +7,7 @@ export { siteModule } from "./events.ts";
 export { findModule } from "./finding/find.ts";
 export { deliver } from "./jobs/deliver.ts";
 export {
+  isOfLaterRelease,
   leaveToRelease,
   releaseOf,
   type Rooms,

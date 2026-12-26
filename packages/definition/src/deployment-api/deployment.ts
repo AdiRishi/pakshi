@@ -57,10 +57,12 @@ const deployment = HttpApiGroup.make("deployment")
         /** The versions of the Runtime that the site's object has, and the one that visitors get. */
         runtimes: Schema.Struct({ live: Schema.String, all: Schema.Array(Schema.String) }),
         /**
-         * The latest releases, and the version of the Runtime that each has. One whose version isn't
-         * there any more gets the live one.
+         * All releases that Pakshi keeps, and the version of the Runtime that each has. `null` if that
+         * isn't there any more, and then the release gets the live one.
          */
-        releases: Schema.Array(Schema.Struct({ release: Schema.Int, version: Schema.String })),
+        releases: Schema.Array(
+          Schema.Struct({ release: Schema.Int, version: Schema.NullOr(Schema.String) }),
+        ),
       }),
     }),
     /** What Pakshi has given up, for whoever built the site. */
