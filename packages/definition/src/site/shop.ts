@@ -13,6 +13,9 @@ export const shopCurrency = (payments: SiteDefinition["payments"]) =>
 const title: FieldDefinition = { kind: "text", translated: true, maxLength: 200 };
 const slug = { kind: "slug", from: "title", translated: true } as const satisfies FieldDefinition;
 
+/** A line and no list, because it is quick to type and one cell of a spreadsheet. */
+const tags = { kind: "text", optional: true, maxLength: 500 } as const satisfies FieldDefinition;
+
 /** What the shop copies of each variant when its product is published, for tax and delivery. */
 export const variantFacts = {
   barcode: { kind: "text", optional: true, maxLength: 64, label: "Barcode" },
@@ -68,6 +71,7 @@ const productFields = (currency: string): Fields => ({
     whenDeleted: "clear",
     label: "Categories",
   },
+  tags: { ...tags, help: "Words with commas between them, such as: linen, summer." },
   slug,
 });
 
@@ -113,6 +117,17 @@ export const shopCollections = (
         label: "Place in the menu",
         help: "Such as 1 for the first. Those without a number come after it, by their names.",
       },
+      rule: {
+        kind: "group",
+        optional: true,
+        label: "Products that come by themselves",
+        help: "Beside those that somebody puts into this category.",
+        fields: {
+          tags: { ...tags, help: "With one of these tags, such as: linen, summer." },
+          days: { kind: "number", optional: true, min: 1, label: "New for so many days" },
+        },
+      },
+      onlyInStock: { kind: "boolean", default: false, label: "Hide what is sold out" },
       firstIds: {
         kind: "reference",
         to: productsCollection,

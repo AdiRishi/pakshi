@@ -5,10 +5,14 @@ export const words = inLanguages({
   en: {
     products: "Products",
     categories: "Categories",
-    title: "Name",
-    description: "Description",
-    images: "Pictures",
-    variants: "Sizes, colours and prices",
+    product: {
+      title: { label: "Name" },
+      description: { label: "Description" },
+      images: { label: "Pictures" },
+      variants: { label: "Sizes, colours and prices" },
+      categoryIds: { label: "Categories" },
+      tags: { label: "Tags", help: "Words with commas between them, such as: linen, summer." },
+    },
     variant: {
       price: { label: "Price" },
       was: { label: "Price before the sale" },
@@ -36,10 +40,19 @@ export const words = inLanguages({
         label: "Place in the menu",
         help: "Such as 1 for the first. Those without a number come after it, by their names.",
       },
+      rule: {
+        label: "Products that come by themselves",
+        help: "Beside those that somebody puts into this category.",
+      },
+      onlyInStock: { label: "Hide what is sold out" },
       firstIds: {
         label: "Products that stand first",
         help: "In this order. The others of this category follow, the newest first.",
       },
+    },
+    rule: {
+      tags: { label: "Tags", help: "With one of these tags, such as: linen, summer." },
+      days: { label: "New for so many days" },
     },
     taxAndDelivery: "Tax and delivery",
     sameForAll: "What you write here counts for all sizes and colours.",
@@ -48,10 +61,14 @@ export const words = inLanguages({
   fr: {
     products: "Articles",
     categories: "Catégories",
-    title: "Nom",
-    description: "Description",
-    images: "Photos",
-    variants: "Tailles, couleurs et prix",
+    product: {
+      title: { label: "Nom" },
+      description: { label: "Description" },
+      images: { label: "Photos" },
+      variants: { label: "Tailles, couleurs et prix" },
+      categoryIds: { label: "Catégories" },
+      tags: { label: "Étiquettes", help: "Des mots séparés par des virgules : lin, été." },
+    },
     variant: {
       price: { label: "Prix" },
       was: { label: "Prix avant les soldes" },
@@ -79,10 +96,19 @@ export const words = inLanguages({
         label: "Place dans le menu",
         help: "Par exemple 1 pour la première. Celles sans numéro suivent, par leur nom.",
       },
+      rule: {
+        label: "Articles qui viennent d'eux-mêmes",
+        help: "En plus de ceux que quelqu'un met dans cette catégorie.",
+      },
+      onlyInStock: { label: "Cacher ce qui est épuisé" },
       firstIds: {
         label: "Articles en premier",
         help: "Dans cet ordre. Les autres de cette catégorie suivent, les plus récents d'abord.",
       },
+    },
+    rule: {
+      tags: { label: "Étiquettes", help: "Avec une de ces étiquettes : lin, été." },
+      days: { label: "Nouveau pendant ce nombre de jours" },
     },
     taxAndDelivery: "Taxe et livraison",
     sameForAll: "Ce que vous écrivez ici vaut pour toutes les tailles et couleurs.",

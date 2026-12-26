@@ -31,13 +31,17 @@ export const getProduct = Effect.fn("shop.products.get")(function* ({
 export const listProducts = Effect.fn("shop.products.list")(function* ({
   category,
   search,
+  tag = null,
+  options = {},
+  inStock = false,
   language,
   ...listing
 }: ShopInput<"shop.products.list">) {
   yield* shopOfSite;
   const inLanguage = yield* chooseLanguage(language);
   const words = wordsOf(search ?? "", inLanguage);
-  if (category === null && !words.length) {
+  const wanted = Object.entries(options);
+  if (category === null && !words.length && tag === null && !wanted.length && !inStock) {
     const page = yield* ask(published, "list", {
       collection: productsCollection,
       language,
@@ -51,8 +55,13 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
   if (category !== null && found === null)
     return { items: [], nextCursor: null, total: listing.total ? 0 : null };
   const { ids, nextCursor, total } = yield* findByWords(
-    found === null ? termOf.all : termOf.category(found),
-    words,
+    found === null ? termOf.all : termOf.category(found.id),
+    {
+      words,
+      tag,
+      options: wanted,
+      inStock: inStock || found?.onlyInStock === true,
+    },
     { ...asked, language: inLanguage },
   );
   const rows = yield* ask(published, "read", { collection: productsCollection, ids, language });
@@ -63,10 +72,33 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
   return { items, nextCursor, total };
 });
 
-/** The products with a term that have all of these words too, the newest first. */
+interface Wanted {
+  readonly words: readonly string[];
+  readonly tag: string | null;
+  /** Such as `["Size", "M"]`. One variant has to have all of them. */
+  readonly options: readonly (readonly [name: string, value: string])[];
+  readonly inStock: boolean;
+}
+
+/** Whether the product of `t` has a variant on sale that fits. */
+const hasVariant = Effect.fnUntraced(function* ({ options, inStock }: Wanted) {
+  const { sql } = yield* Database;
+  if (!options.length && !inStock) return sql<object>`1`;
+  const conditions = [
+    sql`v.product = t.product AND v.on_sale = 1`,
+    ...(inStock ? [sql`(v.stock IS NULL OR v.stock > 0)`] : []),
+    ...options.map(
+      ([name, value]) => sql`EXISTS (SELECT 1 FROM json_each(v.options) o
+        WHERE o.key = ${name} AND o.value = ${value})`,
+    ),
+  ];
+  return sql<object>`EXISTS (SELECT 1 FROM shop_variants v WHERE ${sql.and(conditions)})`;
+});
+
+/** The products with a term that have all of this too, the first in their place first. */
 const findByWords = Effect.fnUntraced(function* (
   among: string,
-  words: readonly string[],
+  wanted: Wanted,
   {
     language,
     limit,
@@ -77,7 +109,10 @@ const findByWords = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { where, isShort } = yield* havingAll(
-    words.map((word) => ({ text: termOf.word(word), isStart: true })),
+    [
+      ...wanted.words.map((word) => ({ text: termOf.word(word), isStart: true })),
+      ...(wanted.tag === null ? [] : [{ text: termOf.tag(wanted.tag), isStart: false }]),
+    ],
     {
       rows: sql`shop_terms WHERE language = ${language}`,
       owner: sql`product`,
@@ -85,7 +120,7 @@ const findByWords = Effect.fnUntraced(function* (
     },
   );
   const matching = sql`shop_terms t
-    WHERE t.language = ${language} AND t.term = ${among} AND ${where}`;
+    WHERE t.language = ${language} AND t.term = ${among} AND ${where} AND ${yield* hasVariant(wanted)}`;
   const [counted] = onlyCounts
     ? yield* sql<{ total: number }>`SELECT count(*) AS total FROM ${matching}`
     : [];
