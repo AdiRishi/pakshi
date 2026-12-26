@@ -1,15 +1,40 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { NotNow, Refused } from "@repo/cloud-contract";
-import type { Outcome } from "@repo/cloud-projects";
+import type { Engine, Outcome } from "@repo/cloud-projects";
 import { env } from "cloudflare:workers";
 import { refused } from "pakshi";
 
 import { site } from "./site";
 
+/** What somebody hands to the engine, with functions that know this request when it calls them back. */
+function forThisRequest<Value>(value: Value): Value {
+  if (value instanceof Function) {
+    const bound = AsyncLocalStorage.bind((...args: never[]) =>
+      Reflect.apply(value, undefined, args),
+    );
+    // SAFETY: It takes and gives what the function does.
+    return bound as Value;
+  }
+  if (!(value instanceof Object) || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  // SAFETY: Each part is what it was.
+  return Object.fromEntries(
+    Object.entries(value).map(([name, part]) => [name, forThisRequest(part)]),
+  ) as Value;
+}
+
 /**
  * The engine, a Worker of its own with the only key to the projects. This site knows who may do what,
- * and the engine believes it.
+ * and the engine believes it. A call from there comes in as something new, so without `forThisRequest`
+ * nothing here would know for whom it works.
  */
-export const openPlatform = () => env.ENGINE;
+export const openPlatform = (): Engine =>
+  new Proxy(env.ENGINE, {
+    get:
+      (engine, name: keyof Engine) =>
+      (...args: readonly unknown[]) =>
+        Reflect.apply(engine[name], engine, args.map(forThisRequest)),
+  });
 
 /**
  * All projects share the requests that Cloudflare takes, so nobody may use up those of the others.
