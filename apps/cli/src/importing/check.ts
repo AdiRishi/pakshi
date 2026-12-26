@@ -78,8 +78,7 @@ export const checkAll = Effect.fnUntraced(function* (
       return some.flatMap(({ file, mistakes, references }, index): readonly Mistake[] => {
         const { problems = [], missing = [] } = answers[index] ?? {};
         // A value that is wrong was left out, and would be reported as missing as well.
-        const isKnown = (line: string) =>
-          mistakes.some(({ field }) => RegExp(`^(?:In \\S+: )?${field}[ .]`, "u").test(line));
+        const known = new Set(mistakes.map(({ field }) => field));
         const nowhere = references.filter(
           ({ to, id }) =>
             missing.some((one) => one.to === to && one.id === id) &&
@@ -87,9 +86,8 @@ export const checkAll = Effect.fnUntraced(function* (
         );
         return [
           ...problems
-            .map((line) => line.replace(`${collection}.`, ""))
-            .filter((line) => !isKnown(line))
-            .map((text) => ({ file, text })),
+            .filter(({ field }) => field === null || !known.has(field))
+            .map(({ text }) => ({ file, text: text.replace(`${collection}.`, "") })),
           ...nowhere.map((reference) => ({
             file,
             text: `${reference.path} names "${reference.name}", which isn't in ${reference.to}. Import ${reference.to} first.`,

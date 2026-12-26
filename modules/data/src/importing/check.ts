@@ -1,25 +1,33 @@
 import type { StoredFile, StoredImage } from "@repo/definition/wire";
 import { readGiven, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, type Refusal } from "@repo/module/runtime";
+import { Call, Database, type Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
+import type { ImportedEntry, ImportInput, ImportOutput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
 import { finished } from "../publishing/finished.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { identifier } from "../schema/text.ts";
 import { referencesIn, type Reference } from "../titles/references.ts";
-import { titlesOf } from "../titles/title.ts";
 import { readNew } from "../writing/read-values.ts";
 import { findTakenPaths } from "./old-paths.ts";
 import { checkRecord } from "./records.ts";
 import { draftOf } from "./save.ts";
 import { listImported } from "./standing.ts";
 
-const linesOf = ({ message }: Refusal) => message.split("\n");
+type Problem = ImportOutput<"import.check">[number]["problems"][number];
+
+/** One for each line that the author reads. A refusal of fields has a line for each of its problems. */
+const linesOf = ({ message, problems = [] }: Refusal) =>
+  message
+    .split("\n")
+    .map((text, index): Problem => ({ field: problems[index]?.field ?? null, text }));
+/** What no field is to blame for. */
+const alone = (text: string): Problem => ({ field: null, text });
 
 const queriesAtOnce = 6;
 
@@ -27,7 +35,7 @@ interface Looked {
   readonly references: readonly Reference[];
   /** What would be published in each language. */
   readonly values: ReadonlyMap<string, Stored>;
-  readonly problems: readonly string[];
+  readonly problems: readonly Problem[];
 }
 
 /** What only this entry says, before anything is compared with other entries. */
@@ -82,11 +90,13 @@ const checkEntries = Effect.fnUntraced(function* (
   const owners = yield* findOwners(name, addresses);
   return looked.map(({ entry, references, problems }) => ({
     problems: [
-      ...takenBy(entry).map((path) => `The old address ${path} leads to another entry already.`),
+      ...takenBy(entry).map((path) =>
+        alone(`The old address ${path} leads to another entry already.`),
+      ),
       ...problems,
       ...owners
         .filter(({ wantedBy }) => wantedBy === entry.id)
-        .map(({ slug }) => `Another entry has the address "${slug}", or had it before.`),
+        .map(({ slug }) => alone(`Another entry has the address "${slug}", or had it before.`)),
     ],
     missing: references.filter(isMissing),
   }));
@@ -106,17 +116,39 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
     ? readNew(collection, { id: entry.id, values, accountId: null })
     : checkRecord(collection, entry, known !== undefined);
   const problems = yield* check.pipe(
-    Effect.as<readonly string[]>([]),
+    Effect.as<readonly Problem[]>([]),
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(linesOf(refusal))),
   );
   return { problems, missing };
 });
 
-/** Says which of these point at nothing. */
+/** Says which of these point at nothing, also in a collection that staff don't see. */
 const findMissing = Effect.fnUntraced(function* (references: readonly Reference[]) {
-  const { languages } = (yield* Call).release.definition;
-  const found = yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]);
-  const there = new Set(found.map(({ collection, id }) => `${collection}/${id}`));
+  const { batch, sql } = yield* Database;
+  const collections = yield* (yield* Collections).all;
+  const wanted = [...Map.groupBy(references, ({ to }) => to)].flatMap(([to, some]) => {
+    const collection = collections.get(to);
+    return collection ? [{ collection, ids: JSON.stringify(some.map(({ id }) => id)) }] : [];
+  });
+  const found = wanted.length
+    ? yield* batch(
+        wanted.map(({ collection: { name, table, definition }, ids }) =>
+          isContent(definition)
+            ? sql<{ id: string }>`SELECT id FROM pakshi_entries WHERE collection = ${name}
+                AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(${ids}))`
+            : sql.unsafe<{ id: string }>(
+                `SELECT id FROM ${identifier(table)}
+                  WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`,
+                [ids],
+              ),
+        ),
+      ).pipe(Effect.catchTag("RuleBroken", Effect.die))
+    : [];
+  const there = new Set(
+    wanted.flatMap(({ collection }, index) =>
+      (found[index] ?? []).map(({ id }) => `${collection.name}/${id}`),
+    ),
+  );
   return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
 });
 
