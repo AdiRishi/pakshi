@@ -101,6 +101,14 @@ export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">
   });
   const groups = yield* Effect.forEach(input.by, groupOf);
   const names = groups.map(({ name }) => name);
+  const taken = names.find((name) => name === "count" || name === "sum");
+  if (taken !== undefined)
+    return yield* refuse(
+      collection,
+      taken,
+      `Each row has a ${taken} of its own, so ${collection.name} can't be grouped by a field called ${taken}.`,
+      "Give the field another name.",
+    );
   const twice = names.find((name, index) => names.indexOf(name) !== index);
   if (twice !== undefined)
     return yield* refuse(
@@ -153,13 +161,25 @@ export const tally = Effect.fnUntraced(function* (input: DataInput<"data.tally">
   const sumOf = (all: readonly (typeof Row.Type)[]): Json => {
     if (!summed) return null;
     const { field } = summed;
-    if (field.kind === "amount")
-      return field.currencies.flatMap((currency) => {
-        const one = all.find((row) => row["currency"] === currency);
-        return one ? [wireMoney(Number(one["total"]), currency)] : [];
+    if (field.kind === "amount") {
+      const totals = new Map(all.map((row) => [row["currency"], Number(row["total"])]));
+      // The field may have had more currencies when a record was saved. That money still counts.
+      return [...new Set([...field.currencies, ...totals.keys()])].flatMap((currency) => {
+        const total = totals.get(currency ?? null);
+        return Predicate.isString(currency) && total !== undefined
+          ? [wireMoney(total, currency)]
+          : [];
       });
-    return fromScalar(field, Number(all[0]?.["total"] ?? 0));
+    }
+    const total = Number(all[0]?.["total"] ?? 0);
+    // 0.1 and 0.2 are 0.30000000000000004 in SQLite, as they are in JavaScript.
+    return fromScalar(
+      field,
+      field.kind === "number" ? Number(total.toFixed(field.decimals ?? 0)) : total,
+    );
   };
+  // Without groups there is one answer, also if nothing fits.
+  if (!groups.length && !found.size) found.set("[]", []);
   return [...found.values()].map((all) => ({
     group: Object.fromEntries(
       groups.map(({ name, read }, index) => [name, read(all[0]?.[`g${index}`] ?? null)]),

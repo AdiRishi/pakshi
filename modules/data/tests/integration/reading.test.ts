@@ -120,7 +120,7 @@ it("brings only what select names, with what include and the address of a page n
 
 it("counts and adds up for each group, with the days of the site's time zone", async () => {
   const money = (minor: number, currency: string) => ({ $money: [minor, currency] });
-  const site = await openSite(
+  const siteWith = (currencies: readonly string[]) =>
     siteOf(
       {
         bookings: collection(
@@ -130,15 +130,15 @@ it("counts and adds up for each group, with the days of the site's time zone", a
             at: { kind: "datetime", optional: true },
             day: { kind: "date" },
             paid: { kind: "money", currency: "GBP", optional: true },
-            tip: { kind: "amount", currencies: ["GBP", "EUR"], optional: true },
+            tip: { kind: "amount", currencies, optional: true },
             cost: { kind: "number", private: true, default: 2 },
           },
           { owned: true },
         ),
       },
       { timeZone: "Europe/London" },
-    ),
-  );
+    );
+  const site = await openSite(siteWith(["GBP", "EUR"]));
   const [asha, tom] = [signedInAs("asha"), signedInAs("tom")];
   const book = (at: string | null, more: Record<string, Json>, who = asha) =>
     site.create(
@@ -171,6 +171,9 @@ it("counts and adds up for each group, with the days of the site's time zone", a
   expect(await site.tally({ sum: "paid", where: { status: "none" } })).toEqual([
     { group: {}, count: 0, sum: money(0, "GBP") },
   ]);
+  expect(await site.tally({ sum: "tip", where: { status: "none" } })).toEqual([
+    { group: {}, count: 0, sum: [] },
+  ]);
 
   // A visitor adds up only their own.
   expect(await site.tally({ by: ["accountId"], sum: "paid" }, tom)).toEqual([
@@ -185,6 +188,12 @@ it("counts and adds up for each group, with the days of the site's time zone", a
     ["stauts"],
   ] as const)
     await expect(site.tally({ by })).rejects.toMatchObject({ code: "invalid" });
+
+  // Money that somebody gave in a currency of before is in the report too.
+  await site.release(siteWith(["GBP"]));
+  expect(await site.tally({ sum: "tip" })).toMatchObject([
+    { sum: [money(50, "GBP"), money(125, "EUR")] },
+  ]);
 });
 
 it("brings private fields to a visitor only for what they may open", async () => {
