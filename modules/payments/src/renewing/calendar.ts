@@ -26,13 +26,22 @@ export const stepOf = (one: Subscription, takesHours: number | null) =>
     ...one,
     takesHours,
     isReplaced: one.replacedBy !== null,
+    isPaused: one.paused,
     startsAt: one.state === "waiting" ? one.startsAt : null,
   });
 
-/** How long access lasts: what is paid, and a week more while a card that failed is tried again. */
-export const periodOf = (one: Pick<Subscription, "paidUntil" | "renews">): Period => ({
+/** Later than anybody decides. `null` would mean that they own it for good. */
+const undecided = Date.UTC(9999, 0);
+
+/**
+ * How long access lasts: what is paid, and a week more while a card that failed is tried again. While
+ * staff have to decide, it stays open.
+ */
+export const periodOf = (one: Pick<Subscription, "paidUntil" | "renews" | "paused">): Period => ({
   until: new Date(one.paidUntil),
-  closesAt: new Date(one.renews ? one.paidUntil + graceDays * day : one.paidUntil),
+  closesAt: new Date(
+    one.renews ? (one.paused ? undecided : one.paidUntil + graceDays * day) : one.paidUntil,
+  ),
   closesAs: one.renews ? "payment_failed" : "not_renewed",
 });
 /**

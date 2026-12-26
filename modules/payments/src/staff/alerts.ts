@@ -1,5 +1,6 @@
 import { Database, type FindAttention } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
@@ -7,9 +8,10 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { Alert } from "../books/story.ts";
 import type { Alerts, StaffInput } from "../contract/staff.ts";
+import { decideTaken } from "../refunding/decide.ts";
 import { alertWords } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
-import { stillGoingBack, theirLanguage } from "./lines.ts";
+import { staffName, stillGoingBack, theirLanguage } from "./lines.ts";
 
 const Row = Schema.Struct({
   about: Schema.String,
@@ -17,13 +19,15 @@ const Row = Schema.Struct({
   subscription: Schema.NullOr(Schema.String),
   title: Schema.NullOr(Schema.String),
   buyer: Schema.NullOr(Schema.String),
-  alert: Schema.fromJsonString(Alert),
+  alert: Schema.String,
   at: Schema.Int,
 });
 const read = Schema.decodeUnknownEffect(Schema.Array(Row));
+/** One that nobody can read must not hide the others. */
+const readAlert = Schema.decodeOption(Schema.fromJsonString(Alert));
 
 /** What nobody has solved yet, the latest first. */
-const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
+export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
   const rows = yield* sql<object>`SELECT a.about, a.payment_id AS payment,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
@@ -32,8 +36,9 @@ const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement
       LEFT JOIN payments_subscriptions s ON s.id = a.subscription_id
     WHERE a.solved_at IS NULL AND ${about ?? sql`1`} ORDER BY a.at DESC LIMIT ${limit}`;
   const alerts = yield* Effect.orDie(read(rows));
-  return alerts.map(({ title, buyer, ...alert }) => ({
-    ...alert,
+  return alerts.map(({ title, buyer, alert, ...row }) => ({
+    ...row,
+    alert: Option.getOrNull(readAlert(alert)),
     title: title && buyer ? `${title}, ${buyer}` : title,
   }));
 });
@@ -45,7 +50,9 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
   return alerts.map(({ alert, ...row }) => ({
     ...row,
     words: alertWords(alert, timeZone)[language],
-    refund: "refund" in alert ? alert.refund : null,
+    refund: alert && "refund" in alert ? alert.refund : null,
+    wantsDecision: alert?._tag === "taken_back" || alert?._tag === "won_back",
+    asksWhichRefund: alert?._tag === "which_refund",
   })) satisfies Alerts;
 });
 
@@ -55,7 +62,9 @@ export const refundsOf = Effect.fnUntraced(function* (payment: string) {
   const alerts = yield* alertsAbout(sql`a.payment_id = ${payment}`);
   return {
     isBack: !(yield* stillGoingBack([payment])).has(payment),
-    problems: alerts.flatMap(({ refund, words }) => (refund === null ? [] : [words])),
+    problems: alerts
+      .filter(({ refund, asksWhichRefund }) => refund !== null || asksWhichRefund)
+      .map(({ words }) => words),
   };
 });
 
@@ -81,7 +90,10 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
 });
 
 export const markSolved = Effect.fnUntraced(function* ({ about }: StaffInput<"money.solved">) {
-  const { save, solved } = yield* Books;
-  yield* save(together(yield* solved(about)));
+  const { sql, save, solved, wantsDecision } = yield* Books;
+  const [taken] = yield* openAlerts(1, sql`a.about = ${about} AND ${wantsDecision}`);
+  // They leave it as it is, and that is a decision too.
+  if (taken?.payment) yield* decideTaken(taken.payment, yield* staffName);
+  else yield* save(together(yield* solved(about)));
   return null;
 });

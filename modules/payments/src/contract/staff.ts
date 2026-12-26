@@ -53,8 +53,11 @@ const MembershipLine = Schema.Struct({
   title: Schema.String,
   amount: WireMoney,
   every: Subscription.fields.every,
-  /** `stopped` lasts until the end of what is paid. `failing` has a payment that failed. */
-  state: Schema.Literals(["waiting", "active", "failing", "stopped", "over"]),
+  /**
+   * `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
+   * on until staff have decided about money that was taken back.
+   */
+  state: Schema.Literals(["waiting", "active", "failing", "paused", "stopped", "over"]),
   buyer: Buyer,
   /** When it starts, renews or ends next, or when it ended. */
   at: Time,
@@ -78,6 +81,13 @@ const Alerts = Schema.Array(
     subscription: Text,
     /** The money that should go back, for `money.refund_is_done` and `money.refund_again`. */
     refund: Text,
+    /** Staff cancel what was bought, give back the rest or do neither. */
+    wantsDecision: Schema.Boolean,
+    /**
+     * Two refunds of ours have the amount that the provider gave back. It was for the one that staff
+     * had marked (`money.refund_was_marked`), or for the other one (`money.solved`).
+     */
+    asksWhichRefund: Schema.Boolean,
   }),
 );
 export type Alerts = typeof Alerts.Type;
@@ -118,7 +128,8 @@ export const PaymentsStaffCalls = calls(
         Schema.Struct({
           id: Schema.String,
           amount: WireMoney,
-          state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand"]),
+          /** `won`: the bank decided the dispute for the owner, who has the money again. */
+          state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand", "won"]),
           why: Schema.String,
           at: Time,
         }),
@@ -145,7 +156,7 @@ export const PaymentsStaffCalls = calls(
       /** The record goes when the membership ends. */
       madeRecord: Schema.Boolean,
       opens: Opens,
-      /** What Pakshi does by itself, or `null` if it is over. */
+      /** What Pakshi does by itself, or `null` if it is over or paused. */
       next: Schema.NullOr(
         Schema.Struct({ what: Schema.Literals(["charge", "remind", "end", "start"]), at: Time }),
       ),
@@ -227,6 +238,12 @@ export const PaymentsStaffCalls = calls(
   }),
   call("money.refund_again", {
     input: { refund: Schema.String },
+    output: Schema.Null,
+    staff: givesMoneyBack,
+  }),
+  /** The answer to an alert with `asksWhichRefund`. Pakshi sends the other one. */
+  call("money.refund_was_marked", {
+    input: { about: Schema.String },
     output: Schema.Null,
     staff: givesMoneyBack,
   }),

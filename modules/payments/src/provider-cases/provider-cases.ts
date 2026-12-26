@@ -201,7 +201,11 @@ export function providerCases(
     connection.line = "fine";
     for (const question of [provider.refund(refund), provider.refund(refund)])
       expect(["done", "processing"]).toContain((await connection.run(question)).state);
-    expect(await connection.run(provider.lookRefund(refund))).not.toBeNull();
+    // Pakshi finds out from this that the money went back for something else.
+    const less = { ...refund, amount: { minor: 400, currency } };
+    const known = await connection.run(provider.lookRefund(less));
+    expect(known).not.toBeNull();
+    expect(known?.state === "done" ? known.amount : refund.amount).toEqual(refund.amount);
     expect(company.refunds).toHaveLength(1);
     // Under another ID, Pakshi would count it as a second one.
     for (const { id } of await connection.run(provider.takenBack(refund.payment)))

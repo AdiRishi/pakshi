@@ -160,13 +160,17 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
         Refund,
         Refund.mapFields(Struct.map(Schema.optionalKey)),
         {
-          isSame: ({ state, tries }) => sql`state = ${state} AND tries = ${tries}`,
+          isSame: ({ state, tries, failures, amount }) =>
+            sql`state = ${state} AND tries = ${tries} AND failures = ${failures}
+              AND amount = ${amount}`,
           counts: false,
         },
       ),
       /** For attempts, as `canBePaid` and `isWatched` say it. */
       payable: sql`${sql.in("state", payableStates)}`,
       watched: sql`${sql.in("state", watchedStates)}`,
+      /** For alerts: staff choose what happens to what was bought. */
+      wantsDecision: sql`alert ->> '_tag' IN ('taken_back', 'won_back')`,
       /** The money that these payments have, the newest first. */
       holdings: Effect.fnUntraced(function* (ids: readonly string[]) {
         const rows = yield* sql<{ payment_id: string; source: string; amount: number }>`
@@ -193,6 +197,15 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             VALUES (${about}, ${payment}, ${subscription}, ${writeAlert(alert)}, ${now}, NULL)
             ON CONFLICT (about) DO UPDATE SET alert = excluded.alert, solved_at = NULL,
               at = CASE WHEN solved_at IS NULL THEN at ELSE excluded.at END`,
+        ),
+      /** The same for something that goes on. It stays off the list once staff have dealt with it. */
+      alertOnce: (about: string, { payment = null, subscription = null }: About, alert: Alert) =>
+        Effect.map(
+          Clock.currentTimeMillis,
+          (now) => sql<object>`INSERT INTO payments_attention
+              (about, payment_id, subscription_id, alert, at)
+            VALUES (${about}, ${payment}, ${subscription}, ${writeAlert(alert)}, ${now})
+            ON CONFLICT (about) DO NOTHING`,
         ),
       solved: (about: string) =>
         Effect.map(

@@ -14,6 +14,7 @@ import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
+import { askFirst, wentBackBefore } from "./ask-first.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { readFacts } from "./facts.ts";
 
@@ -118,23 +119,25 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
         message: "There is no payment with this ID.",
       });
     if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
-    const isBack = payment.refunded > 0 && payment.refunded === payment.amount;
-    // An order can still be the buyer's after all of the money went back in parts.
-    const isOver = payment.goods === null || payment.cancelledAt !== null;
-    if (isBack && amount === null && isOver) return;
+    const wantsNothing = amount === null ? payment.refunded === payment.amount : amount.minor === 0;
+    // What was bought can still be the buyer's after all of the money went back.
+    if (wantsNothing && payment.cancelledAt !== null) return;
     subject = { payment };
   }
 
+  yield* askFirst(yield* readFacts(subject));
   const facts = yield* readFacts(subject);
   if (seen !== undefined && seen !== (yield* stateOf(facts)))
     return yield* staffRefusal("condition", {
       en: "Something changed while you were looking, for example a colleague gave money back. Look at the amounts again.",
       fr: "Quelque chose a changé entre-temps, par exemple un collègue a déjà remboursé. Vérifiez à nouveau les montants.",
     });
+  const isRepeated = once !== null && (yield* wentBackBefore(facts, name, once));
+  if (isRepeated && keep) return;
   const plan = yield* planOrRefuse(
     {
       target,
-      amount: amount?.minor ?? null,
+      amount: isRepeated && amount ? 0 : (amount?.minor ?? null),
       currency: amount?.currency ?? null,
       keep,
       anyway: false,

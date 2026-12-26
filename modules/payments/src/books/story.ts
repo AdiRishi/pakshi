@@ -26,6 +26,14 @@ export const Note = Schema.TaggedUnion({
   given_by_hand: { staff: Text },
   /** A bank or the provider's dashboard took it, before Pakshi knew. */
   taken_back: { cause: Cause },
+  /** The buyer has this much of what Pakshi still had to give back, so Pakshi doesn't send it. */
+  counted: { amount: Amount },
+  /** The owner won, so the buyer doesn't have this from their bank any more. */
+  owed_again: { amount: Amount },
+  /** What the provider gave back was for a refund that staff had marked, so another one is owed. */
+  was_marked: { staff: Text, amount: Amount, provider: Text },
+  /** Money was taken back, and somebody decided that nothing else changes. */
+  left_as_it_is: { staff: Text },
   /** After an appeal, `before` is what the bank said first. */
   dispute_decided: {
     refund: Text,
@@ -42,7 +50,10 @@ export const Note = Schema.TaggedUnion({
   link_sent: {},
   card_changed: { card: Text },
   card_forgotten: {},
+  /** Nothing is charged to them without their approval. */
   needs_buyer: {},
+  /** Staff have to decide first. */
+  paused: {},
   stopped: { by: Schema.Literals(["buyer", "site"]) },
   stopped_by_staff: { staff: Text, now: Schema.Boolean },
   kept: {},
@@ -50,9 +61,23 @@ export const Note = Schema.TaggedUnion({
 });
 export type Note = typeof Note.Type;
 
+/** One of two refunds, with what tells a person which one it is. */
+const OfTwo = Schema.Struct({ refund: Text, cause: Cause, since: Schema.Int });
+
 /** What only a person can decide or do. */
 export const Alert = Schema.TaggedUnion({
-  dispute: { amount: Amount, keeps: Schema.Boolean },
+  /**
+   * Money went back, and nobody here asked for that. `pauses`: a plan waits until staff have decided.
+   * `beyond`: it was more than was left of the payment.
+   */
+  taken_back: { cause: Cause, pauses: Schema.Boolean, beyond: Schema.Boolean },
+  /**
+   * The provider gave back what two refunds of ours have: `owed`, which `taken` counts for now, and
+   * `marked`, of which staff had said that it went back.
+   */
+  which_refund: { taken: Text, amount: Amount, provider: Text, marked: OfTwo, owed: OfTwo },
+  /** A dispute brought money back to a sale that somebody had cancelled. */
+  won_back: { amount: Amount },
   /** The provider has money that this database knows nothing about. */
   unknown_money: {
     amount: Amount,
@@ -62,9 +87,16 @@ export const Alert = Schema.TaggedUnion({
   },
   refund_failed: { refund: Text, amount: Amount, reason: Reason, triesAgain: Schema.Boolean },
   refund_unclear: { refund: Text, amount: Amount, said: Text },
+  /** The provider gave back another amount than it was asked for. `amount` is what is missing. */
+  refund_short: { refund: Text, amount: Amount, gave: Amount, asked: Amount, provider: Text },
+  refund_over: { gave: Amount, asked: Amount, provider: Text },
+  /** The provider has taken it on, and the buyer still doesn't have it. */
+  refund_slow: { amount: Amount, provider: Text, since: Schema.Int },
   /** Pakshi can't send it: the provider doesn't let it, or the payment is on another account. */
   refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
   payment_unclear: { said: Text },
+  /** The provider has another amount than Pakshi asked for, so nothing was delivered. */
+  wrong_amount: { provider: Text, has: Amount, asked: Amount },
   /** It was opened with the keys of another merchant account. */
   other_account: { account: Text, current: Text },
   /** Nobody can pay until somebody changes something at the provider. */

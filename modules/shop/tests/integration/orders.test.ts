@@ -169,10 +169,14 @@ it("takes the parcel of a cancelled order back into the stock", async () => {
   ).rejects.toThrow("cancelled before it was sent");
 });
 
-it("cancels an order whose money the buyer's bank took back", async () => {
+it("keeps an order whose money the buyer's bank took back, until staff cancel it", async () => {
   const shop = await openShop();
   const { asha, jumper, id } = await sellOne(shop);
   await shop.takeBack(5445);
+  expect(await asha.order(id)).toMatchObject({ status: "paid" });
+  await shop.staff("shop.cancel_order", { id });
+  await shop.settle();
+  expect(await shop.staff("money.alerts", {})).toEqual([]);
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 9, toSend: 0 });
   expect(await shop.refunds()).toHaveLength(1);
@@ -248,6 +252,6 @@ it("lets staff find an order and take all of them away in a file", async () => {
   });
   expect(name).toBe("orders-2027-03-10-to-2027-03-10.csv");
   expect(csv.split("\r\n")[1]).toBe(
-    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.5,0,3.95,54.45,9.08,0,GBP',
+    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Moor jumper, S × 3; Moor jumper, M",,50.50,0.00,3.95,54.45,9.08,0.00,GBP',
   );
 });

@@ -142,9 +142,17 @@ it.each([
 it("refunds once, and lists what went back from the dashboard and through the bank", async () => {
   const { stripe, provider, run, fail, payment } = await member();
   const refund = { id: crypto.randomUUID(), payment, amount: { minor: 500, currency: "GBP" } };
-  expect(await run(provider.refund(refund))).toEqual({ state: "done", at: now });
+  expect(await run(provider.refund(refund))).toEqual({
+    state: "done",
+    amount: refund.amount,
+    at: now,
+  });
   stripe.answered.clear();
-  expect(await run(provider.refund(refund))).toEqual({ state: "done", at: now });
+  expect(await run(provider.refund(refund))).toEqual({
+    state: "done",
+    amount: refund.amount,
+    at: now,
+  });
   const tooMuch = { ...refund, id: "another", amount: { minor: 9000, currency: "GBP" } };
   expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
 

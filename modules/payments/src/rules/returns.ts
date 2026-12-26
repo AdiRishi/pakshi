@@ -34,10 +34,7 @@ export interface ReturnRequest {
   readonly currency: string | null;
   /** Whether they keep what they paid for. */
   readonly keep: boolean;
-  /**
-   * Everything is over in any case, for example because the bank has taken the money back. Then a
-   * rule that would stop the refund doesn't.
-   */
+  /** Counts everything that could go back, also what a rule would refuse to give back by itself. */
   readonly anyway: boolean;
 }
 
@@ -58,7 +55,9 @@ export interface ReturnPart extends Holding {
 export interface ReturnPlan {
   readonly parts: readonly ReturnPart[];
   readonly removes: readonly RecordName[];
-  /** Payments whose access ends. */
+  /** Payments for something that is over now. */
+  readonly cancels: readonly string[];
+  /** Those of them that bought it themselves, so their access ends. */
   readonly closes: readonly string[];
   /** Subscriptions that are over at once. */
   readonly ends: readonly string[];
@@ -100,7 +99,8 @@ export function planReturn(
   if (currency !== null && from.some((payment) => payment.currency !== currency))
     return { refused: "currency" };
   if (wanted > totalOf(parts)) return { refused: "too_much" };
-  if (keep) return { parts: takeParts(parts, wanted), removes: [], closes: [], ends: [] };
+  if (keep)
+    return { parts: takeParts(parts, wanted), removes: [], cancels: [], closes: [], ends: [] };
 
   if (amount === null && !anyway) {
     if (from.some(({ created }) => created.some(isGoing) && !created.every(isGoing)))
@@ -118,6 +118,7 @@ export function planReturn(
   return {
     parts: takeParts(parts, wanted),
     removes: facts.goes,
+    cancels: from.map(({ id }) => id),
     closes: union(
       asked,
       from.filter(({ created }) => created.length > 0 && created.every(isGoing)),
@@ -150,9 +151,8 @@ export function recordsOf(
 }
 
 /**
- * What it means that a bank took back money of a payment, which isn't here any more. The payment's
- * own money goes first, and then what it gave to later plans as credit. While some of its own money
- * is left, the buyer keeps what they bought, and staff decide.
+ * Whose money a bank took, when it took back a payment. The payment's own goes first, and then what
+ * it gave to later plans as credit.
  */
 export function planTaken(
   payment: string,
@@ -162,8 +162,5 @@ export function planTaken(
   const own = holders.filter((one) => one.payment === payment);
   const others = holders.filter((one) => one.payment !== payment);
   const all = [...own, ...others].map((one) => ({ source: one.payment, amount: one.amount }));
-  return {
-    lost: take(all, amount).map(({ source, amount: part }) => ({ payment: source, amount: part })),
-    isOver: amount >= own.reduce((sum, one) => sum + one.amount, 0),
-  };
+  return take(all, amount).map(({ source, amount: part }) => ({ payment: source, amount: part }));
 }

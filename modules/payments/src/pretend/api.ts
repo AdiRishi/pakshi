@@ -64,7 +64,7 @@ export const answer = Effect.fn("PretendBank.answer")(function* (
       const asked = yield* read(NewRefund);
       if (mood.refunds === "refused") return no("This card is closed.");
       const fails = mood.refunds === "bounce";
-      if (!(yield* bank.refund({ ...asked, why: "refund", fails })))
+      if (!(yield* bank.refund({ ...asked, why: "refund", ours: true, fails })))
         return no("That is more than was paid.");
       return Response.json(yield* bank.findRefund(asked.id));
     }

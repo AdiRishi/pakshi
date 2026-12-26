@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { nameFor } from "../books/names.ts";
+import { names, type Names } from "../books/names.ts";
 import { recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import { comingPeriod, hasBegun } from "../rules/renewals.ts";
 import { siteTimeZone } from "../site.ts";
@@ -15,10 +15,15 @@ export const endOfPlan = Effect.fnUntraced(function* (one: Subscription) {
   return counts && payment.deal ? payment.deal.until : one.paidUntil;
 });
 
-/** The payment for the period that comes next. Its name says which one, also after a restore. */
+/** The ID of the payment for the period that comes next. It is the same after a restore. */
+export const nextPaymentId = ({ nameFor }: Names, one: Subscription) =>
+  one.nextPayment === null
+    ? nameFor("payment", one.id, one.countedFrom, one.periods + 1)
+    : Effect.succeed(one.nextPayment);
+
+/** The payment for the period that comes next. */
 export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
-  const id =
-    one.nextPayment ?? (yield* nameFor("payment", one.id, one.countedFrom, one.periods + 1));
+  const id = yield* nextPaymentId(yield* names, one);
   // It is closed if the buyer stopped the plan and then changed their mind.
   const known = yield* (yield* Books).payments.one(id);
   if (known) return { payment: known, isNew: false };

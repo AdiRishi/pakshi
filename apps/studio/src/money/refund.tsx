@@ -1,3 +1,4 @@
+import { wireMoney } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -15,7 +16,9 @@ import { SecondStep } from "./second-step.tsx";
 import { useBuyerName, useMoney, useNames } from "./words.ts";
 
 interface RefundProps {
-  payment: Payment;
+  payment: Pick<Payment, "id" | "title" | "buyer" | "isTest">;
+  /** Begins with cancelling what they bought and no money, or with money alone. */
+  begins?: "cancel" | "keep";
   onClose: () => void;
 }
 
@@ -28,7 +31,7 @@ export const Refund = (props: RefundProps) => (
 
 type Refunding = Pick<Question<"money.refund">, "amount" | "keep" | "seen">;
 
-function AskRefund({ payment, onClose }: RefundProps) {
+function AskRefund({ payment, begins, onClose }: RefundProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const explain = useExplain();
@@ -47,11 +50,10 @@ function AskRefund({ payment, onClose }: RefundProps) {
     onSuccess: async (_, { amount }) => {
       await client.invalidateQueries();
       const provider = prepared.data?.byHandAt;
-      toasts.add({
-        title: provider
-          ? t("refund.doneByHand", { amount: money(amount), provider })
-          : t("refund.done", { amount: money(amount), name }),
-      });
+      const done = provider
+        ? t("refund.doneByHand", { amount: money(amount), provider })
+        : t("refund.done", { amount: money(amount), name });
+      toasts.add({ title: amount.$money[0] > 0 ? done : t("refund.cancelled") });
       onClose();
     },
     onError: async (error) => {
@@ -60,10 +62,11 @@ function AskRefund({ payment, onClose }: RefundProps) {
     },
   });
   const help = t("refund.help", { name, title: payment.title });
+  const title = t(begins === "cancel" ? "refund.cancelTitle" : "refund.title");
 
   if (!prepared.data)
     return (
-      <Dialog open title={t("refund.title")} description={help} onClose={onClose}>
+      <Dialog open title={title} description={help} onClose={onClose}>
         {prepared.error ? (
           <LoadFailed error={prepared.error} retry={() => prepared.refetch()} />
         ) : (
@@ -75,6 +78,8 @@ function AskRefund({ payment, onClose }: RefundProps) {
     <RefundForm
       key={prepared.data.seen}
       prepared={prepared.data}
+      begins={begins}
+      title={title}
       name={name}
       help={help}
       isTest={payment.isTest}
@@ -88,6 +93,8 @@ function AskRefund({ payment, onClose }: RefundProps) {
 
 interface RefundFormProps {
   prepared: Answer<"money.prepare_refund">;
+  begins: RefundProps["begins"];
+  title: string;
   name: string;
   help: string;
   isTest: boolean;
@@ -97,21 +104,34 @@ interface RefundFormProps {
   onRefund: (refunding: Refunding) => void;
 }
 
-function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: RefundFormProps) {
+function RefundForm({
+  prepared,
+  begins,
+  name,
+  help,
+  isTest,
+  onRefund,
+  ...dialog
+}: RefundFormProps) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
   const sayRefund = useRefundWords();
   const { left, cancels, byHandAt, seen } = prepared;
   const { titleOf, labelOf, opened } = useNames(cancels?.records ?? [], cancels?.opens ?? null);
-  const [typed, setTyped] = useState<TypedAmount>();
-  const [chosen, setChosen] = useState<"keep" | "end">();
+  const [typed, setTyped] = useState<TypedAmount>(
+    begins === "cancel" ? { amount: wireMoney(0, left.$money[1]) } : undefined,
+  );
+  const [chosen, setChosen] = useState(begins === "cancel" ? "end" : begins);
   const [tried, setTried] = useState(false);
 
   // Whoever writes an amount mostly means a part, and then people keep what they bought.
   const keeps = cancels === null || (chosen ?? (typed === undefined ? "end" : "keep")) === "keep";
   const most = keeps ? left : cancels.most;
-  const refund = { typed, usual: keeps ? left : cancels.usual, most };
+  const refund = { typed, usual: keeps ? left : cancels.usual, most, orNothing: !keeps };
   const amount = amountBack(refund);
+  const isNothing = amount?.$money[0] === 0;
+  // The bank took all of it already, so there is only something to cancel.
+  const hasMoney = left.$money[0] > 0 || (cancels !== null && cancels.most.$money[0] > 0);
 
   const list = new Intl.ListFormat(i18n.language);
   const ends = cancels && [
@@ -127,17 +147,22 @@ function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: Refun
   return (
     <FormDialog
       {...dialog}
-      title={t("refund.title")}
       description={help}
-      action={amount ? t("refund.confirm", { amount: money(amount), name }) : t("refund.action")}
+      action={
+        isNothing
+          ? t("refund.cancelTitle")
+          : amount
+            ? t("refund.confirm", { amount: money(amount), name })
+            : t("refund.action")
+      }
       danger
       onSubmit={() => {
         setTried(true);
         if (amount) onRefund({ amount, keep: keeps, seen });
       }}
     >
-      <RefundAmount {...refund} tried={tried} onType={setTyped} />
-      {ends && (
+      {hasMoney && <RefundAmount {...refund} tried={tried} onType={setTyped} />}
+      {ends && hasMoney && (
         <Choices
           label={t("refund.keepOrEnd")}
           value={keeps ? "keep" : "end"}
@@ -152,11 +177,13 @@ function RefundForm({ prepared, name, help, isTest, onRefund, ...dialog }: Refun
         <span className="sr-only">{t("refund.summary")}: </span>
         {amount && (
           <>
-            {others.length && amount.$money[0] === most.$money[0]
-              ? t("refund.allWith", { amount: money(amount), name, others: list.format(others) })
-              : sayRefund(amount, most, name)}{" "}
+            {isNothing
+              ? t("refund.nothing")
+              : others.length && amount.$money[0] === most.$money[0]
+                ? t("refund.allWith", { amount: money(amount), name, others: list.format(others) })
+                : sayRefund(amount, most, name)}{" "}
             {ends && (keeps ? t("refund.keeps") : t("refund.ends", { what: list.format(ends) }))}{" "}
-            {byHandAt && t("refund.byHand", { provider: byHandAt })}{" "}
+            {byHandAt && !isNothing && t("refund.byHand", { provider: byHandAt })}{" "}
             {isTest && t("payments.testHelp")}
           </>
         )}

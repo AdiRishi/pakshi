@@ -248,6 +248,8 @@ const sorry = (id: string) =>
 
 `payment.refunded` is sent each time. `removed` has the records, and `payment.refunded` the amount, which is `null` if there was nothing to give back. Pakshi itself emails the buyer when money goes back, so leave that out of your own email.
 
+Money can also go back without your code: a buyer asks their bank for it, or somebody gives it back in the provider's dashboard. Pakshi writes that down and sends `payment.refunded` with nothing in `removed`. It cancels nothing and gives nothing else back. Staff read about it in Studio, and decide there whether to cancel what was bought, give back the rest, or leave it as it is. Until they do, a subscription that it paid for goes on, and nobody is charged for it.
+
 ## What came in
 
 Staff see each payment in Studio, and download a file for the bookkeeper there. For numbers of your own, `site.payments.all({ from, until })` brings every payment that arrived in a time, oldest first, with renewals:

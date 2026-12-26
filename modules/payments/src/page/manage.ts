@@ -72,9 +72,11 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
         renews
           ? html`<p>
                 ${
-                  isCharged && method
-                    ? say.renews(amount, date(ends), method.label)
-                    : say.renewsByLink(amount, date(ends))
+                  one.paused
+                    ? say.paused
+                    : isCharged && method
+                      ? say.renews(amount, date(ends), method.label)
+                      : say.renewsByLink(amount, date(ends))
                 }
               </p>
               ${

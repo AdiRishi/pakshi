@@ -7,8 +7,14 @@ import { type RazorpayApi, refused } from "./api.ts";
 import { ours, theirs } from "./currencies.ts";
 import * as objects from "./objects.ts";
 
-function standingOf({ status, created_at }: typeof objects.Refund.Type): RefundStanding {
-  if (status === "processed") return { state: "done", at: new Date(created_at * 1000) };
+function standingOf({
+  status,
+  amount,
+  currency,
+  created_at,
+}: typeof objects.Refund.Type): RefundStanding {
+  if (status === "processed")
+    return { state: "done", amount: ours(amount, currency), at: new Date(created_at * 1000) };
   if (status === "failed")
     return {
       state: "failed",

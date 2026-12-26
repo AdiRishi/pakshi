@@ -12,12 +12,15 @@ interface Refund {
   usual: WireMoney;
   /** What is left to give back. */
   most: WireMoney;
+  /** Whether it can be none, because something is cancelled too. */
+  orNothing?: boolean;
 }
 
-/** What goes back, or undefined if it is none, more than is left, or no amount. */
-export function amountBack({ typed, usual, most }: Refund) {
+/** What goes back, or undefined if it is more than is left, no amount, or none and it can't be. */
+export function amountBack({ typed, usual, most, orNothing = false }: Refund) {
   const amount = typed ? typed.amount : usual;
-  return amount && amount.$money[0] > 0 && amount.$money[0] <= most.$money[0] ? amount : undefined;
+  if (!amount || amount.$money[0] > most.$money[0]) return undefined;
+  return amount.$money[0] > 0 || orNothing ? amount : undefined;
 }
 
 interface RefundAmountProps extends Refund {

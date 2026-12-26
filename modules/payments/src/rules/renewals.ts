@@ -20,6 +20,8 @@ export interface RenewalState {
   readonly failures: number;
   /** Emails with a link that went out for the period that comes next. */
   readonly reminders: number;
+  /** Staff have to decide about its money first. */
+  readonly isPaused: boolean;
   /** Another plan pays for the same thing from now on, so this one only runs out. */
   readonly isReplaced: boolean;
   /** When a plan starts that waits for older ones to end. `null` once it has started. */
@@ -32,12 +34,16 @@ export interface RenewalStep {
   readonly what: "charge" | "remind" | "end" | "start";
 }
 
-/** What happens next to a plan if nobody does anything. A time in the past means now. */
-export function nextStep(state: RenewalState): RenewalStep {
-  const { paidUntil, isReplaced, startsAt } = state;
+/**
+ * What happens next to a plan if nobody does anything. A time in the past means now. `null` if it
+ * waits for staff: then it goes on, unless the buyer has stopped it.
+ */
+export function nextStep(state: RenewalState): RenewalStep | null {
+  const { paidUntil, isReplaced, startsAt, isPaused, renews } = state;
   if (isReplaced) return { at: paidUntil, what: "end" };
-  const step = nextPayment(state);
-  return startsAt === null || step.at < startsAt ? step : { at: startsAt, what: "start" };
+  const step = isPaused && renews ? null : nextPayment(state);
+  if (startsAt === null || (step !== null && step.at < startsAt)) return step;
+  return { at: startsAt, what: "start" };
 }
 
 function nextPayment(state: RenewalState): RenewalStep {

@@ -4,7 +4,7 @@ import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { recordFor } from "../books/rows.ts";
+import { recordFor, type Refund } from "../books/rows.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
 import { totalOf } from "../rules/money.ts";
@@ -69,6 +69,8 @@ export const searchPayments = Effect.fnUntraced(function* ({
   return { items: yield* paymentLines(items), nextCursor };
 });
 
+const isWon = ({ cause }: Refund) => cause._tag === "dispute" && cause.decided === "won";
+
 export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"money.payment">) {
   const { sql, payments, attempts, refunds: allRefunds, holdings } = yield* Books;
   const payment = yield* payments.one(id);
@@ -79,7 +81,10 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
   const language = yield* theirLanguage;
   const left = (yield* holdings([id])).get(id) ?? [];
   const attempt = yield* attempts.one(paidBy);
-  const refunds = yield* allRefunds.find(sql`source = ${id} OR payment_id = ${id}`);
+  const refunds = yield* allRefunds.find(
+    sql`(source = ${id} OR payment_id = ${id})
+      AND (state <> 'done' OR counts_at IS NOT NULL)`,
+  );
   return {
     ...line,
     accountId: yield* accountOfBuyer(payment),
@@ -95,7 +100,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
     refunds: refunds.map((one) => ({
       id: one.id,
       amount: wireMoney(one.amount, one.currency),
-      state: one.state,
+      state: isWon(one) ? ("won" as const) : one.state,
       why: causeWords(one.cause)[language],
       at: one.createdAt,
     })),

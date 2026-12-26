@@ -192,7 +192,11 @@ it("refunds once, and counts a lost dispute once", async () => {
   const { razorpay, run, fail, payment } = await member();
   const refund = { id: crypto.randomUUID(), payment, amount: rupees(100) };
   expect(await run(provider.refund(refund))).toEqual({ state: "processing" });
-  expect(await run(provider.refund(refund))).toEqual({ state: "done", at: now });
+  expect(await run(provider.refund(refund))).toEqual({
+    state: "done",
+    amount: refund.amount,
+    at: now,
+  });
   expect(razorpay.refunds).toHaveLength(1);
   const tooMuch = { ...refund, id: "another", amount: rupees(5000) };
   expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });

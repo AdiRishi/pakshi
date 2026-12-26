@@ -9,7 +9,6 @@ import { dealOf, type Attempt, type Payment, type UnusableReason } from "../book
 import type { Alert } from "../books/story.ts";
 import { Goods, soldBy } from "../goods.ts";
 import { actAt } from "../jobs.ts";
-import { moneyText } from "../money-text.ts";
 import {
   type ChargeStanding,
   type PaymentProvider,
@@ -156,24 +155,51 @@ export const close = Effect.fnUntraced(function* (provider: PaymentProvider, att
 
 type Answer = Exclude<Standing | ChargeStanding, { state: "open" }>;
 
-/** Money that isn't what was asked for counts for nothing. Staff hear of it. */
-const accept = ({ name }: PaymentProvider, attempt: Attempt, answer: Answer) => {
-  const { amount: minor, currency } = attempt;
-  if (answer.state !== "paid") return record(attempt, answer);
+const wrongAlert = (id: string) => `wrong:${id}`;
+
+/**
+ * Money that isn't what was asked for delivers nothing. Staff give it back at the provider, and then
+ * it is as if nobody had paid.
+ */
+const accept = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  attempt: Attempt,
+  answer: Answer,
+) {
+  const { id, amount: minor, currency, paymentId: payment, subscriptionId } = attempt;
+  if (answer.state !== "paid") return yield* record(attempt, answer);
   const has = answer.amount;
-  if (has.minor === minor && has.currency === currency) return record(attempt, answer);
-  const [here, asked] = [has, { minor, currency }].map((one) => moneyText(one, "en"));
-  return waitForAnswer(attempt, {
-    message: `${name} has ${here} here, and not ${asked}.`,
-    keyRefused: false,
-  });
-};
+  if (has.minor === minor && has.currency === currency) return yield* record(attempt, answer);
+  const taken = yield* provider.takenBack(answer.reference).pipe(Effect.result);
+  if (taken._tag === "Failure") return yield* waitForAnswer(attempt, taken.failure);
+  const back = taken.success.filter(({ decided }) => decided !== "won");
+  if (back.reduce((sum, one) => sum + one.amount.minor, 0) >= has.minor)
+    return yield* record(attempt, {
+      state: "failed",
+      reason: { because: "nobody_paid", said: null },
+    });
+  const { save, alertOnce } = yield* Books;
+  yield* save(
+    together(
+      yield* lookLater(attempt),
+      yield* alertOnce(
+        wrongAlert(id),
+        { payment, subscription: subscriptionId },
+        { _tag: "wrong_amount", provider: provider.name, has, asked: { minor, currency } },
+      ),
+    ),
+  );
+  return "unknown" as const;
+});
 
 const record = Effect.fnUntraced(function* (attempt: Attempt, answer: Answer) {
   const { save, payments, solved } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const payment = yield* payments.one(attempt.paymentId);
-  const known = yield* solved(`attempt:${attempt.id}`);
+  const known = together(
+    yield* solved(`attempt:${attempt.id}`),
+    yield* solved(wrongAlert(attempt.id)),
+  );
   switch (answer.state) {
     case "paid": {
       const { reference, method } = answer;

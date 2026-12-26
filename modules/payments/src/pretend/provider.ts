@@ -66,10 +66,10 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   };
 }
 
-const refundStandingOf = ({ at, fails }: Bank.Refund): RefundStanding =>
+const refundStandingOf = ({ minor, currency, at, fails }: Bank.Refund): RefundStanding =>
   fails
     ? { state: "failed", reason: { because: "refund_returned", said: null } }
-    : { state: "done", at: new Date(at) };
+    : { state: "done", amount: { minor, currency }, at: new Date(at) };
 
 interface PretendOptions {
   /** Answers without leaving this computer. */
@@ -174,7 +174,11 @@ export function pretendProvider({
     }),
     takenBack: Effect.fn("Pretend.takenBack")(function* (payment: string) {
       const all = yield* get("refunds", Schema.Array(Bank.Refund));
-      return all
+      // Stripe and Razorpay list refunds before disputes too.
+      return [
+        ...all.filter(({ why }) => why === "refund"),
+        ...all.filter(({ why }) => why === "dispute"),
+      ]
         .filter((one) => one.payment === payment && !one.fails)
         .map(({ id, minor, currency, why, at, decided }) => ({
           id,
