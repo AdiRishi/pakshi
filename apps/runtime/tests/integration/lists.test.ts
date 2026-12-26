@@ -55,13 +55,13 @@ async function everythingIn(
   list: Omit<Parameters<typeof studio.call<"records.list">>[1], "cursor">,
   except: readonly string[] = [],
 ) {
-  const { total, readAt } = await studio.call("records.list", {
+  const { total, seen } = await studio.call("records.list", {
     ...list,
     limit: 1,
     cursor: null,
     total: true,
   });
-  return { list, total: total ?? 0, readAt: readAt ?? 0, except };
+  return { list, total: total ?? 0, seen: seen ?? "", except };
 }
 
 it("does something to all that match but a few, and says why one stayed", async () => {

@@ -179,10 +179,10 @@ function Entries({ collection, add }: EntriesProps) {
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
-  const { data: { total, readAt } = {} } = useQuery({
+  const { data: { total, seen } = {} } = useQuery({
     ...entriesPage(firstPage),
     ...shown,
-    select: ({ total, readAt }) => ({ total: total ?? 0, readAt: readAt ?? 0 }),
+    select: ({ total, seen }) => ({ total: total ?? 0, seen: seen ?? "" }),
   });
   const query = useQuery({
     ...entriesPage(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
@@ -203,7 +203,7 @@ function Entries({ collection, add }: EntriesProps) {
     area: "content",
     asked,
     total: total ?? 0,
-    readAt: readAt ?? 0,
+    seen: seen ?? "",
     titles: query.data?.titles ?? [],
   });
   const filters = useFieldFilters(collection, "content");
@@ -324,9 +324,9 @@ function Deleted({ collection }: { collection: Collection }) {
   const { cursor, pages } = useCursorPages(view);
   const asked = { collection: name, language: languages[0] };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
-  const { data: { total, readAt } = {} } = useQuery({
+  const { data: { total, seen } = {} } = useQuery({
     ...deletedQuery(firstPage),
-    select: ({ total, readAt }) => ({ total: total ?? 0, readAt: readAt ?? 0 }),
+    select: ({ total, seen }) => ({ total: total ?? 0, seen: seen ?? "" }),
   });
   const query = useQuery({
     ...deletedQuery(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
@@ -337,7 +337,7 @@ function Deleted({ collection }: { collection: Collection }) {
     area: "content",
     asked,
     total: total ?? 0,
-    readAt: readAt ?? 0,
+    seen: seen ?? "",
   });
   return (
     <DataTable

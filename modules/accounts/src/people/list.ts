@@ -100,15 +100,12 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
 export const listAccounts = Effect.fn("accounts.list")(function* (
   asked: Asked & { readonly search: string | null },
 ) {
-  const { rows, nextCursor, total, readAt } = yield* readPeople(
-    yield* matching(asked.search),
-    asked,
-  );
+  const { rows, nextCursor, total, seen } = yield* readPeople(yield* matching(asked.search), asked);
   return {
     items: rows.map(showListed),
     nextCursor,
     total,
-    readAt,
+    seen,
   };
 });
 

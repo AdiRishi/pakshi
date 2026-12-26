@@ -44,7 +44,7 @@ export const chooseDeleted = Effect.fnUntraced(function* (input: Asked) {
 export const listDeleted = Effect.fn("content.list_deleted")(function* (input: Asked) {
   const { seen: collection, language, asked } = yield* findDeleted(input);
   const collections = yield* (yield* Collections).forStaff;
-  const { rows, nextCursor, total, readAt } = yield* readPageOf({
+  const { rows, nextCursor, total, seen } = yield* readPageOf({
     ...asked,
     columns: `e.id, e.deleted_at, ${titleColumn(collections, asked.collection, "e", language)} AS title`,
     limit: yield* checkLimit(input.limit),
@@ -57,5 +57,5 @@ export const listDeleted = Effect.fn("content.list_deleted")(function* (input: A
     title: readTitle(title),
     deletedAt: Number(deleted_at),
   }));
-  return { items, nextCursor, total, readAt };
+  return { items, nextCursor, total, seen };
 });

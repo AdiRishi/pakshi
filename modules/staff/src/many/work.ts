@@ -1,6 +1,15 @@
 import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
-import { type Many, doneOnce, inOrder, type ManyDone, mostChosen } from "@repo/module/host";
+import {
+  type Many,
+  digestOf,
+  doneOnce,
+  inOrder,
+  type ManyDone,
+  mostChosen,
+  readSeen,
+  rowKey,
+} from "@repo/module/host";
 import {
   type Chosen,
   Database,
@@ -70,7 +79,7 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   const { sql } = yield* Database;
   const { from, where, order, version = "NULL", addedAt, changedAt = "0" } = chosen;
   const found = sql.unsafe<object>(
-    `SELECT ${chosen.id} AS id, ${version} AS version, ${addedAt} AS added_at,
+    `SELECT ${chosen.id} AS id, ${rowKey(order)} AS key, ${version} AS version, ${addedAt} AS added_at,
       ${changedAt} AS changed_at FROM ${from} WHERE ${where.text}`,
     where.values,
   );
@@ -102,16 +111,19 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     return;
   }
 
-  const { total, readAt, except } = selection;
+  const { total, except } = selection;
+  const { readAt, digest } = readSeen(selection.seen);
   // Whoever leaves out something that the list doesn't have leaves out nothing.
   const isLeftOut = isOneOf(sql, "id", except);
   const isNew = sql`added_at > ${readAt}`;
   const [counted] = yield* readCounts(sql`SELECT count(*) FILTER (WHERE NOT ${isNew}) AS now,
-    count(*) FILTER (WHERE ${isNew}) AS added,
-    count(*) FILTER (WHERE NOT ${isNew} AND ${isLeftOut}) AS left_out FROM (${found})`);
-  const { now: there, added, left_out } = counted ?? { now: 0, added: 0, left_out: 0 };
+    count(*) FILTER (WHERE ${isNew}) AS added FROM (${found})`);
+  const { now: there, added } = counted ?? { now: 0, added: 0 };
   if (there !== total) return yield* isOther(total, there);
-  if (there - left_out > mostChosen) return yield* tooMany();
+  if (there > mostChosen) return yield* tooMany();
+  const keys = yield* readKeys(sql`SELECT key FROM (${found}) WHERE NOT ${isNew}`);
+  if ((yield* digestOf(keys.map(({ key }) => key))) !== digest)
+    return yield* staffRefusal("condition", forStaff.said("many.other"));
   // The version of one that somebody has changed since fits nothing, so the operation refuses it.
   yield* sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
     SELECT ${id}, id, iif(changed_at > ${readAt}, '', version), 1
@@ -120,9 +132,9 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   if (added) yield* sql`UPDATE staff_work SET added = ${added} WHERE id = ${id}`;
 }, transaction);
 
-const readCounts = rowsOf(
-  Schema.Struct({ now: Schema.Int, added: Schema.Int, left_out: Schema.Int }),
-);
+const readCounts = rowsOf(Schema.Struct({ now: Schema.Int, added: Schema.Int }));
+
+const readKeys = rowsOf(Schema.Struct({ key: Schema.String }));
 
 const tooMany = () => staffRefusal("too_many", forStaff.said("many.tooMany", { most: mostChosen }));
 

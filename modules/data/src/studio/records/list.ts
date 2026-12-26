@@ -66,7 +66,7 @@ export const chooseRecords = Effect.fnUntraced(function* (input: StaffInput<"rec
 export const listRecords = Effect.fn("records.list")(function* (input: StaffInput<"records.list">) {
   const { seen: collection } = yield* findForRecords(input.collection);
   const limit = yield* checkLimit(input.limit);
-  const { rows, nextCursor, total, readAt } = yield* readRecords(collection, { ...input, limit });
+  const { rows, nextCursor, total, seen } = yield* readRecords(collection, { ...input, limit });
   const { records, titles } = yield* showRecords(collection, rows, false);
-  return { items: records, nextCursor, total, readAt, titles };
+  return { items: records, nextCursor, total, seen, titles };
 });

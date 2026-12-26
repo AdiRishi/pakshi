@@ -103,6 +103,8 @@ export const fr = translation<typeof en>()({
       "Cette liste en compte {count} de plus depuis que vous l'avez ouverte. Regardez-les avant de continuer. Rien n'a été fait.",
   },
   "many.notThere": "Il n'est plus dans cette liste. Quelqu'un d'autre l'a modifié entre-temps.",
+  "many.other":
+    "Cette liste en contient d'autres depuis que vous l'avez ouverte. Regardez-la avant de continuer. Rien n'a été fait.",
   "many.over":
     "Studio ne peut pas continuer ceci. C'était il y a plus d'un jour, ou une autre personne est maintenant connectée.",
   "many.tooMany":

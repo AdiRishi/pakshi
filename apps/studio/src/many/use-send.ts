@@ -11,26 +11,25 @@ export interface ListNow {
   readonly area: Kept["area"];
   /** What the list was asked, without its page. */
   readonly asked: Readonly<Record<string, Json>>;
-  /** How many it has on all of its pages, and when that was so. */
+  /** How many it has on all of its pages, and which ones, as the Runtime counted them. */
   readonly total: number;
-  readonly readAt: number;
+  readonly seen: string;
 }
 
 /**
  * What somebody chose, in the list as it was then. A question shows its number and sends exactly
  * this, whatever the page reads again while it is open.
  */
-export type Choice = Selected & Pick<ListNow, "asked" | "total" | "readAt">;
+export type Choice = Selected & Pick<ListNow, "asked" | "total" | "seen">;
 export type ManyActions = (choice: Choice) => readonly Action[];
 
 export const choiceIn =
-  ({ asked, total, readAt }: ListNow, actions: ManyActions) =>
+  ({ asked, total, seen }: ListNow, actions: ManyActions) =>
   (selected: Selected) =>
-    actions({ ...selected, asked, total, readAt });
+    actions({ ...selected, asked, total, seen });
 
-function selectionOf({ selection, asked, total, readAt }: Choice): Job<ManyCall>["selection"] {
-  if (selection.kind === "matching")
-    return { list: asked, total, readAt, except: selection.except };
+function selectionOf({ selection, asked, total, seen }: Choice): Job<ManyCall>["selection"] {
+  if (selection.kind === "matching") return { list: asked, total, seen, except: selection.except };
   const [first = "", ...others] = selection.ids;
   return { list: asked, ids: [first, ...others] };
 }

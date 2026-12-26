@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Database } from "../database/database.ts";
 import { Refusal } from "../refusal.ts";
@@ -12,6 +13,8 @@ import {
   type Order,
   type Part,
 } from "./cursor.ts";
+import { digestOf, rowKey, writeSeen } from "./seen.ts";
+import { mostChosen } from "./selection.ts";
 
 const usual = 50;
 const mostAtOnce = 100;
@@ -48,8 +51,11 @@ export interface PageAsked {
 }
 
 interface Counted {
-  readonly total: number;
+  readonly total: number | null;
+  /** What tells them apart, of as many as somebody can choose at once. */
+  readonly keys: string;
 }
+const readKeys = Schema.decodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 export const inOrder = (order: readonly Order[]) =>
   order.map(({ value, direction }) => `${value} ${direction}`).join(", ");
@@ -81,7 +87,11 @@ export const readPage = <Row extends object>({
       ),
     );
     const counting = sql.unsafe<Counted>(
-      total ? `SELECT count(*) AS total FROM ${from} WHERE ${where.text}` : "SELECT NULL AS total",
+      total
+        ? `SELECT count(*) AS total, json_group_array(key) FILTER (WHERE number <= ${mostChosen}) AS keys
+            FROM (SELECT ${rowKey(order)} AS key, row_number() OVER () AS number
+              FROM ${from} WHERE ${where.text})`
+        : "SELECT NULL AS total, '[]' AS keys",
       total ? where.values : [],
     );
     // Together, so that the number and the rows are of the same moment.
@@ -99,6 +109,8 @@ export const readPage = <Row extends object>({
           )
         : null;
     // Afterwards, so that nothing on this page is newer than that.
-    const readAt = total ? yield* Clock.currentTimeMillis : null;
-    return { rows, nextCursor, total: counted?.total ?? null, readAt };
+    const readAt = yield* Clock.currentTimeMillis;
+    const digest = yield* digestOf(readKeys(counted?.keys ?? "[]"));
+    const seen = total ? writeSeen({ readAt, digest }) : null;
+    return { rows, nextCursor, total: counted?.total ?? null, seen };
   });

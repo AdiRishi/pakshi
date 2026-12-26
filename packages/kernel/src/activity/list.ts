@@ -70,7 +70,7 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
     ),
   ]);
   const [text, values] = sql`${wanted}`.compile();
-  const { rows, nextCursor, total, readAt } = yield* readPage({
+  const { rows, nextCursor, total, seen } = yield* readPage({
     columns: `id, at, staff_id, staff_name, operation, did, note, by_button, kind, collection, thing_id, thing_name,
       needs, changes, has_failed, together, iif(together IS NULL, 1, (SELECT count(*)
         FROM pakshi_activity others WHERE others.together = pakshi_activity.together)) AS as_many`,
@@ -123,6 +123,6 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
     }),
     nextCursor,
     total,
-    readAt,
+    seen,
   };
 });

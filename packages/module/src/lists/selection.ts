@@ -31,11 +31,11 @@ export const Selection = Schema.Union([
   Schema.Struct({
     list,
     /**
-     * What the list said then. What came in since stays out of it. If there are more or fewer of the
-     * others by now, nothing is done.
+     * What the list said then. What is new since stays out of it. If anything else has come in or
+     * gone, nothing is done.
      */
     total: Schema.Int,
-    readAt: Schema.Int,
+    seen: Schema.String,
     except: Schema.Array(Schema.String),
   }),
   /** What an earlier piece of work by the same person has done, to take it back. */

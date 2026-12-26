@@ -94,6 +94,8 @@ export const en = {
       "There are {count} more in this list since you opened it. Look at them before you go on. Nothing was done.",
   },
   "many.notThere": "It isn't in this list any more. Somebody else has changed it since.",
+  "many.other":
+    "Others are in this list since you opened it. Look at it again before you go on. Nothing was done.",
   "many.over":
     "Studio can't go on with this. It was more than a day ago, or somebody else is signed in now.",
   "many.tooMany":

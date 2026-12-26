@@ -15,7 +15,8 @@ const outcomes: Outcomes = {
   "content.publish": are("on your website"),
   "content.unpublish": are("off your website"),
   "content.delete": are("deleted"),
-  "content.bring_back": are("back"),
+  "content.bring_back": (count, shown) =>
+    count === 1 ? "1 is back, as a draft" : `${shown} are back, as drafts`,
   "content.run_action": pressed,
 };
 
@@ -30,7 +31,7 @@ const issues: Outcomes = {
   "content.publish": sont("sur votre site", "sur votre site"),
   "content.unpublish": sont("hors ligne", "hors ligne"),
   "content.delete": sont("supprimé", "supprimés"),
-  "content.bring_back": sont("de retour", "de retour"),
+  "content.bring_back": sont("de retour, en brouillon", "de retour, en brouillon"),
   "content.run_action": appuye,
 };
 

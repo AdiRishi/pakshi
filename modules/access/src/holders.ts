@@ -30,7 +30,7 @@ export const listHolders = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   // 9e15 stands for ever.
-  const { rows, nextCursor, total, readAt } = yield* readPage<{ readonly account_id: string }>({
+  const { rows, nextCursor, total, seen } = yield* readPage<{ readonly account_id: string }>({
     columns: "account_id",
     from: `(SELECT account_id, collection, max(coalesce(closes_at, 9e15)) AS open_until
       FROM access_grants GROUP BY collection, account_id)`,
@@ -56,5 +56,5 @@ export const listHolders = Effect.fnUntraced(function* ({
     }));
     return account && first ? { account, grants: [first, ...others] as const } : [];
   });
-  return { items, nextCursor, total, readAt };
+  return { items, nextCursor, total, seen };
 });

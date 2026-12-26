@@ -92,10 +92,10 @@ function Records({ collection }: { collection: Collection }) {
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
-  const { data: { total, readAt } = {} } = useQuery({
+  const { data: { total, seen } = {} } = useQuery({
     ...recordsQuery(firstPage),
     ...shown,
-    select: ({ total, readAt }) => ({ total: total ?? 0, readAt: readAt ?? 0 }),
+    select: ({ total, seen }) => ({ total: total ?? 0, seen: seen ?? "" }),
   });
   const query = useQuery({
     ...recordsQuery(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
@@ -158,7 +158,7 @@ function Records({ collection }: { collection: Collection }) {
     area: isForm ? "forms" : "records",
     asked,
     total: total ?? 0,
-    readAt: readAt ?? 0,
+    seen: seen ?? "",
     titles: query.data?.titles ?? [],
     rows: rows ?? [],
     isDeleted,
