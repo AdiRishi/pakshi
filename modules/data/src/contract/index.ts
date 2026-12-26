@@ -129,7 +129,7 @@ export const DataCalls = calls(
     ),
     reads: true,
   }),
-  /** The page that an address of the old website leads to, as a path, or `null`. */
+  /** Where an address without a page leads: a path of the site, a whole address, or `null`. */
   call("data.find_moved", {
     input: {
       /** With what follows a `?`. */

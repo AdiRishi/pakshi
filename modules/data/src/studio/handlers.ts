@@ -48,6 +48,8 @@ import {
   openMedium,
   replaceMedium,
 } from "./media.ts";
+import { deleteOldAddress, listOldAddresses, saveOldAddress } from "./old-addresses.ts";
+import { findPages } from "./pages.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
 import { openRecord } from "./records/open.ts";
@@ -74,6 +76,11 @@ export const staffHandlers = DataStaffCalls.toLayer(
       );
     return {
       "studio.open": handle(openStudio),
+
+      "old_addresses.list": handle(listOldAddresses),
+      "old_addresses.save": handle(saveOldAddress),
+      "old_addresses.delete": handle(deleteOldAddress),
+      "pages.find": handle(findPages),
 
       "entries.titles": handle(titlesOfEntries),
       "entries.find": handle(findEntries),

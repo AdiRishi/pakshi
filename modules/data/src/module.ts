@@ -31,12 +31,12 @@ import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { formRoutes } from "./forms/routes.ts";
 import { importHandlers } from "./importing/handlers.ts";
-import { findMoved } from "./importing/old-paths.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
+import { findMoved } from "./reading/moved.ts";
 import { Published } from "./reading/published.ts";
 import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
@@ -51,6 +51,7 @@ import { chooseEntries } from "./studio/entries/list.ts";
 import { findCollections } from "./studio/finds.ts";
 import { staffHandlers } from "./studio/handlers.ts";
 import { mediumThing } from "./studio/media.ts";
+import { oldAddressThing } from "./studio/old-addresses.ts";
 import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
@@ -105,6 +106,7 @@ export const dataModule: Module<Services> = {
     report: reportThing,
     records: recordsThing,
     medium: mediumThing,
+    old_address: oldAddressThing,
   },
   schedules: ({ timeZone }) => [
     { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
