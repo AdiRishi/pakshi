@@ -1,6 +1,6 @@
 import { money, refused } from "pakshi";
 
-import { inCurrency, priceOf, readPrices, settleCurrency, sell } from "./buyers";
+import { readPrices, settleCurrency, sell, type Pays } from "./buyers";
 import { isMemberAt, readMembership, type Membership } from "./membership";
 import { site } from "./site";
 import { hoursAfter, momentIn, monthOf, weekdayOf } from "./when";
@@ -20,9 +20,9 @@ const overlap = (one: Period, two: Period) => one.starts < two.ends && two.start
 const soonest = () => hoursAfter(site.now(), 1);
 
 /** Every meeting of the weekly classes in the next four weeks, soonest first. */
-async function listMeetings() {
+async function listMeetings(currency: Pays = "INR") {
   const [{ items: classes }, { items: daysOff }] = await Promise.all([
-    site.data.classes.list({ limit: 100 }),
+    site.data.classes.list({ limit: 100, currency }),
     site.data.daysOff.list({ where: { starts: { gt: site.now() } }, limit: 100 }),
   ]);
   const days = Array.from({ length: DAYS_AHEAD }, (_, ahead) => site.today({ days: ahead }));
@@ -56,7 +56,8 @@ const keepFree = async <P extends Period>(periods: P[]) => {
 };
 
 /** The meetings that people can book. One that a lesson alone has taken isn't among them. */
-export const listOpenMeetings = async () => keepFree(await listMeetings());
+/** The price of each class is in `currency`. */
+export const listOpenMeetings = async (currency?: Pays) => keepFree(await listMeetings(currency));
 
 /** The free 45 minutes in the hours that Asha has opened, around her classes. */
 export async function listFreeTimes() {
@@ -100,7 +101,7 @@ interface Visit {
 export async function bookPlace({ classId, ...visit }: Visit & { classId: string }) {
   const paysIn = await settleCurrency();
   const { starts, who, timeZone } = visit;
-  const meeting = (await listOpenMeetings()).find(
+  const meeting = (await listOpenMeetings(paysIn)).find(
     ({ weekly, starts: at }) => weekly.id === classId && +at === +starts,
   );
   if (!meeting) return { problem: "This class isn’t open any more. Choose another day." };
@@ -127,7 +128,7 @@ export async function bookPlace({ classId, ...visit }: Visit & { classId: string
       }
       return site.payments.start({
         ...sale,
-        amount: priceOf(paysIn, weekly),
+        amount: weekly.price,
         creates: { bookings: booking },
       });
     },
@@ -142,12 +143,12 @@ export async function bookLesson(visit: Visit) {
   const paysIn = await settleCurrency();
   const time = (await listFreeTimes()).find(({ starts }) => +starts === +visit.starts);
   if (!time) return { problem: "Somebody has just taken this time. Choose another one." };
-  const { lessonInr, lessonGbp } = await readPrices();
+  const { lesson } = await readPrices(paysIn);
   return sell(
     () =>
       site.payments.start({
         title: `A lesson alone for ${visit.who}, ${momentIn(visit.timeZone, visit.starts)}`,
-        amount: inCurrency(paysIn, { inr: lessonInr, gbp: lessonGbp }),
+        amount: lesson,
         creates: { lessons: { ...visit, ends: time.ends } },
         returnTo: "/you",
       }),

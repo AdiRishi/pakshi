@@ -7,8 +7,7 @@
     "minutes": 90,
     "places": 6,
     "firstDay": "2026-12-01",
-    "priceInr": 1000,
-    "priceGbp": 12,
+    "price": { "INR": 1000, "GBP": 12 },
     "callLink": "https://zoom.example/weekend-voices"
   }
 }

@@ -12,12 +12,9 @@ export async function openSchool() {
   const local = await startTestSite(site, { now: "2026-12-01" });
   afterAll(() => local.stop());
   await local.publish("teaching", {
-    monthInr: money(1500, "INR"),
-    monthGbp: money(24, "GBP"),
-    yearInr: money(15_000, "INR"),
-    yearGbp: money(240, "GBP"),
-    lessonInr: money(2000, "INR"),
-    lessonGbp: money(30, "GBP"),
+    month: { INR: money(1500, "INR"), GBP: money(24, "GBP") },
+    year: { INR: money(15_000, "INR"), GBP: money(240, "GBP") },
+    lesson: { INR: money(2000, "INR"), GBP: money(30, "GBP") },
     callLink: "https://zoom.example/alone",
   });
   const lesson = (title: string, free: boolean) => ({
@@ -31,8 +28,7 @@ export async function openSchool() {
       title,
       tamil,
       summary: "Seven notes and a drone.",
-      priceInr: money(4999, "INR"),
-      priceGbp: money(60, "GBP"),
+      price: { INR: money(4999, "INR"), GBP: money(60, "GBP") },
       modules: [
         {
           title: "The notes",
@@ -60,8 +56,7 @@ export async function openSchool() {
         weekday,
         time: "18:30",
         firstDay,
-        priceInr: money(800, "INR"),
-        priceGbp: money(10, "GBP"),
+        price: { INR: money(800, "INR"), GBP: money(10, "GBP") },
         callLink: `https://zoom.example/${title.toLowerCase().replaceAll(" ", "-")}`,
       });
       return { classId: id, starts: inChennai(firstDay, "18:30") };
