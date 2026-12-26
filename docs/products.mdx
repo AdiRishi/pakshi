@@ -21,6 +21,8 @@ Use [the shop definition](./shop.mdx). Keep `npm run dev` running and run these 
 
 Use one row per variant. Repeat the product name. Give each size its own SKU. Write prices in pounds here, without a currency symbol. Add `Option 2` and `Value 2` for colour. You can use three pairs. For pictures put filenames in `Pictures` and the files beside the sheet. Use `Description` for HTML, `Address` for the slug and `Tags` for comma-separated words. Quote cells containing commas.
 
+Keep the owner's sheet and convert a copy. For example, map `Retail GBP` to `Price`, `Units on hand` to `Stock`, `Code` to `SKU` and `Department` to `Categories`. Split a size column into `Option 1` containing `Size` and `Value 1` containing the actual size. Leave both empty for mugs. Sales change Studio stock. They never update the spreadsheet.
+
 Read the dry run's line numbers and list of ignored columns. Include `--publish` in the dry run to check publication too. Without publication, new categories and descriptions wait in drafts. **Prices and stock take effect on import**, even when the text stays in draft.
 
 ## Update a price without replacing stock

@@ -113,7 +113,7 @@ function Product() {
 }
 ```
 
-Add [the cart at `/cart`](./cart.mdx) and set up [delivery and checkout](./checkout.mdx). Buyers can order as guests. For accounts add [sign-in](./accounts.mdx). Put the shop in `defineSite`. Keep the site's other collections in `data`.
+In a new project replace the starter's homepage and test. Remove the unused `src/pages.ts` if you replace its `home` collection. Add [the cart at `/cart`](./cart.mdx) and set up [delivery and checkout](./checkout.mdx). Buyers can order as guests. For accounts add [sign-in](./accounts.mdx). Put the shop in `defineSite`. Keep the site's other collections in `data`.
 
 In Studio, open **Products**. Give the scarf a title and two sizes, each with a price and stock. Publish it or [import a spreadsheet](./products.mdx). A mug with no choices still has one variant. Pass its ID to the cart. Use the product ID for a reference such as `productId: field.reference({ to: "shop/products" })`.
 

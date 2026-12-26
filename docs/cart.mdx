@@ -13,8 +13,8 @@ export const quantity = action({
   run: ({ input }) => site.shop.cart.set(input.lineId, input.quantity),
 });
 export const discount = action({
-  input: { code: field.text() },
-  run: ({ input }) => site.shop.cart.applyCode(input.code),
+  input: { code: field.text({ optional: true }) },
+  run: ({ input }) => site.shop.cart.applyCode(input.code ?? ""),
 });
 export const checkout = action(() => site.shop.checkout.start());
 ```
@@ -31,15 +31,17 @@ export const Route = createFileRoute("/cart")({
 
 function Cart() {
   const { lines, total, problems, discount: applied } = Route.useLoaderData();
+  const ready = lines.length > 0 && problems.length === 0;
   return (
     <main>
       <h1>Your cart</h1>
+      {!lines.length && <p>Your cart is empty.</p>}
       {lines.map((line) => (
         <ActionForm key={line.id} action={quantity} values={{ lineId: line.id }}>
           {(form) => (
             <>
               <p>
-                {line.title} {Object.values(line.options).join(", ")} {line.total.text}
+                {[line.title, ...Object.values(line.options)].join(", ")} {ready && line.total.text}
               </p>
               {line.comesOn && (
                 <p>
@@ -48,8 +50,9 @@ function Cart() {
               )}
               <label>
                 Quantity, or zero to remove
-                <input {...form.field("quantity")} defaultValue={line.quantity} />
+                <input {...form.field("quantity")} step="1" defaultValue={line.quantity} />
               </label>
+              {form.errors.quantity}
               <button disabled={form.pending}>Update</button>
               {form.refused && <p role="alert">{form.refused.message}</p>}
             </>
@@ -60,14 +63,14 @@ function Cart() {
         {(form) => (
           <>
             <label>
-              Discount code <input {...form.field("code")} />
+              Discount code, or leave blank to remove <input {...form.field("code")} />
             </label>
-            <button disabled={form.pending}>Apply</button>
+            <button disabled={form.pending}>Update code</button>
             {form.refused && <p role="alert">{form.refused.message}</p>}
           </>
         )}
       </ActionForm>
-      {applied && (
+      {ready && applied && (
         <p>
           {applied.code} saves {applied.amount.text}
         </p>
@@ -77,11 +80,11 @@ function Cart() {
           {problem}
         </p>
       ))}
-      <p>Before delivery {total.text}</p>
+      {ready && <p>Before delivery {total.text}</p>}
       <ActionForm action={checkout}>
         {(form) => (
           <>
-            <button disabled={!lines.length || form.pending}>Check out</button>
+            <button disabled={!ready || form.pending}>Check out</button>
             {form.refused && <p role="alert">{form.refused.message}</p>}
           </>
         )}
@@ -94,7 +97,7 @@ function Cart() {
 
 Use the [shop definition and product page](./shop.mdx). The cart belongs to the visitor. Adding takes a variant ID. Changing a quantity takes the cart line ID. Two mugs with different inscriptions can have the same variant ID. For an inscription use `site.shop.cart.add(variantId, 1, { note })` and show `line.note`.
 
-Staff create codes in Studio. A code the shop can't accept puts a message in `problems`. Calling `applyCode("")` removes a code. Use the returned amounts. A cart can contain more than the shop can still sell.
+Staff create codes in Studio. A code the shop can't accept puts a message in `problems`. Calling `applyCode("")` removes a code. A line total covers the quantity requested. The cart total covers only what the shop can sell and includes the discount. If three mugs are in the cart and only two remain, show the problem and wait for the buyer to correct the quantity before showing totals.
 
 ## Test the amount the buyer pays
 
@@ -111,13 +114,16 @@ afterAll(() => local.stop());
 it("discounts the mugs and charges delivery once", async () => {
   await local.shop.addDelivery({ name: "Post", price: money(4, "GBP") });
   await local.shop.addCode({ code: "SPRING", percent: 10 });
-  const { variantIds } = await local.shop.addProduct({
+  const {
+    variantIds: [mug],
+  } = await local.shop.addProduct({
     title: "Blue mug",
     variants: [{ price: money(15, "GBP"), stock: 2 }],
   });
+  if (!mug) throw new Error("Missing mug");
   const buyer = await local.visitor();
   const result = await buyer.run(async () => {
-    await site.shop.cart.add(variantIds[0] ?? "");
+    await site.shop.cart.add(mug);
     const [line] = (await cart()).lines;
     if (!line) throw new Error("Empty cart");
     await quantity({ lineId: line.id, quantity: 2 });
@@ -129,6 +135,24 @@ it("discounts the mugs and charges delivery once", async () => {
   await local.pay(result.go);
   const orders = await buyer.run(() => site.system.shop.orders.all());
   expect(orders).toMatchObject([{ status: "paid", total: { text: "£31.00" } }]);
+});
+
+it("lets the buyer continue after a rejected code", async () => {
+  const {
+    variantIds: [scarf],
+  } = await local.shop.addProduct({
+    title: "Moor scarf",
+    variants: [{ price: money(30, "GBP"), stock: 1 }],
+  });
+  if (!scarf) throw new Error("Missing scarf");
+  const buyer = await local.visitor();
+  await buyer.run(async () => {
+    await site.shop.cart.add(scarf);
+    await discount({ code: "UNKNOWN" });
+    expect((await cart()).problems).toHaveLength(1);
+    await discount({ code: "" });
+    expect(await cart()).toMatchObject({ problems: [], total: { text: "£30.00" } });
+  });
 });
 ```
 
