@@ -7,6 +7,7 @@ import {
   type Standing,
 } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
@@ -20,12 +21,12 @@ import type { orders } from "./orders.ts";
  * A bank can answer days later, and Razorpay asks it for five days. We take such a payment as long as
  * Razorpay allows: https://razorpay.com/docs/payments/payments/capture-settings/api
  */
-const lateDays = 5;
+const captureWindow = Duration.days(5);
 const takeLatePayments = {
   capture: "automatic",
   capture_options: {
-    automatic_expiry_period: lateDays * 24 * 60,
-    manual_expiry_period: lateDays * 24 * 60,
+    automatic_expiry_period: Duration.toMinutes(captureWindow),
+    manual_expiry_period: Duration.toMinutes(captureWindow),
     refund_speed: "normal",
   },
 };
@@ -33,7 +34,7 @@ const takeLatePayments = {
 /** Razorpay's rule for a name. It refuses many real ones, and then it does without. */
 const allowedName = /^[A-Za-z\d][A-Za-z\d .'/@&_()-]{1,98}[A-Za-z\d.)]$/u;
 
-const tenYears = 10 * 365 * 24 * 60 * 60;
+const tenYears = Duration.toSeconds({ days: 10 * 365 });
 
 /**
  * What the buyer allows. "as_presented" means whenever we ask: "monthly" would let the bank refuse a
@@ -142,7 +143,7 @@ export function checkouts(
       const standing = yield* look(checkout);
       if (!standing) return { state: "failed", reason: { because: "nobody_paid", said: null } };
       if (standing.state !== "open") return standing;
-      const lateUntil = new Date(checkout.expiresAt.getTime() + lateDays * 24 * 60 * 60 * 1000);
+      const lateUntil = new Date(checkout.expiresAt.getTime() + Duration.toMillis(captureWindow));
       return { state: "abandoned", lateUntil };
     }),
   };
