@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { openAsBlob } from "node:fs";
 
-import { mostImageMb, readPicture } from "@repo/files/picture";
+import { usualMostMb } from "@repo/definition";
+import { readPicture } from "@repo/files/picture";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Mime from "effect/http/Mime";
@@ -27,8 +28,8 @@ export interface ImportFile {
 const measure = Effect.fnUntraced(function* (path: string, bytes: number) {
   const fs = yield* FileSystem.FileSystem;
   const nothing = { width: 0, height: 0 };
-  if (bytes > mostImageMb * 1024 * 1024)
-    return { ...nothing, notAPicture: `This picture is larger than ${mostImageMb} MB.` };
+  if (bytes > usualMostMb * 1024 * 1024)
+    return { ...nothing, notAPicture: `This picture is larger than ${usualMostMb} MB.` };
   return yield* readPicture(yield* fs.readFile(path)).pipe(
     Effect.map(({ width, height }) => ({ width, height, notAPicture: null })),
     Effect.catchTag("Refusal", ({ message }) =>

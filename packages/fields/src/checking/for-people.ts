@@ -3,13 +3,15 @@ import { staffRefusal, type Refusal } from "@repo/module/runtime";
 
 import { forVisitors } from "../texts/index.ts";
 
+export const saidAt = (place: string, why: Said) => forVisitors.said("at", { place, why });
+
 /** What a refusal says to people. Its own message is for whoever wrote the site's code. */
 export const saidTo = ({ message, says = message, problems = [] }: Refusal): Said =>
   problems.length
     ? {
         lines: problems.map(({ label, language, message: what, says: why = what }) =>
           language === undefined
-            ? forVisitors.said("at", { place: label, why })
+            ? saidAt(label, why)
             : forVisitors.said("atIn", { place: label, language: { languages: [language] }, why }),
         ),
       }
