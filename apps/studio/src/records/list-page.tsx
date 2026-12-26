@@ -22,6 +22,7 @@ import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
+import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
 import { useWaiting } from "../shell/waiting.ts";
@@ -59,6 +60,7 @@ function Records({ collection }: { collection: Collection }) {
   const whileHere = useWhileHere();
   const { name, label, made, can } = collection;
   const isForm = made === "form";
+  const canSet = useCan()("settings.edit");
   const { first, count } = useFirstList(collection);
 
   const search = route.useSearch();
@@ -175,7 +177,7 @@ function Records({ collection }: { collection: Collection }) {
       title={label}
       {...(can.create && { mainAction: add })}
       actions={[
-        ...(can.changeQuestions
+        ...(can.changeQuestions || (isForm && canSet)
           ? [
               {
                 label: text.settings,

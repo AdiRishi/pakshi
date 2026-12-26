@@ -15,6 +15,7 @@ import { exportReport, runReport } from "../actions/report.ts";
 import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
+import { openSettings, saveSettings } from "../forms/settings.ts";
 import { listMenus, resetMenu, saveMenu } from "../menus/staff.ts";
 import { findLeftOut, findUnfinished, startPreview } from "../previews/previews.ts";
 import type { Collections } from "../schema/collections.ts";
@@ -133,6 +134,8 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "records.run_action": handle(runOnRecord),
       "records.questions": handle(openQuestions),
       "records.save_questions": handle(saveQuestions),
+      "forms.settings": handle(openSettings),
+      "forms.save_settings": handle(saveSettings),
 
       "reports.run": handle(runReport),
       "reports.export": handle(exportReport),

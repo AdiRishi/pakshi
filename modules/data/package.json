@@ -25,6 +25,7 @@
     "@repo/files": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
+    "@repo/staff": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

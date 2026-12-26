@@ -6,6 +6,12 @@ import { now } from "./time.ts";
 export const questionsOf = (form: string): readonly Question[] | Promise<readonly Question[]> =>
   currentContext().questions[form] ?? [];
 
+/** What staff say in the place of the page, once a visitor has sent this form. */
+export function thanksOf(form: string) {
+  const { thanks } = currentContext();
+  return thanks?.form === form ? thanks.text : null;
+}
+
 export const leaveScriptsOut = () => {
   currentContext().hasNoScripts = true;
 };

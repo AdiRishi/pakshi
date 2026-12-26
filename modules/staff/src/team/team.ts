@@ -1,11 +1,11 @@
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, staffReader, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, rowsOf, staffReader, staffRefusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import type { team } from "../contract/index.ts";
+import { team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { nameRole, readRoles } from "./roles.ts";
@@ -64,9 +64,11 @@ export const list = Effect.gen(function* () {
   };
 });
 
+const readGone = rowsOf(Schema.Struct({ email: Schema.String }));
+
 /** Undoes a change to a member if there was none, or if the site has no owner any more. */
-const checkChange = Effect.fnUntraced(function* ([changed]: readonly object[]) {
-  if (!changed) return yield* staffRefusal("not_found", forStaff.said("member.gone"));
+const checkChange = Effect.fnUntraced(function* (isThere: boolean) {
+  if (!isThere) return yield* staffRefusal("not_found", forStaff.said("member.gone"));
   const { sql } = yield* Database;
   const [owner] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${ownerRole} LIMIT 1`;
   if (!owner) return yield* staffRefusal("condition", forStaff.said("member.lastOwner"));
@@ -79,9 +81,8 @@ export const changeRole = Effect.fnUntraced(function* ({
   yield* signedInStaff;
   yield* checkRole(role);
   const { sql } = yield* Database;
-  yield* checkChange(
-    yield* sql`UPDATE staff_users SET role = ${role} WHERE id = ${id} RETURNING id`,
-  );
+  const [changed] = yield* sql`UPDATE staff_users SET role = ${role} WHERE id = ${id} RETURNING id`;
+  yield* checkChange(changed !== undefined);
   // Else a former owner could still let in the people whom they invited.
   if (role !== ownerRole) yield* sql`DELETE FROM staff_invitations WHERE invited_by = ${id}`;
 });
@@ -90,5 +91,7 @@ export const changeRole = Effect.fnUntraced(function* ({
 export const remove = Effect.fnUntraced(function* ({ id }: InputOf<typeof team, "remove">) {
   yield* signedInStaff;
   const { sql } = yield* Database;
-  yield* checkChange(yield* sql`DELETE FROM staff_users WHERE id = ${id} RETURNING id`);
+  const [gone] = yield* readGone(sql`DELETE FROM staff_users WHERE id = ${id} RETURNING email`);
+  yield* checkChange(gone !== undefined);
+  if (gone) yield* tell(team, "left", gone);
 });
