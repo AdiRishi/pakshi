@@ -1,0 +1,123 @@
+import { Call } from "@repo/module/runtime";
+import { answerScript, textIn, type Visit } from "@repo/pages";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { findSignedIn } from "../people/rows.ts";
+import { endSession, noSession } from "../sessions/sessions.ts";
+import { arrive } from "../sign-in/arrive.ts";
+import { addressAfter, ownSignInPage, pathOf } from "../sign-in/browser.ts";
+import { mayUsePasskey } from "../sign-in/limits.ts";
+import { addPasskey, askForNewPasskey, askForPasskey, usePasskey } from "../sign-in/passkeys.ts";
+import { forget, remember } from "../sign-in/progress.ts";
+import { forVisitors } from "../texts/index.ts";
+import { isRecent } from "./owner.ts";
+import { detailsAddress, newPasskeyPath, passkeyPath } from "./paths.ts";
+import { accountRoute, type PageServices } from "./route.ts";
+
+/*
+ * Two addresses for the hooks of `pakshi/react`. Each is asked twice: for the question that the browser
+ * puts to its owner, and with the answer. Only a script can do that, so they answer with JSON.
+ */
+
+const credential = {
+  id: Schema.String,
+  rawId: Schema.String,
+  type: Schema.Literal("public-key"),
+};
+const Used = Schema.fromJsonString(
+  Schema.Struct({
+    ...credential,
+    response: Schema.Struct({
+      clientDataJSON: Schema.String,
+      authenticatorData: Schema.String,
+      signature: Schema.String,
+    }),
+  }),
+);
+const Made = Schema.fromJsonString(
+  Schema.Struct({
+    ...credential,
+    response: Schema.Struct({
+      clientDataJSON: Schema.String,
+      attestationObject: Schema.String,
+      transports: Schema.optionalKey(Schema.Array(Schema.String)),
+    }),
+  }),
+);
+const readUsed = Schema.decodeUnknownOption(Used);
+const readMade = Schema.decodeUnknownOption(Made);
+
+/** With this in it, the browser has asked its owner already. */
+const hasAnswer = (form: FormData) => form.has("answer");
+
+/** Ends the session, because the page for signing in leads on whoever still has one. It says why. */
+const signInFirst = Effect.fnUntraced(function* (visit: Visit, asked: string) {
+  yield* Effect.orDie(endSession);
+  const page = yield* ownSignInPage(visit, yield* addressAfter(visit, asked));
+  const problem = forVisitors.in(visit.language)("passkeyAgainWhy");
+  return yield* answerScript(
+    visit,
+    { to: pathOf(page) },
+    { cookies: [noSession, remember({ problem })] },
+  );
+});
+
+const mayBegin = Effect.flatMap(Call, ({ visitor }) => mayUsePasskey(visitor?.address ?? null));
+
+export const passkeyRoutes = [
+  accountRoute<PageServices>(
+    "POST",
+    passkeyPath,
+    Effect.fnUntraced(function* (visit, form) {
+      const failed = forVisitors.in(visit.language)("passkeyFailed");
+      if (!hasAnswer(form)) {
+        if (!(yield* mayBegin)) return yield* answerScript(visit, { failed }, { status: 429 });
+        const { options, cookies } = yield* Effect.orDie(askForPasskey(visit));
+        return yield* answerScript(visit, { options, failed }, { cookies });
+      }
+      const answer = Option.getOrNull(readUsed(textIn(form, "answer")));
+      const used =
+        answer &&
+        (yield* Effect.orDie(usePasskey(visit, { ...answer, clientExtensionResults: {} })));
+      if (!used) return yield* answerScript(visit, { failed }, { status: 422 });
+      const returnTo = yield* addressAfter(visit, textIn(form, "returnTo"));
+      const { next, cookies } = yield* Effect.orDie(arrive(visit, used.accountId, used.cookies));
+      if (next === "over") return yield* answerScript(visit, { failed }, { status: 422 });
+      const to = next === "details" ? detailsAddress(returnTo.href) : pathOf(returnTo);
+      return yield* answerScript(visit, { to }, { cookies: [...cookies, forget] });
+    }),
+  ),
+  accountRoute<PageServices>(
+    "POST",
+    newPasskeyPath,
+    Effect.fnUntraced(function* (visit, form) {
+      const say = forVisitors.in(visit.language);
+      const failed = say("passkeyNotAdded");
+      const account = yield* Effect.orDie(findSignedIn);
+      // A passkey opens the account for good, so nobody adds one on a phone that lies around.
+      if (!account || !(yield* isRecent(account)))
+        return yield* signInFirst(visit, textIn(form, "returnTo"));
+      if (!hasAnswer(form)) {
+        if (!(yield* mayBegin)) return yield* answerScript(visit, { failed }, { status: 429 });
+        const { options, cookies } = yield* Effect.orDie(askForNewPasskey(visit));
+        const words = { failed, there: say("passkeyThere") };
+        return yield* answerScript(visit, { options, ...words }, { cookies });
+      }
+      const answer = Option.getOrNull(readMade(textIn(form, "answer")));
+      if (!answer) return yield* answerScript(visit, { failed }, { status: 422 });
+      const { response, ...rest } = answer;
+      const isAdded = yield* Effect.orDie(
+        addPasskey(visit, account, {
+          ...rest,
+          response: { ...response, transports: [...(response.transports ?? [])] },
+          clientExtensionResults: {},
+        }),
+      );
+      return yield* isAdded
+        ? answerScript(visit, { isAdded })
+        : answerScript(visit, { failed }, { status: 422 });
+    }),
+  ),
+];

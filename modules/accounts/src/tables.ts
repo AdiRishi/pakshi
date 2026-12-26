@@ -48,4 +48,17 @@ export const migrations: Migrations = [
     `CREATE INDEX accounts_codes_for ON accounts_codes (identifier)`,
     `CREATE INDEX accounts_codes_expire ON accounts_codes (expires_at)`,
   ],
+  [
+    /*
+     * Better Auth writes these too. A passkey works only at the address where it was made, which is
+     * `host`. The key is the public one, so nobody can sign in with a copy of the database.
+     */
+    `CREATE TABLE accounts_passkeys (
+      id TEXT PRIMARY KEY, name TEXT, public_key TEXT NOT NULL,
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      credential_id TEXT NOT NULL UNIQUE, counter INTEGER NOT NULL, device_type TEXT NOT NULL,
+      backed_up INTEGER NOT NULL, transports TEXT, created_at TEXT NOT NULL, aaguid TEXT,
+      host TEXT) STRICT`,
+    `CREATE INDEX accounts_passkeys_of ON accounts_passkeys (account_id)`,
+  ],
 ];

@@ -52,6 +52,16 @@ export const guessing = (whose: string, address: string | null) => {
   };
 };
 
+/**
+ * Whether a browser may begin with a passkey once more. The sign-in page of a site does it each time that
+ * it opens, so that the browser can offer one in the field for the address.
+ */
+export const mayUsePasskey = Effect.fnUntraced(function* (address: string | null) {
+  return yield* (yield* Limits).take([
+    { name: ["sign-in", "passkey", networkOf(address)], most: 600, minutes: 60 },
+  ]);
+}, Effect.orDie);
+
 /** Whether one more sign-in with another service may start. */
 export const mayGoElsewhere = Effect.fnUntraced(function* (address: string | null) {
   return yield* (yield* Limits).take([

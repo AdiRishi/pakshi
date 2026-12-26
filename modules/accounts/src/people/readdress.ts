@@ -19,7 +19,7 @@ interface NewAddress {
 
 /**
  * Gives a person another address, as a part of a transaction. From then on, whoever reads the old mailbox
- * can't get in: all sessions end, and so do the way through Google and every code. Each module closes
+ * can't get in: all sessions end, and so do the way through Google, every passkey and every code. Each module closes
  * the private links that it has sent there.
  */
 export const readdress = Effect.fnUntraced(function* (
@@ -43,6 +43,7 @@ export const readdress = Effect.fnUntraced(function* (
     sql`UPDATE accounts SET email_proven = ${Number(isProven)} WHERE id = ${id}`,
     ...(before.email_proven ? [yield* keepLinesOf(id, old)] : []),
     sql`DELETE FROM accounts_logins WHERE account_id = ${id}`,
+    sql`DELETE FROM accounts_passkeys WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_sessions WHERE account_id = ${id}`,
     sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, { type: "sign-in", email: old })}`,
   ]);

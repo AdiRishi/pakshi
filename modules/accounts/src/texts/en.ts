@@ -17,6 +17,11 @@ export const en = {
   or: "or",
   google: "Continue with Google",
   googleFailed: "Signing in with Google didn't work. Try again, or use a code by email.",
+  passkeyFailed: "Signing in with a passkey didn't work. Try again, or use a code by email.",
+  passkeyNotAdded: "The passkey couldn't be added. Try again.",
+  passkeyAgainWhy:
+    "You signed in a while ago. To be sure that it's you, sign in once more, and then you can add a passkey.",
+  passkeyThere: "This phone or computer has a passkey for your account already.",
   tooMany: "Too many codes were asked for. Look for the last email we sent.",
   over: "That took too long, or the code was used already. Start again.",
   tooManyWrong: "There were too many wrong codes.",
@@ -104,6 +109,12 @@ export const en = {
   },
   "mail.newAddressCare":
     "Never give it to anybody. If you didn't ask {site} to use this address, you can ignore this email.",
+  "mail.passkey": "Your account at {site} has a new passkey",
+  "mail.passkeyHeading": "You have a new passkey",
+  "mail.passkeyText":
+    "From now on, you can sign in to {site} with the fingerprint, face or PIN of the phone or computer where you added it. A code by email still works too.",
+  "mail.passkeyCare":
+    "If that wasn't you, sign in, delete the passkey in your account, and sign out everywhere.",
   "mail.replaced": "Your email address at {site} was changed",
   "mail.replacedHeading": "Your address was changed",
   "mail.replacedText":

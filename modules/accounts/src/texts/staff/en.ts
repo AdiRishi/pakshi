@@ -33,6 +33,8 @@ export const en = {
   "email.codeWhen": "When somebody signs in with their email address.",
   "email.newAddress": "Code for a new address",
   "email.newAddressWhen": "When somebody wants another email address for their account.",
+  "email.passkey": "A new passkey",
+  "email.passkeyWhen": "When somebody adds a passkey to their account.",
   "email.replaced": "The address was changed",
   "email.replacedWhen": "When an account has another email address. It goes to the old one.",
   "email.given": "The new address of an account",

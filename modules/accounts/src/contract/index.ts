@@ -182,6 +182,21 @@ export const accounts = contract("accounts", {
       output: Schema.Void,
       ...byVisitor,
     }),
+    list_passkeys: operation({
+      says: "The passkeys of the visitor that work at the address of this browser, the oldest first.",
+      input: { browser: FromBrowser },
+      output: Schema.Array(
+        Schema.Struct({ ...id, /** Milliseconds since 1970. */ createdAt: Schema.Int }),
+      ),
+      ...byVisitor,
+      reads: true,
+    }),
+    remove_passkey: operation({
+      says: "Deletes a passkey of the visitor, for example of a phone that they have lost.",
+      input: id,
+      output: Schema.Void,
+      ...byVisitor,
+    }),
     save: operation({
       says: "Changes the visitor's own account, and only what the person may change.",
       input: { changes: Values },
