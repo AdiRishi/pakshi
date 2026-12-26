@@ -26,7 +26,6 @@ export const Disclosure = ({
     <div className="flex items-center gap-1">
       <CollapsibleTrigger
         data-variant="plain"
-        aria-label={title}
         className="group flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-start"
       >
         <ChevronRight
