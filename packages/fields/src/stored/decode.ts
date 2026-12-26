@@ -166,6 +166,8 @@ export function isOutdated(
 
 interface Decoding {
   readonly withPrivate: boolean;
+  /** A personal copy omits bearer links, other accounts and other email addresses, also inside lists. */
+  readonly copyingFor?: readonly string[];
   /**
    * Without it, a transcript is left out, because an hour of speech is long. One inside a list or a
    * text is always there, as the site's types say.
@@ -298,6 +300,7 @@ export function decode(
   };
 
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
+    if (options.copyingFor && (field.kind === "privateLink" || field.kind === "account")) return [];
     const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
     if (!needs(name) || (isSecret && !withPrivate) || (field.kind === "transcript" && !whole))
       return [];
@@ -311,6 +314,14 @@ export function decode(
     )
       ? null
       : storedOr(name, field, stored);
+    if (
+      options.copyingFor &&
+      field.kind === "text" &&
+      field.format === "email" &&
+      typeof value === "string" &&
+      !options.copyingFor.includes(value.toLowerCase())
+    )
+      return [];
     if (value !== null) return [[name, decodeValue(field, value, isPrivate || isSecret)]];
     // Nobody has to ask whether a list is there before going through it.
     return [[name, field.kind === "list" || field.kind === "blocks" ? [] : null]];

@@ -279,7 +279,7 @@ export const Attempt = Schema.Struct({
   account: Schema.String,
   amount: Schema.Int,
   currency: Schema.String,
-  /** `null` for money that staff took themselves, because no provider was asked. */
+  /** Absent for money taken by hand and after erasure of a completed purchase. */
   asked: json(Schema.NullOr(Asked)),
   terms: Schema.Int,
   deal: Schema.NullOr(json(Deal)),

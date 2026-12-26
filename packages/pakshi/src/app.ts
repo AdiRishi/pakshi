@@ -11,7 +11,7 @@ import { endHandlers, startHandlers } from "./handlers/loading.ts";
 import { withoutScripts } from "./worker/html.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
-import { keepPrivate } from "./worker/page.ts";
+import { protectPage } from "./worker/page.ts";
 import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
 import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
@@ -115,7 +115,11 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     app: (request: Request) => Promise<Response> | Response,
   ) {
     const context = joined.contextFor(request, env, work);
-    const { visit: opened, draft } = await orElse(
+    const {
+      visit: opened,
+      draft,
+      studio,
+    } = await orElse(
       work,
       () => joined.open(request, context),
       joined.openWithoutAsking(request, context),
@@ -155,7 +159,7 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     const shown = visit.onlyLooks && isPlainPage(finished) ? asPreview(finished, draft) : finished;
     const answer = leaveCookies(visit, shown);
     visit.countPage?.(request, answer);
-    return visit.hasPrivateLink ? keepPrivate(answer) : answer;
+    return protectPage(answer, studio, visit.hasPrivateLink);
   }
 
   async function findMoved({ method, url }: Request, visit: Context) {

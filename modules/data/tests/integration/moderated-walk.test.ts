@@ -348,8 +348,9 @@ async function walk(seed: number, steps: number) {
       rules.loseThing(thing);
     } else if (does === "erase" && chance(0.3)) {
       const owner = pick(["asha", "tom"]);
-      await site.during(eraseRecords({ account: owner }));
-      for (const [, known] of live) if (known.owner === owner) rules.remove(known);
+      await site.during(eraseRecords({ account: owner, addresses: [] }));
+      for (const [key, known] of rules.records)
+        if (known.owner === owner) rules.records.delete(key);
     } else if (does === "release") {
       const next = { isModerated: chance(0.7), hasMore: chance(0.5) };
       const number = await site.prepareRelease(shopAs(next));

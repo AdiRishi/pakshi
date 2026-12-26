@@ -57,6 +57,11 @@ it("says that nothing is live only when it knows that", async () => {
 const asSite = (request: Request) =>
   exports.default({ props: { door: "site", release: 1 } }).fetch(request);
 
+it("tells the site which Studio can frame it", async () => {
+  const response = await asSite(new Request("https://runtime/studio-origin"));
+  expect(await response.text()).toBe("https://studio.example");
+});
+
 it("lets nobody through a door who only knows the address", async () => {
   await deploy();
   const call = () =>

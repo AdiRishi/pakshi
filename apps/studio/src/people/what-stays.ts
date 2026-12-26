@@ -14,11 +14,11 @@ export const useFormsByEmail = () =>
 /** What is still there of a person whom somebody deletes, for the question before it. */
 export function useWhatStays(): readonly string[] {
   const text = useWords(words);
-  const { accounts, shop } = useSite();
+  const { payments, shop } = useSite();
   const hasForms = useFormsByEmail().length > 0;
   return [
     ...(shop ? [text.ordersStay] : []),
-    ...(accounts?.hasMemberships ? [text.paymentsStay] : []),
+    ...(payments ? [text.paymentsStay] : []),
     ...(hasForms ? [text.messagesStay] : []),
   ];
 }
