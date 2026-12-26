@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { Product } from "../contract/index.ts";
 import { pricesNow } from "../prices/now.ts";
+import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
 import { presentCategoryName } from "./categories.ts";
 import { fits, freeStock } from "./stock.ts";
@@ -22,6 +23,7 @@ const ProductRow = Schema.Struct({
   description: Schema.NullOr(WireText),
   images: Schema.NullOr(Schema.Array(Schema.Struct({ image: Schema.NullOr(WireImage) }))),
   categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
+  tags: Text,
   variants: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -43,7 +45,8 @@ const productOf = (row: Row) => Effect.orDie(readProduct(row));
 
 const noText = { $text: { document: { type: "doc", content: [] }, plain: "" } };
 
-const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
+/** Such as `{ Size: "S" }`. */
+export const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
   Object.fromEntries((options ?? []).map(({ name, value }) => [name, value]));
 
 /** Each option once, with its values, in the order of the variants. */
@@ -74,7 +77,7 @@ export const presentProducts = Effect.fnUntraced(function* (
 
   return yield* Effect.forEach(products, (product, index) =>
     Effect.gen(function* () {
-      const { id, slug, title, description, images, categoryIds, variants } = product;
+      const { id, slug, title, description, images, categoryIds, tags, variants } = product;
       const row = rows[index] ?? {};
       const sold = variants.flatMap((variant) => {
         const now = prices.get(variant.id);
@@ -93,6 +96,7 @@ export const presentProducts = Effect.fnUntraced(function* (
         description: description ?? noText,
         images: (images ?? []).flatMap(({ image }) => image ?? []),
         categories: yield* Effect.forEach(theirs, presentCategoryName),
+        tags: tagsIn(tags),
         from: money(Math.min(...sold.map(({ price }) => price))),
         options: choicesOf(sold),
         variants: sold.map((variant) => ({

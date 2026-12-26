@@ -6,8 +6,9 @@ import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import type { Product } from "../../src/contract/index.ts";
+import { tidy } from "../../src/tidy.ts";
 import { addProduct } from "../buyer.ts";
-import { openShop, pounds, type Shop } from "../site.ts";
+import { day, openShop, pounds, type Shop } from "../site.ts";
 
 const visitor: Visitor = { session: null, guest: null, preview: null, address: null };
 interface NewCategory {
@@ -15,6 +16,8 @@ interface NewCategory {
   readonly parentId?: string | null;
   readonly position?: number;
   readonly firstIds?: readonly string[];
+  readonly rule?: { readonly tags?: string; readonly days?: number };
+  readonly onlyInStock?: boolean;
 }
 /** Publishes a category, or changes the one with this ID. */
 async function saveCategory(
@@ -44,9 +47,16 @@ const firstPage = {
   cursor: null,
   language: "en-GB",
 };
+interface Listed {
+  readonly category: string | null;
+  readonly search: string | null;
+  readonly tag: string;
+  readonly options: { readonly [name: string]: string };
+  readonly inStock: boolean;
+}
 const listOf = async (
   shop: Shop,
-  { category = null, search = null }: { category?: string | null; search?: string | null },
+  { category = null, search = null, ...more }: Partial<Listed>,
   limit = 25,
 ) => {
   const titles: (Product[string] | undefined)[] = [];
@@ -55,7 +65,7 @@ const listOf = async (
     const page: { readonly items: readonly Product[]; readonly nextCursor: string | null } =
       await shop.call(
         "shop.products.list",
-        { ...firstPage, category, search, limit, cursor },
+        { ...firstPage, ...more, category, search, limit, cursor },
         { visitor },
       );
     titles.push(...page.items.map(({ title }) => title));
@@ -220,6 +230,41 @@ it("puts categories inside of each other, with the products that staff want firs
     "Old scarf",
   ]);
   expect(await listOf(shop, { category: "home" })).toEqual(["New scarf", "Mug", "Old scarf"]);
+});
+
+it("fills a category by its rule, and takes out what isn't new any more", async () => {
+  const shop = await openShop();
+  const sizes = { "": [1000, 1] } as const;
+  await saveCategory(shop, "summer", "Summer", { rule: { tags: "Linen, cotton" } });
+  await saveCategory(shop, "new", "New", { rule: { days: 30 } });
+  await addProduct(shop, { title: "Shirt", sizes, more: { tags: "linen, white" } });
+  await shop.advance(1000);
+  await addProduct(shop, { title: "Coat", sizes, more: { tags: "wool" } });
+  expect(await listOf(shop, { category: "summer" })).toEqual(["Shirt"]);
+  expect(await listOf(shop, { category: "new" })).toEqual(["Coat", "Shirt"]);
+  expect(await listOf(shop, { tag: "WOOL" })).toEqual(["Coat"]);
+  expect(await listOf(shop, { search: "white" })).toEqual(["Shirt"]);
+
+  await saveCategory(shop, "summer", "Summer", { rule: { tags: "wool" } });
+  expect(await listOf(shop, { category: "summer" })).toEqual(["Coat"]);
+  await shop.advance(31 * day);
+  await shop.during(tidy());
+  await shop.settle();
+  expect(await listOf(shop, { category: "new" })).toEqual([]);
+});
+
+it("finds products that have a size, and only what is left of it if somebody asks", async () => {
+  const shop = await openShop();
+  await saveCategory(shop, "left", "Left", { onlyInStock: true });
+  const more = { categoryIds: ["left"] };
+  await addProduct(shop, { title: "Shirt", sizes: { S: [1000, 1], M: [1000, 0] }, more });
+  await shop.advance(1000);
+  await addProduct(shop, { title: "Coat", sizes: { M: [1000, 1] }, more });
+  await shop.advance(1000);
+  await addProduct(shop, { title: "Hat", sizes: { S: [1000, 0] }, more });
+  expect(await listOf(shop, { options: { Size: "S" } })).toEqual(["Hat", "Shirt"]);
+  expect(await listOf(shop, { options: { Size: "M" }, inStock: true })).toEqual(["Coat"]);
+  expect(await listOf(shop, { category: "left" })).toEqual(["Coat", "Shirt"]);
 });
 
 it("finds products by category and by the words that people type", async () => {
