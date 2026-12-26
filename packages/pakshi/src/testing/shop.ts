@@ -3,7 +3,7 @@ import {
   productsCollection,
   type SiteDefinition as Definition,
 } from "@repo/definition";
-import { wireMoney } from "@repo/definition/wire";
+import { wireMoney, type Json } from "@repo/definition/wire";
 import type { New, Money, ValueObject } from "@repo/module/site";
 import type { createStaffClient } from "@repo/staff-client";
 
@@ -66,17 +66,28 @@ export interface TestShop<S extends SiteDefinition> {
 
 const wire = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
 
+/** Saves values in wire form, and publishes the entry. */
+export type PutOnline = (
+  entry: { readonly collection: string; readonly id: string },
+  language: string,
+  values: { readonly [name: string]: Json },
+  /** The one that is there now. */
+  revision: string | null,
+  files?: readonly File[],
+) => Promise<void>;
+
 interface Studio {
   readonly definition: Definition;
   /** Publishes an entry in the first language of the site. */
   readonly publish: (collection: string, values: ValueObject) => Promise<{ readonly id: string }>;
+  readonly putOnline: PutOnline;
   readonly staff: ReturnType<typeof createStaffClient>;
   /** Waits until everything that follows from a change is done. */
   readonly settle: () => Promise<void>;
 }
 
 /** Does in Studio what staff do with a shop. */
-export function shopAsStaff({ definition, publish, staff, settle }: Studio) {
+export function shopAsStaff({ definition, publish, putOnline, staff, settle }: Studio) {
   const [language] = definition.languages;
   /** The product of each variant that a test made. */
   const products = new Map<string, string>();
@@ -146,19 +157,10 @@ export function shopAsStaff({ definition, publish, staff, settle }: Studio) {
       const values = languages.find((one) => one.language === language)?.values ?? {};
       // SAFETY: Every product has this list, and Pakshi keeps the form of its items.
       const variants = values["variants"] as readonly { readonly id: string }[];
-      const { revision } = await staff.call("content.save_draft", {
-        ...entry,
-        language,
-        values: {
-          variants: variants.map((variant) =>
-            variant.id === variantId ? { ...variant, price: wire(price) } : variant,
-          ),
-        },
-        seo: null,
-        revision: state?.revision ?? null,
-      });
-      await staff.call("content.publish", { ...entry, languages: [language], revision });
-      await settle();
+      const priced = variants.map((variant) =>
+        variant.id === variantId ? { ...variant, price: wire(price) } : variant,
+      );
+      await putOnline(entry, language, { variants: priced }, state?.revision ?? null);
     },
     setStock: async (variantId: string, stock: number) => count([[variantId, stock]]),
     async addDelivery({
