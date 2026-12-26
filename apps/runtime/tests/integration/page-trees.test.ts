@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { inDatabase, rows } from "../support/database.ts";
+import { inDatabase, rows, watchRowsRead } from "../support/database.ts";
 import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const translated = true;
@@ -142,7 +142,7 @@ it("refuses an address that a page of another collection has", async () => {
   await expect(publish("contact", ["en"])).rejects.toThrow('"Contact us"');
 });
 
-it("moves thousands of pages without holding up the site", async () => {
+it("moves thousands of pages without reading all of them for each one", async () => {
   const { save, publish, write } = await openPages();
   await write("about", ["About", "À propos"]);
   await write("team", ["Team", "Équipe"], "about");
@@ -157,10 +157,9 @@ it("moves thousands of pages without holding up the site", async () => {
       FROM content_pages, n WHERE id = 'team'`);
   });
   await save("about", "en", { slug: "who-we-are" });
-  const start = performance.now();
+  const rowsRead = await watchRowsRead();
   await publish("about");
-  // It took five seconds when each row looked through the whole list of the others.
-  expect(performance.now() - start).toBeLessThan(1000);
+  expect(rowsRead()).toBeLessThan(100 * many);
   expect(
     await rows(`SELECT count(*) AS moved FROM content_pages
     WHERE "slug:slug" LIKE 'who-we-are/team/%'`),
