@@ -73,6 +73,28 @@ export const orderMoney = contract("order_money", {
       output: Schema.Struct({ id: Schema.String, url: Schema.String }),
       who: byModules,
     }),
+    cash: operation({
+      says: "Writes down that somebody took cash at the door for a part of an order, such as a courier for a parcel. The buyer gets a receipt. `once` names it, and a second call changes nothing.",
+      input: {
+        ...payment,
+        once: Schema.String,
+        /** When they got it. */
+        at: Schema.Int,
+      },
+      output: Schema.Struct({ id: Schema.String }),
+      who: byModules,
+    }),
+    no_cash: operation({
+      says: "That cash never came, because the report about it was wrong. The buyer owes nothing for it by itself. Refused if some of it went back since.",
+      input: {
+        payment: Schema.String,
+        /** Who says so, and why, for the story of the payment. */
+        by: Schema.String,
+        reason: Schema.String,
+      },
+      output: Schema.Void,
+      who: byModules,
+    }),
     name: operation({
       says: "Gives the payments of an order another title, such as one with its number. It changes nothing that the buyer agreed to.",
       input: { ...order, title: Schema.String },
