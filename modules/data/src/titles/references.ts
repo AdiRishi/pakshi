@@ -1,5 +1,5 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
-import { itemsIn, keyOf, type Stored, textOf } from "@repo/fields";
+import type { Fields } from "@repo/definition";
+import { fieldsWithin, itemsIn, keyOf, type Stored, textOf } from "@repo/fields";
 
 export interface Reference {
   readonly to: string;
@@ -23,24 +23,10 @@ export const referencesIn = (fields: Fields, stored: Stored): readonly Reference
     return itemsIn(field, value).flatMap((item) => referencesIn(item.fields, item.values));
   });
 
-/** The fields of a list's items, or those of each block. */
-export function fieldsInside(field: FieldDefinition): readonly Fields[] {
-  switch (field.kind) {
-    case "list":
-      return [field.fields];
-    case "blocks":
-      return Object.values(field.types);
-    case "richText":
-      return Object.values(field.blocks ?? {});
-    default:
-      return [];
-  }
-}
-
 /** Whether one of these fields can point at that collection. */
 export const pointsInto = (fields: Fields, to: string): boolean =>
   Object.values(fields).some(
     (field) =>
       (field.kind === "reference" && field.to === to) ||
-      fieldsInside(field).some((inside) => pointsInto(inside, to)),
+      fieldsWithin(field).some((inside) => pointsInto(inside, to)),
   );

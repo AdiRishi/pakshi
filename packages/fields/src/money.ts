@@ -1,0 +1,108 @@
+import type { FieldDefinition, Fields } from "@repo/definition";
+import { wireMoney, type Json, type WireMoney } from "@repo/definition/wire";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+
+const readAmounts = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Int));
+
+/**
+ * Whether the value of this field is money, which some of the staff may not see. Every kind has its
+ * answer here, so that one which is added doesn't compile until somebody has given it. Ask
+ * `holdsMoney` for a field that can have others inside.
+ */
+export function isMoney({ kind }: FieldDefinition): boolean {
+  switch (kind) {
+    case "money":
+    case "amount":
+    case "price":
+      return true;
+    case "text":
+    case "slug":
+    case "richText":
+    case "number":
+    case "boolean":
+    case "date":
+    case "datetime":
+    case "time":
+    case "select":
+    case "image":
+    case "file":
+    case "transcript":
+    case "reference":
+    case "account":
+    case "privateLink":
+    case "list":
+    case "blocks":
+      return false;
+  }
+}
+
+/** The fields of a list's items, of each kind of section, or of each block in a formatted text. */
+export function fieldsWithin(field: FieldDefinition): readonly Fields[] {
+  switch (field.kind) {
+    case "list":
+      return [field.fields];
+    case "blocks":
+      return Object.values(field.types);
+    case "richText":
+      return Object.values(field.blocks ?? {});
+    default:
+      return [];
+  }
+}
+
+/** Whether it is money, or has money somewhere inside, such as a list of sizes with a price each. */
+export const holdsMoney = (field: FieldDefinition): boolean =>
+  isMoney(field) || fieldsWithin(field).some((fields) => Object.values(fields).some(holdsMoney));
+
+/** The same fields without the money in them, at any depth, for whoever may not see amounts. */
+export const withoutMoney = (fields: Fields): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).flatMap(([name, field]): [string, FieldDefinition][] => {
+      if (isMoney(field)) return [];
+      const within = (inside: { readonly [name: string]: Fields }) =>
+        Object.fromEntries(Object.entries(inside).map(([type, own]) => [type, withoutMoney(own)]));
+      switch (field.kind) {
+        case "list":
+          return [[name, { ...field, fields: withoutMoney(field.fields) }]];
+        case "blocks":
+          return [[name, { ...field, types: within(field.types) }]];
+        case "richText":
+          return [[name, field.blocks ? { ...field, blocks: within(field.blocks) } : field]];
+        default:
+          return [[name, field]];
+      }
+    }),
+  );
+
+/**
+ * The amounts in the stored value of a field that is money: one, or one for each currency of a price,
+ * in the order of the field. A price keeps what it had in a currency that the site has dropped
+ * since, and that amount is as if it weren't there.
+ */
+export function amountsOf(field: FieldDefinition, value: Json): readonly WireMoney[] {
+  switch (field.kind) {
+    case "money":
+      return Predicate.isNumber(value) ? [wireMoney(value, field.currency)] : [];
+    case "amount": {
+      const [minor, currency] = Array.isArray(value) ? value : [];
+      return Predicate.isNumber(minor) && Predicate.isString(currency)
+        ? [wireMoney(minor, currency)]
+        : [];
+    }
+    case "price": {
+      const amounts = Option.getOrUndefined(readAmounts(value)) ?? {};
+      return field.currencies.flatMap((currency) => {
+        const minor = amounts[currency];
+        return minor === undefined ? [] : [wireMoney(minor, currency)];
+      });
+    }
+    default:
+      return [];
+  }
+}
+
+/** A price with all its amounts, as staff edit it: `{ INR: ..., GBP: ... }`. */
+export const priceInWire = (amounts: readonly WireMoney[]): Json =>
+  Object.fromEntries(amounts.map((amount) => [amount.$money[1], amount]));

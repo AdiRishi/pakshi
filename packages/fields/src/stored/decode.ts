@@ -1,11 +1,12 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import { wireMoney, type Json, type StoredFile, type StoredImage } from "@repo/definition/wire";
+import type { Json, StoredFile, StoredImage } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { amountsOf, priceInWire } from "../money.ts";
 import { changeParts, partsIn } from "../text/rich-text.ts";
 import { keyOf } from "./keys.ts";
-import { fallbackOf, fromAmount, fromScalar, isOptional, textOf } from "./scalars.ts";
+import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
 
 const orNothing = <A>(schema: Schema.Codec<A, unknown>) => {
@@ -19,7 +20,6 @@ const readLines = Schema.Array(
 );
 export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
 export const readItems = orNothing(Schema.Array(Schema.JsonObject));
-export const readAmounts = orNothing(Schema.Record(Schema.String, Schema.Int));
 
 export type FoundFile = StoredFile & Pick<StoredImage, "width" | "height">;
 
@@ -108,7 +108,8 @@ interface Decoding {
   readonly fileOf: (use: FileUse) => FoundFile | undefined;
   /**
    * The currency in which a price is read, for a page. A price that has no amount in it comes in
-   * its first one. Without it, a price has all its amounts, as staff edit them.
+   * the first currency of its field that it has one in. Without it, a price has all its amounts, as
+   * staff edit them.
    */
   readonly currency?: string;
 }
@@ -146,22 +147,6 @@ export function decode(
         : { ...attrs, values: decodeInside(blocks[attrs.block] ?? {}, attrs.values, hidden) },
     );
 
-  const decodePrice = (currencies: readonly string[], value: Json): Json => {
-    const amounts = readAmounts(value) ?? {};
-    const inOne = (currency: string) => {
-      const minor = amounts[currency];
-      return minor === undefined ? undefined : wireMoney(minor, currency);
-    };
-    if (options.currency === undefined)
-      return Object.fromEntries(
-        currencies.flatMap((currency) => {
-          const amount = inOne(currency);
-          return amount ? [[currency, amount]] : [];
-        }),
-      );
-    return inOne(options.currency) ?? inOne(currencies[0] ?? "") ?? null;
-  };
-
   const decodeValue = (field: FieldDefinition, value: Json, hidden: boolean): Json => {
     switch (field.kind) {
       case "image":
@@ -189,9 +174,13 @@ export function decode(
           return field.kind === "list" ? { id, ...inside } : { id, type, ...inside };
         });
       case "amount":
-        return fromAmount(value) ?? null;
-      case "price":
-        return decodePrice(field.currencies, value);
+        return amountsOf(field, value)[0] ?? null;
+      case "price": {
+        const amounts = amountsOf(field, value);
+        if (options.currency === undefined) return priceInWire(amounts);
+        const asked = amounts.find(({ $money: [, currency] }) => currency === options.currency);
+        return asked ?? amounts[0] ?? null;
+      }
       case "select":
       case "reference":
         return value;

@@ -1,6 +1,14 @@
 import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
 import { wireMoney } from "@repo/definition/wire";
-import { asText, filesIn, holdsMoney, keyOf, storedOr, type Stored } from "@repo/fields";
+import {
+  amountsOf,
+  asText,
+  filesIn,
+  keyOf,
+  storedOr,
+  withoutMoney,
+  type Stored,
+} from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, seesAmounts } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -38,14 +46,14 @@ export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonl
   return { timeZone, nameOf: (id: string) => names.get(id) } satisfies Words;
 });
 
-/** Without the amounts, for whoever may not see them. */
+/** Without the amounts, also those inside a list, for whoever may not see them. */
 export const columnsOf = (
   fields: Fields,
   words: Words,
 ): Effect.Effect<readonly SheetColumn[], never, Call> =>
   Effect.map(Call, (call) =>
-    Object.entries(fields).flatMap(([name, field]) =>
-      holdsMoney(field) && !seesAmounts(call) ? [] : columnFor(name, field, words),
+    Object.entries(seesAmounts(call) ? fields : withoutMoney(fields)).flatMap(([name, field]) =>
+      columnFor(name, field, words),
     ),
   );
 
@@ -57,6 +65,12 @@ function columnFor(name: string, field: FieldDefinition, words: Words): readonly
   const ifNumber = (write: (value: number) => Cell) => (stored: Stored) =>
     valueIn(stored) === null ? "" : write(Number(valueIn(stored)));
   if (field.kind === "number") return [{ heading, cell: ifNumber((value) => value) }];
+  if (field.kind === "price")
+    return field.currencies.map((currency) => ({
+      heading: `${heading} (${currency})`,
+      cell: (stored) =>
+        amountsOf(field, valueIn(stored)).find(({ $money }) => $money[1] === currency) ?? "",
+    }));
   if (field.kind === "money") {
     const { currency } = field;
     return [

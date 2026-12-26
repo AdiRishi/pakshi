@@ -1,10 +1,11 @@
 import { type FieldDefinition, type Fields, labelOf } from "@repo/definition";
-import { wireDate, wireMoney } from "@repo/definition/wire";
+import { wireDate } from "@repo/definition/wire";
 import type { LoggedValue, Thing } from "@repo/module/runtime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import { amountsOf, holdsMoney } from "../money.ts";
 import { storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import type { Stored } from "../stored/values.ts";
@@ -20,11 +21,6 @@ interface Place {
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const rowsOf = (value: Stored[string]) => Option.getOrElse(readRows(value), () => []);
-
-const hasMoney = (fields: Fields): boolean =>
-  Object.values(fields).some(
-    (field) => field.kind === "money" || (field.kind === "list" && hasMoney(field.fields)),
-  );
 
 /**
  * Values of the site's own fields for the activity log. An amount stays one, also in a list, so that
@@ -42,7 +38,13 @@ export function loggedFields(
       const value = stored[keyOf(name, field)] ?? storedOr(name, field, stored);
       const label = labelOf(name, field);
       const key = path + name;
-      if (field.kind === "list" && hasMoney(field.fields))
+      // One line for each currency, so that each is an amount of its own.
+      if (field.kind === "price")
+        return amountsOf(field, value).map((amount) => [
+          `${key}.${amount.$money[1]}`,
+          { label: `${label} (${amount.$money[1]})`, value: amount, ...(of && { of }) },
+        ]);
+      if (field.kind === "list" && holdsMoney(field))
         return rowsOf(value).flatMap((item, index) => {
           const place = {
             path: `${key}.${Predicate.isString(item["id"]) ? item["id"] : index}.`,
@@ -59,7 +61,8 @@ function loggedValue(field: FieldDefinition, value: Stored[string], reading: Rea
   if (value === null) return null;
   switch (field.kind) {
     case "money":
-      return wireMoney(Number(value), field.currency);
+    case "amount":
+      return amountsOf(field, value)[0] ?? null;
     case "number":
       return Number(value);
     case "boolean":
@@ -76,7 +79,7 @@ function loggedValue(field: FieldDefinition, value: Stored[string], reading: Rea
 /** Its first value that says something, such as "Size: S". */
 const nameOfItem = (fields: Fields, item: Stored, reading: Reading) =>
   Object.entries(fields)
-    .filter(([, { kind }]) => kind !== "money")
+    .filter(([, field]) => !holdsMoney(field))
     .map(([name, field]) =>
       asText(field, item[keyOf(name, field)] ?? storedOr(name, field, item), reading),
     )
