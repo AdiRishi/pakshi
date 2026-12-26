@@ -150,7 +150,11 @@
   "overrides": [
     {
       // `run` of `useAction` never rejects: what goes wrong is its answer.
-      "files": ["examples/**/*.tsx", "cloud/site/**/*.tsx"],
+      "files": [
+        "examples/**/*.tsx",
+        "cloud/site/**/*.tsx",
+        "packages/pakshi/tests/types/sites/**/*.tsx"
+      ],
       "rules": {
         "typescript/no-floating-promises": "error",
         "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }]

@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Image, RichText, seoHead } from "pakshi/react";
+import { Image, RichText, seoHead, useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { addToCart, openProduct } from "../shop";
 
 export const Route = createFileRoute("/products/$slug")({
-  loader: ({ params }) => openProduct({ data: params }),
+  loader: ({ params }) => openProduct(params),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ProductPage,
 });
@@ -13,6 +13,11 @@ export const Route = createFileRoute("/products/$slug")({
 function ProductPage() {
   const product = Route.useLoaderData();
   const navigate = useNavigate();
+  const { run, pending, refused } = useAction(addToCart);
+  async function add(id: string) {
+    const { ok } = await run({ variantId: id });
+    if (ok) await navigate({ to: "/cart" });
+  }
   const [variantId, choose] = useState(product.variants.find(({ inStock }) => inStock)?.id);
   const variant = product.variants.find(({ id }) => id === variantId);
   return (
@@ -37,16 +42,13 @@ function ProductPage() {
         </label>
       ))}
       {variant ? (
-        <form
-          action={() =>
-            addToCart({ data: { variantId: variant.id } }).then(() => navigate({ to: "/cart" }))
-          }
-        >
-          <button>Add for {variant.price.text}</button>
-        </form>
+        <button disabled={pending} onClick={() => void add(variant.id)}>
+          Add for {variant.price.text}
+        </button>
       ) : (
         <p>Sold out</p>
       )}
+      {refused && <p role="alert">{refused.message}</p>}
     </main>
   );
 }
