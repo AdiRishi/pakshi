@@ -1,6 +1,7 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 
+import { amountsOf, keptAmounts, storedPrice } from "../money.ts";
 import { changeParts, partsIn } from "../text/rich-text.ts";
 import { insideOf, readItems, readText, storedOr } from "./decode.ts";
 import { keyOf } from "./keys.ts";
@@ -20,7 +21,8 @@ const blocksIn = (value: Json) =>
 
 /**
  * What these fields read of some values, as it is stored. Another release may have saved more, and that
- * comes from `before`: in the values themselves, and in each item, block and group that is in both.
+ * comes from `before`: in the values themselves, in each item, block and group that is in both, and the
+ * currencies of a price.
  * Without `before` it isn't there. So nothing that a release doesn't show ever goes along unseen.
  */
 export function asRead(fields: Fields, stored: Stored, before: Stored = {}): Stored {
@@ -32,7 +34,9 @@ export function asRead(fields: Fields, stored: Stored, before: Stored = {}): Sto
     ...Object.fromEntries(
       Object.entries(stored).flatMap(([key, value]) => {
         const field = known.get(key);
-        return field ? [[key, valueAsRead(field, value, before[key] ?? null)] as const] : [];
+        if (!field) return [];
+        const read = value === null ? null : valueAsRead(field, value, before[key] ?? null);
+        return [[key, read] as const];
       }),
     ),
   };
@@ -74,6 +78,12 @@ function valueAsRead(field: FieldDefinition, value: StoredValue, before: StoredV
       });
       return [read, plain];
     }
+    case "price": {
+      const others = keptAmounts(before).filter(
+        ({ $money: [, currency] }) => !field.currencies.includes(currency),
+      );
+      return storedPrice([...amountsOf(field, value), ...others]);
+    }
     default:
       return value;
   }
@@ -114,6 +124,8 @@ function valueSaid(field: FieldDefinition, value: StoredValue): Json {
               said: saidIn(field.blocks?.[attrs.block] ?? {}, storedInside(attrs.values)),
             },
       );
+    case "price":
+      return storedPrice(amountsOf(field, value));
     default:
       return value;
   }

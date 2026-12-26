@@ -189,3 +189,30 @@ it("doesn't approve what a release didn't show, and gives it a new version once 
     site.during(approveRecord({ collection: "notes", id: second.id, version: seen })),
   ).rejects.toMatchObject({ code: "condition" });
 });
+
+it("keeps the place of a record in a list when a counter changes", async () => {
+  const site = await openSite(
+    siteOf({
+      reviews: collection(
+        "records",
+        { words: text, stars: { kind: "number" }, likes: { kind: "number", optional: true } },
+        { moderated: { except: ["likes"] } },
+      ),
+    }),
+  );
+  for (const id of ["one", "two", "three"]) {
+    await site.write([
+      { change: "create", collection: "reviews", id, values: { words: id, stars: 5 } },
+    ]);
+    await site.during(approveRecord({ collection: "reviews", id }));
+  }
+  const best = async () =>
+    (await site.list("reviews", { orderBy: [["stars", "desc"]] }, signedInAs(null))).items.map(
+      ({ id }) => id,
+    );
+  const before = await best();
+  await site.write([
+    { change: "update", collection: "reviews", id: "one", values: { likes: 1 }, if: null },
+  ]);
+  expect(await best()).toEqual(before);
+});

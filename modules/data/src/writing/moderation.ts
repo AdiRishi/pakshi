@@ -1,5 +1,5 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
-import { asRead, holdsMany, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
+import { addressesIn, asRead, holdsMany, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
 import { Database, isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -122,9 +122,14 @@ const rulesFor = Effect.fnUntraced(function* (collection: Moderated, now: number
     };
     if (approved && Object.entries(row).every(([column, value]) => approved[column] === value))
       return row;
-    yield* sql`INSERT OR REPLACE INTO ${sql(collection.approved.table)} ${sql.insert(row)}`;
+    // Written over and not anew, because its place in the table decides between equal ones in a list.
+    const over = Object.keys(row).map(
+      (column) => `${identifier(column)} = excluded.${identifier(column)}`,
+    );
+    yield* sql`INSERT INTO ${sql(collection.approved.table)} ${sql.insert(row)}
+      ON CONFLICT (id) DO UPDATE SET ${sql.literal(over.join(", "))}`;
     // One that was never here and has no file has nothing to hold and nothing to let go of.
-    if (approved || mark || namedFiles(values).length)
+    if (approved || mark || namedFiles(values).length || addressesIn(values).length)
       yield* Effect.all(yield* useFiles(collection, `${id}/approved`, values), { discard: true });
     return row;
   });
@@ -273,6 +278,10 @@ const isOtherRow = ({ fields }: Collection) => {
     (m.id, ${columns.map((one) => `m.${one}`).join(", ")})`;
 };
 
+/** Also what waits, because somebody can have gone back to the approved words since. */
+const isOtherRowOrMarked = (collection: Collection) =>
+  `(${isOtherRow(collection)} OR m.id IN ${markedIn(collection)})`;
+
 /** For the release that adds `moderated`. What nobody had to approve until then counts as approved. */
 const approveAll = Effect.fnUntraced(function* (
   collections: SiteCollections,
@@ -295,7 +304,7 @@ const approveAll = Effect.fnUntraced(function* (
   );
   yield* forEach(
     collection,
-    isOtherRow(collection),
+    isOtherRowOrMarked(collection),
     Effect.fnUntraced(function* (before) {
       const both = yield* rules.keepUp(before);
       if (rules.isSame(both)) return yield* rules.forget(both);
@@ -309,7 +318,7 @@ const compareAll = Effect.fnUntraced(function* (collection: Moderated, now: numb
   const rules = yield* rulesFor(collection, now);
   yield* forEach(
     collection,
-    `(${isOtherRow(collection)} OR m.id IN ${markedIn(collection)})`,
+    isOtherRowOrMarked(collection),
     Effect.fnUntraced(function* (before) {
       const both = yield* rules.keepUp(before);
       if (rules.isSame(both)) return yield* rules.forget(both);

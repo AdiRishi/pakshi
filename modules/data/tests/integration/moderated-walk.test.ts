@@ -23,36 +23,40 @@ interface Release {
   readonly hasMore: boolean;
 }
 const shopAs = ({ isModerated, hasMore }: Release) =>
-  siteOf({
-    things: collection("records", { name: text }),
-    reviews: collection(
-      "records",
-      {
-        words: text,
-        code: optional,
-        photos: {
-          kind: "list",
-          optional: true,
-          fields: { name: text, ...(hasMore && { file: { kind: "file", optional: true } }) },
+  siteOf(
+    {
+      things: collection("records", { name: text }),
+      reviews: collection(
+        "records",
+        {
+          words: text,
+          code: optional,
+          photos: {
+            kind: "list",
+            optional: true,
+            fields: { name: text, ...(hasMore && { file: { kind: "file", optional: true } }) },
+          },
+          thingId: { kind: "reference", to: "things", optional: true, whenDeleted: "clear" },
+          shopId: { kind: "reference", to: "things", optional: true, whenDeleted: "delete" },
+          size: optional,
+          likes: { kind: "number", optional: true },
+          price: { kind: "price", currencies: hasMore ? ["GBP", "EUR"] : ["GBP"], optional: true },
+          ...(hasMore && {
+            more: optional,
+            album: { kind: "list", optional: true, fields: { name: text } },
+            photo: { kind: "file", optional: true },
+          }),
         },
-        thingId: { kind: "reference", to: "things", optional: true, whenDeleted: "clear" },
-        shopId: { kind: "reference", to: "things", optional: true, whenDeleted: "delete" },
-        size: optional,
-        likes: { kind: "number", optional: true },
-        ...(hasMore && {
-          more: optional,
-          album: { kind: "list", optional: true, fields: { name: text } },
-          photo: { kind: "file", optional: true },
-        }),
-      },
-      {
-        owned: true,
-        whenAccountDeleted: "delete",
-        unique: [["code"]],
-        ...(isModerated && { moderated: { except: ["size", "likes"] } }),
-      },
-    ),
-  });
+        {
+          owned: true,
+          whenAccountDeleted: "delete",
+          unique: [["code"]],
+          ...(isModerated && { moderated: { except: ["size", "likes"] } }),
+        },
+      ),
+    },
+    { payments: { currencies: { GBP: "stripe", EUR: "stripe" } } },
+  );
 
 type Values = Record<string, Json>;
 const atOnce = ["size", "likes"];
@@ -65,6 +69,7 @@ const waitingIn = ({ hasMore }: Release) => [
   "photos",
   "thingId",
   "shopId",
+  "price",
   ...(hasMore ? onlyInMore : []),
 ];
 const only = (values: Values, names: readonly string[]): Values =>
@@ -88,12 +93,27 @@ const photosAs = ({ hasMore }: Release, { photos = [] }: Values) =>
     name,
     ...(hasMore && file !== null && { file: byId(file) }),
   }));
+const readPrice = Schema.decodeUnknownSync(
+  Schema.NullOr(Schema.Struct({ GBP: Schema.Json, EUR: Schema.optionalKey(Schema.Json) })),
+);
+/** The price in the currencies of a release. */
+function priceAs({ hasMore }: Release, { price = null }: Values) {
+  const { GBP, EUR } = readPrice(price) ?? {};
+  return GBP === undefined ? null : { GBP, ...(hasMore && EUR !== undefined && { EUR }) };
+}
+const pay = (minor: number, currency: string) => ({ $money: [minor, currency] });
+const priceOf = ({ hasMore }: Release, minor: number) => ({
+  GBP: pay(minor, "GBP"),
+  ...(hasMore && { EUR: pay(minor * 2, "EUR") }),
+});
 /** What a release shows of a record. */
 const shownBy = (release: Release, values: Values, names: readonly string[]) =>
   Object.fromEntries(
-    Object.entries({ ...only(values, names), photos: photosAs(release, values) }).map(
-      ([name, value]) => [name, name === "photos" ? value : byId(value)] as const,
-    ),
+    Object.entries({
+      ...only(values, names),
+      photos: photosAs(release, values),
+      price: priceAs(release, values),
+    }).map(([name, value]) => [name, name === "photos" ? value : byId(value)] as const),
   );
 
 /** A file by its ID alone, because its address is another one for everybody. */
@@ -152,6 +172,12 @@ class Rules {
     this.wait(one);
     if (this.isOnline(one)) one.mark = null;
   }
+  /** Staff don't see an amount in a currency that this release doesn't have, so it stays. */
+  approvedPrice({ latest, online }: Expected) {
+    const price = priceAs(this.release, latest);
+    const { EUR } = readPrice(online?.["price"] ?? null) ?? {};
+    return price && !this.release.hasMore && EUR !== undefined ? { ...price, EUR } : price;
+  }
   approve(one: Expected) {
     const before = readPhotos(one.online?.["photos"] ?? []);
     one.online = {
@@ -161,6 +187,7 @@ class Rules {
         ...(!this.release.hasMore && before.find(({ id }) => id === photo.id)),
         ...photo,
       })),
+      price: this.approvedPrice(one),
     };
     one.mark = null;
   }
@@ -281,6 +308,7 @@ async function walk(seed: number, steps: number) {
       ...(chance(0.4) && { thingId: pick([null, ...rules.things]) }),
       ...(chance(0.2) && { shopId: pick([null, ...rules.things]) }),
       ...(chance(0.3) && { size: pick(["S", "M"]) }),
+      ...(chance(0.4) && { price: pick([null, priceOf(release, 5), priceOf(release, 6)]) }),
       ...(release.hasMore && chance(0.4) && { more: pick(["1", "2", null]) }),
       ...(release.hasMore && chance(0.4) && { album: pick([[], [{ name: "one" }]]) }),
       ...(release.hasMore && chance(0.4) && { photo: pick([{ $file: 0 }, null]) }),
@@ -294,6 +322,8 @@ async function walk(seed: number, steps: number) {
       if ("code" in set && isTaken(set["code"] ?? null, record)) return refused(saving);
       const [saved] = await saving;
       Object.assign(known.latest, set, given(release, saved ?? {}, set));
+      // Whoever saves a record leaves no amount in a currency that is gone.
+      known.latest["price"] = priceAs(release, known.latest);
       rules.saved(known);
       return undefined;
     };
@@ -357,8 +387,12 @@ async function walk(seed: number, steps: number) {
       if (does === "change")
         await change(one, id, some(shownBy(release, one.latest, ["photos"])["photos"]));
       if (does === "counter") await change(one, id, { likes: below(9) });
-      if (does === "again" && release.isModerated && one.online)
-        await change(one, id, shownBy(release, one.online, waitingIn(release)), false);
+      if (does === "again" && release.isModerated && one.online) {
+        const { price = null, ...others } = shownBy(release, one.online, waitingIn(release));
+        // Nobody can write a price that lacks one of the currencies.
+        const isWhole = !release.hasMore || price === null || "EUR" in (readPrice(price) ?? {});
+        await change(one, id, { ...others, ...(isWhole && { price }) }, false);
+      }
       if (does === "delete") {
         await site.delete("reviews", id);
         rules.remove(one);
@@ -379,12 +413,22 @@ async function walk(seed: number, steps: number) {
 
     const names = [...waitingIn(rules.release), ...atOnce];
     const why = `seed ${seed}\n${done.slice(-12).join("\n")}`;
-    const shown = (values: Values) => shownBy(rules.release, values, names);
-    const read = async (options: { latest?: true }, asker?: ReturnType<typeof signedInAs>) =>
-      (await site.list("reviews", options, asker)).items;
+    const shown = (values: Values) => {
+      const { GBP = null, EUR = GBP } = priceAs(rules.release, values) ?? {};
+      return { ...shownBy(rules.release, values, names), price: EUR };
+    };
+    // A reader gets one amount, here the one in euros if there is one.
+    const seenIn = ({ price = null, ...values }: Values) => ({
+      ...shownBy(rules.release, values, names),
+      price,
+    });
+    const read = async (
+      options: { latest?: true; currency: string },
+      asker?: ReturnType<typeof signedInAs>,
+    ) => (await site.list("reviews", options, asker)).items;
     const { isModerated } = rules.release;
-    const all = await read(isModerated ? { latest: true } : {});
-    const everybody = isModerated ? await read({}, signedInAs(null)) : [];
+    const all = await read({ currency: "EUR", ...(isModerated && { latest: true }) });
+    const everybody = isModerated ? await read({ currency: "EUR" }, signedInAs(null)) : [];
     const online = new Map(everybody.map((entry) => [entry.id, entry]));
     const known = new Map(all.map((entry) => [entry.id, entry]));
     const ids = [...new Set([...known.keys(), ...rules.live.map(([key]) => key)])].sort();
@@ -392,8 +436,8 @@ async function walk(seed: number, steps: number) {
       const [latest, seen] = [known.get(key), online.get(key)];
       const { state, note, isOnline } = readModeration(latest?.["moderation"] ?? {});
       return {
-        latest: latest && shown(latest),
-        online: seen && shown(seen),
+        latest: latest && seenIn(latest),
+        online: seen && seenIn(seen),
         state,
         note,
         isOnline,

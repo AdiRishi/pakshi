@@ -23,7 +23,8 @@ export const runNow =
     { isInside, waited }: { readonly isInside: boolean; readonly waited: () => Waited },
   ): Now<A | Waited> => {
     // The exit of the work is a value here, so only work that waits makes this one fail.
-    const here = Context.add(services, PreventSchedulerYield, isInside);
+    // Outside, it says nothing: a module can keep what is here, and use it in a transaction later.
+    const here = isInside ? Context.add(services, PreventSchedulerYield, true) : services;
     const exit = Effect.runSyncExitWith(here)(Effect.exit(work));
     if (Exit.isSuccess(exit)) return valueOf(exit.value);
     const [reason] = exit.cause.reasons;

@@ -254,6 +254,11 @@ it("keeps the files that a record has now, whatever a release takes away", async
           moderated: true,
           fields: { photo: file, ...(hasScan && { scan: file }) },
         },
+        notes: {
+          made: "records",
+          fields: { photo: file, web: { kind: "text", format: "url", optional: true } },
+          ...(!isModerated && { moderated: true }),
+        },
       },
     });
   const write = (record: Readonly<Record<string, Json>>, field: string, name: string) =>
@@ -279,12 +284,24 @@ it("keeps the files that a record has now, whatever a release takes away", async
   await olga.call("records.approve", offer);
   await write({ ...offer, change: "update", if: null }, "photo", "offer 2.pdf");
 
+  const note = { collection: "notes", id: "d" };
+  await write({ ...note, change: "create" }, "photo", "leaflet.pdf");
+  const [leaflet] = await rows("SELECT public_id FROM files WHERE name = 'leaflet.pdf'");
+  const say = (web: string) =>
+    ask({}, "business", "data.write", {
+      changes: [{ ...note, change: "update", if: null, values: { photo: null, web } }],
+    });
+  await say(`https://site.example/pakshi/files/${String(leaflet?.["public_id"])}/leaflet.pdf`);
+
   await openSite(shopAs(false, false));
+  // It waits, and everybody still reads the address of the leaflet.
+  await say("https://other.example");
   await write({ ...offer, change: "update", if: null }, "photo", "offer 3.pdf");
   const start = Date.now();
   for (const days of [32, 34, 36]) await advanceTo(start + days * day);
   expect(await rows("SELECT name FROM files ORDER BY name")).toEqual([
     { name: "latest.pdf" },
+    { name: "leaflet.pdf" },
     { name: "listing.pdf" },
     // Everybody still sees this one, and the next one waits.
     { name: "offer 2.pdf" },
