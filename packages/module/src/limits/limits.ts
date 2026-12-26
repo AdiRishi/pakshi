@@ -6,7 +6,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { Database } from "../database/database.ts";
+import { Database, InTransaction } from "../database/database.ts";
 import { isOneOf, rowsOf } from "../database/rows.ts";
 import { deriveKey, sign } from "../secrets.ts";
 
@@ -28,8 +28,9 @@ export class Limits extends Context.Service<
      * first that doesn't, so whoever is over a limit of their own doesn't use up the next one, which
      * they share with others.
      *
-     * Don't take it inside a transaction that can still be refused, because that takes the count back
-     * too. An operation that does this says `waits: true` and opens its transaction afterwards.
+     * It dies inside a transaction, because a refusal there would take the count back too, and nobody
+     * would ever reach the limit. An operation that takes one says `waits: true`, and opens its
+     * transaction afterwards.
      */
     readonly take: (limits: readonly Limit[]) => Effect.Effect<boolean, SqlError>;
     /** Takes one off each count again, where only what fails should count. */
@@ -43,18 +44,27 @@ export class Limits extends Context.Service<
         const { sql, transaction } = yield* Database;
         const secretOfThese = deriveKey(secret, "limits");
         const keyOf = (name: Limit["name"]) => sign(secretOfThese, JSON.stringify(name));
+        const count = Effect.fnUntraced(function* (limits: readonly Limit[]) {
+          const now = yield* Clock.currentTimeMillis;
+          yield* sql`DELETE FROM pakshi_limits WHERE until <= ${now}`;
+          for (const { name, most, minutes } of limits) {
+            const [counted] = yield* readCount(sql`INSERT INTO pakshi_limits (key, count, until)
+              VALUES (${keyOf(name)}, 1, ${now + minutes * 60_000})
+              ON CONFLICT (key) DO UPDATE SET count = count + 1 RETURNING count`);
+            if (!counted || counted.count > most) return false;
+          }
+          return true;
+        });
         return Limits.of({
           take: Effect.fn("Limits.take")(function* (limits) {
-            const now = yield* Clock.currentTimeMillis;
-            yield* sql`DELETE FROM pakshi_limits WHERE until <= ${now}`;
-            for (const { name, most, minutes } of limits) {
-              const [counted] = yield* readCount(sql`INSERT INTO pakshi_limits (key, count, until)
-                VALUES (${keyOf(name)}, 1, ${now + minutes * 60_000})
-                ON CONFLICT (key) DO UPDATE SET count = count + 1 RETURNING count`);
-              if (!counted || counted.count > most) return false;
-            }
-            return true;
-          }, transaction),
+            if (yield* InTransaction)
+              return yield* Effect.die(
+                new Error(
+                  "A limit can't be taken inside a transaction, because a refusal would take the count back. Take it first. An operation that does says waits: true.",
+                ),
+              );
+            return yield* transaction(count(limits));
+          }),
           giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
             const keys = limits.map(({ name }) => keyOf(name));
             yield* sql`UPDATE pakshi_limits SET count = count - 1
