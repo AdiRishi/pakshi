@@ -48,3 +48,10 @@ export function chooseLanguage(acceptLanguage: string, site: Site): Reader {
   }
   return readerOf(offered[0] ?? site.languages[0], site);
 }
+
+/** The one of a page. On a site with several languages, a page usually has its own in the address. */
+export function languageOfPage(pathname: string, acceptLanguage: string | null, site: Site) {
+  const parts = pathname.split("/");
+  const inPath = site.languages.find((language) => parts.includes(language));
+  return chooseLanguage(inPath ?? acceptLanguage ?? "", site);
+}

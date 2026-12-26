@@ -168,6 +168,12 @@ export const DataCalls = calls(
     output: Schema.Record(Schema.String, Schema.Array(Question)),
     reads: true,
   }),
+  /** What staff say to whoever has sent this form, or `null` for the words of the site. */
+  call("forms.thanks", {
+    input: { form: Schema.String, language: Schema.String },
+    output: Schema.NullOr(Schema.String),
+    reads: true,
+  }),
 );
 
 type DataCall = RpcGroup.Rpcs<typeof DataCalls>;

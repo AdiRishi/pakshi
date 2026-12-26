@@ -22,7 +22,7 @@ import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from 
 import { withoutScripts } from "./worker/no-scripts.ts";
 import { pageOf } from "./worker/page.ts";
 import { asPreview } from "./worker/preview.ts";
-import { questionsFor } from "./worker/questions.ts";
+import { questionsFor, thanksOn } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 
@@ -118,10 +118,10 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         : await runIn({ ...context, visitor: known }, () => ask("data.preview", {}));
     const visitor = { ...known, preview: draft && known.preview };
     const onlyLooks = context.onlyLooks || draft !== null;
-    const questions = await runIn({ ...context, visitor }, () =>
-      questionsFor(request, definition, ask),
+    const [questions, thanks] = await runIn({ ...context, visitor }, () =>
+      Promise.all([questionsFor(request, definition, ask), thanksOn(request, definition, ask)]),
     );
-    const visit = { ...context, visitor, questions, onlyLooks };
+    const visit = { ...context, visitor, questions, thanks, onlyLooks };
     const answered = await runIn(visit, () => handler.fetch(request));
     const response = await leadToOwnPages(request, answered);
     const isThere = async (page: URL) =>

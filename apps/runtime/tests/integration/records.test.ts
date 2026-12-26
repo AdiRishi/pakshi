@@ -293,7 +293,7 @@ it("stops programs, and says so to a person that it takes for one", async () => 
   expect(codes.filter((code) => code === 200)).toHaveLength(16);
   expect(codes.at(-1)).toBe(429);
   const elsewhere = await submit(person, { ...json, "CF-Connecting-IP": "203.0.113.8" });
-  expect(await elsewhere.json()).toEqual({ sent: true });
+  expect(await elsewhere.json()).toEqual({ sent: true, thanks: null });
 });
 
 /** What the site's own code asks the Runtime, for nobody in particular. */

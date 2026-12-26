@@ -29,7 +29,9 @@ import { emit } from "./emit.ts";
 import { formEmail } from "./forms/notice.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
+import { reply, replyJob } from "./forms/reply.ts";
 import { formRoutes } from "./forms/routes.ts";
+import { formThing, thanksFor } from "./forms/settings.ts";
 import { importHandlers } from "./importing/handlers.ts";
 import { getMenu } from "./menus/get.ts";
 import { menuRemarks } from "./menus/remarks.ts";
@@ -63,7 +65,7 @@ import { Records } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
 const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
-const DataJobs = calls(publishJob, notifyJob, tidyJob, forgetJob);
+const DataJobs = calls(publishJob, notifyJob, replyJob, tidyJob, forgetJob);
 
 type Services =
   | Database
@@ -111,6 +113,7 @@ export const dataModule: Module<Services> = {
   things: {
     entry: entryThing,
     collection: collectionThing,
+    form: formThing,
     report: reportThing,
     records: recordsThing,
     medium: mediumThing,
@@ -140,6 +143,7 @@ const CallsLayer = DataCalls.toLayer(
     "menus.get": handle(reading(getMenu)),
     "events.emit": handle(emit),
     "forms.questions": handle(questionsOf),
+    "forms.thanks": handle(thanksFor),
   })),
 );
 
@@ -147,6 +151,7 @@ const JobsLayer = DataJobs.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
     "data.publish": handle(publishDue),
     "data.notify": handle(notify),
+    "data.reply": handle(reply),
     "data.tidy": handle(tidy),
     "data.forget": handle(forgetSome),
   })),

@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallMessage } from "@repo/definition/wire";
 
 import type { Work } from "../worker/log.ts";
-import type { QuestionsByForm } from "../worker/questions.ts";
+import type { QuestionsByForm, Thanks } from "../worker/questions.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
 
 export type Visitor = NonNullable<CallMessage["visitor"]>;
@@ -30,6 +30,8 @@ export interface Context {
   readonly visitor: Visitor | null;
   /** What staff ask in the forms of the site. */
   readonly questions: QuestionsByForm;
+  /** What staff say to a visitor who has just sent a form without JavaScript. */
+  readonly thanks: Thanks | null;
   /** Whether the Runtime kept something under the ID of a visitor who isn't signed in. */
   guestIsUsed: boolean;
   /** Whether `<NoScripts />` is on the page, so the browser gets no JavaScript. */
@@ -53,6 +55,7 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   cameFrom: null,
   visitor: null,
   questions: {},
+  thanks: null,
   guestIsUsed: false,
   hasNoScripts: false,
   run: null,

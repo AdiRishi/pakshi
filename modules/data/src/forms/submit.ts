@@ -10,6 +10,7 @@ import type { Collection } from "../schema/layout.ts";
 import { readNew } from "../writing/read-values.ts";
 import { write } from "../writing/write.ts";
 import { answerPrefix, inputsFor, readForm, unknownInputs } from "./read-form.ts";
+import { replyLater } from "./reply.ts";
 
 /** Reads the answers to the questions of staff. Each keeps its question as the visitor saw it. */
 const readAnswers = Effect.fnUntraced(function* (form: FormData, questions: readonly Question[]) {
@@ -32,6 +33,8 @@ export const submit = Effect.fn("forms.submit")(function* (
   collection: Collection,
   questions: readonly Question[],
   form: FormData,
+  /** Of the visitor, for the reply that they get. */
+  language: string,
 ) {
   const { name, definition } = collection;
   const call = yield* Call;
@@ -44,9 +47,11 @@ export const submit = Effect.fn("forms.submit")(function* (
 
   const withFiles = Effect.provideService(Call, { ...call, files });
   if (!wrong.length) {
-    yield* write({
-      changes: [{ change: "create", collection: name, mine: false, id, values: all }],
-    }).pipe(withFiles);
+    const replies = yield* replyLater(collection, id, language);
+    yield* write(
+      { changes: [{ change: "create", collection: name, mine: false, id, values: all }] },
+      Effect.all(replies),
+    ).pipe(withFiles);
     return;
   }
   // Nothing is saved, but the visitor hears about all mistakes at once.

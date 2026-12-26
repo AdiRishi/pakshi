@@ -264,10 +264,10 @@ const readPlace = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.
 
 export const explainDataJob: ExplainJob = (name, payload) => {
   const { collection } = Option.getOrElse(readPlace(payload), () => ({ collection: "" }));
-  return name === "data.notify"
+  return name === "data.notify" || name === "data.reply"
     ? {
         needs: permissionOn(collection, "read"),
-        title: forStaff.said("job.notify"),
+        title: forStaff.said(name === "data.notify" ? "job.notify" : "job.reply"),
         advice: forStaff.said("job.notifyAdvice"),
       }
     : name === "data.publish"

@@ -176,7 +176,11 @@ it("shows the staff's questions in a form that also works without JavaScript", a
     async () => null,
   );
   const questions = [{ id: "q1", field: { kind: "text", label: "Your phone", format: "phone" } }];
-  const { open, calls } = openSite(site, { answer: () => ({ enquiries: questions }), pages });
+  let thanks: string | null = null;
+  const { open, calls } = openSite(site, {
+    answer: ({ call }) => (call === "forms.thanks" ? thanks : { enquiries: questions }),
+    pages,
+  });
 
   const asBrowser = { headers: { Accept: "text/html,*/*" } };
   const html = await (await open("/", asBrowser)).text();
@@ -192,6 +196,11 @@ it("shows the staff's questions in a form that also works without JavaScript", a
   expect(html).toContain('<form id="form-enquiries"');
   expect(sent).toContain('<div id="form-enquiries"><p>Thank you.</p></div>');
   expect(sent).not.toContain("<form");
+
+  thanks = "We have it.\n\nOpen until six,\nand on Saturday.";
+  expect(await (await open("/?sent=enquiries", asBrowser)).text()).toContain(
+    "<p>We have it.</p><p>Open until six,<br/>and on Saturday.</p></div>",
+  );
 });
 
 it("shows Pakshi's sign-in page, which knows where the visitor was", async () => {
