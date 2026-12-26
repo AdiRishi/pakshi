@@ -1,4 +1,4 @@
-import type { Installation } from "@repo/cloud-projects";
+import type { Installation } from "@repo/cloud-contract/installation";
 
 /** What `pakshi host` gives the engine. */
 export interface Bindings {

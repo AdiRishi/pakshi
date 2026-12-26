@@ -1,3 +1,4 @@
+import { Installation } from "@repo/cloud-contract/installation";
 import {
   Account,
   AccountId,
@@ -7,7 +8,7 @@ import {
   Hostname,
   lookAtSite,
 } from "@repo/deploy";
-import { at, call, findBucket, listVectors, orNull } from "@repo/deploy/shared";
+import { at, call, findBucket, listVectors, orNull, requestIn } from "@repo/deploy/shared";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -68,20 +69,16 @@ export const installed = Effect.fnUntraced(function* (prefix: string) {
   const worker = `${prefix}-engine`;
   const bindings = yield* settings(worker);
   if (!bindings) return null;
-  const saved = Schema.Struct({
-    prefix: Schema.Literal(prefix),
-    sitesDomain: Hostname,
-    directory: Schema.String,
-    domainsZone: Schema.NullOr(AccountId),
-  });
-  const { sitesDomain, directory, domainsZone } = yield* Schema.decodeUnknownEffect(saved)(
+  const saved = yield* Schema.decodeUnknownEffect(Installation)(
     bindings.get("INSTALLATION")?.json,
   ).pipe(Effect.mapError(() => occupied(worker)));
+  if (saved.prefix !== prefix || saved.edge !== namesFor(prefix).edge)
+    return yield* occupied(worker);
   const values = yield* Schema.decodeUnknownEffect(Organization)(
     bindings.get("ORGANIZATION")?.json,
   ).pipe(Effect.mapError(() => occupied(worker)));
   if (bindings.get("ACCOUNT")?.text !== (yield* Account).id) return yield* occupied(worker);
-  return { sitesDomain, directory, domainsZone, values };
+  return { ...saved, values };
 });
 
 const Directory = Schema.Struct({ id: Schema.String, title: Schema.String });
@@ -126,6 +123,7 @@ export const checkAccount = Effect.fnUntraced(function* (
         answer: Schema.Array(Directory),
       }),
       vectors: listVectors,
+      logs: requestIn({ site: website, runtime: edge }, crypto.randomUUID()),
       source: call({
         doing: "check access to the source of projects",
         permission: "Artifacts: Edit",

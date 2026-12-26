@@ -1,4 +1,4 @@
-import type { Installation } from "../src/index.ts";
+import type { Installation } from "@repo/cloud-contract/installation";
 
 export const installation: Installation = {
   prefix: "try",

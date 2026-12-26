@@ -1,32 +1,8 @@
+import type { Installation } from "@repo/cloud-contract/installation";
 import { addressAt, studioAt } from "@repo/cloud-contract/project-name";
 import { embedding } from "@repo/definition/hosting";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-
-/** The engine settings that `pakshi host` writes. */
-export const Installation = Schema.Struct({
-  /** Starts the names of all data of the projects. */
-  prefix: Schema.String,
-  /** The name of the edge Worker. */
-  edge: Schema.String,
-  /** The names of the dispatch namespaces. */
-  sites: Schema.String,
-  runtimes: Schema.String,
-  siteCandidates: Schema.String,
-  previews: Schema.String,
-  /** The ID of the KV namespace. */
-  directory: Schema.String,
-  /** The bucket with the builds of all projects. */
-  builds: Schema.String,
-  sitesDomain: Schema.String,
-  /**
-   * The ID of the zone that takes the domains of customers. `null` without a zone of its own for
-   * `sitesDomain`, because the edge then can't answer for every hostname that leads there.
-   */
-  domainsZone: Schema.NullOr(Schema.String),
-});
-export type Installation = typeof Installation.Type;
 
 /** One installation of Pakshi Cloud. */
 export class Platform extends Context.Service<Platform, Installation>()(

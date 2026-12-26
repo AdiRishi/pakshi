@@ -1,4 +1,5 @@
 import type { GitUse } from "@repo/cloud-contract";
+import type { Installation } from "@repo/cloud-contract/installation";
 import type { Limits } from "@repo/cloud-contract/limits";
 import {
   Account,
@@ -43,7 +44,7 @@ import {
   renewKey,
 } from "./live-runtime.ts";
 import { type Outcome, outcomeOf } from "./outcome.ts";
-import { type Installation, Platform, type Project } from "./platform.ts";
+import { Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
@@ -54,7 +55,7 @@ export { Wanted, type Wish } from "./deploy/step.ts";
 export type { DoorPurpose } from "./live-runtime.ts";
 export type { Reconciled, Seen };
 export type { BuildsBucket, DirectoryNamespace, Outcome, OwnRuntime };
-export { Installation, type Project } from "./platform.ts";
+export type { Project } from "./platform.ts";
 export type { SecretReader } from "./secrets.ts";
 export type { ChangedFile };
 

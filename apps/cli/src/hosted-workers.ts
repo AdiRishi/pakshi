@@ -1,3 +1,4 @@
+import type { Installation } from "@repo/cloud-contract/installation";
 import { workerCompatibility } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
@@ -23,20 +24,16 @@ export const namesFor = (prefix: string) => ({
   builds: `${prefix}-builds`,
 });
 
-interface Settings {
-  readonly prefix: string;
+type Settings = Omit<Installation, keyof ReturnType<typeof namesFor>> & {
   readonly account: string;
-  readonly directory: string;
-  readonly sitesDomain: string;
-  readonly domainsZone: string | null;
-}
+};
 
 /** Public bindings only. Cloudflare takes the value of TOKEN separately. */
 export function hostedWorkers(
   { prefix, account, directory, sitesDomain, domainsZone }: Settings,
   { name, domains, email, look: { accent, background, text: ink } }: Organization,
 ) {
-  const installation = {
+  const installation: Installation = {
     prefix,
     directory,
     sitesDomain,
