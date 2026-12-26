@@ -3,14 +3,15 @@ import type { CollectionDefinition } from "./site.ts";
 /**
  * The names that Pakshi uses itself in each kind of collection, so that no field can have them. By
  * `updatedAt` and `deletedAt` Studio sorts its lists, also where the site can't read them. `or` is a
- * word of a filter.
+ * word of a filter, and `opened` says whether somebody may have the private fields.
  */
 const ownNames = {
-  entry: ["id", "or", "publishedAt", "languages", "updatedAt", "deletedAt"],
+  entry: ["id", "or", "opened", "publishedAt", "languages", "updatedAt", "deletedAt"],
   page: ["url", "seo"],
   record: [
     "id",
     "or",
+    "opened",
     "version",
     "createdAt",
     "updatedAt",

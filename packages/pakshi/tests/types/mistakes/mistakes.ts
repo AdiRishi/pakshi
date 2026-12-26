@@ -1441,3 +1441,6 @@ look(kept.modules[0]!.lessons[0]!.video);
 // 260. Private fields of a single, for the visitor
 // @ts-expect-error
 await cookery.data.home.get({ withPrivate: true });
+// 266. A field with the name that says whether private fields are there
+// @ts-expect-error
+records({ fields: { opened: field.date() } });
