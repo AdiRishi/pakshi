@@ -1,4 +1,9 @@
-import { restoringTable, rewindingTable } from "@repo/definition/hosting";
+import {
+  commandVersion,
+  commandVersionHeader,
+  restoringTable,
+  rewindingTable,
+} from "@repo/definition/hosting";
 import { closedPath } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
@@ -35,4 +40,14 @@ it.each([
 
   await ask(deployer, `DROP TABLE ${table}`);
   expect((await openStudio()).status).toBe(whenWhole);
+});
+
+it("asks for a newer command if this one is too old to go on", async () => {
+  const { get } = await openDeployer();
+  const older = { [commandVersionHeader]: String(commandVersion - 1) };
+  const answer = await get("/deploy/status", older);
+  expect([answer.status, await answer.json()]).toEqual([
+    422,
+    { refused: expect.stringContaining("Update it and run the command again") },
+  ]);
 });

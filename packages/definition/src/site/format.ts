@@ -1,17 +1,35 @@
+/** The newest format that anybody outside can have. Each release of Pakshi sets it to `siteFormat`. */
+export const releasedFormat = 0;
+
+/**
+ * Why each format is another one than that before it. A change that a site or a Runtime of the version
+ * before can't read needs a reason of its own if that version is released. If it isn't, nobody has
+ * such a site, so add a sentence to the last reason. `apps/runtime/tests/promise` finds such a change.
+ */
+export const formatReasons = [
+  "The first one.",
+  "A definition says what each role may do.",
+  "A site has its texts in several languages.",
+  "Each collection says who may see its values, and how long it keeps them.",
+  "A site knows the Runtime by its binding and has no secret for it, and a sale has a tax code and the place of the buyer. The caller says whose records it reads and writes, and not each call.",
+];
+
 /**
  * The form of a site's definition, and of the messages between the site and the Runtime. The build
- * writes it into the definition, and each message belongs to a release, which has one. Add 1 for a
- * change that a Runtime or a site of the version before can't read.
+ * writes it into the definition, and each message belongs to a release, which has one.
  */
-export const siteFormat = 4;
+export const siteFormat = formatReasons.length;
 
 export interface FormatRange {
   readonly oldest: number;
   readonly newest: number;
 }
 
-/** What the Runtime of this version works with. */
-export const acceptedFormats: FormatRange = { oldest: 4, newest: siteFormat };
+/**
+ * What the Runtime of this version works with. If a site of the version before can't go on, `oldest`
+ * is the newest one.
+ */
+export const acceptedFormats: FormatRange = { oldest: 5, newest: siteFormat };
 
 /** Why a Runtime can't run a release with this format, and what to do. `null` if it can. */
 export function refuseFormat(format: number, { oldest, newest }: FormatRange) {

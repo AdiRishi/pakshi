@@ -346,9 +346,6 @@ it("lists all accounts in pages, narrowed by the site's own fields", async () =>
     where: {},
     limit: 100,
     cursor: null,
-    page: null,
-    total: false,
-    isAll: false,
   };
   const page = async (where: Json, more: { limit?: number; cursor?: string | null } = {}) => {
     const input = { ...everybody, where, ...more };

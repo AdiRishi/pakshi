@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { attentionLayer, attentionModule } from "@repo/kernel";
 import type { AttentionCalls } from "@repo/kernel/contract";
 import { contract, type InputOf, type OperationsOf } from "@repo/module/contract";
@@ -32,7 +32,7 @@ declare global {
 }
 
 export const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Rangrez",
   timeZone: "Asia/Kolkata",
   languages: ["en-IN", "hi"],

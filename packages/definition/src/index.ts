@@ -6,7 +6,14 @@ export {
   type Fields,
   type May,
 } from "./fields/fields.ts";
-export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
+export {
+  acceptedFormats,
+  formatReasons,
+  type FormatRange,
+  refuseFormat,
+  releasedFormat,
+  siteFormat,
+} from "./site/format.ts";
 export { isGallery } from "./fields/gallery.ts";
 export { hasParts, isLeftEmpty } from "./fields/left-empty.ts";
 export { blockLabelOf, labelOf } from "./fields/labels.ts";

@@ -105,6 +105,7 @@ export function defineModule<Name extends string, Services>(
       const check = decodeInput(Schema.toType(schemas.input));
       return {
         about: { says, who, reads, inPreview, waits, logging, ...(many && { many }) },
+        schemas,
         ...runnable(`${id}.${name}`, schemas, handlers[name]),
         runValues: (input: never) => onlyRefusals(Effect.flatMap(check(input), handlers[name])),
       };

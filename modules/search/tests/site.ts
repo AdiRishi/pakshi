@@ -2,7 +2,12 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { deleteEntry, publish, saveDraft, unpublish } from "@repo/data";
 import type { Row } from "@repo/data/contract";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
+import {
+  type FieldDefinition,
+  type Fields,
+  type SiteDefinition,
+  siteFormat,
+} from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
@@ -36,7 +41,7 @@ export const siteOf = (
   collections: { readonly [name: string]: Fields },
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "An archive",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

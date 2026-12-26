@@ -23,6 +23,7 @@ export {
   type Operation,
   operation,
   type OperationsOf,
+  type SiteOperationsOf,
   type StaffOperationsOf,
 } from "./operations/operation.ts";
 export { listing, pageOf, siteListing, sitePageOf } from "./lists/form.ts";
