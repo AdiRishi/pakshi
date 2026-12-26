@@ -1,3 +1,4 @@
+import { accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import {
   type CollectionDefinition,
@@ -181,7 +182,7 @@ export async function openSite(
   const site = await openModules({
     ...(storage && { storage }),
     definition: first,
-    modules: [dataModule],
+    modules: [dataModule, accessModule],
     layer: dataLayer.pipe(
       Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
     ),

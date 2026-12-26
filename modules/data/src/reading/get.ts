@@ -8,6 +8,7 @@ import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { include } from "./include.ts";
+import { whatOpens } from "./opened.ts";
 import { present } from "./present.ts";
 import { columnsOf, parseMore, type SavedRow, visible } from "./rows.ts";
 import { asksForThemselves, chooseLanguage, scopeOf, type Condition } from "./scope.ts";
@@ -38,7 +39,12 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
         [...scope.values, ...by.values],
       );
   const { withPrivate, language, currency } = input;
-  const found = yield* present(collection, rows, { withPrivate, whole: true, currency });
+  const found = yield* present(collection, rows, {
+    withPrivate,
+    ...(withPrivate && { opens: yield* whatOpens(collection, rows) }),
+    whole: true,
+    currency,
+  });
   const collections = yield* (yield* Collections).all;
   const written = single
     ? found.map((row): Row => ({

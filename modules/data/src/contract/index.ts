@@ -103,7 +103,11 @@ export const DataCalls = calls(
   }),
   /** Saves all of them or none, and returns the saved records, with `null` for a deleted one. */
   call("data.write", {
-    input: { changes: Schema.Array(Change) },
+    input: {
+      changes: Schema.Array(Change),
+      /** The answer has the private fields too, such as the private link of a new record. */
+      withPrivate: Schema.optionalKey(Schema.Boolean),
+    },
     output: Schema.Array(Schema.NullOr(Row)),
     thing: "records",
   }),
