@@ -7,10 +7,8 @@ import {
   type AnyRoute,
   type LinkProps,
 } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
 import { ChartNoAxesColumn, FileText, Package, Table2, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
 
 import { useWords } from "../i18n/words.ts";
 import { useCan } from "./me.ts";
@@ -50,7 +48,8 @@ export interface PageContext {
 }
 
 export interface MenuContext extends PageContext {
-  readonly t: TFunction<"start">;
+  /** What the pages are called. */
+  readonly names: (typeof words)["en"]["menu"];
 }
 
 declare module "@tanstack/react-router" {
@@ -75,16 +74,16 @@ export function useMenuItems(): readonly MenuItem[] {
 }
 
 function useItemsFor({ site, can }: PageContext): readonly MenuItem[] {
-  const { t } = useTranslation("start");
+  const { menu: names } = useWords(words);
   const { routesById } = useRouter();
   return useMemo(() => {
     const items = Object.values(routesById).flatMap(({ options: { staticData } }) =>
       staticData?.isHere?.({ site, can }) === false
         ? []
-        : (staticData?.menu?.({ site, can, t }) ?? []),
+        : (staticData?.menu?.({ site, can, names }) ?? []),
     );
     return parts.flatMap((part) => items.filter((item) => item.part === part));
-  }, [routesById, site, can, t]);
+  }, [routesById, site, can, names]);
 }
 
 /** Gives a function that says whether a page of Studio is there for this person. */
@@ -124,11 +123,10 @@ export const useMenu = () => useMenuFor(usePageContext());
 
 /** The menu that somebody with other permissions gets. */
 export function useMenuFor(context: PageContext): readonly Place[] {
-  const { t } = useTranslation("start");
   const items = useItemsFor(context);
   const router = useRouter();
   const { pathname } = useLocation();
-  const { allProducts, daily, website, reports } = useWords(words);
+  const { allProducts, daily, website, reports, menu } = useWords(words);
 
   const isOpen = (item: MenuItem) => {
     const to = router.buildLocation(linkTo(item)).pathname;
@@ -165,7 +163,7 @@ export function useMenuFor(context: PageContext): readonly Place[] {
 
   return parts.flatMap((part) => {
     const inside = items.filter((item) => item.part === part);
-    if (part === "products") return inOne(inside, t("menu.products"), Package);
+    if (part === "products") return inOne(inside, menu.products, Package);
     if (part === "website") return inOne(inside, website, FileText);
     if (part === "reports") return inOne(inside, reports, ChartNoAxesColumn);
     if (part === "records" && inside.length > mostLists) {

@@ -1,9 +1,10 @@
 import { useBlocker } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 
+import { useWords } from "../i18n/words.ts";
 import { isUploading, useIsUploading } from "../uploads.ts";
 import { Button } from "./button.tsx";
 import { Dialog, DialogActions } from "./dialog.tsx";
+import { words } from "./words.ts";
 
 interface LeaveGuardProps {
   /** Says whether something would be lost. It can save first. */
@@ -14,7 +15,7 @@ interface LeaveGuardProps {
 
 /** Asks before somebody leaves something behind: what isn't saved, or a file on its way. */
 export function LeaveGuard({ isUnsaved, warns }: LeaveGuardProps) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const isSending = useIsUploading();
   const { status, proceed, reset } = useBlocker({
     shouldBlockFn: async () => isUploading() || isUnsaved(),
@@ -26,13 +27,13 @@ export function LeaveGuard({ isUnsaved, warns }: LeaveGuardProps) {
       open={status === "blocked"}
       modal="alert"
       onClose={() => reset?.()}
-      title={t(isSending ? "files.leaveTitle" : "saving.leaveTitle")}
-      description={t(isSending ? "files.leaveHelp" : "saving.leaveHelp")}
+      title={isSending ? text.fileLeaveTitle : text.leaveTitle}
+      description={isSending ? text.fileLeaveHelp : text.leaveHelp}
     >
       <DialogActions>
-        <Button onClick={() => proceed?.()}>{t("saving.leave")}</Button>
+        <Button onClick={() => proceed?.()}>{text.leave}</Button>
         <Button variant="primary" onClick={() => reset?.()}>
-          {t("saving.stay")}
+          {text.stay}
         </Button>
       </DialogActions>
     </Dialog>
