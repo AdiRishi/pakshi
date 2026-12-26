@@ -54,12 +54,12 @@ const stillOpen = forVisitors.said("account.order");
  * in no books, so it goes, also if they typed one of their addresses without signing in. No link in an
  * old email opens an order any more.
  */
-export const eraseOrders = Effect.fnUntraced(function* (who: Subject) {
-  const { account } = who;
+export const eraseOrders = Effect.fnUntraced(function* (who: Subject & { readonly restoring?: boolean }) {
+  const { account, restoring } = who;
   const { sql, batch } = yield* Database;
   const [open] = yield* sql`SELECT 1 FROM shop_orders WHERE person_id = ${account}
     AND ${hasStatus(sql, "unpaid", "to_send", "part_sent", "to_collect", "ready")} LIMIT 1`;
-  if (open)
+  if (open && !restoring)
     return yield* new Refusal({
       code: "in_use",
       message: inEnglish(stillOpen),

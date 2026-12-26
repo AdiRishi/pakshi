@@ -27,7 +27,7 @@ const erase = Effect.fn("erase")(function* (
       if (!person) return yield* noAccount(id);
       yield* checkVersion(person, version);
       const known = yield* findAddresses(id, person.email);
-      yield* tell(accounts, "erased", { account: id, addresses: known });
+      yield* tell(accounts, "erased", { account: id, addresses: known, restoring });
       const addresses = sql<object>`SELECT value FROM json_each(${JSON.stringify(known)})`;
       yield* batch([
         ...(yield* (yield* Files).erase("accounts", sql`SELECT ${id} AS id`)),
