@@ -9,4 +9,5 @@ export {
 export { signInDeveloper } from "./sign-in/developer.ts";
 export { linkForOwner } from "./team/link-for-owner.ts";
 export { readStaff } from "./team/member.ts";
+export { removeAddresses } from "./team/remove-addresses.ts";
 export { staffAddressesServiceLayer } from "./team/staff-addresses.ts";

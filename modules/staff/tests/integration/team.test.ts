@@ -214,6 +214,36 @@ it("tells every owner when somebody makes another link for one", async () => {
   expect(sent[0]?.text).toContain("stranger@else.example becomes an owner");
 });
 
+it("leaves no way in to people who are removed from outside, also when the last owner is one", async () => {
+  const { owner, hire, linkFor, openBrowser, removeOutside } = await openStudio();
+  const mira = await hire("manager", "Mira");
+  const jon = await hire("owner", "Jon");
+  // Links that Jon has asked for on Pakshi Cloud, for himself and to get in as somebody else.
+  const links = [
+    await linkFor("jon.private@home.example", jon.email),
+    await linkFor("owner@birds.example", jon.email),
+  ];
+  const colleagues = await linkFor("new@birds.example", "ann@birds.example");
+
+  expect(await removeOutside([" Jon@Birds.example", "nobody@birds.example"])).toEqual({
+    removed: [jon.email],
+    hasOwner: true,
+  });
+  expect(await jon.browser.call("staff.me")).toEqual(refused("signed_out"));
+  for (const link of links) {
+    const [, token = ""] = link.split("#");
+    const read = link.includes("invitation") ? "read_invitation" : "read_password_link";
+    expect(await openBrowser().signIn(`sign_in.${read}`, { token })).toEqual(refused("not_found"));
+  }
+  expect(await mira.browser.get("staff.me")).toMatchObject({ name: "Mira" });
+
+  expect(await removeOutside(["owner@birds.example"])).toMatchObject({ hasOwner: false });
+  expect(await owner.call("staff.me")).toEqual(refused("signed_out"));
+  const next = openBrowser();
+  await next.accept(colleagues, "Nia");
+  expect(await next.get("staff.me")).toMatchObject({ role: { id: "owner" } });
+});
+
 it("remembers for each person which language they want Studio in", async () => {
   const { owner, hire, openBrowser } = await openStudio();
   const mira = await hire("editor", "Mira");

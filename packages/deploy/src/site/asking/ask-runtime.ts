@@ -21,7 +21,7 @@ import * as Schedule from "effect/Schedule";
 import type * as Schema from "effect/Schema";
 
 import { deleteFile, leaveFile, listFileKeys } from "../../cloudflare/storage.ts";
-import { DefinitionRefused, RuntimeFailed } from "../errors.ts";
+import { DefinitionRefused, RuntimeFailed, NoAnswer } from "../errors.ts";
 import { keepAsking, NotYet } from "./keep-asking.ts";
 
 const makeKey = Effect.fnUntraced(function* (bucket: string) {
@@ -212,9 +212,24 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
       Effect.map(deployment.disconnect(), ({ webhooks }) => webhooks),
     ).pipe(Effect.timeout(patienceWithProviders)),
     /** Lets somebody become the first owner, or gives an owner a new password. */
-    linkForOwner: (email: string) =>
+    linkForOwner: (email: string, askedBy?: string) =>
       ask("make a link for the owner", ({ deployment }) =>
-        deployment.linkForOwner({ payload: { email } }),
+        deployment.linkForOwner({
+          payload: { email, ...(askedBy !== undefined && { askedBy }) },
+        }),
+      ),
+    /** Takes these people off the staff, and says whether the site still has an owner. */
+    removeStaff: (emails: readonly string[]) =>
+      ask(
+        "take somebody off the staff",
+        ({ deployment }) => deployment.removeStaff({ payload: { emails } }),
+        { timeout: "10 seconds" },
+      ).pipe(
+        // Many sites are asked one after another, and one that is broken must not hold up the others.
+        Effect.timeoutOrElse({
+          duration: "20 seconds",
+          orElse: () => Effect.fail(new NoAnswer({ who, last: "no answer" })),
+        }),
       ),
     /** Lets somebody sign in on the site without a code. */
     linkForAccount: (email: string) =>
