@@ -136,4 +136,9 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_here ON shop_orders (coalesce(placed_at, updated_at), id)
       WHERE fulfilment_state IN ('unsent', 'packed')`,
   ],
+  [
+    /* The number that the courier gave it, as a scanner reads it. "tracking_url" is there if staff have a
+       link instead. */
+    `ALTER TABLE shop_parcels ADD COLUMN tracking TEXT`,
+  ],
 ];

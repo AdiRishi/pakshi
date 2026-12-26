@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { importing, type ImportInput } from "../contract/importing.ts";
 import { findCollection } from "../schema/collections.ts";
+import { isModerated } from "../writing/moderation.ts";
 import { checkImport } from "./check.ts";
 import { publishImported, saveImported } from "./save.ts";
 import { listImported } from "./standing.ts";
@@ -21,6 +22,7 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
   return {
     made,
     unique: definition.unique ?? [],
+    moderated: isModerated(collection),
     fields: definition.fields,
     hasPages: definition.path !== undefined,
     languages,

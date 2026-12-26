@@ -12,6 +12,8 @@ export const site = defineSite({
   name: "Singing School",
   timeZone: "Asia/Kolkata",
   languages: ["en", "hi"],
+  email: { from: "hello@school.example" },
+  accounts: { join: "anyone" },
   data: {
     home: single({ path: "/$language", fields: { title: field.text({ translated: true }) } }),
     courses: content({
@@ -71,6 +73,7 @@ export const Route = createFileRoute("/_school")({
       <Link to="/$language/courses/$slug" params={{ language: "en", slug: "raga" }} preload="intent">
         Raga in English
       </Link>
+      <a href="/pakshi/sign-in">Sign in</a>
       <Link to="/$language/slow" params={{ language: "en" }}>Slow in English</Link>
       <Link to="/$language/slow" params={{ language: "hi" }}>Slow in Hindi</Link>
       <Link to="/$language/courses/$slug" params={{ language: "hi", slug: "breath" }}>Breath</Link>
@@ -220,6 +223,11 @@ it("shows everything on a page in the language of its address, also while anothe
   await link("Raga in English").click();
   await expect(title).toHaveText("Raga");
   await expect(courses).toHaveText("Breath,Raga");
+
+  // Pakshi's own page goes on in the language of the page, and not in that of the browser.
+  await link("Sign in").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.goBack({ waitUntil: "networkidle" });
 
   const isAsked = page.waitForRequest("**/_serverFn/**");
   await link("Slow in English").click();

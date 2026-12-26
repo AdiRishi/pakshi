@@ -63,7 +63,7 @@ export interface TestShop<S extends SiteDefinition> {
     } & ({ percent: number } | { amount: Money }),
   ): Promise<void>;
   /** The buyer gets the email that their order was sent. */
-  send(orderId: string, options?: { trackingUrl?: string }): Promise<void>;
+  send(orderId: string, options?: { tracking?: string }): Promise<void>;
   /** Some things of an order come back into the stock, by the ID of their variant. The buyer gets back what they paid for them. */
   takeBack(orderId: string, things: { readonly [variantId: string]: number }): Promise<void>;
   /** Cancels the order and gives everything back. */
@@ -205,8 +205,8 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
         isNew: true,
       });
     },
-    async send(id: string, { trackingUrl }: { trackingUrl?: string } = {}) {
-      await staff.call("orders.send", { id, trackingUrl: trackingUrl ?? null });
+    async send(id: string, { tracking }: { tracking?: string } = {}) {
+      await staff.call("orders.send", { id, tracking: tracking ?? null });
       await settle();
     },
     async takeBack(id: string, things: { readonly [variantId: string]: number }) {

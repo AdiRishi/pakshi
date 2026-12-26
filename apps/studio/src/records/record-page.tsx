@@ -31,6 +31,7 @@ import { Page } from "../shell/page.tsx";
 import { useCollection, type Collection } from "../shell/site.ts";
 import { recordQuery, refreshRecords } from "./data.ts";
 import { useDeleting } from "./delete.ts";
+import { Compared, RecordMark, useModerating } from "./moderation.tsx";
 import { RecordFields } from "./record-fields.tsx";
 import { Related } from "./related.tsx";
 import { RepeatRecord } from "./repeat-record.tsx";
@@ -84,7 +85,8 @@ function Record({ collection, opened }: RecordProps) {
 
   const form = useSavedRecord({ collection, record });
   const site = useSiteActions({ collection, record, titles });
-  const [first, second, ...others] = site.actions;
+  const moderating = useModerating(collection, record, { title, isEdited: form.hasChanges });
+  const [first, second, ...others] = [...moderating.actions, ...site.actions];
   const deleting = useDeleting(collection, record, () =>
     navigate({
       to: "/records/$collection",
@@ -113,6 +115,7 @@ function Record({ collection, opened }: RecordProps) {
       back={backTo(collection)}
       facts={
         <span className="flex flex-wrap gap-x-4">
+          <RecordMark moderation={record.moderation} />
           <span>{text.addedOn(momentInside(record.createdAt))}</span>
           {record.account && (
             <span>
@@ -155,6 +158,7 @@ function Record({ collection, opened }: RecordProps) {
             {text.wasDeletedWhy}
           </Notice>
         )}
+        {!isDeleted && <Compared collection={collection} opened={opened} />}
         {isOpen && (
           <Form form={form}>
             <RecordFields collection={name} fields={editable(fields)} form={form} titles={titles} />
@@ -176,6 +180,7 @@ function Record({ collection, opened }: RecordProps) {
         <Related collection={name} id={record.id} title={title} />
       </div>
       {site.dialog}
+      {moderating.dialog}
       {isRepeating && (
         <RepeatRecord
           collection={collection}

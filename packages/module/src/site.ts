@@ -33,6 +33,8 @@ export type {
   Checked,
   OrderOf,
   KeyOf,
+  Approved,
+  Latest,
   UpsertKey,
   ExactKey,
   KeyFields,

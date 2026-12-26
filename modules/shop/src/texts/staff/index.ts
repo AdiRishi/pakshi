@@ -1,6 +1,13 @@
 import { staffTexts } from "@repo/definition/texts";
 
-import { en } from "./en.ts";
-import { fr } from "./fr.ts";
+import { codes } from "./codes.ts";
+import { deliveries } from "./deliveries.ts";
+import { orders } from "./orders.ts";
+import { products } from "./products.ts";
+import { sales } from "./sales.ts";
+import { stock } from "./stock.ts";
 
-export const forStaff = staffTexts("shop.staff", { en, fr });
+export const forStaff = staffTexts("shop.staff", {
+  en: { ...codes.en, ...deliveries.en, ...orders.en, ...products.en, ...sales.en, ...stock.en },
+  fr: { ...codes.fr, ...deliveries.fr, ...orders.fr, ...products.fr, ...sales.fr, ...stock.fr },
+});
