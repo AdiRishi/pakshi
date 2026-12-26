@@ -67,9 +67,9 @@ it("brings back everything with the command that a rewind printed", async () => 
   const today = contentOf(sql);
 
   const rewound = await pakshi("rewind", yesterday.toISOString(), "--confirm", "shop");
-  expect(contentOf(sql), rewound.problem).toBe(then);
+  expect(contentOf(sql)).toBe(then);
   const asked = await pakshi(...printed(rewound.answer));
   expect(asked.problem).toContain("Nothing was changed");
   const undone = await pakshi(...printed(asked.problem));
-  expect(contentOf(sql), undone.problem).toBe(today);
+  expect(contentOf(sql)).toBe(today);
 });
