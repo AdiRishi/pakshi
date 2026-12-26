@@ -67,13 +67,13 @@ export const checkDomain = Effect.fnUntraced(function* (
               answer: Schema.NullOr(Schema.Struct({ origin: Schema.String })),
             }),
           ).pipe(
-            Effect.catchTag("SignInNeeded", () =>
-              Effect.fail(
-                new HostError({
-                  message:
-                    "Enable Cloudflare for SaaS on this zone and give the token SSL and Certificates edit access.",
-                }),
-              ),
+            Effect.mapError((error) =>
+              error._tag === "SignInNeeded"
+                ? new HostError({
+                    message:
+                      "Enable Cloudflare for SaaS on this zone and give the token SSL and Certificates edit access.",
+                  })
+                : error,
             ),
           )
         : Effect.succeed(null),
@@ -84,26 +84,16 @@ export const checkDomain = Effect.fnUntraced(function* (
   if (!updating && ((yield* recordsAt(hostname)).length || mail.includes(sender)))
     return yield* occupied(sitesDomain);
 
-  const record = Effect.fnUntraced(function* (name: string) {
+  const addresses: string[] = [];
+  for (const name of dedicated ? [wildcard, customers] : [wildcard]) {
     const found = yield* recordsAt(name);
-    if (found.length) {
-      if (
-        !updating ||
-        found.some((entry) => entry.type !== "AAAA" || entry.content !== "100::" || !entry.proxied)
-      )
-        return yield* occupied(name);
-      return Effect.void;
-    }
-    return call({
-      doing: `add a DNS record for ${name}`,
-      permission: "DNS: Edit",
-      method: "POST",
-      path: records,
-      body: { name, type: "AAAA", content: "100::", proxied: true },
-      answer: Schema.Unknown,
-    });
-  });
-  const addresses = yield* Effect.forEach(dedicated ? [wildcard, customers] : [wildcard], record);
+    if (!found.length) addresses.push(name);
+    else if (
+      !updating ||
+      found.some((entry) => entry.type !== "AAAA" || entry.content !== "100::" || !entry.proxied)
+    )
+      return yield* occupied(name);
+  }
   const missing: { pattern: string; script?: string }[] = [];
   for (const pattern of [`${hostname}/*`, `${wildcard}/*`, ...(dedicated ? ["*/*"] : [])]) {
     const script = pattern === `${hostname}/*` ? null : edge;
@@ -114,7 +104,15 @@ export const checkDomain = Effect.fnUntraced(function* (
   }
 
   const connect = Effect.gen(function* () {
-    for (const address of addresses) yield* address;
+    for (const name of addresses)
+      yield* call({
+        doing: `add a DNS record for ${name}`,
+        permission: "DNS: Edit",
+        method: "POST",
+        path: records,
+        body: { name, type: "AAAA", content: "100::", proxied: true },
+        answer: Schema.Unknown,
+      });
     if (dedicated && !origin)
       yield* call({
         doing: "set the destination for customer domains",

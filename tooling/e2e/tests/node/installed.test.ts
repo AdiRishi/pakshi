@@ -194,7 +194,7 @@ it.each([
       email: { from: `Pakshi at ${name} <${email}>` },
       pages: { look },
     });
-    const page = await fetch(`${address}/sign-in`);
+    const page = await fetch(`${address}/sign-in`, { headers: { Origin: address } });
     expect(await page.text()).toContain(
       `The sites of ${name.replaceAll("'", "&#x27;").replaceAll('"', "&quot;")}`,
     );
@@ -209,7 +209,10 @@ it.each([
     const build = ".cloudflare/output/v1";
     const cf = join(workspace, "apps/cli/node_modules/cf/bin/cf");
     for (const cwd of [prepared.engine, prepared.edge])
-      await run(process.execPath, [cf, "deploy", "--prebuilt", "--dry-run"], { cwd, env });
+      await run(process.execPath, [cf, "deploy", "--prebuilt", "--dry-run"], {
+        cwd,
+        env: { ...env, CLOUDFLARE_ACCOUNT_ID: settings.account },
+      });
     const engine = join(prepared.engine, build);
     const workers = new Miniflare({
       cf: false,

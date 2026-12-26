@@ -1,5 +1,14 @@
-import { Account, AccountId, checkOwner, findWorkflow, Hostname, lookAtSite } from "@repo/deploy";
+import {
+  Account,
+  AccountId,
+  addressBinding,
+  checkOwner,
+  findWorkflow,
+  Hostname,
+  lookAtSite,
+} from "@repo/deploy";
 import { at, call, findBucket, listVectors, orNull } from "@repo/deploy/shared";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -13,7 +22,7 @@ const Zone = Schema.Struct({
 });
 
 export const zonesOfToken = Effect.gen(function* () {
-  const id = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const id = yield* Config.String("CLOUDFLARE_ACCOUNT_ID").pipe(Config.withDefault(null));
   const zones = yield* call({
     doing: "find the active zone for Pakshi",
     permission: "Zone: Read",
@@ -76,7 +85,7 @@ export const installed = Effect.fnUntraced(function* (prefix: string) {
 });
 
 const Directory = Schema.Struct({ id: Schema.String, title: Schema.String });
-export const makeDirectory = Effect.fnUntraced(function* (name: string) {
+export const createDirectory = Effect.fnUntraced(function* (name: string) {
   const { id } = yield* Account;
   return (yield* call({
     doing: "make the directory of sites",
@@ -138,6 +147,17 @@ export const checkAccount = Effect.fnUntraced(function* (
       message:
         "The directory of sites is missing or has changed. Check the engine's DIRECTORY binding before updating.",
     });
+  if (!saved && directory) {
+    const keys = yield* call({
+      doing: "check whether the directory already has sites",
+      permission: "Workers KV Storage: Edit",
+      method: "GET",
+      path: at`/accounts/${id}/storage/kv/namespaces/${directory}/keys`,
+      query: { limit: "10" },
+      answer: Schema.Array(Schema.Unknown),
+    });
+    if (keys.length) return yield* occupied(`${prefix}-directory`);
+  }
   if (!directory) {
     if (bucket) return yield* occupied(builds);
     const conflict = spaces.find((space) =>
@@ -145,5 +165,10 @@ export const checkAccount = Effect.fnUntraced(function* (
     );
     if (conflict) return yield* occupied(conflict.namespace_name);
   }
-  return { directory, website, live: !!site.site?.label };
+  return {
+    directory,
+    website,
+    live: !!site.site?.label,
+    main: site.runtime?.live?.bindings?.find((binding) => binding.name === addressBinding)?.text,
+  };
 });

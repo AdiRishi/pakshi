@@ -2,6 +2,7 @@ import { organization } from "@repo/cloud-contract/organization";
 import { isEmailAddress } from "@repo/definition/values";
 import { Hostname } from "@repo/deploy";
 import { Prompt } from "effect/cli";
+import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -29,8 +30,8 @@ const permissions = [
 const reads = ["Workers Observability", "Zone"];
 
 export const tokenFor = Effect.fnUntraced(function* (name: string) {
-  const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
-  if (token) return Redacted.make(token);
+  const token = yield* Config.Redacted("CLOUDFLARE_API_TOKEN").pipe(Config.withDefault(null));
+  if (token && Redacted.value(token).trim()) return token;
   const groups = [...permissions, ...reads].map((title) => ({
     key: title.toLowerCase().replaceAll(" ", "_"),
     type: reads.includes(title) ? "read" : "edit",
@@ -77,8 +78,7 @@ export const administrator = (text: string) =>
         new HostError({ message: "Use a complete email address for the administrator." }),
       );
 
-export const askOrganization = Effect.fnUntraced(function* () {
-  const ask = yield* questions;
+export const askOrganization = Effect.fnUntraced(function* (ask: Effect.Success<typeof questions>) {
   const sitesDomain = (yield* ask("Which domain will you use just for Pakshi?")).toLowerCase();
   if (!Schema.is(Hostname)(sitesDomain))
     return yield* new HostError({
@@ -96,14 +96,10 @@ export const askOrganization = Effect.fnUntraced(function* () {
     .split(/\s*,\s*/u);
   if (!Schema.is(Schema.NonEmptyArray(Hostname))(domains))
     return yield* new HostError({ message: "Give one or more email domains, such as acme.com." });
-  const admin = yield* administrator(
-    yield* ask("What is the first administrator's email address?"),
-  );
+
   return {
     sitesDomain,
     values: { name, domains, email: `pakshi@mail.${sitesDomain}`, look: organization.look },
-    admin,
-    ask,
   };
 });
 
