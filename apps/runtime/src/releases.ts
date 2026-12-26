@@ -92,7 +92,8 @@ export const prepareRelease = Effect.fnUntraced(function* (
   yield* refuseHalfRestored;
   yield* makeFit(definition);
   const rewind = yield* hasTable(rewindingTable);
-  if (rewind || (yield* hasTable(restoredTable))) {
+  const restored = yield* hasTable(restoredTable);
+  if (rewind || restored) {
     if (rewind) {
       const { sql } = yield* Database;
       const ids = yield* erasedIds;
@@ -101,7 +102,12 @@ export const prepareRelease = Effect.fnUntraced(function* (
     }
     if (yield* liveRelease) yield* calling({ actor: "business" }, eraseAgain);
   }
-  return yield* addRelease(definition, name);
+  const release = yield* addRelease(definition, name);
+  if (restored) {
+    const { sql } = yield* Database;
+    yield* sql`INSERT OR REPLACE INTO ${sql(restoredTable)} (rowid, id) VALUES (1, ${String(release)})`;
+  }
+  return release;
 });
 
 export const goLive = Effect.fnUntraced(function* (release: number) {

@@ -205,6 +205,12 @@ export function open(host: ObjectHost<Bound>) {
     storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ?", restoredTable).toArray().length >
     0;
   let waitsForSite = isRestored();
+  // A backup can include older prepared releases that never went live.
+  const isRestoreCandidate = (door: Door) =>
+    door.door === "site" &&
+    door.release !== undefined &&
+    storage.sql.exec(`SELECT 1 FROM ${restoredTable} WHERE id = ?`, String(door.release)).toArray()
+      .length > 0;
 
   const jobs = openWork({
     storage,
@@ -270,7 +276,7 @@ export function open(host: ObjectHost<Bound>) {
         isClosed = isBeingFilled();
         waitsForSite = isRestored();
       }
-    if (isClosed || waitsForSite)
+    if (isClosed || (waitsForSite && !isRestoreCandidate(door)))
       return answerWhileClosed(request, door, "closed", await findDefinition());
     if (!hasTables()) return answerWhileClosed(request, door, "soon", null);
     if (door.door === "site" || door.door === "preview") {
