@@ -602,7 +602,7 @@ it("tells staff if a refund went out while somebody gave a part of it back", asy
   atThatMoment = async () => {
     atThatMoment = async () => {};
     await site.bank.takeBack(paid?.reference ?? "", "refund", 2000);
-    await site.job("payments.act", { what: "taken_back", id: String(attempt?.["id"]) });
+    await site.job("payments.compare_taken_back", { id: String(attempt?.["id"]) });
   };
   await site.advance(day / 12);
   expect(await wentBack(site)).toEqual([2000, 3000]);

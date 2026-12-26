@@ -8,7 +8,7 @@ import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
-import type { OperationsOf } from "@repo/module/contract";
+import type { InputOf, OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
 import { Bucket, Call, Database, Refusal, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -20,8 +20,8 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
-import type { PaymentsCalls, PaymentsInput } from "../src/contract/index.ts";
-import type { PaymentsStaffCalls } from "../src/contract/staff.ts";
+import type { payments } from "../src/contract/index.ts";
+import type { money as staffMoney } from "../src/contract/staff.ts";
 import { Books, Providers } from "../src/index.ts";
 import {
   type Mood,
@@ -37,7 +37,6 @@ import {
   type FindProvider,
   noticeRoute,
   paymentRoutes,
-  paymentsLayer,
   paymentsModule,
 } from "../src/runtime.ts";
 import { fragile, Life } from "./fragile-database.ts";
@@ -99,7 +98,7 @@ export const definition: SiteDefinition = {
   },
 };
 
-type StartInput = PaymentsInput<"payments.start">;
+type StartInput = InputOf<typeof payments, "start">;
 export type Sale = Partial<Omit<StartInput, "amount">> & {
   readonly amount?: number;
   readonly currency?: string;
@@ -236,8 +235,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       invoicesModule,
       module,
     ],
-    layer: paymentsLayer.pipe(
-      Layer.provideMerge(accessServiceLayer),
+    layer: accessServiceLayer.pipe(
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(afterDeletingLayer),
       Layer.provideMerge(providers),
@@ -285,13 +283,13 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     release: opened.release,
     life,
     during,
-    call: opened.asking<RpcGroup.Rpcs<typeof PaymentsCalls>>(),
+    call: opened.asking<OperationsOf<typeof payments>>({ staff: null }),
     /** Reads and writes records as the site does. */
     data: opened.asking<RpcGroup.Rpcs<typeof DataCalls>>(),
     has: (accountId: string, collection: string, id = "all") =>
       has("access.has", { collection, id, accountId }),
     /** Asks as Mira, unless it is somebody else. */
-    staff: opened.asking<RpcGroup.Rpcs<typeof PaymentsStaffCalls>>(),
+    staff: opened.asking<OperationsOf<typeof staffMoney>>(),
     /** The owner sets the keys of another merchant account. */
     useAccount: (name: string) => {
       account = name;

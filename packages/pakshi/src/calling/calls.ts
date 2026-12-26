@@ -5,7 +5,7 @@ import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/de
 import type { email } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
 import type { CallsOf, Input, OperationsOf, Output, Tag } from "@repo/module/contract";
-import type { PaymentsCalls } from "@repo/payments/contract";
+import type { payments } from "@repo/payments/contract";
 import type { SearchCalls } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
 
@@ -20,7 +20,7 @@ type SiteCall =
   | CallsOf<typeof DataCalls>
   | OperationsOf<typeof email>
   | CallsOf<typeof LimitCalls>
-  | CallsOf<typeof PaymentsCalls>
+  | OperationsOf<typeof payments>
   | CallsOf<typeof SearchCalls>
   | CallsOf<typeof ShopCalls>
   | CallsOf<typeof SiteCalls>;

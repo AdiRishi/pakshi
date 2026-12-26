@@ -201,6 +201,29 @@ const addInvoice = (order: Order) =>
     }),
   );
 
+/** A membership and its first payment, because nobody here has the keys to pay one. */
+const addMembership = (order: Order) =>
+  order(
+    "database",
+    JSON.stringify({
+      batch: [
+        {
+          sql: `INSERT INTO payments (id, secret, title, price, amount, currency, every, creates,
+              metadata, return_to, came_from, language, state, subscription_id, created_at, paid_at)
+            VALUES ('payment', 'one', 'Walks', 500, 500, 'GBP', 'year', '[]', '{}', '/', '/', 'en',
+              'paid', 'membership', 0, 0)`,
+        },
+        {
+          sql: `INSERT INTO payments_subscriptions (id, secret, title, price, currency, every,
+              metadata, language, return_to, state, starts_at, counted_from, periods, paid_from,
+              paid_until, last_payment, created_at)
+            VALUES ('membership', 'two', 'Walks', 500, 'GBP', 'year', '{}', 'en', '/', 'active', 0,
+              0, 1, 0, 0, 'payment', 0)`,
+        },
+      ],
+    }),
+  );
+
 /** The project "walks" with release 1 online, and release 2 as its preview. */
 export async function openWalks() {
   const order = await openDeployer();
@@ -263,6 +286,8 @@ export async function openWalks() {
     },
     /** Its ID is "invoice". */
     addInvoice: () => addInvoice(order),
+    /** Its ID is "membership", and that of its payment "payment". */
+    addMembership: () => addMembership(order),
     /** Everything that is in the project's database. */
     readAll: () => readAll(order),
   };
