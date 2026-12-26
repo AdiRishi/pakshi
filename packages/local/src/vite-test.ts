@@ -11,6 +11,7 @@ import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { pageFunctions } from "./page-functions.ts";
 import { registerForTest } from "./register.ts";
 import { nothingLeaves, simulatedTexts } from "./runtime.ts";
+import { studioGlob, studioMenu } from "./studio-menu.ts";
 
 const setup = "virtual:pakshi/test-setup";
 /** `pakshi/testing` finds the site's pages here, because only Vite can load them. */
@@ -21,7 +22,7 @@ import { createServerEntry } from "@tanstack/react-start/server-entry";
 import handler from "virtual:tanstack-start-server-entry";
 
 import.meta.glob("${handlerFilesGlob}", { eager: true });
-const studio = import.meta.glob("/src/studio/*.tsx", { eager: true, import: "default" });
+const studio = ${studioGlob};
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 const serverFunctions = process.env.TSS_SERVER_FN_BASE;
 globalThis[Symbol.for("pakshi/testing")] = { handler, serverFunctions, studio, texts, createServerEntry, getResponseHeaders, bindings: env };
@@ -37,6 +38,7 @@ export function testPlugins(): Plugin[] {
   let testWorker = "";
   let root = "";
   return [
+    studioMenu(),
     handlerFiles(),
     ...pageFunctions(),
     {

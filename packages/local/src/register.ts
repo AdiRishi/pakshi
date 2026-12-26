@@ -4,8 +4,9 @@ import { basename, join } from "node:path";
 
 import type { SiteLook } from "@repo/definition";
 
-import { findFiles, handlersOfApp, textsOfApp } from "./existing-app/find-files.ts";
+import { handlersOfApp, textsOfApp } from "./existing-app/find-files.ts";
 import { readOwnSite } from "./own-site.ts";
+import { pagesOfApp } from "./studio-menu.ts";
 
 export const generatedFile = "src/pakshi.gen.ts";
 
@@ -38,19 +39,18 @@ async function forApp(root: string, { look, hasServerFunctions }: App) {
     handlersOfApp(root),
     textsOfApp(root),
     readOwnSite(root),
-    findFiles(root, "studio/*.tsx"),
+    pagesOfApp(root),
   ]);
   const imports = [
     ...handlers.map((file) => `import "./${importable(file)}";`),
     'import { site } from "./site";',
-    ...studio.map((file, at) => `import page${at} from "./${importable(file)}";`),
     ...texts.map((file, at) => `import text${at} from "./${file}";`),
   ];
   const parts = [
     "site",
     ...part(
       "studio",
-      studio.map((file, at) => [file, `page${at}`]),
+      studio.map(([file, entry]) => [file, JSON.stringify(entry)]),
     ),
     ...part(
       "texts",

@@ -8,6 +8,7 @@ import type { SiteDefinition } from "@repo/definition";
 import { addedProtocol, fromPakshi, noAddedModules } from "@repo/definition/hosting";
 import { type Alias, build, type Plugin, runnerImport } from "vite";
 
+import { pagesOfApp } from "./studio-menu.ts";
 import { studioPages } from "./studio-pages.ts";
 
 type Added = NonNullable<SiteDefinition["modules"]>;
@@ -139,11 +140,12 @@ export async function buildAddedModules(
 
 const describe = "virtual:pakshi/describe";
 /** Asks the site for its definition, here and not in a Worker. */
-const describeCode = `
+const describeCode = (studio: string) => `
 import { createSiteWorker } from "pakshi/worker";
 import { site } from "/src/site.ts";
 
-const worker = createSiteWorker({ site, handler: { fetch: () => new Response() } });
+const studio = ${studio};
+const worker = createSiteWorker({ site, studio, handler: { fetch: () => new Response() } });
 const answer = await worker.fetch(new Request("https://site/pakshi/definition"), {}, ${JSON.stringify(fromPakshi)});
 export default await answer.json();
 `;
@@ -158,6 +160,7 @@ export async function modulesOfSite(root: string) {
 
 /** What `src/site.ts` says, without its handlers and texts. */
 export async function definitionOf(root: string, alias: readonly Alias[] = []) {
+  const studio = JSON.stringify(Object.fromEntries(await pagesOfApp(root)));
   const { module } = await runnerImport<{ readonly default: SiteDefinition }>(describe, {
     root,
     resolve: { alias: [...alias] },
@@ -167,7 +170,7 @@ export async function definitionOf(root: string, alias: readonly Alias[] = []) {
       {
         name: "pakshi:describe",
         resolveId: (id) => (id === describe ? `\0${describe}` : undefined),
-        load: (id) => (id === `\0${describe}` ? describeCode : undefined),
+        load: (id) => (id === `\0${describe}` ? describeCode(studio) : undefined),
       },
     ],
   });

@@ -62,9 +62,11 @@ it("shows a site's page and an installed module's own staff query in isolated fr
   await save(
     "studio/desk.tsx",
     `
+    import type { StudioPage } from "pakshi/studio";
+    const origin = window.origin;
     export default {label:"Reception", needs:"home.read", component() {
-      return <p>{window.origin === "null" ? "Private frame" : "Shared origin"}</p>;
-    }};
+      return <p>{origin === "null" ? "Private frame" : "Shared origin"}</p>;
+    }} satisfies StudioPage;
   `,
   );
   const { studio } = await startDev(site);

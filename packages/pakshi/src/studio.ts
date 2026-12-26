@@ -83,7 +83,11 @@ export interface StudioProps {
   ): void;
 }
 
-/** Default export of src/studio/<name>.tsx. Refer to it in studio.menu or a tile as { page: "<name>" }. */
+/**
+ * In src/studio/<name>.tsx write `export default { label, needs, component } satisfies StudioPage`.
+ * Write the label and permissions as literals so that the build can read them without running the page.
+ * In studio.menu or a tile use `{ page: "<name>" }`. Studio shows the title and supplies its components.
+ */
 export interface StudioPage {
   readonly label: StudioFiles[string]["label"];
   readonly needs: "any staff" | Permission | readonly [Permission, ...Permission[]];

@@ -1,6 +1,5 @@
-import { glob } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
 import { build } from "vite";
@@ -38,12 +37,13 @@ async function bundle(root: string, file: string) {
 /** Each page runs alone. Another page's code never receives this page's channel. */
 export async function studioPages(root: string, { modules = {}, handlers }: SiteDefinition) {
   const files = new Map<string, string>();
-  for await (const file of glob("src/studio/*.tsx", { cwd: root }))
-    files.set(basename(file, ".tsx"), join(root, file));
   const require = createRequire(join(root, "src/"));
   for (const { name } of handlers.pages ?? []) {
     const [id, key] = name.split("/");
-    if (!key) continue;
+    if (key === undefined) {
+      files.set(name, join(root, "src/studio", `${name}.tsx`));
+      continue;
+    }
     const module = Object.values(modules).find((one) => one.id === id);
     if (!module) throw new Error(`There is no module for the Studio page "${name}".`);
     files.set(name, require.resolve(`${module.package}/studio/${key}`));

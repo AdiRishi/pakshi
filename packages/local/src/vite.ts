@@ -25,6 +25,7 @@ import { pageFunctions } from "./page-functions.ts";
 import { generatedFile, registerApp, registerSite } from "./register.ts";
 import { readSecrets } from "./secrets.ts";
 import { noServerFilesAsText, noServerFilesInWorkers } from "./server-files.ts";
+import { studioGlob, studioMenu } from "./studio-menu.ts";
 
 const entry = "virtual:pakshi/worker";
 const loadedSite = "virtual:pakshi/site";
@@ -77,7 +78,7 @@ import { site } from "/src/site.ts";
 import look from "${lookOfSite}";
 
 import.meta.glob("${handlerFilesGlob}", { eager: true });
-const studio = import.meta.glob("/src/studio/*.tsx", { eager: true, import: "default" });
+const studio = ${studioGlob};
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 
 const serverFunctions = process.env.TSS_SERVER_FN_BASE;
@@ -362,6 +363,7 @@ export function pakshi(): PluginOption {
 
   return [
     joinSite,
+    studioMenu(),
     handlerFiles(),
     pageFunctions(),
     noServerFilesAsText(),
