@@ -154,26 +154,28 @@ const forProject = <A, const Refusals extends readonly AnyError[]>(
 ) =>
   Effect.flatMap(CurrentProject, (project) => answer(() => work(project), NoProject, ...refusals));
 
+/** The same for what the platform does. It can say no, or that something else works on the project now. */
+const onPlatform = <A>(work: (project: typeof CurrentProject.Service) => Promise<A>) =>
+  forProject(work, Refused, NotNow);
+
 const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
   calls
     .handle("status", () => forProject(readStatus))
     .handle("problems", () => forProject(findProblems, Refused, NotNow))
     .handle("offer", ({ payload }) =>
-      forProject((project) => offerBuild(project, payload.manifest), Refused, NotNow),
+      onPlatform((project) => offerBuild(project, payload.manifest)),
     )
     .handle("plan", ({ payload }) =>
-      forProject((project) => planDeployment(project, payload.manifest), Refused, NotNow),
+      onPlatform((project) => planDeployment(project, payload.manifest)),
     )
     .handle("deploy", ({ payload }) => forProject((project) => deploy(project, payload), Refused))
     .handle("rollBack", ({ payload }) =>
       forProject((project) => rollBack(project, payload.release), Refused),
     )
-    .handle("preview", ({ payload }) =>
-      forProject((project) => putPreview(project, payload.build), Refused, NotNow),
-    )
-    .handle("endPreview", () => forProject(endPreview, Refused, NotNow))
+    .handle("preview", ({ payload }) => onPlatform((project) => putPreview(project, payload.build)))
+    .handle("endPreview", () => onPlatform(endPreview))
     .handle("ownerLink", ({ payload }) =>
-      forProject((project) => linkForOwner(project, payload.email), Refused, NotNow),
+      onPlatform((project) => linkForOwner(project, payload.email)),
     ),
 );
 
@@ -183,16 +185,14 @@ const passOnGit = Effect.fnUntraced(function* (
   request: HttpServerRequest.HttpServerRequest,
 ) {
   const asked = yield* Effect.orDie(HttpServerRequest.toWeb(request));
-  const answer = yield* forProject((project) => askGit(project, use, asked), Refused, NotNow);
+  const answer = yield* onPlatform((project) => askGit(project, use, asked));
   return HttpServerResponse.fromWeb(answer, { raw: true });
 });
 
 const source = HttpApiBuilder.group(CloudApi, "source", (calls) =>
   calls
-    .handle("open", () => forProject(openSource, Refused, NotNow))
-    .handle("find", ({ payload }) =>
-      forProject((project) => findSource(project, payload.release), Refused, NotNow),
-    )
+    .handle("open", () => onPlatform(openSource))
+    .handle("find", ({ payload }) => onPlatform((project) => findSource(project, payload.release)))
     .handle("startSaving", ({ request }) => passOnGit("save", request))
     .handle("save", ({ request }) => passOnGit("save", request))
     .handle("startReading", ({ request }) => passOnGit("read", request))
@@ -201,28 +201,24 @@ const source = HttpApiBuilder.group(CloudApi, "source", (calls) =>
 
 const secrets = HttpApiBuilder.group(CloudApi, "secrets", (calls) =>
   calls
-    .handle("list", () => forProject(listSecrets, Refused, NotNow))
+    .handle("list", () => onPlatform(listSecrets))
     .handle("set", ({ params: { name }, payload }) =>
-      forProject((project) => saveSecrets(project, [{ name, ...payload }]), Refused, NotNow),
+      onPlatform((project) => saveSecrets(project, [{ name, ...payload }])),
     )
     .handle("delete", ({ params: { name } }) =>
-      forProject((project) => deleteSecret(project, name), Refused, NotNow),
+      onPlatform((project) => deleteSecret(project, name)),
     )
-    .handle("renewKey", () => forProject(renewKey, Refused, NotNow)),
+    .handle("renewKey", () => onPlatform(renewKey)),
 );
 
 const domains = HttpApiBuilder.group(CloudApi, "domains", (calls) =>
   calls
     .handle("list", () => forProject(listDomains, Refused))
     .handle("connect", ({ params: { hostname }, payload }) =>
-      forProject((project) => connectDomain(project, hostname, payload.main), Refused, NotNow),
+      onPlatform((project) => connectDomain(project, hostname, payload.main)),
     )
     .handle("remove", ({ params: { hostname } }) =>
-      forProject(
-        async (project) => ({ main: await removeDomain(project, hostname) }),
-        Refused,
-        NotNow,
-      ),
+      onPlatform(async (project) => ({ main: await removeDomain(project, hostname) })),
     ),
 );
 
@@ -247,19 +243,15 @@ const deletion = HttpApiBuilder.group(CloudApi, "deletion", (calls) =>
 
 const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
   calls
-    .handle("openImportDoor", () =>
-      forProject((project) => openDoor(project, "import"), Refused, NotNow),
-    )
+    .handle("openImportDoor", () => onPlatform((project) => openDoor(project, "import")))
     .handle("signInLink", ({ payload }) =>
-      forProject((project) => linkForAccount(project, payload.email), Refused, NotNow),
+      onPlatform((project) => linkForAccount(project, payload.email)),
     )
-    .handle("planBackup", () => forProject(planBackup, Refused, NotNow))
-    .handle("openBackupDoor", () =>
-      forProject((project) => openDoor(project, "backup"), Refused, NotNow),
-    )
+    .handle("planBackup", () => onPlatform(planBackup))
+    .handle("openBackupDoor", () => onPlatform((project) => openDoor(project, "backup")))
     .handle("exportDatabase", ({ payload }) =>
       Effect.map(
-        forProject((project) => exportDatabase(project, payload.bookmark), Refused, NotNow),
+        onPlatform((project) => exportDatabase(project, payload.bookmark)),
         (body) =>
           HttpServerResponse.raw(
             new Response(body, { headers: { "Content-Type": "application/zip" } }),
@@ -267,15 +259,11 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
       ),
     )
     .handle("startRestore", ({ payload }) =>
-      forProject((project) => startRestore(project, payload), Refused, NotNow),
+      onPlatform((project) => startRestore(project, payload)),
     )
-    .handle("openRestoreDoor", () =>
-      forProject((project) => openDoor(project, "restore"), Refused, NotNow),
-    )
-    .handle("finishRestore", () => forProject(finishRestore, Refused, NotNow))
-    .handle("rewind", ({ payload }) =>
-      forProject((project) => rewind(project, payload), Refused, NotNow),
-    ),
+    .handle("openRestoreDoor", () => onPlatform((project) => openDoor(project, "restore")))
+    .handle("finishRestore", () => onPlatform(finishRestore))
+    .handle("rewind", ({ payload }) => onPlatform((project) => rewind(project, payload))),
 );
 
 /** Cloudflare logs every request itself, but not why one failed. */

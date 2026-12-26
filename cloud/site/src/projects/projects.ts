@@ -7,12 +7,13 @@ import { type RecordOf, refused } from "pakshi";
 import { noticesFor } from "../data/notices";
 import { readLastRewind } from "../data/rewinds";
 import { noted, noteIn } from "../deeds/note";
-import { runtimeFor } from "../operator/runtimes";
+import { runtimeFor } from "../installation/runtimes";
 import { handOut, listTeams, onlyWith, type Asked } from "../people/people";
 import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { isOffline } from "./record";
+import { listReleases } from "./releases";
 
 export type Project = Pick<RecordOf<typeof site.system.data.projects>, "id" | "name" | "teamId">;
 
@@ -55,50 +56,34 @@ export async function listProjects(accountId: string) {
   });
 }
 
-/** As many as Pakshi Cloud keeps for a rollback. */
-const shownBuilds = 10;
+/** So many earlier ones does the command show. */
+const shownReleases = 10;
 
-export async function readStatus({ id, name }: Project): Promise<ProjectStatus> {
-  const [project, rewind, { items }] = await Promise.all([
+export async function readStatus({
+  id,
+  name,
+}: Pick<Project, "id" | "name">): Promise<ProjectStatus> {
+  const [project, rewind, { items: releases }] = await Promise.all([
     site.system.data.projects.get(
       { id },
-      {
-        include: { liveBuild: true, refusedBuild: true, previewBuild: true, mainDomain: true },
-      },
+      { include: { refusedBuild: true, previewBuild: true, mainDomain: true } },
     ),
     readLastRewind(id),
-    site.system.data.builds.list({
-      where: { projectId: id, release: { not: null } },
-      orderBy: { deployedAt: "desc" },
-      limit: shownBuilds + 1,
-    }),
+    listReleases(id),
   ]);
   if (!project) throw new NoProject({ project: name });
-  const { liveBuild: live, refusedBuild, previewBuild, previewAddress, previewUntil } = project;
-  const earlier = items.filter((build) => build.id !== live?.id).slice(0, shownBuilds);
-  const people = new Map(
-    await Promise.all(
-      [...new Set(earlier.flatMap(({ deployedBy }) => deployedBy ?? []))].map(
-        async (id) => [id, (await site.system.accounts.get({ id }))?.email ?? null] as const,
-      ),
-    ),
-  );
+  const { refusedBuild, previewBuild, previewAddress, previewUntil } = project;
+  const live = releases.find(({ isLive }) => isLive);
   return {
     name,
     address: mainAddressOf(name, project.mainDomain),
     studio: addressesOf(name).studio,
     visitors: project.visitors,
-    suspended: project.suspended,
+    takenOffline: project.takenOffline ? { by: project.offlineBy, why: project.offlineWhy } : null,
     dataGoesAt: project.dataGoesAt,
-    live:
-      live?.release && live.liveAt
-        ? {
-            release: live.release,
-            build: live.hash,
-            since: live.liveAt,
-            hasSource: live.commit !== null,
-          }
-        : null,
+    live: live
+      ? { release: live.number, build: live.build, since: live.at, hasSource: live.hasSource }
+      : null,
     working: project.run === null ? null : (project.step ?? "Waiting to start"),
     refused: refusedBuild?.problem
       ? { build: refusedBuild.hash, reason: refusedBuild.problem }
@@ -116,11 +101,14 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
         ? { address: previewAddress, build: previewBuild.hash, until: previewUntil }
         : null,
     missingKeys: (project.missingKeys ?? []).map(({ company, name }) => ({ company, name })),
-    earlier: earlier.flatMap(({ release, liveAt, deployedBy, deployKey }) => {
-      const by =
-        deployKey === null ? (people.get(deployedBy ?? "") ?? null) : `deploy key ${deployKey}`;
-      return release && liveAt ? [{ release, since: liveAt, by }] : [];
-    }),
+    earlier: releases
+      .filter(({ canComeBack }) => canComeBack)
+      .slice(0, shownReleases)
+      .map(({ number, at, by, deployKey }) => ({
+        release: number,
+        since: at,
+        by: deployKey === null ? by : `deploy key ${deployKey}`,
+      })),
   };
 }
 
@@ -135,11 +123,11 @@ export async function openToChange({ id, name }: Project) {
   if (!project) throw new NoProject({ project: name });
   if (project.dataGoesAt)
     throw new Refused({
-      reason: `${name} is deleted, and its data goes soon. A lead can bring it back at ${site.url(`/projects/${name}`)}.`,
+      reason: `${name} is deleted, and its data goes soon. A lead can bring it back at ${site.url(`/sites/${name}`)}.`,
     });
-  if (project.suspended)
+  if (project.takenOffline)
     throw new Refused({
-      reason: `Pakshi Cloud has suspended ${name}, so nothing in it can be changed. Its data is still there. Write to us.`,
+      reason: `${name} was taken offline, so nothing in it can be changed. A lead can put it online again at ${site.url(`/sites/${name}`)}.`,
     });
   return project;
 }

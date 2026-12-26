@@ -1,0 +1,591 @@
+import {
+  type Action,
+  Button,
+  CopyText,
+  Dialog,
+  Facts,
+  FormDialog,
+  LongTextField,
+  Loading,
+  Mark,
+  MomentField,
+  Notice,
+  PasswordField,
+  RadioField,
+  Section,
+  SelectField,
+  TextField,
+  toast,
+  useForm,
+  useFormat,
+} from "@repo/ui";
+import { getRouteApi } from "@tanstack/react-router";
+import { useAction, useQuery } from "pakshi/react";
+import { type ReactNode, useState } from "react";
+
+import {
+  connectSiteDomain,
+  forgetSecret,
+  addDeployKey,
+  readSecrets,
+  removeSiteDomain,
+  renewSiteKey,
+  saveSecret,
+  stopKey,
+} from "../../pages/settings";
+import { moveToTeam, rewindSite, startDeletion, takeSiteOffline } from "../../pages/site";
+import { useWords } from "../../words";
+import { Lines } from "../frame/lines";
+import { orRefuseForm, orSay } from "../use-do";
+import { useSite } from "./frame";
+import { words } from "./settings-words";
+import { words as siteWords } from "./words";
+
+const route = getRouteApi("/_app/sites/$name/settings");
+
+export function Settings() {
+  const { name, isLead, state, live } = useSite();
+  const { otherTeams } = route.useLoaderData();
+  const text = useWords(words);
+  const site = useWords(siteWords);
+  const canChange = state !== "offline" && state !== "deleted";
+  if (state === "deleted")
+    return <Notice title={site.deletedNow(null)}>{site.bringBackWhy}</Notice>;
+  return (
+    <div className="grid max-w-3xl gap-10">
+      <Domains canChange={isLead && canChange} />
+      <Secrets canChange={canChange} />
+      <Keys canChange={isLead} />
+      <Section title={text.data} description={text.dataWhy}>
+        {isLead && live && canChange ? (
+          <div className="flex flex-wrap gap-2">
+            <Rewind />
+            <SignOutAll />
+          </div>
+        ) : (
+          <p className="text-muted-foreground">{text.onlyLeads}</p>
+        )}
+        {isLead && live && (
+          <div className="grid max-w-xl gap-1.5">
+            <p>
+              <span className="font-semibold">{text.backup}.</span> {text.backupWhy}
+            </p>
+            <CopyText text={`npx pakshi backup ../${name}-backup`} label={text.copyCommand} />
+          </div>
+        )}
+      </Section>
+      {isLead && canChange && (
+        <>
+          {otherTeams.length > 0 && (
+            <Section title={text.move} description={text.moveWhy}>
+              <Move teams={otherTeams} />
+            </Section>
+          )}
+          <Section title={text.offline} description={text.offlineWhy}>
+            <GoOffline />
+          </Section>
+          <Section title={text.delete} description={text.deleteWhy}>
+            <Delete />
+          </Section>
+        </>
+      )}
+    </div>
+  );
+}
+
+const Line = ({
+  title,
+  detail,
+  actions = [],
+  children,
+}: {
+  readonly title: ReactNode;
+  readonly detail?: ReactNode;
+  readonly actions?: readonly Action[];
+  readonly children?: ReactNode;
+}) => (
+  <li className="grid gap-2 py-3" data-line>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <p className="font-medium wrap-anywhere">{title}</p>
+        {detail !== undefined && <div className="text-muted-foreground">{detail}</div>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {actions.map((action) => (
+          <Button key={action.label} {...action} />
+        ))}
+      </div>
+    </div>
+    {children}
+  </li>
+);
+
+function Domains({ canChange }: { readonly canChange: boolean }) {
+  const { name, ownAddress } = useSite();
+  const { domains: found } = route.useLoaderData();
+  const text = useWords(words);
+  const [isAdding, setIsAdding] = useState(false);
+  const connecting = useAction(connectSiteDomain);
+  const removing = useAction(removeSiteDomain);
+  const form = useForm({
+    saved: { hostname: "" },
+    required: ["hostname"],
+    save: async ({ hostname }) =>
+      orRefuseForm(connecting.run)({ name, hostname: hostname.trim(), main: false }),
+  });
+  return (
+    <Section
+      title={text.domains}
+      description={text.domainsWhy(new URL(ownAddress).host)}
+      action={canChange ? { label: text.addDomain, onAction: () => setIsAdding(true) } : undefined}
+    >
+      {"problem" in found ? (
+        <Notice tone="bad">{found.problem}</Notice>
+      ) : (
+        found.domains.length > 0 && (
+          <Lines>
+            {found.domains.map(({ hostname, main, state, problem, records }) => (
+              <Line
+                key={hostname}
+                title={hostname}
+                detail={
+                  <>
+                    <Mark tone={state === "ready" ? "good" : "waiting"}>{text.states[state]}</Mark>
+                    {main && `, ${text.main.toLowerCase()}`}
+                    {problem !== null && <p className="wrap-anywhere">{problem}</p>}
+                  </>
+                }
+                actions={
+                  canChange
+                    ? [
+                        {
+                          label: state === "ready" && !main ? text.makeMain : text.lookAgain,
+                          about: hostname,
+                          onAction: async () => {
+                            const isMain = state === "ready" && !main;
+                            await orSay(connecting.run)({ name, hostname, main: isMain });
+                            toast.success(text.lookedAgain);
+                          },
+                        },
+                        {
+                          label: text.removeDomain,
+                          about: hostname,
+                          onAction: async () => {
+                            await orSay(removing.run)({ name, hostname });
+                          },
+                          asks: {
+                            kind: "delete",
+                            question: text.removeDomainAsk(hostname),
+                            consequence: text.removeDomainWhy,
+                            confirm: text.removeDomain,
+                          },
+                        },
+                      ]
+                    : []
+                }
+              >
+                {state !== "ready" && (
+                  <div className="grid gap-3">
+                    <p>{text.records}</p>
+                    {records.map(({ type, name: recordName, value }) => (
+                      <Facts
+                        key={type}
+                        items={[
+                          [text.recordType, type],
+                          [
+                            text.recordName,
+                            <CopyText key="name" text={recordName} label={text.copy(recordName)} />,
+                          ],
+                          [
+                            text.recordValue,
+                            <CopyText key="value" text={value} label={text.copy(value)} />,
+                          ],
+                        ]}
+                      />
+                    ))}
+                  </div>
+                )}
+              </Line>
+            ))}
+          </Lines>
+        )
+      )}
+      <FormDialog
+        form={form}
+        title={text.addDomain}
+        submit={text.addDomain}
+        done={text.domainAdded}
+        isOpen={isAdding}
+        onOpenChange={setIsAdding}
+      >
+        <TextField
+          label={text.domain}
+          hint={text.domainHint}
+          autoComplete="off"
+          {...form.field("hostname")}
+        />
+      </FormDialog>
+    </Section>
+  );
+}
+
+interface Wanted {
+  /** `null` for one whose name somebody still types. */
+  readonly name: string | null;
+  readonly reader: "site" | "runtime";
+}
+
+function Secrets({ canChange }: { readonly canChange: boolean }) {
+  const { name } = useSite();
+  const text = useWords(words);
+  const { data } = useQuery(readSecrets, { name });
+  const deleting = useAction(forgetSecret);
+  const [wanted, setWanted] = useState<Wanted | null>(null);
+  const isFound = data && !("problem" in data);
+  const missing = isFound ? data.missing : [];
+  const groups = [
+    {
+      title: text.required,
+      why: text.requiredWhy,
+      items: missing.filter(({ company }) => company === null),
+    },
+    {
+      title: text.forPaying,
+      why: text.forPayingWhy,
+      items: missing.filter(({ company }) => company !== null),
+    },
+  ].filter(({ items }) => items.length);
+  return (
+    <div id="secrets" className="scroll-mt-(--frame-top)">
+      <Section
+        title={text.secrets}
+        description={text.secretsWhy}
+        action={
+          canChange
+            ? { label: text.newSecret, onAction: () => setWanted({ name: null, reader: "site" }) }
+            : undefined
+        }
+      >
+        {!data && <Loading lines={2} />}
+        {data && "problem" in data && <Notice tone="bad">{data.problem}</Notice>}
+        {canChange &&
+          groups.map(({ title, why, items }) => (
+            <Notice
+              key={title}
+              tone="waiting"
+              title={title}
+              actions={items.map((item) => ({
+                label: `${text.set} ${item.name}`,
+                onAction: () => setWanted(item),
+              }))}
+            >
+              {why}
+            </Notice>
+          ))}
+        {isFound &&
+          (data.saved.length ? (
+            <Lines>
+              {data.saved.map((secret) => (
+                <Line
+                  key={secret.name}
+                  title={secret.name}
+                  detail={text.readers[secret.reader]}
+                  actions={
+                    canChange
+                      ? [
+                          {
+                            label: text.replace,
+                            about: secret.name,
+                            onAction: () => setWanted(secret),
+                          },
+                          {
+                            label: text.deleteSecret,
+                            about: secret.name,
+                            onAction: async () => {
+                              await orSay(deleting.run)({ name, secret: secret.name });
+                            },
+                            asks: {
+                              kind: "delete",
+                              question: text.deleteSecretAsk(secret.name),
+                              consequence: text.deleteSecretWhy,
+                              confirm: text.deleteSecret,
+                            },
+                          },
+                        ]
+                      : []
+                  }
+                />
+              ))}
+            </Lines>
+          ) : (
+            <p className="text-muted-foreground">{text.noSecrets}</p>
+          ))}
+        {wanted && <SetSecret key={wanted.name} wanted={wanted} onClose={() => setWanted(null)} />}
+      </Section>
+    </div>
+  );
+}
+
+function SetSecret({ wanted, onClose }: { readonly wanted: Wanted; readonly onClose: () => void }) {
+  const { name: site } = useSite();
+  const text = useWords(words);
+  const { run } = useAction(saveSecret);
+  const form = useForm<{ name: string; value: string; reader: "site" | "runtime" | null }>({
+    saved: { name: wanted.name ?? "", value: "", reader: wanted.reader },
+    required: ["name", "value", "reader"],
+    save: async ({ name, value, reader }) =>
+      orRefuseForm(run)({
+        name: site,
+        secrets: [{ name: name.trim(), value, reader: reader ?? "site" }],
+      }),
+  });
+  return (
+    <FormDialog
+      form={form}
+      title={wanted.name ?? text.newSecret}
+      submit={text.saveSecret}
+      done={text.secretSaved}
+      isOpen
+      onOpenChange={onClose}
+    >
+      {wanted.name === null && (
+        <>
+          <TextField
+            label={text.secretName}
+            hint={text.secretNameHint}
+            autoComplete="off"
+            {...form.field("name")}
+          />
+          <RadioField
+            label={text.reader}
+            choices={(["site", "runtime"] as const).map((value) => ({
+              value,
+              label: text.readers[value],
+            }))}
+            {...form.field("reader")}
+          />
+        </>
+      )}
+      <PasswordField
+        label={text.secretValue}
+        autoComplete="new-password"
+        {...form.field("value")}
+      />
+    </FormDialog>
+  );
+}
+
+function Keys({ canChange }: { readonly canChange: boolean }) {
+  const { name } = useSite();
+  const { keys } = route.useLoaderData();
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const making = useAction(addDeployKey);
+  const ending = useAction(stopKey);
+  const [isMaking, setIsMaking] = useState(false);
+  const [made, setMade] = useState<string>();
+  const form = useForm({
+    saved: { keyName: "" },
+    required: ["keyName"],
+    save: async ({ keyName }) => {
+      setMade(await orSay(making.run)({ name, keyName }));
+      setIsMaking(false);
+    },
+  });
+  return (
+    <Section
+      title={text.keys}
+      description={text.keysWhy}
+      action={canChange ? { label: text.newKey, onAction: () => setIsMaking(true) } : undefined}
+    >
+      {keys.length ? (
+        <Lines>
+          {keys.map(({ id, name: keyName, madeBy, usedAt }) => (
+            <Line
+              key={id}
+              title={keyName}
+              detail={
+                madeBy === null
+                  ? text.keyDead
+                  : text.madeBy(madeBy, usedAt && momentInside(usedAt.getTime()))
+              }
+              actions={
+                canChange
+                  ? [
+                      {
+                        label: text.endKey,
+                        about: keyName,
+                        onAction: async () => {
+                          await orSay(ending.run)({ name, id });
+                        },
+                        asks: {
+                          kind: "delete",
+                          question: text.endKeyAsk(keyName),
+                          consequence: text.endKeyWhy,
+                          confirm: text.endKey,
+                        },
+                      },
+                    ]
+                  : []
+              }
+            />
+          ))}
+        </Lines>
+      ) : (
+        <p className="text-muted-foreground">{text.noKeys}</p>
+      )}
+      <FormDialog
+        form={form}
+        title={text.newKey}
+        submit={text.newKey}
+        isOpen={isMaking}
+        onOpenChange={setIsMaking}
+        needsPerson={{ kind: "allow", consequence: text.keysWhy }}
+      >
+        <TextField label={text.keyFor} hint={text.keyForHint} {...form.field("keyName")} />
+      </FormDialog>
+      <Dialog
+        title={text.keyMade}
+        description={text.keyStore}
+        isOpen={made !== undefined}
+        onOpenChange={() => setMade(undefined)}
+      >
+        <CopyText text={made ?? ""} label={text.copy(text.keys)} />
+      </Dialog>
+    </Section>
+  );
+}
+
+function Rewind() {
+  const { name } = useSite();
+  const text = useWords(words);
+  const { run } = useAction(rewindSite);
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useForm<{ to: string | null }>({
+    saved: { to: null },
+    required: ["to"],
+    // On the clock of this computer, as the field shows it.
+    save: async ({ to }) => orRefuseForm(run)({ name, to: new Date(to ?? "") }),
+  });
+  return (
+    <>
+      <Button label={`${text.rewind}…`} onAction={() => setIsOpen(true)} />
+      <FormDialog
+        form={form}
+        title={text.rewindAsk}
+        submit={text.rewindYes}
+        done={text.rewindStarted}
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+        needsPerson={{ kind: "delete", consequence: text.rewindWhy }}
+      >
+        <MomentField label={text.rewindTo} hint={text.rewindHint} {...form.field("to")} />
+      </FormDialog>
+    </>
+  );
+}
+
+function SignOutAll() {
+  const { name } = useSite();
+  const text = useWords(words);
+  const { run } = useAction(renewSiteKey);
+  return (
+    <Button
+      label={`${text.signOutAll}…`}
+      onAction={async () => {
+        await orSay(run)({ name });
+        toast.success(text.signedOut);
+      }}
+      asks={{
+        kind: "allow",
+        question: text.signOutAllAsk,
+        consequence: text.signOutAllWhy,
+        confirm: text.signOutAll,
+      }}
+    />
+  );
+}
+
+function Move({ teams }: { readonly teams: readonly string[] }) {
+  const { name } = useSite();
+  const text = useWords(words);
+  const { run } = useAction(moveToTeam);
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useForm<{ team: string | null }>({
+    saved: { team: null },
+    required: ["team"],
+    save: async ({ team }) => {
+      const { hasMoved, team: to } = await orSay(run)({ name, team: team ?? "" });
+      toast.success(hasMoved ? text.moved(to) : text.movesLater(to));
+      setIsOpen(false);
+    },
+  });
+  return (
+    <div>
+      <Button label={`${text.move}…`} onAction={() => setIsOpen(true)} />
+      <FormDialog
+        form={form}
+        title={text.move}
+        submit={text.moveIt}
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+        needsPerson={{ kind: "allow", consequence: text.moveWhy }}
+      >
+        <SelectField
+          label={text.moveTo}
+          choices={teams.map((team) => ({ value: team, label: team }))}
+          {...form.field("team")}
+        />
+      </FormDialog>
+    </div>
+  );
+}
+
+function GoOffline() {
+  const { name } = useSite();
+  const text = useWords(words);
+  const { run } = useAction(takeSiteOffline);
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useForm({
+    saved: { why: "" },
+    save: async ({ why }) => orRefuseForm(run)({ name, why: why.trim() || null }),
+  });
+  return (
+    <div>
+      <Button label={`${text.offlineIt}…`} onAction={() => setIsOpen(true)} />
+      <FormDialog
+        form={form}
+        title={text.offline}
+        submit={text.offlineIt}
+        done={text.offlineDone}
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+        needsPerson={{ kind: "delete", consequence: text.offlineWhy }}
+      >
+        <LongTextField label={text.offlineReason} rows={3} {...form.field("why")} />
+      </FormDialog>
+    </div>
+  );
+}
+
+function Delete() {
+  const { name } = useSite();
+  const text = useWords(words);
+  const { run } = useAction(startDeletion);
+  return (
+    <div>
+      <Button
+        label={text.delete}
+        onAction={async () => {
+          await orSay(run)({ name });
+        }}
+        asks={{
+          kind: "delete",
+          question: text.deleteAsk(name),
+          consequence: text.deleteWhy,
+          confirm: text.delete,
+        }}
+      />
+    </div>
+  );
+}

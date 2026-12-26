@@ -1,0 +1,139 @@
+import { action, field, query } from "pakshi";
+
+import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
+import { addKey, endKey, listKeys } from "../command/keys";
+import { openProjectFor } from "../people/people";
+import { connectDomain, listDomains, removeDomain } from "../projects/domains";
+import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
+import { site } from "../site";
+
+const one = { name: field.text() };
+
+export const openSettings = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const [domains, keys, teams] = await Promise.all([
+      answerOf(() => listDomains(project)),
+      listKeys(project.id),
+      site.system.data.teams.all({ orderBy: { name: "asc" } }),
+    ]);
+    return {
+      domains,
+      keys: await Promise.all(
+        keys.map(async ({ id, name, madeBy, usedAt }) => ({
+          id,
+          name,
+          madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
+          usedAt,
+        })),
+      ),
+      /** The teams to which it can move. */
+      otherTeams: teams.flatMap(({ id, name }) => (id === project.teamId ? [] : [name])),
+    };
+  },
+});
+
+/** It asks Cloudflare, so it comes a moment after the rest of the page. */
+export const readSecrets = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    return answerOf(async () => {
+      const { site, runtime, missing } = await listSecrets(project);
+      return {
+        saved: [
+          ...site.map((name) => ({ name, reader: "site" as const })),
+          ...runtime.map((name) => ({ name, reader: "runtime" as const })),
+        ],
+        missing,
+      };
+    });
+  },
+});
+
+export const saveSecret = action({
+  signedIn: true,
+  input: {
+    ...one,
+    secrets: field.list({
+      max: 20,
+      fields: {
+        name: field.text(),
+        value: field.text({ private: true }),
+        reader: field.select({ options: ["site", "runtime"] }),
+      },
+    }),
+  },
+  refusals,
+  run: ({ input: { name, secrets }, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      await saveSecrets(await openProjectFor(account, name, "developer"), secrets);
+    }),
+});
+
+export const forgetSecret = action({
+  signedIn: true,
+  input: { ...one, secret: field.text() },
+  refusals,
+  run: ({ input: { name, secret }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      deleteSecret(await openProjectFor(account, name, "developer"), secret),
+    ),
+});
+
+/** Another key for what the site signs, which signs everybody out there. */
+export const renewSiteKey = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => renewKey(await openProjectFor(account, input.name, "lead"))),
+});
+
+const domain = { ...one, hostname: field.text({ maxLength: 253 }) };
+
+/** Also for a domain that is there already, to look again how far it is. */
+export const connectSiteDomain = action({
+  signedIn: true,
+  input: { ...domain, main: field.boolean() },
+  refusals,
+  run: ({ input: { name, hostname, main }, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      const found = await connectDomain(
+        await openProjectFor(account, name, "lead"),
+        hostname,
+        main,
+      );
+      return { state: found.state };
+    }),
+});
+
+export const removeSiteDomain = action({
+  signedIn: true,
+  input: domain,
+  refusals,
+  run: ({ input: { name, hostname }, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      await removeDomain(await openProjectFor(account, name, "lead"), hostname);
+    }),
+});
+
+/** Gives the key itself, which nobody can read again. */
+export const addDeployKey = action({
+  signedIn: true,
+  input: { ...one, keyName: field.text({ maxLength: 60 }) },
+  refusals,
+  run: ({ input: { name, keyName }, account, refuse }) =>
+    orRefuse(refuse, async () => addKey(await openProjectFor(account, name, "lead"), keyName)),
+});
+
+export const stopKey = action({
+  signedIn: true,
+  input: { ...one, id: field.text() },
+  refusals,
+  run: ({ input: { name, id }, account, refuse }) =>
+    orRefuse(refuse, async () => endKey(await openProjectFor(account, name, "lead"), id)),
+});

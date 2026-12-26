@@ -1,6 +1,6 @@
 import { takeBack } from "../data/rewinds";
 import { endDeed } from "../deeds/note";
-import { olderThanCloudflare } from "../operator/write-down";
+import { olderThanCloudflare } from "../installation/write-down";
 import { isRemoved } from "../people/removal";
 import { neverChecked } from "../people/studios";
 import { openPlatform } from "../platform";

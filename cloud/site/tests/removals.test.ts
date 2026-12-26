@@ -5,7 +5,7 @@ import { openProjectFor } from "../src/people/people";
 import { removeAddress } from "../src/people/removal";
 import { putPreview } from "../src/projects/previews";
 import { saveSecrets } from "../src/projects/secrets";
-import { cancelDeletion, deleteProject } from "../src/projects/wanted";
+import { cancelDeletion, deleteProject, takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { before, invite, join, local, openInstallation, outside } from "./cloud";
 
@@ -169,7 +169,7 @@ it("never takes records back later that somebody asked for who was removed since
     problem: expect.stringContaining("was removed before it began"),
   });
   expect(await linesAbout(lead)).toContain(
-    `Began to take the records of waits-site back to ${earlier.toISOString()}, and it wasn't finished (eve.w@example.com)`,
+    "Began to take the records of waits-site back to an earlier time, and it wasn't finished (eve.w@example.com)",
   );
 });
 
@@ -252,10 +252,11 @@ it("never puts online later what somebody began who was removed since", async ()
   await local.advance("0 minutes");
   expect((await refused.status()).refused).not.toBeNull();
   const two = await offline.upload("two");
+  const open = await offline.opened();
+  before("/deploy/prepare", () => takeOffline(open, ""));
   await ben.ask((cloud) =>
     cloud.project.deploy({ params: offline.params, payload: { build: two } }),
   );
-  await local.press("projects", "suspend", offline.projectId);
   await local.advance("1 minute");
 
   await remove(ann.id);
@@ -264,7 +265,7 @@ it("never puts online later what somebody began who was removed since", async ()
   const secret = { name: "WEATHER_KEY", value: "x", reader: "site" } as const;
   const project = await refused.opened();
   await refused.visitor.run(() => saveSecrets(project, [secret]));
-  await local.press("projects", "bring-back", offline.projectId);
+  await offline.bringBack();
   await local.advance("6 minutes");
   expect([await refused.page(), await offline.page()]).toEqual(["one", "one"]);
   expect(await linesAbout(refused)).toContain(

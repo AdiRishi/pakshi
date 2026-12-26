@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 
 import { addKey } from "../src/command/keys";
 import { openDoor } from "../src/data/data";
-import { openProjects } from "../src/pages";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
 import { addToTeam, invitePerson, setAdministrator } from "../src/people/members";
@@ -12,7 +11,7 @@ import { removePerson } from "../src/people/removal";
 import { putPreview } from "../src/projects/previews";
 import { deleteProject, deploy } from "../src/projects/wanted";
 import { site } from "../src/site";
-import { commandOf, invite, join, local, login, named, openInstallation } from "./cloud";
+import { commandOf, invite, join, local, login, named, openInstallation, sitesOf } from "./cloud";
 
 it("names the first administrator once, and lets another one in later", async () => {
   const { visitor, id, by } = await openInstallation();
@@ -70,9 +69,7 @@ it("lets only an administrator invite somebody from outside", async () => {
     }),
   );
   const friend = await local.visitor({ email: "friend@elsewhere.example" });
-  expect(await friend.run(() => openProjects())).toMatchObject({
-    teams: [{ id: cara.teamId, isLead: false, projects: [{ name: "cara-site" }] }],
-  });
+  expect(await sitesOf(friend)).toEqual(["cara-site"]);
 });
 
 it("ends everything that somebody can do, in every project, and keeps them out", async () => {

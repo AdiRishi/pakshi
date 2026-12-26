@@ -18,5 +18,5 @@ export const emailMoved = ({ to, by, project, team }: Moving) =>
   site.system.email.send({
     to,
     subject: `${project} is in the team ${team} now`,
-    text: `${by} has moved the website ${project} to the team ${team}. The website goes on as it was. Only ${team} can open and deploy it on Pakshi now, and its earlier deploy keys and its preview have ended.\n\n${site.url("/projects")}`,
+    text: `${by} has moved the website ${project} to the team ${team}. The website goes on as it was. Only ${team} can open and deploy it on Pakshi now, and its earlier deploy keys and its preview have ended.\n\n${site.url("/sites")}`,
   });

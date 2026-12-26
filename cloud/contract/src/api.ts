@@ -39,11 +39,13 @@ export const ProjectStatus = Schema.Struct({
   studio: Schema.String,
   /** Where most of its visitors are. The database is made near them once. */
   visitors: Schema.NullOr(Schema.Literals(placeNames)),
-  /** Pakshi Cloud took it offline. */
-  suspended: Schema.Boolean,
+  /** Somebody took it offline, and a lead can put it online again. */
+  takenOffline: Schema.NullOr(
+    Schema.Struct({ by: Schema.NullOr(Schema.String), why: Schema.NullOr(Schema.String) }),
+  ),
   /** A lead deleted it. The site is offline, and at this time its data goes. */
   dataGoesAt: Schema.NullOr(Schema.Date),
-  /** What visitors get, or got before it was suspended. `null` before the first deployment. */
+  /** What visitors get, or got before it was taken offline. `null` before the first deployment. */
   live: Schema.NullOr(
     Schema.Struct({
       release: Schema.Int,

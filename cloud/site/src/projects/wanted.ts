@@ -5,15 +5,18 @@ import { findBookmark } from "../data/rewinds";
 import type { DeedKind } from "../deeds/kinds";
 import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
 import { bringAbout } from "../handlers/bring-about";
-import { runtimeFor } from "../operator/runtimes";
-import { lookAndWriteDown } from "../operator/write-down";
+import { runtimeFor } from "../installation/runtimes";
+import { lookAndWriteDown } from "../installation/write-down";
+import { listLeads } from "../people/members";
 import { type Asked, onlyWith } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
-import { previewIsOver, previewWith } from "./previews";
+import { emailOffline } from "./offline-email";
+import { previewIsOver, previewWith, week } from "./previews";
 import { findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
+import { listReleases } from "./releases";
 import { noOffer } from "./transfer";
 
 /**
@@ -82,8 +85,12 @@ type WantedFrom = Pick<ChangesOf<typeof site.system.data.projects>, "wantedBy" |
 const want = (
   projectId: string,
   wish:
-    | ({ readonly suspended: true } & ReturnType<typeof previewIsOver>)
-    | { readonly suspended: false }
+    | ({
+        readonly takenOffline: true;
+        readonly offlineBy: string | null;
+        readonly offlineWhy: string | null;
+      } & ReturnType<typeof previewIsOver>)
+    | { readonly takenOffline: false; readonly offlineBy: null; readonly offlineWhy: null }
     | ({
         readonly wantedBuildId: string;
         readonly wantedRuntime: string;
@@ -115,22 +122,44 @@ const wantRelease = (
     saving,
   );
 
-export async function suspend(project: Project) {
+/** Visitors find no site from then on. The data, the files and Studio stay. */
+export async function takeOffline(asked: Asked, why: string) {
+  await limitTo(10, "offline", asked.id);
   // Somebody has to be able to do this at any time, also with a record from a backup.
   try {
-    await lookAndWriteDown(project);
+    await lookAndWriteDown(asked);
   } catch (error) {
     if (!(error instanceof NotNow) && !(error instanceof Refused)) throw error;
   }
-  await want(project.id, { suspended: true, ...previewIsOver() });
+  const { email } = asked.actor;
+  await asLongAsAllowed(asked, () =>
+    want(
+      asked.id,
+      { takenOffline: true, offlineBy: email, offlineWhy: why, ...previewIsOver() },
+      { alsoSave: by(asked, "site.offline", { about: why }) },
+    ),
+  );
+  for (const to of await listLeads(asked.teamId))
+    if (to !== email) await emailOffline({ to, by: email, project: asked.name, why });
 }
-export const bringBack = (projectId: string) => want(projectId, { suspended: false });
+
+export async function bringBack(asked: Asked) {
+  await limitTo(10, "offline", asked.id);
+  await asLongAsAllowed(asked, () =>
+    want(
+      asked.id,
+      { takenOffline: false, offlineBy: null, offlineWhy: null },
+      { alsoSave: by(asked, "site.online") },
+    ),
+  );
+}
 
 /**
  * Makes Cloudflare as the record of a project says, also if the record is the older one. Data that
  * should be gone by now stays for another week.
  */
-export async function followRecord({ id, name }: Pick<Project, "id" | "name">) {
+export async function followRecord(asked: Asked) {
+  const { id, name } = asked;
   const { known } = foundIn(await openPlatform().findLive({ id, name }));
   const project = await site.system.data.projects.get({ id });
   const isOver = project?.dataGoesAt && project.dataGoesAt <= site.now();
@@ -140,9 +169,10 @@ export async function followRecord({ id, name }: Pick<Project, "id" | "name">) {
     ...(project && isOffline(project) && previewIsOver()),
     ...(isOver && { dataGoesAt: new Date(site.now().getTime() + week) }),
   });
+  await site.system.batch((data) =>
+    noteIn(data, asked.actor, { what: "records.repaired", project: asked }),
+  );
 }
-
-const week = 7 * 24 * 60 * 60 * 1000;
 
 /** Takes the project offline now, and says when its data goes. */
 export async function deleteProject(asked: Asked) {
@@ -304,42 +334,41 @@ export async function restore(asked: Asked, taken: BuildTaken, backup: string) {
   );
 }
 
-/** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
+/** Puts an earlier release online again, or for `null` the one before the live one. */
 export async function rollBack(project: Asked, release: number | null) {
-  const { liveBuild: live, liveRuntime, wantedDeed: earlier } = await openToChange(project);
-  if (!live?.release || liveRuntime === null)
+  const { liveBuildId, liveRuntime, wantedDeed: earlier } = await openToChange(project);
+  const { items } = await listReleases(project.id, null, 100);
+  const live = items.find(({ isLive }) => isLive);
+  if (!live || liveBuildId === null || liveRuntime === null)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
     });
   await limitDeployments(project);
-  const { items } = await site.system.data.builds.list({
-    where: { projectId: project.id, release: { not: null } },
-    orderBy: { deployedAt: "desc" },
-    limit: 100,
-  });
+  // After a way back, the one before it is the one that somebody didn't want.
+  const newest = live.backTo ?? live.number;
   const target =
     release === null
-      ? items[items.findIndex(({ id }) => id === live.id) + 1]
-      : items.find((build) => build.release === release);
-  if (!target?.release) {
-    const others = items.flatMap((build) => (build.id === live.id ? [] : (build.release ?? [])));
+      ? items.find(({ number, canComeBack }) => canComeBack && number < newest)
+      : items.find(({ number }) => number === release);
+  if (!target?.canComeBack) {
+    const others = items.flatMap(({ number, canComeBack }) => (canComeBack ? [number] : []));
     throw new Refused({
-      reason: `${project.name} has no release ${release ?? "before the live one"}. ${
+      reason: `${target ? `${project.name} can't go back to release ${target.number}` : `${project.name} has no release ${release ?? "before the live one"}`}. ${
         others.length
           ? `\`npx pakshi rollback <release>\` can bring back ${others.join(", ")}.`
-          : `Release ${live.release} is the only one.`
+          : `Release ${live.number} is the only one.`
       }`,
     });
   }
-  const { alsoSave, ...from } = wantedFrom(project, "site.went_back", String(target.release));
-  const wanted = { wantedBuildId: target.id, wantedRuntime: liveRuntime, ...from };
+  const { alsoSave, ...from } = wantedFrom(project, "site.went_back", String(target.number));
+  const wanted = { wantedBuildId: target.buildId, wantedRuntime: liveRuntime, ...from };
   await asLongAsAllowed(project, () => wantRelease(project.id, wanted, { alsoSave }));
   await endDeed(earlier, "failed");
   return {
-    build: target.hash,
-    release: target.release,
-    from: live.release,
-    hasSource: target.commit !== null,
+    build: target.build,
+    release: target.number,
+    from: live.number,
+    hasSource: target.hasSource,
   };
 }
 

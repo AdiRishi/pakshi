@@ -81,7 +81,7 @@ export const openWithLogin = Effect.gen(function* () {
   return { site, login: token, isKey: false, cloud: yield* openCloudSite(site, token) };
 });
 
-/** A CI has no login. It gets a key from the project's page. */
+/** A CI has no login. It gets a key from the site's page. */
 const deployKey = Config.option(Config.Redacted("PAKSHI_DEPLOY_KEY"));
 
 /** The Cloud site for work on one project, as a CI with a deploy key or as whoever has logged in. */
