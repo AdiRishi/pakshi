@@ -1,15 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { showUseBy } from "../calendar";
 import { Problem } from "../components/fields";
-import { useTask } from "../components/use-task";
 import { markOutcome, openPacking, pack, undoPacking } from "../functions/work";
 import { collects } from "../rules";
 
 export const Route = createFileRoute("/work/parcel/$id")({
-  loader: ({ params }) => openPacking({ data: params }),
+  loader: ({ params }) => openPacking(params),
   component: Parcel,
   notFoundComponent: () => (
     <>
@@ -59,18 +58,17 @@ function Parcel() {
 }
 
 function PackingList({ id, foods }: Packing) {
-  const send = useServerFn(pack);
-  const { run, busy, problem } = useTask();
+  const { run, pending, refused } = useAction(pack);
   const [changed, setChanged] = useState<Readonly<Record<string, number>>>({});
 
   // Somebody else can take food while this list is open, so what is here now always wins.
   const amountOf = ({ id, suggested, here }: Food) => Math.min(changed[id] ?? suggested, here);
   const suitable = foods.filter(({ against }) => !against);
   const unsuitable = foods.filter(({ against }) => against);
-  const chosen = suitable
-    .map((food) => [food.id, amountOf(food)] as const)
-    .filter(([, amount]) => amount > 0);
-  const things = chosen.reduce((sum, [, amount]) => sum + amount, 0);
+  const contents = suitable
+    .map((food) => ({ foodId: food.id, quantity: amountOf(food) }))
+    .filter(({ quantity }) => quantity > 0);
+  const things = contents.reduce((sum, { quantity }) => sum + quantity, 0);
 
   const showRow = (food: Food) => (
     <Row
@@ -104,13 +102,13 @@ function PackingList({ id, foods }: Packing) {
       )}
       <div className="border-tin fixed inset-x-0 bottom-0 border-t-2 bg-white">
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-3">
-          <Problem>{problem}</Problem>
+          <Problem>{refused?.message}</Problem>
           <button
-            disabled={busy || things === 0}
+            disabled={pending || things === 0}
             className="action text-xl"
-            onClick={() => run(() => send({ data: { id, contents: Object.fromEntries(chosen) } }))}
+            onClick={() => run({ id, contents })}
           >
-            {busy ? "Saving" : `Packed: ${things} ${things === 1 ? "thing" : "things"}`}
+            {pending ? "Saving" : `Packed: ${things} ${things === 1 ? "thing" : "things"}`}
           </button>
         </div>
       </div>
@@ -164,9 +162,9 @@ function Row({
 }
 
 function Packed({ id, status, packed }: Packing) {
-  const undo = useServerFn(undoPacking);
-  const mark = useServerFn(markOutcome);
-  const { run, busy, problem } = useTask();
+  const undo = useAction(undoPacking);
+  const mark = useAction(markOutcome);
+  const pending = undo.pending || mark.pending;
   return (
     <>
       <h2 className="mt-8 text-3xl">{status}</h2>
@@ -178,20 +176,16 @@ function Packed({ id, status, packed }: Packing) {
         ))}
       </ul>
       <div className="mt-6 grid gap-3">
-        <Problem>{problem}</Problem>
+        <Problem>{undo.refused?.message ?? mark.refused?.message}</Problem>
         {status === "Packed" ? (
-          <button
-            disabled={busy}
-            className="quiet"
-            onClick={() => run(() => undo({ data: { id } }))}
-          >
+          <button disabled={pending} className="quiet" onClick={() => undo.run({ id })}>
             Pack it again: everything goes back on the shelves
           </button>
         ) : (
           <button
-            disabled={busy}
+            disabled={pending}
             className="quiet"
-            onClick={() => run(() => mark({ data: { id, status: "Packed" } }))}
+            onClick={() => mark.run({ id, status: "Packed" })}
           >
             That was wrong: it is still here
           </button>

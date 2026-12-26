@@ -1,12 +1,12 @@
 import { notFound } from "@tanstack/react-router";
 import { refused } from "pakshi";
 
-import type { Answers } from "./answers";
 import { longDay } from "./dates";
 import { languageOf, readGuests } from "./households";
 import { readPlan } from "./plan";
 import { site } from "./site";
-import { type ages, parts, type Language, type Part } from "./wedding";
+import { type ages, type mains, parts, type Language, type Part } from "./wedding";
+import type { problems } from "./words";
 
 export async function findHousehold(token: string) {
   const household = await site.data.households.get({ link: token });
@@ -14,10 +14,10 @@ export async function findHousehold(token: string) {
   return household;
 }
 
-const dinnerFor = (age: (typeof ages)[number], main: Answers["guests"][number]["main"]) =>
-  ({ Adult: main ?? null, Child: "Children's dinner", Baby: "No dinner (baby)" } as const)[age];
+const dinnerFor = (age: (typeof ages)[number], main: Reply["main"]) =>
+  ({ Adult: main, Child: "Children's dinner", Baby: "No dinner (baby)" } as const)[age];
 
-export async function readInvitation(token: string, chosen?: Language) {
+export async function readInvitation(token: string, chosen: Language | null = null) {
   const household = await findHousehold(token);
   const { name, invitedTo, song } = household;
   const language = chosen ?? languageOf[household.language];
@@ -54,8 +54,26 @@ export async function readInvitation(token: string, chosen?: Language) {
 
 export type Invitation = Awaited<ReturnType<typeof readInvitation>>;
 
-/** Saves the answers of the whole household, or none of them. */
-export async function saveAnswers(token: string, { song, guests: given }: Answers) {
+interface Reply {
+  guestId: string;
+  mehndi: "Yes" | "No" | null;
+  wedding: "Yes" | "No" | null;
+  walk: "Yes" | "No" | null;
+  main: (typeof mains)[number] | null;
+  allergies: string | null;
+  bus: boolean;
+}
+
+/** Saves the answers of the whole household, or none of them and says why. */
+export async function saveAnswers({
+  token,
+  song,
+  guests: given,
+}: {
+  token: string;
+  song: string | null;
+  guests: readonly Reply[];
+}): Promise<keyof typeof problems | null> {
   const household = await findHousehold(token);
   const [{ replyUntil }, guests] = await Promise.all([
     site.data.details.get(),
@@ -65,9 +83,9 @@ export async function saveAnswers(token: string, { song, guests: given }: Answer
 
   const { invitedTo } = household;
   const replies = guests.flatMap(({ id, age, tableId }) => {
-    const reply = given.find((one) => one.id === id);
+    const reply = given.find(({ guestId }) => guestId === id);
     if (!reply || invitedTo.some((part) => !reply[part])) return [];
-    const said = (part: Part) => (invitedTo.includes(part) ? (reply[part] ?? null) : null);
+    const said = (part: Part) => (invitedTo.includes(part) ? reply[part] : null);
     const comes = said("wedding") === "Yes";
     const dinner = comes ? dinnerFor(age, reply.main) : null;
     if (comes && !dinner) return [];
@@ -78,7 +96,7 @@ export async function saveAnswers(token: string, { song, guests: given }: Answer
       dinner,
       bus: comes && reply.bus,
       tableId: comes ? tableId : null,
-      allergies: reply.allergies || null,
+      allergies: reply.allergies,
     };
     return [{ id, changes }];
   });
@@ -86,12 +104,12 @@ export async function saveAnswers(token: string, { song, guests: given }: Answer
 
   try {
     await site.system.batch((data) => {
-      data.households.update(household.id, { song: song || null });
+      data.households.update(household.id, { song });
       for (const { id, changes } of replies) data.guests.update(id, changes);
     });
-    return "saved";
+    return null;
   } catch (error) {
     if (!refused(error, "full")) throw error;
-    return error.rule === "bus" ? "busFull" : "barnFull";
+    return error.rule === "bus" ? "bus_full" : "barn_full";
   }
 }

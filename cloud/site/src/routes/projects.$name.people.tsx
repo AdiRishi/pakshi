@@ -4,7 +4,7 @@ import { Invite, People } from "../people/people-list";
 import { openProjectPeople } from "../people/people-pages";
 
 export const Route = createFileRoute("/projects/$name/people")({
-  loader: ({ params }) => openProjectPeople({ data: params }),
+  loader: ({ params }) => openProjectPeople(params),
   head: ({ params }) => ({ meta: [{ title: `People of ${params.name} | Pakshi Cloud` }] }),
   component: ProjectPeople,
 });

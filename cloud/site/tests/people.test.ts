@@ -1,6 +1,7 @@
 import { AdminNeeded, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
+import { openProjects } from "../src/pages";
 import {
   changeRole,
   inviteToOrganization,
@@ -8,14 +9,14 @@ import {
   listMembers,
   removeMember,
 } from "../src/people/members";
-import { addOrganization, listOrganizations } from "../src/people/people";
+import { listOrganizations } from "../src/people/people";
 import { site } from "../src/site";
 import { invite, local, login } from "./cloud";
 
 /** What a page does for somebody who was invited: they sign in, and open it. */
 async function arrive(email: string) {
   const visitor = await local.visitor({ email });
-  await visitor.run(async () => addOrganization(await site.accounts.require()));
+  await visitor.run(() => openProjects());
   return { visitor, ...(await login(visitor, "a laptop")) };
 }
 

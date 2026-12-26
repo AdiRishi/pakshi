@@ -1,8 +1,8 @@
 import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { useAction } from "pakshi/react";
 import { useEffect } from "react";
 
-import { Action, Command, Notices, Problem, Quiet, State, useChange } from "../components";
+import { Action, Command, Notices, Problem, Quiet, State, whyNot } from "../components";
 import { publishPreview, stopPreview } from "../pages";
 import { undoDeletion } from "../projects/settings-pages";
 
@@ -194,14 +194,13 @@ function Status() {
 }
 
 function BringBack({ name }: { readonly name: string }) {
-  const undo = useServerFn(undoDeletion);
-  const { change, isBusy, problem } = useChange();
+  const { run, pending, refused } = useAction(undoDeletion);
   return (
     <div className="mt-3">
-      <Quiet disabled={isBusy} onClick={() => change(() => undo({ data: { name } }))}>
+      <Quiet disabled={pending} onClick={() => run({ name })}>
         Bring it back as it was
       </Quiet>
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(refused)}</Problem>
     </div>
   );
 }
@@ -221,9 +220,9 @@ function Preview({
   readonly isLive: boolean;
   readonly isWorking: boolean;
 }) {
-  const stop = useServerFn(stopPreview);
-  const publish = useServerFn(publishPreview);
-  const { change, isBusy, problem } = useChange();
+  const stopping = useAction(stopPreview);
+  const publishing = useAction(publishPreview);
+  const isBusy = stopping.pending || publishing.pending;
   return (
     <section className="border-line mt-8 rounded-lg border px-5 py-4">
       <h2>Preview</h2>
@@ -236,17 +235,14 @@ function Preview({
           : "Visitors of the website don’t get this version. Anybody with the link sees it, with the live content."}{" "}
         In the preview, nothing is saved, sent or paid. It ends on {until}.
       </p>
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(stopping.refused ?? publishing.refused)}</Problem>
       <div className="mt-4 flex flex-wrap items-center gap-6">
         {!isLive && (
-          <Action
-            isBusy={isBusy || isWorking}
-            onClick={() => change(() => publish({ data: { name, build } }))}
-          >
+          <Action isBusy={isBusy || isWorking} onClick={() => publishing.run({ name, build })}>
             Put it online
           </Action>
         )}
-        <Quiet isDanger disabled={isBusy} onClick={() => change(() => stop({ data: { name } }))}>
+        <Quiet isDanger disabled={isBusy} onClick={() => stopping.run({ name })}>
           End it
         </Quiet>
       </div>

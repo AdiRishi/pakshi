@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 /** Signing in first keeps people from filling in a form that they would lose on the way. */
 export const ComeIn = ({
@@ -21,17 +21,14 @@ export const Problem = ({ children }: { children: ReactNode }) =>
     </p>
   ) : null;
 
-export const WhoComes = ({ names, label }: { names: string[]; label: string }) => (
+export const WhoComes = ({
+  names,
+  label,
+  ...input
+}: ComponentProps<"input"> & { names: string[]; label: string }) => (
   <label className="block">
     <span className="font-semibold">{label}</span>
-    <input
-      name="who"
-      required
-      maxLength={60}
-      defaultValue={names[0]}
-      list="names"
-      autoComplete="off"
-    />
+    <input defaultValue={names[0]} {...input} list="names" autoComplete="off" />
     <datalist id="names">
       {names.map((name) => (
         <option key={name}>{name}</option>

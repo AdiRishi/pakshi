@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { openTicket } from "../pages";
 
 export const Route = createFileRoute("/tickets/$token")({
-  loader: ({ params }) => openTicket({ data: params }),
+  loader: ({ params }) => openTicket(params),
   head: () => ({
     meta: [{ title: "Your ticket | Asha’s Music Room" }, { name: "robots", content: "noindex" }],
   }),

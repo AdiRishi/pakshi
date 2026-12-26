@@ -8,7 +8,7 @@ import { openTopic } from "../pages";
 export const Route = createFileRoute("/$language/sujets/$slug")({
   validateSearch: afterCursor,
   loaderDeps: ({ search }) => search,
-  loader: ({ params, deps }) => openTopic({ data: { ...params, ...deps } }),
+  loader: ({ params, deps }) => openTopic({ ...params, ...deps }),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: TopicPage,
 });
