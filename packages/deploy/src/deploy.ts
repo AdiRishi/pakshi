@@ -104,8 +104,10 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     ? null
     : yield* readVersion(runtime.name, runtime.live.id, { withCode: true });
   const inCharge = status?.runtimes.live ?? null;
-  // Visitors have a release that nobody could make live, and it needs the version that prepared it.
-  const forVisitors = status?.newer.find(({ release }) => release === site.label?.release)?.version;
+  // It is another one if nobody could make the release live that visitors have.
+  const forVisitors = status?.releases.find(
+    ({ release }) => release === site.label?.release,
+  )?.version;
   const others = (liveCode?.modules ?? []).filter((module) => {
     const version = runtimeVersionOf(module);
     return version !== undefined && version !== code.version;
@@ -171,8 +173,8 @@ const finishLast = Effect.fn("finishLast")(function* ({ label }: ClaimedWorker, 
     Effect.orElseSucceed(() => null),
   );
   const status = yield* ask;
-  const theirs = status?.newer.find(({ release }) => release === label?.release);
-  if (!theirs) return status;
+  const theirs = status?.releases.find(({ release }) => release === label?.release);
+  if (!theirs || theirs.release === status?.live) return status;
   yield* open(theirs.version)
     .activate(theirs.release)
     .pipe(Effect.timeout(patienceWithLive), Effect.ignore);

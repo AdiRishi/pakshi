@@ -27,7 +27,7 @@ const status = Effect.gen(function* () {
     accepts: acceptedFormats,
     live: live && live.number,
     runtimes: { live: versions.live(), all: versions.all },
-    newer: versions.prepared().filter(({ release }) => release > (live?.number ?? 0)),
+    releases: versions.releases(),
   };
 }).pipe(orRefuse);
 

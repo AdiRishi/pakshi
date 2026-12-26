@@ -147,6 +147,29 @@ export async function openRuntimes(versions: { readonly [version: string]: boole
     activate: (version: string, release: number) => order("activate", { release }, version),
     /** What a rewind does. */
     switchTo: (version: string) => order("runtime", { to: version }, version),
+    /** Whether the release says that it works, as a deployment and a rollback ask it. */
+    works: async (release: number) =>
+      (
+        await miniflare.dispatchFetch("https://site.example/pakshi/release", {
+          headers: asSite(release),
+        })
+      ).ok,
+    /** What the Runtime says to a rollback. */
+    versionOf: async (release: number): Promise<string | undefined> => {
+      const answer = await miniflare.dispatchFetch("https://studio.example/deploy/status", {
+        headers: { Authorization: `Bearer ${key}` },
+      });
+      const { releases }: { releases: { release: number; version: string }[] } = JSON.parse(
+        await answer.text(),
+      );
+      return releases.find((one) => one.release === release)?.version;
+    },
+    /** The jobs that wait. */
+    jobs: async (): Promise<{ attempts: Json; dueAt: Json }[]> => {
+      const batch = [{ sql: "SELECT attempts, due_at FROM pakshi_jobs" }];
+      const [waiting]: [[Json, Json][]] = await order("database", { batch });
+      return waiting.map(([attempts, dueAt]) => ({ attempts, dueAt }));
+    },
     /** The versions that have run the module's job. */
     jobsDone: async (): Promise<Json[]> =>
       (await order("database", { batch: [{ sql: "SELECT by FROM acme_follow_done" }] }))[0].flat(),

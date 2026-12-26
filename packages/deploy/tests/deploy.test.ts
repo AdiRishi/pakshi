@@ -324,21 +324,25 @@ it("goes back to an earlier release with the secrets of today", async () => {
   await expect(shop.rollBack(7)).rejects.toThrow("You can go back to 2.");
 });
 
-it("runs the modules that a site added, and goes on with them after a rollback", async () => {
+it("gives each release the modules that it came with, as long as they are there", async () => {
   const shop = openShop();
   await shop.deploy({ ...buildOf("one"), added: "the module follow" });
   expect(shop.addedModules()).toBe("the module follow");
   await shop.deploy({ ...buildOf("two"), added: "the modules follow and count" });
   expect(shop.addedModules()).toBe("the modules follow and count");
-  expect(await shop.rollBack()).toMatchObject({ keepsModules: true });
+  expect(await shop.rollBack()).toMatchObject({ release: 1, hasOtherModules: false });
   expect(await shop.page()).toMatchObject({ page: "one" });
-  // Newer tables may be there already, and the older site works with them.
-  expect(shop.addedModules()).toBe("the modules follow and count");
+  expect(shop.addedModules()).toBe("the module follow");
 
   // The live site was built with these.
   const broken = { ...buildOf("broken page"), added: "other modules" };
   await expect(shop.deploy(broken)).rejects.toThrow("visitors still get what was live before");
-  expect(shop.addedModules()).toBe("the modules follow and count");
+  expect(shop.addedModules()).toBe("the module follow");
+
+  // Only the version before is kept, so the modules of the second release are gone by now.
+  await shop.deploy({ ...buildOf("four"), added: "the module four" });
+  expect(await shop.rollBack(2)).toMatchObject({ release: 2, hasOtherModules: true });
+  expect(shop.addedModules()).toBe("the module four");
 });
 
 it("finishes what stopped right before the end, before it does anything else", async () => {

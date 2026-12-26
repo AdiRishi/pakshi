@@ -9,19 +9,19 @@ export const rollback = ({ release: wanted }: { readonly release: number | null 
   withSiteOrProject(
     ({ name }) =>
       rollBack(name, wanted).pipe(
-        Effect.map(({ release, from, keepsModules }) => ({
+        Effect.map(({ release, from, hasOtherModules }) => ({
           text:
             release === from
               ? `Release ${release} is live already.`
               : [
                   `Release ${release} is live again, instead of ${from}. The data is the same as before. ${isSpreading}`,
-                  ...(keepsModules
+                  ...(hasOtherModules
                     ? [
-                        "The modules by other authors stay as they are, because they work in Pakshi's Runtime. If one of them is broken, deploy the site with an earlier version of it.",
+                        "Its modules by other authors are those of today, because the ones that it had are gone. If one of them is broken, deploy the site with an earlier version of it.",
                       ]
                     : []),
                 ].join("\n\n"),
-          data: { release, from, keepsModules },
+          data: { release, from, hasOtherModules },
         })),
       ),
     Effect.fnUntraced(function* (project) {

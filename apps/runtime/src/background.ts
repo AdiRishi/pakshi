@@ -1,6 +1,6 @@
 import { type Json } from "@repo/definition/wire";
-import { putBack, releaseOf, runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
-import { dispatcherOf, tellJob } from "@repo/module/host";
+import { leaveToRelease, releaseOf, runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
+import { dispatcherOf, never, tellJob } from "@repo/module/host";
 import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -14,8 +14,8 @@ const jobs = dispatcherOf(
 );
 const run = (name: string, payload: Json) => {
   if (name === whenLive.job) return whenLive.run(payload);
-  // A site that takes a module out wants nothing more from it.
-  if (!jobs.has(name))
+  // A site that takes a module out wants nothing more from it. One whose modules can't start does.
+  if (!jobs.has(name) && faultOfAdded === null)
     return log.warning("A job was left by a module that the site doesn't add any more");
   return jobs.run(name, payload);
 };
@@ -48,18 +48,15 @@ export const startSchedules = calling(
   }),
 ).pipe(Effect.catchTag("Refusal", () => Effect.void));
 
-/** So long, in milliseconds, a job waits for a Runtime that knows it. */
-const untilKnown = 10_000;
-
 /**
  * One attempt of a job, for the live release or for a newer one that saved it. That one can have a
- * module that only the next version of the Runtime has. The job also waits if no module can start.
+ * module that only its own version of the Runtime has.
  */
 export const runJob = (job: Taken) =>
   releaseOf(job).pipe(
     Effect.flatMap((release) => {
       const isKnown = jobs.has(job.name) || job.name === whenLive.job;
-      if (!isKnown && (release !== null || faultOfAdded !== null)) return putBack(job, untilKnown);
+      if (!isKnown && release !== null) return leaveToRelease(job);
       return calling(
         { actor: "business", run: job.id },
         Effect.flatMap(runTaken(job, run), (isGivenUp) =>
@@ -93,7 +90,12 @@ const minimum = (sql: SiteStorage["sql"], query: string, ...values: readonly num
 
 /** The next moment at which there is something to do, out of what the tables say and nothing else. */
 function nextIn({ sql }: SiteStorage, { after }: { readonly after: number }) {
-  const due = minimum(sql, "SELECT min(due_at) AS at FROM pakshi_jobs WHERE due_at > ?", after);
+  const due = minimum(
+    sql,
+    "SELECT min(due_at) AS at FROM pakshi_jobs WHERE due_at > ? AND due_at < ?",
+    after,
+    never,
+  );
   const planned = minimum(
     sql,
     "SELECT min(next_at) AS at FROM pakshi_schedules WHERE next_at > ?",

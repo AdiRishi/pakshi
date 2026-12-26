@@ -51,8 +51,8 @@ export interface FakeDatabase {
   isResting: boolean;
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
-  /** The version of the Runtime that each release came with. */
-  readonly preparedWith: Map<number, string>;
+  /** The version of the Runtime that each release has. */
+  readonly versionsOf: Map<number, string>;
 }
 
 /** Keeps the state of now under a time, as Cloudflare does for 30 days, and gives its place. */
@@ -213,9 +213,9 @@ export async function fakeRuntime(
         accepts: acceptedFormats,
         live: database.live,
         runtimes: { live: liveRuntimeOf(version, database), all: runtimesIn(version) },
-        newer: [...database.preparedWith].flatMap(([release, prepared]) =>
-          release > (database.live ?? 0) ? [{ release, version: prepared }] : [],
-        ),
+        releases: [...database.versionsOf]
+          .filter(([, its]) => runtimesIn(version).includes(its))
+          .map(([release, its]) => ({ release, version: its })),
       });
     case "/deploy/problems":
       return Response.json({ problems: [] });
@@ -287,7 +287,7 @@ export async function fakeRuntime(
         );
       database.preparedBy = own;
       const release = database.releases.push(definition);
-      database.preparedWith.set(release, own);
+      database.versionsOf.set(release, own);
       return Response.json({ release });
     }
     case "/deploy/activate": {
@@ -303,6 +303,7 @@ export async function fakeRuntime(
       database.sql.exec(`DROP TABLE IF EXISTS ${restoredTable}`);
       database.live = release;
       database.liveRuntime = own;
+      database.versionsOf.set(release, own);
       database.activatedBy = version.id;
       return Response.json({ live: release });
     }

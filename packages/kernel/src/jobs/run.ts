@@ -1,5 +1,6 @@
 import { jobRetries } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
+import { never } from "@repo/module/host";
 import { type Call, Database, Jobs, log, type Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -125,11 +126,10 @@ export const releaseOf = Effect.fnUntraced(function* ({
   return stored.length ? release : null;
 });
 
-/** Leaves a job that was taken for later, as if nobody had taken it. */
-export const putBack = Effect.fnUntraced(function* ({ id, revision }: Taken, later: number) {
+/** Leaves a job that was taken to the release that saved it. The live one doesn't know what it is. */
+export const leaveToRelease = Effect.fnUntraced(function* ({ id, revision }: Taken) {
   const { sql } = yield* Database;
-  const at = (yield* Clock.currentTimeMillis) + later;
-  yield* sql`UPDATE pakshi_jobs SET is_running = 0, attempts = attempts - 1, due_at = ${at}
+  yield* sql`UPDATE pakshi_jobs SET is_running = 0, attempts = 0, due_at = ${never}
     WHERE id = ${id} AND revision = ${revision}`;
 });
 

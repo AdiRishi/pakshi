@@ -8,7 +8,6 @@ import type {
 } from "@cloudflare/workers-types";
 import {
   deployPath,
-  whichReleasePath,
   siteObjectName,
   staffCallPath,
   staffSignInPath,
@@ -34,9 +33,8 @@ import { studioAssets, studioFile } from "./studio-files.ts";
  * The part of the Runtime Worker that stays when Pakshi's version changes. The Worker itself only
  * passes requests on, and sends the files that need no decision. The site's object owns the
  * database, and holds the versions of the Runtime that the script has, each a module of it. One
- * row says which of them visitors get, and another which one a release gets that isn't live yet. So a
- * new version can make its tables and be tested on the site's real data with the new site, while the
- * other one goes on, and the switch is one write.
+ * row says which of them is live, and another which one each release has. So a new version can make its
+ * tables and be tested on the site's real data with the new site, while the other one goes on.
  * Cloudflare can't do that for code in an object: its own way to test a version beside the live
  * one stops at the Worker.
  */
@@ -89,11 +87,11 @@ export interface Host<Bound> {
     /** The one that visitors get. */
     readonly live: () => string;
     readonly switchTo: (version: string) => void;
-    /** The latest releases, the newest first. */
-    readonly prepared: () => readonly Prepared[];
-    /** Says that this version has prepared a release, which gets it from now on, also before it is live. */
+    /** The latest releases whose version the script still has. */
+    readonly releases: () => readonly Listed[];
+    /** Gives this version to a release, because it has prepared it. */
     readonly prepare: (release: number) => void;
-    /** Gives this version to everybody, because a release is live. */
+    /** Makes this version the live one, together with the release that runs with it. */
     readonly activate: (release: number) => void;
   };
 }
@@ -133,8 +131,6 @@ interface ShellBound {
 
 const aSecond = 1000;
 const aMinute = 60_000;
-/** Some servers of Cloudflare go on with the site from before for up to a minute. */
-const untilEverywhere = 2 * aMinute;
 /** Together ten minutes, and Cloudflare lets an alarm work for fifteen. */
 const [mostTries, pauseBetweenTries] = [60, 10_000];
 /** How long the bucket may take to give the note. */
@@ -149,23 +145,29 @@ const noteKey = "pakshi/note";
 /** In the site's bucket. The step back takes away whatever the database would know of it. */
 const noteFile = "pakshi/rewind.json";
 
-/** A release, and the version of the Runtime that prepared it. */
-interface Prepared {
+/** A release, and its version of the Runtime. */
+interface Listed {
   readonly release: number;
   readonly version: string;
 }
-/** Which version each release gets while not everybody has the same one. */
+/**
+ * Each release has one version of the Runtime: the one that prepared it and, once it is live, the one
+ * that it runs with. Whoever comes with a release gets its version, whether that release is only
+ * tested, is live, or was live until a moment ago and some of Cloudflare's servers still have it.
+ * Studio, jobs and everybody who comes without a release get the version of the live one.
+ *
+ * So nobody has to know which release is newer. If the script doesn't have a version any more, its
+ * releases get the live one. A deployment and a rollback ask a release at `whichReleasePath` whether
+ * it works with its version before visitors get it, and make it live with that same version.
+ */
 interface Releases {
   /** The latest ones, the newest first. */
-  readonly prepared: readonly Prepared[];
-  /** The last one that a deployment has made live. */
-  readonly live: number | null;
-  /** When everybody got another version of the Runtime. */
-  readonly switchedAt: number;
+  readonly listed: readonly Listed[];
+  /** What a release gets that isn't listed: the version that was live before there was a list. */
+  readonly others: string;
 }
-const noReleases: Releases = { prepared: [], live: null, switchedAt: 0 };
-/** Far more than two people deploy at once. */
-const mostPrepared = 20;
+/** Far more than are ever tested, live or about to go at the same time. */
+const mostListed = 20;
 
 /** What the object leaves for itself before its database goes to another moment. */
 interface Note {
@@ -465,30 +467,28 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return this.#live;
     }
 
-    get #releases() {
-      return this.ctx.storage.kv.get<Releases>(releasesKey) ?? noReleases;
+    get #releases(): Releases {
+      const saved = this.ctx.storage.kv.get<Releases>(releasesKey);
+      return saved ?? { listed: [], others: this.#liveVersion };
     }
 
-    /**
-     * The version for a request. A site that adds, changes or takes out a module needs the Runtime that
-     * was made for it: when it is tested before it is live, and while some visitors still get the one
-     * from before. A rollback asks at `whichReleasePath` whether a release will go on working, so only
-     * the live version can say that about an older one.
-     */
+    /** Lists this version for a release. */
+    #list(release: number, version: string) {
+      const { listed, others } = this.#releases;
+      const before = listed.filter((one) => one.release !== release);
+      this.ctx.storage.kv.put(releasesKey, {
+        listed: [{ release, version }, ...before].slice(0, mostListed),
+        others,
+      } satisfies Releases);
+    }
+
+    /** See `Releases`. */
     #versionFor(request: Request) {
       const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
-      const { release } = door.door === "site" ? door : {};
-      const { prepared, live, switchedAt } = this.#releases;
-      const own = prepared.find((one) => one.release === release)?.version;
-      if (release === undefined || own === undefined || !Object.hasOwn(versions, own))
-        return this.#liveVersion;
-      const isNewer = live === null || release > live;
-      const isSpreading =
-        live !== null &&
-        release < live &&
-        Date.now() < switchedAt + untilEverywhere &&
-        new URL(request.url).pathname !== whichReleasePath;
-      return isNewer || isSpreading ? own : this.#liveVersion;
+      if (door.door !== "site" || door.release === undefined) return this.#liveVersion;
+      const { listed, others } = this.#releases;
+      const own = listed.find(({ release }) => release === door.release)?.version ?? others;
+      return Object.hasOwn(versions, own) ? own : this.#liveVersion;
     }
 
     get #key() {
@@ -531,29 +531,20 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           versions: {
             all,
             live: () => this.#liveVersion,
-            // Whoever says it like this means everybody, whatever a deployment said before.
+            // A rewind says it, whose releases were never listed or are from another time.
             switchTo: (wanted) => {
               this.#switchTo(wanted);
-              this.ctx.storage.kv.delete(releasesKey);
-            },
-            prepared: () => this.#releases.prepared,
-            prepare: (release) => {
-              const { prepared, ...others } = this.#releases;
-              const latest = [{ release, version }, ...prepared].slice(0, mostPrepared);
               this.ctx.storage.kv.put(releasesKey, {
-                ...others,
-                prepared: latest,
+                listed: [],
+                others: wanted,
               } satisfies Releases);
             },
+            releases: () =>
+              this.#releases.listed.filter((one) => Object.hasOwn(versions, one.version)),
+            prepare: (release) => this.#list(release, version),
             activate: (release) => {
-              const { prepared, switchedAt } = this.#releases;
-              const isOther = version !== this.#liveVersion;
-              if (isOther) this.#switchTo(version);
-              this.ctx.storage.kv.put(releasesKey, {
-                prepared,
-                live: release,
-                switchedAt: isOther ? Date.now() : switchedAt,
-              } satisfies Releases);
+              this.#list(release, version);
+              this.#switchTo(version);
             },
           },
         }),

@@ -36,10 +36,9 @@ const askLive = ({ open }: Deployment) =>
  * can't become live has to be replaced all the same.
  */
 const finishLast = Effect.fn("finishLast")(function* (deployment: Deployment, { site }: Found) {
-  const theirs = (yield* askLive(deployment))?.newer.find(
-    ({ release }) => release === site?.release,
-  );
-  if (!theirs) return;
+  const status = yield* askLive(deployment);
+  const theirs = status?.releases.find(({ release }) => release === site?.release);
+  if (!theirs || theirs.release === status?.live) return;
   yield* deployment
     .open(theirs.version)
     .activate(theirs.release)
@@ -66,8 +65,10 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   yield* claimStorage(deployment);
   const status = found.runtime ? yield* askLive(deployment) : null;
   const inCharge = status?.runtimes.live ?? null;
-  // Visitors have a release that nobody could make live, and it needs the version that prepared it.
-  const forVisitors = status?.newer.find(({ release }) => release === found.site?.release)?.version;
+  // It is another one if nobody could make the release live that visitors have.
+  const forVisitors = status?.releases.find(
+    ({ release }) => release === found.site?.release,
+  )?.version;
   const there = found.runtime ? [...keptBy(found.runtime), found.runtime.runtime] : [];
   const needed = inCharge === null ? there : [inCharge, ...(forVisitors ? [forVisitors] : [])];
   const names = [...new Set(needed)].filter((version) => version !== runtime.version);

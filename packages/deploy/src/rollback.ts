@@ -13,15 +13,18 @@ import { switchTo } from "./site/versions/switch.ts";
 
 /**
  * Goes back to an earlier release, or to the one before the live one. Data stays as it is, because
- * a release only ever adds to the database. So do the modules by other authors, which are part of the
- * Runtime: `keepsModules` says that there are some.
+ * a release only ever adds to the database. The release gets the version of the Runtime again that it
+ * had, with its modules by other authors, or the live one if that isn't there any more:
+ * `hasOtherModules` says that this one has modules.
  */
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
   const { site, runtime, bucket, release: live } = yield* lookAtLiveSite(name);
-  const client = (yield* openRuntime(runtime, bucket))();
+  const open = yield* openRuntime(runtime, bucket);
+  const { releases, runtimes } = yield* open().status;
+  const versionOf = (release: number) => releases.find((one) => one.release === release)?.version;
   if (wanted === live) {
-    yield* client.activate(live);
-    return { release: live, from: live, keepsModules: false };
+    yield* open(versionOf(live)).activate(live);
+    return { release: live, from: live, hasOtherModules: false };
   }
 
   const [all, wereLive] = yield* Effect.all([listVersions(name), listLiveVersions(name)], {
@@ -44,8 +47,9 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   if (!target) return yield* new NoSuchRelease({ release: wanted, available });
 
   const { release, format, label } = target;
-  const { accepts, version: runtimeVersion } = yield* client.status;
-  const refused = refuseFormat(format, accepts);
+  const own = versionOf(release);
+  const client = open(own);
+  const refused = refuseFormat(format, (yield* client.status).accepts);
   if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
   const sameSecrets = label.secrets === site.label.secrets;
   if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);
@@ -57,5 +61,6 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
         tag: writeLabel({ ...label, secrets: site.label.secrets }),
       });
   yield* switchTo(site, { version, release }, client);
-  return { release, from: live, keepsModules: partsOfVersion(runtimeVersion).added !== null };
+  const hasOtherModules = own === undefined && partsOfVersion(runtimes.live).added !== null;
+  return { release, from: live, hasOtherModules };
 });

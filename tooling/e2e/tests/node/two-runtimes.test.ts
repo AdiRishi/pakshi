@@ -34,11 +34,69 @@ it("does the job of a new release once the Runtime that knows it is live", async
   await new Promise((resolve) => setTimeout(resolve, 3000));
   expect(await jobsDone()).toEqual([]);
   await activate("second", added);
-  await vi.waitFor(async () => expect(await jobsDone()).toEqual(["second"]), {
-    timeout: 45_000,
-    interval: 1000,
-  });
-}, 60_000);
+  await vi.waitFor(async () => expect(await jobsDone()).toEqual(["second"]), { timeout: 10_000 });
+});
+
+it("goes back and forth between releases, each with its own Runtime", async () => {
+  // The second release adds the module, and the third takes it out.
+  const site = await openRuntimes({ first: false, second: true, third: false });
+  const release = { first: 0, second: 0, third: 0 };
+  for (const version of ["first", "second", "third"] as const) {
+    release[version] = await site.prepare(version, version === "second");
+    await site.activate(version, release[version]);
+  }
+  await site.activate("first", release.first);
+  expect(await site.works(release.second)).toBe(true);
+  await site.activate("second", release.second);
+  expect(await site.ask(release.second)).toBe("second");
+});
+
+it("refuses a release whose Runtime is gone, if the live one lacks its module", async () => {
+  const site = await openRuntimes({ first: true, second: false });
+  const older = await site.prepare("first", true);
+  // As if the script had lost the version of this release.
+  await site.switchTo("second");
+  expect(await site.works(older)).toBe(false);
+});
+
+it("finishes a deployment with a rollback to the release that visitors have", async () => {
+  const { activate, ask, versionOf, added } = await addModule();
+  const own = await versionOf(added);
+  expect(own).toBe("second");
+  await activate(own ?? "first", added);
+  expect(await ask(added)).toBe("second");
+});
+
+it("leaves the old site its module during a deployment that follows a rollback or a rewind", async () => {
+  const site = await openRuntimes({ first: true, second: true, third: false });
+  const first = await site.prepare("first", true);
+  await site.activate("first", first);
+  const second = await site.prepare("second", true);
+  await site.activate("second", second);
+  await site.activate("second", first);
+  const next = await site.prepare("third", false);
+  await site.activate("third", next);
+  expect(await site.ask(first)).toBe("second");
+
+  await site.switchTo("second");
+  const last = await site.prepare("third", false);
+  expect(await site.ask(first)).toBe("second");
+  await site.activate("third", last);
+  expect(await site.ask(first)).toBe("second");
+});
+
+it("leaves a job of a release that never goes live alone, and gives it to the next one", async () => {
+  const { activate, ask, jobs, jobsDone, prepare, added } = await addModule();
+  await ask(added, { leavesJob: true });
+  // Nothing wakes for it, until a release is live that can do it.
+  await vi.waitFor(
+    async () => expect(await jobs()).toEqual([{ attempts: 0, dueAt: Number.MAX_SAFE_INTEGER }]),
+    { timeout: 5000 },
+  );
+  const next = await prepare("second", true);
+  await activate("second", next);
+  await vi.waitFor(async () => expect(await jobsDone()).toEqual(["second"]), { timeout: 10_000 });
+});
 
 it("gives everybody the same Runtime after a rewind", async () => {
   const { activate, ask, prepare, switchTo } = await openRuntimes({

@@ -1,6 +1,6 @@
 import type { SiteDefinition } from "@repo/definition";
 import { exports } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 import { siteOf } from "../support/studio.ts";
@@ -25,17 +25,19 @@ it("lets a deployment use the next version while visitors get the one before, an
   expect((await switchTo("other")).status).toBe(422);
 });
 
-it("gives a new release the version that prepared it, and the others the one before until all have it", async () => {
+it("gives each release the version that prepared it, and Studio that of the live one", async () => {
   const { post } = await openDeployer();
   const send = async (path: string, body: SiteDefinition | { release: number }, headers = {}) => {
     const answer = await post(path, JSON.stringify(body), headers);
     expect(answer.status).toBe(200);
     return answer.json<{ release: number }>();
   };
-  const versionFor = async (release: number, path = "/pakshi/anything") => {
+  const versionFor = async (release: number) => {
     const site = exports.default({ props: { door: "site", release } });
-    return (await site.fetch(`https://site.example${path}`)).headers.get("Answered-By");
+    return (await site.fetch("https://site.example/pakshi/release")).headers.get("Answered-By");
   };
+  const forStudio = async () =>
+    (await exports.default.fetch("https://studio.example/studio/")).headers.get("Answered-By");
   const first = await send("/deploy/prepare", siteOf({}));
   await send("/deploy/activate", first);
 
@@ -43,15 +45,10 @@ it("gives a new release the version that prepared it, and the others the one bef
   const second = await send("/deploy/prepare", siteOf({}), next);
   expect(await versionFor(first.release)).toBe("before");
   expect(await versionFor(second.release)).toBe("next");
+  expect(await forStudio()).toBe("before");
 
   await send("/deploy/activate", second, next);
-  const studio = await exports.default.fetch("https://studio.example/studio/");
-  expect(studio.headers.get("Answered-By")).toBe("next");
-  // Some of Cloudflare's servers still have the first one for up to a minute.
-  expect(await versionFor(first.release)).toBe("before");
-  // A rollback asks this, and the first one would have to work with the live version.
-  expect(await versionFor(first.release, "/pakshi/release")).toBe("next");
-  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3 * 60_000);
-  expect(await versionFor(first.release)).toBe("next");
   expect(await versionFor(second.release)).toBe("next");
+  expect(await versionFor(first.release)).toBe("before");
+  expect(await forStudio()).toBe("next");
 });
