@@ -239,12 +239,30 @@ function Refund({ onRefund }: { onRefund: (amount: number | null) => void }) {
         title="Refund"
         submit="Send it"
         done="Refunded"
+        needsPerson={{ kind: "refund", consequence: "It goes back to their card." }}
       >
         <MoneyField label="Amount" currency="GBP" max={50_00} {...form.field("amount")} />
       </FormDialog>
     </>
   );
 }
+
+test("Enter in a field of a dialog that moves money only leads to its button", async () => {
+  const refunded: (number | null)[] = [];
+  show(<Refund onRefund={(amount) => void refunded.push(amount)} />);
+  await press("Open");
+  const amount = screen.getByLabelText<HTMLInputElement>("Amount");
+  const button = screen.getByRole("button", { name: "Send it" });
+  // What a browser does with this key, and jsdom doesn't.
+  fireEvent.keyDown(amount, { key: "Enter" });
+  act(() => amount.form?.requestSubmit(button));
+  fireEvent.keyUp(button, { key: "Enter" });
+  await settle();
+  expect(refunded).toEqual([]);
+  expect(document.activeElement).toBe(button);
+  await press("Send it");
+  expect(refunded).toEqual([50_00]);
+});
 
 test("every way to close a dialog asks before it loses what somebody typed", async () => {
   show(<Refund onRefund={() => {}} />);

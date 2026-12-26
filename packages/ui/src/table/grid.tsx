@@ -10,6 +10,7 @@ import { useUi } from "../app/context.ts";
 import { ToBar } from "./bulk-bar.tsx";
 import type { Column, ColumnBase, TitleColumn } from "./column.ts";
 import { dataTable } from "./rows.ts";
+import { useFitting } from "./use-fitting.ts";
 import {
   isSelected,
   nothingSelected,
@@ -60,10 +61,18 @@ export function Grid<Row extends { readonly id: string }>({
     onClear: () => onSelect?.(nothingSelected),
   });
   const { api } = table;
+  // Whoever chose the columns wants to see them all, and can move the table to the side.
+  const canGo = view.columns ? [] : columns.filter(({ onPhone }) => onPhone === "hidden");
+  const fitting = useFitting(
+    canGo.map(({ name }) => name),
+    rows,
+  );
+  const isLeftOut = (name: string) => fitting.left.includes(name) || undefined;
   const heading = (column: ColumnBase & HeadingLook) => (
     <Heading
       key={column.name}
       column={column}
+      isLeftOut={isLeftOut(column.name)}
       sort={view.sort}
       onSort={(sort) => onView({ ...view, sort })}
     />
@@ -73,6 +82,7 @@ export function Grid<Row extends { readonly id: string }>({
     "root",
     {},
     {
+      ref: fitting.table,
       "aria-label": label,
       "aria-busy": isLoading,
       children: (
@@ -136,6 +146,7 @@ export function Grid<Row extends { readonly id: string }>({
                       data-number={isNumber || undefined}
                       data-text={isText || undefined}
                       data-phone={onPhone ?? "below"}
+                      data-left-out={isLeftOut(column)}
                     >
                       {cell(row)}
                     </td>
@@ -183,12 +194,14 @@ type HeadingLook = Pick<Column<never>, "isNumber" | "onPhone">;
 
 interface HeadingProps {
   column: ColumnBase & HeadingLook;
+  isLeftOut: true | undefined;
   sort: Sort | null;
   onSort: (sort: Sort) => void;
 }
 
 function Heading({
   column: { name, label, isNumber, isSortable, onPhone },
+  isLeftOut,
   sort,
   onSort,
 }: HeadingProps) {
@@ -202,7 +215,9 @@ function Heading({
       aria-label={label}
       aria-sort={direction}
       data-number={isNumber || undefined}
+      data-column={name}
       data-phone={onPhone}
+      data-left-out={isLeftOut}
     >
       {isSortable ? (
         <BaseButton

@@ -9,6 +9,8 @@ interface BulkBarProps {
   id: string;
   count: number;
   matching: number;
+  /** The most that anything can be done to at once. */
+  most: number;
   actions: readonly Action[];
   canSelectMatching: boolean;
   onSelectMatching: () => void;
@@ -20,6 +22,7 @@ export function BulkBar({
   id,
   count,
   matching,
+  most,
   actions,
   canSelectMatching,
   onSelectMatching,
@@ -47,10 +50,12 @@ export function BulkBar({
           }}
         />
       )}
-      <div className="ms-auto flex flex-wrap gap-2">
-        {actions.map((action) => (
-          <Button key={action.label} {...action} />
-        ))}
+      <div className="ms-auto flex flex-wrap items-center gap-2">
+        {count > most ? (
+          <p>{texts.table.atMostAtOnce(most)}</p>
+        ) : (
+          actions.map((action) => <Button key={action.label} {...action} />)
+        )}
         <Button variant="quiet" label={texts.table.clearSelection} onAction={onClear} />
       </div>
     </section>
