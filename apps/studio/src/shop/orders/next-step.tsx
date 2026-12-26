@@ -38,14 +38,15 @@ interface FirstProps extends StepProps {
 export function First({ payment, ...props }: FirstProps) {
   const { order } = props;
   const canSend = useCan()("orders.fulfil");
+  const blocked = order.missing + order.waiting > 0;
   switch (order.status) {
     case "to_send":
     case "part_sent":
-      return canSend && <Send {...props} />;
+      return canSend && order.lines.some((line) => packable(line) > 0) && <Send {...props} />;
     case "to_collect":
-      return canSend && <GetReady {...props} />;
+      return canSend && !blocked && <GetReady {...props} />;
     case "ready":
-      return canSend && <HandOver order={order} />;
+      return canSend && !blocked && <HandOver order={order} />;
     case "started":
     case "unpaid":
       return <Unpaid order={order} payment={payment} />;
@@ -71,6 +72,8 @@ function useGoOn({ order: { id, number }, findNext }: StepProps) {
   };
 }
 
+const packable = (line: Order["lines"][number]) => line.toSend - line.missing - line.waiting;
+
 function Send(props: StepProps) {
   const { order, onChoose, onType } = props;
   const text = useWords(words);
@@ -81,15 +84,13 @@ function Send(props: StepProps) {
   // Staff took this one back, and it kept what they had typed.
   const before = parcels.find(({ state }) => state === "packed");
   // Whoever packs sends what is there, unless they choose something else.
-  const [isPart, setIsPart] = useState(missing > 0);
+  const [isPart, setIsPart] = useState(missing + order.waiting > 0);
   // It names this parcel, so that nothing goes twice if the first answer gets lost.
   const [once, setOnce] = useState(() => crypto.randomUUID());
   const form = useForm({
     saved: {
       tracking: before?.tracking ?? before?.trackingUrl ?? "",
-      counts: Object.fromEntries(
-        lines.map((line): [string, number] => [line.id, line.toSend - line.missing]),
-      ),
+      counts: Object.fromEntries(lines.map((line): [string, number] => [line.id, packable(line)])),
     },
     check: ({ counts }) => ({ counts: chosenOf(lines, counts).length ? undefined : text.nothing }),
     save: ({ tracking, counts }) =>
@@ -147,7 +148,7 @@ function Send(props: StepProps) {
           {isPart ? (
             <Counts
               lines={lines}
-              mostOf={({ toSend }) => toSend}
+              mostOf={packable}
               counts={counts}
               onChange={(changed) => {
                 form.change("counts", changed);
@@ -184,7 +185,7 @@ function GetReady(props: StepProps) {
   const call = useOrderCall();
   const goOn = useGoOn(props);
   const collected = useCollected(order);
-  const { id, buyer, missing } = order;
+  const { id, buyer } = order;
   return (
     <NextStep
       title={text.getReady}
@@ -199,7 +200,6 @@ function GetReady(props: StepProps) {
       }}
     >
       <p>{text.readyWhy(buyer.name)}</p>
-      {missing > 0 && <p className="mt-2">{text.missingWhy(missing)}</p>}
       <div className="-ms-3 mt-1">
         <Button label={text.alreadyCollected} variant="quiet" onAction={collected} />
       </div>

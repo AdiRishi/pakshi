@@ -41,6 +41,7 @@ const changes = [
   "orders.get",
   "orders.waiting",
   "stock.of",
+  "stock.expected",
   "stock.list",
   "shop.sales",
   "shop.sales_over_time",
