@@ -159,7 +159,7 @@ it("lists every mistake of every file, and imports nothing", async () => {
     'one.json: authorId names "nobody", which isn\'t in authors',
     "two.json: body has a <table>",
     "two.json: body names https://old.example/a.png",
-    "two.json: In en: photo is required",
+    "two.json: photo is required",
     "two.json: In en: title is required",
     "two.json: publishedAt needs a time",
     "two.json: one.json has the old address /one.html as well",

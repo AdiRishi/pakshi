@@ -606,6 +606,11 @@ it("gives a single in every language what all of them share, as soon as one is p
   expect(await read("pl")).toMatchObject({ replyUntil: null, headline: "Zapraszamy na ślub" });
 
   const page = studio.entry("front", "front");
+  // What the languages share is missing once.
+  await page.save({ note: "Write to us" }, "en");
+  await expect(page.publish(["en", "pl"])).rejects.toMatchObject({
+    message: "front.replyUntil is required.",
+  });
   const shared = { replyUntil: "2027-05-01", photos: [{ id: "a", name: "The barn" }] };
   await page.save({ ...shared, note: "Napisz do nas" }, "pl");
   await page.publish(["pl"]);
