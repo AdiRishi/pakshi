@@ -267,18 +267,66 @@ it("lets nothing private wait in the browser while somebody signs in", async () 
   });
   const { visit } = openSite(site, {
     answer({ call, input }) {
+      if (call === "accounts.current") return null;
       if (call !== "data.read_input") return { message: "Please sign in first.", fields: {} };
       // SAFETY: It is what the site asks with this call.
       const { values } = input as { readonly values: { readonly [name: string]: Json } };
       return { door: null, ...values };
     },
   });
-  const signInFor = async (input: Parameters<typeof serve>[1], cookie = "") => {
-    // SAFETY: `serve` answers an action in this form.
-    const { result } = await visit(() => serve(open as never, input), cookie);
-    return result instanceof Object && "signInAt" in result ? result.signInAt : null;
+  const waits = async (input: Parameters<typeof serve>[1]) => {
+    // SAFETY: It is an action of this site.
+    const { result } = await visit(() => serve(open as never, input));
+    return result;
   };
-  expect(await signInFor({ name: "Ana" })).toBe("/pakshi/sign-in");
-  expect(await signInFor({ name: "Ana", door: { code: null } })).toBe("/pakshi/sign-in");
-  expect(await signInFor({ name: "Ana", door: { code: "1234" } })).toBeNull();
+  const at = "/pakshi/sign-in";
+  expect(await waits({ name: "Ana" })).toMatchObject({ signIn: { at, waits: true } });
+  expect(await waits({ name: "Ana", door: { code: null } })).toMatchObject({
+    signIn: { waits: true },
+  });
+  expect(await waits({ name: "Ana", door: { code: "1234" } })).toMatchObject({
+    signIn: { waits: false },
+  });
+});
+
+it("reads a form as the visitor meant it", async () => {
+  const order = action({
+    input: {
+      name: field.text(),
+      note: field.text({ maxLength: 5 }),
+      home: field.address(),
+      kiln: field.text(),
+    },
+    run: ({ input }) => input,
+  });
+  const { visit } = openSite(makeSite(), {
+    answer({ input }) {
+      // SAFETY: It is what the site asks with `data.read_input`.
+      const { values } = input as { readonly values: { readonly [name: string]: Json } };
+      return values;
+    },
+  });
+  const form = new FormData();
+  const written = {
+    name: "Bea",
+    // A browser counts the line break once, and sends two characters.
+    note: "ab\r\ncd",
+    "home.line1": "1 High Street",
+    "home.country": "UK",
+    "pakshi.values": JSON.stringify({ kiln: "Kiln 2", name: "Ana" }),
+  };
+  for (const [name, value] of Object.entries(written)) form.set(name, value);
+  // SAFETY: It is an action of this site.
+  const { result } = await visit(() => serve(order as never, form));
+  expect(result).toMatchObject({
+    answer: {
+      ok: true,
+      value: {
+        name: "Bea",
+        note: "ab\ncd",
+        kiln: "Kiln 2",
+        home: { country: "GB" },
+      },
+    },
+  });
 });

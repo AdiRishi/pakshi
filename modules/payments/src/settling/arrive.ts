@@ -28,6 +28,7 @@ import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { freePlaces } from "./places.ts";
+import { asPaidBy, buyerIn, isForAnother } from "./whose.ts";
 
 /** Money that a provider has for us. */
 export interface Arrived {
@@ -47,15 +48,16 @@ const attemptIsPaid = Effect.fnUntraced(function* ({ attempt, at, reference }: A
 
 /**
  * Everything that happens when a payment is paid, all of it or nothing: the money is written down,
- * records are saved, access opens and plans change. `arrived` is `null` if there was nothing to
- * charge.
+ * records are saved, access opens and plans change. The payment gets its buyer from whoever paid.
+ * `arrived` is `null` if there was nothing to charge, and then `found` has its buyer already.
  */
 export const deliver = Effect.fnUntraced(function* (
-  payment: Payment,
+  found: Payment,
   arrived: Arrived | null,
   deal: Deal | null,
 ) {
   const { sql, payments, holdings, note } = yield* Books;
+  const payment = yield* asPaidBy(found, arrived?.attempt.payer ?? null);
   if (payment.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
   if (payment.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
   if (arrived && arrived.attempt.terms !== payment.terms)
@@ -76,6 +78,7 @@ export const deliver = Effect.fnUntraced(function* (
   const about = { payment: payment.id, subscription: subscriptionId };
   if (payment.every !== null && payment.subscriptionId === null && deal?.waits) {
     yield* payments.update(payment.id, {
+      ...buyerIn(payment),
       state: "waiting",
       amount: deal.due,
       deal,
@@ -85,6 +88,7 @@ export const deliver = Effect.fnUntraced(function* (
     return yield* announce("starts_later", [payment.id], about);
   }
   yield* payments.update(payment.id, {
+    ...buyerIn(payment),
     state: "paid",
     amount,
     credit: deal?.stops.reduce((sum, stop) => sum + stop.credit, 0) ?? 0,
@@ -112,15 +116,17 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
     return null;
   }
   if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
+  const forAnother = isForAnother(payment, arrived?.attempt.payer ?? null);
   const collector = arrived && {
     provider: arrived.attempt.provider,
     account: arrived.attempt.account,
-    method: arrived.method,
+    // Whoever has the plan can have changed since they agreed, for example because somebody signed in.
+    method: forAnother ? null : arrived.method,
   };
   if (payment.subscriptionId === null) return yield* beginPlan(payment, deal, collector);
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
-  yield* renew(one, payment, deal, collector);
+  yield* renew(one, payment, deal, { collector, isForAnother: forAnother });
   return one.id;
 });
 
@@ -135,12 +141,16 @@ const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   yield* runTheirs(access.give({ accountId, kind: "payment", id }, opens, { until }));
 });
 
+interface Renewing {
+  readonly collector: Collector | null;
+  readonly isForAnother: boolean;
+}
 /** Pays the next period of a plan, or the first one of a plan that waited. */
 const renew = Effect.fnUntraced(function* (
   one: Subscription,
   payment: Payment,
   deal: Deal,
-  collector: Collector | null,
+  { collector, isForAnother: forAnother }: Renewing,
 ) {
   if (one.state === "ended" || one.state === "replaced" || one.nextPayment !== payment.id)
     return yield* new NotAsAgreed({ because: "plan_over" });
@@ -164,7 +174,12 @@ const renew = Effect.fnUntraced(function* (
     failedAt: null,
     failures: 0,
     reminders: 0,
-    needsBuyer: false,
+    // Somebody else has helped out, so its owner says again how they pay the next one.
+    needsBuyer: forAnother,
+    // They signed in with the address of the plan and paid for it, so it is theirs and their browser's
+    // from before no more.
+    ...(one.accountId === null &&
+      payment.accountId !== null && { accountId: payment.accountId, guest: null }),
     owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });
@@ -195,6 +210,7 @@ export const refundAtOnce = Effect.fnUntraced(function* (
   yield* attemptIsPaid(arrived);
   if (isExpected(payment, attempt)) {
     yield* payments.update(payment.id, {
+      ...buyerIn(yield* asPaidBy(payment, attempt.payer)),
       state: "paid",
       amount,
       refunded: amount,
@@ -222,7 +238,10 @@ export const refundAtOnce = Effect.fnUntraced(function* (
       }),
     );
     yield* doAt(sendRefundJob, id);
-    yield* announce("came_too_late", [attempt.id], about, { amount });
+    yield* announce("came_too_late", [attempt.id], about, {
+      amount,
+      to: attempt.payer?.email ?? null,
+    });
   }
   yield* note(about, { _tag: "unusable", because });
 });

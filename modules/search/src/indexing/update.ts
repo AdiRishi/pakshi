@@ -1,6 +1,6 @@
-import { Published } from "@repo/data";
+import { published } from "@repo/data/contract";
 import { embedding } from "@repo/definition/hosting";
-import { Call, Database, hash, isOneOf, rowsOf } from "@repo/module/runtime";
+import { ask, Call, Database, hash, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -24,7 +24,7 @@ const readPassages = Effect.fnUntraced(function* (collection: string, entries: r
   const { search, languages } = (yield* Call).release.definition;
   const fields = search?.[collection];
   if (!fields) return new Map<string, NewPassage>();
-  const texts = yield* (yield* Published).texts(collection, entries, { fields, languages });
+  const texts = yield* ask(published, "texts", { collection, ids: entries, fields, languages });
   const cut = texts.flatMap(({ id: entry, language, fields: found }) => {
     const passages = found.map(({ lines }) => cutIntoPassages(lines, language));
     return found.flatMap(({ field }, index) =>

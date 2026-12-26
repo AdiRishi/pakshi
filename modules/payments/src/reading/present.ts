@@ -91,3 +91,13 @@ function describe(payment: Payment, plans: ReadonlyMap<string, Contract.Subscrip
     renewal,
   } satisfies Contract.Payment;
 }
+
+/** What somebody sees of a payment if the buyer and whoever paid are two people, and they are one of them. */
+export const asPaidByAnother = ({
+  id,
+  title,
+  amount,
+  status,
+  refunded,
+  paidAt,
+}: Contract.Payment) => ({ id, title, amount, status, refunded, paidAt, buyer: null });

@@ -1,11 +1,21 @@
 import { wireDate, wireMoney } from "@repo/definition/wire";
-import type { Problem, TurnedOff, Say, Currency, Money, ValueObject } from "@repo/module/site";
+import type {
+  Actor,
+  Problem,
+  TurnedOff,
+  Say,
+  Currency,
+  Money,
+  ValueObject,
+} from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
 import { currentContext } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
 import { encodeRecord } from "../data/encode.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
+import { leadTo } from "../page/go.ts";
+import type { Go } from "../page/types.ts";
 import { collectionOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";
 
@@ -36,6 +46,11 @@ export interface Payment<
   readonly subscription: Subscription<Opened, For, C> | null;
   /** True from the second payment of a subscription on. */
   readonly renewal: boolean;
+}
+/** A payment that waits for its buyer. Return it from an action, and they go there. */
+export interface Started extends Go {
+  readonly id: string;
+  readonly url: string;
 }
 /** An agreement to pay again every month or year. */
 export interface Subscription<
@@ -84,7 +99,7 @@ type PaidFor<S extends SiteDefinition> = (PaymentOf<S> | PaidByAnother<CurrencyO
 };
 type PaidByAnother<C extends Currency = Currency> = Pick<
   Payment<unknown, unknown, C>,
-  "id" | "title" | "amount" | "refunded" | "paidAt"
+  "id" | "title" | "amount" | "status" | "refunded" | "paidAt"
 > & { readonly buyer: null };
 export type ArrivedPayment<S extends SiteDefinition> = PaymentOf<S> & {
   readonly status: "paid" | "refunded";
@@ -217,10 +232,19 @@ type Renews<S extends SiteDefinition> = FirstPrice<S> & {
         opens?: never;
       }
   );
+/** In a page, the visitor pays for a record of their own. */
+type OnlyOwned<S extends SiteDefinition> = {
+  readonly [N in keyof S["data"]]?: S["data"][N] extends { readonly owned: true }
+    ? unknown
+    : Problem<`${N & string} has no owner, so only the business starts a payment for its records. Use site.system.payments.start.`>;
+};
 /** Money for a record that exists. */
-type ForRecord<S extends SiteDefinition> = {
-  /** The record, as in `{ stays: stay.id }`. Refunding it gives this back too. */
-  for: OneRecord<S>;
+type ForRecord<S extends SiteDefinition, A extends Actor> = {
+  /**
+   * The record, as in `{ stays: stay.id }`. Refunding it gives this back too. In a page, only its
+   * owner can name it. `site.system` starts it for anybody else, and anybody can pay at the `url`.
+   */
+  for: OneRecord<S> & (A extends "visitor" ? OnlyOwned<S> : unknown);
   creates?: Problem<"for is a record that exists. Start another payment to create one.">;
   until?: never;
 } & (
@@ -243,7 +267,8 @@ type ForRecord<S extends SiteDefinition> = {
        * `url` and takes the new amount. After that, `url` is `returnTo`. The `url` works in an email for
        * as long as the record is there. If the buyer's email changes, it is a new one and the old one
        * closes. Leaving
-       * the email out changes nothing.
+       * the email out changes nothing. If somebody else starts it again in a page, it stays with whoever
+       * it was for.
        */
       once: string;
       every?: never;
@@ -251,7 +276,7 @@ type ForRecord<S extends SiteDefinition> = {
       opens?: Problem<"A bill opens nothing. Sell the access by itself, or use site.system.access.give when it is paid.">;
     }
 );
-export interface Payments<S extends SiteDefinition> {
+export interface Payments<S extends SiteDefinition, A extends Actor> {
   /**
    * Sells one thing at the price that you pass. Send the visitor to `url`. If they go back and start
    * again, the new one replaces the old. With nothing to pay, `url` is `returnTo`: the amount is zero,
@@ -263,29 +288,36 @@ export interface Payments<S extends SiteDefinition> {
    * a zero amount with `every`, "cannot_pay" while the live site has no keys of the payment provider,
    * and from `creates` "duplicate" and "full".
    */
-  start(
-    payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S>),
-  ): Promise<{ readonly id: string; readonly url: string }>;
-  /** `site` finds only what the visitor paid themselves, and `site.system` any. */
-  get(id: string): Promise<PaymentOf<S> | null>;
+  start(payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S, A>)): Promise<Started>;
+  /**
+   * `site` finds what the visitor bought, and `site.system` any. What they paid for somebody else is
+   * there without its `buyer`, for a page that thanks them.
+   */
+  get(
+    id: string,
+  ): Promise<PaymentOf<S> | (A extends "visitor" ? PaidByAnother<CurrencyOf<S>> : never) | null>;
   /**
    * The money for this record that arrived or is on its way, with renewals, oldest first. Take
-   * `refunded` off when you add it up. For a visitor, what somebody else paid has no `buyer`. It
-   * doesn't check who asks, so look first whether this visitor may see the record.
+   * `refunded` off when you add it up. In a page, for a record of the visitor's own, what somebody else
+   * paid is there without its `buyer`. For any other record, only what the visitor bought.
    */
-  list(record: OneRecord<S>): Promise<readonly PaidFor<S>[]>;
+  list(
+    record: OneRecord<S>,
+  ): Promise<
+    readonly (A extends "visitor" ? PaidFor<S> : PaymentOf<S> & { readonly status: Arrived })[]
+  >;
   /**
    * Every payment that arrived from `from` until before `until`, oldest first, for a report or a
    * bookkeeper. Leave both out for all. `refunds` says what went back and when, so that a month can
    * count the refunds of that month, also of older payments. `site` finds only what the visitor paid,
-   * and `accountId` never changes that. `site.system` finds everybody's, or those of one account. Of a free sale the amount is zero.
+   * and `site.system` everybody's, or those of one account. Of a free sale the amount is zero.
    */
-  all(options?: {
-    from?: Date;
-    until?: Date;
-    accountId?: string;
-  }): AsyncIterable<ArrivedPayment<S>>;
-  /** The bills for this record that are still open, each with the `url` where it is paid. It doesn't check who asks. */
+  all(
+    options?: { from?: Date; until?: Date } & (A extends "visitor"
+      ? { accountId?: Problem<"site finds only what the visitor paid. Remove accountId."> }
+      : { accountId?: string }),
+  ): AsyncIterable<ArrivedPayment<S>>;
+  /** The bills for this record that are still open, each with the `url` where it is paid. In a page, those for a record of the visitor's own, and those that they started. */
   bills(record: OneRecord<S>): Promise<readonly OpenBill<CurrencyOf<S>>[]>;
   /**
    * `refund({ bookings: booking.id })` cancels a record. It removes the record and those that go with
@@ -301,8 +333,9 @@ export interface Payments<S extends SiteDefinition> {
    *
    * Places are free at once. The money follows, and staff see it in Studio if a bank refuses. Safe to
    * repeat. Refusals: "invalid" for another currency, for more than is left, and for one record of
-   * several that were bought together, without an `amount`. It doesn't check who asks, so look first
-   * whether this visitor may.
+   * several that were bought together, without an `amount`. In a page, it gives back only what the visitor
+   * paid, and cancels only a record of their own, or one without an owner that they bought. Any other
+   * is "not_found".
    */
   refund<const W extends string | OneRecord<S>>(
     paymentOrRecord: W,
@@ -312,8 +345,10 @@ export interface Payments<S extends SiteDefinition> {
         ? PartOfRecord<CurrencyOf<S>>
         : Problem<"Pass a payment ID or a record, not either. They take different options.">,
   ): Promise<void>;
-  /** The visitor's subscriptions. It leaves out those that are over. With `site.system`, pass `accountId`. A visitor never gets anyone else's. What an extension sold isn't in it. */
-  subscriptions(options?: { accountId: string }): Promise<readonly SubscriptionOf<S>[]>;
+  /** The visitor's subscriptions, or with `site.system` those of one account. It leaves out those that are over, and what an extension sold. */
+  subscriptions(
+    ...of: A extends "visitor" ? [] : [of: { accountId: string }]
+  ): Promise<readonly SubscriptionOf<S>[]>;
   /** Stops the next renewal. What is paid for lasts until `paidUntil`. A visitor can only stop their own: any other is "not_found". */
   cancel(subscriptionId: string): Promise<SubscriptionOf<S>>;
 }
@@ -388,7 +423,7 @@ export function paymentsClient(scope: Scope) {
   }
 
   return {
-    async start(sale: WrittenSale): Promise<{ readonly id: string; readonly url: string }> {
+    async start(sale: WrittenSale): Promise<Started> {
       const files: File[] = [];
       const { title, amount, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
       const input = {
@@ -411,19 +446,17 @@ export function paymentsClient(scope: Scope) {
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
       };
-      return ask("payments.start", input, files);
+      return leadTo(await ask("payments.start", input, files));
     },
     async get(id: string) {
       const payment = await ask("payments.get", { id });
-      return payment && paymentForOwner(scope, payment);
+      return payment && forWhoeverAsks(scope, payment);
     },
     async list(record: WrittenRecord): Promise<readonly (Payment | PaidByAnother)[]> {
       const payments = await ask("payments.list", {
         record: withFullNames(scope, record),
       });
-      return payments.map((payment) =>
-        "opens" in payment ? paymentForOwner(scope, payment) : payment,
-      );
+      return payments.map((payment) => forWhoeverAsks(scope, payment));
     },
     async *all({ from, until, accountId }: WrittenTime = {}) {
       let cursor: string | null = null;
@@ -474,6 +507,9 @@ export const subscriptionForOwner = (scope: Scope, subscription: Subscription) =
   opens: withOwnNames(scope, subscription.opens),
   for: withOwnNames(scope, subscription.for),
 });
+
+const forWhoeverAsks = (scope: Scope, payment: Payment | PaidByAnother) =>
+  "opens" in payment ? paymentForOwner(scope, payment) : payment;
 
 /** An extension sees its collections without its own name in front of them. */
 export const paymentForOwner = <P extends Payment>(scope: Scope, payment: P) => ({

@@ -1,4 +1,4 @@
-import { signInPage } from "@repo/definition/wire";
+import { markOf, signInPage } from "@repo/definition/wire";
 import {
   button,
   form as formTo,
@@ -91,7 +91,12 @@ export const goFurther = Effect.fnUntraced(function* (
   const next = yield* Effect.orDie(enter(accountId, visit.language.tag));
   if (next === "details") return yield* goOn(visit, detailsAddress(returnTo), cookies);
   if (next === "over") return yield* startAgain(visit, returnTo);
-  return yield* leave(visit, new URL(returnTo), cookies);
+  // The next one at this computer may be somebody else, and then nothing goes on by itself.
+  const last = yield* Effect.promise(() => markOf(accountId));
+  return yield* leave(visit, new URL(returnTo), [
+    ...cookies,
+    { kept: "last", value: last, seconds: 400 * 86_400 },
+  ]);
 });
 
 /** For somebody whose sign-in can't go on. In another window they may be signed in by now. */

@@ -11,15 +11,19 @@ export function pageOf({ url, headers }: Request) {
   return page.origin === origin ? page.pathname + page.search : "/";
 }
 
+/** Whether a browser asks for a page itself, and not one of the scripts on it for data. */
+export const isPage = ({ method, headers }: Request) =>
+  method === "GET" && headers.get("Accept")?.includes("text/html") === true;
+
 /**
  * The languages that a visitor reads, as a browser writes them. A page of a site with several languages
- * usually has its own in the address.
+ * usually has its own in the address, as in "/pl/plan" or "?language=pl".
  */
 export const languagesReadBy = (
   { headers }: Request,
   page: string,
   { languages }: { readonly languages: readonly string[] },
 ) =>
-  languages.find((language) => page.split(/[/?]/u).includes(language)) ??
+  languages.find((language) => page.split(/[/?&=]/u).includes(language)) ??
   headers.get("Accept-Language") ??
   "";

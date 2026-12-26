@@ -1,18 +1,27 @@
-import type { Published } from "@repo/data";
+import { published } from "@repo/data/contract";
 import { calls } from "@repo/module/contract";
-import { nightly, Database, inModule, Jobs, type Module } from "@repo/module/runtime";
+import {
+  answerTo,
+  Database,
+  inModule,
+  Jobs,
+  type Module,
+  type Modules,
+  nightly,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { SearchCalls } from "./contract/index.ts";
 import { find } from "./finding/find.ts";
 import { like } from "./finding/like.ts";
+import { followChanges } from "./indexing/follow.ts";
 import type { SearchIndex } from "./indexing/search-index.ts";
 import { indexTables, migrations } from "./indexing/tables.ts";
 import { work, workJob } from "./indexing/work.ts";
 
 const SearchJobs = calls(workJob);
-type Services = Database | SearchIndex | Published | Jobs;
+type Services = Database | SearchIndex | Modules | Jobs;
 
 /** Finds what staff have published, by its meaning and by its words. */
 export const searchModule: Module<Services> = {
@@ -28,6 +37,7 @@ export const searchModule: Module<Services> = {
   },
   calls: SearchCalls,
   jobs: SearchJobs,
+  answers: [answerTo(published, "changed", followChanges)],
   whenLive: ({ search }) =>
     search ? Effect.orDie(Jobs.use(({ send }) => send(workJob, {}))) : Effect.void,
   // For what a job left behind when it was given up. It costs a few small queries if there is nothing.
@@ -48,5 +58,5 @@ const JobsLayer = SearchJobs.toLayer(
   })),
 );
 
-/** Needs `SearchIndex` and `Published`. Give `followChanges` to the data module as well. */
+/** Needs `SearchIndex`. */
 export const searchLayer = Layer.mergeAll(CallsLayer, JobsLayer);

@@ -1,5 +1,5 @@
 import { Call } from "@repo/module/runtime";
-import { html, show, type Page, type Visit } from "@repo/pages";
+import { html, type NewCookie, show, type Page, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { Entrance, ScriptOptions } from "../provider/index.ts";
@@ -25,6 +25,7 @@ export const showEntrance = Effect.fnUntraced(function* (
   visit: Visit,
   path: string,
   entrance: Entrance,
+  cookies: readonly NewCookie[] = [],
 ) {
   const { say } = yield* writingFor(visit);
   const { name } = (yield* Call).release.definition;
@@ -70,5 +71,5 @@ document.getElementById("open").onclick = open;
 open();`,
     };
   };
-  return yield* show(visit, page());
+  return yield* show(visit, { ...page(), cookies });
 });

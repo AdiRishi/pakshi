@@ -1,29 +1,36 @@
 // What components need to know about their page, in the browser.
+import type { InputsOfForm } from "@repo/definition";
 import { formAnchor } from "@repo/definition/wire";
 
-import { formPath, saysSent, type Question } from "./react/questions.ts";
+import type { OpenedForm, SentForm } from "./react/opened-form.ts";
+import { formPath, saysSent } from "./react/questions.ts";
 import { wayBack } from "./react/way-back.ts";
 
-const asked = new Map<string, Promise<readonly Question[]>>();
+const asked = new Map<string, Promise<SentForm | InputsOfForm>>();
+/** Asks once, whoever needs it on whatever page. */
+function once<Answer extends SentForm | InputsOfForm>(name: string, ask: () => Promise<Answer>) {
+  const known = asked.get(name) ?? ask();
+  asked.set(name, known);
+  // Whoever comes to the page again asks again.
+  known.catch(() => asked.delete(name));
+  // SAFETY: A name is only ever asked for in one way.
+  return known as Promise<Answer>;
+}
 
-/** The server wrote the questions into the form. Only after a navigation does the browser ask. */
-export function questionsOf(form: string): readonly Question[] | Promise<readonly Question[]> {
+/** The server wrote both into the form. Only after a navigation does the browser ask. */
+export function sentForm(form: string): SentForm | Promise<SentForm> {
   const rendered = document.querySelector<HTMLFormElement>(
     `form[action="${CSS.escape(formPath(form))}"]`,
   );
-  const written = rendered?.dataset["questions"];
-  if (written !== undefined) return JSON.parse(written);
-  const questions = asked.get(form) ?? askFor(form);
-  asked.set(form, questions);
-  return questions;
+  const written = rendered?.dataset["form"];
+  return written === undefined ? once(form, () => askFor(form)) : JSON.parse(written);
 }
 
 async function askFor(form: string) {
   const response = await fetch(formPath(form), { headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error(`The questions of ${form} didn't load.`);
-  // SAFETY: The Runtime answers this address with the same questions that the server renders.
-  const { questions } = (await response.json()) as { questions: readonly Question[] };
-  return questions;
+  // SAFETY: The Runtime answers this address with what the server renders too.
+  return (await response.json()) as SentForm;
 }
 
 /** The server wrote it into the page. After a navigation the page says what the site has. */
@@ -47,3 +54,19 @@ export const cameFrom = (before: string | undefined) => {
   const isBefore = before !== undefined && before !== pathname + search;
   return wayBack(isBefore ? before : document.referrer, href);
 };
+
+export const addressOfPage = () => location.pathname + location.search;
+
+/** The server wrote it into the form. After a navigation the action says what its inputs are. */
+export function openForm(
+  {
+    url = "",
+    describe,
+  }: { readonly url?: string; readonly describe?: () => Promise<InputsOfForm> },
+  { id }: { readonly id: string; readonly fixed: string },
+): OpenedForm | Promise<OpenedForm> {
+  const written = document.getElementById(id)?.dataset["form"];
+  if (written !== undefined) return JSON.parse(written);
+  if (!describe) throw new Error("Only an action of this site has a form.");
+  return once(url, describe).then((inputs) => ({ inputs, posted: null, isDone: false }));
+}

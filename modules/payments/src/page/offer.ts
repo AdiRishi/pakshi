@@ -1,12 +1,13 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
-import type { Deal, Payment } from "../books/rows.ts";
+import type { Deal, Payer, Payment } from "../books/rows.ts";
 import { newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { nothingToPay } from "../rules/purchase.ts";
 import { decide, type RecordName } from "../rules/taking-over.ts";
+import { isForAnother } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
 import { saleOf } from "../starting/sale.ts";
 
@@ -33,6 +34,8 @@ export interface Offer {
   readonly after: { readonly at: number; readonly amount: number } | null;
   /** Whether the provider charges the next ones by itself. */
   readonly isAutomatic: boolean;
+  /** They pay once for the plan of somebody else, and nobody keeps their card. */
+  readonly isForAnother: boolean;
 }
 
 export type Shown =
@@ -44,9 +47,15 @@ export type Shown =
 
 /**
  * Works out what a payment costs and changes. The page shows it, and the server works it out again
- * for the same moment when the buyer confirms.
+ * for the same moment when the buyer confirms. `payer` is whoever is there. The other plans of the
+ * buyer are nothing for somebody else to see or to stop.
  */
-export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: number) {
+export const offerFor = Effect.fnUntraced(function* (
+  payment: Payment,
+  at: number,
+  payer: Payer | null = null,
+) {
+  const forAnother = isForAnother(payment, payer);
   const provider = yield* (yield* Providers).get(yield* providerNameFor(payment.currency));
   const alone = chargesAlone(provider, { minorUnits: payment.price, currency: payment.currency });
   const isAutomatic = alone !== null;
@@ -61,6 +70,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
     asksToStop: false,
     after: null,
     isAutomatic,
+    isForAnother: forAnother,
   };
   const access = yield* Access;
   const { accountId, buyerEmail, every } = payment;
@@ -100,7 +110,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
   };
   if (decision.kind === "same") return { kind: "done" } as const;
   if (decision.kind === "owned")
-    return decision.stops.length
+    return decision.stops.length && !forAnother
       ? ({ kind: "owned", stops: decision.stops.map(named) } as const)
       : ({ kind: "done" } as const);
 
@@ -115,7 +125,7 @@ export const offerFor = Effect.fnUntraced(function* (payment: Payment, at: numbe
       until: stop.at,
       now: !waits && stop.at <= at,
     })),
-    beside: beside.map(named),
+    beside: forAnother ? [] : beside.map(named),
     asksToStop,
     after: { at: until, amount: payment.price },
     // With nothing to pay now, some providers can't keep a card, and the next payment needs a link.
@@ -129,7 +139,7 @@ const withValues = (creates: readonly RecordName[]) =>
   creates.map((record) => ({ ...record, values: {} }));
 
 /** Two offers with the same text are the same for the buyer. */
-export const textOf = ({ terms, due, credit, deal, beside, asksToStop }: Offer) =>
+export const textOf = ({ terms, due, credit, deal, beside, asksToStop, isForAnother }: Offer) =>
   JSON.stringify([
     terms,
     due,
@@ -137,4 +147,5 @@ export const textOf = ({ terms, due, credit, deal, beside, asksToStop }: Offer) 
     deal && [deal.starts, deal.until, deal.waits, deal.stops],
     beside.map(({ id }) => id),
     asksToStop,
+    isForAnother,
   ]);

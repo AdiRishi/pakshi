@@ -94,13 +94,19 @@ const refusing = (code: string) =>
 const onCarts = (change: (sql: Database["Service"]["sql"]) => Statement<object>) =>
   Effect.asVoid(Effect.flatMap(Database, ({ sql }) => change(sql)));
 
-/** It stands for the other modules: a cart moves when a guest signs in, and goes with the account. */
+/**
+ * It stands for the other modules: a cart moves when somebody signs in, if it is of their browser or
+ * for their address, and goes with the account.
+ */
 const cartsModule: Module<Database> = {
   id: "carts",
   migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]],
   answers: [
-    answerTo(accounts, "moved", ({ guest, account }) =>
-      onCarts((sql) => sql`UPDATE carts SET owner = ${account} WHERE owner = ${guest}`),
+    answerTo(accounts, "moved", ({ guest, account, email }) =>
+      onCarts(
+        (sql) =>
+          sql`UPDATE carts SET owner = ${account} WHERE owner = ${guest} OR owner = ${email}`,
+      ),
     ),
     answerTo(accounts, "erased", ({ account }) =>
       onCarts((sql) => sql`DELETE FROM carts WHERE owner = ${account}`),

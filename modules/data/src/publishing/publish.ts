@@ -1,7 +1,7 @@
 import { differsByLanguage, isTranslated } from "@repo/definition";
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, type Events, Refusal } from "@repo/module/runtime";
+import { Call, Database, type Events, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,16 +10,16 @@ import type { Statement } from "effect/sql/Statement";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
-import { PublishedChanges } from "../published-changes.ts";
+import { published } from "../contract/published.ts";
 import { Seo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { type Part, saveAll, toPart } from "../writing/parts.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
-import { toStatement } from "../writing/steps.ts";
 import { type Address, chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
 import { compareWithLive } from "./changed.ts";
 import {
@@ -27,7 +27,6 @@ import {
   findContent,
   languagesWith,
   noEntry,
-  orSavedBefore,
   readEntries,
   unchanged,
   writeDraft,
@@ -179,11 +178,11 @@ class SlugTaken extends Schema.TaggedError<SlugTaken, { readonly brand: unique s
   ),
 }) {}
 
-/** Shows all of them or none. `first` runs before them in the same batch. */
+/** Shows all of them or none. `first` comes before them in the same transaction. */
 export const publishReady = (
   collection: Collection,
   ready: readonly Ready[],
-  first: readonly Statement<object>[] = [],
+  first: readonly Part[] = [],
 ) =>
   publishValues(collection, ready, first).pipe(
     // Somebody took the slug that Pakshi was about to give, so it makes another.
@@ -193,10 +192,10 @@ export const publishReady = (
 const publishValues = Effect.fnUntraced(function* (
   collection: Collection,
   ready: readonly Ready[],
-  first: readonly Statement<object>[],
+  first: readonly Part[],
 ) {
-  const { sql, batch } = yield* Database;
-  const toRun = yield* toStatement;
+  const { sql } = yield* Database;
+  const run = yield* toPart;
   const isUnchanged = yield* unchanged;
   const collections = yield* (yield* Collections).all;
   const now = yield* Clock.currentTimeMillis;
@@ -205,7 +204,7 @@ const publishValues = Effect.fnUntraced(function* (
 
   const addresses = yield* chooseAddresses(collection, ready);
   const shown = yield* Effect.forEach(ready, (one) => showEntry(collection, one, addresses, now));
-  const statements: readonly Statement<object>[] = [
+  const parts: readonly Part[] = [
     ...first,
     ...ready.flatMap(({ id, revision, isNew }) =>
       isNew ? [] : [isUnchanged({ collection: name, id }, revision)],
@@ -217,17 +216,19 @@ const publishValues = Effect.fnUntraced(function* (
     ),
     ...(yield* takeAddresses(collection, addresses, now)),
     ...shown.flat(),
-    ...(yield* (yield* PublishedChanges)(
-      sql`SELECT ${name} AS collection, value AS id FROM json_each(${ids})`,
-    )),
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       SELECT ${name}, value, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])}
       FROM json_each(${ids})`,
-    ...savingRules(collections, collection, new Set()).map(toRun),
+    ...savingRules(collections, collection, new Set()).map(run),
     sql`DELETE FROM pakshi_touched`,
     sql`DELETE FROM pakshi_places_before`,
+    {
+      look: tell(published, "changed", {
+        entries: ready.map(({ id }) => ({ collection: name, id })),
+      }),
+    },
   ];
-  if (statements.length > mostStatements)
+  if (parts.length > mostStatements)
     return yield* new Refusal({
       code: "too_many",
       message: `${ready.length} entries of ${name} are too many for one batch.`,
@@ -235,8 +236,7 @@ const publishValues = Effect.fnUntraced(function* (
       says: forStaff.said("publish.tooMany"),
       collection: name,
     });
-  yield* batch(statements).pipe(
-    Effect.catchTag("RuleBroken", orSavedBefore(collection)),
+  yield* saveAll(parts).pipe(
     Effect.catchTag("Refusal", (refusal): Effect.Effect<never, Refusal | SlugTaken> =>
       refusal.code === "duplicate"
         ? new SlugTaken({

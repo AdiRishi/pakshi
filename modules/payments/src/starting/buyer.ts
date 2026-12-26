@@ -35,6 +35,19 @@ export const needsAccount = Effect.fnUntraced(function* (
   );
 });
 
+const onlyBusiness = (collection: string) =>
+  new Refusal({
+    code: "invalid",
+    message: `${collection} has no owner, so only the business starts a payment for its records.`,
+    fix: "Use site.system.payments.start, once you know that this visitor may pay for it.",
+    collection,
+  });
+
+const signInFirst = new Refusal({
+  code: "signed_out",
+  message: "They must sign in to buy this.",
+});
+
 const cannotSignIn = Effect.fnUntraced(function* (collection: string) {
   const { name: site } = (yield* Call).release.definition;
   return yield* new Refusal({
@@ -46,16 +59,23 @@ const cannotSignIn = Effect.fnUntraced(function* (collection: string) {
   });
 });
 
-/** Only the owner of a record can subscribe for it. Nobody else learns that it exists. */
+/**
+ * In a page, only its owner can name a record, and nobody else learns that it exists. The business
+ * starts what somebody else is to pay, and anybody can pay it at its address.
+ */
 const checkRecord = Effect.fnUntraced(function* (
   sale: Pick<Sale, "for" | "every">,
   accountId: string | null,
 ) {
   if (!sale.for) return accountId;
+  const { visitor, release } = yield* Call;
+  const isOwned = release.definition.collections[sale.for.collection]?.owned === true;
+  // All who pay for it share one bill, or one plan, and whoever starts it first would be its buyer.
+  if (visitor && !isOwned) return yield* onlyBusiness(sale.for.collection);
+  // Whoever isn't signed in may be the owner, and only signing in says so.
+  if (visitor && accountId === null) return yield* signInFirst;
   const found = yield* ask(records, "find", sale.for);
-  const { visitor } = yield* Call;
-  const isTheirs =
-    sale.every === null || !found?.isOwned || visitor === null || found.accountId === accountId;
+  const isTheirs = !found?.isOwned || visitor === null || found.accountId === accountId;
   if (!found || found.isDeleted || !isTheirs)
     return yield* new Refusal({
       code: "not_found",
@@ -91,13 +111,13 @@ export const readBuyer = Effect.fnUntraced(function* (
     readonly place: Place | null;
   },
 ) {
-  const { visitor, rememberGuest } = yield* Call;
+  const { visitor, browser, rememberGuest } = yield* Call;
   const person = visitor ? yield* currentPerson : null;
-  if (visitor && !person && (yield* needsAccount(sale)))
-    return yield* new Refusal({ code: "signed_out", message: "They must sign in to buy this." });
+  if (visitor && !person && (yield* needsAccount(sale))) return yield* signInFirst;
   const accountId = yield* checkRecord(sale, person?.id ?? null);
-  // Their browser finds the payment again, and nobody else's does.
-  if (visitor && !person) rememberGuest();
+  // Their browser finds the payment again, and nobody else's does. If the business starts it for whoever
+  // is on the page, that is once they pay.
+  if (browser && !person) rememberGuest();
   const owner = person ?? (accountId === null ? null : yield* personOf(accountId));
   return {
     accountId,

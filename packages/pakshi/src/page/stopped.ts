@@ -42,12 +42,26 @@ async function sayWhy(
   return { ok: false, code, ...said };
 }
 
+/** The site's own sentence for a code, if it has one. */
+export function wordsFor({ site, reads }: Context, code: string, refusals: WrittenRefusals) {
+  const words = Object.hasOwn(refusals, code) ? refusals[code] : undefined;
+  if (words === undefined || typeof words === "string") return words;
+  return words[pickLanguage(reads, site.definition.languages)];
+}
+
 /** A refusal of Pakshi, as the visitor reads it. */
-export const refusedByPakshi = (
+export async function refusedByPakshi(
   context: Context,
   { code, cause }: RefusalError,
+  refusals: WrittenRefusals,
   inputs: readonly string[],
-) => sayWhy(context, code, inputs, cause);
+): Promise<NotDone> {
+  const message = wordsFor(context, code, refusals);
+  // What is wrong with one input is said better by its field.
+  if (message !== undefined && !cause.problems?.length)
+    return { ok: false, code, message, fields: {} };
+  return sayWhy(context, code, inputs, cause);
+}
 
 /** What `refuse` was called with. */
 export async function refusedBySite(
@@ -55,12 +69,9 @@ export async function refusedBySite(
   { code, fields }: Stopped,
   refusals: WrittenRefusals,
 ): Promise<NotDone> {
-  const words = refusals[code];
-  if (words === undefined) return { ...(await sayWhy(context, code)), fields };
-  const { languages } = context.site.definition;
-  const message =
-    typeof words === "string" ? words : (words[pickLanguage(context.reads, languages)] ?? code);
-  return { ok: false, code, message, fields };
+  const message = wordsFor(context, code, refusals);
+  if (message !== undefined) return { ok: false, code, message, fields };
+  return { ...(await sayWhy(context, code)), fields };
 }
 
 /** For a fault. The visitor gets the ID of its line in the log. */

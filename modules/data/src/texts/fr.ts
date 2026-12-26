@@ -48,6 +48,8 @@ export const fr = translation<typeof en>()({
   "refused.inUse": "Autre chose en a encore besoin, donc cela reste.",
   "refused.tooMany": "Cela a été fait trop souvent. Réessayez plus tard.",
   "refused.signIn": "Connectez-vous d'abord.",
+  "refused.checkAgain": "Vous êtes maintenant connecté. Vérifiez encore une fois, puis envoyez.",
+  "refused.tooLate": "Cela a attendu trop longtemps. Veuillez le remplir à nouveau.",
   "refused.cannotPay": "Personne ne peut payer ici pour le moment.",
   "refused.failed":
     "Cela n'a pas marché. Réessayez. Si cela échoue encore, donnez-nous ce numéro : {id}.",
