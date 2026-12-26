@@ -62,7 +62,13 @@ export const isPaidUp = ({ times, timesPaid }: Pick<RenewalState, "times" | "tim
 export function nextStep(state: RenewalState): RenewalStep | null {
   const { paidUntil, isReplaced, startsAt, isPaused, renews } = state;
   if (isReplaced) return { at: paidUntil, what: "end" };
-  if (state.pausedUntil !== null) return { at: state.pausedUntil, what: "go_on" };
+  if (state.pausedUntil !== null) {
+    const later = nextPayment(state);
+    // The buyer hears of the charge in time, also if that is still in the pause.
+    return later.what === "warn" && later.at < state.pausedUntil
+      ? later
+      : { at: state.pausedUntil, what: "go_on" };
+  }
   if (isPaidUp(state)) return null;
   const step = isPaused && renews ? null : nextPayment(state);
   if (startsAt === null || (step !== null && step.at < startsAt)) return step;

@@ -74,6 +74,12 @@ it.each<[string, Partial<RenewalState>, string, string]>([
     "warn",
     "2027-06-01T20:00",
   ],
+  [
+    "tells the buyer in a pause that ends less than a week before the charge",
+    { warns: true, pausedUntil: at("2027-06-08T00:00") },
+    "warn",
+    "2027-06-03T09:00",
+  ],
   ["sends a link three days ahead", { takesHours: null }, "remind", "2027-06-07T09:00"],
   ["and again on the day", { takesHours: null, reminders: 1 }, "remind", "2027-06-10T09:00"],
   ["and ends a week later", { takesHours: null, reminders: 2 }, "end", "2027-06-17T09:00"],

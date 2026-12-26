@@ -59,10 +59,13 @@ export const pausePlan = Effect.fnUntraced(function* (id: string, until: number,
 /** The pause is over: on its day, or because staff say so. */
 export const goOn = Effect.fnUntraced(function* (one: Subscription, staff: string | null) {
   const { note } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const { pausedUntil, paidFrom, paidUntil, countedFrom, periods } = withoutPause(one, {
-    now: yield* Clock.currentTimeMillis,
+    now,
     timeZone: yield* siteTimeZone,
   });
-  yield* save(one, { pausedUntil, paidFrom, paidUntil, countedFrom, periods });
+  // They may have heard of the next charge for a later day.
+  const warns = one.warns || (one.pausedUntil ?? 0) > now;
+  yield* save(one, { pausedUntil, paidFrom, paidUntil, countedFrom, periods, warns });
   yield* note({ subscription: one.id }, { _tag: "goes_on", staff });
 });
