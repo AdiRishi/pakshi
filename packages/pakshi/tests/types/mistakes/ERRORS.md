@@ -1190,7 +1190,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 ```
 
 ```text
-Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
+Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" |…'.
 ```
 
 ## 124. Search data of an entry without a page
@@ -1200,7 +1200,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 ```
 
 ```text
-Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
+Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" |…'.
 ```
 
 ## 125. Text with parts, without saying how they look
@@ -1310,7 +1310,7 @@ look((await archive.search.find("silence")).map(({ entry }) => entry.title));
 ```
 
 ```text
-Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
+Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: s…'.
 ```
 
 ## 136. A capacity for an option that doesn't exist
@@ -1368,7 +1368,7 @@ look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.tran
 ```
 
 ```text
-Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
+Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: s…'.
 ```
 
 ## 141. A contact form that emails staff, on a site without a sender

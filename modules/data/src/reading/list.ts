@@ -14,7 +14,7 @@ import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
 import { asksForThemselves, scopeOf, seenIn } from "./scope.ts";
-import { needsAddresses, readSelect } from "./select.ts";
+import { readSelect } from "./select.ts";
 
 /** Whether a visitor also reads entries that aren't theirs to open. */
 export const isForEverybody = ({ definition, latest }: Collection) =>
@@ -46,7 +46,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
   const { rows, nextCursor, total } = yield* readPageOf({
     ...(yield* checkPage(input)),
     collection,
-    columns: columnsOf(collection, "e", false, needsAddresses(needs)),
+    columns: columnsOf(collection, "e", false, needs),
     wanted: yield* conditionsOf(collection, input),
     orderBy,
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
