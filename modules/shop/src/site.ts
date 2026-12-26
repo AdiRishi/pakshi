@@ -6,8 +6,7 @@ import * as Effect from "effect/Effect";
 export const shopOfSite = Effect.gen(function* () {
   const { definition } = (yield* Call).release;
   const currency = shopCurrency(definition.payments);
-  if (definition.shop && currency !== undefined)
-    return { ...definition.shop, currency, tax: definition.payments?.tax ?? null };
+  if (definition.shop && currency !== undefined) return { ...definition.shop, currency };
   return yield* new Refusal({
     code: "invalid",
     message: "This site has no shop.",

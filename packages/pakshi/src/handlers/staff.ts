@@ -13,7 +13,7 @@ export interface StaffMember<P extends string = string> {
 }
 
 /** An extension writes the names of its own collections, which stand under its ID for the site. */
-function permissionIn({ definition, extension }: Scope, written: string): Permission {
+export function permissionIn({ definition, extension }: Scope, written: string): Permission {
   const [collection = "", verb = ""] = written.split(".");
   const full = nameWithOwner(collection, extension);
   return `${full in definition.collections ? full : collection}.${verb}`;

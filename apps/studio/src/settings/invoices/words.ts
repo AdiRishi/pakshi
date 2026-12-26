@@ -74,8 +74,15 @@ export const words = inLanguages({
 
     collects: "Where it collects tax",
     collectsWhy:
-      "Each country where this business is registered for the tax. In the US, each state. Elsewhere it charges none.",
+      "Each country where this business is registered for the tax. In the US, each state. Elsewhere it charges none, but a business in the EU charges its own rate in all of it.",
     addPlace: "Add a place",
+    oneStopShop: "We use the one-stop shop of the EU",
+    oneStopShopHint:
+      "Then buyers in the rest of the EU pay the rate of their own country. Without it they pay yours, which is right while you sell for less than €10,000 a year to them.",
+    onlyFederal:
+      "This is only the tax of all of Canada: GST or HST. If you are also registered in British Columbia, Manitoba, Quebec or Saskatchewan, add that province as another place.",
+    unknownRates: (country: string) =>
+      `Pakshi doesn't know the tax rates of ${country}. If your business is registered for a tax there, add it as a place and then write its rate in Settings, under Tax. Until then the shop charges none.`,
     removePlace: "Remove",
     country: "Country",
     region: "State or region",
@@ -126,7 +133,8 @@ export const words = inLanguages({
     remove: "Remove…",
     removeTitle: (name: string) => `Remove ${name}?`,
     removeWhy: "It issues no more invoices. Those that exist stay, and so do their numbers.",
-    removeLast: "Then nobody issues invoices, and those of new payments wait.",
+    removeLast: (hasShop: boolean) =>
+      `Then nobody issues invoices, and those of new payments wait.${hasShop ? " The shop charges no tax any more." : ""}`,
     removeConfirm: "Remove",
     removed: (name: string) => `${name} issues no more invoices`,
   },
@@ -205,8 +213,15 @@ export const words = inLanguages({
 
     collects: "Où elle collecte la taxe",
     collectsWhy:
-      "Chaque pays où cette entreprise est enregistrée pour la taxe. Aux États-Unis, chaque État. Ailleurs, elle n'en facture pas.",
+      "Chaque pays où cette entreprise est enregistrée pour la taxe. Aux États-Unis, chaque État. Ailleurs, elle n'en facture pas, mais une entreprise de l'UE facture son propre taux dans toute l'UE.",
     addPlace: "Ajouter un lieu",
+    oneStopShop: "Nous utilisons le guichet unique de l'UE",
+    oneStopShopHint:
+      "Les acheteurs du reste de l'UE paient alors le taux de leur pays. Sans lui, ils paient le vôtre, ce qui est correct tant que vous leur vendez pour moins de 10 000 € par an.",
+    onlyFederal:
+      "Ce n'est que la taxe de tout le Canada : TPS ou TVH. Si vous êtes aussi enregistré en Colombie-Britannique, au Manitoba, au Québec ou en Saskatchewan, ajoutez cette province comme autre lieu.",
+    unknownRates: (country) =>
+      `Pakshi ne connaît pas les taux de taxe de ce pays : ${country}. Si votre entreprise y est enregistrée pour une taxe, ajoutez-le comme lieu, puis écrivez son taux dans les réglages, sous « Taxes ». D'ici là, la boutique n'en facture aucune.`,
     removePlace: "Retirer",
     country: "Pays",
     region: "État ou région",
@@ -261,7 +276,8 @@ export const words = inLanguages({
     removeTitle: (name) => `Retirer ${name} ?`,
     removeWhy:
       "Cette entreprise n'émet plus de factures. Celles qui existent restent, et leurs numéros aussi.",
-    removeLast: "Ensuite, personne n'émet de factures, et celles des nouveaux paiements attendent.",
+    removeLast: (hasShop) =>
+      `Ensuite, personne n'émet de factures, et celles des nouveaux paiements attendent.${hasShop ? " La boutique ne facture plus de taxe." : ""}`,
     removeConfirm: "Retirer",
     removed: (name) => `${name} n'émet plus de factures`,
   },

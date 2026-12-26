@@ -69,21 +69,35 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
     : {}) &
     (S["payments"] extends object
       ? {
-          /** Money arrived for something you sold with `payments.start`. Every renewal sends it too. Shop orders send "order.paid" instead, and what an extension sells sends the extension's own event. */
+          /** Each settled payment, including free sales, shop orders, extension sales and renewals. Check `payment.source` and `payment.renewal` before welcoming a new buyer. */
           "payment.paid": {
             readonly payment: PaymentOf<S>;
-            /** The records from `creates`. On a renewal, all lists are empty. */ readonly created: RecordLists<
+            /** The records from your own `creates`. On a renewal, all lists are empty. */ readonly created: RecordLists<
               S["data"],
               Language<S>
             >;
           };
-          /** Money went back, all of it or a part. */
+          /**
+           * Pakshi recorded a refund, even if the bank still has to send it. A cancelled free sale
+           * sends it too, with zero and the cancelled records in `removed`. Disputes and mistaken
+           * receipts do not count.
+           */
           "payment.refunded": {
-            readonly payment: PaymentOf<S>;
+            /** This refund alone. `payment.refunded` is the total through this refund. */
+            readonly amount: PaymentOf<S>["amount"];
+            readonly payment: PaymentOf<S> & { readonly refunded: PaymentOf<S>["amount"] };
             /** The records as they were. Reads don't find them any more. */ readonly removed: RecordLists<
               S["data"],
               Language<S>
             >;
+          };
+          /** Each successful renewal also sends "payment.paid" with the same payment ID. */
+          "subscription.renewed": {
+            readonly subscription: SubscriptionOf<S>;
+            readonly payment: PaymentOf<S> & {
+              readonly renewal: true;
+              readonly subscription: SubscriptionOf<S>;
+            };
           };
           /** A renewal didn't go through. Pakshi has already emailed the buyer a link to change the card, and tries again for 7 days. */
           "subscription.payment_failed": {
@@ -117,8 +131,8 @@ type OwnEvents<E> = E extends object
   ? { [K in keyof E]: E[K] extends Fields ? Read<E[K], true> : never }
   : {};
 export type NoSuchEvent<E extends string> = E extends `payment.${string}`
-  ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A failed renewal sends subscription.payment_failed.`>
-  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.payment_failed, subscription.cancelled, subscription.ended, order.paid and order.cancelled. Name one of your own in events of defineSite.`>;
+  ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.`>
+  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, order.paid and order.cancelled. Name one of your own in events of defineSite.`>;
 export type HandlerWithoutName =
   Problem<'Give the handler a name, and put the function in run: site.on("payment.paid", { name: "Send the ticket", run: async (event) => { ... } }).'>;
 /** The events that a feature brings, for the message when it is off. */
@@ -130,6 +144,7 @@ export interface NeedsFeature {
   "access.ended": "accounts";
   "payment.paid": "payments";
   "payment.refunded": "payments";
+  "subscription.renewed": "payments";
   "subscription.payment_failed": "payments";
   "subscription.cancelled": "payments";
   "subscription.ended": "payments";

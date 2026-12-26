@@ -86,6 +86,8 @@ export const ar = translation<typeof en>()({
   "mail.tracking": "رقم التتبع",
   "mail.later": "سيصل هذا في طرد آخر:",
   "mail.track": "تتبّع طلبك",
+  "mail.tax": "{amount} {name} ({percent})",
+  "mail.taxes": "يشمل المجموع {taxes}.",
   "page.thanks": "شكرًا لك، {name}",
   "page.thanksWhy": "وصلنا طلبك {number} ودفعتك. سنكتب إليك عندما يُشحن.",
   "page.thanksCollect": "وصلنا طلبك {number} ودفعتك. سنكتب إليك عندما يمكنك استلامه.",
