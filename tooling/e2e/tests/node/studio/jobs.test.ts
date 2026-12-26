@@ -1,8 +1,9 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
 import {
   addClub,
+  addFair,
   addPerson,
   advanceTo,
   emails,
@@ -192,13 +193,11 @@ it("confirms a booking on one of the days that the family offered", async () => 
   await expect(page.getByRole("radio", { name: /^Waiting/u })).toBeChecked();
   await page.getByRole("link", { name: "The Okafors" }).click();
   await page.getByRole("button", { name: "Confirm a day" }).click();
-  // The question stands beside what the family wrote.
-  await expect(page.getByText("ada.okafor@example.com")).toBeVisible();
-  const question = page.getByRole("form", { name: "Confirm a day" });
+  const question = page.getByRole("dialog", { name: "Confirm a day" });
   await question.getByRole("button", { name: "Thu, 4 Mar" }).click();
   await question.getByRole("button", { name: "Confirm a day" }).click();
   await expect(page.getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
-  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Status")).toContainText("Confirmed");
   await expect(page.getByRole("button", { name: "Confirm a day" })).toBeHidden();
 });
 
@@ -223,11 +222,11 @@ it("looks a family up, gives them access and notes an absence for them", async (
   await expect(page.getByText("Nothing beyond what everybody can open.")).toBeVisible();
 
   await openPage(page, "Day to day", "Absences");
-  await page.getByRole("link", { name: "New", exact: true }).click();
-  await page.getByRole("combobox", { name: /Belongs to/u }).click();
+  await page.getByRole("link", { name: "New entry" }).first().click();
+  await page.getByRole("combobox", { name: /Belongs to/u }).fill("Ines");
   await page.getByRole("option", { name: /Ines Moreau/u }).click();
   await page.getByLabel("Child").fill("Léa");
-  await page.getByLabel("Day").fill("2027-03-01");
+  await page.getByRole("textbox", { name: "Day" }).fill("01/03/2027");
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("link", { name: "Ines Moreau" }).click();
   await expect(page.getByRole("link", { name: /Léa/u })).toBeVisible();
@@ -302,16 +301,108 @@ it("answers a message with the person's own email program", async () => {
     message: "Is there a place in the pottery club?",
   });
   const page = await openStudio();
-  await openPage(page, "Enquiries");
-  await page.getByRole("link", { name: "Hannah Weiss" }).click();
-  const answer = page.getByRole("link", { name: "Answer by email" });
-  await expect(answer).toHaveAttribute("href", /^mailto:hannah\.weiss%40example\.com\?/u);
-  await page.getByRole("button", { name: "Mark as dealt with" }).click();
-  await expect(page.getByText(/Developer dealt with this/u)).toBeVisible();
-  await openPage(page, "Home");
-  const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Until you can sell" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Enquiries" })).toHaveCount(0);
+  // The newest answers are among what happened lately, and open beside their table.
+  await page.getByRole("main").getByRole("link", { name: "Hannah Weiss" }).click();
+  const panel = page.getByRole("dialog", { name: "Hannah Weiss" });
+  await expect(panel.getByText("Is there a place in the pottery club?")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Answer by email" })).toHaveAttribute(
+    "href",
+    /^mailto:hannah\.weiss%40example\.com\?/u,
+  );
+  await panel.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("table", { name: "Enquiries" })).toContainText("pottery club");
+});
+
+it("repeats an absence every week, without the day that somebody leaves out", async () => {
+  await addPerson({ email: "marc@example.com", name: "Marc Petit" });
+  const { items: people } = await staff.call("accounts.list", { search: "marc", cursor: null });
+  const accountId = people[0]?.id ?? "";
+  const id = crypto.randomUUID();
+  const values = { accountId, child: "Noé", day: "2027-05-03", reason: "Swimming" };
+  await staff.call("records.create", { collection: "absences", id, values });
+  const page = await openStudio();
+  await openPage(page, "Day to day", "Absences");
+  await page.getByRole("link", { name: "Noé" }).click();
+  const dialog = await repeatUntil(page, "31/05/2027");
+  await dialog.getByRole("checkbox", { name: /17 May/u }).click();
+  await dialog.getByRole("button", { name: "Add 3" }).click();
+  await expect(page.getByText("3 are added")).toBeVisible();
+  const { items } = await staff.call("records.list", {
+    collection: "absences",
+    show: "all",
+    search: null,
+    where: { child: "Noé" },
+    orderBy: [["day", "asc"]],
+    limit: 10,
+    cursor: null,
+  });
+  expect(items.map((one) => one.values["day"])).toEqual([
+    "2027-05-03",
+    "2027-05-10",
+    "2027-05-24",
+    "2027-05-31",
+  ]);
+  expect(items.every(({ account }) => account?.id === accountId)).toBe(true);
+});
+
+/** Opens the dialog that repeats what the page shows, up to a day such as "10/05/2027". */
+async function repeatUntil(page: Page, until: string) {
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Repeat every week" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Until" }).fill(until);
+  await dialog.getByRole("textbox", { name: "Until" }).press("Tab");
+  return dialog;
+}
+
+it("says why a week can't be added when a rule allows only one of something", async () => {
+  await addPerson({ email: "lena@example.com", name: "Lena Koch" });
+  const { items: people } = await staff.call("accounts.list", { search: "lena", cursor: null });
+  const values = { accountId: people[0]?.id ?? "", child: "Ida", day: "2027-05-03", note: "A-12" };
+  const absence = { collection: "absences", id: crypto.randomUUID() };
+  await staff.call("records.create", { ...absence, values });
+  const page = await openStudio();
+  await openPage(page, "Day to day", "Absences");
+  await page.getByRole("link", { name: "Ida" }).click();
+  const dialog = await repeatUntil(page, "10/05/2027");
+  await dialog.getByRole("button", { name: "Add 1" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    'There is one with the same "Number of the doctor\'s note" already',
+  );
+  await expect(page.getByText("1 is added")).toBeHidden();
+});
+
+it("goes on with a repeated event whose first try saved it and couldn't publish it", async () => {
+  await addFair();
+  const page = await openStudio();
+  let isDown = true;
+  await page.route("**/staff/call", (route) =>
+    isDown && route.request().postData()?.includes('"content.publish"')
+      ? route.abort()
+      : route.fallback(),
+  );
+  await openPage(page, "Website", "News");
+  await page.getByRole("link", { name: "Spring fair" }).click();
+  const dialog = await repeatUntil(page, "08/05/2027");
+  await dialog.getByRole("button", { name: "Add 1" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  isDown = false;
+  await dialog.getByRole("button", { name: "Add 1" }).click();
+  await expect(page.getByText("1 is added")).toBeVisible();
+  const { items } = await staff.call("content.list", {
+    collection: "articles",
+    language: "en-GB",
+    show: "all",
+    search: "Spring fair",
+    where: {},
+    orderBy: [["eventDate", "asc"]],
+    limit: 10,
+    cursor: null,
+  });
+  expect(items.map(({ values, published }) => [values["eventDate"], published.length])).toEqual([
+    ["2027-05-01", 2],
+    ["2027-05-08", 2],
+  ]);
 });
 
 it("invites a colleague who only looks after what comes in", async () => {

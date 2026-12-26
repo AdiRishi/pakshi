@@ -156,16 +156,23 @@ async function publish(
   collection: string,
   languages: readonly string[],
   values: Readonly<Record<string, Json>>,
+  french?: Readonly<Record<string, Json>>,
 ) {
   const id = crypto.randomUUID();
-  const { revision } = await staff.call("content.save_draft", {
-    collection,
-    id,
+  const entry = { collection, id, seo: null };
+  let { revision } = await staff.call("content.save_draft", {
+    ...entry,
     language: "en-GB",
     values,
-    seo: null,
     revision: null,
   });
+  if (french)
+    ({ revision } = await staff.call("content.save_draft", {
+      ...entry,
+      language: "fr",
+      values: french,
+      revision,
+    }));
   await staff.call("content.publish", { collection, id, languages, revision });
   return id;
 }
@@ -178,6 +185,38 @@ export const addClub = () =>
     teacher: "Mira",
     places: 20,
   });
+
+/** One pixel. */
+const picture =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+const textOf = (text: string) => ({
+  $text: {
+    document: {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    },
+    plain: text,
+  },
+});
+
+/** Staff announce the spring fair on 1 May 2027, in both languages. */
+export async function addFair() {
+  const file = new File([Buffer.from(picture, "base64")], "fair.png", { type: "image/png" });
+  const photo = await staff.upload(file, { accepts: { image: true, types: null, maxMb: null } });
+  return publish(
+    "articles",
+    ["en-GB", "fr"],
+    {
+      title: "Spring fair",
+      photo: { $image: { id: photo.id, alt: "The fair" } },
+      kind: "Event",
+      eventDate: "2027-05-01",
+      body: textOf("Come and see us."),
+    },
+    { title: "Fête du printemps", body: textOf("Venez nous voir.") },
+  );
+}
 
 /** Staff sell a jumper of the school in two sizes, by post. It gives the IDs of the sizes. */
 export async function addJumper(title: string, stock: number) {

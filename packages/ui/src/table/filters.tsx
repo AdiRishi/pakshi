@@ -9,6 +9,7 @@ import { DateRangeField } from "../form/date-field.tsx";
 import { FieldRow } from "../form/form.tsx";
 import { isSame } from "../form/is-same.ts";
 import { MoneyField, NumberField } from "../form/number-field.tsx";
+import { PickSeveralField } from "../form/pick-field.tsx";
 import type { Filter, FilterValue, ListView, Sort } from "./view.ts";
 
 interface FilterFieldProps {
@@ -27,6 +28,16 @@ function FilterField({ filter, value, onChange }: FilterFieldProps) {
         choices={filter.choices}
         value={value && "choices" in value ? value.choices : []}
         onChange={(choices) => onChange(choices.length ? { choices } : undefined)}
+      />
+    );
+  }
+  if (filter.kind === "pick") {
+    return (
+      <PickSeveralField
+        label={label}
+        search={filter.search}
+        value={value && "picked" in value ? value.picked : []}
+        onChange={(picked) => onChange(picked.length ? { picked } : undefined)}
       />
     );
   }
@@ -68,13 +79,15 @@ function FilterField({ filter, value, onChange }: FilterFieldProps) {
 
 /** What a filter lets through, such as "Express, Standard" or "From ₹500". */
 function describe(filter: Filter, value: FilterValue, { language, texts }: UiSettings) {
+  const either = new Intl.ListFormat(language, { type: "disjunction" });
+  if ("picked" in value) return either.format(value.picked.map(({ label }) => label));
   if ("choices" in value) {
     const { choices } = value;
     const labels =
       filter.kind === "choice"
         ? filter.choices.filter((one) => choices.includes(one.value)).map(({ label }) => label)
         : choices;
-    return new Intl.ListFormat(language, { type: "disjunction" }).format(labels);
+    return either.format(labels);
   }
   if ("days" in value) {
     const [first, last] = value.days.map((day) => new Date(`${day}T00:00:00Z`));

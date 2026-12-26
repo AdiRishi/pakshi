@@ -915,13 +915,6 @@ await boutique.cart.set("id", 1, { language: "de" });
 // 167. A most for a field that holds only one
 // @ts-expect-error
 field.reference({ to: "pets", max: 4 });
-// 168. A button that deals with a record, which isn't a message
-school.action("finishedLessons", "done", {
-  label: "Done",
-  // @ts-expect-error
-  dealsWithIt: true,
-  run: () => {},
-});
 // 169. Records without an owner, that would keep an account
 records({
   fields: { title: field.text() },

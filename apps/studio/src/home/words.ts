@@ -17,7 +17,7 @@ export const words = inLanguages({
     dismissed: "It's off your list",
 
     next: "Goes online next",
-    lately: "Changed lately",
+    lately: "Lately",
 
     runningOut: "Running out",
     allStock: "Count stock",
@@ -66,7 +66,7 @@ export const words = inLanguages({
     dismissed: "C'est retiré de votre liste",
 
     next: "Bientôt en ligne",
-    lately: "Modifié récemment",
+    lately: "Récemment",
 
     runningOut: "Bientôt épuisé",
     allStock: "Compter le stock",

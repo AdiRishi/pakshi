@@ -13,8 +13,8 @@ const record = { collection: Schema.String, id: Schema.String };
  */
 const version = Schema.String;
 
-/** `new` and `handled` are for forms. `deleted` has those of the last 30 days. */
-const show = Schema.Literals(["all", "new", "handled", "deleted"]);
+/** `deleted` has those of the last 30 days. */
+const show = Schema.Literals(["all", "deleted"]);
 
 export const SavedRecord = Schema.Struct({
   id: Schema.String,
@@ -34,8 +34,6 @@ export const SavedRecord = Schema.Struct({
   ),
   /** The payment that created it. */
   paymentId: Schema.NullOr(Schema.String),
-  /** For a form: a colleague has dealt with it. */
-  handled: Schema.NullOr(Schema.Struct({ at: Time, by: Schema.String })),
   deletedAt: Schema.NullOr(Time),
   /** The names of the actions that fit it now. */
   actions: Schema.Array(Schema.String),
@@ -133,15 +131,8 @@ export const recordCalls = [
   }),
   /** It is refused if its place has been taken in the meantime. */
   call("records.bring_back", { input: record, output: SavedRecord, staff }),
-  /** For a form. `false` makes it new again. */
-  call("records.mark_handled", {
-    input: { ...record, handled: Schema.Boolean },
-    output: SavedRecord,
-    staff,
-  }),
   /**
-   * How many wait for staff in each collection that has any: the new entries of a form, and the
-   * records that fit its `waiting`. Cheap enough to ask every minute, because it counts to 100 and
+   * How many records fit the `waiting` of each collection that has any. Cheap enough to ask every minute, because it counts to 100 and
    * no further.
    */
   call("records.count_waiting", {

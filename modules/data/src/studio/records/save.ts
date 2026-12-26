@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 
 import type { Row } from "../../contract/index.ts";
 import type { StaffInput } from "../../contract/staff.ts";
-import { markAsHandled, markAsNew } from "../../forms/handled.ts";
 import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
 import type { Collection } from "../../schema/layout.ts";
@@ -86,24 +85,5 @@ export const bringBackRecord = Effect.fnUntraced(function* ({ collection: name, 
     yield* Clock.currentTimeMillis,
   );
   yield* batch(statements).pipe(Effect.catchTag("RuleBroken", orRefuse));
-  return yield* recordAfter({ collection: name, id });
-});
-
-export const markHandled = Effect.fnUntraced(function* ({
-  collection: name,
-  id,
-  handled,
-}: StaffInput<"records.mark_handled">) {
-  const collection = yield* findForRecords(name);
-  if (collection.definition.made !== "form")
-    return yield* staffRefusal(
-      "invalid",
-      {
-        en: "Only what visitors sent with a form can be dealt with.",
-        fr: "Seul ce que les visiteurs ont envoyé par un formulaire peut être traité.",
-      },
-      { collection: name },
-    );
-  yield* (handled ? markAsHandled : markAsNew)(collection, id);
   return yield* recordAfter({ collection: name, id });
 });

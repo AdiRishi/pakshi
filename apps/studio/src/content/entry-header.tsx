@@ -2,6 +2,7 @@ import { isSameEverywhere } from "@repo/definition";
 import { useMutation } from "@tanstack/react-query";
 import {
   CalendarClock,
+  CalendarSync,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -19,12 +20,15 @@ import { Menu, MenuItem, MenuSeparator } from "../components/menu.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import { BackLink } from "../layout/page.tsx";
+import { words } from "../records/words.ts";
 import { useSite, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
 import { DeleteEntry } from "./delete-entry.tsx";
 import { languagesToOffer, type Standing } from "./online.ts";
 import { PublishPanel } from "./publish-panel.tsx";
+import { RepeatEntry } from "./repeat-entry.tsx";
 import { EntryMark } from "./state.tsx";
 import type { useDraft } from "./use-draft.ts";
 import type { Step, Steps } from "./use-publish.ts";
@@ -40,6 +44,8 @@ interface EntryHeaderProps {
   editing: ReturnType<typeof useDraft>;
   steps: Steps;
   onStep: (step: Step, onDone?: () => void) => void;
+  /** Whether it is on a day, so that it can be on others too. */
+  canRepeat: boolean;
   isBeside: boolean;
   onBeside: () => void;
 }
@@ -54,6 +60,7 @@ export function EntryHeader({
   editing: { draft, state, clash, error, isSaving },
   steps,
   onStep,
+  canRepeat,
   isBeside,
   onBeside,
 }: EntryHeaderProps) {
@@ -61,8 +68,9 @@ export function EntryHeader({
   const { languages } = useSite();
   const hasPreviewRoom = usePreviewRoom();
   const buttons = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState<"versions" | "delete" | "offline" | "schedule">();
+  const [open, setOpen] = useState<"versions" | "delete" | "offline" | "schedule" | "repeat">();
   const close = () => setOpen(undefined);
+  const { repeat } = useWords(words);
   const { name, label, made, path } = collection;
 
   const preview = usePreview(draft, entry, language);
@@ -188,6 +196,20 @@ export function EntryHeader({
                   </MenuItem>
                 )}
                 {state && <Actions id={entry.id} save={() => draft.save({ isForced: true })} />}
+                {state && canRepeat && (
+                  <MenuItem
+                    disabled={clash !== null}
+                    onClick={() => {
+                      draft
+                        .save({ isForced: true })
+                        .then((isSaved) => isSaved && setOpen("repeat"))
+                        .catch(reportError);
+                    }}
+                  >
+                    <CalendarSync aria-hidden />
+                    {repeat}
+                  </MenuItem>
+                )}
                 {isOnline && (
                   <MenuItem onClick={() => setOpen("offline")}>
                     <EyeOff aria-hidden />
@@ -211,6 +233,9 @@ export function EntryHeader({
 
       {open === "schedule" && (
         <PublishPanel {...panel} kind="schedule" anchor={buttons} onClose={close} />
+      )}
+      {open === "repeat" && (
+        <RepeatEntry entry={entry} collection={collection} title={title} onClose={close} />
       )}
       {open === "versions" && (
         <Versions

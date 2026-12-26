@@ -1,6 +1,7 @@
 import type { LinkProps } from "@tanstack/react-router";
 
 import { ask, type Answer } from "../api.ts";
+import { linkToRecord } from "../records/link.ts";
 import type { Site } from "../shell/site.ts";
 
 /** An email that failed is here some seconds after somebody pressed a button that sends it. */
@@ -27,24 +28,22 @@ export function linkOf({ opens }: Item, { collections }: Site): LinkProps | unde
   const collection = collections.find(({ name }) => name === opens.collection);
   if (!collection) return undefined;
   const { name, made } = collection;
-  const id = opens.place === "entry" ? opens.id : undefined;
-  if (made === "form")
-    return id === undefined
-      ? { to: "/messages/$form", params: { form: name } }
-      : { to: "/messages/$form/$id", params: { form: name, id } };
-  if (made === "records")
-    return id === undefined
-      ? {
-          to: "/records/$collection",
-          params: { collection: name },
-          search: opens.place === "collection" && opens.where ? { where: opens.where } : {},
-        }
-      : { to: "/records/$collection/$id", params: { collection: name, id } };
-  return id === undefined
-    ? {
-        to: "/content/$collection",
-        params: { collection: name },
-        search: opens.place === "collection" && opens.show !== "all" ? { show: opens.show } : {},
-      }
-    : { to: "/content/$collection/$id", params: { collection: name, id } };
+  const isContent = made === "content" || made === "single";
+  if (opens.place === "entry") {
+    return isContent
+      ? { to: "/content/$collection/$id", params: { collection: name, id: opens.id } }
+      : linkToRecord(collection, opens.id);
+  }
+  if (!isContent) {
+    return {
+      to: "/records/$collection",
+      params: { collection: name },
+      search: opens.where ? { list: "waiting" } : {},
+    };
+  }
+  return {
+    to: "/content/$collection",
+    params: { collection: name },
+    search: opens.show === "all" ? {} : { show: opens.show },
+  };
 }

@@ -1,15 +1,24 @@
+import { LinkList, Section, useFormat } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
 
 import { ask } from "../api.ts";
-import { nameOf, useDescribe } from "../fields/describe.ts";
-import { formatRecent } from "../format/dates.ts";
-import type { Where } from "../listing/view.ts";
-import { useClock, useSite, type Collection } from "../shell/site.ts";
+import { useDescribe } from "../fields/describe.ts";
+import { useWords } from "../i18n/words.ts";
+import { useSite, type Collection } from "../shell/site.ts";
+import { linkToRecord } from "./link.ts";
+import { words } from "./words.ts";
 
 /** The records elsewhere that point at this one, such as the bookings of a class. */
-export function Related({ collection, id }: { collection: string; id: string }) {
+export function Related({
+  collection,
+  id,
+  title,
+}: {
+  collection: string;
+  id: string;
+  title: string;
+}) {
   const { collections } = useSite();
   return collections
     .filter(({ made }) => made === "records" || made === "form")
@@ -17,10 +26,10 @@ export function Related({ collection, id }: { collection: string; id: string }) 
       Object.entries(other.fields).flatMap(([name, field]) =>
         field.kind === "reference" && field.to === collection && other.filters.includes(name)
           ? [
-              <RecordsWhere
+              <RecordsOf
                 key={`${other.name} ${name}`}
                 collection={other}
-                where={{ [name]: field.many ? { has: id } : id }}
+                by={{ field: name, isMany: field.many ?? false, id, title }}
               />,
             ]
           : [],
@@ -30,82 +39,74 @@ export function Related({ collection, id }: { collection: string; id: string }) 
 
 const most = 10;
 
-interface RecordsWhereProps {
+interface RecordsOfProps {
   collection: Collection;
-  where: Where;
+  /** The field that points at what they belong to, and that one with its name. */
+  by: {
+    readonly field: string;
+    readonly isMany?: boolean;
+    readonly id: string;
+    readonly title: string;
+  };
 }
 
-/** The newest records that fit, on the page of what they belong to. Nothing if there are none. */
-export function RecordsWhere({ collection, where }: RecordsWhereProps) {
-  const { t } = useTranslation();
-  const clock = useClock();
+/** The newest records of something, on its page. Nothing if there are none. */
+export function RecordsOf({ collection, by }: RecordsOfProps) {
+  const text = useWords(words);
+  const { moment } = useFormat();
   const describe = useDescribe();
+  const { name, label, fields, columns } = collection;
   const { data } = useQuery(
     ask("records.list", {
-      collection: collection.name,
+      collection: name,
       show: "all",
       search: null,
-      where,
+      where: { [by.field]: by.isMany ? { has: by.id } : by.id },
       orderBy: [],
       limit: most,
       cursor: null,
     }),
   );
   if (!data?.items.length) return null;
-  const form = collection.made === "form";
-  const more = collection.columns
-    .filter((name) => !(name in where) && collection.fields[name])
-    .slice(0, 3);
+  const more = columns.filter((column) => column !== by.field && fields[column]).slice(0, 3);
   return (
-    <section className="mt-10">
-      <div className="mb-2 flex items-baseline justify-between gap-4">
-        <h2 className="text-lg">{collection.label}</h2>
-        {data.nextCursor && (
-          <Link
-            {...(form
-              ? { to: "/messages/$form", params: { form: collection.name } }
-              : { to: "/records/$collection", params: { collection: collection.name } })}
-            search={{ where }}
-            className="underline underline-offset-4"
-          >
-            {t("listing.showAll")}
-          </Link>
-        )}
-      </div>
-      <ul className="divide-line border-line divide-y border-y">
-        {data.items.map((record) => (
-          <li key={record.id}>
-            <Link
-              {...(form
-                ? { to: "/messages/$form/$id", params: { form: collection.name, id: record.id } }
-                : {
-                    to: "/records/$collection/$id",
-                    params: { collection: collection.name, id: record.id },
-                  })}
-              className="hover:bg-wash flex flex-wrap items-baseline gap-x-4 gap-y-1 px-2 py-3"
-            >
-              <span className="font-medium">{record.title || t("common.untitled")}</span>
-              <span className="text-muted-foreground flex min-w-0 flex-1 flex-wrap gap-x-4">
-                {more.map((name) => {
-                  const definition = collection.fields[name];
-                  const text = definition && describe(definition, record.values[name], data.titles);
-                  return (
-                    text &&
-                    text !== record.title && (
-                      <span key={name} className="line-clamp-1" title={nameOf(name, definition)}>
-                        {text}
-                      </span>
-                    )
-                  );
-                })}
-              </span>
-              <span className="text-muted-foreground text-sm">
-                {formatRecent(record.createdAt, clock)}
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Section
+      title={label}
+      action={
+        data.nextCursor === null
+          ? undefined
+          : {
+              label: text.all,
+              link: (
+                <Link
+                  to="/records/$collection"
+                  params={{ collection: name }}
+                  search={{
+                    list: "all",
+                    filters: { [by.field]: { picked: [{ value: by.id, label: by.title }] } },
+                  }}
+                />
+              ),
+            }
+      }
+    >
+      <LinkList
+        label={label}
+        rows={data.items.map((record) => ({
+          id: record.id,
+          label: record.title || text.untitled,
+          detail:
+            more
+              .flatMap((column) => {
+                const field = fields[column];
+                const said = field && describe(field, record.values[column], data.titles);
+                return said && said !== record.title ? [said] : [];
+              })
+              .join(", ") || undefined,
+          end: moment(record.createdAt),
+          link: <Link {...linkToRecord(collection, record.id)} />,
+        }))}
+      />
+    </Section>
   );
 }

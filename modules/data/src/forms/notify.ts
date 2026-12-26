@@ -112,7 +112,9 @@ const compose = Effect.fnUntraced(function* (
     ...answersIn(stored),
   ].filter(({ answer }) => answer);
   const title = titleReader(collections, collection, clock)(row.title);
-  const page = (yield* Studio).linkTo(`/messages/${encodeURIComponent(name)}/${String(row.id)}`);
+  const page = (yield* Studio).linkTo(
+    `/records/${encodeURIComponent(name)}?open=${encodeURIComponent(String(row.id))}`,
+  );
   return {
     subject: title ? say.title(labelOf(name, definition), title) : labelOf(name, definition),
     text: [

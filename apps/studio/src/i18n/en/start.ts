@@ -12,7 +12,6 @@ export const start = {
     deleted: "Deleted",
     deleteTitle: "Delete “{{title}}”?",
     bringBack: "Bring back",
-    isBack: "It's back",
     undo: "Undo",
     retry: "Try again",
     copied: "Copied",

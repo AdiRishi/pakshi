@@ -13,7 +13,6 @@ export const start: typeof english = {
     deleted: "Supprimé",
     deleteTitle: "Supprimer « {{title}} » ?",
     bringBack: "Récupérer",
-    isBack: "C'est de retour",
     undo: "Annuler",
     retry: "Réessayer",
     copied: "Copié",

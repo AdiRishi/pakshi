@@ -17,16 +17,16 @@ import { missingIn } from "../reading/singles.ts";
 import { Collections } from "../schema/collections.ts";
 import { identifier } from "../schema/text.ts";
 import { titlesOf } from "../titles/title.ts";
-import { isForContent } from "./find.ts";
+import { isForContent, isForRecords } from "./find.ts";
 import { countWaiting } from "./records/count-waiting.ts";
 
 const most = 10;
 
-/** What visitors sent, and the records that the site says staff have to look at. */
+/** The records that the site says staff have to look at. */
 const waiting = Effect.map(countWaiting(), (all) =>
   all.map(({ collection: { name, definition }, count, newest }): Noticed => {
-    const where = definition.waiting;
-    const reason = where && optionIn(definition.fields, where);
+    const { waiting: where = {} } = definition;
+    const reason = optionIn(definition.fields, where);
     return {
       area: "records",
       section: "waiting",
@@ -35,11 +35,7 @@ const waiting = Effect.map(countWaiting(), (all) =>
       count,
       at: newest,
       by: null,
-      opens: {
-        place: "collection",
-        collection: name,
-        ...(where ? { show: "all", where } : { show: "new" }),
-      },
+      opens: { place: "collection", collection: name, show: "all", where },
     };
   }),
 );
@@ -96,6 +92,43 @@ const needed = Effect.gen(function* () {
         opens: { place: "entry", collection: name, id: name },
       },
     ];
+  });
+});
+
+/** What visitors sent last, with the name of the form. */
+const arrived = Effect.gen(function* () {
+  const { sql, batch } = yield* Database;
+  const { languages } = (yield* Call).release.definition;
+  const collections = yield* (yield* Collections).all;
+  const forms = [...collections.values()].filter(
+    (collection) => isForRecords(collection) && collection.definition.made === "form",
+  );
+  if (!forms.length) return [];
+  const found = yield* batch(
+    forms.map(({ table }) =>
+      sql.unsafe<{ id: string; created_at: number }>(
+        `SELECT id, created_at FROM ${identifier(table)}
+          WHERE deleted_at IS NULL AND held_until IS NULL ORDER BY created_at DESC LIMIT ${most}`,
+      ),
+    ),
+  ).pipe(Effect.catchTag("RuleBroken", Effect.die));
+  const newest = forms.flatMap(({ name, definition }, index) =>
+    (found[index] ?? []).map(({ id, created_at: at }) => ({ name, definition, id, at })),
+  );
+  const references = newest.map(({ name, id }) => ({ to: name, id }));
+  const titles = yield* titlesOf(collections, references, languages[0]);
+  return newest.map(({ name, definition, id, at }): Noticed => {
+    const label = labelOf(name, definition);
+    return {
+      area: "records",
+      section: "lately",
+      title: titles.find((one) => one.collection === name && one.id === id)?.title || label,
+      detail: { en: label, fr: label },
+      count: null,
+      at,
+      by: null,
+      opens: { place: "entry", collection: name, id },
+    };
   });
 });
 
@@ -201,7 +234,7 @@ function whereTo(languages: readonly string[]): Words {
 }
 
 export const dataAttention = Effect.map(
-  Effect.all([needed, waiting, entries], { concurrency: 3 }),
+  Effect.all([needed, waiting, arrived, entries], { concurrency: 4 }),
   (all) => all.flat(),
 );
 

@@ -1,6 +1,6 @@
 import { Facts, Page, TextLink, useUi } from "@repo/ui";
 
-import { Website } from "../components/website.tsx";
+import { Anchor } from "../components/anchor.tsx";
 import { timeZoneName } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
@@ -25,7 +25,7 @@ export function WebsiteSettings() {
             [text.name, name],
             [
               text.address,
-              <TextLink key="address" link={<Website to={address} />}>
+              <TextLink key="address" link={<Anchor href={address} target="_blank" />}>
                 {address}
               </TextLink>,
             ],

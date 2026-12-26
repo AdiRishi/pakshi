@@ -1,4 +1,4 @@
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
@@ -16,19 +16,11 @@ type Listed = Pick<
 /** One that somebody still pays for isn't a record yet, and one that they didn't pay for never was. */
 const scopes = {
   all: "e.deleted_at IS NULL AND e.held_until IS NULL",
-  new: "e.deleted_at IS NULL AND e.held_until IS NULL AND e.handled_at IS NULL",
-  handled: "e.deleted_at IS NULL AND e.held_until IS NULL AND e.handled_at IS NOT NULL",
   deleted: "e.deleted_at IS NOT NULL AND e.held_until IS NULL",
 };
 
 export const readRecords = Effect.fnUntraced(function* (collection: Collection, input: Listed) {
   const { show, orderBy, limit, cursor } = input;
-  if (collection.definition.made !== "form" && (show === "new" || show === "handled"))
-    return yield* new Refusal({
-      code: "invalid",
-      message: "Only what visitors sent with a form can be new or handled.",
-      collection: collection.name,
-    });
   const listed: Collection = {
     ...collection,
     system: new Map([...collection.system, ["deletedAt", "deleted_at"]]),

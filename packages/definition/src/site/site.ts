@@ -51,8 +51,6 @@ export interface Handlers {
     readonly label: string;
     readonly confirm?: string;
     readonly when?: Where;
-    /** On a form: what the visitor sent counts as dealt with once the button has worked. */
-    readonly dealsWithIt?: boolean;
     /** What staff need on top of what opens the page with the button. */
     readonly needs?: Permission;
     readonly input: Fields;

@@ -54,6 +54,10 @@ function Overview({ items }: { items: readonly Item[] }) {
   const waiting = items
     .filter(({ section }) => section === "waiting")
     .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
+  const lately = items
+    .filter(({ section }) => section === "lately")
+    .toSorted((one, other) => (other.at ?? 0) - (one.at ?? 0))
+    .slice(0, 6);
   return (
     <div className="grid gap-9">
       {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
@@ -75,7 +79,7 @@ function Overview({ items }: { items: readonly Item[] }) {
             </Suspense>
           )}
           <Next items={items.filter(({ section }) => section === "next")} />
-          <Lately items={items.filter(({ section }) => section === "lately").slice(0, 6)} />
+          <Lately items={lately} />
         </div>
       )}
     </div>
@@ -139,9 +143,11 @@ function Next({ items }: { items: readonly Item[] }) {
 function Lately({ items }: { items: readonly Item[] }) {
   const text = useWords(words);
   const { moment, momentInside } = useFormat();
-  const rows = useRows()(items, ({ by, at }) => {
+  // Of an answer, the name of its form, and of an entry, who changed it.
+  const rows = useRows()(items, ({ detail, by, at }) => {
+    const first = detail || by;
     if (at === null) return {};
-    return { detail: by === null ? moment(at) : `${by}, ${momentInside(at)}` };
+    return { detail: first ? `${first}, ${momentInside(at)}` : moment(at) };
   });
   if (!rows.length) return null;
   return (

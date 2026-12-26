@@ -17,7 +17,7 @@ import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/t
 export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {
   const collections = yield* (yield* Collections).all;
   const { handlers, languages } = (yield* Call).release.definition;
-  return `${columnsOf(collection, "e", whole)}, e.handled_at, e.handled_by, e.deleted_at,
+  return `${columnsOf(collection, "e", whole)}, e.deleted_at,
     ${titleColumn(collections, collection, "e", languages[0])} AS title,
     CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(collection, handlers, "e")} END AS fitting`;
 });
@@ -60,10 +60,6 @@ export const showRecords = Effect.fnUntraced(function* (
               email: Option.getOrNull(readName(known?.email)),
             },
       paymentId: row.payment_id == null ? null : String(row.payment_id),
-      handled:
-        row.handled_at == null
-          ? null
-          : { at: Number(row.handled_at), by: String(row.handled_by ?? "") },
       deletedAt: timeOf(row.deleted_at),
       actions: fittingIn(row.fitting),
     };

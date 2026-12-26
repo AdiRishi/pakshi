@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 182 mistakes.
-- 98 answer with a sentence of Pakshi's in the first line.
+- 181 mistakes.
+- 97 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 76 are TypeScript's own message.
 
@@ -1649,16 +1649,6 @@ field.reference({ to: "pets", max: 4 });
 
 ```text
 Type 'number' is not assignable to type 'undefined'.
-```
-
-## 168. A button that deals with a record, which isn't a message
-
-```ts
-dealsWithIt: true,
-```
-
-```text
-Type 'boolean' is not assignable to type 'Problem<"Only a message from a form can be dealt with. Records leave Studio's first page when your code changes the field that is in their `waiting`.">'.
 ```
 
 ## 169. Records without an owner, that would keep an account

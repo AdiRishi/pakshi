@@ -79,13 +79,6 @@ const desk: SiteDefinition = siteOf({
         when: { day: { gte: "2027-01-01" } },
         input: { day: { kind: "date" } },
       },
-      {
-        collection: "enquiries",
-        name: "invite",
-        label: "Invite them",
-        dealsWithIt: true,
-        input: {},
-      },
     ],
     reports: [
       {
@@ -163,16 +156,12 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
     303,
     "https://site.example/contact?from=home&sent=enquiries#form-enquiries",
   ]);
-  expect(await olga.call("records.count_waiting", {})).toMatchObject([
-    { collection: "enquiries", count: 1 },
-  ]);
-
   // The question goes, and the answer stays with the words of the question.
   const { revision } = await olga.call("records.questions", { form: "enquiries" });
   await olga.call("records.save_questions", { form: "enquiries", questions: [], revision });
   const { items } = await olga.call("records.list", {
     collection: "enquiries",
-    show: "new",
+    show: "all",
     ...listing,
   });
   expect(items).toMatchObject([
@@ -200,17 +189,9 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   expect(problems).toMatchObject([
     { title: "Nobody got an email about something that a visitor sent" },
   ]);
-
-  const handled = await olga.call("records.mark_handled", {
-    collection: "enquiries",
-    id: items[0]?.id ?? "",
-    handled: true,
-  });
-  expect(handled.handled).toMatchObject({ by: "Olga" });
-  expect(await olga.call("records.count_waiting", {})).toEqual([]);
 });
 
-it("tells staff how many records wait for them, until somebody has dealt with them", async () => {
+it("tells staff how many records wait for them, until their state changes", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
   const add = (family: string) =>
@@ -250,31 +231,17 @@ it("tells staff how many records wait for them, until somebody has dealt with th
   expect(await waiting()).toEqual([]);
 });
 
-it("takes a message off the list once a button has dealt with it", async () => {
+it("shows the newest messages of a form among what happened lately", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
-  await submit({ name: "Nobody", email: "nobody@example.com" });
   await submit({ name: "Asha", email: "asha@example.com" });
-  const waiting = async () => {
-    const list = { ...listing, collection: "enquiries", show: "new" } as const;
-    return (await olga.call("records.list", list)).items;
-  };
-  const press = (id: string) =>
-    olga.call("records.run_action", {
-      collection: "enquiries",
-      id,
-      action: "invite",
-      language: "en",
-      input: {},
-    });
-  const [asha, nobody] = (await waiting()).map(({ id }) => id);
-  await press(asha ?? "");
-  await expect(press(nobody ?? "")).rejects.toMatchObject({ code: "condition" });
-  // The site refused one of the two, so somebody still has to look at it.
-  expect((await waiting()).map(({ title }) => title)).toEqual(["Nobody"]);
-  const handled = { ...listing, collection: "enquiries", show: "handled" } as const;
-  expect((await olga.call("records.list", handled)).items).toMatchObject([
-    { title: "Asha", handled: { by: "Olga" } },
+  await submit({ name: "Nobody", email: "nobody@example.com" });
+  const messages = (await olga.call("attention.list", {})).filter(
+    ({ opens }) => opens?.place === "entry" && opens.collection === "enquiries",
+  );
+  expect(messages).toMatchObject([
+    { section: "lately", title: "Nobody", detail: "Enquiries" },
+    { section: "lately", title: "Asha", detail: "Enquiries" },
   ]);
 });
 
@@ -316,11 +283,11 @@ it("exports what visitors wrote without letting Excel run it", async () => {
   });
   expect(name).toMatch(/^Enquiries \d{4}-\d{2}-\d{2}\.csv$/u);
   const [heading, formula, ...rest] = csv.split("\r\n");
-  expect(heading).toBe("\uFEFFSent,Your name,Email,People,Arrives,Photo,Handled,Handled by");
+  expect(heading).toBe("\uFEFFSent,Your name,Email,People,Arrives,Photo");
   expect(formula).toMatch(
-    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2},"'=HYPERLINK\(""https:\/\/evil\.example"";""Click""\)",a@example\.com,,,,,$/u,
+    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2},"'=HYPERLINK\(""https:\/\/evil\.example"";""Click""\)",a@example\.com,,,$/u,
   );
-  expect(rest.join("\r\n")).toMatch(/,"Ravi, and\nfriends",b@example\.com,2,,,,\r\n$/u);
+  expect(rest.join("\r\n")).toMatch(/,"Ravi, and\nfriends",b@example\.com,2,,\r\n$/u);
 });
 
 it("lets staff change what the site allows, and nothing that changed under their hands", async () => {

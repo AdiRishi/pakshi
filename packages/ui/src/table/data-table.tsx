@@ -35,8 +35,8 @@ interface DataTableProps<Row> extends ViewsProps {
   label: string;
   /** The rows of this page. None yet if it is undefined. */
   rows: readonly Row[] | undefined;
-  /** How many the view has on all of its pages. */
-  total: number | undefined;
+  /** How many the view has on all of its pages, if the server says so. */
+  total?: number | undefined;
   title: TitleColumn<Row>;
   columns: readonly Column<Row>[];
   filters?: readonly Filter[];
@@ -72,6 +72,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const saved = props.views.find(({ id }) => id === view.id);
   const isNarrowed = view.search !== "" || Object.keys(view.filters).length > 0;
   const matching = total ?? rows?.length ?? 0;
+  const isCounted = total !== undefined || !(pages?.onPrevious || pages?.onNext);
   const count = countSelected(selection, matching);
 
   const id = useId();
@@ -133,7 +134,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
       {rows !== undefined && rows.length > 0 && (
         <div className="flex items-center justify-between gap-4 py-3 print:hidden">
           <p className="text-muted-foreground tabular-nums">
-            {texts.table.count(rows.length, matching)}
+            {isCounted && texts.table.count(rows.length, matching)}
           </p>
           {(pages?.onPrevious || pages?.onNext) && (
             <nav aria-label={texts.table.pages(label)} className="flex gap-2">
