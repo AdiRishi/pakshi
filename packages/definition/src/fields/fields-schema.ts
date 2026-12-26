@@ -110,10 +110,12 @@ const Field = Schema.Union([
   kind("group", { ...common, fields: FieldsSchema }),
   kind("list", {
     ...common,
+    /** Each language has its own list. Without it, a text in an item can still be translated. */
+    ...translated,
     fields: FieldsSchema,
     min: optional(Schema.Int),
     max: optional(Schema.Int),
   }),
-  kind("blocks", { ...common, ...labels, types: BlockTypes }),
+  kind("blocks", { ...common, ...translated, ...labels, types: BlockTypes }),
 ]);
 export type FieldDefinition = typeof Field.Type;

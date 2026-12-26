@@ -10,6 +10,7 @@ import { orRefuse } from "../refusals.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { publish, type ToPublish } from "./publish.ts";
@@ -33,7 +34,8 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const isUnchanged = yield* unchanged;
   const collection = yield* findContent(input.collection);
   const entry = yield* findEntry(input);
-  yield* finished(collection, entry.draft, input.languages);
+  const values = yield* finished(collection, entry.draft, input.languages);
+  yield* changesElsewhere(collection, { ...input, draft: entry.draft, values });
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))
     return yield* staffRefusal("invalid", forStaff.said("publish.timePassed"), {

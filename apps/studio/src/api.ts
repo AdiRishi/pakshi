@@ -12,6 +12,7 @@ import { queryOptions } from "@tanstack/react-query";
 import i18next, { type TFunction } from "i18next";
 
 import { setLanguage } from "./i18n/index.ts";
+import { reloadAsOneself, roleLookedAt } from "./shell/looked-at.ts";
 
 const listeners = new Set<(refusal: StaffRefusal) => void>();
 /** Hears about every call that the Runtime refused, whoever asked. */
@@ -35,6 +36,7 @@ export function answerForCode(ask: AskForCode) {
 export const api = createStaffClient({
   askForCode: async (refusal) => (await askForCode?.(refusal)) ?? null,
   language: () => i18next.language,
+  asRole: roleLookedAt,
   onRefusal: (refusal) => {
     for (const listener of listeners) listener(refusal);
   },
@@ -58,6 +60,8 @@ export const meQuery = queryOptions({
       return me;
     } catch (error) {
       if (error instanceof StaffRefusal && error.code === "signed_out") return null;
+      // Somebody has deleted the role meanwhile, or taken from them that they may look.
+      if (error instanceof StaffRefusal && roleLookedAt() !== null) reloadAsOneself();
       throw error;
     }
   },

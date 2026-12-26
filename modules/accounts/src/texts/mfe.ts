@@ -54,6 +54,20 @@ export const mfe = translation<typeof en>()({
   emailLanguage: "Lang pou nou bann imel",
   save: "Anrezistre",
   saved: "Ou bann detay finn anrezistre.",
+  emailWhy: "Ou konekte avek {email}, ek nou bann imel al laba.",
+  newAddressStart: "Sanz ladres",
+  newAddressTitle: "Ou nouvo ladres imel",
+  newAddressLead:
+    "Nou pou avoy enn kod lor la. Ou kont pou ena nouvo ladres-la kan ou finn tap kod-la.",
+  newAddress: "Nouvo ladres imel",
+  newAddressYes: "Sanz ladres",
+  newAddressNo: "Gard mo ladres",
+  newAddressTaken:
+    "Enn lot dimounn ena sa ladres-la isi. Servi enn lot, ouswa dekonekte ek konekte avek li.",
+  newAddressKnown:
+    "Nou deza konn enn lot dimounn avek sa ladres-la. Servi enn lot, ouswa demann nou.",
+  newAddressAgainWhy:
+    "Ou finn konekte depi enn moman. Pou nou sir ki se ou, konekte ankor enn fwa, apre ou kapav sanz ou ladres.",
   signingOut: "Dekoneksion",
   everywhereWhy:
     "Si ou ti konekte lor enn telefonn ouswa ordinater ki ou nepli ena, dekonekte partou.",
@@ -80,6 +94,25 @@ export const mfe = translation<typeof en>()({
   },
   "mail.codeCare":
     "Pa donn li personn. Personn kot {site} pa pou demann ou li.\n\nSi ou pa finn demann enn kod, ou kapav inior sa imel-la.",
+  "mail.newAddress": "{code} konfirm ou nouvo ladres pou {site}",
+  "mail.newAddressText": {
+    one: "Avek sa kod-la, ou kont kot {site} pou gagn sa ladres-la. Tap li lor paz ki pe demann li. Li marse pou {count} minit. Si ou gagn enn lot kod, servi dernie-la.",
+    other:
+      "Avek sa kod-la, ou kont kot {site} pou gagn sa ladres-la. Tap li lor paz ki pe demann li. Li marse pou {count} minit. Si ou gagn enn lot kod, servi dernie-la.",
+  },
+  "mail.newAddressCare":
+    "Pa donn li personn. Si ou pa finn demann {site} servi sa ladres-la, inior sa imel-la.",
+  "mail.replaced": "Ou ladres imel kot {site} finn sanze",
+  "mail.replacedHeading": "Ou ladres finn sanze",
+  "mail.replacedText":
+    "Depi aster nou ekrir lor enn lot ladres, ek sa ladres-la nepli ouver ou kont.",
+  "mail.replacedCare": "Si pa ti ou, dir {site} toutswit.",
+  "mail.replacedByStaff":
+    "Enn dimounn kot {site} finn donn ou kont enn lot ladres le {day}. Depi aster nou ekrir lor sanla, ek sa ladres-la nepli ouver ou kont.",
+  "mail.replacedByStaffCare": "Si ou pa ti demann sa, reponn sa imel-la toutswit.",
+  "mail.given": "Ou kont kot {site} ena sa ladres-la aster",
+  "mail.givenHeading": "Ou kont ena sa ladres-la aster",
+  "mail.givenText": "{site} finn sanz li pou ou. Depi aster, konekte avek sa ladres-la.",
   "mail.strangerHeading": "Pena kont pou sa ladres-la",
   "mail.strangerText":
     "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la. Zis dimounn ki finn invite ena enn kont. Si ou finn gagn enn invitasion, konekte avek ladres kot li finn arive.",

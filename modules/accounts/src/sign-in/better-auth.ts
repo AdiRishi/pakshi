@@ -9,6 +9,7 @@ import { emailOTP } from "better-auth/plugins/email-otp";
 import { sessionLasts } from "../sessions/sessions.ts";
 import { codeDigits, codeMinutes } from "./digits.ts";
 import { guessesInDay } from "./limits.ts";
+import type { CodeFor } from "./stored-code.ts";
 
 /** The only addresses of Better Auth that are served are below it, and only Google leads to one. */
 export const authPath = "/pakshi/auth";
@@ -46,11 +47,9 @@ type WithCookies<Response> = Promise<{ readonly headers: Headers; readonly respo
 export interface AuthApi {
   /** Both take any address. The one that also sends a code refuses some that exist, such as `a&b@`. */
   readonly getVerificationOTP: (asked: {
-    readonly query: { readonly email: string; readonly type: "sign-in" };
+    readonly query: CodeFor;
   }) => Promise<{ readonly otp: string | null }>;
-  readonly createVerificationOTP: (asked: {
-    readonly body: { readonly email: string; readonly type: "sign-in" };
-  }) => Promise<string>;
+  readonly createVerificationOTP: (asked: { readonly body: CodeFor }) => Promise<string>;
   readonly signInEmailOTP: (asked: {
     readonly body: { readonly email: string; readonly otp: string };
     readonly headers: Headers;

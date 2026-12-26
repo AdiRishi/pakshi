@@ -7,6 +7,7 @@ import * as z from "zod/mini";
 import { api } from "../api.ts";
 import { useExplain } from "../errors.ts";
 import { useWords } from "../i18n/words.ts";
+import { useMe } from "../shell/me.ts";
 import { useSite } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 import { words } from "./editor-words.ts";
@@ -40,6 +41,7 @@ export function PagePreview({
   const text = useWords(words);
   const explain = useExplain();
   const { address } = useSite();
+  const { isLooking } = useMe();
   const frame = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState<keyof typeof widths>("computer");
   const { ref: room, width: available } = useWidth();
@@ -53,7 +55,7 @@ export function PagePreview({
   const preview = useQuery({
     queryKey: ["content.preview", entry, language],
     queryFn: () => api.call("content.preview", { ...entry, language }),
-    enabled: state !== null,
+    enabled: state !== null && !isLooking,
     staleTime: Infinity,
     gcTime: 0,
     refetchInterval: linkLasts,
@@ -99,7 +101,9 @@ export function PagePreview({
       <div className="flex items-center justify-between gap-2">
         <p className="text-muted-foreground">
           {page === undefined
-            ? text.pageEmpty
+            ? isLooking
+              ? text.pageNotNow
+              : text.pageEmpty
             : isUnfinished
               ? isShown
                 ? text.leavesOut

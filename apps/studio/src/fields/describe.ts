@@ -34,6 +34,7 @@ export const titleIn = (titles: Titles, collection: string, id: string) =>
   titles.find((title) => title.collection === collection && title.id === id)?.title;
 
 /** Gives a function that says a value in one line, for a table or a summary. */
+export type Describe = ReturnType<typeof useDescribe>;
 export function useDescribe() {
   const { t } = useTranslation();
   const clock = useClock();

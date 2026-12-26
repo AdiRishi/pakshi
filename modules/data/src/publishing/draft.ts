@@ -25,7 +25,7 @@ import {
   refuseKeptFiles,
 } from "./files.ts";
 import { summaryOf } from "./summary.ts";
-import { valuesIn, withChanges } from "./values-in.ts";
+import { valuesIn, withChanges, withKnownIds } from "./values-in.ts";
 
 /** What staff have written, finished or not. */
 export const Draft = Schema.Struct({
@@ -150,21 +150,25 @@ export const writeInto = Effect.fnUntraced(function* (
   const { name, definition } = collection;
   const language = yield* chooseLanguage(written.language);
   const { languages } = (yield* Call).release.definition;
-  const [first] = languages;
-  const saysIn = (one: string) => valuesIn(collection, before, one, first);
+  const saysIn = (one: string) => valuesIn(collection, before, one, languages);
   const was = saysIn(language);
   const fields = fieldsOf(definition);
   // Whoever copies a text from another language brings the amounts in it, also those that they
   // don't see.
   const others = languages.filter((one) => one !== language).map(saysIn);
-  const values = yield* withHiddenAmounts(fields, written.values, was, others);
+  const values = yield* withHiddenAmounts(
+    fields,
+    withKnownIds(fields, written.values, was),
+    was,
+    others,
+  );
   const { stored, problems } = yield* encode(fields, values);
   yield* refuseProblems(name, problems);
   const draft: Draft = {
-    ...withChanges(collection, before, stored, { language, first }),
+    ...withChanges(collection, before, stored, { language, languages }),
     seo: written.seo ? { ...before.seo, [language]: written.seo } : before.seo,
   };
-  yield* checkLocked(fields, was, valuesIn(collection, draft, language, first), {
+  yield* checkLocked(fields, was, valuesIn(collection, draft, language, languages), {
     mayBring: true,
   });
   return draft;
@@ -229,7 +233,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
           VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by})`,
         ...use,
       ];
-    const { live, changed, rewritten } = yield* compareWithLive(draft, before);
+    const { live, changed, rewritten } = yield* compareWithLive(collection, draft, before);
     const { planned, publish_languages: languages } = before;
     const isPlanOld = planned !== null && !isSameIn(languages ?? [], planned, draft);
     return [

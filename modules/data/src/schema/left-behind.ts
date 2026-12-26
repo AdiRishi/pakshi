@@ -1,4 +1,10 @@
-import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
+import {
+  type FieldDefinition,
+  type Fields,
+  hasOwnWords,
+  type SiteDefinition,
+  wordsKeyOf,
+} from "@repo/definition";
 import { isNothingInSql, keyOf } from "@repo/fields";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -116,7 +122,10 @@ function unusedInside(
   next: FieldDefinition,
   { place, objects, key }: Within,
 ): readonly Unused[] {
-  return contentsIn(live, objects, key).flatMap(({ type, fields, objects: inner }) => {
+  // A draft keeps the words of each language beside what all of them share.
+  const keys = hasOwnWords(live) ? [key, wordsKeyOf(key)] : [key];
+  const contents = keys.flatMap((one) => contentsIn(live, objects, one));
+  return contents.flatMap(({ type, fields, objects: inner }) => {
     const here = type === null ? place : `${place}.${type}`;
     const now = fieldsInside(next, type);
     if (!now) return [{ place: here, isInside: true, ids: idsIn(inner) }];

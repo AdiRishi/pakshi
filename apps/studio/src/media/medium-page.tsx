@@ -21,6 +21,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, FileText, Replace } from "lucide-react";
 import { useState } from "react";
 
+import { useHistoryOf } from "../activity/use-history.tsx";
 import { api, type Answer } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
 import { isRecording, Player } from "../fields/player.tsx";
@@ -76,6 +77,7 @@ function Medium({ opened }: { opened: Opened }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const mayDelete = useMayChangeMedia();
+  const history = useHistoryOf({ kind: "medium", collection: null, id, name });
   const canReplace = canChange && !isHeld;
   const [isReplacing, setIsReplacing] = useState(false);
   const isPicture = width > 0;
@@ -136,26 +138,25 @@ function Medium({ opened }: { opened: Opened }) {
             ]
           : []),
       ]}
-      more={
+      more={[
+        history,
         mayDelete && !count && !isHeld
           ? [
-              [
-                {
-                  label: text.delete,
-                  onAction: remove,
-                  asks: {
-                    kind: "delete",
-                    question: text.deleteTitle(name),
-                    consequence: [text.deleteWhy(1), isInVersions && text.deleteVersions]
-                      .filter(Boolean)
-                      .join(" "),
-                    confirm: text.deleteConfirm,
-                  },
+              {
+                label: text.delete,
+                onAction: remove,
+                asks: {
+                  kind: "delete",
+                  question: text.deleteTitle(name),
+                  consequence: [text.deleteWhy(1), isInVersions && text.deleteVersions]
+                    .filter(Boolean)
+                    .join(" "),
+                  confirm: text.deleteConfirm,
                 },
-              ],
+              },
             ]
-          : []
-      }
+          : [],
+      ]}
       aside={
         <>
           <Section title={count ? text.uses(count) : text.usedNowhere}>

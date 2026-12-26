@@ -14,6 +14,8 @@ const asking: ReadonlyMap<string, Permission | "any staff"> = new Map([
   ["staff.invite_owner", "staff.edit"],
   // It opens the account of a colleague.
   ["staff.make_password_link", "staff.edit"],
+  // Whoever has the new address can sign in as this person.
+  ["accounts.change_address", "people.edit"],
   ["staff.disconnect_authenticator", "any staff"],
   ["staff.renew_recovery_codes", "any staff"],
 ]);

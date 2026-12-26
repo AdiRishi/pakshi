@@ -91,6 +91,9 @@ export const fr = translation<typeof en>()({
   "mail.owner": "Quelqu'un a créé un lien vers le Studio de {site}",
   "mail.ownerNew": "Avec ce lien, {email} devient propriétaire de {site} dans Studio.",
   "mail.ownerPassword": "Avec ce lien, {email} choisit un nouveau mot de passe pour Studio.",
+  "looking.changesNothing":
+    "Vous voyez Studio comme {role}, et rien ne peut être modifié. Revenez d'abord au vôtre.",
+  "looking.notAllowed": "Seul un propriétaire peut voir Studio comme quelqu'un d'autre.",
   "mail.password": "Choisissez un nouveau mot de passe pour {site}",
   "many.halfway": "Cela s'est arrêté à mi-chemin. Ouvrez-le pour voir où il en est.",
   "many.fewer": {

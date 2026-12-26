@@ -103,7 +103,7 @@ it("knows who orders again by the address alone, and changes nothing about them"
   // Her brother has the same number and gave no address.
   expect(await site.findOrAdd({ ...order, email: null, name: "Luc" })).not.toBe(id);
   expect(await site.ask("accounts.open", { id })).toMatchObject({
-    ok: { email: ines, name: "Ines", language: "fr", hasAccount: false, isEmailProven: false },
+    ok: { email: ines, name: "Ines", language: "fr", hasAccount: false, hasSignedIn: false },
   });
   expect(await site.events()).toEqual([]);
 

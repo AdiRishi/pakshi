@@ -1,5 +1,7 @@
 import { signInPage } from "@repo/definition/wire";
 
+export const accountPath = "/pakshi/account";
+export const newAddressPath = `${accountPath}/email` as const;
 export const signOutPath = "/pakshi/sign-out";
 export const codePath = `${signInPage}/code` as const;
 export const detailsPath = `${signInPage}/details` as const;

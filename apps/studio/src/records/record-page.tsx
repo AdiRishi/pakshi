@@ -15,6 +15,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { CalendarSync } from "lucide-react";
 import { useState } from "react";
 
+import { useHistoryOf } from "../activity/use-history.tsx";
 import { api, type Answer } from "../api.ts";
 import { nameOf } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
@@ -118,6 +119,7 @@ function Record({ collection, opened }: RecordProps) {
       ignoreBlocker: true,
     }),
   );
+  const history = useHistoryOf({ kind: "entry", collection: name, id: record.id, name: title });
   const seesPeople = useCan()("people.read");
   const canRepeat = can.create && !isDeleted && datesIn(fields, record.values).length > 0;
 
@@ -165,6 +167,7 @@ function Record({ collection, opened }: RecordProps) {
               },
             ]
           : [],
+        history,
         isDeleted ? [] : deleting,
       ]}
       beside={{

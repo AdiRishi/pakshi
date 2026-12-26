@@ -37,8 +37,8 @@ const OpenedPerson = Schema.Struct({
   ...ListedPerson.fields,
   /** When they first signed in, in milliseconds since 1970. `null` if they never did. */
   joinedAt: Schema.NullOr(Schema.Int),
-  /** They have signed in with their address, so staff can't change it any more. */
-  isEmailProven: Schema.Boolean,
+  /** Then only `change_address` gives them another address. */
+  hasSignedIn: Schema.Boolean,
   /** Goes back with a change. If the account has changed since, that is refused with `condition`. */
   version: Schema.String,
   /** The site's own fields, also the private ones. */
@@ -49,6 +49,19 @@ const OpenedPerson = Schema.Struct({
 const site = { visitor: true } as const;
 const reading = { staff: { can: "people.read" } } as const;
 const changing = { staff: { can: "people.edit" } } as const;
+
+/**
+ * Whose things a module looks for. What `opens` counts and what `readdressed` moves have to be the same,
+ * so use one condition for both.
+ */
+const owner = {
+  account: Schema.String,
+  /**
+   * The address that they have signed in with, or `null`. What somebody bought with it, without signing
+   * in, is theirs too. Any other one can be a typing mistake, and belong to anybody.
+   */
+  proven: Schema.NullOr(Schema.String),
+};
 
 /** The people whom the site knows, and their accounts. */
 export const accounts = contract("accounts", {
@@ -155,6 +168,13 @@ export const accounts = contract("accounts", {
       waits: true,
       thing: "account",
     }),
+    change_address: operation({
+      says: "Gives a person another email address, also after they have signed in with the old one. It ends their sessions, and both addresses get an email.",
+      input: { ...id, version: Schema.String, email: Schema.String },
+      output: OpenedPerson,
+      who: changing,
+      thing: "account",
+    }),
     invite: operation({
       says: "Sends the email from `create`, also a second time, and gives them an account if they had none.",
       input: id,
@@ -195,9 +215,14 @@ export const accounts = contract("accounts", {
       input: { account: Schema.String },
       output: Schema.Void,
     }),
+    readdressed: hook({
+      says: "Somebody has another email address from now on. Write to it, wherever you kept the old one for them, and make new secrets for the links that you have sent there.",
+      input: { ...owner, before: Schema.String, now: Schema.String },
+      output: Schema.Void,
+    }),
     opens: hook({
-      says: "A member of staff sets the address with which somebody signs in. Name what this account shows of yours, and what somebody needs to see the same in Studio.",
-      input: { account: Schema.String },
+      says: "A member of staff sets the address with which somebody signs in. Name what this account shows of yours, or would show afterwards, and what somebody needs to see the same in Studio.",
+      input: owner,
       output: Schema.Array(
         Schema.Struct({
           needs: PermissionSchema,

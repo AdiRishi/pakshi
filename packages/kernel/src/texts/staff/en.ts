@@ -11,6 +11,7 @@ export const en = {
   "job.unknownAdvice": "If it stays here, tell whoever looks after the site.",
   "job.refused": 'Whoever pressed the button was refused: "{why}"',
   "log.byButton": '{what}, with the button "{button}"',
+  "log.goneAccount": "an account that was deleted ({id})",
   "log.gone": "something that is gone",
-  "log.hidden": "something that your role doesn't show",
+  "log.hidden": "Changed something that your role doesn't show",
 } as const;

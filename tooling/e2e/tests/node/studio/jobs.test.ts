@@ -745,6 +745,23 @@ it("shows nothing in a saved list that lost a part of its question", async () =>
   await expect(page.getByRole("link", { name: "Lantern tour" })).toHaveCount(0);
 });
 
+it("finds out who changed a record, and what stood there before", async () => {
+  const [id = ""] = await addVisits(["Orchard tour"], { note: "They come by bus" });
+  const { record } = await staff.call("records.open", { collection: "visits", id });
+  const { version } = record;
+  const values = { note: "They come on foot" };
+  await staff.call("records.change", { collection: "visits", id, version, values });
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("link", { name: "Orchard tour" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Who did what with it" }).click();
+  await page.getByRole("link", { name: "Changed Orchard tour" }).click();
+  const line = page.getByRole("dialog", { name: "Changed Orchard tour" });
+  await expect(line).toContainText("Developer");
+  await expect(line).toContainText(/Before\s*They come by bus\s*After\s*They come on foot/u);
+});
+
 it("keeps a list with its number for the whole team", async () => {
   await addVisits(["Harbour school A", "Harbour school B"]);
   const page = await openStudio();

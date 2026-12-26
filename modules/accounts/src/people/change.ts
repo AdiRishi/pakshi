@@ -15,12 +15,13 @@ import {
   type Stored,
   type Values,
 } from "@repo/fields";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, staffRefusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { accounts } from "../contract/index.ts";
 import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -34,7 +35,15 @@ import {
   useFiles,
 } from "./create.ts";
 import { checkOpens } from "./opens.ts";
-import { findPerson, findPersonByEmail, noAccount, type PersonRow, versionOf } from "./rows.ts";
+import {
+  findPerson,
+  findPersonByEmail,
+  hasSignedIn,
+  noAccount,
+  ownerOf,
+  type PersonRow,
+  versionOf,
+} from "./rows.ts";
 
 type Change = Partial<
   Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at" | "unfinished_since">
@@ -73,6 +82,12 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       const isTheirsNow = email !== null && email !== before.email;
       if (isNew || isTheirsNow) yield* checkOpens(before);
       if (isNew) yield* checkRequired(next);
+      if (isTheirsNow && before.email !== null)
+        yield* tell(accounts, "readdressed", {
+          ...ownerOf(before),
+          before: before.email,
+          now: email,
+        });
       yield* batch([
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)},
@@ -111,10 +126,13 @@ const addTo = (fields: AccountFields, before: Stored, added: ReadonlyMap<string,
     }),
   );
 
-/** Corrects an address. One that its owner has signed in with is theirs, and only they change it. */
+/**
+ * Corrects an address. Once somebody has signed in, the account is theirs, and another address takes a
+ * code. That holds too for one that staff gave them and that they haven't used yet.
+ */
 const correctEmail = Effect.fnUntraced(function* (before: PersonRow, email: string | null) {
   if (email === before.email) return email;
-  if (before.email_proven)
+  if (hasSignedIn(before))
     return yield* staffRefusal("invalid", forStaff.said("address.proven"), {
       fields: ["email"],
     });
