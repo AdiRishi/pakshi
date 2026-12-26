@@ -19,16 +19,14 @@ const refused = (field: string, message: string) =>
 const notAnAddress = (field: "to" | "replyTo") =>
   refused(field, `${field} isn't an email address. Write one such as "asha@example.com".`);
 
-type Asked = Pick<NewEmail, "to" | "replyTo" | "unsubscribe"> & Letter;
+type Asked = Pick<NewEmail, "replyTo" | "unsubscribe"> & Letter;
 
 /** Refuses an email that could never arrive, while somebody can still correct it. */
-export const checkEmail = Effect.fnUntraced(function* (email: Asked) {
+export const checkLetter = Effect.fnUntraced(function* (email: Asked) {
   const { parts, language, look } = email;
-  const to = email.to.trim();
   const replyTo = email.replyTo?.trim() ?? null;
   // A visitor's name in a subject can bring a line break, which would end the header.
   const subject = cut(email.subject.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), mostSubject);
-  if (to !== "staff" && !isEmailAddress(to)) return yield* notAnAddress("to");
   if (replyTo !== null && !isEmailAddress(replyTo)) return yield* notAnAddress("replyTo");
   const unsubscribe =
     email.unsubscribe === undefined ? null : (URL.parse(email.unsubscribe)?.href ?? "");
@@ -43,6 +41,12 @@ export const checkEmail = Effect.fnUntraced(function* (email: Asked) {
     return yield* refused("text", "An email needs a text.");
   if (new TextEncoder().encode(JSON.stringify(parts)).byteLength > mostBytes)
     return yield* refused("text", "This text is too long for an email.");
-  return { to, replyTo, unsubscribe, subject, parts, language, look };
+  return { replyTo, unsubscribe, subject, parts, language, look };
+});
+
+export const checkEmail = Effect.fnUntraced(function* (email: Asked & { readonly to: string }) {
+  const to = email.to.trim();
+  if (!isEmailAddress(to)) return yield* notAnAddress("to");
+  return { to, ...(yield* checkLetter(email)) };
 });
 export type CheckedEmail = Effect.Success<ReturnType<typeof checkEmail>>;

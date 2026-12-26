@@ -10,6 +10,7 @@ export {
 export type {
   EmailAttachment,
   EmailPart,
+  SiteEmailPart,
   EmailRefused,
   EmailRow,
   EmailText,

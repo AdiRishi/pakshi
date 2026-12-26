@@ -13,6 +13,8 @@ import {
   openAsColleague,
   openAsOwner,
   openSite,
+  readEmails,
+  settle,
   siteOf,
   type Studio,
 } from "../support/studio.ts";
@@ -252,7 +254,13 @@ const pressedBy: PressedBy = {
   hasAuthenticator: false,
   passedSecondStep: false,
 };
-const plain = { text: "See you.", replyTo: null, unsubscribe: null, once: null, secret: false };
+const plain = {
+  parts: [{ text: "See you." }],
+  replyTo: null,
+  unsubscribe: null,
+  once: null,
+  secret: false,
+};
 
 it("forgets an email to somebody without an account with their record, or an account of later", async () => {
   const { olga, accountId } = await openDesk();
@@ -349,6 +357,22 @@ it("takes an email that failed at a former address together with the account", a
 
   await olga.call("accounts.delete", { id: accountId });
   expect(await failed()).toEqual([expect.objectContaining({ id: "theirs" })]);
+});
+
+it("sends a staff email once to each subscriber who can read the bookings", async () => {
+  const { olga } = await openDesk();
+  await openAsColleague(olga, "Dee", "desk");
+  const wim = await openAsColleague(olga, "Wim", "watcher");
+  const ben = await openAsColleague(olga, "Ben", "desk");
+  await ben.call("staff.save_settings", { name: "Ben", getsEmails: false });
+  const subject = "Private booking";
+  const letter = { ...plain, to: { staff: "bookings.read" }, once: "booking:4", subject };
+  await askAsSite("email.send", letter, pressedBy);
+  await askAsSite("email.send", letter, pressedBy);
+  await settle();
+  const sent = (await readEmails()).filter((email) => email.subject === subject);
+  expect(sent.map(({ to }) => to).toSorted()).toEqual(["dee@site.example", "olga@site.example"]);
+  expect(await linesFor(wim, { search: subject })).toEqual([]);
 });
 
 it("shows an email that a button sent on the person who got it", async () => {

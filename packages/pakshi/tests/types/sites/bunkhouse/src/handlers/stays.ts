@@ -68,7 +68,7 @@ site.on("subscription.ended", {
   async run({ removed }) {
     for (const { name } of removed.lockers)
       await site.system.email.send({
-        to: "staff",
+        to: { staff: "lockers.read" },
         subject: "A locker is free",
         text: `${name} doesn't rent one any more.`,
       });

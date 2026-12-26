@@ -95,7 +95,7 @@ it("carries an account from its first code to its last event", async () => {
   const gift = { accountId: account.id, opens: { courses: "yoga" }, until };
   expect(await ask("access.give", gift, "visitor")).toMatchObject({ refused: { code: "invalid" } });
   // The client of a page has none of these, and the Runtime doesn't trust it.
-  const [everybody, email] = [{ search: null }, { to: asha, subject: "x", text: "x" }];
+  const [everybody, email] = [{ search: null }, { to: asha, subject: "x", parts: [{ text: "x" }] }];
   for (const [call, input] of [
     ["accounts.get", { by: { email: asha } }],
     ["accounts.page", everybody],

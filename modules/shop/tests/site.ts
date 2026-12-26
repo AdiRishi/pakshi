@@ -18,8 +18,12 @@ import { inEnglish } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
+import { invoices, type IssuerForm } from "@repo/invoices/contract";
+import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
 import { type CallsOf, contract, type OperationsOf } from "@repo/module/contract";
 import {
+  ask,
+  Bucket,
   Call,
   Database,
   defineModule,
@@ -47,6 +51,7 @@ import {
 import { backUpSite } from "@repo/testing/back-up";
 import { openModules } from "@repo/testing/modules";
 import { watched } from "@repo/testing/watched-storage";
+import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -58,7 +63,16 @@ import * as Schema from "effect/Schema";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
+import type { taxes } from "../src/contract/taxes.ts";
 import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+    }
+  }
+}
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -71,24 +85,20 @@ const find: FindProvider = (_site, title) => ({
   refunds: true,
 });
 
-const shop: NonNullable<SiteDefinition["shop"]> = {
+const shop = {
   path: "/$language/products/$slug",
-  deliverTo: ["GB", "IE"],
   fields: { maker: { kind: "text", optional: true } },
-};
-const definition: SiteDefinition = {
+} as const;
+const siteWith = (deliverTo: readonly string[], fields: Fields = shop.fields): SiteDefinition => ({
   format: siteFormat,
   name: "Moor & Loom",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
   email: { from: "hello@loom.example" },
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
-  payments: {
-    currencies: { GBP: "pretend" },
-    tax: { name: "VAT", percent: 20 },
-  },
-  shop,
-  collections: shopCollections(shop),
+  payments: { currencies: { GBP: "pretend" } },
+  shop: { ...shop, deliverTo, fields },
+  collections: shopCollections({ ...shop, deliverTo, fields }),
   pages: {},
   secrets: [],
   handlers: {
@@ -101,7 +111,7 @@ const definition: SiteDefinition = {
     reports: [],
     workflows: [],
   },
-};
+});
 
 /** Every question begins with the mood of the bank, and a real one never answers at once. */
 const slow = (bank: PretendBank): PretendBank => ({
@@ -129,7 +139,7 @@ export const mira: Staff = {
   id: "mira",
   name: "Mira",
   email: "mira@loom.example",
-  permissions: [...permissionsIn(definition).keys()],
+  permissions: [...permissionsIn(siteWith([])).keys()],
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",
@@ -141,14 +151,20 @@ export const pounds = (minorUnits: number): typeof WireMoney.Type => ({
 const readVariants = Schema.decodeUnknownOption(
   Schema.Array(
     Schema.StructWithRest(
-      Schema.Struct({ id: Schema.String, price: Schema.optionalKey(WireMoney) }),
+      Schema.Struct({
+        id: Schema.optionalKey(Schema.String),
+        price: Schema.optionalKey(WireMoney),
+      }),
       [Schema.Record(Schema.String, Schema.Json)],
     ),
   ),
 );
 /** Tests write the price beside the size. It is saved apart from the product. */
 function readPriced(values: { readonly [field: string]: Json }) {
-  const variants = Option.getOrUndefined(readVariants(values["variants"]));
+  const variants = Option.getOrUndefined(readVariants(values["variants"]))?.map((variant) => ({
+    ...variant,
+    id: variant.id ?? crypto.randomUUID(),
+  }));
   if (!variants) return { ...values, prices: [] };
   return {
     ...values,
@@ -159,15 +175,54 @@ function readPriced(values: { readonly [field: string]: Json }) {
   };
 }
 
+/** In Britain, and registered for its VAT. */
+const kendal: IssuerForm = {
+  legalName: "Moor & Loom Ltd",
+  legalForm: "",
+  place: {
+    line1: "12 Mill Street",
+    line2: "",
+    city: "Kendal",
+    region: "",
+    postcode: "LA9 4AB",
+    country: "GB",
+  },
+  taxNumberName: "VAT",
+  taxNumber: "GB123456789",
+  otherNumbers: [],
+  footer: "",
+  timeZone: "Europe/London",
+  yearStarts: 4,
+  invoiceFormat: "INV-",
+  creditFormat: "CN-",
+  width: 4,
+  keepsFor: 6,
+  isMain: true,
+  collects: [
+    { place: "GB", ratesOf: { country: "GB", region: "" }, goodsUpTo: null, taxNumber: null },
+  ],
+};
+
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 interface ShopOptions {
   readonly missingKeys?: readonly string[];
+  readonly deliverTo?: readonly string[];
+  /** Whether staff have written down their business. */
+  readonly seller?: boolean;
   /** What the site stores beside its products. */
   readonly collections?: SiteDefinition["collections"];
   /** Whatever else hears what the shop hears. */
   readonly also?: Module<never>;
 }
-export async function openShop({ missingKeys = [], collections, also }: ShopOptions = {}) {
+export async function openShop({
+  missingKeys = [],
+  deliverTo = ["GB", "IE"],
+  seller = true,
+  collections,
+  also,
+}: ShopOptions = {}) {
+  const plain = siteWith(deliverTo);
+  const definition = { ...plain, collections: { ...plain.collections, ...collections } };
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   let rowsRead = 0;
   /** On Workers the clock moves with every answer from outside. */
@@ -213,6 +268,8 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
   );
   const outside = Layer.mergeAll(
     noFiles,
+    pretendPrinter,
+    Layer.succeed(Bucket, env.FILES),
     pretendEmail((email) => void emails.push(email)),
   );
   const providers = Layer.effect(
@@ -226,7 +283,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     ),
   );
   const site = await openModules({
-    definition: { ...definition, collections: { ...definition.collections, ...collections } },
+    definition,
     address,
     clock,
     storage,
@@ -234,6 +291,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
       { id: "pretend", migrations: pretendMigrations },
       dataModule,
       accessModule,
+      invoicesModule,
       knownPeople,
       paymentsModule(find),
       shopModule,
@@ -265,11 +323,22 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
   );
   const bank = await run(Effect.map(inDatabase, pretendBank));
   await during(shopModule.whenLive?.(definition) ?? Effect.void);
+  /** Writes down who sells, and where they collect tax. */
+  const saveSeller = (business: Partial<IssuerForm>, id: string | null = null) =>
+    during(
+      ask(invoices, "save_issuer", {
+        id,
+        issuer: { ...kendal, ...business },
+        next: { invoice: null, credit_note: null },
+      }),
+    );
+  if (seller) await saveSeller({});
 
   const staff = site.asking<
-    CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders>
+    CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders | typeof taxes>
   >();
   return {
+    saveSeller,
     now: () => clock.now,
     /** How many rows the database read for something. */
     rowsReadBy: async <A>(work: () => Promise<A>) => {
@@ -363,18 +432,10 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     },
     /** Puts a release online whose products have other fields of the site's own. */
     changeFields: async (fields: Fields) => {
-      const next = { ...shop, fields };
-      const changed = { ...definition, shop: next, collections: shopCollections(next) };
+      const changed = siteWith(deliverTo, fields);
       await site.release(changed);
       await during(shopModule.whenLive?.(changed) ?? Effect.void);
       await settle();
-    },
-    /** Puts a release online whose code has another rate of VAT. */
-    changeTax: async (percent: number) => {
-      const payments = { ...definition.payments, tax: { name: "VAT", percent } };
-      const changed = { ...definition, payments: { currencies: { GBP: "pretend" }, ...payments } };
-      await site.release(changed);
-      await during(shopModule.whenLive?.(changed) ?? Effect.void);
     },
     unpublishProduct: async (id: string) => {
       await during(unpublish({ collection: productsCollection, id, languages: ["en-GB"] }));

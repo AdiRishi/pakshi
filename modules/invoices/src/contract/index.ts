@@ -176,6 +176,22 @@ export const invoices = contract("invoices", {
       who: byModules,
       reads: true,
     }),
+    collects: operation({
+      says: "Where one registration of the business collects tax, for a seller that works it out.",
+      /** `null` for the main one. */
+      input: { issuer: Schema.NullOr(Schema.String) },
+      /** `null` until staff have said who issues invoices. Then the business collects no tax. */
+      output: Schema.NullOr(
+        Schema.Struct({
+          id: Schema.String,
+          place: SupplyPlace,
+          timeZone: Issuer.fields.timeZone,
+          collects: Issuer.fields.collects,
+        }),
+      ),
+      who: byModules,
+      reads: true,
+    }),
     registered: operation({
       says: "Writes down what an authority gave for a document. The buyer can have it from then on.",
       input: { id: Schema.String, ...Registration.fields },
@@ -222,7 +238,7 @@ export const invoices = contract("invoices", {
         taxNumber: Schema.Struct({
           name: Schema.String,
           example: Schema.NullOr(Schema.String),
-          /** Nobody without one may charge the tax that this site has. */
+          /** Nobody without one may collect the tax there. */
           isNeeded: Schema.Boolean,
         }),
         otherNumbers: Schema.Array(

@@ -19,7 +19,6 @@ import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
 import { presentProducts } from "./catalogue/product.ts";
 import { followCatalogue, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
-import { keepRate } from "./checkout/rates.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
@@ -40,6 +39,7 @@ import { products } from "./parts/products.ts";
 import { sales } from "./parts/sales.ts";
 import type { Services } from "./parts/services.ts";
 import { stock } from "./parts/stock.ts";
+import { taxes } from "./parts/taxes.ts";
 import { withoutPrices } from "./prices/remarks.ts";
 import { importPrices } from "./prices/set.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
@@ -60,6 +60,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,
+  operations: [...(orders.operations ?? []), ...(taxes.operations ?? [])],
   things: {
     ...orders.things,
     ...products.things,
@@ -67,6 +68,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
     ...stock.things,
     ...codes.things,
     ...deliveries.things,
+    ...taxes.things,
   },
   jobs: ShopJobs,
   answers: [
@@ -101,9 +103,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
   },
   remarks: withoutPrices,
   whenLive: (site) =>
-    Effect.andThen(keepRate(site), renewTerms(site)).pipe(
-      Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die }),
-    ),
+    renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
   explainJob: (name) => {
     if (name === tellBuyerJob._tag)
       return { needs: "orders.read", title: forStaff.said("job.tellBuyer") };

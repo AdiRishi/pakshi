@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { Name, Names, PermissionSchema } from "./shared-schema.ts";
 import type { Said, Value } from "./texts/said.ts";
-import type { EmailPart, EmailPurpose, OutgoingEmail } from "./wire/email.ts";
+import type { EmailPart, EmailPurpose, OutgoingEmail, SiteEmailPart } from "./wire/email.ts";
 
 export { FieldsSchema } from "./fields/fields-schema.ts";
 export { PermissionSchema } from "./shared-schema.ts";
@@ -53,8 +53,21 @@ export const PressedBySchema = Schema.Struct({
 
 const EmailRow = Schema.Tuple([Schema.String, Schema.String]);
 const EmailLink = Schema.Struct({ label: Schema.String, url: Schema.String });
-export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
+export const EmailRecipientSchema = Schema.Union([
+  Schema.String,
+  Schema.Struct({ staff: PermissionSchema }),
+]);
+const designParts = [
   Schema.Struct({ heading: Schema.String }),
+  Schema.Struct({ button: EmailLink }),
+  Schema.Struct({ picture: Schema.Struct({ url: Schema.String, alt: Schema.String }) }),
+] as const;
+export const SiteEmailPartSchema: Schema.Codec<SiteEmailPart> = Schema.Union([
+  ...designParts,
+  Schema.Struct({ text: Schema.String }),
+]);
+export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
+  ...designParts,
   Schema.Struct({
     text: Schema.Union([
       Schema.String,
@@ -62,7 +75,6 @@ export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
     ]),
   }),
   Schema.Struct({ small: Schema.String }),
-  Schema.Struct({ button: EmailLink }),
   Schema.Struct({ link: EmailLink }),
   Schema.Struct({ code: Schema.String }),
   Schema.Struct({

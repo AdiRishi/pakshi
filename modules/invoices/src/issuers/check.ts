@@ -43,12 +43,12 @@ const checkSeries = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind) {
   if (used) return yield* wrong(formats[kind], forStaff.said("issuer.numbersTaken"));
 });
 
-const checkTaxNumber = Effect.fnUntraced(function* ({ place, taxNumber }: Issuer) {
+const checkTaxNumber = Effect.fnUntraced(function* ({ place, taxNumber, collects }: Issuer) {
   const { name, example, pattern, isNeeded, regionOf } = rulesOf(place.country).taxNumber;
   const typed = taxNumber.replaceAll(/\s/gu, "");
   const { payments } = (yield* Call).release.definition;
   if (typed === "") {
-    if (isNeeded && payments?.tax)
+    if (isNeeded && (payments?.tax || collects.length))
       return yield* wrong("taxNumber", forStaff.said("issuer.needsTaxNumber", { name }));
     return;
   }

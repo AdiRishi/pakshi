@@ -20,6 +20,7 @@ import { refuseWithoutPrice } from "../prices/set.ts";
 import { again, changed } from "../refusals.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
+import { checkKinds } from "../tax/kinds.ts";
 import { categoriesOfNew, namedByCategories, readShelves } from "./categories.ts";
 import { writeOptions } from "./options.ts";
 import { optionsOf } from "./product.ts";
@@ -93,6 +94,9 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
     fields: Object.keys(variantFacts),
   });
   yield* refuseWithoutPrice(shown);
+  yield* checkKinds(
+    shown.flatMap(({ values: { taxClass } }) => (typeof taxClass === "string" ? [taxClass] : [])),
+  );
   const listed = JSON.stringify(shown);
   const taking = yield* takeVariants(
     sql`SELECT value ->> 'entry' AS product, value ->> 'item' AS variant
