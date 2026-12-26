@@ -2,7 +2,6 @@ import type { SiteLook } from "@repo/definition";
 import {
   isTruePath,
   localProofHeader,
-  requestHeaderName,
   studioOriginPath,
   type SiteCaller,
 } from "@repo/definition/hosting";
@@ -79,10 +78,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     contextOf({
       work,
       site: { ask, definition },
-      askRuntime: (call) => {
-        call.headers.set(requestHeaderName, work.request);
-        return release.ask(env, call, work, { isOwn: true, readUser });
-      },
+      askRuntime: (call) => release.ask(env, call, work, readUser),
       findSecret: (name) => findText(env, name),
       workflows: env.WORKFLOWS,
       onlyLooks: env.PREVIEW !== undefined,
@@ -170,7 +166,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
           receive(registry.webhooks, webhook, request, { scope: business, work }),
         );
       if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
-        return release.ask(env, new Request(request), work, { readUser });
+        return release.ask(env, new Request(request), work, readUser);
       const isTrue = await isFromRuntime(request, env, work, caller);
       if (!isTrue)
         return new Response("Not found", {
@@ -241,7 +237,9 @@ async function isFromRuntime(
 }
 
 async function studioOrigin({ askRuntime }: Context) {
-  const response = await askRuntime(new Request(new URL(studioOriginPath, "https://runtime")));
+  const response = await askRuntime(
+    () => new Request(new URL(studioOriginPath, "https://runtime")),
+  );
   return response.ok ? (URL.parse(await response.text())?.origin ?? null) : null;
 }
 

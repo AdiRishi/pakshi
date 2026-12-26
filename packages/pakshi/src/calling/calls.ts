@@ -92,11 +92,13 @@ function onSystem(call: string, input: Parameters<Ask>[1], extension: string | n
 }
 
 async function send(context: Context, message: CallMessage, files: readonly File[]) {
-  const request = new Request("https://runtime/call", {
-    method: "POST",
-    body: callBody(JSON.stringify(message), files),
-    ...(!files.length && { headers: { "Content-Type": "application/json" } }),
-  });
+  const body = callBody(JSON.stringify(message), files);
+  const request = () =>
+    new Request("https://runtime/call", {
+      method: "POST",
+      body,
+      ...(typeof body === "string" && { headers: { "Content-Type": "application/json" } }),
+    });
   const response = await context.askRuntime(request).catch((cause: unknown) => {
     const why = cause instanceof Error ? cause.message : String(cause);
     throw new RuntimeUnreachable(`Pakshi gave no answer to ${message.call}. ${why}`, { cause });

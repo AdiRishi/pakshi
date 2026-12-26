@@ -277,7 +277,7 @@ export async function startTestSite<S extends AnySite>(
   const surroundings = contextOf({
     work: beginWork(crypto.randomUUID(), false),
     site: { definition, ask: callerOf({ ...caller, actor: "visitor" }) },
-    askRuntime: (request) => PAKSHI.fetch(request),
+    askRuntime: (makeRequest) => PAKSHI.fetch(makeRequest()),
     findSecret: (name) => secrets.get(name),
     workflows: runs.binding,
     onlyLooks: false,
