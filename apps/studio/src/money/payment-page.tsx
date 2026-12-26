@@ -1,3 +1,4 @@
+import { labelOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
@@ -21,7 +22,7 @@ import { useState } from "react";
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { ask } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
-import { nameOf, titleIn, type Titles } from "../fields/describe.ts";
+import { titleIn, type Titles } from "../fields/describe.ts";
 import { Reference } from "../fields/show.tsx";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
@@ -213,7 +214,7 @@ function Details({ payment }: { payment: Payment }) {
         [text.credit, credit.$money[0] > 0 && money(credit)],
         [text.left, payment.refunded && money(payment.left)],
         ...Object.entries(payment.metadata).map(
-          ([key, value]) => [nameOf(key, {}), value] as const,
+          ([key, value]) => [labelOf(key, {}), value] as const,
         ),
         [
           text.reference(provider ?? ""),

@@ -1,4 +1,5 @@
 import type { Json, StoredImage } from "@repo/definition/wire";
+import { ProgressBar } from "@repo/ui";
 import clsx from "clsx";
 import { FileText, ImagePlus, Trash2, Upload } from "lucide-react";
 import { createContext, use, useRef, useState, type DragEvent, type ReactNode } from "react";
@@ -73,12 +74,9 @@ export function Drop({ accept, action, hint, icon, upload, children, remove, lib
           </>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <progress
-              value={share}
-              max={1}
-              aria-label={t("files.sending")}
-              className="[&::-webkit-progress-bar]:bg-wash [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:bg-accent h-1.5 min-w-0 flex-1 appearance-none overflow-hidden rounded-full"
-            />
+            <div className="min-w-0 flex-1">
+              <ProgressBar label={t("files.sending")} done={share} of={1} />
+            </div>
             <span className="w-11 text-right">
               {share.toLocaleString(i18n.language, { style: "percent" })}
             </span>
