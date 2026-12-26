@@ -146,7 +146,7 @@ await hall.payments.refund(
 );
 await hall.payments.refund({ hires: hire.id });
 if (hire.paymentId) await hall.payments.refund(hire.paymentId, { keep: true });
-await hall.payments.start({
+await hall.system.payments.start({
   title: "The rest",
   amount: money(3, "GBP"),
   returnTo: "/",
@@ -194,7 +194,7 @@ await bunkhouse.payments.start({
   returnTo: "/",
   ...(monthly && { every: "month" as const }),
 });
-await bunkhouse.payments.start({
+await bunkhouse.system.payments.start({
   title: "Locker",
   amount: money(8, "GBP"),
   returnTo: "/",

@@ -35,6 +35,8 @@ export interface Confirmation {
   readonly seen: string;
   /** Who pays. The page has checked that they may. */
   readonly accountId: string | null;
+  /** The browser that finds the payment again, if nobody is signed in. */
+  readonly guest: string | null;
   readonly email: string | null;
   readonly name: string | null;
   /** For the tax and the invoice. */
@@ -88,7 +90,7 @@ export const confirm = Effect.fnUntraced(function* (
 
 const agree = Effect.fnUntraced(function* (
   id: string,
-  { at, seen, accountId, email, name, place, beside, language }: Confirmation,
+  { at, seen, accountId, guest, email, name, place, beside, language }: Confirmation,
 ) {
   const now = yield* Clock.currentTimeMillis;
   const found = yield* (yield* Books).payments.one(id);
@@ -97,6 +99,7 @@ const agree = Effect.fnUntraced(function* (
   const payment = {
     ...found,
     accountId: accountId ?? found.accountId,
+    guest: accountId === null ? guest : found.guest,
     buyerEmail: email ?? found.buyerEmail,
     buyerName: name ?? found.buyerName,
     buyerPlace: place ?? found.buyerPlace,
@@ -134,23 +137,25 @@ const prepare = Effect.fnUntraced(function* (
   const amount = deal?.waits ? 0 : offer.due;
   const keepsCard = payment.every !== null && alone !== null;
 
-  const before = yield* attempts.find(sql`payment_id = ${payment.id}`);
-  const older = before.find(canBePaid);
-  if (older) {
-    const isHere = older.provider === name && older.account === provider.account;
-    return {
-      attempt: older,
-      isOver: !isHere || !isTheSame(older, payment, deal, amount, now),
-    } as const;
-  }
-
   const who = {
     accountId: payment.accountId,
+    guest: payment.guest,
     buyerEmail: payment.buyerEmail,
     buyerName: payment.buyerName,
     buyerPlace: payment.buyerPlace,
     language: language.tag,
   };
+
+  const before = yield* attempts.find(sql`payment_id = ${payment.id}`);
+  const older = before.find(canBePaid);
+  if (older) {
+    const isHere = older.provider === name && older.account === provider.account;
+    const isOver = !isHere || !isTheSame(older, payment, deal, amount, now);
+    // Two people can have the address, and whoever agreed last goes on to pay.
+    if (!isOver) yield* payments.update(payment.id, who);
+    return { attempt: older, isOver } as const;
+  }
+
   const agreed = { ...payment, language: language.tag };
   if (amount === 0 && !(keepsCard && alone.savesForNothing))
     return yield* deliver(agreed, null, deal).pipe(

@@ -436,12 +436,17 @@ const tidy = { title: "x", amount: money(1, "GBP"), returnTo: "/" } as const;
 // 85 to 100: new in draft 6
 // 85. A bill without a name
 // @ts-expect-error
-await bunkhouse.payments.start({ ...tidy, for: { stays: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, for: { stays: "id" } });
 // 86. A subscription with a name
 // @ts-expect-error
-await bunkhouse.payments.start({ ...tidy, for: { lockers: "id" }, every: "month", once: "locker" });
+await bunkhouse.system.payments.start({
+  ...tidy,
+  for: { lockers: "id" },
+  every: "month",
+  once: "locker",
+});
 // 87. A subscription for a record that also creates one
-await bunkhouse.payments.start({
+await bunkhouse.system.payments.start({
   ...tidy,
   for: { lockers: "id" },
   every: "month",
@@ -515,7 +520,7 @@ defineSite({
 look((await bunkhouse.payments.list({ stays: "id" })).map(({ buyer }) => buyer.email));
 // 100. A renewing payment for content
 // @ts-expect-error
-await bunkhouse.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
 
 // 101 to 110: new in draft 7
 const slots = {
@@ -1454,3 +1459,6 @@ await school.system.payments.subscriptions();
 // 263. A cart without a visitor
 // @ts-expect-error
 await store.system.shop.checkout({ returnTo: "/" });
+// 267. A bill in a page for a record that nobody owns
+// @ts-expect-error
+await bunkhouse.payments.start({ ...tidy, for: { stays: "id" }, once: "rest" });

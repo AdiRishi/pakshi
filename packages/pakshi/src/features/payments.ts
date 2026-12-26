@@ -225,13 +225,19 @@ type Renews<S extends SiteDefinition> = FirstPrice<S> & {
         opens?: never;
       }
   );
+/** In a page, the visitor pays for a record of their own. */
+type OnlyOwned<S extends SiteDefinition> = {
+  readonly [N in keyof S["data"]]?: S["data"][N] extends { readonly owned: true }
+    ? unknown
+    : Problem<`${N & string} has no owner, so only the business starts a payment for its records. Use site.system.payments.start.`>;
+};
 /** Money for a record that exists. */
-type ForRecord<S extends SiteDefinition> = {
+type ForRecord<S extends SiteDefinition, A extends Actor> = {
   /**
    * The record, as in `{ stays: stay.id }`. Refunding it gives this back too. In a page, only its
-   * owner can name one with `owned: true`. Anybody can pay at the `url`.
+   * owner can name it. `site.system` starts it for anybody else, and anybody can pay at the `url`.
    */
-  for: OneRecord<S>;
+  for: OneRecord<S> & (A extends "visitor" ? OnlyOwned<S> : unknown);
   creates?: Problem<"for is a record that exists. Start another payment to create one.">;
   until?: never;
 } & (
@@ -276,7 +282,7 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
    * and from `creates` "duplicate" and "full".
    */
   start(
-    payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S>),
+    payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S, A>),
   ): Promise<{ readonly id: string; readonly url: string }>;
   /** `site` finds only what the visitor paid themselves, and `site.system` any. */
   get(id: string): Promise<PaymentOf<S> | null>;

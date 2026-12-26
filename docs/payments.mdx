@@ -133,7 +133,7 @@ On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cos
 | A booking, a ticket, an entry in a list | `creates: { bookings: { ... } }` |
 | Access to a course or a film | `opens: { courses: course.id }`, and `until` if it ends |
 | Something that renews | [`every: "month"`](./subscriptions.mdx) |
-| A bill for a record that exists | `for: { bookings: booking.id }` and `once: "rest"` |
+| A bill for a record that exists | `for: { bookings: booking.id }` and `once: "rest"`, as in [A deposit now, the rest later](#a-deposit-now-the-rest-later) |
 | Nothing, for a donation | only `title`, `amount` and `returnTo`, as below |
 | Goods from a basket | [the shop](./shop.mdx) |
 
@@ -229,7 +229,7 @@ async function askForTheRest(bookingId: string) {
 
 **Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. The bill stays with whoever it was for. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer.
 
-In a page, `site.payments.start` takes a record with `owned: true` only from its owner. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does:
+In a page, `site.payments.start` takes a record only from its owner, so it needs `owned: true`. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does. Whoever pays it finds the payment with `site.payments.get` in the same browser.
 
 ```ts
 /** For the button on the page that the link opens. */

@@ -59,6 +59,7 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
     at,
     seen: textOf(shown.offer),
     accountId: payment.accountId,
+    guest: payment.guest,
     email,
     name: null,
     place: null,

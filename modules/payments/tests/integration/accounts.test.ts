@@ -4,7 +4,7 @@ import { Database, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { browserOf, business, createRecord, listOf } from "../people.ts";
+import { browserOf, business, createRecord, listOf, startAs } from "../people.ts";
 import { day, openSite } from "../site.ts";
 
 const move = (guest: string, account: string) =>
@@ -23,39 +23,51 @@ it("gives to an account what the same browser bought before", async () => {
   expect(await guest.payment(id)).toBeNull();
 });
 
-it("leaves a bill with whoever it is for, also if somebody else starts it again", async () => {
+it("sells a stranger nothing for a record, and leaves its bill with whoever pays", async () => {
   const site = await openSite();
   const stay = await createRecord(site, "stays", { name: "Loft" });
   const rest = { title: "The rest", for: { stays: stay }, once: "rest" } as const;
-  const [anna, other] = [browserOf(site, null, "guest-1"), browserOf(site, null, "guest-2")];
-  const eve = browserOf(site, "eve");
-  const bill = await anna.start({ ...rest, email: "anna@home.example" });
-  const isAnnas = async () => {
-    expect(await anna.payment(bill.id)).toMatchObject({ buyer: { email: "anna@home.example" } });
-    for (const who of [eve, other]) expect(await who.payment(bill.id)).toBeNull();
-  };
+  const [anna, eve] = [browserOf(site, null, "guest-1"), browserOf(site, "eve")];
+  const stranger = { ...eve, start: startAs(site, eve.visitor) };
+  for (const sale of [rest, { ...rest, once: null, every: "month" } as const])
+    await expect(stranger.start(sale)).rejects.toMatchObject({
+      code: "invalid",
+      fix: expect.stringContaining("site.system.payments.start"),
+    });
 
-  for (const who of [eve, other])
-    for (const email of [undefined, "eve@home.example"]) {
-      expect(await who.start({ ...rest, ...(email && { email }) })).toEqual(bill);
-      await isAnnas();
-    }
-  // A new price from the site's code still counts.
-  await eve.start({ ...rest, amount: 1500 });
-  expect(await anna.payment(bill.id)).toMatchObject({ amount: { $money: [1500, "GBP"] } });
-
-  // Eve pays it at the address, and it stays Anna's.
-  await eve.payAt(bill.url);
-  await isAnnas();
-  await expect(eve.refund(bill.id)).rejects.toMatchObject({ code: "not_found" });
+  // The site's code has found the record by Anna's link, and starts it for her.
+  const bill = await business(site).start({ ...rest, email: "anna@home.example" });
+  // Eve has the address too, and changes her mind at the bank.
+  const other = browserOf(site, null, "guest-2");
+  await other.agree(bill.url);
+  await anna.payAt(bill.url);
+  expect(await anna.payment(bill.id)).toMatchObject({ status: "paid" });
+  for (const who of [eve, other]) {
+    expect(await who.payment(bill.id)).toBeNull();
+    await expect(who.refund(bill.id)).rejects.toMatchObject({ code: "not_found" });
+  }
   await anna.refund(bill.id);
+});
 
-  // The business wrote to Ben, and he is the one who asks for it again.
-  const sauna = { ...rest, title: "Sauna", once: "sauna" };
-  const sent = await business(site).start({ ...sauna, email: "ben@home.example" });
-  const ben = browserOf(site, "ben");
-  expect(await eve.start(sauna)).toEqual(sent);
-  expect(await ben.start(sauna)).toEqual(sent);
+it("changes nothing about the buyer of a bill that somebody else starts again", async () => {
+  const site = await openSite();
+  const horse = await createRecord(site, "horses", { name: "Moor", accountId: "asha" });
+  const shoes = { title: "Shoes", for: { horses: horse }, once: "shoes" } as const;
+  const [asha, ben] = [browserOf(site, "asha"), browserOf(site, "ben")];
+  const bill = await asha.start(shoes);
+  await site.rows("UPDATE records_horses SET account_id = 'ben'");
+  expect(await ben.start({ ...shoes, amount: 1500, email: "ben@home.example" })).toEqual(bill);
+  expect(await ben.payment(bill.id)).toBeNull();
+  expect(await asha.payment(bill.id)).toMatchObject({
+    buyer: { email: "asha@home.example" },
+    // The new price comes from the site's code.
+    amount: { $money: [1500, "GBP"] },
+  });
+
+  // The business wrote to Ben, and he asks for it again.
+  const saddle = { ...shoes, title: "Saddle", once: "saddle" };
+  const sent = await business(site).start({ ...saddle, email: "ben@home.example" });
+  expect(await ben.start(saddle)).toEqual(sent);
   expect(await ben.payment(sent.id)).toMatchObject({ accountId: "ben" });
 });
 

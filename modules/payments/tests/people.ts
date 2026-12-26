@@ -41,7 +41,8 @@ interface Paying {
   readonly bounces?: boolean;
 }
 
-const startAs =
+/** Starts a payment for this visitor, or for the business. */
+export const startAs =
   (site: TestSite, visitor: Visitor | null) =>
   ({ amount = 1000, currency = "GBP", email, ...sale }: Sale) =>
     site.call(
@@ -83,7 +84,9 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
     return pageOf(await site.fetchPage(request, { visitor }));
   };
 
-  const start = startAs(site, visitor);
+  /** For a record without an owner, the site's code finds it by a link and starts as the business. */
+  const start = (sale: Sale) =>
+    startAs(site, sale.for && !("horses" in sale.for) ? null : visitor)(sale);
 
   /** Presses the button of a payment's page as it was when they opened it. */
   const press = (url: string, { html }: SeenPage, answers: Paying["answers"] = {}) =>

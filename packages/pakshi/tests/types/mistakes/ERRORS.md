@@ -2,9 +2,9 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 265 mistakes.
-- 154 answer with a sentence of Pakshi's in the first line.
-- 10 have the sentence in a later line.
+- 266 mistakes.
+- 156 answer with a sentence of Pakshi's in the first line.
+- 9 have the sentence in a later line.
 - 101 are TypeScript's own message.
 
 ## 1. Code writes content
@@ -625,7 +625,7 @@ for: { classes: "x" },
 ```
 
 ```text
-Object literal may only specify known properties, and 'classes' does not exist in type '{ readonly bookings: string; } & {}'.
+Type 'string' is not assignable to type 'Problem<"classes has no owner, so only the business starts a payment for its records. Use site.system.payments.start.">'.
 ```
 
 ## 65. A whole refund that says `once`
@@ -813,7 +813,7 @@ Property '"Staff can't fill in sold when they add a record. Give it a default, o
 ## 85. A bill without a name
 
 ```ts
-await bunkhouse.payments.start({ ...tidy, for: { stays: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, for: { stays: "id" } });
 ```
 
 ```text
@@ -824,7 +824,7 @@ Property 'every' is missing in type '{ title: "x"; amount: Amount<"GBP">; return
 ## 86. A subscription with a name
 
 ```ts
-await bunkhouse.payments.start({ ...tidy, for: { lockers: "id" }, every: "month", once: "locker" });
+await bunkhouse.system.payments.start({
 ```
 
 ```text
@@ -956,7 +956,7 @@ look((await bunkhouse.payments.list({ stays: "id" })).map(({ buyer }) => buyer.e
 ## 100. A renewing payment for content
 
 ```ts
-await bunkhouse.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
+await bunkhouse.system.payments.start({ ...tidy, every: "month", for: { dorms: "id" } });
 ```
 
 ```text
@@ -991,7 +991,6 @@ await cookery.payments.start({
 
 ```text
 Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; every?: "year" | undefined; }' is not assignable to parameter of type 'Sale<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "hello@millstreet.example"; }; data…'.
-Property 'for' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; every?: "year" | undefined; }' but required in type '{ for: { readonly bookings: string; } & {}; creates?: Problem<"for is a record that exists. Start another payment to create one."> | undefined; until?: undefine…'.
 ```
 
 ## 104. A place for a box that may be ticked
@@ -2721,4 +2720,14 @@ await store.system.shop.checkout({ returnTo: "/" });
 
 ```text
 Object literal may only specify known properties, and 'returnTo' does not exist in type 'Problem<"site.system has no visitor, and a cart belongs to one. Use site.shop in a page.">'.
+```
+
+## 267. A bill in a page for a record that nobody owns
+
+```ts
+await bunkhouse.payments.start({ ...tidy, for: { stays: "id" }, once: "rest" });
+```
+
+```text
+Type 'string' is not assignable to type 'string & Problem<"stays has no owner, so only the business starts a payment for its records. Use site.system.payments.start.">'.
 ```
