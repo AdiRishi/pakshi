@@ -47,6 +47,11 @@ export interface Field<
 /** Leaves the flags out. With them, TypeScript would infer `boolean` for `optional: true` inside a nested field. */
 export type Fields = { readonly [name: string]: { readonly kind: string } };
 
+/** The names of the fields with this `visitor`. */
+export type KeptAs<V extends "read" | "hidden", F extends Fields> = keyof {
+  [K in keyof F as F[K] extends { readonly visitor: V } ? K : never]: true;
+};
+
 export interface ListField<
   F extends Fields,
   O extends boolean,
@@ -131,6 +136,9 @@ interface Common<O extends boolean, P extends boolean, S extends May, V extends 
    * fill it in when they join, and change it on their account page. With "read" they see it there,
    * and only staff and your code set it, such as the partner that they belong to. With "hidden" they
    * are never shown it. A required one that they can't fill in needs a default.
+   *
+   * In a `form()`, "hidden" keeps the field for staff and for your code. A value for it that comes from a
+   * visitor is refused.
    */
   visitor?: V;
   /**

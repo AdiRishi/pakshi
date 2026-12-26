@@ -1,4 +1,9 @@
-import type { CollectionDefinition, FieldDefinition, Fields } from "@repo/definition";
+import {
+  type CollectionDefinition,
+  type FieldDefinition,
+  type Fields,
+  sentByVisitors,
+} from "@repo/definition";
 import { holdsMany, keyOf, nameFromSql, nameInSql } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
@@ -105,6 +110,17 @@ export interface Collection {
   readonly fields: ReadonlyMap<string, StoredField>;
   /** The columns of what Pakshi keeps for every entry or record, by their public names. */
   readonly system: ReadonlyMap<string, string>;
+}
+
+/**
+ * The fields that say what an entry is, for its title, an answer to it and whatever quotes it. What the
+ * business notes beside the answer of a visitor isn't among them.
+ */
+export function describingFields({ definition, fields }: Collection): readonly StoredField[] {
+  const all = [...fields.values()];
+  if (definition.made !== "form") return all;
+  const sent = sentByVisitors(definition.fields);
+  return all.filter(({ name }) => Object.hasOwn(sent, name));
 }
 
 /**
