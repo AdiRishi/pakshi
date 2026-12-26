@@ -101,6 +101,13 @@ it("does something to all that match but a few, and says why one stayed", async 
   await expect(desk.callMany("records.delete", remove, bookings, another)).rejects.toMatchObject({
     code: "invalid",
   });
+
+  // An erase takes the name out of the answer too, which stays for a day.
+  await olga.call("records.delete", { ...booking, forever: true });
+  await olga.call("records.delete", { collection: "rooms", id: "Room 12", forever: true });
+  const again = await desk.callMany("records.delete", remove, chosen, { id });
+  expect(again).toMatchObject({ done: 42, refused: [{ id: "Room 12", name: null }] });
+  expect(again.refused[0]?.message).not.toContain("Room");
 });
 
 it("goes on after a broken connection, and leaves alone what a colleague changed", async () => {

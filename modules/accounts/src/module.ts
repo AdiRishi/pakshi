@@ -27,7 +27,7 @@ import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
 import { findPeople } from "./people/finds.ts";
 import { chooseAccounts } from "./people/list.ts";
-import { accountThing } from "./people/thing.ts";
+import { accountThing, emailThing } from "./people/thing.ts";
 import { rateLimitLayer } from "./rate-limit.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
 import { migrations } from "./tables.ts";
@@ -42,7 +42,7 @@ export const accountsModule: Module<Database | Site> = {
   backup: { without: ["accounts_sessions", "accounts_sign_ins"] },
   calls: AccountsCalls.merge(LimitCalls),
   staff: AccountsStaffCalls,
-  things: { account: accountThing },
+  things: { account: accountThing, sent_email: emailThing },
   jobs: AccountsJobs,
   prepare: prepareAccounts,
   leavesBehind,

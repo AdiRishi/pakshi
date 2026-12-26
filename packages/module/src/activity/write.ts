@@ -1,4 +1,4 @@
-import { SaidSchema } from "@repo/definition/schema";
+import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -23,6 +23,9 @@ export const LoggedChange = Schema.Struct({
   before: KeptValue,
   after: KeptValue,
   entry: Schema.optionalKey(Schema.Struct({ collection: Schema.String, id: Schema.String })),
+  needs: Schema.optionalKey(PermissionSchema),
+  /** Somebody erased the values since. */
+  isForgotten: Schema.optionalKey(Schema.Literal(true)),
 });
 type LoggedChange = typeof LoggedChange.Type;
 const Changes = Schema.fromJsonString(Schema.Array(LoggedChange));
@@ -44,7 +47,7 @@ function compare(before: Thing | null, after: Thing | null): readonly LoggedChan
     const field = is ?? was;
     const [old, next] = [was?.value ?? null, is?.value ?? null];
     if (!field || isSame(old, next)) return [];
-    const { label, of, entry } = field;
+    const { label, of, entry, needs } = field;
     return [
       {
         name,
@@ -53,6 +56,7 @@ function compare(before: Thing | null, after: Thing | null): readonly LoggedChan
         after: cut(next),
         ...(of && { of }),
         ...(entry && { entry }),
+        ...(needs && { needs }),
       },
     ];
   });
@@ -86,7 +90,7 @@ const joined = (first: readonly LoggedChange[], then: readonly LoggedChange[]) =
 
 interface Deed {
   readonly operation: string;
-  /** The whole name of the sentence about it. Its places are {thing} and {button}. */
+  /** The whole name of the sentence about it. Its places are {thing} and {note}. */
   readonly did: string;
   readonly thing: Thing | null;
   /** For a line that several requests write together. */
@@ -260,7 +264,8 @@ export const forgetNames = Effect.fnUntraced(function* (
         ];
   return [
     sql<object>`UPDATE pakshi_activity SET thing_name = NULL, changes = (
-      SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL), '$.of'))
+      SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL,
+        '$.isForgotten', json('true')), '$.of'))
       FROM json_each(changes)) WHERE ${lines}`,
     // What stayed as it was when somebody did something to many.
     sql<object>`UPDATE pakshi_work_items SET name = NULL, message = NULL

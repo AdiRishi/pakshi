@@ -29,6 +29,8 @@ export interface LoggedField {
   /** What the field belongs to, if there are several of it, such as "Size: S". An erase forgets it. */
   readonly of?: string;
   readonly value: KeptValue;
+  /** What somebody needs to read the value, if they may read the rest. */
+  readonly needs?: Permission;
   /** What the field is about, if the label can't name it. */
   readonly entry?: { readonly collection: string; readonly id: string };
 }
@@ -53,7 +55,7 @@ export interface Thing {
   readonly accountId?: string | null;
   /** It is about a person, so the log forgets the name once the thing is gone for good. */
   readonly isPersonal?: boolean;
-  /** What else tells this deed from others, such as the button that somebody pressed. */
+  /** What else the sentence says, as {note}, such as the button that somebody pressed. */
   readonly note?: string;
   /** The whole name of another sentence, for an operation that does more than one kind of thing. */
   readonly did?: string;

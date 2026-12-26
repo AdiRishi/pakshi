@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { inDatabase } from "../support/database.ts";
 import {
   advanceTo,
+  askAsSite,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -176,8 +177,8 @@ it("keeps who did what, also from somebody who deletes or erases what they chang
   ]);
   const erased = await about("ravi");
   expect(erased).toMatchObject([
-    { by, operation: "records.delete", thing: { name: null } },
-    { by, changes: [{ label: "Name", before: null, after: null }] },
+    { by, says: "Erased an entry of Bookings for good", thing: { name: null } },
+    { by, changes: [{ label: "Name", before: null, after: null, isForgotten: true }] },
     { operation: "records.create" },
   ]);
   expect(JSON.stringify(erased)).not.toContain("Mallory");
@@ -195,7 +196,9 @@ it("forgets who somebody was together with their account", async () => {
     "accounts.create",
     "staff.link_for_owner",
   ]);
-  expect(lines[1]?.changes).toMatchObject([{ label: "Name", before: null, after: null }]);
+  expect(lines[1]?.changes).toMatchObject([
+    { label: "Name", before: null, after: null, isForgotten: true },
+  ]);
   expect(JSON.stringify(lines)).not.toMatch(/asha r|asha@/iu);
 });
 
@@ -216,4 +219,34 @@ it("writes down who put an email into other words, in which language", async () 
     thing: { kind: "email", id: "payments.paid" },
     changes: [{ label: "Subject (français)", before: "Merci", after: "Merci : {title}" }],
   });
+});
+
+it("shows an email that a button sent on the person who got it", async () => {
+  const { olga, accountId } = await openDesk();
+  const pressedBy = {
+    id: "olga",
+    name: "Olga",
+    press: "1",
+    button: "Remind everybody",
+    permissions: [],
+    hasAuthenticator: false,
+    passedSecondStep: false,
+  };
+  const email = { text: "See you.", replyTo: null, unsubscribe: null, once: null, secret: false };
+  for (const to of ["asha@home.example", "nobody@home.example"])
+    await askAsSite("email.send", { ...email, to, subject: "Tomorrow at six" }, pressedBy);
+  // A job has no member of staff behind it.
+  await askAsSite("email.send", { ...email, to: "asha@home.example", subject: "News" }, null);
+
+  const person = { kind: "person", collection: null, id: accountId };
+  const [line, ...others] = await linesFor(olga, { thing: person });
+  expect(line).toMatchObject({
+    says: 'Sent the email "Tomorrow at six", with the button "Remind everybody"',
+    by: { name: "Olga" },
+    changes: [{ label: "To", after: "asha@home.example" }],
+  });
+  expect(others.map(({ operation }) => operation)).toEqual(["accounts.create"]);
+  const wim = await openAsColleague(olga, "Wim", "watcher");
+  const [seen] = await linesFor(wim, { search: "tomorrow" });
+  expect(seen).toMatchObject({ says: expect.stringContaining("Tomorrow at six"), changes: [] });
 });

@@ -9,6 +9,8 @@ export const en = {
   "field.locked": 'Your role can\'t change "{label}". An owner of the site can.',
   "find.people": "People",
   "log.name": "Name",
+  "log.secretEmail": "A secret email",
+  "log.to": "To",
   "person.changed": "This account has changed in the meantime. Open it again to see how.",
   "person.gone": "This account isn't there any more.",
   "email.code": "Code for signing in",
