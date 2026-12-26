@@ -1,55 +1,55 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
+import { Button, Disclosure } from "@repo/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { api } from "../api.ts";
-import { Button } from "../components/button.tsx";
-import { toasts } from "../components/toasts.tsx";
-import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import { entryQuery } from "./data.ts";
 import type { Opened } from "./draft.ts";
-
-type Address = Opened["addresses"][number];
+import { words } from "./editor-words.ts";
 
 interface AddressesProps {
   entry: { collection: string; id: string };
-  addresses: readonly Address[];
+  addresses: Opened["addresses"];
+  /** Links to the page of visitors are for whoever may publish it. */
+  canFree: boolean;
 }
 
 /** Links to an address that a page had before still lead to it. That is worth knowing, and rarely changed. */
-export function Addresses({ entry, addresses }: AddressesProps) {
-  const { t } = useTranslation();
+export function Addresses({ entry, addresses, canFree }: AddressesProps) {
+  const text = useWords(words);
   const client = useQueryClient();
-  const explain = useExplain();
+  const [isOpen, setIsOpen] = useState(false);
   const old = addresses.filter(({ isCurrent }) => !isCurrent);
-  const free = useMutation({
-    mutationFn: ({ field, language, slug }: Address) =>
-      api.call("content.free_address", { ...entry, field, language, slug }),
-    onSuccess: () =>
-      client.invalidateQueries({ queryKey: entryQuery(entry.collection, entry.id).queryKey }),
-    onError: (error) => toasts.add({ type: "error", title: explain(error) }),
-  });
   if (!old.length) return null;
   return (
-    <details className="border-line mt-10 border-t pt-6">
-      <summary className="font-medium">{t("addresses.title", { count: old.length })}</summary>
-      <p className="text-muted-foreground mt-2 max-w-[60ch] text-pretty">{t("addresses.help")}</p>
-      <ul className="divide-line mt-3 divide-y">
-        {old.map((address) => (
-          <li
-            key={`${address.language} ${address.field} ${address.slug}`}
-            className="flex items-center justify-between gap-4 py-2"
-          >
-            <span className="min-w-0 wrap-anywhere">{address.slug}</span>
-            <Button
-              variant="quiet"
-              pending={free.isPending && free.variables === address}
-              onClick={() => free.mutate(address)}
+    <Disclosure title={text.oldAddresses(old.length)} isOpen={isOpen} onOpenChange={setIsOpen}>
+      <div className="grid gap-3 pt-2 pb-4">
+        <p className="text-muted-foreground max-w-prose text-pretty">{text.oldAddressesWhy}</p>
+        <ul className="divide-border border-border divide-y border-y">
+          {old.map(({ field, language, slug }) => (
+            <li
+              key={`${language} ${field} ${slug}`}
+              className="flex items-center justify-between gap-4 py-1"
             >
-              {t("addresses.free")}
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </details>
+              <span className="min-w-0 wrap-anywhere">{slug}</span>
+              {canFree && (
+                <Button
+                  variant="quiet"
+                  label={text.letGo}
+                  about={slug}
+                  onAction={async () => {
+                    await api.call("content.free_address", { ...entry, field, language, slug });
+                    await client.invalidateQueries({
+                      queryKey: entryQuery(entry.collection, entry.id).queryKey,
+                    });
+                  }}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Disclosure>
   );
 }

@@ -2,7 +2,7 @@ import { inLanguages } from "../i18n/words.ts";
 import { words as ofLists } from "../lists/words.ts";
 
 /** French writes a language with a small letter inside a sentence. */
-const inside = (language: string) => language.charAt(0).toLowerCase() + language.slice(1);
+export const inside = (language: string) => language.charAt(0).toLowerCase() + language.slice(1);
 
 export const words = inLanguages({
   en: {
