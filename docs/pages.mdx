@@ -39,8 +39,8 @@ const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Eur
 
 /** For a page: a GET that reads. */
 export const listTools = createServerFn().handler(async () => {
-  const { items } = await site.data.tools.list({ orderBy: { name: "asc" }, limit: 100 });
-  return items.map(({ id, name, publishedAt }) => ({ id, name, since: day.format(publishedAt) }));
+  const tools = await site.data.tools.all({ orderBy: { name: "asc" } });
+  return tools.map(({ id, name, publishedAt }) => ({ id, name, since: day.format(publishedAt) }));
 });
 
 const wish = z.object({ text: z.string().trim().min(1).max(200) });

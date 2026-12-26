@@ -96,7 +96,7 @@ export const openTaken = createServerFn()
     const { project } = await orNotFound(openForVisitor(data.name, "admin"));
     const [secrets, domain] = await Promise.all([
       readSecrets(project),
-      project.mainDomainId === null ? null : site.data.domains.get(project.mainDomainId),
+      project.mainDomainId === null ? null : site.data.domains.get({ id: project.mainDomainId }),
     ]);
     return { secrets, domain: domain?.hostname ?? null };
   });

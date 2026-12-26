@@ -5,8 +5,10 @@ import type { InputOf } from "@repo/module/contract";
 import {
   Call,
   checkLimit,
+  checkPage,
   type Chosen,
   Database,
+  type HowMuch,
   type Order,
   readPage,
   Refusal,
@@ -38,13 +40,6 @@ const mostWords = 8;
 const readRows = Schema.decodeUnknownEffect(Schema.Array(PersonRow));
 const readAccounts = Schema.decodeUnknownEffect(Schema.Array(Schema.toType(AccountRow)));
 
-interface Asked {
-  readonly limit?: number | undefined;
-  readonly cursor: string | null;
-  readonly total?: boolean | undefined;
-  readonly orderBy?: OrderBy | undefined;
-  readonly list: readonly Json[];
-}
 type OrderBy = NonNullable<Input<"list">["orderBy"]>;
 
 /** From À to ÿ. SQLite would put a name that begins with one of them behind Z. */
@@ -85,14 +80,14 @@ const rowsOf = Effect.fnUntraced(function* (wanted: Statement<object>, orderBy: 
 /** One page of people. `list` is what somebody asked, so that a cursor can't go on with another. */
 const readPeople = Effect.fnUntraced(function* (
   wanted: Statement<object>,
-  { list, orderBy, ...asked }: Asked,
+  list: readonly Json[],
+  howMuch: HowMuch,
+  orderBy?: OrderBy,
 ) {
   const page = yield* readPage({
     ...(yield* rowsOf(wanted, orderBy)),
+    ...howMuch,
     columns: personColumns,
-    limit: yield* checkLimit(asked.limit),
-    cursor: asked.cursor,
-    total: asked.total,
     list: ["accounts", ...list],
   });
   return { ...page, rows: yield* Effect.orDie(readRows(page.rows)) };
@@ -105,8 +100,10 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
 }: Input<"page">) {
   const { sql } = yield* Database;
   const wanted = sql`may_sign_in = 1 AND (${yield* filterAccounts(where, "site")})`;
-  const { rows, nextCursor } = yield* readPeople(wanted, { ...page, list: [where] });
-  return { items: yield* describeRows(yield* Effect.orDie(readAccounts(rows))), nextCursor };
+  const howMuch = yield* checkPage(page);
+  const { rows, nextCursor, total } = yield* readPeople(wanted, [where], howMuch);
+  const items = yield* describeRows(yield* Effect.orDie(readAccounts(rows)));
+  return { items, nextCursor, total };
 });
 
 /**
@@ -162,11 +159,13 @@ const wantedByStaff = Effect.fnUntraced(function* ({ search, where = {} }: Wante
 
 /** Everybody, for Studio. */
 export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"list">) {
-  const { search, where = {}, ...page } = asked;
-  const { rows, nextCursor, total, seen } = yield* readPeople(yield* wantedByStaff(asked), {
-    ...page,
-    list: [search, where],
-  });
+  const { search, where = {}, orderBy, cursor, total: withTotal } = asked;
+  const { rows, nextCursor, total, seen } = yield* readPeople(
+    yield* wantedByStaff(asked),
+    [search, where],
+    { limit: yield* checkLimit(asked.limit), cursor, total: withTotal },
+    orderBy,
+  );
   const fields = accountFields((yield* Call).release.definition);
   return { items: rows.map((row) => showListed(fields, row)), nextCursor, total, seen };
 });

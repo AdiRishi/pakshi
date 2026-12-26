@@ -101,18 +101,27 @@ export type Changes<F extends Fields> = {
     | (F[K] extends { optional: true } ? null : never);
 };
 
-type Ordered<V> = { readonly gt?: V; readonly gte?: V; readonly lt?: V; readonly lte?: V };
-interface Contains {
+/** At least one of them, because a filter that compares with nothing would match everything. */
+type AnyOf<T> = { [K in keyof T]-?: Required<Pick<T, K>> & T }[keyof T];
+export type Ordered<V> = AnyOf<{
+  readonly gt?: V;
+  readonly gte?: V;
+  readonly lt?: V;
+  readonly lte?: V;
+}>;
+type Letters = AnyOf<{
   /**
    * Finds these letters anywhere in the text. It takes A to Z as the same as a to z. Every other
    * letter has to be the same, also an accent: "école" finds neither "École" nor "ecole".
    */
-  readonly contains: string;
-}
+  readonly contains?: string;
+  /** The same at the start of the text. */
+  readonly startsWith?: string;
+}>;
 type Test<V> = V | { readonly not: V } | { readonly in: readonly V[] };
 export type Filter<X> =
   X extends Field<infer K, infer V, any, infer O, any, any>
-    ? | (K extends "text" | "slug" | "date" ? Test<string> | Ordered<string> | Contains : never)
+    ? | (K extends "text" | "slug" | "date" ? Test<string> | Ordered<string> | Letters : never)
       | (K extends "time" ? Test<string> | Ordered<string> : never)
       | (K extends "number" ? Test<number> | Ordered<number> : never)
       | (K extends "datetime" ? Ordered<Date> : never)

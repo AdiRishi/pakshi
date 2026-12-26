@@ -53,6 +53,7 @@ const issuer = {
   collects: [],
 };
 const withFields = { include: [], withPrivate: true };
+const firstPage = { limit: 10, cursor: null, page: null, total: false, isAll: false };
 /** What each of them is asked for. A new one needs a line here. */
 const inputs = (booking: string, account: string, file: string) => ({
   "access.has": { collection: "routes", id: "1", accountId: account },
@@ -62,12 +63,12 @@ const inputs = (booking: string, account: string, file: string) => ({
   "accounts.get": { by: { id: account } },
   "accounts.list": { search: null, limit: 10, cursor: null },
   "accounts.open": { id: account },
-  "accounts.page": { where: {}, limit: 10, cursor: null },
+  "accounts.page": { where: {}, ...firstPage },
   "data.count": { ...bookings, where: {} },
   "data.find_moved": { path: "/old" },
   "data.get": { ...bookings, ...withFields, by: { id: booking } },
   "data.left": { collection: "bookings", place: {} },
-  "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], limit: 10, cursor: null },
+  "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], ...firstPage },
   "data.preview": {},
   "email.list": {},
   "email.logo": {},
@@ -100,7 +101,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "shop.orders.get": { id: "1" },
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
-  "shop.products.list": { category: null, search: null, limit: 5, cursor: null, language: null },
+  "shop.products.list": { category: null, search: null, ...firstPage, language: null },
   "transcripts.look": { recording: file },
 });
 

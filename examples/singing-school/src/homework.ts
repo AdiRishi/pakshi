@@ -15,11 +15,7 @@ export async function isStudent() {
 
 export async function listHomework() {
   await site.accounts.require();
-  const { items } = await site.data.homework.mine.list({
-    orderBy: { createdAt: "desc" },
-    limit: 100,
-  });
-  return items;
+  return await site.data.homework.mine.all({ orderBy: { createdAt: "desc" } });
 }
 
 /** Returns what stopped it, for the student. */

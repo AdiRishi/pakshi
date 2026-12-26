@@ -1,6 +1,7 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { filesIn, findFiles, isOutdated, textOf } from "@repo/fields";
 import type { Files } from "@repo/files";
+import type { siteListing } from "@repo/module/contract";
 import { Call, Database, type Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -46,9 +47,13 @@ export class Published extends Context.Service<
     /** A page of entries as `data.list` answers, the newest first. */
     readonly list: (
       collection: string,
-      page: Pick<DataInput<"data.list">, "language" | "limit" | "cursor">,
+      page: Pick<DataInput<"data.list">, "language" | keyof typeof siteListing>,
     ) => Effect.Effect<
-      { readonly items: readonly Row[]; readonly nextCursor: string | null },
+      {
+        readonly items: readonly Row[];
+        readonly nextCursor: string | null;
+        readonly total: number | null;
+      },
       Refusal | SqlError,
       Call
     >;

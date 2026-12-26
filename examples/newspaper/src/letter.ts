@@ -28,7 +28,7 @@ export async function askForLetter(email: string, language: Language) {
   const known = await site.data.readers.get({ email });
   if (!known?.confirmed) {
     const { id } = await site.data.readers.upsert({ email }, { language });
-    const reader = await site.data.readers.get(id, { withPrivate: true });
+    const reader = await site.data.readers.get({ id }, { withPrivate: true });
     const { subject, text, otherwise } = confirmation[language];
     if (reader)
       await site.email.send({
