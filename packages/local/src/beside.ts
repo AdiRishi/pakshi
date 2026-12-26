@@ -1,4 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
@@ -17,6 +18,7 @@ import { problemWithVisits } from "./visits.ts";
 
 interface Development {
   readonly runtime: LocalRuntime;
+  keyBefore: string;
   /** The modules that the site added, as this Runtime has them. */
   readonly added: string;
   /** Where visitors open the site. */
@@ -27,8 +29,8 @@ interface Development {
   emailsSeen: number;
 }
 
-/** A server for development can start again, and the Runtime goes on. */
-let current: Promise<Development> | undefined;
+/** Vite can restart one site while the other sites in this process keep running. */
+const byRoot = new Map<string, Promise<Development>>();
 
 /** Both would work with the records of one of them, so this one must not go on. */
 export class AnotherCopy extends Error {
@@ -64,10 +66,12 @@ interface Options {
 }
 
 /** The port that Studio had here before, because a browser keeps its settings for each port. */
-async function lastPort() {
+async function lastPort(root: string) {
   try {
-    const { url }: { url: string } = JSON.parse(await readFile(localKeyFile, "utf8"));
-    return Number(new URL(url).port);
+    const saved: unknown = JSON.parse(await readFile(join(root, localKeyFile), "utf8"));
+    if (saved instanceof Object && "url" in saved && typeof saved.url === "string")
+      return Number(new URL(saved.url).port);
+    return undefined;
   } catch {
     // The site is new.
     return undefined;
@@ -75,7 +79,7 @@ async function lastPort() {
 }
 
 async function start(
-  { name, site, workersList }: Options,
+  { root, name, site, workersList }: Options,
   address: string,
   added: string,
 ): Promise<Development> {
@@ -84,22 +88,13 @@ async function start(
     added,
     studioFiles: studioFiles(),
     address,
-    port: await lastPort(),
-    storage: ".pakshi/data",
+    port: await lastPort(root),
+    storage: join(root, ".pakshi/data"),
     sharedAs: name,
     ...(workersList !== undefined && { workersList }),
     site,
   });
-  return { runtime, address, added, definition: "", emailsSeen: 0 };
-}
-
-let keyBefore = "";
-/** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
-async function writeKey({ url, deployerKey }: LocalRuntime) {
-  const key = await deployerKey();
-  if (key !== keyBefore)
-    await writeFile(localKeyFile, JSON.stringify({ url, key }), { mode: 0o600 });
-  keyBefore = key;
+  return { runtime, address, added, keyBefore: "", definition: "", emailsSeen: 0 };
 }
 
 /** A site with a mistake in it has no modules yet. Whoever reads its definition says what is wrong. */
@@ -114,11 +109,12 @@ const modulesAtFirst = (root: string) =>
  * It does as well for other modules, because they are a part of it.
  */
 async function startAt(options: Options, address: string, added?: string) {
-  const running = await current;
+  const running = await byRoot.get(options.root);
   const next = added ?? running?.added ?? (await modulesAtFirst(options.root));
   if (running?.address === address && running.added === next) return running;
   await running?.runtime.stop();
-  current = start(options, address, next);
+  const current = start(options, address, next);
+  byRoot.set(options.root, current);
   return current;
 }
 
@@ -132,6 +128,17 @@ const describeEmail = ({ to, subject, text, attachments }: OutgoingEmail) =>
 export async function runBeside(options: Options) {
   const { terminal } = options;
   let development = await startAt(options, options.address);
+
+  /** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
+  async function writeKey(current: Development) {
+    const { url, deployerKey } = current.runtime;
+    const key = await deployerKey();
+    if (key === current.keyBefore) return;
+    await writeFile(join(options.root, localKeyFile), JSON.stringify({ url, key }), {
+      mode: 0o600,
+    });
+    current.keyBefore = key;
+  }
 
   let toldAboutSearch = false;
   async function makeLive(definition: SiteDefinition, text: string) {
@@ -182,7 +189,7 @@ export async function runBeside(options: Options) {
   async function settle() {
     if (!development.definition) return;
     const { runtime } = development;
-    await writeKey(runtime);
+    await writeKey(development);
     await runtime.settle();
     const emails = await runtime.emails(development.emailsSeen);
     for (const email of emails) terminal.info(describeEmail(email), { timestamp: true });
@@ -197,7 +204,7 @@ export async function runBeside(options: Options) {
     /** The Runtime starts again if this is another address. */
     async moveTo(address: string) {
       development = await startAt(options, address);
-      await writeKey(development.runtime);
+      await writeKey(development);
     },
 
     /**
@@ -247,6 +254,9 @@ export async function runBeside(options: Options) {
 
     sayWhereStudioIs: () => terminal.info(`  ➜  Studio:  ${development.runtime.studio}`),
 
-    stop: () => development.runtime.stop(),
+    stop: () => {
+      byRoot.delete(options.root);
+      return development.runtime.stop();
+    },
   };
 }

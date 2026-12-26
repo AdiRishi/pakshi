@@ -177,5 +177,5 @@ export async function develop(
     if (!isApp) pakshi.sayWhereStudioIs();
   };
 
-  return { siteChanged, waitForSite };
+  return { siteChanged, waitForSite, stop: pakshi.stop };
 }
