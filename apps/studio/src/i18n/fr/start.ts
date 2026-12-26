@@ -42,7 +42,6 @@ export const start: typeof english = {
     codes: "Codes de réduction",
     people: "Personnes",
     payments: "Paiements",
-    team: "Équipe",
     settings: "Réglages",
   },
   productFields: {

@@ -1,0 +1,183 @@
+import {
+  DataTable,
+  Mark,
+  openView,
+  Page,
+  toast,
+  useFormat,
+  type Action,
+  type Column,
+} from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { UserPlus } from "lucide-react";
+import { useState } from "react";
+
+import { api } from "../../api.ts";
+import { useWords } from "../../i18n/words.ts";
+import { useMe } from "../../shell/me.ts";
+import { useBackToSettings } from "../back.tsx";
+import { teamQuery, useRefreshTeam, type Team } from "./data.ts";
+import { InviteDialog, LinkDialog, RoleDialog, type NewLink } from "./dialogs.tsx";
+import { words } from "./words.ts";
+
+type Member = Team["members"][number];
+type Invitation = Team["invitations"][number];
+
+type Open =
+  | { kind: "invite"; again?: Invitation }
+  | { kind: "role"; member: Member }
+  | ({ kind: "link" } & NewLink);
+
+/** Somebody who is here, or who was invited. */
+type Row = Pick<Member, "id" | "email" | "role"> &
+  ({ readonly member: Member } | { readonly invitation: Invitation });
+
+const all = { id: "all", name: "", view: {} };
+
+/** Who works on the site, and what each of them can do. */
+export function TeamPage() {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const back = useBackToSettings();
+  const me = useMe();
+  const query = useQuery(teamQuery);
+  const refresh = useRefreshTeam();
+  const [view, setView] = useState(() => openView(all));
+  const [open, setOpen] = useState<Open>();
+  const close = () => setOpen(undefined);
+
+  const rows = query.data && [
+    ...query.data.members.map((member): Row => ({ ...member, member })),
+    ...query.data.invitations.map((invitation): Row => ({ ...invitation, invitation })),
+  ];
+  const columns: Column<Row>[] = [
+    { name: "role", label: text.role, onPhone: "beside", cell: ({ role }) => role.label },
+    {
+      name: "email",
+      label: text.email,
+      cell: (row) =>
+        "member" in row ? (
+          row.email
+        ) : (
+          <Mark tone="waiting">{text.invited(momentInside(row.invitation.expiresAt))}</Mark>
+        ),
+    },
+    {
+      name: "phoneCode",
+      label: text.phoneCode,
+      onPhone: "hidden",
+      cell: (row) => "member" in row && (row.member.hasAuthenticator ? text.on : text.off),
+    },
+    {
+      name: "getsEmails",
+      label: text.getsEmails,
+      onPhone: "hidden",
+      cell: (row) => "member" in row && (row.member.getsEmails ? text.gets : text.getsNone),
+    },
+  ];
+
+  const ofMember = (member: Member): readonly (readonly Action[])[] => [
+    [
+      { label: text.changeRole, onAction: () => setOpen({ kind: "role", member }) },
+      {
+        label: text.passwordLink,
+        onAction: async () => {
+          const link = await api.call("staff.make_password_link", { id: member.id });
+          setOpen({
+            kind: "link",
+            link,
+            title: text.passwordFor(member.name),
+            why: text.passwordWhy,
+          });
+        },
+      },
+    ],
+    [
+      {
+        label: text.remove,
+        onAction: async () => {
+          await api.call("staff.remove", { id: member.id });
+          toast.success(text.removed(member.name));
+          await refresh();
+        },
+        asks: {
+          kind: "delete",
+          question: text.removeTitle(member.name),
+          consequence: text.removeWhy,
+          confirm: text.removeConfirm,
+        },
+      },
+    ],
+  ];
+  const ofInvitation = (invitation: Invitation): readonly (readonly Action[])[] => [
+    [
+      {
+        label: text.inviteAgain,
+        onAction: () => setOpen({ kind: "invite", again: invitation }),
+      },
+      {
+        label: text.cancelInvitation,
+        onAction: async () => {
+          await api.call("staff.cancel_invitation", { id: invitation.id });
+          toast.success(text.cancelled);
+          await refresh();
+        },
+        asks: {
+          kind: "delete",
+          question: text.cancelTitle(invitation.email),
+          consequence: text.cancelWhy,
+          confirm: text.cancelConfirm,
+        },
+      },
+    ],
+  ];
+
+  return (
+    <Page
+      title={text.team}
+      back={back}
+      mainAction={{
+        label: text.invite,
+        icon: <UserPlus aria-hidden />,
+        onAction: () => setOpen({ kind: "invite" }),
+      }}
+    >
+      <DataTable
+        label={text.team}
+        rows={rows}
+        title={{
+          name: "name",
+          label: text.name,
+          textOf: (row) => {
+            if ("invitation" in row) return row.email;
+            const { id, name } = row.member;
+            return id === me.id ? text.you(name) : name;
+          },
+        }}
+        columns={columns}
+        actionsOf={(row) => {
+          if ("invitation" in row) return ofInvitation(row.invitation);
+          // Nobody can lock themselves out.
+          return row.id === me.id ? [] : ofMember(row.member);
+        }}
+        view={view}
+        onView={setView}
+        views={[all]}
+        error={query.error}
+        onRetry={async () => {
+          await query.refetch();
+        }}
+        empty={{ title: text.nobody }}
+      />
+      {open?.kind === "invite" && (
+        <InviteDialog
+          again={open.again && { email: open.again.email, role: open.again.role.id }}
+          onLink={(link) => setOpen({ kind: "link", ...link })}
+          onClose={close}
+        />
+      )}
+      {open?.kind === "role" && <RoleDialog member={open.member} onClose={close} />}
+      {open?.kind === "link" && <LinkDialog {...open} onClose={close} />}
+    </Page>
+  );
+}

@@ -40,8 +40,7 @@ const root = createRoute({
               content(categoriesCollection, t("menu.categories"), Tags),
             ]
           : []),
-        // The page lists products, and asks for the stock of each.
-        ...(can("products.read") && can("stock.edit")
+        ...(can("stock.edit")
           ? [
               {
                 part: "products",
@@ -94,7 +93,7 @@ const stock = createRoute({
   path: "stock",
   validateSearch: readView,
   component: lazyPage(() => import("./stock/stock-page.tsx"), "StockPage"),
-  staticData: { isHere: ({ can }) => can("products.read") && can("stock.edit") },
+  staticData: { isHere: ({ can }) => can("stock.edit") },
 });
 
 const codes = createRoute({

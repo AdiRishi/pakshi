@@ -8,6 +8,7 @@ export const words = inLanguages({
       delivery: "Delivery",
       emails: "Emails",
       team: "Team",
+      roles: "Roles",
       website: "Website",
     },
 
@@ -74,6 +75,7 @@ export const words = inLanguages({
       delivery: "Livraison",
       emails: "E-mails",
       team: "Équipe",
+      roles: "Rôles",
       website: "Site web",
     },
 
