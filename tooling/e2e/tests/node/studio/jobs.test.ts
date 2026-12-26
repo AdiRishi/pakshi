@@ -754,6 +754,8 @@ it("finds out who changed a record, and what stood there before", async () => {
   const page = await openStudio();
   await openPage(page, "School visits");
   await page.getByRole("link", { name: "Orchard tour" }).click();
+  // The list has a button with this name too, and stays until the record is there.
+  await expect(page.getByRole("heading", { name: "Orchard tour" })).toBeVisible();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Who did what with it" }).click();
   await page.getByRole("link", { name: "Changed Orchard tour" }).click();
