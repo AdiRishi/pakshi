@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import {
+  Link2,
   MapPin,
   PackageMinus,
   PackageOpen,
@@ -32,6 +33,7 @@ import type { Items as Chosen } from "./counts.tsx";
 import { Happened } from "./happened.tsx";
 import { Items } from "./items.tsx";
 import { JustDoneNotice } from "./just-done.tsx";
+import { NewLink } from "./new-link.tsx";
 import { First } from "./next-step.tsx";
 import { OrderMark } from "./order-mark.tsx";
 import { ParcelList } from "./parcel-list.tsx";
@@ -81,7 +83,7 @@ export function OrderPage() {
   return <OneOrder key={order.id} order={order} />;
 }
 
-type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer";
+type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer" | "new link";
 
 function OneOrder({ order }: { order: Order }) {
   const text = useWords(words);
@@ -147,6 +149,11 @@ function OneOrder({ order }: { order: Order }) {
             icon: <MapPin aria-hidden />,
             onAction: () => setOpen("buyer"),
           }),
+          ...when(status !== "started" && can("orders.edit"), {
+            label: text.newLink,
+            icon: <Link2 aria-hidden />,
+            onAction: () => setOpen("new link"),
+          }),
           ...when(canLeaveOut !== "none" && can("orders.edit"), {
             label: text.leaveOut,
             icon: <PackageMinus aria-hidden />,
@@ -204,6 +211,7 @@ function OneOrder({ order }: { order: Order }) {
         isOpen={open === "buyer"}
         onOpenChange={(isOpen) => setOpen(isOpen ? "buyer" : undefined)}
       />
+      {open === "new link" && <NewLink order={order} onClose={close} />}
       {open === "leave out" && <Return order={order} from="shelf" onClose={close} />}
       {open === "return" && <Return order={order} from="buyer" onClose={close} />}
       {open === "cancel" && <Cancel order={order} onClose={close} />}

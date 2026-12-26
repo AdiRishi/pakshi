@@ -177,6 +177,13 @@ export const words = inLanguages({
     saved: "Saved",
     fields: { name: "Name", email: "Email", phone: "Phone", address: "Address" },
 
+    newLink: "Send a new link…",
+    newLinkTitle: "Send the buyer a new link?",
+    newLinkWhy: (name: string) =>
+      `${name} gets an email with a new link to this order. The link in the emails so far stops working, for whoever has it.`,
+    newLinkSend: "Send a new link",
+    newLinkSent: "The new link is on its way",
+
     cancel: "Cancel order…",
     cancelTitle: (number: string) => `Cancel order ${number}?`,
     cancelConfirm: "Cancel the order",
@@ -408,6 +415,13 @@ export const words = inLanguages({
     save: "Enregistrer",
     saved: "Enregistré",
     fields: { name: "Nom", email: "E-mail", phone: "Téléphone", address: "Adresse" },
+
+    newLink: "Envoyer un nouveau lien…",
+    newLinkTitle: "Envoyer un nouveau lien à l'acheteur ?",
+    newLinkWhy: (name: string) =>
+      `${name} reçoit un e-mail avec un nouveau lien vers cette commande. Le lien des e-mails précédents ne fonctionne plus, pour quiconque l'a.`,
+    newLinkSend: "Envoyer un nouveau lien",
+    newLinkSent: "Le nouveau lien est en route",
 
     cancel: "Annuler la commande…",
     cancelTitle: (number: string) => `Annuler la commande ${number} ?`,
