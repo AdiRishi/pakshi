@@ -1,14 +1,24 @@
-import { CopyText, Loaded, Mark, Page, Section, useFormat, useUi, type Tone } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import {
+  CopyText,
+  Loaded,
+  Mark,
+  Page,
+  Section,
+  toast,
+  useFormat,
+  useUi,
+  type Tone,
+} from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { Answer } from "../api.ts";
+import { api, type Answer } from "../api.ts";
 import { attentionQuery } from "../home/attention.ts";
 import { Problems } from "../home/problems.tsx";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite } from "../shell/site.ts";
 import { useBackToSettings } from "./back.tsx";
-import { emailStandingQuery } from "./emails/data.ts";
+import { emailsQuery, emailStandingQuery } from "./emails/data.ts";
 import { words } from "./words.ts";
 
 type Provider = Answer<"money.providers">[number];
@@ -17,15 +27,22 @@ type Provider = Answer<"money.providers">[number];
 export function ConnectionsPage() {
   const text = useWords(words);
   const { payments } = useSite();
-  const { data: items } = useQuery(attentionQuery);
-  const hasFailed = items?.some(({ section }) => section === "problem");
+  const attention = useQuery(attentionQuery);
   return (
     <Page title={text.pages.connections} back={useBackToSettings()}>
       <div className="grid max-w-2xl gap-10">
         {payments && <Payments />}
         <Emails />
         <Section title={text.failed} description={text.failedWhy}>
-          {hasFailed && items ? <Problems items={items} /> : items && <p>{text.nothingFailed}</p>}
+          <Loaded from={attention}>
+            {(items) =>
+              items.some(({ section }) => section === "problem") ? (
+                <Problems items={items} />
+              ) : (
+                <p>{text.nothingFailed}</p>
+              )
+            }
+          </Loaded>
         </Section>
       </div>
     </Page>
@@ -64,12 +81,28 @@ function Payments() {
 function Emails() {
   const text = useWords(words);
   const { momentInside } = useFormat();
-  const query = useQuery(emailStandingQuery);
+  const [language] = useSite().languages;
+  const client = useQueryClient();
+  // One that they have just sent themselves takes a few seconds.
+  const query = useQuery({ ...emailStandingQuery, refetchInterval: 5000 });
+  const { data: { from, state } = {} } = query;
+  // Only one that goes out shows that they do.
+  const canTry = Boolean(from) && state !== "missing" && state !== "pretend";
+  const tryOne = async () => {
+    const [first] = await client.query(emailsQuery);
+    if (!first) return;
+    await api.call("email.send_to_myself", { id: first.id, language });
+    toast.success(text.isTried);
+    await client.invalidateQueries({ queryKey: emailStandingQuery.queryKey });
+  };
   return (
-    <Section title={text.pages.emails}>
+    <Section
+      title={text.pages.emails}
+      action={canTry ? { label: text.tryEmail, onAction: tryOne } : undefined}
+    >
       <Loaded from={query}>
-        {({ state, from, lastSentAt }) =>
-          from === null ? (
+        {({ state: now, from: address, lastSentAt, why }) =>
+          address === null ? (
             <>
               <p>
                 <Mark tone="neutral">{text.sendsNone}</Mark>
@@ -79,14 +112,12 @@ function Emails() {
           ) : (
             <>
               <p>
-                <Mark tone={tones[state]}>{text.states[state]}</Mark>
+                <Mark tone={emailTones[now]}>{text.emailStates[now]}</Mark>
               </p>
-              <p className="text-pretty">
-                {text.sends[state](from)}
-                {state === "ready" &&
-                  lastSentAt !== null &&
-                  ` ${text.lastSent(momentInside(lastSentAt))}`}
-              </p>
+              <p className="text-pretty">{why ?? text.sends[now](address)}</p>
+              {lastSentAt !== null && now !== "pretend" && (
+                <p className="text-muted-foreground">{text.lastSent(momentInside(lastSentAt))}</p>
+              )}
             </>
           )
         }
@@ -101,6 +132,15 @@ const tones: Record<Provider["state"], Tone> = {
   missing: "bad",
   refused: "bad",
   unclear: "waiting",
+  pretend: "neutral",
+};
+
+export const emailTones: Record<Answer<"email.standing">["state"], Tone> = {
+  ready: "good",
+  unverified: "bad",
+  refused: "bad",
+  unused: "waiting",
+  missing: "bad",
   pretend: "neutral",
 };
 

@@ -35,6 +35,8 @@ export const siteDelivery = Layer.effect(
           return yield* new DeliveryRefused({
             message: "The email provider refused the email.",
             says: outcome.refused,
+            // It can name whoever should have got it.
+            about: "reader",
           });
       }),
     });

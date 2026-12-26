@@ -16,19 +16,20 @@ const notAccepted = forStaff.said("refused.any");
  * message can repeat an address, so the log only gets the code.
  * https://developers.cloudflare.com/email-service/api/send-emails/workers-api/
  */
-const refusals = new Map<string, (to: string, from: string) => Said>([
-  ["E_VALIDATION_ERROR", (to) => forStaff.said("refused.address", { to })],
-  ["E_HEADER_VALUE_INVALID", () => notAccepted],
-  ["E_CONTENT_TOO_LARGE", () => forStaff.said("refused.tooLarge")],
+type About = DeliveryRefused["about"];
+const refusals = new Map<string, readonly [About, (to: string, from: string) => Said]>([
+  ["E_VALIDATION_ERROR", ["reader", (to) => forStaff.said("refused.address", { to })]],
+  ["E_HEADER_VALUE_INVALID", ["service", () => notAccepted]],
+  ["E_CONTENT_TOO_LARGE", ["service", () => forStaff.said("refused.tooLarge")]],
   // Cloudflare has already tried again by itself when the other server was only busy.
-  ["E_DELIVERY_FAILED", (to) => forStaff.said("refused.theirServer", { to })],
-  ["E_RECIPIENT_SUPPRESSED", (to) => forStaff.said("refused.stopped", { to })],
-  ["E_RECIPIENT_NOT_ALLOWED", notOurs],
-  ["E_RECIPIENT_PLAN_RESTRICTED", () => forStaff.said("refused.plan")],
-  ["E_SENDER_NOT_VERIFIED", notOurs],
-  ["E_SENDER_DOMAIN_NOT_AVAILABLE", notOurs],
-  ["E_SENDER_DOMAIN_NOT_CONFIGURED", notOurs],
-  ["E_ACCOUNT_SUSPENDED", () => forStaff.said("refused.account")],
+  ["E_DELIVERY_FAILED", ["reader", (to) => forStaff.said("refused.theirServer", { to })]],
+  ["E_RECIPIENT_SUPPRESSED", ["reader", (to) => forStaff.said("refused.stopped", { to })]],
+  ["E_RECIPIENT_NOT_ALLOWED", ["sender", notOurs]],
+  ["E_RECIPIENT_PLAN_RESTRICTED", ["service", () => forStaff.said("refused.plan")]],
+  ["E_SENDER_NOT_VERIFIED", ["sender", notOurs]],
+  ["E_SENDER_DOMAIN_NOT_AVAILABLE", ["sender", notOurs]],
+  ["E_SENDER_DOMAIN_NOT_CONFIGURED", ["sender", notOurs]],
+  ["E_ACCOUNT_SUSPENDED", ["service", () => forStaff.said("refused.account")]],
 ]);
 
 /** Pakshi Cloud says this too, for the emails of one project. */
@@ -74,15 +75,19 @@ export const cloudflareDelivery = (binding: SendEmail) =>
             return new DeliveryRefused({
               message: refused("a wrong argument"),
               says: notAccepted,
+              about: "service",
             });
           const code = hasCode(error) ? error.code : "no code";
-          const why = refusals.get(code);
-          return why === undefined
-            ? new DeliveryFailed({
-                message: `Cloudflare could not send the email (${code}).`,
-                ...(code === dailyLimit && { says: enoughForToday }),
-              })
-            : new DeliveryRefused({ message: refused(code), says: why(to, from.address) });
+          const refusal = refusals.get(code);
+          if (refusal) {
+            const [about, why] = refusal;
+            const says = why(to, from.address);
+            return new DeliveryRefused({ message: refused(code), says, about });
+          }
+          return new DeliveryFailed({
+            message: `Cloudflare could not send the email (${code}).`,
+            ...(code === dailyLimit && { says: enoughForToday }),
+          });
         },
       }).pipe(Effect.asVoid),
   });

@@ -1,4 +1,4 @@
-import { LinkList, Loading, Page, Section, useFormat } from "@repo/ui";
+import { Failed, LinkList, Loading, Page, Section, useFormat } from "@repo/ui";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -31,11 +31,20 @@ export function useMissing(enabled = true) {
       enabled,
     })),
   });
-  if (found.some(({ data }) => !data)) return undefined;
-  return places.flatMap((place, at) => {
-    const count = found[at]?.data?.total ?? 0;
-    return count > 0 ? [{ ...place, count }] : [];
-  });
+  const isWhole = found.every(({ data }) => data);
+  return {
+    /** Nothing until all of them are there. */
+    missing: isWhole
+      ? places.flatMap((place, at) => {
+          const count = found[at]?.data?.total ?? 0;
+          return count > 0 ? [{ ...place, count }] : [];
+        })
+      : undefined,
+    error: isWhole ? null : (found.find(({ error }) => error)?.error ?? null),
+    retry: async () => {
+      await Promise.all(found.map((query) => query.refetch()));
+    },
+  };
 }
 
 export function LanguagesPage() {
@@ -43,9 +52,16 @@ export function LanguagesPage() {
   const { number } = useFormat();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
-  const missing = useMissing();
+  const { missing, error, retry } = useMissing();
+  const back = useBackToSettings();
+  if (error)
+    return (
+      <Page title={text.pages.languages} back={back}>
+        <Failed error={error} onRetry={retry} />
+      </Page>
+    );
   return (
-    <Page title={text.pages.languages} back={useBackToSettings()}>
+    <Page title={text.pages.languages} back={back}>
       <div className="grid max-w-2xl gap-10">
         {languages.map((language, at) => {
           const name = languageName(language);

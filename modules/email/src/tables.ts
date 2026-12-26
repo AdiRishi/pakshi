@@ -8,6 +8,11 @@ export const migrations: Migrations = [
     /* Jobs that are done, because the queue can bring one twice. */
     `CREATE TABLE email_sent (id TEXT PRIMARY KEY, sent_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX email_sent_at ON email_sent (sent_at)`,
+    /* How the last email went, for the page that says whether emails work. "says" never names its
+       reader. A refusal of the sender stays until an email goes out. */
+    `CREATE TABLE email_last (
+      one INTEGER PRIMARY KEY CHECK (one = 1), sent_at INTEGER,
+      trouble TEXT CHECK (trouble IN ('sender', 'reader', 'service')), says TEXT) STRICT`,
     /* What staff say in place of Pakshi's own sentences. Whatever isn't here follows Pakshi. */
     `CREATE TABLE email_texts (
       email TEXT NOT NULL, language TEXT NOT NULL, place TEXT NOT NULL, text TEXT NOT NULL,

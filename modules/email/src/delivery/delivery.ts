@@ -15,6 +15,8 @@ export class DeliveryRefused extends Schema.TaggedError<
 >("@repo/email/DeliveryRefused")("DeliveryRefused", {
   message: Schema.String,
   says: SaidSchema,
+  /** Who has to change something: whoever looks after the address of the site, or only this reader. */
+  about: Schema.Literals(["sender", "reader", "service"]),
 }) {}
 
 /** It may work later. `says` is there if staff can do something about it. */

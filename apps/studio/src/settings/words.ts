@@ -63,12 +63,28 @@ export const words = inLanguages({
     sendsNone: "Sends no emails",
     sendsNoneWhy:
       "Nobody gets a receipt or a code by email. To change that, ask whoever looks after your website for an address to send from.",
+    emailStates: {
+      ready: "Connected",
+      unverified: "Not verified yet",
+      refused: "The last email wasn't accepted",
+      unused: "Nothing has been sent yet",
+      missing: "Not connected yet",
+      pretend: "Only a trial",
+    },
     sends: {
       ready: (address: string) => `Emails come from ${address}.`,
+      unverified: (address: string) =>
+        `Nobody gets emails from ${address} yet, because its domain isn't verified. Ask whoever looks after your website to do that.`,
+      refused: (address: string) =>
+        `“What failed” below says who didn't get it, and why. To see whether emails from ${address} work otherwise, send yourself one.`,
+      unused: (address: string) =>
+        `They would come from ${address}. Send yourself one to see whether it arrives.`,
       missing: (address: string) =>
         `Nobody gets emails from ${address} yet. Ask whoever looks after your website to deploy it again.`,
       pretend: () => "This website runs on a computer for trying things out. No email leaves it.",
     },
+    tryEmail: "Send me one",
+    isTried: "It's on its way to you",
     lastSent: (moment: string) => `The last one went out ${moment}.`,
 
     firstLanguage: "The first language of your website",
@@ -164,12 +180,28 @@ export const words = inLanguages({
     sendsNone: "N'envoie pas d'e-mails",
     sendsNoneWhy:
       "Personne ne reçoit de reçu ni de code par e-mail. Pour changer cela, demandez une adresse d'envoi à la personne qui s'occupe de votre site.",
+    emailStates: {
+      ready: "Relié",
+      unverified: "Pas encore vérifié",
+      refused: "Le dernier e-mail n'a pas été accepté",
+      unused: "Rien n'a encore été envoyé",
+      missing: "Pas encore relié",
+      pretend: "Seulement un essai",
+    },
     sends: {
       ready: (address) => `Les e-mails partent de ${address}.`,
+      unverified: (address) =>
+        `Personne ne reçoit encore d'e-mails de ${address}, car son domaine n'est pas vérifié. Demandez-le à la personne qui s'occupe de votre site.`,
+      refused: (address) =>
+        `« Ce qui a échoué », plus bas, dit qui ne l'a pas reçu et pourquoi. Pour voir si les e-mails de ${address} partent par ailleurs, envoyez-vous-en un.`,
+      unused: (address) =>
+        `Ils partiraient de ${address}. Envoyez-vous-en un pour voir s'il arrive.`,
       missing: (address) =>
         `Personne ne reçoit encore d'e-mails de ${address}. Demandez à la personne qui s'occupe de votre site de le déployer à nouveau.`,
       pretend: () => "Ce site tourne sur un ordinateur pour des essais. Aucun e-mail n'en part.",
     },
+    tryEmail: "M'en envoyer un",
+    isTried: "Il est en route vers vous",
     lastSent: (moment) => `Dernier envoi : ${moment}.`,
 
     firstLanguage: "La première langue de votre site",
