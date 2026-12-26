@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import {
   addedModulesFile,
+  fromPakshi,
   isTruePath,
   localProofHeader,
   noAddedModules,
@@ -17,6 +18,16 @@ import {
 import { freePort } from "./free-port.ts";
 import { connectToRuntime, studioOf, type RuntimeClient } from "./runtime-client.ts";
 
+/**
+ * How the Runtime reaches the site: with a function that has to say who asks (see `SiteCaller`), or as
+ * the Worker of another process on this computer, with a binding as online. A server for development
+ * loses the `props` of a binding, so a request to one brings `proof` in its headers, and the site asks
+ * this Runtime whether that is true.
+ */
+export type SiteDoor =
+  | ((request: Request, proof: Readonly<Record<string, string>>) => Promise<Response>)
+  | { readonly worker: string };
+
 interface Options {
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
@@ -26,24 +37,24 @@ interface Options {
   readonly studioFiles?: string;
   /** Keeps the data in this folder. Without it, everything is gone at the end. */
   readonly storage?: string;
-  /** Reaches the site as the Runtime does, and has to say so: see `SiteCaller`. */
-  readonly site: (request: Request, proof: LocalRuntime["proof"]) => Promise<Response>;
+  readonly site: SiteDoor;
   /** Where visitors open the site. */
   readonly address: string;
   /** Without it, or if something else uses it, any port that is free. */
   readonly port?: number | undefined;
   /** Lets a site in another process ask it under this name, as the one that Vite runs. */
   readonly sharedAs?: string;
+  /** The folder in which other processes look for the Workers of this computer, if it isn't the usual one. */
+  readonly workersList?: string;
 }
 
 export interface LocalRuntime extends RuntimeClient {
   readonly url: string;
   readonly studio: string;
-  /**
-   * The headers with which a request to a server for development is this Runtime's own. Such a server
-   * loses the `props` of a binding, so the site asks here whether they are true.
-   */
+  /** The headers that `SiteDoor` speaks of. */
   readonly proof: Readonly<Record<string, string>>;
+  /** Asks the site for something as this Runtime does. `null` while its server starts or loads it again. */
+  readonly askSite: (path: string) => Promise<Response | null>;
   /** Asks what only the site may ask. */
   readonly ask: (request: Request) => Promise<Response>;
   readonly stop: () => Promise<void>;
@@ -92,7 +103,7 @@ export const nothingLeaves = () =>
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, added = noAddedModules, studioFiles, storage, site, address, sharedAs } = options;
+  const { worker, added = noAddedModules, studioFiles, storage, address, sharedAs } = options;
   // Miniflare could choose one itself, but emails to staff have links to Studio in them.
   const port = await freePort(options.port);
   const url = `http://127.0.0.1:${port}/`;
@@ -101,6 +112,16 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const name = `${door}-runtime`;
   const studio = `${door}-studio`;
   const proof = { [localProofHeader]: randomBytes(32).toString("hex") };
+  const { site } = options;
+  const siteBinding =
+    typeof site === "function"
+      ? {
+          type: "fetcher" as const,
+          handler: async (request: WorkerRequest) =>
+            toWorker(await site(await fromWorker(request), proof)),
+        }
+      : { type: "worker" as const, worker: site.worker, props: fromPakshi };
+  const asker = `${door}-asker`;
   const runtime: MiniflareWorkerConfig = {
     name,
     ...workerCompatibility,
@@ -113,10 +134,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       OBJECT: { type: "durable-object", worker: name, exportName: "SiteObject" },
       FILES: { type: "r2", name: "files" },
       IMAGES: { type: "images" },
-      SITE: {
-        type: "fetcher",
-        handler: async (request) => toWorker(await site(await fromWorker(request), proof)),
-      },
+      SITE: siteBinding,
       SITE_ADDRESS: text(address),
       STUDIO_ADDRESS: text(url),
       ...Object.fromEntries(
@@ -130,6 +148,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     port,
     cf: false,
     enableDevRegistry: sharedAs !== undefined,
+    ...(options.workersList !== undefined && { unsafeDevRegistryPath: options.workersList }),
     // Otherwise Miniflare refuses the forms of a site that isn't on localhost, as in tests.
     unsafeCdnCgiAllowedHosts: [new URL(address).hostname],
     ...(storage && { resourcePersistencePath: storage }),
@@ -149,6 +168,14 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
           },
         },
       },
+      {
+        config: {
+          name: asker,
+          ...workerCompatibility,
+          manifest: oneFile("export default { fetch: (request, env) => env.SITE.fetch(request) }"),
+          env: { SITE: siteBinding },
+        },
+      },
       // Miniflare drops the `props` of a binding to a Worker that has files, as the Runtime has them
       // on Cloudflare. So these are in a Worker of their own.
       ...(studioFiles === undefined
@@ -166,7 +193,10 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     ],
   });
   await miniflare.ready;
-  const sitesDoor = await miniflare.getWorker(door);
+  const [sitesDoor, sitesAsker] = await Promise.all([
+    miniflare.getWorker(door),
+    miniflare.getWorker(asker),
+  ]);
 
   const bucket = await miniflare.getR2Bucket("FILES", name);
   const client = connectToRuntime({
@@ -180,6 +210,14 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     url,
     studio: studioOf(url),
     proof,
+    async askSite(path) {
+      const answer = await sitesAsker.fetch(new URL(path, address).href).catch(() => null);
+      if (!answer) return null;
+      return new Response(await answer.text(), {
+        status: answer.status,
+        headers: [...answer.headers],
+      });
+    },
     async ask(request) {
       const { method, url: address, headers } = request;
       const answer = await sitesDoor.fetch(address, {

@@ -13,7 +13,6 @@ import {
 } from "vite";
 
 import { guardBrowser } from "./browser-guard.ts";
-import { runtimeWorker } from "./bundled-runtime.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { checkApp, describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
@@ -276,7 +275,6 @@ export function pakshi(): PluginOption {
       const start = async () => {
         development = await develop(server, {
           root,
-          worker: await runtimeWorker(),
           name: isApp ? await runtimeOfApp(root) : runtimeName,
           // An app can keep them elsewhere.
           secrets: isApp ? null : new Set(secrets.keys()),
