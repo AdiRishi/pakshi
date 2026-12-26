@@ -1,5 +1,6 @@
 import type { Stored } from "@repo/fields";
 
+import type { Row } from "../contract/index.ts";
 import type { Condition } from "../reading/scope.ts";
 import type { Collection } from "../schema/layout.ts";
 
@@ -44,12 +45,15 @@ export type Change = { readonly collection: Collection } & (
       readonly target: Target;
       readonly condition: Condition | null;
       readonly edit: Edit;
+      /** The values as somebody sent them, which can leave out a private one. */
+      readonly given: Row;
     }
   | {
       readonly change: "upsert";
       readonly target: Target;
       readonly record: NewRecord;
       readonly edit: Edit;
+      readonly given: Row;
     }
   | {
       readonly change: "delete";

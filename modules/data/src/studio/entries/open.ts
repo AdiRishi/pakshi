@@ -1,9 +1,10 @@
 import type { Json } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-import { fittingColumn, fittingIn } from "../../actions/actions.ts";
+import { fittingColumn } from "../../actions/actions.ts";
 import { withoutHidden } from "../../conditions/hidden.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { emptyDraft, findEntry, type Draft, type EntryName } from "../../publishing/draft.ts";
@@ -14,7 +15,6 @@ import { findVersion } from "../../publishing/versions.ts";
 import { seoFrom } from "../../reading/pages.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
-import { identifier } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { titlesAndNames } from "../../titles/title.ts";
 import { findForContent } from "../find.ts";
@@ -108,14 +108,17 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
   };
 });
 
+const readFitting = rowsOf(
+  Schema.Struct({ fitting: Schema.fromJsonString(Schema.Array(Schema.String)) }),
+);
+
 /** An action gets what visitors see, so one that nobody published has none. */
 const fittingActions = Effect.fnUntraced(function* (collection: Collection, id: string) {
   const { sql } = yield* Database;
   const { handlers, languages } = (yield* Call).release.definition;
-  const [row] = yield* sql.unsafe<{ fitting: string }>(
-    `SELECT ${fittingColumn(collection, handlers, "e")} AS fitting
-      FROM ${identifier(collection.table)} e WHERE e.id = ? ORDER BY e.language = ? DESC LIMIT 1`,
-    [id, languages[0]],
-  );
-  return fittingIn(row?.fitting);
+  const [row] = yield* readFitting(sql`
+    SELECT ${sql.literal(fittingColumn(collection, handlers, "e"))} AS fitting
+    FROM ${sql(collection.table)} e WHERE e.id = ${id}
+    ORDER BY e.language = ${languages[0]} DESC LIMIT 1`);
+  return row?.fitting ?? [];
 });

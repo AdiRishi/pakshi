@@ -1,5 +1,5 @@
 import { keyOf } from "@repo/fields";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, isOneOf } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -32,7 +32,11 @@ export const deletedEntries = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const changed = yield* PublishedChanges;
   return yield* changed(sql`SELECT collection, id FROM pakshi_touched WHERE change = 'deleted'
-    AND collection IN (SELECT value FROM json_each(${JSON.stringify(content.map(({ name }) => name))}))`);
+    AND ${isOneOf(
+      sql,
+      "collection",
+      content.map(({ name }) => name),
+    )}`);
 });
 
 /**
