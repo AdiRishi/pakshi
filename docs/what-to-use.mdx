@@ -51,6 +51,7 @@ Decide this first for everything that the site stores.
 | One booking for each person | [`unique`](./records.mdx#limits) |
 | Free ones each month, with a deadline for cancelling | [A collection of their own](./records.mdx#free-ones-that-a-late-cancellation-uses-up) |
 | A waiting list | [Records, and `payment.refunded`](./payments.mdx#a-waiting-list) |
+| Staff who drag a booking to another time, or a request to "Done" | [`views`](./records.mdx#choose-a-board-or-a-calendar) |
 | Book a time with somebody, such as 45 minutes with a teacher | [`capacity` with `during`](./records.mdx#limits), and [`site.at`](./pages.mdx#rules-that-cost-people-time) for the time |
 | Something is open only until a day, such as replies or a sale | Compare with [`site.today()`](./pages.mdx#rules-that-cost-people-time) |
 | Something that comes back every week, such as a class on Tuesdays at 18:30 | [`field.time`, and `capacity` for each day](./records.mdx#something-that-comes-back-every-week) |

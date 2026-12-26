@@ -797,3 +797,41 @@ it("leads an address of the old website to the page that is there now", async ()
   await expect(page.getByText("/fairs/2027.html")).toBeVisible();
   expect(await visit("/fairs/2027.html")).toContain("Come and see us.");
 });
+
+it("carries a family to another column, and shows a lesson in its week", async () => {
+  await staff.call("records.create", {
+    collection: "visits",
+    id: "lindqvist",
+    values: {
+      family: "The Lindqvists",
+      email: "lindqvist@example.com",
+      children: 1,
+      days: [{ id: "a", day: "2027-03-01" }],
+    },
+  });
+  await staff.call("records.create", {
+    collection: "lessons",
+    id: "drums",
+    values: {
+      child: "Tomi",
+      teacher: "Mira",
+      startsAt: { $date: "2027-03-02T10:00:00.000Z" },
+      endsAt: { $date: "2027-03-02T11:00:00.000Z" },
+    },
+  });
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("Lindqvist");
+  await expect(page).toHaveURL(/q=Lindqvist/u);
+  await page.getByRole("combobox", { name: "Show as" }).click();
+  await page.getByRole("option", { name: "Board" }).click();
+  const confirmed = page.getByRole("list", { name: "Confirmed" });
+  await page.getByRole("listitem").filter({ hasText: "The Lindqvists" }).last().dragTo(confirmed);
+  await expect(page.getByText("The Lindqvists: Confirmed")).toBeVisible();
+  const { record } = await staff.call("records.open", { collection: "visits", id: "lindqvist" });
+  expect(record.values["status"]).toBe("Confirmed");
+
+  // The site has a calendar for these, so the list opens as one.
+  await page.goto(new URL("/studio/records/lessons?day=2027-03-03", page.url()).href);
+  await expect(page.getByLabel(/^Tomi, .*10:00 to 11:00, Mira$/u)).toBeVisible();
+});

@@ -41,6 +41,14 @@ export const words = inLanguages({
     eraseWhy:
       "Its details and files go now, and nobody can bring them back. Payments stay in your books.",
 
+    lookAs: "Show as",
+    looks: { table: "Table", board: "Board", calendar: "Calendar" },
+    showAll: "Show all",
+    isNow: (name: string, option: string) => `${name}: ${option}`,
+    isMoved: (name: string) => `${name} is moved`,
+    undo: "Undo",
+    calendarCut: (most: number) =>
+      `There are more than ${most} here. Look at a week, or filter them.`,
     previous: "The one before",
     next: "The next one",
     answerByEmail: "Answer by email",
@@ -172,6 +180,13 @@ export const words = inLanguages({
     eraseWhy:
       "Ses informations et ses fichiers disparaissent maintenant, et personne ne peut les récupérer. Les paiements restent dans vos comptes.",
 
+    lookAs: "Afficher en",
+    looks: { table: "Tableau", board: "Colonnes", calendar: "Calendrier" },
+    showAll: "Tout afficher",
+    isNow: (name, option) => `${name} : ${option}`,
+    isMoved: (name) => `${name} est déplacé`,
+    undo: "Annuler",
+    calendarCut: (most) => `Il y en a plus de ${most} ici. Regardez une semaine, ou filtrez.`,
     previous: "Précédent",
     next: "Suivant",
     answerByEmail: "Répondre par e-mail",

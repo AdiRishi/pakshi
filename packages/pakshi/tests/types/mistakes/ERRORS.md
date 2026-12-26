@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 242 mistakes.
+- 244 mistakes.
 - 140 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 92 are TypeScript's own message.
+- 94 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2491,4 +2491,24 @@ await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, lim
 
 ```text
 Type '{ gte: "A"; lt: string | undefined; }' is not assignable to type '{ readonly gte: "A"; readonly lt: string | undefined; } & Problem<"family.lt may be undefined, and that would match more than you asked for. Check it first.">'.
+```
+
+## 255. A board of a field that has no options
+
+```ts
+records({ fields: lessons, views: [{ board: "topic" }] });
+```
+
+```text
+Type '"topic"' is not assignable to type '"level"'.
+```
+
+## 256. A calendar of a field that isn't there
+
+```ts
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });
+```
+
+```text
+Type '["startsAt", "endsAt"]' is not assignable to type '"startsAt" | readonly [start: "startsAt", end: "startsAt"]'.
 ```

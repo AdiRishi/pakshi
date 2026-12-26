@@ -1371,3 +1371,14 @@ await food.data.referrals.list({ where: { family: { startsWith: maybe } }, limit
 // 254. A bound that may be missing
 // @ts-expect-error
 await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
+// 255. A board of a field that has no options
+const lessons = {
+  topic: field.text(),
+  level: field.select({ options: ["First", "Second"] }),
+  startsAt: field.datetime(),
+};
+// @ts-expect-error
+records({ fields: lessons, views: [{ board: "topic" }] });
+// 256. A calendar of a field that isn't there
+// @ts-expect-error
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });

@@ -23,6 +23,7 @@ export type { OwnName } from "./site/own-names.ts";
 export { hiddenFields, startOf } from "./fields/show-if.ts";
 export type {
   CapacityRule,
+  RecordsView,
   CollectionDefinition,
   Handlers,
   MenuEntryDefinition,

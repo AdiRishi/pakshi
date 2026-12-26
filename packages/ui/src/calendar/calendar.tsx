@@ -46,6 +46,8 @@ export interface CalendarProps {
   onAdd?: (at: Pick<CalendarEvent, "start" | "end">) => void;
   /** The first and the last hour of a day. Earlier and later events make it longer. */
   hours?: readonly [number, number];
+  /** The events have days and no times, so it shows whole months, with everything on each day. */
+  isByDay?: boolean;
 }
 
 const phoneWidth = 640;
@@ -55,7 +57,8 @@ export function Calendar(props: CalendarProps) {
   const { language, timeZone, texts } = useUi();
   const { ref, width } = useWidth();
   const now = useNow();
-  const { view, onView, onAdd, hours = [8, 20] } = props;
+  const { onView, onAdd, hours = [8, 20], isByDay = false } = props;
+  const view = isByDay ? { ...props.view, span: "month" as const } : props.view;
   const { day, span } = view;
   const days = daysAround(day, span, firstDayOfWeek(language));
   const today = dayOf(now, timeZone);
@@ -95,18 +98,20 @@ export function Calendar(props: CalendarProps) {
             onAction={go(1)}
           />
         </div>
-        <div className="w-28">
-          <SelectField
-            isLabelHidden
-            label={texts.calendar.show}
-            choices={[
-              { value: "week", label: texts.calendar.week },
-              { value: "month", label: texts.calendar.month },
-            ]}
-            value={span}
-            onChange={(next) => next && onView({ ...view, span: next })}
-          />
-        </div>
+        {!isByDay && (
+          <div className="w-28">
+            <SelectField
+              isLabelHidden
+              label={texts.calendar.show}
+              choices={[
+                { value: "week", label: texts.calendar.week },
+                { value: "month", label: texts.calendar.month },
+              ]}
+              value={span}
+              onChange={(next) => next && onView({ ...view, span: next })}
+            />
+          </div>
+        )}
         {onAdd && (
           <Button
             label={texts.calendar.add}
@@ -120,7 +125,9 @@ export function Calendar(props: CalendarProps) {
           />
         )}
       </header>
-      {width > 0 && <Shown {...props} days={days} today={today} now={now} hours={hours} />}
+      {width > 0 && (
+        <Shown {...props} view={view} days={days} today={today} now={now} hours={hours} />
+      )}
     </section>
   );
 }
@@ -133,13 +140,14 @@ export interface DaysProps extends CalendarProps {
 }
 
 /** What a screen reader says about an event, such as "Choir, Tue, 29 Dec, 18:30 to 20:00". */
-export function useEventText() {
+export function useEventText(isByDay = false) {
   const { language, texts } = useUi();
   return ({ title, start, end, detail }: Omit<CalendarEvent, "id">) => {
     const day = (moment: string) => dayText(moment.slice(0, 10), language);
     const time = (moment: string) => timeOfDayText(moment.slice(11, 16), language);
     // An event that ends at midnight belongs to the day before.
     const isOneDay = end <= momentOf(start.slice(0, 10), 24 * 60);
+    if (isByDay) return [title, day(start), detail].filter(Boolean).join(", ");
     return [
       title,
       day(start),
