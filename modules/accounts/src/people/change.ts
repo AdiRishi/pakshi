@@ -15,12 +15,13 @@ import {
   type Stored,
   type Values,
 } from "@repo/fields";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, staffRefusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { accounts } from "../contract/index.ts";
 import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -73,6 +74,8 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       const isTheirsNow = email !== null && email !== before.email;
       if (isNew || isTheirsNow) yield* checkOpens(before);
       if (isNew) yield* checkRequired(next);
+      if (isTheirsNow && before.email !== null)
+        yield* tell(accounts, "readdressed", { account: id, before: before.email, now: email });
       yield* batch([
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)},

@@ -8,7 +8,13 @@ import * as Schema from "effect/Schema";
 
 import { accounts } from "./contract/index.ts";
 import { accountsServiceLayer } from "./directory.ts";
-import { codeEmail, invitationEmail, strangerEmail } from "./emails.ts";
+import {
+  codeEmail,
+  invitationEmail,
+  newAddressEmail,
+  replacedAddressEmail,
+  strangerEmail,
+} from "./emails.ts";
 import { dropUnused, leavesBehind } from "./fields/left-behind.ts";
 import { prepareAccounts } from "./fields/prepare.ts";
 import { accountRoutes } from "./pages/account.ts";
@@ -16,6 +22,7 @@ import { codeRoutes } from "./pages/code.ts";
 import { detailsRoutes } from "./pages/details.ts";
 import { googleRoutes } from "./pages/google.ts";
 import { linkRoutes } from "./pages/link.ts";
+import { newAddressRoutes } from "./pages/new-address.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
@@ -86,7 +93,7 @@ export const accountsModule = defineModule(accounts, {
   jobs: [doing(tidyJob, () => tidy), doing(dropUnusedJob, () => dropUnused)],
   prepare: prepareAccounts,
   leavesBehind,
-  emails: [codeEmail, strangerEmail, invitationEmail],
+  emails: [codeEmail, strangerEmail, invitationEmail, newAddressEmail, replacedAddressEmail],
   schedules: ({ accounts: hasAccounts, timeZone }) => [
     ...(hasAccounts
       ? [
@@ -122,4 +129,5 @@ export const accountPages = pageRoutes<PageServices>([
   ...linkRoutes,
   ...signOutRoutes,
   ...accountRoutes,
+  ...newAddressRoutes,
 ]);

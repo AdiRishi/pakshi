@@ -195,6 +195,11 @@ export const accounts = contract("accounts", {
       input: { account: Schema.String },
       output: Schema.Void,
     }),
+    readdressed: hook({
+      says: "Somebody has another email address from now on. Write to it, wherever you kept the old one for this account.",
+      input: { account: Schema.String, before: Schema.String, now: Schema.String },
+      output: Schema.Void,
+    }),
     opens: hook({
       says: "A member of staff sets the address with which somebody signs in. Name what this account shows of yours, and what somebody needs to see the same in Studio.",
       input: { account: Schema.String },

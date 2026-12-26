@@ -17,7 +17,7 @@ export const deleteAccount = Effect.fn("deleteAccount")(function* (id: string) {
       yield* batch([
         (yield* Files).forget("accounts", [id]),
         yield* forgetInActivity({ accountId: id }),
-        sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, person.email ?? "")}`,
+        sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, { type: "sign-in", email: person.email ?? "" })}`,
         // Their sessions go with it, and what Google calls them.
         sql`DELETE FROM accounts WHERE id = ${id}`,
         ...(yield* (yield* Events).save("account.deleted", { accountId: id })),

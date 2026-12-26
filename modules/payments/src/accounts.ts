@@ -33,6 +33,22 @@ export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }:
   );
 });
 
+interface Readdressed {
+  readonly account: string;
+  readonly before: string;
+  readonly now: string;
+}
+/** What comes about a payment or a subscription goes to the new address, also about an old one. */
+export const readdressBooks = Effect.fnUntraced(function* ({ account, before, now }: Readdressed) {
+  const { sql, batch } = yield* Database;
+  yield* batch(
+    ["payments", "payments_subscriptions"].map(
+      (table) => sql`UPDATE ${sql(table)} SET buyer_email = ${now}, version = version + 1
+        WHERE account_id = ${account} AND lower(buyer_email) = ${before.toLowerCase()}`,
+    ),
+  );
+});
+
 /** Their subscriptions are over, and nobody can pay what is open. The books stay as they are. */
 export const closeBooks = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
   const { sql, subscriptions } = yield* Books;

@@ -4,7 +4,7 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "address.proven":
-    "Cette personne s'est déjà connectée avec cette adresse, donc elle ne peut pas être changée.",
+    "Cette personne s'est connectée avec cette adresse. Elle seule peut la changer, sur la page de son compte.",
   "address.taken": "Quelqu'un ici a déjà cette adresse.",
   "did.accounts.add": "A ajouté {thing}",
   "did.accounts.change": "A modifié {thing}",
@@ -32,6 +32,10 @@ export const fr = translation<typeof en>()({
     "Ajoutez d'abord une adresse e-mail. Personne ne peut se connecter sans adresse.",
   "email.code": "Code de connexion",
   "email.codeWhen": "Quand quelqu'un se connecte avec son adresse e-mail.",
+  "email.newAddress": "Code pour une nouvelle adresse",
+  "email.newAddressWhen": "Quand quelqu'un veut une autre adresse e-mail pour son compte.",
+  "email.replaced": "L'adresse a changé",
+  "email.replacedWhen": "Quand un compte a une autre adresse e-mail. Il part à l'ancienne.",
   "email.stranger": "Pas de compte pour cette adresse",
   "email.strangerWhen": "Quand quelqu'un sans compte essaie de se connecter.",
   "email.invited": "Invitation au site",

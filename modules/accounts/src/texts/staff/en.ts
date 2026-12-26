@@ -1,5 +1,6 @@
 export const en = {
-  "address.proven": "They have signed in with this address, so it can't be changed.",
+  "address.proven":
+    "They have signed in with this address, so only they can change it, on their account page.",
   "address.taken": "Somebody here has this address already.",
   "did.accounts.add": "Added {thing}",
   "did.accounts.change": "Changed {thing}",
@@ -24,6 +25,10 @@ export const en = {
   "person.noEmail": "Add an email address first. Nobody can sign in without one.",
   "email.code": "Code for signing in",
   "email.codeWhen": "When somebody signs in with their email address.",
+  "email.newAddress": "Code for a new address",
+  "email.newAddressWhen": "When somebody wants another email address for their account.",
+  "email.replaced": "The address was changed",
+  "email.replacedWhen": "When an account has another email address. It goes to the old one.",
   "email.stranger": "No account for this address",
   "email.strangerWhen": "When somebody without an account tries to sign in.",
   "email.invited": "Invitation to the website",

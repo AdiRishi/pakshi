@@ -1,3 +1,5 @@
+import { accounts } from "@repo/accounts/contract";
+import { tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
@@ -54,6 +56,9 @@ it("renews every month until the buyer stops it, and tells about each payment", 
     lastPaymentFailed: false,
   });
 
+  await site.settleDown();
+  const [before, now] = ["asha@home.example", "asha@work.example"];
+  await site.during(tell(accounts, "readdressed", { account: "asha", before, now }));
   await site.advanceTo(at("2027-05-11T09:00"));
   expect(await charged(site)).toEqual([1200, 1200, 1200]);
   expect(eventsOf(site).toSorted()).toEqual([
@@ -63,7 +68,7 @@ it("renews every month until the buyer stops it, and tells about each payment", 
     "payment.paid",
   ]);
   expect(site.events.at(-1)?.event).toMatchObject({ payment: { renewal: true }, created: {} });
-  expect(site.emails).toHaveLength(3);
+  expect(site.emails.map(({ to }) => to)).toEqual([before, now, now]);
 
   const manage = plan?.manageUrl ?? "";
   expect((await asha.get(manage)).text).toContain("£12.00 will be charged on 10 June 2027");

@@ -54,6 +54,18 @@ export const mfe = translation<typeof en>()({
   emailLanguage: "Lang pou nou bann imel",
   save: "Anrezistre",
   saved: "Ou bann detay finn anrezistre.",
+  emailWhy: "Ou konekte avek {email}, ek nou bann imel al laba.",
+  newAddressStart: "Sanz ladres",
+  newAddressTitle: "Ou nouvo ladres imel",
+  newAddressLead:
+    "Nou pou avoy enn kod lor la. Ou kont pou ena nouvo ladres-la kan ou finn tap kod-la.",
+  newAddress: "Nouvo ladres imel",
+  newAddressYes: "Sanz ladres",
+  newAddressNo: "Gard mo ladres",
+  newAddressTaken:
+    "Enn lot dimounn ena sa ladres-la isi. Servi enn lot, ouswa dekonekte ek konekte avek li.",
+  newAddressAgainWhy:
+    "Ou finn konekte depi enn moman. Pou nou sir ki se ou, konekte ankor enn fwa, apre ou kapav sanz ou ladres.",
   signingOut: "Dekoneksion",
   everywhereWhy:
     "Si ou ti konekte lor enn telefonn ouswa ordinater ki ou nepli ena, dekonekte partou.",
@@ -80,6 +92,14 @@ export const mfe = translation<typeof en>()({
   },
   "mail.codeCare":
     "Pa donn li personn. Personn kot {site} pa pou demann ou li.\n\nSi ou pa finn demann enn kod, ou kapav inior sa imel-la.",
+  "mail.newAddress": "{code} konfirm ou nouvo ladres pou {site}",
+  "mail.newAddressCare":
+    "Pa donn li personn. Si ou pa finn demann {site} servi sa ladres-la, inior sa imel-la.",
+  "mail.replaced": "Ou ladres imel kot {site} finn sanze",
+  "mail.replacedHeading": "Ou ladres finn sanze",
+  "mail.replacedText":
+    "Depi aster nou ekrir lor enn lot ladres, ek sa ladres-la nepli ouver ou kont.",
+  "mail.replacedCare": "Si pa ti ou, dir {site} toutswit.",
   "mail.strangerHeading": "Pena kont pou sa ladres-la",
   "mail.strangerText":
     "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la. Zis dimounn ki finn invite ena enn kont. Si ou finn gagn enn invitasion, konekte avek ladres kot li finn arive.",

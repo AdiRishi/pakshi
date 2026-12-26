@@ -51,6 +51,48 @@ export const strangerEmail = defineEmail({
   example: Effect.map(nameOfSite, (site) => ({ site })),
 });
 
+/** For the address that somebody wants for their account. Nobody changes it, as with the other code. */
+export const newAddressEmail = defineEmail({
+  id: "accounts.new_address",
+  title: forStaff.said("email.newAddress"),
+  when: forStaff.said("email.newAddressWhen"),
+  canChange: [],
+  says: forVisitors,
+  texts: { subject: "mail.newAddress", heading: "mail.codeHeading", opening: "mail.codeText" },
+  labels: {
+    code: forStaff.said("value.code"),
+    site: siteLabel,
+    count: forStaff.said("value.minutes"),
+  },
+  write: ({ site, code }: { readonly site: string; readonly code: string }, reader) => {
+    const shown = showCode(code);
+    return {
+      values: { site, code: shown, count: codeMinutes },
+      parts: [{ code: shown }, { small: forVisitors.in(reader)("mail.newAddressCare", { site }) }],
+    };
+  },
+  example: Effect.map(nameOfSite, (site) => ({ site, code: "16135824" })),
+});
+
+/** For the old address. It doesn't name the new one, because somebody else can read this mailbox. */
+export const replacedAddressEmail = defineEmail({
+  id: "accounts.address_replaced",
+  title: forStaff.said("email.replaced"),
+  when: forStaff.said("email.replacedWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.replaced",
+    heading: "mail.replacedHeading",
+    opening: "mail.replacedText",
+  },
+  labels: { site: siteLabel },
+  write: ({ site }: { readonly site: string }, reader) => ({
+    values: { site },
+    parts: [{ small: forVisitors.in(reader)("mail.replacedCare", { site }) }],
+  }),
+  example: Effect.map(nameOfSite, (site) => ({ site })),
+});
+
 interface Invitation {
   readonly site: string;
   /** Who invites, or the name of the site. */
