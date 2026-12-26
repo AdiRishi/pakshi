@@ -63,7 +63,10 @@ export interface Variant {
   readonly was: Money | null;
   /** The picture of just this one, such as the red jumper, or `null`. */
   readonly image: ImageValue | null;
+  /** Includes goods the shop lets buyers order before they arrive. */
   readonly inStock: boolean;
+  /** Show this expected stock day beside the size. YYYY-MM-DD, or null for no wait. */
+  readonly comesOn: string | null;
 }
 export interface Cart {
   readonly lines: readonly {
@@ -77,6 +80,8 @@ export interface Cart {
     /** What to tell the buyer, such as "Only 2 left", or `null`. */
     readonly problem: string | null;
     readonly note: string | null;
+    /** When the shop expects the last piece. Show this day to the buyer. */
+    readonly comesOn: string | null;
   }[];
   /** The number of things in it. */
   readonly count: number;
@@ -140,6 +145,8 @@ export interface Order {
     /** How many of these came back. */
     readonly returned: number;
     readonly note: string | null;
+    /** When the shop expects the last piece. Show this day to the buyer. */
+    readonly comesOn: string | null;
     /** What the buyer paid for all of them, after the discount. */
     readonly total: Money;
   }[];

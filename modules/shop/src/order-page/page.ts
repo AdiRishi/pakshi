@@ -6,7 +6,7 @@ import { html, notice, pageRoutes, type PageRoute, show, type Visit } from "@rep
 import * as Effect from "effect/Effect";
 
 import type { OpenedOrder } from "../contract/index.ts";
-import { forVisitors, type SayToBuyers } from "../texts/index.ts";
+import { expectedOn, forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
 
 type Parcel = OpenedOrder["parcels"][number];
@@ -97,6 +97,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     // The money can come at any moment, and nobody has to press anything for that.
     ...(order.news === "paying" && { refreshAfter: 60 }),
     body: html`${why !== undefined && html`<p class="lead">${why}</p>`}
+      ${lines.map((line) => line.comesOn && notice(`${describeThing(line)}. ${expectedOn(line.comesOn, say)}`))}
       ${toPay && html`<p><a class="button" href="${toPay.url}">${say("pay", { amount: money(toPay.amount) })}</a></p>`}
       ${parcels.map(aboutParcel)}
       ${

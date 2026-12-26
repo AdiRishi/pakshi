@@ -131,7 +131,38 @@ async function walk(seed: number) {
   };
   /** Pages of the bank that somebody left open. */
   const late: string[] = [];
+  const incoming = async () => pick(await shop.staff("stock.expected", { variant }));
+  const inTwoDays = () => new Date(shop.now() + 2 * day).toISOString().slice(0, 10);
   const others = {
+    expectDelivery: async () => {
+      const delivery = {
+        id: `box ${story.length}`,
+        variant,
+        day: inTwoDays(),
+        units: 3,
+        sells: next() < 0.8,
+      };
+      await shop.staff("stock.expect", delivery);
+      await shop.staff("stock.expect", delivery);
+    },
+    changeDay: async () => {
+      const row = await incoming();
+      if (row)
+        await shop.staff("stock.reschedule", {
+          id: row.id,
+          from: row.day,
+          day: inTwoDays(),
+          tellBuyers: true,
+        });
+    },
+    arrive: async () => {
+      const row = await incoming();
+      if (!row) return;
+      const delivery = { id: row.id, units: pick([1, 2, 3]) ?? 3 };
+      await shop.staff("stock.arrive", delivery);
+      await shop.staff("stock.arrive", delivery);
+      counted += delivery.units;
+    },
     payLate: async () => {
       const bank = pick(late);
       if (bank !== undefined) await shop.pay(bank);
@@ -353,6 +384,24 @@ async function walk(seed: number) {
     const pieces =
       Number(out?.["quantity"]) + Number(gone?.["quantity"]) + ((await stock())?.stock ?? 0);
     const broken = await brokenRules(shop);
+    const deliveries = await shop.staff("stock.expected", { variant });
+    if (deliveries.length) {
+      const orders = await shop.staff("orders.list", {
+        show: "all",
+        cursor: null,
+        limit: 100,
+        search: null,
+      });
+      const { stock: free = 0, toSend = 0 } = (await stock()) ?? {};
+      const short = Math.min(toSend, Math.max(0, -(free ?? 0)));
+      const promised = deliveries.reduce((sum, row) => (row.sells ? sum + row.units : sum), 0);
+      const waiting = orders.items.reduce((sum, order) => sum + order.waiting, 0);
+      const missing = orders.items.reduce((sum, order) => sum + order.missing, 0);
+      if (waiting !== Math.min(short, promised) || missing + waiting !== short)
+        broken["orders disagree with the shelf and deliveries"] = [
+          { missing, waiting, short, promised },
+        ];
+    }
     return {
       story: [...story],
       pieces,
@@ -394,6 +443,9 @@ async function walk(seed: number) {
           "report",
           "decide",
           "takeOut",
+          "arrive",
+          "expectDelivery",
+          "changeDay",
         ].includes(name)
       )
         changed = await changedIn(shop, tables);

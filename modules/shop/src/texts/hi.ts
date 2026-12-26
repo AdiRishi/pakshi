@@ -5,6 +5,10 @@ import type { en } from "./en.ts";
 export const hi = translation<typeof en>()({
   "account.order":
     "एक ऑर्डर का भुगतान अभी नहीं हुआ है या वह अभी रास्ते में है। उसके पहुँचने या रद्द होने के बाद इसे हटाया जा सकता है।",
+  expected: "हमें यह सामान {day} को मिलने की उम्मीद है।",
+  "mail.expected": "ऑर्डर {number} की तारीख बदल गई है",
+  "mail.expectedHeading": "आपके ऑर्डर की नई तारीख",
+  "mail.expectedText": "नमस्ते {name}, हमें यह सामान मिलने की तारीख बदल गई है।",
   notEnough: "ऑर्डर की किसी चीज़ का स्टॉक अब काफ़ी नहीं है।",
   title: "चेकआउट",
   lead: "आपका ऑर्डर कहाँ भेजना है?",

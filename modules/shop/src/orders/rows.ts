@@ -84,6 +84,7 @@ export const LineRow = Schema.Struct({
   options: OptionsText,
   sku: Text,
   hs_code: Text,
+  comes_on: Text,
   note: Schema.String,
   quantity: Schema.Int,
   price: Schema.Int,

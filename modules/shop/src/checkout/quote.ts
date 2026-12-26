@@ -94,6 +94,12 @@ export const totalWith = ({ subtotal, discount }: Quote, { price }: Quote["deliv
 /** Two quotes with the same text are the same for the buyer. */
 export const textOf = ({ things, lines, deliveries }: Quote) =>
   JSON.stringify([
-    things.map(({ variant, quantity, note }, index) => [variant, note, quantity, lines[index]]),
+    things.map(({ variant, quantity, note, comesOn }, index) => [
+      variant,
+      note,
+      quantity,
+      comesOn,
+      lines[index],
+    ]),
     deliveries.map(({ id, price }) => [id, price]),
   ]);

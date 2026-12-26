@@ -52,6 +52,8 @@ const Listed = Schema.Struct({
   status: Schema.Literals(orderStatuses),
   /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
   missing: Schema.Int,
+  waiting: Schema.Int,
+  comesOn: Text,
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
   buyer: Order.fields.buyer,
@@ -164,6 +166,8 @@ export const orders = contract("orders", {
             toSend: Schema.Int,
             /** Of these, how many aren't there. */
             missing: Schema.Int,
+            waiting: Schema.Int,
+            comesOn: Text,
             /** How many are in parcels that are back or lost, until somebody decides. */
             stranded: Schema.Int,
             /** How many the buyer has, or are on their way. */

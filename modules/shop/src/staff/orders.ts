@@ -23,8 +23,8 @@ import {
   toSendOf,
   withBuyer,
 } from "../orders/rows.ts";
+import { missingOf, notHere } from "../stock/allocation.ts";
 import { notedAmong, orderLine, refundedOf } from "./lines.ts";
-import { missingOf } from "./missing.ts";
 import { orderNamed } from "./refuse.ts";
 import { canLeaveOut, ReturnedThings } from "./returns.ts";
 
@@ -83,7 +83,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       note: line.note || null,
       quantity: line.quantity,
       toSend: order.status === "placed" ? hereOf(line) : 0,
-      missing: missing(line),
+      ...missing(line),
       stranded: line.stranded,
       withBuyer: withBuyer(line),
       returned: line.returned,
@@ -157,9 +157,10 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
     if (!waits.length) return { things: stillTheirs(order, all), later: [] };
     const chosen = only && "items" in only ? only.items : null;
     const now = (line: LineRow) =>
-      chosen
-        ? Math.min(line.quantity, chosen.find((one) => one.line === line.id)?.quantity ?? 0)
-        : line.quantity - missing(line);
+      Math.min(
+        line.quantity - notHere(missing(line)),
+        chosen ? (chosen.find((one) => one.line === line.id)?.quantity ?? 0) : line.quantity,
+      );
     const some = (of: (line: LineRow) => number) =>
       waits.map((line) => ({ ...line, quantity: of(line) })).filter(({ quantity }) => quantity > 0);
     return {

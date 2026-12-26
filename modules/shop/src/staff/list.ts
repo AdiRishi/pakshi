@@ -24,8 +24,8 @@ import { parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
+import { missingOf } from "../stock/allocation.ts";
 import { notedAmong, orderLine, refundedOf } from "./lines.ts";
-import { missingOf } from "./missing.ts";
 
 const isPaid = "status = 'placed' AND paid_at IS NOT NULL AND fulfilment_state";
 /** What is true of the orders that staff call this, as `statusOf` says it of one. */

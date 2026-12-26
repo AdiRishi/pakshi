@@ -115,7 +115,9 @@ export async function keptTooMuch(shop: Shop) {
   const [kept] = await shop.rows(
     `SELECT coalesce(sum(max(0, held - max(0, free))), 0) AS amount FROM (
       SELECT sum(h.amount) AS held, coalesce(
-        (SELECT stock FROM shop_variants WHERE id = h.key AND h.kind = 'stock'),
+        (SELECT stock + coalesce((SELECT sum(units) FROM shop_expected
+          WHERE variant = h.key AND sells = 1 AND received IS NULL), 0)
+          FROM shop_variants WHERE id = h.key AND h.kind = 'stock'),
         (SELECT most - used FROM shop_codes WHERE code = h.key AND h.kind = 'code')) AS free
       FROM shop_holds h JOIN shop_orders o ON o.id = h.order_id
       WHERE o.held_until > ? GROUP BY h.kind, h.key) WHERE free IS NOT NULL`,
@@ -143,6 +145,7 @@ const tables = [
   "variants",
   "stock_moves",
   "stock_settings",
+  "expected",
   "codes",
   "returns",
 ] as const;

@@ -6,6 +6,7 @@ import type { Statement } from "effect/sql/Statement";
 import { offeredBy } from "../catalogue/product.ts";
 import type { Standing } from "../contract/stock.ts";
 import { heldByOthers } from "../orders/held.ts";
+import { available } from "./free.ts";
 
 /* What there is of a variant: free ones, and those that are promised to orders and still here. */
 
@@ -20,6 +21,9 @@ const StandingRow = Schema.Struct({
   free: Schema.NullOr(Schema.Int),
   promised: Schema.Int,
   held: Schema.Int,
+  incoming: Schema.Int,
+  available: Schema.NullOr(Schema.Int),
+  sells: Schema.Int,
 });
 export type StandingRow = typeof StandingRow.Type;
 const readStanding = rowsOf(StandingRow);
@@ -29,7 +33,9 @@ export const findStanding = Effect.fnUntraced(function* (where: Statement<object
   const { sql } = yield* Database;
   const rows = yield* readStanding(sql`SELECT v.product, v.id AS variant, v.on_sale, v.counted,
       v.count_revision AS revision, v.low_at AS lowAt, v.low_since IS NOT NULL AS isLow,
-      v.stock AS free, ${yield* heldByOthers("stock", "v.id", null)} AS held,
+      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant = v.id AND received IS NULL) AS incoming,
+      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant = v.id AND received IS NULL AND sells = 1) AS sells,
+      ${yield* available} AS available, v.stock AS free, ${yield* heldByOthers("stock", "v.id", null)} AS held,
       coalesce((SELECT sum(to_send) FROM shop_order_lines l
         WHERE l.variant = v.id AND l.to_send > 0), 0) AS promised
     FROM shop_variants v WHERE ${where}`);

@@ -1,0 +1,126 @@
+import { expect, it } from "vitest";
+
+import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { day, openShop } from "../site.ts";
+
+const post = { delivery: "post" };
+const first = "2027-03-11";
+const second = "2027-03-17";
+
+async function waitingForStock() {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 0] } });
+  const variant = jumper.ids["S"] ?? "";
+  const delivery = { id: "loom", variant, day: first, units: 2, sells: true, note: "Box 42" };
+  const asha = browserOf(shop, "asha");
+  const ben = browserOf(shop, "ben");
+  const expected = () => shop.staff("stock.expected", { variant });
+  const order = (id: string) => shop.staff("orders.get", { order: id });
+  return { shop, variant, delivery, asha, ben, expected, order, jumper };
+}
+
+it("shows the new day before payment, on the receipt and on the order, and tells the waiting buyer once", async () => {
+  const { shop, asha, delivery, variant, jumper, expected, order } = await waitingForStock();
+  await shop.staff("stock.expect", delivery);
+  const product = await shop.call(
+    "shop.products.get",
+    { by: { id: jumper.id }, language: null },
+    { visitor: asha.visitor },
+  );
+  expect(product?.variants).toMatchObject([{ inStock: true, comesOn: first }]);
+  expect(await asha.add(variant)).toMatchObject({ lines: [{ comesOn: first }] });
+  const url = await asha.checkout();
+  const seen = await asha.get(url);
+  expect(seen.text).toMatch(/in stock on 11 March 2027.*Pay £21.95/u);
+  await shop.staff("stock.reschedule", {
+    id: delivery.id,
+    from: first,
+    day: second,
+    tellBuyers: false,
+  });
+  expect((await asha.fill(url, seen, post)).text).toMatch(
+    /changed since.*in stock on 17 March 2027/u,
+  );
+  const id = await asha.buy(post);
+  expect(shop.emails[0]?.text).toContain("in stock on 17 March 2027");
+  expect(await order(id)).toMatchObject({ comesOn: second, waiting: 1, missing: 0 });
+  expect(await expected()).toMatchObject([
+    { waiting: 1, buyers: [{ name: "Asha Verma", number: "1001" }] },
+  ]);
+  expect(await shop.attention()).toEqual([]);
+  const change = { id: delivery.id, from: second, day: first, tellBuyers: true };
+  await shop.staff("stock.reschedule", change);
+  await shop.staff("stock.reschedule", change);
+  await shop.settle();
+  expect(shop.emails.map(({ subject }) => subject)).toEqual([
+    "Your receipt: Order 1001",
+    "The date has changed for order 1001",
+  ]);
+  expect(shop.emails[1]?.text).toContain("in stock on 11 March 2027");
+  const page = await asha.order(id);
+  expect(page?.lines).toMatchObject([{ comesOn: first }]);
+  expect((await asha.get(page?.url ?? "")).text).toContain("in stock on 11 March 2027");
+});
+
+it("packs a short delivery once, oldest first, and reports only the uncovered piece", async () => {
+  const { shop, asha, ben, delivery, variant, expected, order, jumper } = await waitingForStock();
+  await shop.staff("stock.expect", delivery);
+  await asha.add(variant);
+  const older = await asha.buy(post);
+  await ben.add(variant);
+  const newer = await ben.buy({ ...post, name: "Ben" });
+  expect(await expected()).toMatchObject([{ waiting: 2 }]);
+  const line = (await order(newer)).lines[0]?.id ?? "";
+  const send = () =>
+    shop.staff("orders.send", { id: newer, tracking: null, items: [{ line, quantity: 1 }] });
+  await expect(send()).rejects.toMatchObject({ code: "condition" });
+  await shop.advance(2 * day);
+  expect(await shop.attention()).toEqual([{ title: "Overdue deliveries", count: 1 }]);
+  for (const _ of [1, 2]) await shop.staff("stock.arrive", { id: delivery.id, units: 1 });
+  expect(await expected()).toEqual([]);
+  expect((await stockOf(shop, jumper.id))(variant)).toEqual({ stock: -1, held: 0, toSend: 2 });
+  expect(await shop.attention()).toEqual([{ title: "Things that are missing", count: 1 }]);
+  expect(await order(older)).toMatchObject({ comesOn: null, waiting: 0, missing: 0 });
+  expect(await order(newer)).toMatchObject({ comesOn: null, waiting: 0, missing: 1 });
+  await expect(send()).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("orders.send", { id: older, tracking: null });
+  expect(await order(older)).toMatchObject({ status: "sent" });
+});
+
+it("reserves only deliveries open for sale and gives the last unit to one checkout", async () => {
+  const { shop, asha, ben, delivery, variant } = await waitingForStock();
+  await shop.staff("stock.expect", { ...delivery, sells: false });
+  expect(await asha.add(variant)).toMatchObject({ lines: [{ problem: "This is sold out." }] });
+  const last = { ...delivery, id: "last", units: 1 };
+  await shop.staff("stock.expect", last);
+  await shop.staff("stock.expect", last);
+  await ben.add(variant);
+  const bought = await Promise.allSettled([asha.buy(post), ben.buy(post)]);
+  expect(bought.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+  expect(await shop.staff("stock.expected", { variant })).toMatchObject([
+    { waiting: 1 },
+    { waiting: 0 },
+  ]);
+});
+
+it("quotes the last delivery needed across separate cart lines, without selling overdue units", async () => {
+  const { shop, asha, delivery, variant } = await waitingForStock();
+  await shop.staff("stock.receive", { once: "start", things: [{ variant, units: 1 }] });
+  await shop.staff("stock.expect", delivery);
+  await shop.staff("stock.expect", { ...delivery, day: second, id: "more" });
+  await asha.add(variant);
+  await asha.add(variant, 2, "For Ben");
+  await asha.add(variant, 1, "Wrapped");
+  expect((await asha.cart()).lines).toMatchObject([
+    { comesOn: null },
+    { comesOn: first },
+    { comesOn: second },
+  ]);
+  await shop.advance(2 * day);
+  expect((await asha.cart()).lines).toMatchObject([
+    { comesOn: null },
+    { problem: "This is sold out." },
+    { problem: "This is sold out." },
+  ]);
+});

@@ -7,6 +7,8 @@ import * as Schema from "effect/Schema";
 
 import {
   orderLink,
+  orderExpected,
+  expectedNews,
   orderNews,
   orderReady,
   orderSent,
@@ -19,6 +21,7 @@ import { orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
 const About = Schema.Union([
+  Schema.Struct({ about: Schema.Literal("expected"), parcel: Schema.Null, variant: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["unpaid", "link"]), parcel: Schema.Null }),
 ]);
@@ -46,7 +49,10 @@ export const emailBuyer = Effect.fnUntraced(function* (
   const at = canTakeBack && new Date((yield* Clock.currentTimeMillis) + mindChanges);
   const email = { order, what, mail: crypto.randomUUID() };
   const jobs = yield* Jobs;
-  const key = `${what.parcel ?? order} ${what.about}`;
+  const key =
+    what.about === "expected"
+      ? JSON.stringify([order, what.variant])
+      : `${what.parcel ?? order} ${what.about}`;
   return yield* jobs.save(tellBuyerJob, email, { key, ...(at && { at }) });
 });
 
@@ -72,6 +78,11 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     secret: false,
   } as const;
   const send = Effect.gen(function* () {
+    if (what.about === "expected") {
+      const news = yield* expectedNews(order, what.variant);
+      if (news) yield* tell(orderExpected, news, sending);
+      return;
+    }
     if (what.parcel === null) {
       const about = what.about === "unpaid" ? orderUnpaid : orderLink;
       return yield* tell(about, yield* orderNews(order), sending);

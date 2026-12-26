@@ -5,6 +5,10 @@ import type { en } from "./en.ts";
 export const mfe = translation<typeof en>()({
   "account.order":
     "Ena enn komann ki pankor peye oubien ki ankor lor sime. Kan li finn arive oubien finn anile, kapav efase.",
+  expected: "Nou pe atann sa lartik-la rant an stok le {day}.",
+  "mail.expected": "Dat pou komann {number} finn sanze",
+  "mail.expectedHeading": "Enn nouvo dat pou ou komann",
+  "mail.expectedText": "Bonzur {name}, dat ki nou pe atann sa lartik-la rant an stok finn sanze.",
   notEnough: "Pena ase stok ankor pou enn zafer dan komann-la.",
   title: "Fini ou komann",
   lead: "Kot bizin avoy ou komann?",

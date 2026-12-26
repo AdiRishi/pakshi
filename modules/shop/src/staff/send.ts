@@ -9,14 +9,19 @@ import { countParcels, hasLeft, parcelById, parcelsOf } from "../orders/parcels.
 import { followMoney } from "../orders/paying.ts";
 import { hereOf, itemsIn, type LineRow, linesOf } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
+import { missingOf, notHere } from "../stock/allocation.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
-import { missingOf } from "./missing.ts";
 import { onlyIf, paidOrder, refuseWith, saveOnce } from "./refuse.ts";
 
 /** Checks that somebody paid an order, and that it reaches its buyer in this way. */
 const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
   const { collects } = yield* paidOrder(id);
+  if (collects) {
+    const missing = yield* missingOf([id]);
+    if ((yield* linesOfOrder(id)).some((line) => notHere(missing(line)) > 0))
+      return yield* staffRefusal("condition", forStaff.said("stock.notHere"));
+  }
   if (collects === (way === "is collected")) return;
   const why = forStaff.said(collects ? "order.isCollected" : "order.isSent");
   return yield* staffRefusal("condition", why);
@@ -126,7 +131,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
   yield* orderThat("is sent", id);
   const lines = yield* linesOfOrder(id);
   const missing = yield* missingOf([id]);
-  const wanted = items ?? pieces(lines, (line) => hereOf(line) - missing(line));
+  const wanted = items ?? pieces(lines, (line) => hereOf(line) - notHere(missing(line)));
   const parcels = (yield* parcelsOf([id])).get(id);
   const before = parcels?.find((one) => once !== undefined && one.once === once);
   if (before) {
@@ -135,7 +140,11 @@ export const markSent = Effect.fn("orders.send")(function* ({
     if (hasLeft(before) && isRepeated) return { parcel: before.id };
     return yield* staffRefusal("condition", forStaff.said("order.once", { once: once ?? "" }));
   }
-  if (items) yield* checkChosen(items, lines);
+  if (items) {
+    yield* checkChosen(items, lines);
+    if (lines.some((line) => unitsOf(items, line.id) > hereOf(line) - notHere(missing(line))))
+      return yield* staffRefusal("condition", forStaff.said("stock.notHere"));
+  }
   if (!wanted.length) {
     const isDone = !lines.some((line) => hereOf(line) > 0);
     const why = forStaff.said(isDone ? "order.changed" : "order.allMissing");
@@ -234,7 +243,7 @@ export const markReady = Effect.fn("orders.ready")(function* ({
     yield* emailBuyer(id, { about: "ready", parcel: parcel.id }, canTakeBack),
   ]);
   return { parcel: parcel.id };
-});
+}, transaction);
 
 export const markCollected = Effect.fn("orders.collected")(function* ({
   id,
@@ -245,4 +254,4 @@ export const markCollected = Effect.fn("orders.collected")(function* ({
   const all = pieces(yield* linesOfOrder(id), hereOf);
   const parcel = yield* nextParcel(id, { state: "delivered", sent_at: at }, all);
   yield* saveOnce([yield* onlyIf(id, hasStatus(sql, "to_collect", "ready")), ...parcel.statements]);
-});
+}, transaction);

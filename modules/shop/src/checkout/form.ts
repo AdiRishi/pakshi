@@ -3,7 +3,7 @@ import type { Reader } from "@repo/definition/texts";
 import { describeThing, moneyText } from "@repo/definition/values";
 import { attributes, form, formParts, hidden, html, notice } from "@repo/pages";
 
-import { forVisitors, type SayToBuyers } from "../texts/index.ts";
+import { expectedOn, forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { type Field, fieldsOf, type Mistakes, type Typed } from "./answers.ts";
 import { followCountry, ofCountry, showFields } from "./follow-country.ts";
 import { followDelivery, ofDelivery } from "./follow-delivery.ts";
@@ -56,7 +56,9 @@ const sums = (
     ${things.map(
       (thing) =>
         html`<div>
-          <dt>${describeThing(thing)}</dt>
+          <dt>
+            ${describeThing(thing)}${thing.comesOn && html`<br /><strong>${expectedOn(thing.comesOn, say)}</strong>`}
+          </dt>
           <dd>${money(thing.price * thing.quantity)}</dd>
         </div>`,
     )}
@@ -257,6 +259,11 @@ export function checkoutForm(shown: Shown) {
               html`<h2>${say("address")}</h2>
                 ${collects && html`<p>${say("addressOnly")}</p>`}`,
               place.rows.flat().map(ofPlace),
+              quote.things.flatMap((thing) =>
+                thing.comesOn
+                  ? [notice(`${describeThing(thing)}. ${expectedOn(thing.comesOn, say)}`)]
+                  : [],
+              ),
               ofChosen
                 ? html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`
                 : html`<button name="looks" value="yes">${say("showDeliveries")}</button>`,

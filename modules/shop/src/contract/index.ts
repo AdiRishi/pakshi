@@ -25,6 +25,7 @@ export const Cart = Schema.Struct({
       total: WireMoney,
       problem: Text,
       note: Text,
+      comesOn: Text,
     }),
   ),
   count: Schema.Int,
@@ -90,6 +91,7 @@ export const Order = Schema.Struct({
       /** How many of these came back. */
       returned: Schema.Int,
       note: Text,
+      comesOn: Text,
       total: WireMoney,
     }),
   ),
@@ -191,6 +193,7 @@ const Product = Schema.StructWithRest(
         was: Schema.NullOr(WireMoney),
         image: Schema.NullOr(WireImage),
         inStock: Schema.Boolean,
+        comesOn: Text,
       }),
     ),
   }),

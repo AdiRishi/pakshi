@@ -6,6 +6,7 @@ import { link, notice, quiet, strong } from "./parts";
 
 /** Write these in the language of your site. */
 const words = {
+  expected: "We expect this in stock on",
   gone: "We can't find this order",
   goneWhy:
     "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
@@ -108,6 +109,14 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
     <div data-block="order" className="grid max-w-xl content-start gap-6">
       <h1 className="m-0 text-3xl font-semibold wrap-anywhere">{title}</h1>
       {why !== undefined && <p className="m-0">{why}</p>}
+      {lines.map(
+        (line) =>
+          line.comesOn && (
+            <p key={line.id} className={notice}>
+              {nameOf(line)}. {words.expected} <Time value={line.comesOn} />.
+            </p>
+          ),
+      )}
       {toPay && (
         <a href={toPay.url} className={strong}>
           {words.pay(toPay.amount.text)}

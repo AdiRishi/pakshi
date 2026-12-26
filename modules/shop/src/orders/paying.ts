@@ -6,7 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { orderUrl } from "../order-page/url.ts";
-import { forVisitors } from "../texts/index.ts";
+import { expectedOn, forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
@@ -126,7 +126,9 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
       }),
     );
   const things = itemsIn(lines).map((line) => {
-    const thing = describeThing(line);
+    const thing = line.comes_on
+      ? `${describeThing(line)}. ${expectedOn(line.comes_on, say)}`
+      : describeThing(line);
     return [code === null ? thing : say("withCode", { thing, code }), money(line.value)] as const;
   });
   const table: EmailPart = {

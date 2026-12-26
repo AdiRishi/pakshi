@@ -1,6 +1,24 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.stock.expect": "Recorded a delivery of {thing}",
+  "did.stock.arrive": "Closed a delivery of {thing}",
+  "did.stock.reschedule": "Changed the expected date for {thing}",
+  "stock.day": "Expected on",
+  "stock.units": "Expected quantity",
+  "stock.received": "Received quantity",
+  "stock.past": "Choose today or a later day.",
+  "stock.deliveryChanged":
+    "Check the delivery again. It has changed or the quantity is higher than expected.",
+  "stock.tracking":
+    "Finish counting this size and close any open deliveries before changing how you track it.",
+  "stock.noEmail":
+    "To email buyers, the shop needs email and you need permission to fulfil orders.",
+  "stock.late": "Overdue deliveries",
+  "stock.lateWhy": "Check what arrived or change the expected day in the inventory.",
+  "stock.notHere": "Some items aren't on the shelf yet. Check the order again.",
+  "stock.moved": "Change of expected date",
+  "stock.movedWhen": "When staff change a delivery date and choose to tell waiting buyers.",
   "did.stock.set_warnings": "Changed {thing}",
   "stock.warnings": "low stock warnings",
   "stock.usual": "Shop default",
@@ -33,6 +51,25 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.stock.expect": "A enregistré une livraison de {thing}",
+  "did.stock.arrive": "A clôturé une livraison de {thing}",
+  "did.stock.reschedule": "A modifié la date prévue pour {thing}",
+  "stock.day": "Date prévue",
+  "stock.units": "Quantité prévue",
+  "stock.received": "Quantité reçue",
+  "stock.past": "Choisissez aujourd'hui ou une date ultérieure.",
+  "stock.deliveryChanged":
+    "Vérifiez la livraison. Elle a changé ou la quantité dépasse les prévisions.",
+  "stock.tracking":
+    "Comptez cette taille et clôturez les livraisons en cours avant de changer le suivi du stock.",
+  "stock.noEmail":
+    "La boutique doit avoir une adresse d'envoi et vous devez avoir le droit de préparer des commandes.",
+  "stock.late": "Livraisons en retard",
+  "stock.lateWhy": "Vérifiez ce qui est arrivé ou modifiez la date prévue dans l'inventaire.",
+  "stock.notHere": "Certains articles ne sont pas encore en stock. Vérifiez la commande.",
+  "stock.moved": "Changement de date prévue",
+  "stock.movedWhen":
+    "Lorsque l'équipe modifie la date d'une livraison et choisit de prévenir les acheteurs.",
   "did.stock.set_warnings": "A modifié {thing}",
   "stock.warnings": "les alertes de stock",
   "stock.usual": "Seuil par défaut",

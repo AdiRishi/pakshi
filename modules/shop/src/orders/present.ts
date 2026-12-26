@@ -7,6 +7,7 @@ import { currentBuyer } from "../cart/owner.ts";
 import type { Order } from "../contract/index.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { shopOfSite } from "../site.ts";
+import { missingOf } from "../stock/allocation.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
   findOrders,
@@ -27,7 +28,9 @@ export const presentOrder = Effect.fnUntraced(function* (
   order: OrderRow,
   lines: readonly LineRow[],
   parcels: readonly ParcelRow[],
+  shortages?: Effect.Success<ReturnType<typeof missingOf>>,
 ) {
+  const missing = shortages ?? (yield* missingOf([order.id]));
   const { discount, delivery, total } = costOf(lines);
   return {
     id: order.id,
@@ -40,6 +43,7 @@ export const presentOrder = Effect.fnUntraced(function* (
         title,
         options,
         quantity,
+        comesOn: order.status === "placed" ? missing({ id }).comesOn : null,
         cancelled,
         sent,
         returned,
@@ -78,8 +82,9 @@ export const presentOrder = Effect.fnUntraced(function* (
 export const presenterFor = Effect.fnUntraced(function* (orders: readonly string[]) {
   const lines = yield* linesOf(orders);
   const parcels = yield* parcelsOf(orders);
+  const missing = yield* missingOf(orders);
   return (order: OrderRow) =>
-    presentOrder(order, lines.get(order.id) ?? [], parcels.get(order.id) ?? []);
+    presentOrder(order, lines.get(order.id) ?? [], parcels.get(order.id) ?? [], missing);
 });
 
 export const listMine = Effect.fn("shop.orders.mine")(function* () {

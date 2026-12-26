@@ -10,6 +10,8 @@ import { carryOut } from "../orders/carry-out.ts";
 import { holdOrder } from "../orders/holds.ts";
 import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/rows.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
+import { soldOut } from "../refusals.ts";
+import { allot } from "../stock/allot.ts";
 import { forVisitors } from "../texts/index.ts";
 import { type Quote, totalWith } from "./quote.ts";
 import { checkoutPath } from "./start.ts";
@@ -44,25 +46,28 @@ const linesFor = (
     };
   };
   return [
-    ...things.map(({ product, variant, title, options, sku, note, quantity, price }, position) => {
-      const amount = price * quantity;
-      const value = lines[position] ?? 0;
-      return {
-        ...line(position, value),
-        kind: "item",
-        product,
-        variant,
-        title,
-        options: writeOptions(options),
-        sku,
-        hs_code: hsCodes[position] ?? null,
-        note,
-        quantity,
-        price,
-        amount,
-        discount: amount - value,
-      };
-    }),
+    ...things.map(
+      ({ product, variant, title, options, sku, note, quantity, price, comesOn }, position) => {
+        const amount = price * quantity;
+        const value = lines[position] ?? 0;
+        return {
+          ...line(position, value),
+          kind: "item",
+          comes_on: comesOn,
+          product,
+          variant,
+          title,
+          options: writeOptions(options),
+          sku,
+          hs_code: hsCodes[position] ?? null,
+          note,
+          quantity,
+          price,
+          amount,
+          discount: amount - value,
+        };
+      },
+    ),
     {
       ...line(things.length, price),
       kind: "delivery",
@@ -113,6 +118,14 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
   return yield* transaction(
     Effect.gen(function* () {
       if ((yield* orderById(order.id))?.status !== "draft") return null;
+      const stocked = yield* allot(quote.things, order.id);
+      if (
+        quote.things.some(
+          (thing, i) =>
+            thing.comesOn !== stocked[i]?.comesOn || thing.quantity !== stocked[i]?.given,
+        )
+      )
+        return yield* soldOut;
       const now = yield* Clock.currentTimeMillis;
       yield* carryOut([
         sql`UPDATE shop_orders SET ${sql.update({

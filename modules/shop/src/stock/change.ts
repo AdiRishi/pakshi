@@ -7,8 +7,8 @@ import { checkWarnings } from "./warnings.ts";
 
 /*
  * Only this file changes how many there are, and it writes down why. Everything here gives statements for
- * the transaction of whoever calls it. The number is what buyers can still have: a placed order has taken
- * its things already, and they wait on the shelf. Something that never runs out has none, and stays so.
+ * the transaction of whoever calls it. The number is shelf stock less what placed orders have claimed,
+ * including what is still on its way to the shop. Something that never runs out has none, and stays so.
  */
 
 /** So many of a variant. A line that isn't a thing, such as the delivery, has none. */

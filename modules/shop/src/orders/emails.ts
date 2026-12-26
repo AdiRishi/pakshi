@@ -10,7 +10,8 @@ import type { Statement } from "effect/sql/Statement";
 
 import { inLanguage, listDeliveries } from "../delivery/rows.ts";
 import { orderUrl } from "../order-page/url.ts";
-import { forVisitors } from "../texts/index.ts";
+import { missingOf } from "../stock/allocation.ts";
+import { expectedOn, forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
@@ -273,4 +274,38 @@ export const orderLink = defineEmail({
   }),
   example: Effect.succeed(asha),
   real: lastOrder((sql) => sql`paid_at IS NOT NULL`, orderNews),
+});
+
+export const expectedNews = Effect.fnUntraced(function* (order: OrderRow, variant: string) {
+  const missing = yield* missingOf([order.id]);
+  const lines = (yield* linesOfOrder(order)).filter(
+    (line) => line.variant === variant && missing(line).waiting,
+  );
+  const day = lines
+    .flatMap((line) => missing(line).comesOn ?? [])
+    .sort()
+    .at(-1);
+  if (!day) return;
+  const news = yield* newsOf(order, lines);
+  return { ...news, day };
+});
+
+export const orderExpected = defineEmail({
+  id: "shop.expected",
+  title: forStaff.said("stock.moved"),
+  when: forStaff.said("stock.movedWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.expected",
+    heading: "mail.expectedHeading",
+    opening: "mail.expectedText",
+    button: "page.see",
+  },
+  labels,
+  write: (order: OrderNews & { readonly day: string }, reader) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: [thingsOf(order), { text: expectedOn(order.day, forVisitors.in(reader)) }],
+  }),
+  example: Effect.succeed({ ...asha, things: asha.things.slice(0, 1), day: "2027-03-01" }),
 });
