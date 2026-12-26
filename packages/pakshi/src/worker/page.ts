@@ -1,3 +1,6 @@
+import { languageInAddress } from "@repo/definition/texts";
+import { pageHeader } from "@repo/definition/wire";
+
 /**
  * The page that a visitor is on, as a path. A server function has an address of its own, and the
  * browser says which page called it.
@@ -5,7 +8,7 @@
 export function pageOf({ url, headers }: Request) {
   const { origin, pathname, search } = new URL(url);
   if (headers.get("x-tsr-serverfn") !== "true") return pathname + search;
-  const from = headers.get("Referer");
+  const from = headers.get(pageHeader) ?? headers.get("Referer");
   if (!from || !URL.canParse(from)) return "/";
   const page = new URL(from);
   return page.origin === origin ? page.pathname + page.search : "/";
@@ -16,14 +19,14 @@ export const isPage = ({ method, headers }: Request) =>
   method === "GET" && headers.get("Accept")?.includes("text/html") === true;
 
 /**
- * The languages that a visitor reads, as a browser writes them. A page of a site with several languages
- * usually has its own in the address, as in "/pl/plan" or "?language=pl".
+ * The languages that a page is read in, as a browser writes them. It is the one in its address, or else
+ * those of the visitor.
  */
 export const languagesReadBy = (
-  { headers }: Request,
+  { url, headers }: Request,
   page: string,
   { languages }: { readonly languages: readonly string[] },
 ) =>
-  languages.find((language) => page.split(/[/?&=]/u).includes(language)) ??
+  languageInAddress(new URL(new URL(url).origin + page), languages) ??
   headers.get("Accept-Language") ??
   "";

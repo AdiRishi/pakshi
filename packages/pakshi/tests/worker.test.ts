@@ -211,7 +211,7 @@ it("sends a visitor from an old address to the new one, and only from the page i
   const { visit } = openSite(site, {
     answer: () => ({ id: "n1", slug: "नया", url: { $path: "/hi/news/नया" } }),
   });
-  const read = () => site.data.news.get({ slug: "पुराना" }, { language: "hi" });
+  const read = () => site.data.news.get({ slug: "पुराना" });
   const old = `/hi/news/${encodeURIComponent("पुराना")}?from=mail`;
   const thrown = await visit(read, "", old).catch((error: Response) => error);
   expect(thrown instanceof Response && thrown.headers.get("Location")).toBe(
@@ -221,10 +221,26 @@ it("sends a visitor from an old address to the new one, and only from the page i
   expect(result).toMatchObject({ id: "n1" });
 
   // A page that selects only the title still leaves its old address, and gets no more than that.
-  const title = () =>
-    site.data.news.get({ slug: "पुराना" }, { language: "hi", select: { title: true } });
+  const title = () => site.data.news.get({ slug: "पुराना" }, { select: { title: true } });
   await expect(visit(title, "", old)).rejects.toBeInstanceOf(Response);
   expect((await visit(title, "", "/hi/other")).result).toEqual({ id: "n1" });
+});
+
+it("takes the language of a page from its address, or else from the visitor", async () => {
+  const site = defineSite({
+    name: "News",
+    timeZone: "Asia/Kolkata",
+    languages: ["en", "hi", "no"],
+    data: {},
+  });
+  const { open } = openSite(site, { pages: async () => new Response(site.language) });
+  const languageOf = async (path: string, reads: string) =>
+    (await open(path, { headers: { "Accept-Language": reads } })).text();
+  expect(await languageOf("/hi/news/no", "en")).toBe("hi");
+  expect(await languageOf("/plan?language=hi", "en")).toBe("hi");
+  // A word further back is no language, and neither is one that the site doesn't have.
+  expect(await languageOf("/news/no", "hi-IN,hi;q=0.9,en;q=0.5")).toBe("hi");
+  expect(await languageOf("/fr/news", "fr")).toBe("en");
 });
 
 it("leaves the sitemap to Pakshi unless the site has its own", async () => {

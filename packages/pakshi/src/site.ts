@@ -16,7 +16,7 @@ import type { BatchClient, DataClient } from "./data/client-types.ts";
 import type { ModuleClient } from "./definition/added-module.ts";
 import type { FieldsBeside } from "./definition/mistakes.ts";
 import type { NeedsOf, PermissionOf } from "./definition/permissions.ts";
-import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
+import type { Extension, Language, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access, AccessSystem } from "./features/access.ts";
 import type { Accounts, AccountsSystem, PersonOf } from "./features/accounts.ts";
 import type { Email } from "./features/email.ts";
@@ -36,7 +36,7 @@ declare const definition: unique symbol;
 /** What `site` and `site.system` both have, with the same names. */
 interface Parts<S extends SiteDefinition, A extends Actor> {
   /** Each collection from `data`. In a page, what staff published and the visitor's own records. */
-  readonly data: DataClient<S["data"], A, PersonOf<S>, Language<S>, Several<S>>;
+  readonly data: DataClient<S["data"], A, PersonOf<S>, Language<S>>;
   /**
    * Saves several changes together, or none of them. Read what you need before it, and use `if` to
    * stop when something changed since. Refusals: those of the writes in it.
@@ -80,6 +80,12 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
 
   /** The one of the business, from your definition, for `new Intl.DateTimeFormat("en-GB", { timeZone: site.timeZone })`. */
   readonly timeZone: string;
+  /**
+   * The language of the page: the one in its address, as in `/hi/courses`, or else the visitor's, or else
+   * the first in `languages`. Reads, menus and the cart follow it by themselves. This is for words of
+   * your own, as in `words[site.language]`. In a handler it is the first in `languages`.
+   */
+  readonly language: Language<S>;
   /** The time now. Tests can move it, unlike `new Date()`. */
   now(): Date;
   /** Today's date where the business is, as "2027-02-14". `site.today({ days: 14 })` is two weeks from now. */

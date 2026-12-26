@@ -441,8 +441,6 @@ const wedding = defineSite({
 is<Same<Awaited<ReturnType<typeof wedding.data.details.get>>["replyUntil"], string | null>>();
 look(await wedding.data.details.get());
 is<Same<RecordOf<typeof wedding.data.home>["title"], string>>();
-look(await wedding.data.home.get({ language: "pl" }));
-// @ts-expect-error The title is another one in each language.
 look(await wedding.data.home.get());
 
 // A rule with a name can be asked about alone, with its own fields only.
@@ -683,7 +681,7 @@ const said = await answers.create({
 });
 is<Same<(typeof said)["said"]["note"], string | undefined>>();
 
-// A text in a list can be translated, and then a page says in which language it reads the list.
+// A text in a list can be translated.
 const home = defineSite({
   name: "x",
   timeZone: "Europe/Paris",
@@ -698,14 +696,10 @@ const home = defineSite({
         links: field.list({ translated: true, fields: { label: field.text() } }),
       },
     }),
-    shared: single({ fields: { rows: field.list({ fields: { name: field.text() } }) } }),
   },
 }).system.data;
-const [section] = (await home.home.get({ language: "fr" })).sections ?? [];
+const [section] = (await home.home.get()).sections ?? [];
 is<Same<NonNullable<typeof section>["heading"], string>>();
-// @ts-expect-error
-await home.home.get();
-await home.shared.get();
 // A menu that staff arrange
 const guide = defineSite({
   name: "Guide",

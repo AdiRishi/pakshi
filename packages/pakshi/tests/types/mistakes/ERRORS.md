@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 284 mistakes.
+- 282 mistakes.
 - 163 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 111 are TypeScript's own message.
+- 109 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -107,14 +107,14 @@ await food.system.data.referrals.create({ family: "Okafor", people: 4 });
 Property 'accountId' is missing in type '{ family: string; people: number; }' but required in type '{ readonly accountId: string; readonly family: string; readonly needs?: string | null | undefined; readonly people: number; readonly status?: "collected" | "pac…'.
 ```
 
-## 11. No language on a site with several
+## 11. A language that the site doesn't have
 
 ```ts
-await paper.data.articles.list({ limit: 10 });
+await paper.data.articles.list({ language: "de", limit: 10 });
 ```
 
 ```text
-Argument of type '{ limit: 10; }' is not assignable to parameter of type 'InLanguage<"en" | "fr" | "mfe"> & Filtered<Filters<{ readonly articles: Collection<"content", { title: Field<"text", string, string, false, false, false, "edit"…'.
+Type '"de"' is not assignable to type '"en" | "fr" | "mfe" | undefined'.
 ```
 
 ## 12. A reference by its short name
@@ -1612,32 +1612,6 @@ form({ fields: request, todo: { status: "Needs a yes" } });
 Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf$2<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "ed…'.
 ```
 
-## 165. The cart without a language, on a site with several
-
-```ts
-await boutique.cart.get();
-```
-
-```text
-Expected 1 arguments, but got 0.
-```
-
-```ts
-await boutique.cart.add("id");
-```
-
-```text
-Expected 3 arguments, but got 1.
-```
-
-```ts
-await boutique.checkout({ returnTo: "/order" });
-```
-
-```text
-Property 'language' is missing in type '{ returnTo: "/order"; }' but required in type '{ returnTo: `/${string}`; language: "en" | "fr"; }'.
-```
-
 ## 166. A language that the site doesn't have
 
 ```ts
@@ -1645,7 +1619,7 @@ await boutique.cart.set("id", 1, { language: "de" });
 ```
 
 ```text
-Type '"de"' is not assignable to type '"en" | "fr"'.
+Type '"de"' is not assignable to type '"en" | "fr" | undefined'.
 ```
 
 ## 167. A most for a field that holds only one
@@ -2297,7 +2271,7 @@ await food.system.data.referrals.list({ where: { status: "waiting" } });
 ```
 
 ```text
-Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'MayChoose<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> &…'.
+Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ where: { status: "waiting"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
@@ -2374,21 +2348,11 @@ Object literal may only specify known properties, and 'en' does not exist in typ
 ## 242. A menu that isn't there
 
 ```ts
-await guided.menus.get("mian", { language: "fr" });
+await guided.menus.get("mian");
 ```
 
 ```text
 Argument of type '"mian"' is not assignable to parameter of type '"mian" & Problem<"There is no menu \"mian\". Add it to menus in defineSite.">'.
-```
-
-## 243. A menu of a site with several languages, without saying which one
-
-```ts
-await guided.menus.get("main");
-```
-
-```text
-Expected 2 arguments, but got 1.
 ```
 
 ## 244. Menus of a site that has none
@@ -2418,7 +2382,7 @@ await food.system.data.referrals.list({ orderBy: { createdAt: "desc" } });
 ```
 
 ```text
-Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'MayChoose<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> &…'.
+Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ orderBy: { createdAt: "desc"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 

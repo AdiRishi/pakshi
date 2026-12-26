@@ -15,8 +15,8 @@ import type {
 import type { Answer } from "../calling/calls.ts";
 import { currentContext, noteHeadOf } from "../calling/context.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
-import type { Everything, Page, Paged } from "../data/reads.ts";
-import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
+import type { Everything, InLanguage, Page, Paged } from "../data/reads.ts";
+import type { SiteDefinition, Language } from "../definition/site-definition.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
@@ -102,8 +102,6 @@ export interface Order {
   readonly trackingUrl: string | null;
   readonly createdAt: Date;
 }
-export type LanguageArgs<S extends SiteDefinition, O = {}, L = Language<S>> =
-  Several<S> extends true ? [options: O & { language: L }] : [options?: O];
 type ProductOf<S extends SiteDefinition> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
 >;
@@ -118,19 +116,19 @@ interface Goods<S extends SiteDefinition> {
   readonly products: {
     get(
       which: { readonly slug: string } | { readonly id: string },
-      ...options: LanguageArgs<S>
+      options?: InLanguage<Language<S>>,
     ): Promise<ProductOf<S> | null>;
     /** One page of them, at most `limit`, the newest first. */
     list<T extends boolean = false, Many extends number = never>(
-      options: Paged<T, Many> & Among & (Several<S> extends true ? { language: Language<S> } : {}),
+      options: Paged<T, Many> & Among & InLanguage<Language<S>>,
     ): Promise<Page<ProductOf<S>, T>>;
     /** @deprecated */
     list(): Unavailable<Say<"noLimit">>;
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
-    all(...options: LanguageArgs<S, Among>): Everything<ProductOf<S>>;
+    all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S>>;
   };
   /** All of them, in the order of their titles, for a menu. */
-  categories(...options: LanguageArgs<S>): Promise<readonly Category[]>;
+  categories(options?: InLanguage<Language<S>>): Promise<readonly Category[]>;
 }
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
@@ -145,17 +143,17 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
 export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
   readonly cart: {
-    get(...options: LanguageArgs<S>): Promise<Cart>;
+    get(options?: InLanguage<Language<S>>): Promise<Cart>;
     /** Adds to what is there. A `note` is the buyer's wish for this line, such as the words on a cake. */
     add(
       variantId: string,
       quantity?: number,
-      ...options: LanguageArgs<S, { note?: string }>
+      options?: InLanguage<Language<S>> & { note?: string },
     ): Promise<Cart>;
     /** Sets the number. 0 takes it out. */
-    set(lineId: string, quantity: number, ...options: LanguageArgs<S>): Promise<Cart>;
+    set(lineId: string, quantity: number, options?: InLanguage<Language<S>>): Promise<Cart>;
     /** An unknown code sets `codeProblem`. An empty text removes the code. */
-    applyCode(code: string, ...options: LanguageArgs<S>): Promise<Cart>;
+    applyCode(code: string, options?: InLanguage<Language<S>>): Promise<Cart>;
   };
   /**
    * Holds the stock and returns the page where the buyer gives an address, chooses delivery and pays.
@@ -166,7 +164,7 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
       {
         /** Gets `?order=<id>`. */
         returnTo: `/${string}`;
-      } & (Several<S> extends true ? { language: Language<S> } : {})
+      } & InLanguage<Language<S>>
     >,
   ): Promise<{ readonly url: string } & Go>;
   readonly orders: {
