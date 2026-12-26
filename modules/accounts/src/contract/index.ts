@@ -1,7 +1,5 @@
 import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import {
-  call,
-  calls,
   contract,
   hook,
   listing,
@@ -268,20 +266,25 @@ export const accounts = contract("accounts", {
 });
 
 /** What `site.rateLimit` asks. This module answers it, because it knows who is visiting. */
-export const LimitCalls = calls(
-  /** Refuses with `too_many`. */
-  call("limits.take", {
-    input: {
-      /** Chosen by the site. Each name has a count of its own. */
-      name: Schema.String,
-      times: Schema.Int.check(Schema.isGreaterThan(0)),
-      per: Schema.Literals(["minute", "hour", "day"]),
-      /** Who does it. `null` is the visitor. */
-      for: Schema.NullOr(Schema.String),
-    },
-    output: Schema.Void,
-    // A page that counts its visitors must still open in a preview.
-    inPreview: true,
-    log: "never",
-  }),
-);
+export const limits = contract("limits", {
+  operations: {
+    take: operation({
+      says: "Counts something that somebody does, and refuses with `too_many` if it was too often.",
+      input: {
+        /** Chosen by the site. Each name has a count of its own. */
+        name: Schema.String,
+        times: Schema.Int.check(Schema.isGreaterThan(0)),
+        per: Schema.Literals(["minute", "hour", "day"]),
+        /** Who does it. `null` is the visitor. */
+        for: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Void,
+      who: { visitor: true },
+      // A page that counts its visitors must still open in a preview.
+      inPreview: true,
+      // It keeps its count when it refuses, so nothing around it may take that back.
+      waits: true,
+      log: "never",
+    }),
+  },
+});

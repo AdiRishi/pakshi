@@ -6,6 +6,7 @@ import {
   activityAt,
   answerRefusal,
   dispatcherOf,
+  isForSite,
   isReading,
   messageReader,
   staffNeedsOf,
@@ -48,12 +49,13 @@ export const SiteMessage = Schema.Struct({
 const readMessage = messageReader(SiteMessage);
 
 const groups = modules.flatMap(({ calls }) => calls ?? []);
-const operations = modules.flatMap((one) => one.operations ?? []);
+/** What only Studio may ask for isn't here, also not for the business: staff publish, and code doesn't. */
+const operations = modules
+  .flatMap((one) => one.operations ?? [])
+  .filter(({ about }) => isForSite(about.who));
 const { answer } = dispatcherOf(groups, operations);
 const { around } = activityAt("site", modules);
-const known = new Map(
-  operations.flatMap(({ name, about }) => (about.who.modules ? [] : [[name, about] as const])),
-);
+const known = new Map(operations.map(({ name, about }) => [name, about]));
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
   ...[...calls].flatMap(([name, call]) => (isReading(call) ? [name] : [])),
@@ -74,13 +76,7 @@ const refuseVisitor = Effect.fnUntraced(function* (name: string) {
       message: `This runs without a visitor, so nobody asks for ${name}.`,
       fix: "Ask with site.system, which acts for the business.",
     });
-  if (
-    (yield* Call).actor !== "visitor" ||
-    !operation ||
-    operation.who.visitor ||
-    operation.who.public
-  )
-    return;
+  if ((yield* Call).actor !== "visitor" || !operation || operation.who.visitor) return;
   return yield* new Refusal({
     code: "invalid",
     message: `A visitor can't ask for ${name}.`,

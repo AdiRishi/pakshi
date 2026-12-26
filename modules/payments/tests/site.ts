@@ -1,8 +1,9 @@
 import type { access } from "@repo/access/contract";
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import type { DataCalls } from "@repo/data/contract";
-import { dataLayer, dataModule } from "@repo/data/runtime";
+import { Collections } from "@repo/data";
+import type { DataCall } from "@repo/data/contract";
+import { dataModule } from "@repo/data/runtime";
 import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
@@ -18,7 +19,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { payments } from "../src/contract/index.ts";
 import type { money as staffMoney } from "../src/contract/staff.ts";
@@ -246,7 +246,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       module,
     ],
     layer: accessServiceLayer.pipe(
-      Layer.provideMerge(dataLayer),
+      Layer.provideMerge(Collections.layer),
       Layer.provideMerge(providers),
       Layer.provideMerge(Books.layer),
       Layer.provideMerge(
@@ -294,7 +294,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     during,
     call: opened.asking<OperationsOf<typeof payments>>({ staff: null }),
     /** Reads and writes records as the site does. */
-    data: opened.asking<RpcGroup.Rpcs<typeof DataCalls>>(),
+    data: opened.asking<DataCall>(),
     has: (accountId: string, collection: string, id = "all") =>
       has("access.has", { collection, id, accountId }),
     /** Asks as Mira, unless it is somebody else. */

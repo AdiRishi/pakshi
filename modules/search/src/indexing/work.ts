@@ -1,6 +1,6 @@
 import { published } from "@repo/data/contract";
 import type { SiteDefinition } from "@repo/definition";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import {
   ask,
   Call,
@@ -20,7 +20,7 @@ import { howItIsMade, update } from "./update.ts";
 import { putOnList, selectNames, Waiting } from "./waiting.ts";
 
 /** Does a part of what is waiting, and leaves the rest to the next one. */
-export const workJob = call("search.work", { input: {}, output: Schema.Void });
+export const workJob = job("search.work", {});
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 const readMade = rowsOf(Schema.Struct({ what: Schema.String }));
