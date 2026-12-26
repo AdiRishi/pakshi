@@ -80,6 +80,26 @@ it("does at once what a rewind or a restore has left as due since ever", async (
   await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
 });
 
+it("does what is long overdue, also while somebody visits all the time", async () => {
+  await goLive(often);
+  await settled();
+  const before = (await seen()).length;
+  await rows(
+    `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+      SELECT 'late ' || value, 'site.run', '{"handler":"job:often","input":{}}', ?, value
+      FROM json_each(?)`,
+    Date.now() - 120_000,
+    JSON.stringify(Array.from({ length: 60 }, (_, index) => index)),
+  );
+  // Each visit looks when the object has to wake.
+  const until = Date.now() + 4000;
+  while (Date.now() < until && (await seen()).length < before + 60) {
+    await visit();
+    await scheduler.wait(30);
+  }
+  expect((await seen()).length).toBe(before + 60);
+});
+
 it("comes back for a job whose object ended during it, whoever visits first", async () => {
   await goLive(often);
   await settled();

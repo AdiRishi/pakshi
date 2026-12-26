@@ -144,6 +144,13 @@ interface Note {
   readonly wayBack: { readonly bookmark: string; readonly at: number } | null;
 }
 
+/**
+ * When an alarm can ring for something that is due at a time. A row can say that it is due since ever,
+ * and Cloudflare refuses the time 0. An alarm for the very millisecond in which another one rings gets
+ * lost, and one that always came at once would never let the object rest.
+ */
+const soonest = (time: number) => Math.max(time, Date.now() + aSecond);
+
 /** Only a deployment names a version, and each version checks its key itself. */
 const namesVersion = (request: Request) =>
   request.headers.get(doorHeader) === "{}" && new URL(request.url).pathname.startsWith(deployPath);
@@ -358,7 +365,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       }
       storage.kv.put(sessionKey, session);
       // The alarm of the other moment came back with the database, and Cloudflare never rings it.
-      if (alarm !== null) await this.#setAlarm(alarm);
+      if (alarm !== null) await storage.setAlarm(soonest(alarm));
     }
 
     /**
@@ -367,18 +374,10 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
      */
     #wakeAt(time: number) {
       const isComing = this.#wakesAt > Date.now() - aMinute;
-      if (time === Infinity || (isComing && this.#wakesAt <= time)) return;
-      this.#wakesAt = time;
-      this.ctx.waitUntil(this.#setAlarm(time));
-    }
-
-    /**
-     * The one place that sets an alarm. A row can say that it is due since ever, and Cloudflare refuses
-     * the time 0. An alarm for the very millisecond in which another one rings gets lost, and one that
-     * always came at once would never let the object rest.
-     */
-    async #setAlarm(time: number) {
-      await this.ctx.storage.setAlarm(Math.max(time, Date.now() + aSecond));
+      const at = soonest(time);
+      if (time === Infinity || (isComing && this.#wakesAt <= at)) return;
+      this.#wakesAt = at;
+      this.ctx.waitUntil(this.ctx.storage.setAlarm(at));
     }
 
     async #goTo({ bookmark, wayBack }: { bookmark: string; wayBack: Note["wayBack"] }) {
@@ -406,7 +405,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         // Somebody can have asked for an earlier time meanwhile.
         this.#wakesAt = Math.min(this.#wakesAt, next);
         if (this.#wakesAt === Infinity) await storage.deleteAlarm();
-        else await this.#setAlarm(this.#wakesAt);
+        else await storage.setAlarm((this.#wakesAt = soonest(this.#wakesAt)));
       } catch (error) {
         const problem = error instanceof Error ? problemOf(error) : {};
         writeLine("error", {
@@ -421,7 +420,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     async #comeAgain() {
       for (let tries = 0; ; tries += 1)
         try {
-          return await this.#setAlarm(Date.now() + aMinute);
+          return await this.ctx.storage.setAlarm(Date.now() + aMinute);
         } catch (error) {
           if (tries === mostTries) throw error;
           await scheduler.wait(pauseBetweenTries);
