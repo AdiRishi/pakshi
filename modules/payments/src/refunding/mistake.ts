@@ -16,7 +16,7 @@ import { saveSubscription } from "../renewing/saving.ts";
 import { closeNextPayment } from "../renewing/stop.ts";
 import { totalOf } from "../rules/money.ts";
 import { withoutPause } from "../rules/renewals.ts";
-import { tellOrder } from "../settling/order-changed.ts";
+import { askOrder } from "../settling/order-changed.ts";
 import { siteTimeZone } from "../site.ts";
 import type { readDue } from "../starting/due.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -137,7 +137,7 @@ const oweAgain = Effect.fnUntraced(function* (
   yield* sql`UPDATE payments_created SET payment_id = ${id} WHERE payment_id = ${payment.id}`;
   yield* payments.update(payment.id, { instead: id, cancelledAt: now });
   yield* note({ payment: id }, { _tag: "asked_again", staff });
-  yield* tellOrder(payment.goods);
+  yield* askOrder(payment.goods);
   return id;
 });
 

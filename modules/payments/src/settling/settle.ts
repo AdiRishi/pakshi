@@ -299,6 +299,8 @@ const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment 
       Refusal: (refusal) => {
         if (refusal.code === "full" || refusal.code === "duplicate")
           return refundAtOnce(payment, arrived, payment.goods === null ? "place_gone" : "sold_out");
+        if (payment.goods !== null && refusal.code === "not_found")
+          return refundAtOnce(payment, arrived, "cancelled");
         // The price of goods holds for as long as they are kept, and this money came later.
         if (payment.goods !== null && refusal.code === "condition")
           return refundAtOnce(payment, arrived, "terms_changed");

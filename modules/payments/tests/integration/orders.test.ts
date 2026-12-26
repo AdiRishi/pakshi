@@ -99,3 +99,33 @@ it("gives money back if the things of its order are gone, and never keeps it bec
   expect(latest()).toMatchObject([{ refunded: 2500, isCancelled: true }, { refunded: 7500 }]);
   expect(site.failures).toEqual([]);
 });
+
+it("compares the payments of others if one breaks, and tells staff", async () => {
+  const { site, stall, sell } = await openMarket();
+  const asha = browserOf(site, null, "guest-1");
+  for (const once of ["first", "second"]) await asha.payAt((await sell(once, 5000)).url);
+  const [one, other] = await site.bank.payments();
+  stall.breaksWith = 700;
+  await site.bank.takeBack(one?.reference ?? "", "dispute", 700);
+  await site.bank.takeBack(other?.reference ?? "", "dispute", 900);
+  await site.hourly();
+  const taken = async () =>
+    (await site.rows("SELECT amount FROM payments_refunds ORDER BY amount")).map(
+      ({ amount }) => amount,
+    );
+  expect(await taken()).toEqual([900]);
+  const words = async () => (await site.staff("money.alerts", {})).map((alert) => alert.words);
+  expect((await words()).join()).toContain("Something went wrong in Pakshi");
+  stall.breaksWith = 0;
+  await site.advance(day);
+  expect(await taken()).toEqual([700, 900]);
+  expect((await words()).join()).not.toContain("Something went wrong in Pakshi");
+});
+
+it("tells the site of a payment that the shop says nothing about", async () => {
+  const { site, sell } = await openMarket();
+  await browserOf(site, null, "guest-1").payAt((await sell("deposit", 2500)).url);
+  expect(site.events).toMatchObject([
+    { name: "payment.paid", event: { payment: { title: "The deposit" } } },
+  ]);
+});

@@ -51,10 +51,7 @@ export const prepareHold = Effect.fnUntraced(function* (
   const holdWith = <E, R>(work: Effect.Effect<void, E, R>) =>
     Effect.andThen(payments.update(payment.id, { heldUntil: until }), work);
   if (saveGoods)
-    return Effect.andThen(
-      holdWith(runTheirs(saveGoods)),
-      Effect.asVoid(askOrder(payment.goods)),
-    );
+    return Effect.andThen(holdWith(runTheirs(saveGoods)), Effect.asVoid(askOrder(payment.goods)));
   if (known && (yield* Call).files.length === 0)
     return holdWith(ask(records, "keep", { records: known.creates, hold: { until, by } }));
   const collections = (yield* Call).release.definition.collections;

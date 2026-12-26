@@ -116,9 +116,9 @@ export const deliver = Effect.fnUntraced(function* (
     heldUntil: null,
     subscriptionId,
   });
-  yield* askOrder(payment.goods);
+  const isSaid = yield* askOrder(payment.goods);
   yield* note(about, { _tag: arrived ? "arrived" : "nothing_to_pay" });
-  yield* announce("paid", [payment.id], about);
+  yield* announce("paid", [payment.id], about, { isSaid });
 }, transaction);
 
 /**
