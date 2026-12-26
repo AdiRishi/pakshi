@@ -93,6 +93,8 @@ export function describeValue(field: FieldDefinition): string {
       return "a subtitle file";
     case "richText":
       return "formatted text";
+    case "link":
+      return 'a web address, as in "https://example.com", or the url of an entry';
     case "list":
     case "blocks":
       return "a list";

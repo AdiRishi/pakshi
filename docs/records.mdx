@@ -96,6 +96,7 @@ const { items, total } = await site.system.data.loans.list({
   total: true,
 });
 const open = await site.system.data.loans.all({ where: { returned: false } });
+const days = await site.system.data.loans.all({ select: { from: true, until: true } });
 const thisYear = await site.system.data.loans.count({ where: { from: { gte: "2027-01-01" } } });
 ```
 
@@ -107,7 +108,112 @@ const thisYear = await site.system.data.loans.count({ where: { from: { gte: "202
 - For page numbers, pass `page`, from 1. For "Show more", pass the `nextCursor` of the page before as `cursor`, and nobody sees a record twice while others add some. A cursor can come out of an address, so one that nobody knows starts from the top. A page number from an address needs a check of yours, because `0` and `1.5` are refused.
 - A loop of your own that keeps `nextCursor` for later, as in the steps of a workflow, also starts again from the top if a release has changed the field that you filter by. So make each step safe to repeat, such as with `once` for an email. A loop over `all()` stops with an error instead.
 - `all` brings every match. `await` gives a list, and refuses more than 1,000. A loop such as `for await (const loan of site.system.data.loans.all())` has no limit, so use that in a job.
+- `select` brings only the fields that you name, and `id`. Everything else stays out of the answer and out of the type, so use it where a page shows a card or a row of something long. What `include` adds comes too. A private field needs `withPrivate: true` beside it.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
+
+### Count and add up
+
+`count` and `sum` ask the database for a number, so you don't have to read the records for it. With `by`, they give a row for each group:
+
+```ts
+const gym = defineSite({
+  name: "Iron Works",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  accounts: { join: "anyone" },
+  email: { from: "hello@ironworks.example" },
+  data: {
+    classes: content({ fields: { title: field.text() } }),
+    visits: records({
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        paid: field.money({ currency: "GBP" }),
+        came: field.date(),
+      },
+      indexes: ["came", ["classId", "came"]],
+    }),
+    totals: records({
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        visits: field.number({ default: 0 }),
+      },
+      unique: ["classId"],
+    }),
+    members: records({
+      owned: true,
+      whenAccountDeleted: "keep",
+      fields: { joined: field.date() },
+    }),
+  },
+});
+const { visits, classes, totals, members } = gym.system.data;
+
+/** The last twelve months, as in "2027-03". */
+function lastMonths() {
+  const month = new Date(`${gym.today().slice(0, 7)}-01T00:00:00Z`);
+  month.setUTCMonth(month.getUTCMonth() - 11);
+  return Array.from({ length: 12 }, () => {
+    const name = month.toISOString().slice(0, 7);
+    month.setUTCMonth(month.getUTCMonth() + 1);
+    return name;
+  });
+}
+
+async function readIncome() {
+  const months = lastMonths();
+  // [{ month: "2027-01", sum, count }, { month: "2027-03", sum, count }]
+  const rows = await visits.sum("paid", {
+    by: [{ month: "came" }],
+    where: { came: { gte: `${months[0]}-01` } },
+  });
+  // Nobody came in February, so it has no row.
+  const byMonth = new Map(rows.map((row) => [row.month, row]));
+  return months.map((month) => ({
+    month,
+    visits: byMonth.get(month)?.count ?? 0,
+    income: byMonth.get(month)?.sum ?? money(0, "GBP"),
+  }));
+}
+
+async function readBusiest() {
+  const [rows, all] = await Promise.all([
+    // [{ classId: "yoga", count: 12 }, ...]
+    visits.count({ by: ["classId"], where: { came: { gte: `${lastMonths()[0]}-01` } } }),
+    classes.all({ select: { title: true } }),
+  ]);
+  const titles = new Map(all.map(({ id, title }) => [id, title]));
+  return rows
+    .map(({ classId, count }) => ({ title: titles.get(classId) ?? "An earlier class", count }))
+    .toSorted((one, other) => other.count - one.count)
+    .slice(0, 5);
+}
+
+gym.job("count-visits", {
+  cron: "0 3 * * *",
+  async run() {
+    for (const { classId, count } of await visits.count({ by: ["classId"] }))
+      await totals.upsert({ classId }, { visits: count });
+  },
+});
+
+gym.on("account.created", async ({ account }) => {
+  await members.create({ accountId: account.id, joined: gym.today() });
+});
+const readNewMembers = () => members.count({ by: [{ week: "joined" }] });
+```
+
+- `by` takes fields with one value, such as a choice, a reference by its `Id`, a text or a date. For a moment or a date, name a part of it: `day`, `week`, `month` or `year`. It is the day in the time zone of the site. A week is named by its Monday, as in "2027-03-22". Several in one list make a row for each combination.
+- The rows are in the order of their groups. For the largest first, sort them in your code, as above.
+- **A group without a record has no row.** A chart has to put a zero there, as `readIncome` does.
+- **An empty field makes a group of its own,** with `null` for its value.
+- `count` in a row says how many records match, also those without an amount.
+- A field in several currencies has one sum for each of them, as a list. It is empty if nothing matches.
+- With `site.data`, a visitor counts and adds up only what they may read. A private field needs `withPrivate: true`, because the numbers say something about it.
+- More than 1,000 groups are refused. Narrow them with `where`.
+
+**It reads every record that matches,** which takes about a millisecond for 1,000 of them, and every other read of the site waits meanwhile. So give `where` a time, and that field an index. For a page of staff that is enough. Where visitors see a number on every visit, keep it in a record and count again in the night, as `count-visits` does. The page then reads `totals.get({ classId })`.
+
+**Accounts have no `count` of their own.** For new members by week, write a record when somebody gets an account, and count those, as `readNewMembers` does. Whoever had an account before you added this isn't in it. For how many there are, `accounts.list({ limit: 1, total: true })` has the `total`.
 
 ## Give somebody without an account a link
 

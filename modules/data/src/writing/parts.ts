@@ -11,6 +11,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { orRefuse } from "../refusals.ts";
+import type { Collections } from "../schema/collections.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Step } from "./steps.ts";
 
@@ -21,7 +22,7 @@ interface Check {
 }
 /** The same for what a single query can't tell, or what other modules do. */
 interface Look {
-  readonly look: Effect.Effect<void, Refusal | SqlError, Database | Modules | Call>;
+  readonly look: Effect.Effect<void, Refusal | SqlError, Database | Modules | Call | Collections>;
 }
 /** One thing that a change does, or something that must be true at this point of it. */
 export type Part = Statement<object> | Check | Look;

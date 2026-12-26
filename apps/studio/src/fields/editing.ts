@@ -30,6 +30,11 @@ export interface Editing {
   readonly days?: readonly string[];
   /** Puts back what a colleague saved, for a field that they changed in the meantime. */
   readonly takeTheirs?: (path: string) => (() => void) | undefined;
+  /**
+   * What comes before the web address of this page, such as "about/" or "" for one at the top.
+   * Without it, it isn't known until somebody publishes the page.
+   */
+  readonly addressAbove?: string | undefined;
   /** Something below a field, such as the same text in another language. */
   readonly below?: (field: FieldPlace) => ReactNode;
   /** The field that somebody wants to get to. What is folded around it opens. */

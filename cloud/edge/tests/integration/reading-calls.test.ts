@@ -54,6 +54,13 @@ const inputs = (booking: string, account: string) => ({
   "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], ...firstPage },
   "data.preview": {},
   "data.read_input": { fields: { name: { kind: "text" } }, values: { name: "Ana" }, files: {} },
+  "data.tally": {
+    ...bookings,
+    where: {},
+    by: [{ part: "month", of: "createdAt" }],
+    sum: null,
+    withPrivate: true,
+  },
   "data.say_why": { code: "full", problems: [], fields: [], inputs: [], id: "1", reads: "en" },
   "forms.questions": { forms: ["questions"] },
   "forms.thanks": { form: "questions", language: "en" },

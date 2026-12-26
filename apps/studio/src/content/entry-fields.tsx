@@ -5,6 +5,7 @@ import { FieldList } from "../fields/edit.tsx";
 import type { Values } from "../fields/values.ts";
 import type { Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
+import { ownPart } from "./differences.tsx";
 import { keyFor, readIn, type Draft, type Opened } from "./draft.ts";
 
 /** What an entry says in one language, by the names of its fields. */
@@ -41,7 +42,7 @@ export function EntryFields({
   const current = Object.fromEntries(
     addresses
       .filter((one) => one.isCurrent && (one.language ?? language) === language)
-      .map(({ field, slug }) => [field, values[field] ?? slug]),
+      .map(({ field, slug }) => [field, values[field] ?? ownPart(fields[field], slug)]),
   );
   return shown.map(([name, field]) => {
     // Another language is another text, so nothing of a field may stay. What all languages share

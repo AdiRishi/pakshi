@@ -1,5 +1,5 @@
 import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
+import { isSafeLink, linkedPage, type Json } from "@repo/definition/wire";
 import { CopyButton, Facts, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, FileText } from "lucide-react";
@@ -111,6 +111,19 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
             </TextLink>
           </span>
         )
+      );
+    }
+    case "link": {
+      const link = readText(value) ?? "";
+      const page = linkedPage(link);
+      if (page) return <Reference collection={page.collection} id={page.id} titles={titles} />;
+      const leads = describe(field, value, titles);
+      return isSafeLink(link) ? (
+        <TextLink link={<Anchor href={new URL(link, address).href} target="_blank" />}>
+          {leads}
+        </TextLink>
+      ) : (
+        leads
       );
     }
     case "privateLink": {

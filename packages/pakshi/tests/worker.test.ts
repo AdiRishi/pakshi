@@ -205,6 +205,12 @@ it("sends a visitor from an old address to the new one, and only from the page i
   );
   const { result } = await visit(read, "", "/hi/other");
   expect(result).toMatchObject({ id: "n1" });
+
+  // A page that selects only the title still leaves its old address, and gets no more than that.
+  const title = () =>
+    site.data.news.get({ slug: "पुराना" }, { language: "hi", select: { title: true } });
+  await expect(visit(title, "", old)).rejects.toBeInstanceOf(Response);
+  expect((await visit(title, "", "/hi/other")).result).toEqual({ id: "n1" });
 });
 
 it("leaves the sitemap to Pakshi unless the site has its own", async () => {
