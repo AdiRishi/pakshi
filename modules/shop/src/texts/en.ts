@@ -24,6 +24,7 @@ export const en = {
   noneHere: "We don't deliver to this address at the moment. Try another one, or write to us.",
   tooMuch:
     "We can't deliver an order of this size to you. Take something out of your cart, or write to us.",
+  notTaken: "We can't deliver this to you: {things}. Take it out of your cart, or write to us.",
   placeFirst: "Write your address to see how your order can reach you.",
   showDeliveries: "Show the deliveries",
   pay: "Pay {amount}",

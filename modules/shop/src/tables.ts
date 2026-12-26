@@ -51,12 +51,13 @@ export const migrations: Migrations = [
 
     /* "goes_to" and "not_to" have countries, such as "GB", and IDs of zones. "priced_by" is "order",
        "weight" or "value", and each step has the price up to so many grams, or up to such an amount.
-       "grams_without" is what a thing without a weight counts as. */
+       "grams_without" is what a thing without a weight counts as, and "not_for" the tags of products
+       that it doesn't take. */
     `CREATE TABLE shop_deliveries (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, goes_to TEXT NOT NULL,
       not_to TEXT NOT NULL, collects INTEGER NOT NULL, currency TEXT NOT NULL,
       priced_by TEXT NOT NULL, steps TEXT NOT NULL, grams_without INTEGER NOT NULL,
-      free_from INTEGER) STRICT, WITHOUT ROWID`,
+      free_from INTEGER, not_for TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_codes (
       code TEXT PRIMARY KEY, currency TEXT NOT NULL, percent INTEGER, amount INTEGER,
       least INTEGER NOT NULL, starts INTEGER, ends INTEGER, most INTEGER,

@@ -9,6 +9,7 @@ const way = {
   notTo: [],
   collects: false,
   freeFrom: null,
+  notFor: [],
 };
 const highlands = {
   id: "highlands",
@@ -131,6 +132,52 @@ it("prices by weight, also for a thing whose weight nobody wrote down, and says 
     ],
   ])
     await expect(save(steps)).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("offers only ways that take everything in the cart, and names what they don't", async () => {
+  const shop = await openShop();
+  const save = (id: string, name: string, price: number, notFor: readonly string[]) =>
+    shop.staff("shop.save_delivery", {
+      ...way,
+      id,
+      goesTo: ["GB"],
+      name: { "en-GB": name },
+      price: { by: "order", price: pounds(price) },
+      notFor,
+    });
+  await save("air", "By air", 300, ["Fuel", "glass"]);
+  await save("road", "By road", 900, ["glass"]);
+  const lamp = await addProduct(shop, {
+    title: "Oil lamp",
+    sizes: { "": [2000, 9] },
+    more: { tags: "home, fuel" },
+  });
+  const vase = await addProduct(shop, {
+    title: "Vase",
+    sizes: { "": [2000, 9] },
+    more: { tags: "glass" },
+  });
+  const asha = browserOf(shop, "guest-1");
+  const seen = async () => (await asha.get(await asha.checkout())).text;
+  await asha.add(lamp.ids[""] ?? "");
+  const withLamp = await seen();
+  expect(withLamp).toContain("By road, £9.00");
+  expect(withLamp).not.toContain("By air");
+
+  await asha.add(vase.ids[""] ?? "");
+  expect(await seen()).toContain("We can't deliver this to you: Oil lamp and Vase.");
+  await shop.staff("shop.save_delivery", {
+    ...way,
+    id: "collect",
+    goesTo: [],
+    collects: true,
+    name: { "en-GB": "Collect it" },
+    price: { by: "order", price: pounds(0) },
+  });
+  // Whoever only finds "Collect it" reads why.
+  const both = await seen();
+  expect(both).toContain("Collect it, free");
+  expect(both).toContain("We can't deliver this to you");
 });
 
 it("tidies the postcodes of a zone, and says which one it can't read", async () => {

@@ -225,6 +225,7 @@ export async function addDeliveries(shop: Shop) {
     goesTo: ["GB"],
     notTo: [],
     collects: false,
+    notFor: [],
     price: { by: "order", price: pounds(395) } as const,
     freeFrom: pounds(10_000),
   };
