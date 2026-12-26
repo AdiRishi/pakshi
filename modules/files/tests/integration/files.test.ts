@@ -46,7 +46,7 @@ async function phonePhoto(place: string) {
   return new File([jpeg.slice(0, 2), segment, jpeg.slice(2)], "IMG_1.jpg", { type: "image/jpeg" });
 }
 
-it("opens a private file for an hour, and only in the browser that asked", async () => {
+it("opens a private file for a day, and only in the browser that asked", async () => {
   const asha = site.browser({ guest: "asha" });
   const id = await asha.save(png(), image);
   const file = await asha.describe(id, "private");
@@ -59,9 +59,9 @@ it("opens a private file for an hour, and only in the browser that asked", async
   expect((await site.browser({}).open(file.url)).status).toBe(403);
   expect((await asha.open(new URL(file.url, "https://x").pathname)).status).toBe(403);
 
-  vi.setSystemTime(new Date("2027-05-01T10:59:59Z"));
+  vi.setSystemTime(new Date("2027-05-02T09:59:59Z"));
   expect((await asha.open(file.url)).status).toBe(200);
-  vi.setSystemTime(new Date("2027-05-01T11:00:00Z"));
+  vi.setSystemTime(new Date("2027-05-02T10:00:00Z"));
   expect((await asha.open(file.url)).status).toBe(403);
 });
 

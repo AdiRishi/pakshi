@@ -2,6 +2,7 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
+import { files } from "@repo/files/contract";
 import { call, calls } from "@repo/module/contract";
 import {
   nightly,
@@ -47,6 +48,7 @@ import { unpublishDue, unpublishJob } from "./publishing/take-offline-at.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
 import { findMoved } from "./reading/moved.ts";
+import { opensFile } from "./reading/opened.ts";
 import { publishedModule } from "./reading/published.ts";
 import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
@@ -100,6 +102,7 @@ export const dataModule: Module<Services> = {
     answerTo(accounts, "readdressed", renewLinks),
     answerTo(accounts, "opens", recordsOpened),
     answerTo(team, "left", forgetAddress),
+    answerTo(files, "opens", opensFile),
   ],
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),

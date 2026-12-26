@@ -7,7 +7,7 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { readFilter } from "./filter.ts";
 import { include } from "./include.ts";
-import { whatOpens } from "./opened.ts";
+import { rightsTo } from "./opened.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
@@ -48,7 +48,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
   });
   const shown = yield* present(collection, rows, {
     withPrivate,
-    ...(withPrivate && (yield* whatOpens(collection, rows))),
+    ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: false,
     currency,
   });
