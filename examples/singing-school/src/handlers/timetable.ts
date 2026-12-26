@@ -1,4 +1,4 @@
-import { field } from "pakshi";
+import { field, type Person } from "pakshi";
 
 import { site } from "../site";
 import { CHENNAI, hoursAfter, momentIn, timeIn, weekdayOf } from "../when";
@@ -27,10 +27,11 @@ export const sendCallLinks = site.workflow("call-links", {
       await step.sleep(`until ${hours} hours before`, hoursAfter(starts, -hours));
       await step.do(`send the link ${hours} hours before`, async () => {
         const visit = await readVisit(kind, visitId);
-        if (!visit?.account) return;
-        const { what, callLink, timeZone, account } = visit;
+        const to = visit?.account?.email;
+        if (!to) return;
+        const { what, callLink, timeZone } = visit;
         await site.email.send({
-          to: account.email,
+          to,
           subject:
             hours === 1
               ? `${what} starts at ${timeIn(timeZone, starts)}`
@@ -42,6 +43,10 @@ export const sendCallLinks = site.workflow("call-links", {
     }
   },
 });
+
+/** For somebody without an email address, such as a pupil whom you wrote down on the phone. */
+const howToReach = (person: Pick<Person, "name" | "phone"> | null | undefined) =>
+  [person?.name ?? "Somebody", person?.phone ?? "no phone number"].join(", ");
 
 site.action("classes", "call-off", {
   label: "Call off one day",
@@ -57,21 +62,24 @@ site.action("classes", "call-off", {
     const starts = site.at(day, weekly.time);
     await site.data.daysOff.upsert({ classId: weekly.id, starts }, {});
     let told = 0;
+    const toCall: string[] = [];
     for await (const { id, paymentId, account, timeZone } of site.data.bookings.all({
       where: { classId: weekly.id, starts: { gte: starts, lte: starts } },
       include: { account: true },
     })) {
-      if (account)
+      if (account?.email) {
         await site.email.send({
           to: account.email,
           subject: `No class on ${momentIn(timeZone, starts)}`,
           text: `${why}\n\nYou get back what you paid with. Choose another day here: ${site.url("/classes")}`,
           once: `off:${id}`,
         });
+        told += 1;
+      } else toCall.push(howToReach(account));
       if (paymentId) await site.payments.refund(paymentId);
-      told += 1;
     }
-    return `Called off. ${told} ${told === 1 ? "person knows" : "people know"}.`;
+    const others = toCall.length ? ` Tell these yourself: ${toCall.join("; ")}.` : "";
+    return `Called off. ${told} ${told === 1 ? "person has" : "people have"} an email.${others}`;
   },
 });
 
@@ -79,9 +87,10 @@ site.action("lessons", "cancel", {
   label: "Cancel and give the money back",
   needs: "payments.refund",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
-  async run({ record: { id, starts, timeZone, accountId, paymentId }, input: { why } }) {
-    const account = await site.accounts.get(accountId);
-    if (account)
+  async run({ record: { id, starts, timeZone, paymentId }, input: { why } }) {
+    const lesson = await site.data.lessons.get(id, { include: { account: true } });
+    const account = lesson?.account;
+    if (account?.email)
       await site.email.send({
         to: account.email,
         subject: `No lesson on ${momentIn(timeZone, starts)}`,
@@ -89,7 +98,9 @@ site.action("lessons", "cancel", {
         once: `off:${id}`,
       });
     if (paymentId) await site.payments.refund(paymentId);
-    return "Cancelled. The time is free again.";
+    return account?.email
+      ? "Cancelled. The time is free again."
+      : `Cancelled. The time is free again. Tell them yourself: ${howToReach(account)}.`;
   },
 });
 

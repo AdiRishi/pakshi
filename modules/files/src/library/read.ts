@@ -1,0 +1,100 @@
+import type { InputOf } from "@repo/module/contract";
+import { Call, checkLimit, Database, readPage, rowsOf } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import type { files } from "../contract/index.ts";
+import { Addresses } from "../serving/addresses.ts";
+import { keepFormer } from "../storing/clean-up.ts";
+import { columns, findFormer, findRow, isUsed, Row, seenBy, showing } from "./rows.ts";
+
+type Wanted = InputOf<typeof files, "list">;
+type Opening = InputOf<typeof files, "open">;
+
+const kinds = {
+  all: "1",
+  picture: "f.width > 0",
+  recording: "(f.type GLOB 'audio/*' OR f.type GLOB 'video/*')",
+  document: "f.width = 0 AND NOT (f.type GLOB 'audio/*' OR f.type GLOB 'video/*')",
+};
+const shows = {
+  all: "1",
+  unused: `NOT ${isUsed}`,
+  undescribed: `f.width > 0 AND EXISTS (SELECT 1 FROM json_each(?) l
+    WHERE NOT EXISTS (SELECT 1 FROM json_each(f.alt) a WHERE a.key = l.value))`,
+};
+const hasWords = `(instr(lower(f.name), lower(?)) OR EXISTS (
+  SELECT 1 FROM json_each(f.alt) a WHERE instr(lower(a.value), lower(?))))`;
+const orders = { newest: "f.added_at", largest: "f.bytes" };
+
+interface Condition {
+  readonly text: string;
+  readonly values?: readonly string[];
+}
+
+const checkRows = Schema.decodeUnknownEffect(Schema.Array(Row));
+const readSize = rowsOf(Schema.Struct({ files: Schema.Int, bytes: Schema.Int }));
+
+export const list = Effect.fn("files.list")(function* ({
+  sight,
+  search,
+  kind,
+  show,
+  types,
+  maxBytes,
+  orderBy,
+  ...page
+}: Wanted) {
+  const { sql } = yield* Database;
+  const { languages } = (yield* Call).release.definition;
+  const words = search?.trim();
+  const conditions: readonly Condition[] = [
+    { text: "f.in_library" },
+    seenBy(sight),
+    { text: kinds[kind] },
+    { text: shows[show], ...(show === "undescribed" && { values: [JSON.stringify(languages)] }) },
+    ...(types
+      ? [{ text: "f.type IN (SELECT value FROM json_each(?))", values: [JSON.stringify(types)] }]
+      : []),
+    ...(maxBytes === undefined ? [] : [{ text: `f.bytes <= ${Math.floor(maxBytes)}` }]),
+    ...(words ? [{ text: hasWords, values: [words, words] }] : []),
+  ];
+  const { rows, ...found } = yield* readPage<object>({
+    columns,
+    from: "files f",
+    where: {
+      text: conditions.map(({ text }) => text).join(" AND "),
+      values: conditions.flatMap(({ values = [] }) => values),
+    },
+    order: [
+      { value: orders[orderBy], is: "number", direction: "desc" },
+      { value: "f.id", is: "text", direction: "desc" },
+    ],
+    limit: yield* checkLimit(page.limit),
+    cursor: page.cursor,
+    total: page.total,
+    list: ["media", words ?? null, kind, show, orderBy, types ?? null, maxBytes ?? null],
+  });
+  const [size = { files: 0, bytes: 0 }] = yield* readSize(sql`SELECT
+    (SELECT count(*) FROM files WHERE in_library) AS files,
+    (SELECT coalesce(sum(bytes), 0) FROM files WHERE in_library)
+      + (SELECT coalesce(sum(bytes), 0) FROM files_former) AS bytes`);
+  const present = yield* showing;
+  return { ...found, items: (yield* Effect.orDie(checkRows(rows))).map(present), size };
+});
+
+export const open = Effect.fn("files.open")(function* ({ id, sight }: Opening) {
+  const addresses = yield* Addresses;
+  const row = yield* findRow(id, sight);
+  const former = (yield* findFormer(id)).map((one) => ({
+    id: one.object,
+    url: addresses.makePublic(one),
+    name: one.name,
+    type: one.type,
+    bytes: one.bytes,
+    width: one.width,
+    height: one.height,
+    until: one.replaced_at + keepFormer,
+  }));
+  return { medium: (yield* showing)(row), former };
+});

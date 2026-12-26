@@ -1,11 +1,9 @@
-import { Accounts } from "@repo/accounts";
+import { Accounts, nameOf } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import { asText, type Stored } from "@repo/fields";
-import { letOthersIn, staffRefusal } from "@repo/module/runtime";
+import { letOthersIn, mayDo, rightsBehind, staffRefusal } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../../contract/staff.ts";
 import { answersIn } from "../../forms/answers.ts";
@@ -27,7 +25,6 @@ interface Column {
   readonly heading: string;
   readonly cell: (row: SavedRow, stored: Stored) => Cell;
 }
-const readEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.String }));
 
 /** Everything in a list as a file that Excel, Numbers and Google Sheets open. */
 export const exportRecords = Effect.fn("records.export")(function* (
@@ -59,9 +56,8 @@ export const exportRecords = Effect.fn("records.export")(function* (
     all.map(({ stored }) => stored),
   );
   const owners = all.flatMap(({ row: { account_id: id } }) => (id == null ? [] : String(id)));
-  const accounts = owners.length
-    ? yield* (yield* Accounts).describe([...new Set(owners)])
-    : new Map();
+  const accounts = yield* (yield* Accounts).describe([...new Set(owners)]);
+  const seesPeople = mayDo(yield* rightsBehind, "people.read");
   const time = (at: SavedRow[string] | undefined) =>
     asText({ kind: "datetime" }, at ?? null, words);
 
@@ -72,11 +68,12 @@ export const exportRecords = Effect.fn("records.export")(function* (
       ? [
           {
             heading: "Account",
-            cell: (row: SavedRow) =>
-              Option.match(readEmail(accounts.get(String(row.account_id))), {
-                onNone: () => String(row.account_id ?? ""),
-                onSome: ({ email }) => email,
-              }),
+            cell: (row: SavedRow) => {
+              const id = String(row.account_id ?? "");
+              const owner = accounts.get(id);
+              if (!owner) return id;
+              return seesPeople ? (owner.email ?? nameOf(owner)) : (owner.name ?? "");
+            },
           },
         ]
       : []),

@@ -131,6 +131,15 @@ export function permissionsIn({
   return new Map(all);
 }
 
+/**
+ * What a member of staff needs to see a collection in Studio. One that Studio shows to nobody, or
+ * that the site no longer has, is for whoever decides about the staff.
+ */
+export function permissionToSee(site: Described, collection: string): Permission {
+  const permission = permissionOn(collection, "read");
+  return permissionsIn(site).has(permission) ? permission : "staff.edit";
+}
+
 /** Two words with a dot between them, such as "results.read". */
 export const isPermissionName = (name: string): name is `${string}.${string}` =>
   /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/iu.test(name);

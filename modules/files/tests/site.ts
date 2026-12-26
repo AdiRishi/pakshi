@@ -1,14 +1,14 @@
 import type { SiteDefinition } from "@repo/definition";
-import { type Call, Database, type Refusal, type Staff } from "@repo/module/runtime";
+import { ask, Database, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import type { SqlError } from "effect/sql/SqlError";
 
-import { Files, Shelf, type Accepts, type FileOwner } from "../src/index.ts";
+import { files } from "../src/contract/index.ts";
+import { Files, type Accepts, type FileOwner } from "../src/index.ts";
 import { fileRoutes, filesLayer, filesModule, withStoredBody } from "../src/runtime.ts";
 
 declare global {
@@ -43,6 +43,9 @@ const callerOf = ({ session, guest, staff }: Person) => ({
     : { session: session ?? null, guest: guest ?? null, preview: null, address: null },
   staff: staff ?? null,
 });
+
+/** Whoever asks here may read all pages. */
+const all = { theirs: ["pages"], others: [] };
 
 /** Starts the module with a real bucket. */
 export async function openSite() {
@@ -98,9 +101,10 @@ export async function openSite() {
       ),
     keep: (id: string) =>
       during(Effect.flatMap(Files, (files) => files.keep([{ id, alt: { en: "An owl" } }]))),
-    shelf: <Answer>(
-      ask: (shelf: Shelf["Service"]) => Effect.Effect<Answer, Refusal | SqlError, Call>,
-    ) => during(Effect.flatMap(Shelf, ask)),
+    open: (id: string) => during(ask(files, "open", { id, sight: all })),
+    replace: (id: string, by: string) => during(ask(files, "replace", { id, by, alt: {} })),
+    bringBack: (id: string, former: string) => during(ask(files, "bring_back", { id, former })),
+    delete: (id: string) => during(ask(files, "delete", { ids: [id], sight: all })),
     cleanUp: () => runJob("files.clean_up", {}),
   };
 }

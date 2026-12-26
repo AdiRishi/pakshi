@@ -82,7 +82,7 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const isTheirs =
     mustSignIn ||
     payment.buyerEmail === null ||
-    payment.buyerEmail.toLowerCase() === person?.email.toLowerCase();
+    payment.buyerEmail.toLowerCase() === person?.email?.toLowerCase();
   // The site can send a bill to one person, and another one with an account pays it.
   if (!person || payment.accountId !== null || !isTheirs) return { payment };
   return {

@@ -1,5 +1,10 @@
-import { storedName, type FieldDefinition, type SiteDefinition } from "@repo/definition";
-import { needsValue } from "@repo/fields";
+import {
+  storedName,
+  type FieldDefinition,
+  type Fields,
+  type SiteDefinition,
+} from "@repo/definition";
+import { keyOf, needsValue, textOf, type Stored } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -39,6 +44,36 @@ export const accountFields = ({ accounts }: SiteDefinition): AccountFields =>
     ),
   );
 
+export const longestName = 200;
+
+/** What every person has beside their address. Each is a column of its own, and empty is `null`. */
+export const aboutFields = ({ languages }: Pick<SiteDefinition, "languages">) =>
+  ({
+    name: { kind: "text", optional: true, maxLength: longestName },
+    phone: { kind: "text", optional: true, format: "phone" },
+    /** In which of the site's languages they get their emails. */
+    language: { kind: "select", optional: true, options: languages },
+  }) satisfies Fields;
+
+const keyOfText = (name: string) => keyOf(name, { kind: "text" });
+const keys = {
+  name: keyOfText("name"),
+  phone: keyOfText("phone"),
+  language: keyOfText("language"),
+};
+const given = (value: Stored[string]) => textOf(value).trim() || null;
+
+/** Tells `aboutFields` from the site's own fields, in values that were read together. */
+export function splitAbout(stored: Stored) {
+  const { [keys.name]: name, [keys.phone]: phone, [keys.language]: language, ...fields } = stored;
+  const about = {
+    ...(name !== undefined && { name: given(name) }),
+    ...(phone !== undefined && { phone: given(phone) }),
+    ...(language !== undefined && { language: given(language) }),
+  };
+  return { about, fields };
+}
+
 /** Whether the person fills it in. `visitor` and `changeNeeds` can leave it to staff and the site's code. */
 export const isAsked = ({ visitor = "edit", changeNeeds }: AccountField) =>
   visitor === "edit" && changeNeeds === undefined;
@@ -58,8 +93,11 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
   for (const [name, field] of Object.entries(site.accounts.fields)) {
     const place = `accounts.${name}`;
     const names = [name, storedName(name, field)];
-    if (["id", "email", "name"].some((one) => names.includes(one)))
-      return yield* refused(`Every account has ${place} already.`, `Remove ${name} from fields.`);
+    if (["id", "email", ...Object.keys(aboutFields(site))].some((one) => names.includes(one)))
+      return yield* refused(
+        `Pakshi keeps the ${name} of every person already, so ${place} can't be a field of your own.`,
+        `Remove ${name} from fields.`,
+      );
     if (!isForAccounts(field))
       return yield* refused(
         `${place} is a ${field.kind}, which an account can't have.`,

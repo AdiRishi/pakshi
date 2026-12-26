@@ -172,7 +172,7 @@ async function onlyMembers() {
 import { site } from "../site";
 
 site.on("access.started", async ({ account, collection }) => {
-  if (collection !== "articles") return;
+  if (collection !== "articles" || !account.email) return;
   await site.email.send({
     to: account.email,
     subject: "Welcome",
@@ -186,7 +186,7 @@ site.job("ends-soon", {
     const soon = site.at(site.today({ days: 14 }), "00:00");
     for await (const { account, grants } of site.system.access.holders("articles")) {
       const lasts = grants.some(({ until }) => !until || until > soon);
-      if (!lasts)
+      if (!lasts && account.email)
         await site.email.send({
           to: account.email,
           subject: "Two weeks left",
@@ -203,7 +203,7 @@ site.job("ends-soon", {
 ## Rules that cost people time
 
 - **Don't keep a copy of who is a member.** Ask `has` and `holders`. A copy is wrong after the first refund.
-- **Access needs an account.** For somebody without one, use a [private link](./records.mdx#give-somebody-without-an-account-a-link) on a record.
+- **Access needs an account.** What staff give to [somebody without one](./accounts.mdx#people-without-an-account) waits until they can sign in, and `account.email` can be `null` for them. To let a stranger open one thing, use a [private link](./records.mdx#give-somebody-without-an-account-a-link) on a record.
 - **Access names entries or records in `data`.** To sell a level that opens many things, let it open `"all"` of those collections.
 - **A private file has an address that works for one hour** in that browser. A link to a video on YouTube can be copied.
 

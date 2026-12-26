@@ -4,7 +4,7 @@ import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { codeEmail, strangerEmail } from "../emails.ts";
-import { findByEmail } from "../people/rows.ts";
+import { findAccountByEmail } from "../people/rows.ts";
 
 /**
  * Sends the code. On a site for invited people, a stranger gets an email without one. The page says
@@ -16,7 +16,7 @@ export const emailCode = Effect.fnUntraced(function* (
   reader: Reader,
 ) {
   const { name: site, accounts } = (yield* Call).release.definition;
-  const account = yield* Effect.orDie(findByEmail(to));
+  const account = yield* Effect.orDie(findAccountByEmail(to));
   const isStranger = accounts?.join === "invited" && !account;
   const { tell } = yield* Email;
   const sending = { to, reader, secret: { until: expires } };

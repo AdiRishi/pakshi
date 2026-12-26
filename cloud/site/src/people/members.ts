@@ -40,11 +40,13 @@ const describe = ({
   readonly role: PersonRole;
   readonly account: {
     readonly id: string;
-    readonly email: string;
+    readonly email: string | null;
     readonly name: string | null;
   } | null;
 }): readonly Member[] =>
-  account ? [{ id, role, accountId: account.id, email: account.email, name: account.name }] : [];
+  account?.email
+    ? [{ id, role, accountId: account.id, email: account.email, name: account.name }]
+    : [];
 
 export async function listMembers(organizationId: string) {
   const { items } = await site.data.memberships.list({ ...everybody, where: { organizationId } });
@@ -203,9 +205,9 @@ export async function listAllAdmins() {
   const admins = { where: { role: "admin" }, include: { account: true } } as const;
   const emails = new Set<string>();
   for await (const { account } of site.data.memberships.all(admins))
-    if (account) emails.add(account.email);
+    if (account?.email) emails.add(account.email);
   for await (const { account } of site.data.projectMemberships.all(admins))
-    if (account) emails.add(account.email);
+    if (account?.email) emails.add(account.email);
   return [...emails];
 }
 

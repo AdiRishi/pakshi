@@ -1,19 +1,29 @@
-import type { Where } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
+import type { InputOf } from "@repo/module/contract";
 import { Call, checkLimit, type Chosen, Database, readPage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
+import type { accounts } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
-import { phoneIn, phoneKeys } from "./called.ts";
+import { phoneKeys } from "./called.ts";
 import { filterAccounts } from "./filter.ts";
-import { AccountRow, describeRows, noAccount, versionOf } from "./rows.ts";
+import {
+  AccountRow,
+  describeRows,
+  findPerson,
+  noAccount,
+  personColumns,
+  PersonRow,
+  versionOf,
+} from "./rows.ts";
+
+type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof accounts, Name>;
 
 const mostWords = 8;
-const ListedRow = Schema.Struct({ ...AccountRow.fields, created_at: Schema.Int });
-const readRows = Schema.decodeUnknownEffect(Schema.Array(ListedRow));
+const readRows = Schema.decodeUnknownEffect(Schema.Array(PersonRow));
+const readAccounts = Schema.decodeUnknownEffect(Schema.Array(Schema.toType(AccountRow)));
 
 interface Asked {
   readonly limit?: number | undefined;
@@ -35,15 +45,15 @@ const rowsOf = (wanted: Statement<object>) => {
   } satisfies Partial<Chosen>;
 };
 
-/** One page of accounts. */
-const readAccounts = Effect.fnUntraced(function* (
+/** One page of people. */
+const readPeople = Effect.fnUntraced(function* (
   wanted: Statement<object>,
   { search = null, ...asked }: Asked,
 ) {
   const rows = rowsOf(wanted);
   const page = yield* readPage({
     ...rows,
-    columns: "id, email, name, fields, created_at",
+    columns: personColumns,
     limit: yield* checkLimit(asked.limit),
     cursor: asked.cursor,
     total: asked.total,
@@ -56,18 +66,16 @@ const readAccounts = Effect.fnUntraced(function* (
 export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
   where,
   ...page
-}: {
-  readonly where: Where;
-  readonly limit: number;
-  readonly cursor: string | null;
-}) {
-  const { rows, nextCursor } = yield* readAccounts(yield* filterAccounts(where), page);
-  return { items: yield* describeRows(rows), nextCursor };
+}: Input<"page">) {
+  const { sql } = yield* Database;
+  const wanted = sql`may_sign_in = 1 AND (${yield* filterAccounts(where)})`;
+  const { rows, nextCursor } = yield* readPeople(wanted, page);
+  return { items: yield* describeRows(yield* Effect.orDie(readAccounts(rows))), nextCursor };
 });
 
 /**
- * Every word is in their name or address. Digits also find them by a phone number, however somebody
- * has written that.
+ * Every word is in their name or address. Digits also find them by a part of a phone number, however
+ * somebody has written that.
  */
 const matching = Effect.fnUntraced(function* (search: string | null) {
   const { sql } = yield* Database;
@@ -75,12 +83,12 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
   const phones = phoneKeys(fields);
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
   const digits = (search ?? "").replaceAll(/[\s().+-]/gu, "");
-  const hasPhone =
-    phones.length && /^\d{3,}$/u.test(digits)
-      ? sql`EXISTS (SELECT 1 FROM json_each(fields) f
-          WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
-            AND instr(${digitsOf(sql, "f.value")}, ${digits}) > 0)`
-      : sql`0`;
+  const hasPhone = /^\d{3,}$/u.test(digits)
+    ? sql`(instr(${digitsOf(sql, "phone")}, ${digits}) > 0 OR EXISTS (
+        SELECT 1 FROM json_each(fields) f
+        WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
+          AND instr(${digitsOf(sql, "f.value")}, ${digits}) > 0))`
+    : sql`0`;
   const hasWords = sql.and([
     sql`1`,
     ...words.map((word) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${word})) > 0`),
@@ -88,23 +96,26 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
   return sql`(${hasWords} OR ${hasPhone})`;
 });
 
-/** The people with an account, for Studio. */
+/** Everybody, for Studio. */
 export const listAccounts = Effect.fn("accounts.list")(function* (
   asked: Asked & { readonly search: string | null },
 ) {
-  const { rows, nextCursor, total } = yield* readAccounts(yield* matching(asked.search), asked);
-  const fields = accountFields((yield* Call).release.definition);
+  const { rows, nextCursor, total } = yield* readPeople(yield* matching(asked.search), asked);
   return {
-    items: rows.map((row) => ({
-      id: row.id,
-      email: row.email,
-      name: row.name,
-      phone: phoneIn(fields, row.fields),
-      createdAt: row.created_at,
-    })),
+    items: rows.map(showListed),
     nextCursor,
     total,
   };
+});
+
+const showListed = ({ id, email, name, phone, language, may_sign_in, created_at }: PersonRow) => ({
+  id,
+  email,
+  name,
+  phone,
+  language,
+  hasAccount: may_sign_in,
+  createdAt: created_at,
 });
 
 /** All of them, for whoever chooses many. */
@@ -122,25 +133,19 @@ const digitsOf = (sql: Database["Service"]["sql"], value: string) =>
     [" ", "-", "(", ")", ".", "+"].reduce((text, one) => `replace(${text}, '${one}', '')`, value),
   );
 
-/** One account with everything in it, also what the site keeps private. */
-export const openAccount = Effect.fn("accounts.open")(function* ({ id }: { readonly id: string }) {
-  const { sql } = yield* Database;
+/** One person with everything that the site keeps about them, also what is private. */
+export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
   const fields = accountFields((yield* Call).release.definition);
-  const find = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: ListedRow,
-    execute: () => sql`SELECT id, email, name, fields, created_at FROM accounts WHERE id = ${id}`,
-  });
-  const [row] = yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
-  if (!row) return yield* noAccount(id);
   const fileOf = yield* findFiles(filesIn(fields, row.fields, true));
   return {
-    id,
-    email: row.email,
-    name: row.name,
-    phone: phoneIn(fields, row.fields),
-    createdAt: row.created_at,
+    ...showListed(row),
+    joinedAt: row.joined_at,
+    isEmailProven: row.email_proven,
     version: yield* versionOf(row),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
   };
+});
+
+export const openPerson = Effect.fn("accounts.open")(function* ({ id }: Input<"open">) {
+  return yield* showPerson((yield* findPerson(id)) ?? (yield* noAccount(id)));
 });

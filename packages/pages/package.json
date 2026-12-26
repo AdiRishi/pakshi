@@ -4,7 +4,8 @@
   "description": "What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms, colours and languages.",
   "type": "module",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./html": "./dist/html.js"
   },
   "scripts": {
     "compile": "rm -rf dist && tsc",

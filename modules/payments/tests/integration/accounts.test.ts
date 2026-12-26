@@ -1,23 +1,18 @@
-import { Database } from "@repo/module/runtime";
-import * as Effect from "effect/Effect";
+import { accounts } from "@repo/accounts/contract";
+import { tell } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
-import { accountHooks } from "../../src/runtime.ts";
 import { browserOf } from "../people.ts";
 import { day, openSite } from "../site.ts";
 
-type Statements = ReturnType<typeof accountHooks.move> | ReturnType<typeof accountHooks.deleted>;
-const save = (statements: Statements) =>
-  Effect.gen(function* () {
-    const { batch } = yield* Database;
-    yield* batch(yield* statements);
-  });
+const move = (guest: string, account: string) =>
+  tell(accounts, "moved", { guest, account, email: `${account}@home.example` });
 
 it("gives to an account what the same browser bought before", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
   const { id, url } = await guest.start({ title: "A gift", email: "asha@home.example" });
-  await site.during(save(accountHooks.move("guest-1", { id: "asha", email: "asha@home.example" })));
+  await site.during(move("guest-1", "asha"));
   const asha = browserOf(site, "asha", "guest-1");
   expect(await asha.start({ title: "A gift", email: "asha@home.example" })).toEqual({ id, url });
   await asha.payAt(url);
@@ -31,9 +26,7 @@ it("keeps what a guest bought from whoever signs in next on that computer", asyn
   const anna = browserOf(site, null, "the-library");
   const sale = { title: "A gift", every: "month", email: "anna@elsewhere.example" } as const;
   const id = await anna.buy(sale);
-  await site.during(
-    save(accountHooks.move("the-library", { id: "ben", email: "ben@home.example" })),
-  );
+  await site.during(move("the-library", "ben"));
   const [plan] = await anna.plans();
   const ben = browserOf(site, "ben", "the-library");
   expect(await ben.payment(id)).toBeNull();
@@ -67,7 +60,7 @@ it("stops the subscriptions of an account that is deleted, and keeps the books",
   const asha = browserOf(site, "asha");
   const id = await asha.buy({ title: "Membership", every: "month", opens: { videos: "all" } });
   const open = await asha.start({ title: "A course", opens: { courses: "ragas" } });
-  await site.during(save(accountHooks.deleted("asha")));
+  await site.during(tell(accounts, "erased", { account: "asha" }));
   await site.settleDown();
   expect(site.events.map(({ name }) => name)).toContain("subscription.ended");
   await site.advance(40 * day);

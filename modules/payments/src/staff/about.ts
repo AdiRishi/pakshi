@@ -1,7 +1,6 @@
 import { Accounts } from "@repo/accounts";
 import { wireMoney } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 
 import { Books } from "../books/books.ts";
 import type { StaffInput } from "../contract/staff.ts";
@@ -12,15 +11,14 @@ const most = 10;
 
 /**
  * What belongs to a person: what their account bought, and what somebody paid with their address
- * before they had one. A payment of another account stays that one's, also after it was deleted
- * and somebody new joined with the same address.
+ * before they had one. A payment of somebody else stays theirs, also after they were deleted and
+ * somebody new came with the same address.
  */
 const ofPerson = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Books;
-  const account = (yield* (yield* Accounts).describe([accountId])).get(accountId);
-  const email = Predicate.isString(account?.["email"]) ? account["email"].toLowerCase() : null;
+  const person = (yield* (yield* Accounts).describe([accountId])).get(accountId);
   const theirs = sql`(account_id = ${accountId}
-    OR (account_id IS NULL AND lower(buyer_email) = ${email}))`;
+    OR (account_id IS NULL AND lower(buyer_email) = ${person?.email ?? null}))`;
   return { payments: theirs, memberships: theirs };
 });
 

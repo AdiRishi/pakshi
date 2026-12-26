@@ -2,11 +2,12 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import { type SiteDefinition, withWhatComes } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
-import { Files, Shelf } from "@repo/files";
+import { Files } from "@repo/files";
+import { files } from "@repo/files/contract";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
-import { Database, Refusal, type Staff, WorkersAi } from "@repo/module/runtime";
+import { ask as askModule, Database, Refusal, type Staff, WorkersAi } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -15,7 +16,7 @@ import * as Redacted from "effect/Redacted";
 import { expect } from "vitest";
 
 import type { transcripts } from "../src/contract/index.ts";
-import { transcriptsModule, writeAgain } from "../src/runtime.ts";
+import { transcriptsModule } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -69,6 +70,7 @@ const nobody = Layer.mergeAll(
     Effect.map(Database, ({ sql }) => ({
       describe: () => Effect.succeed(new Map()),
       titles: () => Effect.succeed(new Map()),
+      canSignIn: () => Effect.succeed(false),
       findByEmail: () => Effect.succeed(null),
       exists: () => sql<object>`SELECT 1`,
     })),
@@ -147,7 +149,6 @@ export async function openSite(
     modules: [filesModule, dataModule, transcriptsModule],
     layer: dataLayer.pipe(
       Layer.provideMerge(nobody),
-      Layer.provideMerge(writeAgain),
       Layer.provideMerge(listening),
       Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),
     ),
@@ -174,13 +175,10 @@ export async function openSite(
     replace: (recording: string, by: File) =>
       site.during(
         Effect.gen(function* () {
-          const files = yield* Files;
-          const { batch } = yield* Database;
-          yield* batch([files.keep([{ id: recording, alt: {} }])]);
-          const next = yield* files.save(by, { image: false });
-          const seen = [{ collection: "talks", id: "first/draft" }];
-          const options = { users: ["talks"], seen, also: [] };
-          yield* (yield* Shelf).replace(recording, { by: next, alt: {} }, options);
+          const { keep, save } = yield* Files;
+          yield* keep([{ id: recording, alt: {} }]);
+          const next = yield* save(by, { image: false });
+          yield* askModule(files, "replace", { id: recording, by: next, alt: {} });
         }),
       ),
     /** Staff delete the only record with this file for ever. */

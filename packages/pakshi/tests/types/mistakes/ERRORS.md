@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 208 mistakes.
-- 117 answer with a sentence of Pakshi's in the first line.
+- 209 mistakes.
+- 118 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 83 are TypeScript's own message.
 
@@ -2141,4 +2141,14 @@ gift: field.money({ currency: ["INR", "GBP"] }),
 
 ```text
 Property '"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" })."' is missing in type 'Field<"amount", Amount<"GBP"> | Amount<"INR">, Amount<"GBP"> | Amount<"INR">, false, false, false, "edit", "edit">' but required in type 'Problem<"A form has one input for gift, so it takes an amount in one currency, as in field.money({ currency: \"GBP\" }).">'.
+```
+
+## 217. An email to the owner of a record, who may have no address
+
+```ts
+to: booking.account.email,
+```
+
+```text
+Type 'string | null' is not assignable to type 'string & Problem<"This person may have no email address. Write to them only if there is one.">'.
 ```

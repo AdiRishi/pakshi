@@ -1,51 +1,56 @@
-import { calls } from "@repo/module/contract";
-import type { Call, Database, Module, Refusal } from "@repo/module/runtime";
-import * as Effect from "effect/Effect";
+import { defineModule, doing } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
-import type { SqlError } from "effect/sql/SqlError";
 
-import { FileStaffCalls } from "./contract/index.ts";
-import { Files } from "./files.ts";
+import { files } from "./contract/index.ts";
+import { bringBack, change, remove, replace } from "./library/change.ts";
+import { list, open } from "./library/read.ts";
 import { Addresses } from "./serving/addresses.ts";
 import { fileRoutes } from "./serving/routes.ts";
 import { cleanUp, cleanUpJob } from "./storing/clean-up.ts";
-import { filesServiceLayer } from "./storing/library.ts";
-import { shelfLayer } from "./storing/shelf.ts";
+import { filesServiceLayer } from "./storing/files.ts";
 import { Storage } from "./storing/storage.ts";
 import { migrations } from "./tables.ts";
 import { cancelUpload, finishUpload } from "./uploads/finish.ts";
 import { startUpload } from "./uploads/send.ts";
 import { uploadWhole } from "./uploads/whole.ts";
 
-const FileJobs = calls(cleanUpJob);
+/** What it uses of its own. */
+export type FileServices = Addresses | Storage;
 
-/** What its pages use of its own. */
-export type FileServices = Addresses | Database | Storage;
-
-export const filesModule: Module<FileServices> = {
-  id: "files",
+export const filesModule = defineModule(files, {
   migrations,
-  staff: FileStaffCalls,
   backup: {
     // Uploads that aren't finished are only in the old bucket.
     without: ["files_deleted", "files_uploads", "files_upload_parts"],
     files: `SELECT 'files/' || object AS key, bytes FROM files
       UNION ALL SELECT 'files/' || object, bytes FROM files_former`,
   },
-  jobs: FileJobs,
+  handlers: {
+    upload: uploadWhole,
+    start_upload: startUpload,
+    finish_upload: finishUpload,
+    cancel_upload: cancelUpload,
+    list,
+    open,
+    change,
+    replace,
+    bring_back: bringBack,
+    delete: remove,
+  },
+  jobs: [doing(cleanUpJob, () => cleanUp)],
   pages: fileRoutes,
   pagesInPreview: fileRoutes,
   schedules: () => [
     {
-      name: "files.clean_up",
+      name: cleanUpJob._tag,
       job: cleanUpJob._tag,
       payload: {},
       cron: "17 * * * *",
       timeZone: "UTC",
     },
   ],
-};
+});
 
 export interface FilesOptions {
   readonly bucket: R2Bucket;
@@ -53,31 +58,7 @@ export interface FilesOptions {
   readonly secret: Redacted.Redacted;
 }
 
-const StaffLayer = FileStaffCalls.toLayer(
-  Effect.gen(function* () {
-    const services = yield* Effect.context<Database | Storage | Files>();
-    const handle =
-      <Input, Output>(
-        run: (
-          input: Input,
-        ) => Effect.Effect<Output, Refusal | SqlError, Database | Storage | Files | Call>,
-      ) =>
-      (input: Input) =>
-        run(input).pipe(Effect.catchTag("SqlError", Effect.die), Effect.provideContext(services));
-    return {
-      "files.upload": handle(uploadWhole),
-      "files.start_upload": handle(startUpload),
-      "files.finish_upload": handle(finishUpload),
-      "files.cancel_upload": handle(cancelUpload),
-    };
-  }),
-);
-
 export const filesLayer = ({ bucket, secret }: FilesOptions) =>
-  Layer.mergeAll(
-    StaffLayer,
-    FileJobs.toLayer({ "files.clean_up": () => Effect.orDie(cleanUp) }),
-  ).pipe(
-    Layer.provideMerge(Layer.merge(filesServiceLayer, shelfLayer)),
+  filesServiceLayer.pipe(
     Layer.provideMerge(Layer.mergeAll(Storage.layer(bucket), Addresses.layer(secret))),
   );
