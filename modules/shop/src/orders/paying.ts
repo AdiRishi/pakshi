@@ -111,7 +111,20 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
   const say = forVisitors.in(reader);
   const money = (minorUnits: number) => moneyText(minorUnits, order.currency, reader.locale);
   const { code } = order;
-  const { delivery } = costOf(lines);
+  const { delivery, taxes } = costOf(lines);
+  const percent = new Intl.NumberFormat(reader.locale, {
+    style: "percent",
+    maximumFractionDigits: 4,
+  });
+  const included = taxes
+    .filter(({ amount }) => amount > 0)
+    .map(({ name, ppm, amount }) =>
+      say("mail.tax", {
+        name,
+        percent: percent.format(ppm / 1_000_000),
+        amount: { minorUnits: amount, currency: order.currency },
+      }),
+    );
   const things = itemsIn(lines).map((line) => {
     const thing = describeThing(line);
     return [code === null ? thing : say("withCode", { thing, code }), money(line.value)] as const;
@@ -122,8 +135,11 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
   const where = order.collects
     ? whereToCollect(yield* placeOf(order, delivery.title), reader)
     : whereItGoes(order.address, order.name ?? "", reader);
+  const tax: readonly EmailPart[] = included.length
+    ? [{ small: say("mail.taxes", { taxes: { all: included } }) }]
+    : [];
   const page: EmailPart = {
     link: { label: say("page.see"), url: (yield* orderUrl(order)).href },
   };
-  return [table, page, ...where];
+  return [table, ...tax, page, ...where];
 });
