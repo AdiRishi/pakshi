@@ -49,7 +49,7 @@ Type '(_own: Own<{ readonly notes: Collection<"records", { text: Field<"text", s
 ## 84. An event that an extension doesn't have
 
 ```ts
-pinged.on("ping.anything", () => {});
+pinged.on("ping.anything", { name: "x", run: () => {} });
 ```
 
 ```text

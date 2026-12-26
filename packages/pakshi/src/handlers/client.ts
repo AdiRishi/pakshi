@@ -17,6 +17,10 @@ import { needsIn, type StaffMember, staffMemberOf } from "./staff.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
+export interface WrittenHandler {
+  readonly name: string;
+  readonly run: (event: EventValues) => Awaitable<void>;
+}
 export interface WrittenJob {
   readonly cron: string;
   readonly run: (job: { readonly now: Date }) => Awaitable<void>;
@@ -50,12 +54,17 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { listed } = registry;
 
   return {
-    on(event: string, run: (event: EventValues) => Awaitable<void>) {
-      registry.add("event", event, extension, async (input) => {
+    on(event: string, handler: WrittenHandler) {
+      // Without types, somebody writes the function alone, as in other tools.
+      if (typeof handler !== "object" || !handler.name?.trim())
+        throw new Error(
+          `Give the handler of ${event} a name, as in site.on("${event}", { name: "Send the receipt", run: async (event) => { ... } }).`,
+        );
+      const { name, run } = handler;
+      registry.addForEvent(event, name, extension, async (input) => {
         await run(eventForOwner(scope, input));
         return null;
       });
-      listed.events.push(nameWithOwner(event, extension));
     },
 
     job(name: string, { cron, run }: WrittenJob) {

@@ -27,6 +27,7 @@ import { questionsFor, thanksOn } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 
+export { endHandlers, startHandlers } from "./handlers/loading.ts";
 export { connect, serve } from "./page/connect.ts";
 export { findFunction, watchFunction, watchRequest, watchRouter } from "./worker/tanstack.ts";
 

@@ -72,7 +72,7 @@ const news = siteOf(
   {
     languages: ["en", "fr", "hi"],
     handlers: {
-      events: ["content.published"],
+      events: ["content.published"].map((event) => ({ event, name: "Hear it" })),
       jobs: [],
       actions: [],
       reports: [],

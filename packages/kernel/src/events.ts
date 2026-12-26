@@ -1,10 +1,11 @@
 import { type SiteDefinition } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
 import { checkTexts, type Said, textsOfVisitors } from "@repo/definition/texts";
-import { handlerName, ownerOf } from "@repo/definition/wire";
+import { handlerName, readEventHandler, ownerOf } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { runHandler } from "@repo/module/host";
 import {
+  Call,
   defineModule,
   doing,
   Jobs,
@@ -14,9 +15,13 @@ import {
   Site,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { workflows } from "./calls/from-site.ts";
+import { CantRunAgain } from "./jobs/cant-run-again.ts";
 import { forStaff } from "./texts/staff/index.ts";
+
+const readHandler = Schema.decodeUnknownSync(Schema.Struct({ handler: Schema.String }));
 
 /** Whoever reads it may be somebody else than the person whom it was for. */
 const toldToThem = (why: Said) => forStaff.said("job.refused", { why });
@@ -54,21 +59,45 @@ const failed = Effect.fnUntraced(function* ({
   );
 });
 
+/**
+ * A handler with another name is another handler, also if somebody only found better words. The site
+ * would say that it doesn't know this one, however often Pakshi asks.
+ */
+const refuseGone = Effect.fnUntraced(function* (handler: string) {
+  const heard = readEventHandler(handler);
+  if (!heard) return;
+  const { events } = (yield* Call).release.definition.handlers;
+  if (events.some(({ event, name }) => event === heard.event && name === heard.name)) return;
+  return yield* Effect.die(
+    new CantRunAgain({
+      message: `The site has no handler "${heard.name}" for ${heard.event} any more.`,
+      says: forStaff.said("job.goneHandler", { event: heard.event }),
+    }),
+  );
+});
+
 export const siteModule: Module<Jobs | Site> = {
   id: "site",
   migrations: [],
   operations: defineModule(workflows, { migrations: [], handlers: { failed } }).operations,
   // The site's own code, as jobs. A handler that fails runs again.
   work: [
-    doing(runHandler, ({ handler, input }) =>
-      Effect.orDie(Effect.flatMap(Site, (site) => Effect.asVoid(site.run(handler, input)))),
+    doing(
+      runHandler,
+      Effect.fnUntraced(function* ({ handler, input }) {
+        yield* refuseGone(handler);
+        yield* Effect.orDie((yield* Site).run(handler, input));
+      }),
     ),
   ],
-  explainJob: () => ({
-    needs: "settings.edit",
-    title: forStaff.said("job.site"),
-    advice: forStaff.said("job.siteAdvice"),
-  }),
+  explainJob: (_, payload) => {
+    const heard = readEventHandler(readHandler(payload).handler);
+    return {
+      needs: "settings.edit",
+      title: heard ? forStaff.said("job.handler", { name: heard.name }) : forStaff.said("job.site"),
+      advice: forStaff.said("job.siteAdvice"),
+    };
+  },
   /** The first of all modules, so the others can trust what a definition says. */
   prepare: (site) => {
     const problems = [...checkDefinition(site), ...checkTexts(site, textsOfVisitors())];

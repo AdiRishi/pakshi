@@ -44,7 +44,9 @@ export { wordsIn } from "./wire/rich-text.ts";
 export { imageWidths, type ImageWidth } from "./wire/image-widths.ts";
 export {
   nameWithOwner,
+  eventHandlerName,
   handlerName,
+  readEventHandler,
   ownerOf,
   wireDate,
   wireMoney,

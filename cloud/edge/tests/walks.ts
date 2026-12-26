@@ -2,7 +2,7 @@ import { fromPakshi, newDeployerKey } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, money, records } from "pakshi";
-import { createSiteWorker } from "pakshi/worker";
+import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 import { expect, vi } from "vitest";
 
 import { visit } from "../src/visitors.ts";
@@ -28,7 +28,9 @@ const site = defineSite({
     questions: form({ fields: { question: field.text() } }),
   },
 });
+startHandlers("walks.ts");
 const remind = site.workflow("remind", { input: { name: field.text() }, run: async () => {} });
+endHandlers("walks.ts");
 
 /** Does what a page of the site is for, and gives its text. */
 async function doWhat(request: Request) {

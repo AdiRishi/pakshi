@@ -3,7 +3,7 @@ import { action, content, defineSite, field, form, query, records } from "pakshi
 import { serve } from "pakshi/worker";
 import { expect, it, vi } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { inHandlers, openSite } from "./support/site-worker.ts";
 
 const makeSite = () =>
   defineSite({
@@ -98,12 +98,17 @@ it("gives a new browser a cookie only once the Runtime keeps something for it", 
 
 it("tells a handler that uses site what to use in its place", async () => {
   const site = makeSite();
-  site.on("form.submitted", async () => {
-    await site.data.notes.count();
+  inHandlers(() => {
+    site.on("form.submitted", {
+      name: "Tell the desk",
+      async run() {
+        await site.data.notes.count();
+      },
+    });
   });
   const { handle, calls } = openSite(site);
   const input = { eventId: "e1", collection: "enquiries", record: { id: "r1", name: "Asha" } };
-  expect(await handle("event:form.submitted", input, "e1")).toMatchObject({
+  expect(await handle("event:form.submitted:Tell the desk", input, "e1")).toMatchObject({
     failed: expect.stringContaining("Use site.system.data.notes."),
   });
   expect(calls).toEqual([]);
@@ -111,11 +116,16 @@ it("tells a handler that uses site what to use in its place", async () => {
 
 it("runs a handler for the Runtime alone, without a visitor and with the name of its run", async () => {
   const site = makeSite();
-  site.on("form.submitted", async ({ record, eventId }) => {
-    await site.system.email.send({
-      to: "staff",
-      subject: `${record.name}, ${record.createdAt.getFullYear()}`,
-      text: `${eventId} ${site.secrets.SMS_KEY} ${site.url("/desk")}`,
+  inHandlers(() => {
+    site.on("form.submitted", {
+      name: "Tell the desk",
+      async run({ record, eventId }) {
+        await site.system.email.send({
+          to: "staff",
+          subject: `${record.name}, ${record.createdAt.getFullYear()}`,
+          text: `${eventId} ${site.secrets.SMS_KEY} ${site.url("/desk")}`,
+        });
+      },
     });
   });
   const { open, handle, calls, readDefinition } = openSite(site);
@@ -125,14 +135,14 @@ it("runs a handler for the Runtime alone, without a visitor and with the name of
     record: { id: "r1", name: "Asha", createdAt: { $date: "2027-02-14T09:00:00.000Z" } },
   };
 
-  const body = JSON.stringify({ handler: "event:form.submitted", input, run: "e1" });
+  const body = JSON.stringify({ handler: "event:form.submitted:Tell the desk", input, run: "e1" });
   // As a visitor, whatever they send. Only the binding of the Runtime says who asks.
   const headers = { Authorization: "Bearer pakshi", from: "pakshi" };
   expect((await open("/pakshi/handle", { method: "POST", headers, body })).status).toBe(404);
   expect((await open("/pakshi/definition", { headers })).status).toBe(404);
   expect(calls).toEqual([]);
 
-  expect(await handle("event:form.submitted", input, "e1")).toEqual({ ok: null });
+  expect(await handle("event:form.submitted:Tell the desk", input, "e1")).toEqual({ ok: null });
   expect(calls).toMatchObject([
     {
       call: "email.send",
@@ -141,22 +151,26 @@ it("runs a handler for the Runtime alone, without a visitor and with the name of
       input: { subject: "Asha, 2027", text: "e1 sms-1 https://saanjh.example/desk" },
     },
   ]);
-  expect((await readDefinition()).handlers.events).toEqual(["form.submitted"]);
+  expect((await readDefinition()).handlers.events).toEqual([
+    { event: "form.submitted", name: "Tell the desk" },
+  ]);
 });
 
 it("tells staff why an action was refused, and hides nothing from the log when it broke", async () => {
   const site = makeSite();
-  site.action("notes", "move", {
-    label: "Move",
-    needs: "any staff",
-    run: () => void site.at("2027-03-28", "01:30"),
-  });
-  site.action("notes", "break", {
-    label: "Break",
-    needs: "any staff",
-    run: () => {
-      throw new Error("No such room.");
-    },
+  inHandlers(() => {
+    site.action("notes", "move", {
+      label: "Move",
+      needs: "any staff",
+      run: () => void site.at("2027-03-28", "01:30"),
+    });
+    site.action("notes", "break", {
+      label: "Break",
+      needs: "any staff",
+      run: () => {
+        throw new Error("No such room.");
+      },
+    });
   });
   const { handle } = openSite(site);
   const staff = { id: "1", name: "Mira", email: "mira@x.example", permissions: [] };

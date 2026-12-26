@@ -76,13 +76,16 @@ So write no handler only to thank somebody. Write one if something else has to h
 ```ts title="src/handlers/enquiries.ts"
 import { site } from "../site";
 
-site.on("form.submitted", async ({ record }) => {
-  if (!record.xray) return;
-  await site.system.email.send({
-    to: "radiology@harbour.example",
-    subject: `An X-ray from ${record.name}`,
-    text: "It is with the enquiry in Studio.",
-  });
+site.on("form.submitted", {
+  name: "Tell radiology about an X-ray",
+  async run({ record }) {
+    if (!record.xray) return;
+    await site.system.email.send({
+      to: "radiology@harbour.example",
+      subject: `An X-ray from ${record.name}`,
+      text: "It is with the enquiry in Studio.",
+    });
+  },
 });
 ```
 

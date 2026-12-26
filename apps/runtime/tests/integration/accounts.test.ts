@@ -18,7 +18,9 @@ const definition: SiteDefinition = {
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   secrets: [],
   handlers: {
-    events: ["account.created", "account.deleted", "access.started", "access.ended"],
+    events: ["account.created", "account.deleted", "access.started", "access.ended"].map(
+      (event) => ({ event, name: "Hear it" }),
+    ),
     jobs: [],
     actions: [],
     reports: [],
@@ -110,11 +112,14 @@ it("carries an account from its first code to its last event", async () => {
   expect(await ask("access.has", yoga, "visitor")).toEqual({ ok: true });
   await vi.waitFor(async () => {
     await settle();
-    expect(await heard()).toEqual(["event:account.created", "event:access.started"]);
+    expect(await heard()).toEqual([
+      "event:account.created:Hear it",
+      "event:access.started:Hear it",
+    ]);
   });
   await deployer.post("/simulation/advance", JSON.stringify({ to: Date.now() + 2 * 86_400_000 }));
   expect(await ask("access.has", yoga, "visitor")).toEqual({ ok: false });
-  expect((await heard()).slice(2)).toEqual(["event:access.ended"]);
+  expect((await heard()).slice(2)).toEqual(["event:access.ended:Hear it"]);
 
   await ask("access.give", { accountId: account.id, opens: { courses: "all" }, until: null });
   // Two days later, the account can only be deleted after a fresh sign-in.
@@ -130,7 +135,7 @@ it("carries an account from its first code to its last event", async () => {
   expect(await ask("accounts.current", {}, "visitor")).toEqual({ ok: null });
   await vi.waitFor(async () => {
     await settle();
-    expect((await heard()).at(-1)).toBe("event:account.deleted");
+    expect((await heard()).at(-1)).toBe("event:account.deleted:Hear it");
   });
 
   // The tables of Cloudflare itself and of the word index can't be read like the others.

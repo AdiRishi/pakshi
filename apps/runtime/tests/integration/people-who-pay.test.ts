@@ -17,7 +17,7 @@ const stable = siteOf({
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   payments: { currencies: { GBP: "stripe" } },
   handlers: {
-    events: ["account.deleted", "subscription.ended"],
+    events: ["account.deleted", "subscription.ended"].map((event) => ({ event, name: "Hear it" })),
     jobs: [],
     actions: [],
     reports: [],
@@ -99,8 +99,8 @@ it("ends a subscription once when its owner goes, together with the record that 
   await settle();
   expect(await states()).toEqual([{ state: "ended", ended_because: "removed" }]);
   expect((await handlersSeen()).toSorted()).toEqual([
-    "event:account.deleted",
-    "event:subscription.ended",
+    "event:account.deleted:Hear it",
+    "event:subscription.ended:Hear it",
   ]);
   expect(await rows("SELECT id FROM records_horses WHERE deleted_at IS NULL")).toEqual([]);
 });
