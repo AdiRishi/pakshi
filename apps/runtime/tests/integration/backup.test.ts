@@ -116,12 +116,17 @@ it("lets a restore go on after it stopped, and closes the site to its key once i
   expect(await goOn()).toEqual([422, 422]);
 });
 
-it("takes only keys of Pakshi Cloud itself there, each for what it is for", async () => {
+it("limits hosted backup operations to the purpose of the deploy key", async ({
+  onTestFinished,
+}) => {
   const known = await openDeployer();
   const path = "/deploy/file?key=files%2Fsecret";
   await known.put(path, "a photo");
   const files = new Set<string>();
   Object.assign(env, { DEPLOYERS: { head: async (file: string) => files.has(file) || null } });
+  onTestFinished(() => {
+    Reflect.deleteProperty(env, "DEPLOYERS");
+  });
   // Whoever restores a project there can write into its own bucket.
   expect((await known.get(path)).status).toBe(404);
 
