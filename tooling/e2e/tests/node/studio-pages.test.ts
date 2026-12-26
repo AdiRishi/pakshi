@@ -158,7 +158,8 @@ it("updates the open page after a local stylesheet edit and keeps its styles ins
   onTestFinished(() => browser.close());
   const page = await browser.newPage();
   await page.goto(studio);
-  await page.getByRole("link", { name: "Timetable" }).click();
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await menu.getByRole("link", { name: "Timetable" }).click();
   const lessons = page.frameLocator("main iframe").getByText("Friday lessons");
   await expect(lessons).toHaveCSS("color", "rgb(102, 51, 153)");
   await expect(page.locator("body")).not.toHaveCSS("color", "rgb(102, 51, 153)");
