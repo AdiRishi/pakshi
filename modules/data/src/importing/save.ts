@@ -1,7 +1,8 @@
-import { Call, Refusal, remembering } from "@repo/module/runtime";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { hasCheck } from "../checks/ask-site.ts";
 import type { ImportedEntry, ImportInput, Outcomes } from "../contract/importing.ts";
 import {
   emptyDraft,
@@ -52,28 +53,30 @@ export const draftOf = Effect.fnUntraced(function* (
 
 /**
  * Does it for all of them in one batch. If something stops that, each gets a batch of its own, so
- * that one can't stop the others.
+ * that one can't stop the others. With a rule of the site each has its own from the beginning,
+ * because the rule may look at those before it.
  */
-const doTogether = <Item, R>(
+const doTogether = Effect.fnUntraced(function* <Item, R>(
+  { name }: Collection,
   items: readonly Item[],
   work: (items: readonly Item[]) => Effect.Effect<void, Refusal | SqlError, R>,
-): Effect.Effect<Outcomes, SqlError, R> =>
-  // The site is asked about all of them once, also if each gets a batch of its own then.
-  remembering(eachAlone(items, work));
-
-const eachAlone = <Item, R>(
-  items: readonly Item[],
-  work: (items: readonly Item[]) => Effect.Effect<void, Refusal | SqlError, R>,
-): Effect.Effect<Outcomes, SqlError, R> =>
-  work(items).pipe(
+): Effect.fn.Return<Outcomes, SqlError, R | Call> {
+  const alone = Effect.map(
+    Effect.forEach(items, (item) => outcomeOf(work([item]))),
+    (each): Outcomes => each,
+  );
+  if (items.length === 1 || (yield* hasCheck(name))) return yield* alone;
+  return yield* work(items).pipe(
     Effect.as<Outcomes>(items.map(() => null)),
+    Effect.catchTag("Refusal", () => alone),
+  );
+});
+
+const outcomeOf = <R>(work: Effect.Effect<void, Refusal | SqlError, R>) =>
+  work.pipe(
+    Effect.as<Outcomes[number]>(null),
     Effect.catchTag("Refusal", ({ code, message }) =>
-      items.length > 1
-        ? Effect.map(
-            Effect.forEach(items, (item) => eachAlone([item], work)),
-            (each) => each.flat(),
-          )
-        : Effect.succeed<Outcomes>([{ message, isStaffs: code === "condition" }]),
+      Effect.succeed<Outcomes[number]>({ message, isStaffs: code === "condition" }),
     ),
   );
 
@@ -115,6 +118,7 @@ export const saveImported = Effect.fn("data.saveImported")(function* ({
   const collection = yield* findCollection(name);
   const save = isContent(collection.definition) ? saveDrafts : saveRecords;
   return yield* doTogether(
+    collection,
     entries,
     Effect.fnUntraced(function* (some) {
       const ids = some.map(({ entry }) => entry.id);
@@ -131,6 +135,7 @@ export const publishImported = Effect.fn("data.publishImported")(function* ({
 }: ImportInput<"import.publish">) {
   const collection = yield* findCollection(name);
   return yield* doTogether(
+    collection,
     entries,
     Effect.fnUntraced(function* (some) {
       const ids = some.map(({ id }) => id);

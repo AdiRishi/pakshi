@@ -33,8 +33,7 @@ export const mfe = translation<typeof en>()({
   "form.tooOften": "Finn avoy sa tro souvan depi ou rezo. Sey ankor pli tar.",
   "form.tooLarge": "Sa bann fisie-la tro gro. Swazir bann pli tipti.",
   "form.unreadable": "Pa finn kapav lir sa. Retourne, apre avoy li ankor.",
-  "form.notNow":
-    "Pa finn kapav avoy sa aster-la. Seki ou finn ekrir ankor la. Sey ankor dan enn ti moman.",
+  "form.notNow": "Pa finn kapav avoy sa aster-la. Sey ankor dan enn ti moman.",
   "form.preview": "Sa enn apersi, nanye pa finn avoye.",
   "form.gone": "Sa form-la nepli la.",
   "form.another": "Swazir enn lot.",

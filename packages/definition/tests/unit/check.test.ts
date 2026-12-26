@@ -45,7 +45,8 @@ const bookings: CollectionDefinition = {
 
 it("finds nothing wrong with a site that works", () => {
   const suppliers: CollectionDefinition = { made: "records", fields: { url: text } };
-  const collections = { classes, bookings, suppliers, "seats/bookings": bookings };
+  const seats = { ...bookings, label: "Bookings (Seats)" };
+  const collections = { classes, bookings, suppliers, "seats/bookings": seats };
   const menu = [{ collection: "bookings" }, { collection: "seats/bookings" }, "media"] as const;
   expect(checkDefinition(siteOf(collections, { studio: { menu } }))).toEqual([]);
 });

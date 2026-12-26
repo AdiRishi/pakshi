@@ -1,16 +1,14 @@
-import type { Json } from "@repo/definition/wire";
 import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import type { Row } from "../contract/index.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, parseMore, readSaved, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change, NewRecord } from "../writing/changes.ts";
 import { divide } from "../writing/saving.ts";
-import { targeted } from "../writing/steps.ts";
+import { deleted, targeted } from "../writing/steps.ts";
 import { askSite, hasCheck, refusalOf } from "./ask-site.ts";
 
 /** A new record as the table would have it. */
@@ -27,17 +25,14 @@ export function rowOf({ fields }: Collection, record: NewRecord, now: number): S
   };
 }
 
-interface Saving {
-  readonly collection: Collection;
-  readonly change: Change;
-  /** The values as they were sent. */
-  readonly written: Json;
-}
-
-const readBefore = Effect.fnUntraced(function* ({ collection, change }: Saving) {
-  if (change.change !== "update") return undefined;
+/** The row as it is and as it would be. Nothing if the change makes and changes no record. */
+const rowsFor = Effect.fnUntraced(function* (collection: Collection, change: Change, now: number) {
+  if (change.change === "create")
+    return { before: undefined, after: rowOf(collection, change.record, now) };
+  if (change.change !== "update" && change.change !== "bringBack") return undefined;
+  const isDeleted = change.change === "bringBack";
   const { sql } = yield* Database;
-  const { text, values } = targeted(change.target);
+  const { text, values } = (isDeleted ? deleted : targeted)(change.target);
   const [row] = yield* readSaved(
     sql.unsafe(
       `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
@@ -45,68 +40,43 @@ const readBefore = Effect.fnUntraced(function* ({ collection, change }: Saving) 
       values,
     ),
   );
-  return row;
-});
-
-/** The row as it would be after a change, or nothing if there is no such record. */
-function rowAfter({ collection, change }: Saving, before: SavedRow | undefined, now: number) {
-  if (change.change === "create") return rowOf(collection, change.record, now);
-  if (change.change !== "update" || !before) return undefined;
+  if (!row) return undefined;
+  // Nobody sees a deleted one, so it is new to them.
+  if (change.change === "bringBack") return { before: undefined, after: row };
   const { columns, more } = divide(collection.fields.values(), change.edit.values);
-  return {
-    ...before,
+  const after: SavedRow = {
+    ...row,
     ...Object.fromEntries(columns),
     version: change.edit.version,
     updated_at: now,
-    more: JSON.stringify({ ...parseMore(before.more ?? "{}"), ...parseMore(more ?? "{}") }),
-  } satisfies SavedRow;
-}
+    more: JSON.stringify({ ...parseMore(row.more ?? "{}"), ...parseMore(more ?? "{}") }),
+  };
+  return { before: row, after };
+});
 
-/** What the site refuses of these records and answers, before any of them is saved. */
-export const findRefusedRecords = Effect.fnUntraced(function* (
+/** What the site refuses of a record or an answer, before it is saved. */
+export const findRefusedRecord = Effect.fnUntraced(function* (
   collection: Collection,
-  saving: readonly Saving[],
+  change: Change,
   language: string,
 ) {
   if (!(yield* hasCheck(collection.name))) return [];
-  const now = yield* Clock.currentTimeMillis;
-  const found: { before: SavedRow | undefined; after: SavedRow; written: Json }[] = [];
-  for (const one of saving) {
-    const before = yield* readBefore(one);
-    const after = rowAfter(one, before, now);
-    if (after) found.push({ before, after, written: one.written });
-  }
-  const shown = { withPrivate: true, whole: true };
-  const entries = yield* present(
-    collection,
-    found.map(({ after }) => after),
-    shown,
-  );
-  const rows = found.flatMap(({ before }) => (before ? [before] : []));
-  const were = yield* present(collection, rows, shown);
-  const shownBefore = new Map<SavedRow, Row>(
-    rows.flatMap((row, at) => (were[at] ? [[row, were[at]] as const] : [])),
-  );
-  return yield* askSite(
-    collection,
-    found.map(({ before, after, written }, at) => ({
-      id: String(after.id),
-      language,
-      entry: entries[at] ?? {},
-      before: (before && shownBefore.get(before)) ?? null,
-      written,
-    })),
-  );
+  const found = yield* rowsFor(collection, change, yield* Clock.currentTimeMillis);
+  if (!found) return [];
+  const { before, after } = found;
+  const [entry = {}, was = null] = yield* present(collection, before ? [after, before] : [after], {
+    withPrivate: true,
+    whole: true,
+  });
+  return yield* askSite(collection, [{ language, entry, before: was }]);
 });
 
-/** Refuses all of these changes if the site doesn't want one of them. */
-export const checkRecords = Effect.fnUntraced(function* (
-  saving: readonly Saving[],
+/** Refuses a change that the site doesn't want. */
+export const checkRecord = Effect.fnUntraced(function* (
+  collection: Collection,
+  change: Change,
   language: string,
 ) {
-  for (const [collection, own] of Map.groupBy(saving, (one) => one.collection)) {
-    const refused = yield* findRefusedRecords(collection, own, language);
-    const [first] = refused;
-    if (first) return yield* yield* refusalOf(collection, [first]);
-  }
+  const refused = yield* findRefusedRecord(collection, change, language);
+  if (refused.length) return yield* yield* refusalOf(collection, refused);
 });

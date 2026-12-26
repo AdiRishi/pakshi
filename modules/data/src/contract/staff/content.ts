@@ -251,7 +251,7 @@ export const content = contract("content", {
       input: { ...entry, languages: Schema.Array(Schema.String), revision },
       output: EntryState,
       who: { staff: publishing },
-      many,
+      many: { ...many, inOrder: true },
       thing: "entry",
       waits: true,
     }),

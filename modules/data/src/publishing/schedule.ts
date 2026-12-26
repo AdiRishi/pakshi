@@ -1,3 +1,4 @@
+import { SaidSchema } from "@repo/definition/schema";
 import { saidTo } from "@repo/fields";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
@@ -6,6 +7,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { hadNoAnswer } from "../checks/ask-site.ts";
 import { checkContent } from "../checks/content.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -38,7 +40,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const entry = yield* findEntry(input);
   const values = yield* finished(collection, entry.draft, input.languages);
   yield* changesElsewhere(collection, { ...input, draft: entry.draft, values });
-  yield* checkContent(collection, [{ id: input.id, out: entry.draft, values }]);
+  yield* checkContent(collection, { id: input.id, out: entry.draft, values });
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))
     return yield* staffRefusal("invalid", forStaff.said("publish.timePassed"), {
@@ -79,6 +81,11 @@ export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryNam
   ]);
 });
 
+/** A job that is refused is over, and this one is tried again. */
+class PlanWaits extends Schema.TaggedError<PlanWaits, { readonly brand: unique symbol }>(
+  "@repo/data/PlanWaits",
+)("PlanWaits", { message: Schema.String, says: SaidSchema }) {}
+
 /** What stops it now would stop it again, so it stays a draft, and staff see the reason. */
 export const publishDue = Effect.fnUntraced(function* ({
   collection,
@@ -96,9 +103,9 @@ export const publishDue = Effect.fnUntraced(function* ({
   const { revision, publish_languages: languages } = entry;
   yield* publish({ ...name, revision, languages: languages ?? [], isPlanned: true }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
-      refusal.code === "condition" || refusal.code === "too_many"
-        ? // Somebody saved the draft at this very moment, or the site is away. The job is tried again.
-          Effect.die(refusal)
+      // Somebody saved the draft at this very moment, or the rule of the site is away.
+      refusal.code === "condition" || hadNoAnswer(refusal)
+        ? Effect.die(new PlanWaits({ message: refusal.message, says: saidTo(refusal) }))
         : Effect.gen(function* () {
             yield* batch([
               sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},

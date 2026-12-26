@@ -1,8 +1,7 @@
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { hasCheck } from "../checks/ask-site.ts";
-import { findRefusedRecords } from "../checks/records.ts";
+import { findRefusedRecord } from "../checks/records.ts";
 import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
 import type { Change } from "../contract/index.ts";
 import type { Collection } from "../schema/layout.ts";
@@ -34,27 +33,15 @@ export const saveRecords = Effect.fnUntraced(function* (
   yield* write({ changes }, yield* rememberImported(collection, saved), { checkIn });
 });
 
-/** What the rule of the site says about these rows, all in one call. */
-export const findRefusedRows = Effect.fnUntraced(function* (
+/** What the rule of the site says about a row. */
+export const findRefusedRow = Effect.fnUntraced(function* (
   collection: Collection,
-  entries: readonly ImportedEntry[],
+  entry: ImportedEntry,
+  isThere: boolean,
 ) {
-  if (!(yield* hasCheck(collection.name))) return [];
-  const known = yield* findImported(
-    collection,
-    entries.map(({ id }) => id),
-  );
   const [language] = (yield* Call).release.definition.languages;
-  const saving = yield* Effect.forEach(entries, (entry) =>
-    readChange(collection, changeFor(collection, entry, known.has(entry.id))).pipe(
-      Effect.map(({ change }) => [
-        { collection, change, written: entry.languages[0]?.values ?? {} },
-      ]),
-      // Whatever else is wrong with it has been said already.
-      Effect.catchTag("Refusal", () => Effect.succeed([])),
-    ),
-  );
-  return yield* findRefusedRecords(collection, saving.flat(), language);
+  const { change } = yield* readChange(collection, changeFor(collection, entry, isThere));
+  return yield* findRefusedRecord(collection, change, language);
 });
 
 const isRight = new Refusal({ code: "condition", message: "This was only a check." });

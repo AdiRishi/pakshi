@@ -68,7 +68,11 @@ export function checkDefinition(site: Checked): readonly string[] {
 
 const checkLabels = ({ collections }: Checked) =>
   findSameLabel(collections).map(({ name, before, label }) => {
-    const other = isOfShop(before) ? "a list of the shop" : before;
+    const other = isOfShop(before)
+      ? "a list of the shop"
+      : before.includes("/")
+        ? "a list of an extension"
+        : before;
     return `${name} and ${other} are both called "${label}", so staff can't tell them apart in Studio. Give ${name} another label.`;
   });
 

@@ -134,7 +134,7 @@ export const records = contract("records", {
       },
       output: SavedRecord,
       who: { staff: editing },
-      many,
+      many: { ...many, inOrder: true },
       thing: "entry",
       waits: true,
     }),
@@ -155,8 +155,9 @@ export const records = contract("records", {
       input: { ...record, version: versionSeen },
       output: SavedRecord,
       who: { staff: editing },
-      many,
+      many: { ...many, inOrder: true },
       thing: "entry",
+      waits: true,
     }),
     /** More are refused with `too_many`. */
     export: operation({

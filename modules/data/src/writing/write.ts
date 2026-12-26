@@ -5,8 +5,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { checkRecords, rowOf } from "../checks/records.ts";
-import type { Change, DataInput, Row } from "../contract/index.ts";
+import { checkRecord, rowOf } from "../checks/records.ts";
+import type { DataInput, Row } from "../contract/index.ts";
 import { emit } from "../emit.ts";
 import { notifyAbout } from "../forms/notify.ts";
 import { rightsTo } from "../reading/opened.ts";
@@ -51,14 +51,7 @@ export const write = Effect.fnUntraced(function* (
   );
 
   if (checkIn !== undefined)
-    yield* checkRecords(
-      ready.map(({ change, collection }, at) => ({
-        change,
-        collection,
-        written: writtenIn(changes[at]),
-      })),
-      checkIn,
-    );
+    for (const { change, collection } of ready) yield* checkRecord(collection, change, checkIn);
   const now = yield* Clock.currentTimeMillis;
   const parts = yield* partsFor(
     collections,
@@ -92,9 +85,6 @@ export const write = Effect.fnUntraced(function* (
   }
   return rows.map(([, [row]]) => (row && shown.get(row)) ?? null);
 });
-
-const writtenIn = (change: Change | undefined) =>
-  change && "values" in change ? change.values : null;
 
 const readBack = Effect.fnUntraced(function* (collection: Collection, saved: Target) {
   const { sql } = yield* Database;

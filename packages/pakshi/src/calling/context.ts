@@ -110,13 +110,16 @@ const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<PageFunction>();
 
 /**
  * Runs the author's part of a query or an action. An action that a query calls still only reads, because
- * a link of anybody can lead to a page that asks it.
+ * a link of anybody can lead to a page that asks it. So does all that a rule of the site calls.
  */
 export const runAs = <Result>(
   kind: "query" | "action",
   work: () => Result,
   heads: HeadAt[] = [],
-) => pageFunctions.run({ kind: isInQuery() ? "query" : kind, heads }, work);
+) => {
+  const around = isInCheck() ? "check" : isInQuery() ? "query" : kind;
+  return pageFunctions.run({ kind: around, heads }, work);
+};
 export const isInQuery = () => pageFunctions.getStore()?.kind === "query";
 /** What staff wrote about an entry, and the address of the page that shows it. */
 export interface HeadAt {

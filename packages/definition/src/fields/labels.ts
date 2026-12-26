@@ -27,7 +27,7 @@ export const labelOf = (
 
 /** For comparing labels. Staff read "Notes" and "notes" as the same. */
 const spoken = (name: string, definition: CollectionDefinition) =>
-  labelOf(name, definition).toLocaleLowerCase();
+  labelOf(name, definition).normalize().trim().toLocaleLowerCase();
 
 /**
  * Tells the collection of an extension apart from another one with the same label, as in "Notes
@@ -54,15 +54,16 @@ export function withOwnLabels(collections: SiteDefinition["collections"]) {
 
 /** Two lists that staff couldn't tell apart, and that the site can give other labels. */
 export function findSameLabel(collections: SiteDefinition["collections"]) {
+  const isOwn = (name: string) => ownerOf(name).extension === null;
   const own = Object.entries(collections)
-    .filter(([name]) => ownerOf(name).extension === null || isOfShop(name))
-    // The site can't change those of the shop here, so they come first.
-    .toSorted(([one], [other]) => Number(isOfShop(other)) - Number(isOfShop(one)));
+    .filter(([, { staff }]) => staff !== "hidden")
+    // The site can't change those of the shop and of an extension, so they come first.
+    .toSorted(([one], [other]) => Number(isOwn(one)) - Number(isOwn(other)));
   return own.flatMap(([name, definition], at) => {
     const before = own
       .slice(0, at)
       .find(([other, one]) => spoken(other, one) === spoken(name, definition));
-    return before && !isOfShop(name)
+    return before && isOwn(name)
       ? [{ name, before: before[0], label: labelOf(name, definition) }]
       : [];
   });

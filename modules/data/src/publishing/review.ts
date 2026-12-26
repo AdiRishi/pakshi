@@ -51,7 +51,7 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   const collection = yield* findContent(input.collection);
   const { draft } = yield* findEntry(input);
   const values = yield* finished(collection, draft, input.languages);
-  yield* checkContent(collection, [{ id: input.id, out: draft, values }]);
+  yield* checkContent(collection, { id: input.id, out: draft, values });
   const { collection: name, id, revision, languages } = input;
   const at = yield* Clock.currentTimeMillis;
   const review = writeReview({ kind: "asked", by: yield* whoAsks, at, languages });

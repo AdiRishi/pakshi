@@ -21,8 +21,6 @@ export interface RunnableOperation<Services> extends Runnable<Services> {
   /** What somebody sends, and what they get. */
   readonly schemas: Pick<AnyOperation, "input" | "output">;
   readonly runValues: RunValues<Services>;
-  /** For what is done to many at once: finds out about all of them what each would ask by itself. */
-  readonly ahead?: (inputs: readonly Json[]) => Effect.Effect<void, Refusal, Services | Call>;
 }
 
 /** Checks what somebody sent, does it, and writes the answer as JSON. */

@@ -345,15 +345,13 @@ it("gives each entry its own address, and the one that a file names to that entr
   expect(new Set(addresses).size).toBe(60);
 });
 
-it("names what a rule of the site refuses before it imports anything, and asks once", async () => {
+it("names what a rule of the site refuses before it imports anything", async () => {
   await writeEntry("guides/tides", { fields: { title: "Tides" } });
   await writeEntry("guides/cave", { fields: { title: "Secret cave" } });
   await writeEntry("guides/hut", { fields: { title: "Secret hut" } });
-  heard.splice(0);
   const { stderr } = await folder.pakshi("import", "guides", "guides", "--publish", "--local");
   for (const name of ["cave", "hut"])
     expect(stderr).toContain(`${name}.json: title is refused by the site: Not for visitors.`);
-  expect(heard.filter((one) => one.includes("check:guides"))).toHaveLength(1);
 });
 
 it("publishes a page after the one above it, also when they are far apart in the folder", async () => {

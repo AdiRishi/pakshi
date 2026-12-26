@@ -33,13 +33,11 @@ export interface WrittenAction {
   readonly input?: Fields;
   readonly run: (call: { readonly staff: StaffMember }) => Awaitable<string | void>;
 }
-/** What a rule of the site says when it refuses something. */
-export interface CheckRefused {
-  readonly refused: string | { readonly [field: string]: string };
-}
+/** One sentence, or one for each field, by its path. */
+type Sentences = string | { readonly [path: string]: string | undefined };
 export type WrittenCheck = (call: {
-  readonly refuse: (why: CheckRefused["refused"]) => CheckRefused;
-}) => Awaitable<CheckRefused | void>;
+  readonly refuse: (why: Sentences) => never;
+}) => Awaitable<void>;
 export interface WrittenReport {
   readonly label: string;
   readonly help?: string;
@@ -60,6 +58,34 @@ export interface WrittenTile {
 export interface WrittenWorkflow {
   readonly input: Fields;
   readonly run: RunWorkflow;
+}
+
+/** What a rule says, without the fields that it has nothing to say about. */
+function sentencesIn(collection: string, why: Sentences) {
+  const all = typeof why === "string" ? { "": why } : why;
+  const said = Object.entries(all).flatMap(([path, text]) =>
+    text === undefined ? [] : [[path, text] as const],
+  );
+  if (!said.length || said.some(([, text]) => !text.trim()))
+    throw new Error(
+      `site.check("${collection}") calls refuse() without a sentence, so nobody would read why. Write one, as in refuse("This day is a holiday.").`,
+    );
+  return typeof why === "string" ? why : Object.fromEntries(said);
+}
+
+/** Asks a rule about one entry. `refuse` ends it, so nobody can forget to return. */
+async function verdictOf(collection: string, run: WrittenCheck, entry: ValueObject): Promise<Json> {
+  let refused: ReturnType<typeof sentencesIn> | undefined;
+  const refuse = (why: Sentences): never => {
+    refused ??= sentencesIn(collection, why);
+    throw new Error(`site.check("${collection}") refuses this.`);
+  };
+  try {
+    await runAsCheck(() => run({ ...entry, refuse }));
+  } catch (error) {
+    if (refused === undefined) throw error;
+  }
+  return refused === undefined ? null : { refused };
 }
 
 /** Cloudflare's code for an ID that another run has. */
@@ -126,13 +152,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       const { fullName } = collectionOf(scope, collection);
       registry.add("check", collection, extension, async ({ entries }) =>
         Promise.all(
-          // SAFETY: The Runtime sends a list of them, also for one.
-          (entries as readonly ValueObject[]).map(async (one) => {
-            const answer = await runAsCheck(() =>
-              run({ ...one, refuse: (refused) => ({ refused }) }),
-            );
-            return answer ? { refused: answer.refused } : null;
-          }),
+          // SAFETY: The Runtime sends one for each language, also for a record.
+          (entries as readonly ValueObject[]).map((one) => verdictOf(collection, run, one)),
         ),
       );
       listed.checks.push(fullName);

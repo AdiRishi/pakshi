@@ -156,7 +156,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
       isNew: true,
     }));
   });
-  yield* checkContent(collection, ready);
+  for (const one of ready) yield* checkContent(collection, one);
   return yield* publishReady(collection, ready, [isUnchanged, ...parts]).pipe(
     Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
     Effect.catchTag("Refusal", (refusal) =>

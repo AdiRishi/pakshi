@@ -94,13 +94,24 @@ export function Form<const N extends FormName>({
   const opened = asked instanceof Promise ? use(asked) : asked;
   const { questions, inputs } = opened;
   const errors = problems?.errors ?? {};
+  // What is about a group stands at its first input, and what has none stands above the button.
+  const placeOf = (name: string) =>
+    name in inputs ? name : Object.keys(inputs).find((input) => input.startsWith(`${name}.`));
+  const isQuestion = (name: string) => questions.some(({ id }) => name === `answers.${id}`);
+  const placed = Object.entries(errors).filter(([name]) => !isQuestion(name));
+  const nowhere = placed.flatMap(([name, text]) => (placeOf(name) === undefined ? [text] : []));
   const message = problems && { code: "invalid", message: problems.message };
   const { parts, unseen } = partsOf({
     id: anchor,
     inputs,
     fixed: [],
     typed: null,
-    errors: Object.fromEntries(Object.entries(errors).filter(([name]) => name in inputs)),
+    errors: Object.fromEntries(
+      placed.flatMap(([name, text]) => {
+        const input = placeOf(name);
+        return input === undefined ? [] : [[input, text]];
+      }),
+    ),
     refused: message,
     pending,
     // Then `thanks` stands in its place.
@@ -144,7 +155,7 @@ export function Form<const N extends FormName>({
           error={errors[`answers.${question.id}`]}
         />
       ))}
-      <Unseen messages={unseen()} />
+      <Unseen messages={[...nowhere, ...unseen()]} />
       {button}
     </form>
   );

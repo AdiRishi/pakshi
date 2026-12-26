@@ -30,8 +30,7 @@ export const en = {
   "form.tooOften": "This was sent too often from your network. Please try again later.",
   "form.tooLarge": "These files are too large. Please choose smaller ones.",
   "form.unreadable": "This couldn't be read. Please go back and send it again.",
-  "form.notNow":
-    "This couldn't be sent just now. What you wrote is still here. Please try again in a moment.",
+  "form.notNow": "This couldn't be sent just now. Please try again in a moment.",
   "form.preview": "This is a preview, so nothing was sent.",
   "form.gone": "This form isn't here any more.",
   "form.another": "Choose another one.",

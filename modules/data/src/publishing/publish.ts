@@ -10,8 +10,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
-import { hasCheck } from "../checks/ask-site.ts";
-import { checkContent, findRefused } from "../checks/content.ts";
+import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
 import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
@@ -157,7 +156,7 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
 export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
   const collection = yield* findContent(input.collection);
   const ready = yield* prepare(collection, [input]);
-  yield* checkContent(collection, ready);
+  for (const one of ready) yield* checkContent(collection, one);
   return yield* publishReady(collection, ready).pipe(
     Effect.catchTag("SlugTaken", ({ refusal, addresses }) =>
       Effect.flatMap(whoHasIt(input, addresses, refusal), Effect.fail),
@@ -173,25 +172,13 @@ export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
   );
 });
 
-/** Asks the rule of the site about many at once, before each of them is published by itself. */
-export const checkAhead = Effect.fnUntraced(function* (inputs: readonly ToPublish[]) {
-  for (const [name, own] of Map.groupBy(inputs, ({ collection }) => collection)) {
-    if (!(yield* hasCheck(name))) continue;
-    const collection = yield* findContent(name);
-    const ready = yield* Effect.forEach(own, (one) =>
-      prepare(collection, [one]).pipe(Effect.catchTag("Refusal", () => Effect.succeed([]))),
-    );
-    yield* findRefused(collection, ready.flat());
-  }
-});
-
 /** Shows some drafts of a collection to everybody, all or none. */
 export const publishTogether = Effect.fnUntraced(function* (
   collection: Collection,
   inputs: readonly AsItIsNow[],
 ) {
   const ready = yield* prepare(collection, inputs);
-  yield* checkContent(collection, ready);
+  for (const one of ready) yield* checkContent(collection, one);
   yield* publishReady(collection, ready).pipe(
     Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
   );
