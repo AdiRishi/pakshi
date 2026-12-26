@@ -1,21 +1,21 @@
-import { Database, staffRefusal } from "@repo/module/runtime";
+import type { InputOf } from "@repo/module/contract";
+import { Database, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import type { files } from "../contract/index.ts";
 import { Files } from "../files.ts";
 import { cleanPicture, readPicture } from "../pictures/image.ts";
 import { Storage } from "../storing/storage.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { findUpload, forgetUpload, noUpload, partsOf, type Upload } from "./find.ts";
+import { findUpload, forgetUpload, noUpload, partsOf } from "./find.ts";
 import { countOf } from "./parts.ts";
 
 /** Makes a file of the parts. Asking again after a lost answer gives the same file. */
 export const finishUpload = Effect.fn("files.finishUpload")(function* ({
   id,
-}: {
-  readonly id: string;
-}) {
-  const { sql, batch } = yield* Database;
+}: InputOf<typeof files, "finish_upload">) {
+  const { sql } = yield* Database;
   const storage = yield* Storage;
   const upload = yield* findUpload(id);
   if (upload) {
@@ -39,42 +39,41 @@ export const finishUpload = Effect.fn("files.finishUpload")(function* ({
       unused_since: now,
     })} ON CONFLICT DO NOTHING`;
     yield* storage.joinParts(id, upload.r2_upload, parts);
-    if (upload.is_image) yield* preparePicture(upload);
-    yield* batch(yield* forgetUpload(id)).pipe(Effect.catchTag("RuleBroken", Effect.die));
+    if (upload.is_image) yield* preparePicture(id);
+    yield* transaction(forgetUpload(id));
   }
-  const files = yield* Files;
-  const found = (yield* files.describe([id], { private: true })).get(id);
+  const found = (yield* (yield* Files).describe([id], { private: true })).get(id);
   return found ?? (yield* noUpload());
 });
 
 /** Reads what the picture is, and takes the place out where a phone made it. */
-const preparePicture = Effect.fnUntraced(function* ({ id }: Upload) {
-  const { sql, batch } = yield* Database;
+const preparePicture = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
   const storage = yield* Storage;
   const object = yield* storage.read(id);
   if (!object) return yield* Effect.die(new Error(`The bucket doesn't have the file ${id}.`));
   const bytes = new Uint8Array(yield* Effect.promise(() => object.arrayBuffer()));
-  const forget = yield* forgetUpload(id);
-  const refuse = batch([
-    ...forget,
-    sql`INSERT INTO files_deleted VALUES (${id})`,
-    sql`DELETE FROM files WHERE id = ${id}`,
-  ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
   const { picture, body } = yield* Effect.gen(function* () {
     const picture = yield* readPicture(bytes);
     return { picture, body: yield* cleanPicture(bytes, picture) };
-  }).pipe(Effect.tapErrorTag("Refusal", () => refuse));
+  }).pipe(Effect.tapErrorTag("Refusal", () => transaction(forgetWhole(id))));
   yield* storage.put(id, body);
   const { type, width, height } = picture;
   yield* sql`UPDATE files SET type = ${type}, width = ${width}, height = ${height},
     bytes = ${body.size} WHERE id = ${id}`;
 });
 
+/** Forgets an upload together with the file that it had become. */
+const forgetWhole = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  yield* forgetUpload(id);
+  yield* sql`INSERT INTO files_deleted VALUES (${id})`;
+  yield* sql`DELETE FROM files WHERE id = ${id}`;
+});
+
 export const cancelUpload = Effect.fn("files.cancelUpload")(function* ({
   id,
-}: {
-  readonly id: string;
-}) {
+}: InputOf<typeof files, "cancel_upload">) {
   const upload = yield* findUpload(id);
   if (upload) yield* dropUpload(id, upload.r2_upload);
   return null;
@@ -82,7 +81,6 @@ export const cancelUpload = Effect.fn("files.cancelUpload")(function* ({
 
 /** Throws away what has arrived. */
 export const dropUpload = Effect.fnUntraced(function* (id: string, upload: string) {
-  const { batch } = yield* Database;
   yield* (yield* Storage).dropParts(id, upload);
-  yield* batch(yield* forgetUpload(id)).pipe(Effect.catchTag("RuleBroken", Effect.die));
+  yield* transaction(forgetUpload(id));
 });
