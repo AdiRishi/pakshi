@@ -1,21 +1,21 @@
 import { aboutFields, Accounts } from "@repo/accounts";
-import { accounts } from "@repo/accounts/contract";
 import { type Fields } from "@repo/definition";
 import { isEmailAddress } from "@repo/definition/values";
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { ask, Call, Database, Refusal, rowsOf, type Thing } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf, sign, type Thing } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import type { ImportedEntry, ImportInput, ImportOutput } from "../contract/importing.ts";
 import type { Row } from "../contract/index.ts";
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { people } from "../titles/references.ts";
+import { importKey, type NamedPeople } from "./standing.ts";
 
-/** What `pakshi import` calls the people. No collection can have this name. */
-export const people = "accounts";
 export const allPeople: Thing = {
   kind: "collection",
   collection: people,
@@ -49,6 +49,7 @@ export const openPeople = Effect.gen(function* () {
   const there = yield* (yield* Accounts).describe(known.map(({ account }) => account));
   return {
     made: "people" as const,
+    key: Redacted.value(yield* importKey),
     unique: [["email"]],
     moderated: false,
     owner: null,
@@ -66,8 +67,24 @@ export const openPeople = Effect.gen(function* () {
   };
 });
 
-export const savePerson = ({ languages: [row] }: ImportedEntry) =>
-  Effect.flatMap(Accounts, ({ bringIn }) => bringIn(row?.values ?? {}));
+const readAccounts = rowsOf(Schema.Struct({ account: Schema.String }));
+
+/**
+ * Saves the person of a row, and gives their ID. A row that was imported before is still about whom it
+ * was about then, whatever address they and others have by now.
+ */
+export const savePerson = Effect.fnUntraced(function* ({ id, languages: [row] }: ImportedEntry) {
+  const { sql } = yield* Database;
+  const { bringIn, describe } = yield* Accounts;
+  const [known] = yield* readAccounts(sql`SELECT account_id AS account FROM pakshi_imported
+    WHERE collection = ${people} AND entry = ${id}`);
+  if (known && !(yield* describe([known.account])).has(known.account))
+    return yield* new Refusal({
+      code: "condition",
+      message: "Somebody has deleted this person since they were imported, so they stay away.",
+    });
+  return yield* bringIn(row?.values ?? {}, known?.account);
+});
 
 export const savePeople = Effect.fnUntraced(function* (
   toSave: ImportInput<"import.save">["entries"],
@@ -83,12 +100,6 @@ export const savePeople = Effect.fnUntraced(function* (
   }
 });
 
-/** The ID of whom an address belongs to. Somebody whom the site doesn't know is added. */
-const personAt = Effect.fnUntraced(function* (email: string) {
-  return (yield* ask(accounts, "find_or_add", { email, name: null, phone: null, language: null }))
-    .id;
-});
-
 /** Who may have a record in a collection with accounts, as the file has to say it. */
 export function ownerIn({
   definition: { owned, whenAccountDeleted },
@@ -97,13 +108,19 @@ export function ownerIn({
   return whenAccountDeleted === "keep" ? "optional" : "required";
 }
 
+/** How `NamedPeople` calls the owner of a record. No field has this name. */
+const owner = "accountId";
+
 /**
- * The values of a record with the IDs of people in the place of their addresses. Call it in the
- * transaction that saves the record, so that nobody is added without one.
+ * Whom a row names, with their IDs in the place of their addresses. Call it in the transaction that
+ * saves the record, so that nobody is added without one. `before` is whom it named last time. A cell
+ * that still says the same is left out, because nobody has changed anything there: the person can have
+ * another address by now, or be gone.
  */
-export const withPeople = Effect.fnUntraced(function* (
+export const readPeople = Effect.fnUntraced(function* (
   collection: Collection,
   { account, languages: [row] }: ImportedEntry,
+  before: NamedPeople = {},
 ) {
   const values = row?.values ?? {};
   const named = [...collection.fields.values()].flatMap(({ name, field }) => {
@@ -133,9 +150,30 @@ export const withPeople = Effect.fnUntraced(function* (
         "Each record belongs to somebody. Write their email address into the column account.",
       collection: collection.name,
     });
-  const ids = yield* Effect.forEach(named, ({ name, address }) =>
-    Effect.map(personAt(address), (id) => [name, id] as const),
-  );
-  const owner = account === undefined ? null : yield* personAt(account);
-  return { owner, values: { ...values, ...Object.fromEntries(ids) } satisfies Row };
+  const key = yield* importKey;
+  const cells = [
+    ...named.map(({ name, address }) => ({ name, address })),
+    ...(account === undefined ? [] : [{ name: owner, address: account }]),
+  ].map((cell) => ({
+    ...cell,
+    hash: sign(key, JSON.stringify(["person", cell.address.toLowerCase()])),
+  }));
+  const { bringIn } = yield* Accounts;
+  const isSame = (name: string, hash?: string) => before[name] === hash;
+  const ids = new Map<string, string>();
+  for (const { name, address, hash } of cells)
+    if (!isSame(name, hash)) ids.set(name, yield* bringIn({ email: address }));
+  const said: NamedPeople = Object.fromEntries(cells.map(({ name, hash }) => [name, hash]));
+  return {
+    said,
+    /** `undefined` if it stays with whom it belongs to. */
+    owner: isSame(owner, said[owner]) ? undefined : (ids.get(owner) ?? null),
+    values: Object.fromEntries(
+      Object.entries(values).flatMap(([name, value]) => {
+        if (said[name] === undefined) return [[name, value] as const];
+        const id = ids.get(name);
+        return id === undefined ? [] : [[name, id] as const];
+      }),
+    ) satisfies Row,
+  };
 });

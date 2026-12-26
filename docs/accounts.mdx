@@ -289,7 +289,7 @@ Whoever sets the address of a person could sign in as them. So a member of staff
 They get an account in one of three ways, and keep their records:
 
 - They sign in with the address that staff wrote down, on a site where anyone can join.
-- Staff send them an invitation. The required account fields have to be filled in first.
+- Staff send them an invitation. A required account field that nobody has filled in yet doesn't stop it, because the site asks for it when they first sign in. Until then it is `null`, also in `account.created`. Staff only have to fill in what the person may not edit.
 - Your code calls `site.system.accounts.add` with their address. The values that you pass fill in what is missing. What staff wrote down stays, because a visitor can type the address of somebody else into your form. `site.system.accounts.update` replaces it afterwards.
 
 `account.created` runs at that moment, once.

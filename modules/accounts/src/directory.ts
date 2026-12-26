@@ -38,8 +38,8 @@ export const accountsServiceLayer = Layer.effect(
         const person = yield* findPerson(id);
         return person !== null && (yield* canSignIn(person));
       }, Effect.provideContext(services)),
-      bringIn: (person) =>
-        bringIn(person).pipe(
+      bringIn: (person, known = null) =>
+        bringIn(person, known).pipe(
           // It has just looked who is there, in the same transaction.
           Effect.catchTag("RuleBroken", Effect.die),
           Effect.provideContext(services),

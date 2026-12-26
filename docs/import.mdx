@@ -121,7 +121,7 @@ If staff have written the single already, it stays as they left it.
 
 ## Records from a spreadsheet
 
-Save the spreadsheet as CSV. The file is called like the collection, and its first line has the names of the fields in `src/site.ts`:
+Save the spreadsheet as CSV in UTF-8, which Excel calls "CSV UTF-8". A file in another encoding is refused, because its accents would be lost. The file is called like the collection, and its first line has the names of the fields in `src/site.ts`:
 
 ```text title="sheets/prints.csv"
 title,left,price,authorId
@@ -181,12 +181,13 @@ npx pakshi import loans club --local
 - **With `join: "invited"` they can't sign in before staff invite them,** and neither can somebody whose address is at none of the `domains` in `join`. The command says how many there are. Staff choose them in Studio under **People**, and invite many at once.
 - **You can leave out the people.** A record adds somebody whom the site doesn't know, with their address alone.
 - **Whoever is there already keeps what stands there.** The file only fills in what is missing, also when you run it again.
-- **Somebody whose account was deleted stays away,** also if you run the import again. A record that names their address in another file would add them as somebody new.
-- An account field that is required can be missing in the file. The site asks for it when they first sign in.
+- **An address can be out of date.** Whoever changed theirs on the site is found by the one that they had before, and a record that is theirs stays theirs. If several people had the same address before, the row is a mistake, and you write the one that each has now.
+- **Somebody whose account was deleted stays away,** also if you run the import again or correct something else in a row that names them. Only a row that you add, or in which you write their address again, brings them in as somebody new.
+- An account field that is required can be missing in the file. The site asks for it when they first sign in, also after an invitation. If the person may not fill it in themselves, staff do that before they invite them.
 - Write an address in small or large letters. It is the same person.
 - `account` can be left empty only in a collection with `whenAccountDeleted: "keep"`. The record then belongs to nobody.
 - `field.account()` takes an address in its cell too.
-- **A `unique` rule with `accountId` finds a row again** by the columns `account` and the others of the rule. With a column `id` instead, a row can go to somebody else later.
+- **A `unique` rule with `accountId` finds a row again** by the columns `account` and the others of the rule. With a column `id` instead, a row can go to somebody else later, as long as the rules of the collection allow it. Rows with an empty `account` need that column too.
 
 ## What a file can say
 
@@ -281,4 +282,6 @@ A page of your site always wins. So the old home page can't be in the list, and 
 | `Another entry has the address "storm"` | Choose another `slug`, because an entry of the site has this one or had it before. |
 | `The old address ... leads to another entry already` | Take it out of one of the two files. |
 | `... can't be an old address, because the site has it` | Take it out of the file. |
+| `... isn't written in UTF-8` | Save the file again as "CSV UTF-8". |
+| `Several people here had the address ... before` | Write the address that the right person has now. |
 | `The site doesn't run on this computer` | Start `npm run dev` in the same project, and leave it running. |

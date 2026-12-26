@@ -158,7 +158,12 @@ const accountsIn = (changes: readonly Change[]): readonly Named[] =>
         const id = values[key];
         return Predicate.isString(id) ? [{ name, id }] : [];
       });
-    const owner = "record" in change ? change.record.accountId : null;
+    const owner =
+      "record" in change
+        ? change.record.accountId
+        : "edit" in change
+          ? (change.edit.accountId ?? null)
+          : null;
     const named = idsIn(
       "record" in change ? change.record.values : "edit" in change ? change.edit.values : {},
     );

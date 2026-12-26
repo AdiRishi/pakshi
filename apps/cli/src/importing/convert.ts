@@ -28,6 +28,7 @@ interface InOneLanguage {
 
 /** What a file of the folder becomes. */
 export interface Converted {
+  /** What the command calls it in its answer. */
   readonly name: string;
   /** Where it is, for messages. */
   readonly file: string;
@@ -50,8 +51,8 @@ const isOldAddress = (text: string) =>
   new URL(text, "https://site").pathname !== "/";
 
 export function convertEntry(
-  { collection, made, owner, fields, hasPages, languages, timeZone, now }: Target,
-  { name, file, entry, account }: NamedEntry,
+  { key, collection, made, owner, fields, hasPages, languages, timeZone, now }: Target,
+  { name, shownAs = name, file, entry, account }: NamedEntry,
   idOf: Conversion["idOf"],
 ): Converted {
   const mistakes: (Mistake & { readonly field: string })[] = [];
@@ -80,6 +81,7 @@ export function convertEntry(
     return {
       language,
       values: convertFields(fields, written.fields, {
+        key,
         timeZone,
         namesPeople: made === "records",
         report,
@@ -103,11 +105,11 @@ export function convertEntry(
   if (publishedAt !== null && publishedAt > now)
     own("publishedAt", "is in the future. Leave it out, and plan the entry in Studio.");
   return {
-    name,
+    name: shownAs,
     file,
     // The only entry of a single is called like the single.
     entry: {
-      id: made === "single" ? collection : entryIdOf(collection, name),
+      id: made === "single" ? collection : entryIdOf(key, collection, name),
       ...(account !== undefined && { account }),
       languages: inEach,
     },

@@ -1,35 +1,42 @@
-import { Database, Refusal, transaction } from "@repo/module/runtime";
+import { Refusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { ImportedEntry, ImportInput } from "../contract/importing.ts";
-import type { Change } from "../contract/index.ts";
 import type { Collection } from "../schema/layout.ts";
+import type { AskedChange } from "../writing/read-change.ts";
 import { write } from "../writing/write.ts";
-import { withPeople } from "./people.ts";
-import { findImported, rememberImported } from "./standing.ts";
+import { readPeople } from "./people.ts";
+import { findImported, findNamed, type NamedPeople, rememberImported } from "./standing.ts";
 
-/**
- * One row of a spreadsheet as a change. `isThere` says that an earlier import made it. If the file
- * names somebody else by now, the record is theirs before anything else changes.
- */
+interface Before {
+  /** Whether an earlier import made it. */
+  readonly isThere: boolean;
+  readonly named?: NamedPeople | undefined;
+}
+
+/** One row of a spreadsheet as a change, and whom it names. */
 const changeFor = Effect.fnUntraced(function* (
   collection: Collection,
   entry: ImportedEntry,
-  isThere: boolean,
+  { isThere, named }: Before,
 ) {
-  const { name, table, definition } = collection;
-  const { owner, values } = yield* withPeople(collection, entry);
+  const { name, definition } = collection;
+  const { said, owner, values } = yield* readPeople(collection, entry, named);
   const target = { collection: name, id: entry.id };
-  if (!isThere) {
-    const whole = definition.owned ? { ...values, accountId: owner } : values;
-    return { ...target, change: "create", values: whole } satisfies Change;
-  }
-  if (definition.owned) {
-    const { sql } = yield* Database;
-    yield* Effect.orDie(sql`UPDATE ${sql(table)} SET account_id = ${owner}
-      WHERE id = ${entry.id} AND account_id IS NOT ${owner}`);
-  }
-  return { ...target, change: "update", values, if: null } satisfies Change;
+  const change: AskedChange = isThere
+    ? {
+        ...target,
+        change: "update",
+        values,
+        if: null,
+        ...(definition.owned && owner !== undefined && { owner }),
+      }
+    : {
+        ...target,
+        change: "create",
+        values: definition.owned ? { ...values, accountId: owner ?? null } : values,
+      };
+  return { said, change };
 });
 
 export const saveRecords = (
@@ -38,15 +45,23 @@ export const saveRecords = (
 ) =>
   transaction(
     Effect.gen(function* () {
-      const saved = toSave.map(({ entry: { id }, source }) => ({ id, source }));
-      const known = yield* findImported(
-        collection,
-        saved.map(({ id }) => id),
+      const ids = toSave.map(({ entry }) => entry.id);
+      const known = yield* findImported(collection, ids);
+      const named = yield* findNamed(collection, ids);
+      const rows = yield* Effect.forEach(toSave, ({ entry, source }) =>
+        Effect.map(
+          changeFor(collection, entry, {
+            isThere: known.has(entry.id),
+            named: named.get(entry.id),
+          }),
+          ({ said, change }) => ({ change, saved: { id: entry.id, source, people: said } }),
+        ),
       );
-      const changes = yield* Effect.forEach(toSave, ({ entry }) =>
-        changeFor(collection, entry, known.has(entry.id)),
+      const saved = rows.map((row) => row.saved);
+      yield* write(
+        { changes: rows.map(({ change }) => change) },
+        yield* rememberImported(collection, saved),
       );
-      yield* write({ changes }, yield* rememberImported(collection, saved));
     }),
   );
 
@@ -63,5 +78,9 @@ export const onlyCheck = <A, E, R>(work: Effect.Effect<A, E, R>) =>
 
 export const checkRecord = (collection: Collection, entry: ImportedEntry, isThere: boolean) =>
   onlyCheck(
-    Effect.flatMap(changeFor(collection, entry, isThere), (change) => write({ changes: [change] })),
+    Effect.gen(function* () {
+      const named = (yield* findNamed(collection, [entry.id])).get(entry.id);
+      const { change } = yield* changeFor(collection, entry, { isThere, named });
+      yield* write({ changes: [change] });
+    }),
   );

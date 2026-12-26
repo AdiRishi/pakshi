@@ -53,6 +53,8 @@ export const importing = contract("import", {
       input: { collection: Schema.String },
       output: Schema.Struct({
         made: Schema.Literals(["content", "single", "records", "people"]),
+        /** A secret of the site. The ID of an entry is made with it, so that nobody can guess one. */
+        key: Schema.String,
         fields: FieldsSchema,
         /** What no two records share. A row of a spreadsheet is found again by it. */
         unique: Schema.Array(Schema.Array(Schema.String)),

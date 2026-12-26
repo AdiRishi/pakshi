@@ -11,10 +11,10 @@ import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { referencesIn, type Reference } from "../titles/references.ts";
+import { people, referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
 import { checkOldPaths } from "./old-paths.ts";
-import { people, savePerson } from "./people.ts";
+import { savePerson } from "./people.ts";
 import { checkRecord, onlyCheck } from "./records.ts";
 import { draftOf } from "./save.ts";
 import { listImported } from "./standing.ts";
@@ -110,7 +110,8 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
   const fields = fieldsOf(collection.definition);
   const values = entry.languages[0]?.values ?? {};
   const { stored } = yield* readGiven(fields, values);
-  const references = referencesIn(fields, stored);
+  // A person is named by their address, and whoever isn't there yet comes along with the record.
+  const references = referencesIn(fields, stored).filter(({ to }) => to !== people);
   const missing = references.filter(yield* findMissing(references));
   // The database would only say again that it points at nothing.
   const check = missing.length

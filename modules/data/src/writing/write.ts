@@ -17,7 +17,7 @@ import { identifier } from "../schema/text.ts";
 import type { NewRecord, Target } from "./changes.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut } from "./parts.ts";
-import { readChange } from "./read-change.ts";
+import { type AskedChange, readChange } from "./read-change.ts";
 import { divide } from "./saving.ts";
 import { targeted } from "./steps.ts";
 
@@ -29,7 +29,11 @@ const mostAtOnce = 100;
  * between saving a record and telling the site about it. `also` has to happen with it.
  */
 export const write = Effect.fnUntraced(function* (
-  { changes, events: own = [], withPrivate = false }: DataInput<"data.write">,
+  {
+    changes,
+    events: own = [],
+    withPrivate = false,
+  }: Omit<DataInput<"data.write">, "changes"> & { readonly changes: readonly AskedChange[] },
   also: Effect.Effect<unknown, Refusal | SqlError> = Effect.void,
 ) {
   if (changes.length + own.length > mostAtOnce)

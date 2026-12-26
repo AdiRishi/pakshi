@@ -66,11 +66,11 @@ export const changeAddress = Effect.fn("accounts.change_address")(function* ({
   return yield* showPerson(done.after);
 });
 
-/** Also gives an account to somebody who had none. */
+/** Also gives an account to somebody who had none, such as whoever came in with an import. */
 export const invitePerson = Effect.fn("accounts.invite")(function* ({
   id,
   version,
 }: Input<"invite">) {
-  const row = yield* updatePerson(id, {}, { letIn: true, version });
+  const row = yield* updatePerson(id, {}, { letIn: true, asksLater: true, version });
   yield* emailInvitation(yield* asAccount(row), yield* whoAsks);
 });

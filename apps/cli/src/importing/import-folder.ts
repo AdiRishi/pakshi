@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 
 import type { Outcomes } from "@repo/data/contract/importing";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
@@ -36,8 +36,13 @@ interface ToImport {
   readonly isPublished: boolean;
 }
 
-const sourceOf = ({ entry, account }: NamedEntry, { files }: Converted, found: Found) =>
-  createHash("sha256")
+const sourceOf = (
+  { key }: Target,
+  { entry, account }: NamedEntry,
+  { files }: Converted,
+  found: Found,
+) =>
+  createHmac("sha256", key)
     .update(
       JSON.stringify([entry, files.map(({ file }) => found.get(file)?.hash ?? null), account]),
     )
@@ -84,7 +89,7 @@ const findOut = (target: Target, entries: readonly NamedEntry[], files: Found) =
       report(`names ${file}${why}`);
       return null;
     });
-    const source = sourceOf(named, converted, files);
+    const source = sourceOf(target, named, converted, files);
     const before = known.get(converted.entry.id);
     const plan = !before
       ? "new"

@@ -1,14 +1,16 @@
 import { Accounts } from "@repo/accounts";
 import { Call, defineModule, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 
 import { importing, type ImportInput } from "../contract/importing.ts";
 import { findCollection } from "../schema/collections.ts";
+import { people } from "../titles/references.ts";
 import { isModerated } from "../writing/moderation.ts";
 import { checkImport } from "./check.ts";
-import { openPeople, ownerIn, people } from "./people.ts";
+import { openPeople, ownerIn } from "./people.ts";
 import { publishImported, saveImported } from "./save.ts";
-import { listImported } from "./standing.ts";
+import { importKey, listImported } from "./standing.ts";
 
 const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"import.open">) {
   if (input.collection === people) return yield* openPeople;
@@ -20,6 +22,7 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
   const { languages, timeZone } = (yield* Call).release.definition;
   return {
     made,
+    key: Redacted.value(yield* importKey),
     unique: definition.unique ?? [],
     owner: ownerIn(collection),
     moderated: isModerated(collection),

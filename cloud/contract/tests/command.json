@@ -1,6 +1,6 @@
 {
 "number": 1,
-"why": "The first one. A rewind gives the Runtime the state of today, so that the site can close itself, and `secret renew` says whether it is part of a rewind. A project on Pakshi Cloud moves to another team, and not to another person. A site can be near visitors in Japan and Korea.",
+"why": "The first one. A rewind gives the Runtime the state of today, so that the site can close itself, and `secret renew` says whether it is part of a rewind. A project on Pakshi Cloud moves to another team, and not to another person. A site can be near visitors in Japan and Korea. An import knows people, says of whom a record is, and makes its IDs with a key of the site.",
 "parts": {
 "DELETE /api/login": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"not":{}},"names":{}}},
 "DELETE /api/projects/:project": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"anyOf":[{"type":"object","properties":{"dataGoesAt":{"type":"string"}},"required":["dataGoesAt"],"additionalProperties":false}]},"names":{}}},

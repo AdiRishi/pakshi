@@ -41,6 +41,8 @@ export interface NamedReference {
 }
 
 export interface Conversion {
+  /** What the IDs of this site are made with. */
+  readonly key: string;
   readonly timeZone: string;
   /** Whether a person can be named by their email address. Only records take that. */
   readonly namesPeople: boolean;
@@ -97,13 +99,13 @@ function convertValue(
   path: string,
   conversion: Conversion,
 ): Json | undefined {
-  const { timeZone, idOf, report, refer } = conversion;
+  const { key, timeZone, idOf, report, refer } = conversion;
   const needs = (what: string) => {
     report(path, `needs ${what}.`);
     return undefined;
   };
   const pointAt = (to: string) => (name: string) => {
-    const id = referredId(to, name);
+    const id = referredId(key, to, name);
     refer({ to, id, name, path });
     return id;
   };

@@ -6,6 +6,7 @@ import { rows } from "../support/database.ts";
 import {
   askAsSite,
   handlersSeen,
+  openAsOwner,
   onSite,
   openSite,
   readEmails,
@@ -44,8 +45,8 @@ const row = (values: Readonly<Record<string, Json>>) => [
   { language: "en", values, seo: { title: null, description: null }, oldPaths: [] },
 ];
 
-async function openImport() {
-  await openSite(shop);
+async function openImport(definition = shop) {
+  await openSite(definition);
   const deployer = await openDeployer(studioAddress);
   return async (call: string, input: Json) => {
     const answer = await deployer.post(`/deploy${staffCallPath}`, JSON.stringify({ call, input }));
@@ -144,4 +145,153 @@ it("brings people in with what is theirs, and tells nobody before they sign in",
     "event:account.created:Greet",
     "event:account.joined:Greet",
   ]);
+});
+
+const club = siteOf({
+  accounts: { join: "invited", signInWith: ["email"], fields: { city: { kind: "text" } } },
+  collections: {
+    loans: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        tool: { kind: "text" },
+        helperId: { kind: "account", optional: true },
+      },
+    },
+    cards: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "delete",
+      unique: [["accountId"]],
+      fields: { number: { kind: "text" } },
+    },
+    seats: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "delete",
+      capacity: [{ max: 2, per: ["accountId"] }],
+      fields: { row: { kind: "text" }, guestId: { kind: "account", optional: true } },
+    },
+  },
+});
+const old = "asha@old.example";
+
+/** Imports rows, each with its ID, whose it is and its values. Another text of them is another source. */
+async function openClub() {
+  const ask = await openImport(club);
+  const olga = await openAsOwner();
+  const save = (
+    collection: string,
+    ...all: readonly (readonly [string, string, Record<string, string>])[]
+  ) =>
+    ask("import.save", {
+      run,
+      collection,
+      entries: all.map(([id, account, values]) => ({
+        entry: { id, account, languages: row(values) },
+        source: JSON.stringify([account, values]),
+      })),
+    });
+  const owners = (collection: string) =>
+    rows(`SELECT r.id, a.email FROM records_${collection} r JOIN accounts a ON a.id = r.account_id
+      ORDER BY r.id`);
+  const people = async () =>
+    (await rows("SELECT email FROM accounts ORDER BY email")).map(({ email }) => email);
+  const idOf = async (email: string) => {
+    const [found] = await rows(`SELECT id FROM accounts WHERE email = '${email}'`);
+    return String(found?.["id"]);
+  };
+  return { ask, olga, save, owners, people, idOf };
+}
+
+it("brings 500 people in with one request", async () => {
+  const ask = await openImport(club);
+  const entries = Array.from({ length: 500 }, (_, place) => ({
+    entry: { id: `p${place}`, languages: row({ email: `p${place}@home.example`, name: "One" }) },
+    source: "1",
+  }));
+  const saved = await ask("import.save", { run, collection: "accounts", entries });
+  expect(saved).toEqual(entries.map(() => null));
+  expect(await rows("SELECT count(*) AS count FROM accounts")).toEqual([{ count: 500 }]);
+});
+
+it("finds somebody by a row or an address from before, and never makes them twice", async () => {
+  const { olga, save, owners, people } = await openClub();
+  await save("loans", ["1", old, { tool: "Drill" }]);
+  const move = async (email: string) => {
+    const [found] = await rows(`SELECT id, version FROM accounts WHERE email = '${old}'`);
+    const { id, version } = { id: String(found?.["id"]), version: String(found?.["version"]) };
+    await olga.call("accounts.change", { id, version, values: { email } });
+  };
+  await move("asha@new.example");
+  await save("loans", ["1", old, { tool: "Big drill" }], ["2", old, { tool: "Saw" }]);
+  const hers = [
+    { id: "1", email: "asha@new.example" },
+    { id: "2", email: "asha@new.example" },
+  ];
+  expect(await owners("loans")).toEqual(hers);
+  expect(await people()).toEqual(["asha@new.example"]);
+
+  // Somebody else has that address by now. What was hers stays hers.
+  await olga.call("accounts.create", { person: { email: old, city: "Leeds" }, invite: false });
+  await save("loans", ["1", old, { tool: "Small drill" }]);
+  expect(await owners("loans")).toEqual(hers);
+
+  // With two who had it before, only the file can say whom it means.
+  await move("ben@new.example");
+  expect(await save("loans", ["3", old, { tool: "Rope" }])).toMatchObject([
+    { message: expect.stringContaining(`had the address ${old} before`) },
+  ]);
+});
+
+it("brings nobody back who was erased, when their row in another file changes", async () => {
+  const { olga, save, people, idOf } = await openClub();
+  const helped = (tool: string) => ["1", "tom@home.example", { tool, helperId: old }] as const;
+  await save("loans", helped("Drill"));
+  await olga.call("accounts.delete", { id: await idOf(old) });
+  expect(await save("loans", helped("Big drill"))).toEqual([null]);
+  expect(await people()).toEqual(["tom@home.example"]);
+  expect(await rows('SELECT "tool:text" AS tool FROM records_loans')).toEqual([
+    { tool: "Big drill" },
+  ]);
+});
+
+it("checks the rules of a person when a row goes to them", async () => {
+  const { ask, save, owners } = await openClub();
+  const [asha, ben] = ["asha@home.example", "ben@home.example"];
+  await save("cards", ["1", asha, { number: "1" }], ["2", ben, { number: "2" }]);
+  expect(await save("cards", ["1", ben, { number: "1" }])).not.toEqual([null]);
+  await save("cards", ["1", ben, { number: "1" }], ["2", asha, { number: "2" }]);
+  const seat = (id: string, who: string) => [id, who, { row: id }] as const;
+  await save("seats", seat("a", asha), seat("b", asha), seat("c", ben));
+  // Also before anything is saved, and with somebody else in the row whom nobody knows yet.
+  const guest = { row: "c", guestId: "eve@home.example" };
+  const checked = await ask("import.check", {
+    collection: "seats",
+    entries: [{ id: "c", account: asha, languages: row(guest) }],
+    files: [],
+    publish: false,
+  });
+  expect(checked).toMatchObject([
+    { problems: [{ text: expect.stringContaining("enough room") }], missing: [] },
+  ]);
+  expect(await save("seats", ["c", asha, guest])).not.toEqual([null]);
+  expect(await owners("cards")).toEqual([
+    { id: "1", email: ben },
+    { id: "2", email: asha },
+  ]);
+  expect(await owners("seats")).toEqual([
+    { id: "a", email: asha },
+    { id: "b", email: asha },
+    { id: "c", email: ben },
+  ]);
+});
+
+it("invites somebody who came in without a required field", async () => {
+  const { olga, save, idOf } = await openClub();
+  await save("loans", ["1", old, { tool: "Drill" }]);
+  await olga.call("accounts.invite", { id: await idOf(old) });
+  await settle();
+  expect(await readEmails()).toMatchObject([{ to: old }]);
 });

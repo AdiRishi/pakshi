@@ -21,7 +21,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accounts } from "../contract/index.ts";
-import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
+import {
+  aboutFields,
+  accountFields,
+  isAsked,
+  splitAbout,
+  type AccountFields,
+} from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import {
   addressTaken,
@@ -60,13 +66,18 @@ type Change = Partial<
   >
 >;
 
-/** An account has a value for each required field, and a person without one can lack some. */
-const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow) {
+/**
+ * An account has a value for each required field, and a person without one can lack some. `asksLater`
+ * leaves out what the site asks somebody when they first sign in.
+ */
+const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow, asksLater: boolean) {
   const own = accountFields((yield* Call).release.definition);
   yield* refuseProblems(
     "accounts",
     Object.entries(own).flatMap(([name, field]) =>
-      needsValue(field) && isNothing(storedOr(name, field, fields))
+      needsValue(field) &&
+      isNothing(storedOr(name, field, fields)) &&
+      !(asksLater && isAsked(field))
         ? [problemAt(inside([], name, field), { is: "required" })]
         : [],
     ),
@@ -80,6 +91,7 @@ const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow) {
 export const savePerson = Effect.fnUntraced(function* <E, R>(
   id: string,
   change: (before: PersonRow) => Effect.Effect<Change, E, R>,
+  { asksLater = false }: { readonly asksLater?: boolean } = {},
 ) {
   const { sql, batch, transaction } = yield* Database;
   return yield* transaction(
@@ -94,7 +106,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       // The block holds for the mailboxes that they had when it began.
       if (isTheirsNow && before.blocked_at !== null) return yield* refuseBlocked;
       if (isNew || isTheirsNow) yield* checkOpens(before);
-      if (isNew) yield* checkRequired(next);
+      if (isNew) yield* checkRequired(next, asksLater);
       if (isTheirsNow && before.email !== null)
         yield* tell(accounts, "readdressed", {
           ...ownerOf(before),
@@ -192,6 +204,8 @@ interface Changing {
   readonly email?: string | null | undefined;
   /** Whether they can sign in from now on. */
   readonly letIn?: boolean;
+  /** They can fill in what is missing themselves, when they first sign in. */
+  readonly asksLater?: boolean;
   /** Keeps what is there already, unless it is only the default. */
   readonly onlyMissing?: boolean;
 }
@@ -200,7 +214,7 @@ interface Changing {
 export const updatePerson = Effect.fnUntraced(function* (
   id: string,
   changes: Values,
-  { version, email, letIn = false, onlyMissing = false }: Changing = {},
+  { version, email, letIn = false, asksLater = false, onlyMissing = false }: Changing = {},
 ) {
   const { definition } = (yield* Call).release;
   const own = accountFields(definition);
@@ -242,5 +256,6 @@ export const updatePerson = Effect.fnUntraced(function* (
         ...(email !== undefined && { email: yield* correctEmail(before, email) }),
       };
     }),
+    { asksLater },
   );
 });

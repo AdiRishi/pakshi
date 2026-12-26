@@ -517,7 +517,8 @@ it("knows people by their addresses, and says how many can't sign in yet", async
   const lines = ["email,name,city", "zoe@school.example,Zoe,", "Asha@Home.example,Asha Rao,Leeds"];
   await folder.write("sheets/accounts.csv", lines.join("\n"));
   expect(await run("accounts", "sheets")).toMatchObject({
-    new: ["zoe@school.example", "asha@home.example"],
+    // An answer goes into logs, so it says no address.
+    new: ["accounts.csv line 2", "accounts.csv line 3"],
   });
   const table = (...lines: string[]) =>
     folder.write("sheets/loans.csv", ["account,tool,helperId", ...lines].join("\n"));
@@ -545,7 +546,7 @@ it("knows people by their addresses, and says how many can't sign in yet", async
   );
   await staff.call("accounts.delete", { id: zoe?.id ?? "" });
   await folder.write("sheets/accounts.csv", "email,name\nzoe@school.example,Zoe Again\n");
-  expect(await run("accounts", "sheets")).toMatchObject({ left: ["zoe@school.example"] });
+  expect(await run("accounts", "sheets")).toMatchObject({ left: ["accounts.csv line 2"] });
 
   // With a number of its own, a row can go to somebody else.
   await folder.write("moved/loans.csv", "id,account,tool\n7,asha@home.example,Rope\n");
@@ -574,6 +575,17 @@ it("knows people by their addresses, and says how many can't sign in yet", async
     "loans.csv line 6: has the same account and tool as line 5",
   ])
     expect(stderr).toContain(mistake);
+});
+
+it("refuses a spreadsheet in another encoding, before it loses a letter", async () => {
+  const text = "email,name\njose@home.example,José Muñoz\n";
+  for (const encoding of ["latin1", "utf16le"] as const) {
+    await folder.write("older/accounts.csv", Buffer.from(text, encoding));
+    const { stderr } = await folder.pakshi("import", "accounts", "older", "--local");
+    expect(stderr).toContain(
+      'accounts.csv isn\'t written in UTF-8, so its letters would be lost. Save it as "CSV UTF-8"',
+    );
+  }
 });
 
 it("finds what a row points at, also where staff don't see it", async () => {

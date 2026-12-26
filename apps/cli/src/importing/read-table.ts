@@ -2,13 +2,13 @@ import type { FieldDefinition } from "@repo/definition";
 import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import type { Target } from "./convert.ts";
 import { readCsv, type CsvRow } from "./csv.ts";
 import type { Mistake, NamedEntry } from "./read-folder.ts";
+import { readText } from "./read-text.ts";
 
 export class TableUnreadable extends Schema.TaggedError<
   TableUnreadable,
@@ -35,7 +35,7 @@ function keyOf({ collection, unique }: Target, names: readonly string[]) {
   if (rule) return Effect.succeed(rule);
   return Effect.fail(
     new TableUnreadable({
-      reason: `Nothing tells one row of ${collection}.csv from another, so a second import would double them. Add a column "${keyColumn}" with a number or a name for each row${rules.length ? `, or the columns ${rules.map((columns) => columns.join(" and ")).join(", or ")}` : ""}.`,
+      reason: `Nothing tells one row of ${collection}.csv from another, so a second import would double them. Add a column "${keyColumn}" with a number or a name for each row${rules.length ? `, or the columns ${rules.map((columns) => columns.join(" and ")).join(", or ")}` : ""}. The first line has ${names.join(", ") || "nothing"}.`,
     }),
   );
 }
@@ -110,12 +110,14 @@ function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean
 export const readTable = Effect.fnUntraced(function* (folder: string, target: Target) {
   const { collection, fields, owner } = target;
   const file = `${collection}.csv`;
-  const fs = yield* FileSystem.FileSystem;
-  const text = yield* fs.readFileString((yield* Path.Path).join(folder, file)).pipe(
+  const text = yield* readText((yield* Path.Path).join(folder, file)).pipe(
     Effect.mapError(
-      () =>
+      (error) =>
         new TableUnreadable({
-          reason: `${folder} has no ${file}. Save the spreadsheet as CSV under this name, with the names of the fields in its first line.`,
+          reason:
+            error._tag === "NotUtf8"
+              ? `${file} ${error.message}`
+              : `${folder} has no ${file}. Save the spreadsheet as CSV under this name, with the names of the fields in its first line.`,
         }),
     ),
   );
@@ -159,7 +161,7 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
     else if (before !== undefined)
       mistakes.push({
         file: place,
-        text: `has the same ${key.join(" and ")} as line ${before}: "${name}".`,
+        text: `has the same ${key.join(" and ")} as line ${before}: "${name}".${key.every(cellOf) ? "" : ` To tell rows with an empty cell apart, add a column "${keyColumn}".`}`,
       });
     if (!name || before !== undefined) return [];
     const values = names.flatMap((column): [string, Json][] => {
@@ -174,6 +176,7 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
     return [
       {
         name,
+        ...(key.some(isAddress) && { shownAs: place }),
         file: place,
         entry: { fields: Object.fromEntries(values) },
         ...(account && { account }),

@@ -33,11 +33,13 @@ export class Accounts extends Context.Service<
     /** Whether they can sign in here. Somebody without an address can't. */
     readonly canSignIn: (id: string) => Effect.Effect<boolean, SqlError, Call>;
     /**
-     * Saves somebody from the file of an import, with their address, and gives their ID. Whoever is known
-     * by it gets only what is missing. Somebody new has no account yet, so nobody hears of them.
+     * Saves somebody from the file of an import, with their address, and gives their ID. Whoever has it,
+     * or alone had it before, gets only what is missing, and so does `known`, the ID of whom an
+     * earlier import made of the same row. Somebody new has no account yet, so nobody hears of them.
      */
     readonly bringIn: (
       person: Values,
+      known?: string | null,
     ) => Effect.Effect<string, Refusal | SqlError, Call | Events | Modules>;
     /** How many have an address and can't sign in before somebody invites them. */
     readonly countUninvited: Effect.Effect<number, SqlError, Call>;
