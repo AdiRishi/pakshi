@@ -248,6 +248,20 @@ it("takes back what it can of many, and names the orders that a colleague has ch
   expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
+it("moves a scanner to the first size of the product it found", async () => {
+  await addJumper("Alpine jumper", 5);
+  await addJumper("Bristol jumper", 8);
+  await settle();
+  const page = await openStudio(phone);
+  await openPage(page, "Products", "Inventory");
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: /Alpine jumper, S/u })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: /^Search by name/u });
+  await search.fill("Bristol");
+  await search.press("Enter");
+  await expect(page.getByRole("textbox", { name: /Bristol jumper, S/u })).toBeFocused();
+});
+
 it("counts the stock with the keyboard while somebody buys", async () => {
   const { product, small } = await addJumper("Summer shirt", 2);
   await settle();

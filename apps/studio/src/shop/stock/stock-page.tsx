@@ -70,6 +70,8 @@ function useList() {
   const rows = query.data?.items.map((item) => ({ ...item, id: item.variant }));
   return {
     rows,
+    answeredSearch:
+      query.isSuccess && !query.isFetching && !query.isPlaceholderData ? view.search : undefined,
     table: {
       rows,
       total: first.data?.total ?? undefined,
@@ -114,7 +116,7 @@ export function StockPage() {
   const { number } = useFormat();
   const client = useQueryClient();
   const seesProducts = useCan()("products.read");
-  const { rows = [], table } = useList();
+  const { rows = [], table, answeredSearch } = useList();
   const [work, setWork] = useState<Work>("count");
   const [opened, setOpened] = useState<Row>();
   /** Names what somebody writes down until it is saved, or they discard it. */
@@ -190,7 +192,7 @@ export function StockPage() {
         .slice(0, pasted.length)
         .map((row, index) => [row, { units: Number(pasted[index]), isEndless: false }] as const),
     );
-  });
+  }, answeredSearch);
 
   const freeOf = ({ isCounted, free, held }: Row) => {
     if (!isCounted) return <Mark tone="waiting">{text.uncounted}</Mark>;
