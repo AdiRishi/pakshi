@@ -126,6 +126,8 @@ const Changed = Schema.Struct({
   publish_at: Schema.NullOr(Schema.Int),
   publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
   publish_problem: Schema.NullOr(PublishProblem),
+  offline_at: Schema.NullOr(Schema.Int),
+  offline_by: Schema.NullOr(Schema.String),
   planned_by: Schema.NullOr(Schema.String),
   review: Schema.NullOr(Schema.fromJsonString(Review)),
   updated_at: Schema.Int,
@@ -144,7 +146,7 @@ const entries = Effect.gen(function* () {
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );
   const columns = sql.literal(
-    "collection, id, publish_at, publish_languages, publish_problem, planned_by, review, updated_at, updated_by",
+    "collection, id, publish_at, publish_languages, publish_problem, planned_by, offline_at, offline_by, review, updated_at, updated_by",
   );
   // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
   const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
@@ -158,12 +160,17 @@ const entries = Effect.gen(function* () {
     sql`publish_problem IS NOT NULL ORDER BY updated_at DESC LIMIT ${most}`,
   );
   const planned = yield* read(sql`publish_at IS NOT NULL ORDER BY publish_at LIMIT ${most}`);
+  const ending = yield* read(
+    sql`offline_at IS NOT NULL AND live <> '{}' ORDER BY offline_at LIMIT ${most}`,
+  );
   const changed = yield* read(sql`1 ORDER BY updated_at DESC LIMIT ${most}`);
 
-  const references = [...reviews, ...stopped, ...planned, ...changed].map(({ collection, id }) => ({
-    to: collection,
-    id,
-  }));
+  const references = [...reviews, ...stopped, ...planned, ...ending, ...changed].map(
+    ({ collection, id }) => ({
+      to: collection,
+      id,
+    }),
+  );
   const titles = yield* titlesOf(collections, references, languages[0]);
   const about = ({ collection, id }: Changed) => {
     const definition = collections.get(collection)?.definition;
@@ -225,6 +232,13 @@ const entries = Effect.gen(function* () {
       }),
       at: entry.publish_at,
       by: entry.planned_by,
+    })),
+    ...ending.map((entry): Noticed => ({
+      ...about(entry),
+      section: "next",
+      detail: forStaff.said("publish.goesOffline"),
+      at: entry.offline_at,
+      by: entry.offline_by,
     })),
     ...changed.map((entry): Noticed => ({
       ...about(entry),

@@ -91,7 +91,7 @@ export function useEntryMenu({
   return [
     [
       ...publishing,
-      ...(can.publish && published.length
+      ...(can.publish
         ? [
             {
               label: text.end,
@@ -99,6 +99,10 @@ export function useEntryMenu({
               isDisabled: isBusy,
               onAction: () => onOpen("offline"),
             },
+          ]
+        : []),
+      ...(can.publish && published.length
+        ? [
             {
               label: text.date,
               icon: <CalendarDays aria-hidden />,

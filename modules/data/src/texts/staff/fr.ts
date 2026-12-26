@@ -142,6 +142,8 @@ export const fr = translation<typeof en>()({
     "Le site montre ceci, et seul quelqu'un qui peut publier peut l'enlever.",
   "publish.tooMany": "C'est trop à la fois. Choisissez-en moins.",
   "publish.offlinePassed": "Ce moment est passé. Choisissez-en un autre, ou retirez-le maintenant.",
+  "publish.goesOffline": "Sera retiré du site",
+  "publish.dateTooOld": "Cette date est trop ancienne. Vérifiez l'année.",
   "publish.dateToCome":
     "Cette date est à venir. Pour publier ce jour-là, choisissez « Publier plus tard ».",
   "publish.notOnline": "Ceci n'est pas en ligne, donc il n'a pas encore de date.",

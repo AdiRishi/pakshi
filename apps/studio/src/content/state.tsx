@@ -19,8 +19,10 @@ export function EntryMark({ state }: { state: State | null }) {
     if (state?.review?.kind === "asked") return ["waiting", text.isAsked];
     if (state?.review) return ["waiting", text.isSentBack];
     if (!state?.published.length) return ["neutral", text.isDraft];
-    if (state.changed.length) return ["waiting", text.isChanged];
-    if (state.offline) return ["good", text.isOnlineUntil(momentInside(state.offline.at))];
+    const end = state.offline && momentInside(state.offline.at);
+    if (state.changed.length)
+      return ["waiting", end === null ? text.isChanged : text.isChangedUntil(end)];
+    if (end !== null) return ["good", text.isOnlineUntil(end)];
     return ["good", text.isOnline];
   })();
   return <Mark tone={tone}>{said}</Mark>;

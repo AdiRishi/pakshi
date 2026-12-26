@@ -8,7 +8,7 @@ import {
 import { type Json } from "@repo/definition/wire";
 import { ActionMenu, Button, Disclosure, GroupField, Mark, SortableList, toast } from "@repo/ui";
 import { CircleAlert, Plus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
@@ -261,6 +261,14 @@ function Kinds({ field, onChoose, onCancel }: KindsProps) {
   const id = useId();
   const box = useRef<HTMLFieldSetElement>(null);
   useEffect(() => box.current?.querySelector("button")?.focus(), []);
+  const leave = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === "Escape") onCancel();
+  });
+  useEffect(() => {
+    const asks = box.current;
+    asks?.addEventListener("keydown", leave);
+    return () => asks?.removeEventListener("keydown", leave);
+  }, []);
   return (
     <fieldset
       ref={box}

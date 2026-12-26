@@ -13,7 +13,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { eachForItself } from "./each-for-itself.ts";
-import { ownerOf } from "./publishing/files.ts";
+import { forgetDrafts } from "./publishing/versions.ts";
 import { forgetPastRetain } from "./retaining.ts";
 import { dropUnused } from "./schema/drop-unused.ts";
 import { collectionOf } from "./schema/layout.ts";
@@ -24,7 +24,7 @@ const atOnce = 100;
 const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 const readVersions = rowsOf(
-  Schema.Struct({ id: Schema.String, collection: Schema.String, entry: Schema.String }),
+  Schema.Struct({ version: Schema.String, collection: Schema.String, id: Schema.String }),
 );
 const readNamed = rowsOf(Schema.Struct({ collection: Schema.String, id: Schema.String }));
 
@@ -84,21 +84,11 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
 /** Drafts that somebody has changed since. What was online stays for as long as the entry does. */
 const forgetOldDrafts = Effect.fnUntraced(function* (now: number) {
   const { sql } = yield* Database;
-  const files = yield* Files;
+  const { batch } = yield* Database;
   for (;;) {
-    const old = yield* readVersions(sql`SELECT id, collection, entry FROM pakshi_versions
-      WHERE published_at IS NULL AND made_at < ${now - keepDeleted} LIMIT ${atOnce}`);
-    yield* transaction(
-      Effect.gen(function* () {
-        for (const { id, collection, entry } of old)
-          yield* Effect.all(files.use(ownerOf.version({ collection, id: entry }, id), []));
-        yield* sql`DELETE FROM pakshi_versions WHERE ${isOneOf(
-          sql,
-          "id",
-          old.map(({ id }) => id),
-        )}`;
-      }),
-    );
+    const old = yield* readVersions(sql`SELECT id AS version, collection, entry AS id
+      FROM pakshi_versions WHERE replaced_at < ${now - keepDeleted} LIMIT ${atOnce}`);
+    yield* batch(yield* forgetDrafts(old)).pipe(Effect.catchTag("RuleBroken", Effect.die));
     if (old.length < atOnce) return;
     yield* letOthersIn;
   }

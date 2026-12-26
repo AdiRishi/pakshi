@@ -43,6 +43,10 @@ const Entry = Schema.Struct({
   planned_by: Schema.NullOr(Schema.String),
   updated_at: Schema.Int,
   updated_by: Schema.NullOr(Schema.String),
+  /** Their account, because two colleagues can have one name. */
+  updated_by_id: Schema.NullOr(Schema.String),
+  /** The date that staff chose for it, in every language and also when it comes online again. */
+  dated_at: Schema.NullOr(Schema.Int),
 });
 export type Entry = typeof Entry.Type;
 const readRows = rowsOf(Entry);
@@ -81,7 +85,7 @@ export const readEntries = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const entries =
     yield* readRows(sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by,
-        updated_at, updated_by
+        updated_at, updated_by, updated_by_id, dated_at
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
         AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
   return new Map(entries.map((entry) => [entry.id, entry]));
@@ -182,6 +186,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis;
   const { name } = collection;
   const by = staff?.name ?? null;
+  const byId = staff?.id ?? null;
   const next = crypto.randomUUID();
   const save = Effect.fnUntraced(function* ({ id, draft, before }: ToStore) {
     const text = writeDraft(draft);
@@ -197,8 +202,9 @@ export const draftsToStore = Effect.fnUntraced(function* (
     if (!before)
       return [
         sql<object>`INSERT INTO pakshi_entries
-          (collection, id, draft, summary, revision, created_at, updated_at, updated_by)
-          VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by})`,
+          (collection, id, draft, summary, revision, created_at, updated_at, updated_by,
+            updated_by_id)
+          VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by}, ${byId})`,
         ...use,
       ];
     const { live, changed, rewritten } = yield* compareWithLive(collection, draft, before);
@@ -208,7 +214,8 @@ export const draftsToStore = Effect.fnUntraced(function* (
       isUnchanged({ collection: name, id }, before.revision),
       sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary},
         live = ${live}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
-        plan_is_old = ${Number(isPlanOld)}, updated_at = ${now}, updated_by = ${by}
+        plan_is_old = ${Number(isPlanOld)}, updated_at = ${now}, updated_by = ${by},
+        updated_by_id = ${byId}
         WHERE collection = ${name} AND id = ${id}`,
       ...use,
     ];

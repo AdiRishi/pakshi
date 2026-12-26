@@ -15,7 +15,7 @@ import {
   type Writing,
 } from "./draft.ts";
 import { refuseKeptFiles } from "./files.ts";
-import { keepVersion } from "./versions.ts";
+import { keepReplaced } from "./versions.ts";
 
 interface ToSave extends EntryName, Writing {
   /** The one that this changes, or `null` for a new entry. */
@@ -31,15 +31,18 @@ const oneSitting = 3_600_000;
  */
 const keepBefore = Effect.fnUntraced(function* (
   collection: Collection,
-  { id, draft, updated_at: at, updated_by: by }: Entry,
+  { id, draft, updated_at: at, updated_by: name, updated_by_id: byId }: Entry,
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
-  const isTheirs = by === (staff?.name ?? null);
-  if (isTheirs && (yield* Clock.currentTimeMillis) - at < oneSitting) return [];
-  const [same] = yield* sql`SELECT 1 FROM pakshi_versions
-    WHERE collection = ${collection.name} AND entry = ${id} AND draft = ${writeDraft(draft)}`;
-  return same ? [] : yield* keepVersion(collection, id, draft, { at, by, publishedIn: null });
+  const anHourAgo = (yield* Clock.currentTimeMillis) - oneSitting;
+  if (byId === (staff?.id ?? null) && at > anHourAgo) return [];
+  // Two people who write at once would keep a draft for each change. The first of an hour is from
+  // before anybody could spoil it.
+  const [kept] = yield* sql`SELECT 1 FROM pakshi_versions
+    WHERE collection = ${collection.name} AND entry = ${id}
+      AND ((made_by_id IS ${byId} AND replaced_at > ${anHourAgo}) OR draft = ${writeDraft(draft)})`;
+  return kept ? [] : yield* keepReplaced(collection, id, draft, { at, name, id: byId });
 });
 
 /** Keeps what staff have written. It may be unfinished, and nobody else sees it. */

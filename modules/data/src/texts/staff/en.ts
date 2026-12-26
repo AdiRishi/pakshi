@@ -131,6 +131,8 @@ export const en = {
     "The website shows this, and only somebody who may publish can take it away.",
   "publish.tooMany": "This is too much at once. Choose fewer.",
   "publish.offlinePassed": "This time has passed. Choose a later one, or take it offline now.",
+  "publish.goesOffline": "Goes off the website",
+  "publish.dateTooOld": "This day is too long ago. Look at the year again.",
   "publish.dateToCome": "This date is still to come. To publish it then, use “Publish later”.",
   "publish.notOnline": "This isn't online, so it has no date yet.",
   "publish.timePassed": "This time has passed. Choose a later one, or publish it now.",

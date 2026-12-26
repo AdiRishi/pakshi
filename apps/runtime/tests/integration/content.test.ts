@@ -1,10 +1,12 @@
-import type { SiteDefinition } from "@repo/definition";
+import { shopCollections, type SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
 import { rows, watchRowsRead } from "../support/database.ts";
 import {
   advanceTo,
+  askAsSite,
   listing,
   openAsColleague,
   openAsOwner,
@@ -442,6 +444,62 @@ it("takes an offer offline when its time is over, and brings it back as planned"
   expect(await published()).toEqual(["en"]);
 });
 
+it("takes a product out of the search and the shop when its time is over", async () => {
+  const shop = { deliverTo: ["GB"] as const, fields: {} };
+  await openSite(
+    siteOf({
+      accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+      payments: { currencies: { GBP: "stripe" } },
+      shop,
+      collections: shopCollections(shop, "GBP"),
+    }),
+  );
+  const olga = await openAsOwner("Olga");
+  const jumper = { collection: "shop/products", id: "jumper" };
+  const variant = { id: "small", options: [], price: { $money: [1800, "GBP"] } };
+  const { revision } = await olga.call("content.save_draft", {
+    ...jumper,
+    language: "en",
+    values: { title: "Winter jumper", variants: [variant] },
+    seo: null,
+    revision: null,
+  });
+  await olga.call("content.publish", { ...jumper, languages: ["en"], revision });
+  await olga.call("shop.change_stock", {
+    once: "first",
+    changes: [{ product: jumper.id, variant: variant.id, from: 0, to: 5 }],
+  });
+  const ask = async (call: string, input: { readonly [name: string]: Json }) => {
+    const answer = await askAsSite(call, { language: "en", ...input }, null, { guest: "kim" });
+    return answer.json<{ ok: { items: Json[]; lines: { problem: string | null }[] } }>();
+  };
+  const page = { limit: 10, cursor: null, page: null, total: false, isAll: false };
+  const where = { title: { contains: "jumper" } };
+  const found = async () =>
+    (
+      await ask("data.list", {
+        collection: "shop/products",
+        mine: false,
+        withPrivate: false,
+        include: [],
+        where,
+        orderBy: [],
+        ...page,
+      })
+    ).ok.items.length;
+  const cart = async (call = "shop.cart.get", input: { readonly [name: string]: Json } = {}) =>
+    (await ask(call, input)).ok.lines.map(({ problem }) => problem);
+
+  expect(await found()).toBe(1);
+  const one = { variantId: variant.id, quantity: 1, note: null };
+  expect(await cart("shop.cart.add", one)).toEqual([null]);
+  const at = Date.now() + 3_600_000;
+  await olga.call("content.take_offline_at", { ...jumper, at });
+  await advanceTo(at + 60_000);
+  expect(await found()).toBe(0);
+  expect(await cart()).toEqual(["This is no longer sold."]);
+});
+
 it("sorts an older article where it belongs once staff correct its date", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
@@ -461,6 +519,20 @@ it("sorts an older article where it belongs once staff correct its date", async 
   expect(await olga.call("content.set_published_at", { ...flood, at })).toMatchObject({
     publishedAt: at,
   });
+  // French comes later, and all of it goes offline and online again. It stays an article of 2019.
+  const french = { ...flood, language: "fr", values: { title: "Inondation" }, seo: null };
+  const opened = await olga.call("content.open", flood);
+  const saved = await olga.call("content.save_draft", {
+    ...french,
+    revision: opened.state?.revision ?? "",
+  });
+  const both = { ...flood, languages: ["en", "fr"] };
+  const online = await olga.call("content.publish", { ...both, revision: saved.revision });
+  const { revision } = await olga.call("content.unpublish", both);
+  expect(await olga.call("content.publish", { ...both, revision })).toMatchObject({
+    publishedAt: at,
+  });
+  expect(online.publishedAt).toBe(at);
   const byDate = { ...articles, orderBy: [["publishedAt", "asc"]] } as const;
   const { items } = await olga.call("content.list", byDate);
   expect(items.map(({ id }) => id)).toEqual(["flood", "storm"]);
@@ -496,6 +568,47 @@ it("keeps a draft that a colleague goes on with, so that nothing they spoil is l
   await olga.call("content.restore_version", restored);
   const { languages } = await olga.call("content.open", entry);
   expect(languages[0]?.values).toMatchObject({ title: "The storm of the century" });
+});
+
+it("keeps a replaced draft for 30 days, and every version that was online beside it", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  // Two colleagues can have one name.
+  const [asha, other] = [
+    await openAsColleague(olga, "Asha", "editor"),
+    await openAsColleague(olga, "Asha", "editor", "asha2@site.example"),
+  ];
+  const entry = { collection: "articles", id: "storm" };
+  const save = async (studio: Studio, title: string, revision: string) =>
+    (
+      await studio.call("content.save_draft", {
+        ...entry,
+        language: "en",
+        values: { title },
+        seo: null,
+        revision,
+      })
+    ).revision;
+  const first = await write(asha, "Six weeks of work", entry.id);
+  const online = { ...entry, languages: ["en"], revision: first.revision };
+  let { revision } = await olga.call("content.publish", online);
+  revision = await save(asha, "Seven weeks of work", revision);
+  const day = 86_400_000;
+  await rows(`UPDATE pakshi_entries SET updated_at = ${Date.now() - 40 * day}`);
+  for (let turn = 0; turn < 15; turn += 1) {
+    revision = await save(other, `asdf ${turn}`, revision);
+    revision = await save(asha, `qwer ${turn}`, revision);
+  }
+  const versions = async () =>
+    (await olga.call("content.versions", entry)).map(({ title }) => title);
+  // One of each person for the hour, from before the other one went on.
+  const kept = ["asdf 0", "Seven weeks of work", "Six weeks of work"];
+  expect(await versions()).toEqual(kept);
+  await advanceTo(Date.now() + 2 * day);
+  expect(await versions()).toEqual(kept);
+  await advanceTo(Date.now() + 32 * day);
+  // Everybody has been signed out by then.
+  expect(await rows("SELECT title FROM pakshi_versions")).toEqual([{ title: "Six weeks of work" }]);
 });
 
 it("says which singles a site still needs, in each of its languages", async () => {
