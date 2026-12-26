@@ -100,8 +100,7 @@ const pausesBeforeAgain = [50, 250, 750];
  * Whether an object started again in the middle of a request, as it does for new code and after a
  * rewind. Nobody knows how much of the request it had done.
  */
-const wasCutOff = (error: unknown) =>
-  error instanceof Error &&
+const wasCutOff = (error: Error) =>
   !("overloaded" in error && error.overloaded === true) &&
   (("durableObjectReset" in error && error.durableObjectReset === true) ||
     ("retryable" in error && error.retryable === true));
@@ -154,7 +153,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           return await this.#send(request, door, { ...sending, isAgain: tries > 0 });
         } catch (error) {
           const pause = pausesBeforeAgain[tries];
-          if (pause === undefined || !wasCutOff(error)) throw error;
+          if (pause === undefined || !(error instanceof Error && wasCutOff(error))) throw error;
           await scheduler.wait(pause);
         }
     }

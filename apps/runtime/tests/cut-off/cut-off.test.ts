@@ -19,7 +19,9 @@ it("answers a visitor whose request was cut off by new code", async () => {
 });
 
 it("never sends a form twice", async () => {
-  await expect(post("/pakshi/forms/questions", "question=Why", "text/plain")).rejects.toThrow();
+  await expect(post("/pakshi/forms/questions", "question=Why", "text/plain")).rejects.toThrow(
+    "went to another moment",
+  );
   const later = await post("/pakshi/forms/questions", "question=How", "text/plain");
   expect(await later.json()).toEqual({ times: 2, body: "question=How", isAgain: false });
 });
