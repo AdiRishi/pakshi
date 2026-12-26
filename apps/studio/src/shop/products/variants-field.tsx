@@ -309,9 +309,8 @@ interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
 
 function VariantTable({ path, variants, change, changeWithUndo }: VariantTableProps) {
   const labels = useWords(variantWords);
-  const fieldText = useWords(fieldWords);
   const countText = useWords(countWords);
-  const { pricing, product, canPrice, seesPrices, stock: numbers } = useNumbers();
+  const { canPrice, seesPrices, stock: numbers } = useNumbers();
   const text = useWords(words);
   const inTable = columns.filter((column) => {
     if (column === "price") return seesPrices;
@@ -333,25 +332,6 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
     change((now) =>
       now.map((one) => (one.id === id ? { ...one, [name]: applyChange(next, one[name]) } : one)),
     );
-  const ids = variants.map(({ id }) => id);
-  const prices = new Map(ids.map((id) => [id, pricing.value(id, "price")]));
-  const [before, setBefore] = useState<ReadonlyMap<string, Amount>>(new Map());
-  const [first, ...others] = prices.values();
-  const same = others.every((price) => price?.$money[0] === first?.$money[0]);
-  function offerUndo() {
-    if (![...before].some(([id, price]) => price && price.$money[0] !== prices.get(id)?.$money[0]))
-      return;
-    toasts.add({
-      title: labels.sameForAll,
-      actionProps: {
-        children: fieldText.undo,
-        onClick: () => {
-          for (const [id, price] of before) pricing.type(product, [id], "price", price);
-        },
-      },
-    });
-  }
-
   return (
     <div className="@container">
       {shown && (
@@ -379,23 +359,7 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
         {(canPrice || numbers) && (
           <div className={`${rowClass} bg-wash border-line border-b py-2 pl-3 @2xl:border-t`}>
             <span className="font-medium">{labels.all}</span>
-            {seesPrices && (
-              <span
-                className={cellClass("price")}
-                onFocus={() => setBefore(prices)}
-                onBlur={offerUndo}
-              >
-                {canPrice && (
-                  <AmountInput
-                    label={`${labels.all}, ${text.columns.price}`}
-                    column="price"
-                    currency={pricing.currency}
-                    value={same ? first : null}
-                    onChange={(next) => pricing.type(product, ids, "price", next)}
-                  />
-                )}
-              </span>
-            )}
+            {seesPrices && <PriceForAll variants={variants} className={cellClass("price")} />}
             {numbers && (
               <>
                 <span className={cellClass("stock")} />
@@ -457,6 +421,45 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
         </div>
       )}
     </div>
+  );
+}
+
+function PriceForAll({ variants, className }: { variants: readonly Item[]; className: string }) {
+  const { pricing, product, canPrice } = useNumbers();
+  const labels = useWords(variantWords);
+  const fieldText = useWords(fieldWords);
+  const text = useWords(words);
+  const ids = variants.map(({ id }) => id);
+  const prices = new Map(ids.map((id) => [id, pricing.value(id, "price")]));
+  const [before, setBefore] = useState<ReadonlyMap<string, Amount>>(new Map());
+  const [first, ...others] = prices.values();
+  const same = others.every((price) => price?.$money[0] === first?.$money[0]);
+  function offerUndo() {
+    if (![...before].some(([id, price]) => price && price.$money[0] !== prices.get(id)?.$money[0]))
+      return;
+    toasts.add({
+      title: labels.sameForAll,
+      actionProps: {
+        children: fieldText.undo,
+        onClick: () => {
+          for (const [id, price] of before) pricing.type(product, [id], "price", price);
+        },
+      },
+    });
+  }
+
+  return (
+    <span className={className} onFocus={() => setBefore(prices)} onBlur={offerUndo}>
+      {canPrice && (
+        <AmountInput
+          label={`${labels.all}, ${text.columns.price}`}
+          column="price"
+          currency={pricing.currency}
+          value={same ? first : null}
+          onChange={(next) => pricing.type(product, ids, "price", next)}
+        />
+      )}
+    </span>
   );
 }
 
