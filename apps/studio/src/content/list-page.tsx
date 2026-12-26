@@ -325,7 +325,7 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
       label: text.lastChange,
       isSortable: ofFields.isSortable("updatedAt"),
       cell: ({ updatedAt, updatedBy }) =>
-        updatedBy === null ? moment(updatedAt) : text.lastChangeBy(moment(updatedAt), updatedBy),
+        text.lastChangeBy(moment(updatedAt), updatedBy ?? text.byCode),
     },
   ];
   return { ...ofFields, columns };

@@ -11,7 +11,7 @@ import { writeSeo } from "../reading/pages.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, readSaved, type SavedRow, slugsInPath, storedIn } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
-import { divide } from "../writing/saving.ts";
+import { savedAs } from "../writing/saving.ts";
 import { askSite, hasCheck, refusalOf, type ToCheck } from "./ask-site.ts";
 
 /** An entry that is finished, with what each language would show. */
@@ -85,13 +85,11 @@ export const findRefused = Effect.fnUntraced(function* (collection: Collection, 
   );
   const rows = next.map(([language, stored]): SavedRow => {
     const before = online.find((row) => row.language === language);
-    const { columns, more } = divide(collection.fields.values(), stored);
     return {
-      ...Object.fromEntries(columns),
+      ...savedAs(collection, stored),
       id,
       language,
       published_at: before?.published_at ?? now,
-      more: more ?? "{}",
       seo: going.values.has(language)
         ? writeSeo(out.seo[language] ?? {})
         : (before?.seo ?? writeSeo({})),

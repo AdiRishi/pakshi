@@ -36,6 +36,7 @@ export const about = {
   refunds: true,
 };
 
+/** Nobody has tried this with a real account. It follows the documentation of 25 December 2026. */
 export function make(keys: RazorpaySettings): PaymentProvider {
   const api = razorpayApi(keys.RAZORPAY_KEY_ID, keys.RAZORPAY_KEY_SECRET);
   const order = orders(api);
