@@ -162,6 +162,7 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
   staff: optional(May),
   todo: optional(Where),
+  retain: optional(Schema.String),
   staffQuestions: optional(Schema.Boolean),
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
 });

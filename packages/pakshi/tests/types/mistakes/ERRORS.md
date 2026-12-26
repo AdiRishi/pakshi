@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 200 mistakes.
+- 201 mistakes.
 - 111 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 81 are TypeScript's own message.
+- 82 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2061,4 +2061,14 @@ cook: field.account(),
 
 ```text
 Property '"Call this field cookId. It holds the ID of an account, and include adds cook."' is missing in type 'Field<"account", string, string, false, false, false, "edit", May>' but required in type 'Problem<"Call this field cookId. It holds the ID of an account, and include adds cook.">'.
+```
+
+## 209. A time to keep records that isn't a number of days, months or years
+
+```ts
+retain: "a year",
+```
+
+```text
+Type '"a year"' is not assignable to type '`${number} day` | `${number} days` | `${number} month` | `${number} months` | `${number} year` | `${number} years` | undefined'.
 ```

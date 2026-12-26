@@ -47,6 +47,11 @@ export const fr = translation<typeof en>()({
   "job.notifyAdvice": "Vous le trouvez avec les nouveaux.",
   "job.publish": "Quelque chose de prévu n'a pas été mis en ligne",
   "job.tidy": "Le nettoyage de la nuit n'a pas marché",
+  keptLonger: {
+    one: "{count} élément est plus ancien que ce que le site conserve, et n'a pas pu être supprimé. {why}",
+    other:
+      "{count} éléments sont plus anciens que ce que le site conserve, et n'ont pas pu être supprimés. {why}",
+  },
   "log.deleted": "Supprimé",
   "log.imported": "Importés",
   "log.online": "Sur le site",

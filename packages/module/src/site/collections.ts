@@ -60,7 +60,10 @@ export interface CollectionOptions {
   readonly todo?: ValueObject;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
+  readonly retain?: Retain;
 }
+
+type Retain = `${number} ${"day" | "month" | "year"}${"" | "s"}`;
 
 type WhenAccountDeleted = NonNullable<CollectionDefinition["whenAccountDeleted"]>;
 export type Scalar<F extends Fields> = keyof Where<F> & string;
@@ -305,6 +308,11 @@ export function records<
     | "updatedAt"
     | readonly (Scalar<F> | OwnedName<O> | "createdAt" | "updatedAt")[]
   )[];
+  /**
+   * How long a record is kept after it was made, as in "1 year" or "90 days". Pakshi then deletes
+   * it for good, with its files, in the night. Use it for what you promised to forget.
+   */
+  retain?: Retain;
   /** What staff may do in Studio. The default is "edit". */
   staff?: V;
   /**
@@ -338,6 +346,11 @@ export function form<
   staffQuestions?: Q;
   /** Who gets an email about each one. It needs `email` in the definition. */
   notify?: T;
+  /**
+   * How long a record is kept after it was made, as in "1 year" or "90 days". Pakshi then deletes
+   * it for good, with its files, in the night. Use it for what you promised to forget.
+   */
+  retain?: Retain;
 }): Collection<"form", Q extends true ? F & { readonly answers: AnswersField } : F, [], false> & {
   readonly notifies: [T] extends [never] ? false : true;
 };

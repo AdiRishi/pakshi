@@ -1138,3 +1138,9 @@ records({
     cook: field.account(),
   },
 });
+// 209. A time to keep records that isn't a number of days, months or years
+records({
+  fields: { name: field.text() },
+  // @ts-expect-error
+  retain: "a year",
+});

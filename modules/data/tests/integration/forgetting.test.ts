@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
 import { publish, saveDraft } from "../../src/index.ts";
+import { dataAttention } from "../../src/studio/attention.ts";
+import { forVisitors } from "../../src/texts/index.ts";
+import { forStaff } from "../../src/texts/staff/index.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 
 const day = 86_400_000;
@@ -118,4 +121,42 @@ it("calls no language changed that nobody changed, once a field's values are del
   expect(await site.state()).toEqual({ changed: '["en"]', rewritten: '["en"]' });
   await site.save({ place: "Curepipe" });
   expect(await site.state()).toEqual({ changed: '["en","fr"]', rewritten: '["en"]' });
+});
+
+it("deletes a record for good once it is older than the site keeps it, and no sooner", async () => {
+  const site = await openSite(
+    siteOf({
+      scans: collection("records", { name: text }, { retain: "1 year" }),
+      bills: collection("records", { scanId: { kind: "reference", to: "scans" } }),
+    }),
+  );
+  const billed = await site.create("scans", { name: "Billed" });
+  await site.create("bills", { scanId: billed.id });
+  await site.create("scans", { name: "Old" });
+  pass(200 * day);
+  await site.create("scans", { name: "New" });
+  const names = async () => (await site.rows("SELECT * FROM records_scans")).length;
+  const noticed = async () => (await site.during(dataAttention)).map(({ detail }) => detail);
+
+  // The first ones are 365 days old, which is the whole of 2027, and still inside their year.
+  pass(165 * day);
+  await site.runJob("data.tidy", {});
+  expect(await names()).toBe(3);
+
+  // One that a bill still needs stays, and doesn't keep the other one with it.
+  pass(day);
+  await site.runJob("data.tidy", {});
+  expect((await site.list("scans")).items).toMatchObject([{ name: "New" }, { name: "Billed" }]);
+  expect(await names()).toBe(2);
+  expect(await noticed()).toEqual([
+    forStaff.said("keptLonger", {
+      count: 1,
+      why: forVisitors.said("stillNeeded", { collection: "Bills" }),
+    }),
+  ]);
+
+  await site.delete("bills", (await site.list("bills")).items[0]?.id ?? "", true);
+  await site.runJob("data.tidy", {});
+  expect(await names()).toBe(1);
+  expect(await noticed()).toEqual([]);
 });

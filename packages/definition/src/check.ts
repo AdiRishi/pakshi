@@ -6,6 +6,7 @@ import { checkLook } from "./check/look.ts";
 import { checkNames } from "./check/names.ts";
 import { checkPath } from "./check/path.ts";
 import { checkPermissions } from "./check/permissions.ts";
+import { checkRetain } from "./check/retain.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
@@ -40,6 +41,7 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkCapacity(name, collection, site),
       ...checkShowIf(name, collection),
       ...checkTodo(name, collection),
+      ...checkRetain(name, collection),
     ]),
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),

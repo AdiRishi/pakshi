@@ -65,7 +65,7 @@ site.on("content.published", async ({ collection, entry, first }) => {
 | `subscription.payment_failed`, `subscription.cancelled`, `subscription.ended` | `subscription`, `buyer`, `accountId`, and `removed` at the end |
 | `order.paid`, `order.cancelled` | `order` |
 
-`created` and `removed` have a list for each collection, which is empty if there is nothing in it. There is no event when code or staff change a record. If staff should start something, give them a [button](./studio.mdx).
+`created` and `removed` have a list for each collection, which is empty if there is nothing in it. There is no event when code or staff change a record, and none when [`retain`](./records.mdx#forget-personal-data) or the 30 days after a `delete` take one away for good. If staff should start something, give them a [button](./studio.mdx).
 
 ## Do something at a set time
 

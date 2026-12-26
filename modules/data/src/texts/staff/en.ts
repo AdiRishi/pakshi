@@ -42,6 +42,10 @@ export const en = {
   "job.notifyAdvice": "You find it with the new ones.",
   "job.publish": "Something that was planned didn't go online",
   "job.tidy": "The nightly clean-up failed",
+  keptLonger: {
+    one: "{count} record is older than the website keeps it, and couldn't be deleted. {why}",
+    other: "{count} records are older than the website keeps them, and couldn't be deleted. {why}",
+  },
   "log.deleted": "Deleted",
   "log.imported": "Imported",
   "log.online": "On the website",
