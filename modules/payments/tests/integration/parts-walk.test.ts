@@ -83,7 +83,8 @@ async function walk(seed: number) {
       );
       if (payment === undefined) return;
       const { left } = await site.staff("money.payment", { id: payment });
-      const wrong = { payment, left, reason: "It never came", outcome: "owed" } as const;
+      const due = new Date(site.now() + Math.ceil(9 * next()) * day).toISOString().slice(0, 10);
+      const wrong = { payment, left, reason: "It never came", outcome: "owed", due } as const;
       await site.staff("money.was_a_mistake", wrong);
     },
     pause: async () => {
