@@ -25,6 +25,8 @@ export const en = {
   "did.content.send_back": "Sent {thing} back after a review",
   "did.content.unpublish": "Took {thing} off the website",
   "did.content.unschedule": "Took back the plan for {thing}",
+  "did.content.take_offline_at": "Changed when {thing} goes offline",
+  "did.content.set_published_at": "Changed the date of {thing}",
   "did.content.withdraw_review": "Took back the request for a review of {thing}",
   "did.old_addresses.delete": "Deleted the old address {thing}",
   "did.old_addresses.save": "Led the old address {thing} on",
@@ -126,6 +128,9 @@ export const en = {
   "publish.onlyPublishers":
     "The website shows this, and only somebody who may publish can take it away.",
   "publish.tooMany": "This is too much at once. Choose fewer.",
+  "publish.offlinePassed": "This time has passed. Choose a later one, or take it offline now.",
+  "publish.dateToCome": "This date is still to come. To publish it then, use “Publish later”.",
+  "publish.notOnline": "This isn't online, so it has no date yet.",
   "publish.timePassed": "This time has passed. Choose a later one, or publish it now.",
   "questions.changed": "Somebody else has changed the questions in the meantime. Open them again.",
   "review.asked": "{name} asks for a review.",

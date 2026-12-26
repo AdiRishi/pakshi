@@ -1,7 +1,7 @@
 import { toast, useFormat, type Action } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CalendarClock, CalendarSync, Copy, History } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarSync, CalendarX, Copy, History } from "lucide-react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
 import { api } from "../api.ts";
@@ -26,7 +26,7 @@ interface MenuOptions {
   /** Whether it is on a day, so that it can be on others too. */
   canRepeat: boolean;
   runStep: RunStep;
-  onOpen: (dialog: "schedule" | "versions" | "repeat") => void;
+  onOpen: (dialog: "schedule" | "versions" | "repeat" | "offline" | "date") => void;
 }
 
 /** What can happen to an entry as a whole, beside publishing it now. */
@@ -91,6 +91,22 @@ export function useEntryMenu({
   return [
     [
       ...publishing,
+      ...(can.publish && published.length
+        ? [
+            {
+              label: text.end,
+              icon: <CalendarX aria-hidden />,
+              isDisabled: isBusy,
+              onAction: () => onOpen("offline"),
+            },
+            {
+              label: text.date,
+              icon: <CalendarDays aria-hidden />,
+              isDisabled: isBusy,
+              onAction: () => onOpen("date"),
+            },
+          ]
+        : []),
       {
         label: text.versions,
         icon: <History aria-hidden />,

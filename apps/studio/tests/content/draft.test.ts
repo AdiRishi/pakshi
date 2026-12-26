@@ -31,6 +31,8 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     rewritten: [],
     lacking: [],
     scheduled: null,
+    offline: null,
+    publishedAt: null,
     review: null,
     problem: null,
     lastStep,

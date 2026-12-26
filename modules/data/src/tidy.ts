@@ -13,6 +13,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { eachForItself } from "./each-for-itself.ts";
+import { ownerOf } from "./publishing/files.ts";
 import { forgetPastRetain } from "./retaining.ts";
 import { dropUnused } from "./schema/drop-unused.ts";
 import { collectionOf } from "./schema/layout.ts";
@@ -22,6 +23,9 @@ const atOnce = 100;
 
 const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readVersions = rowsOf(
+  Schema.Struct({ id: Schema.String, collection: Schema.String, entry: Schema.String }),
+);
 const readNamed = rowsOf(Schema.Struct({ collection: Schema.String, id: Schema.String }));
 
 /** Every table of records, also those of a collection that the live release doesn't have. */
@@ -77,6 +81,29 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
   }
 });
 
+/** Drafts that somebody has changed since. What was online stays for as long as the entry does. */
+const forgetOldDrafts = Effect.fnUntraced(function* (now: number) {
+  const { sql } = yield* Database;
+  const files = yield* Files;
+  for (;;) {
+    const old = yield* readVersions(sql`SELECT id, collection, entry FROM pakshi_versions
+      WHERE published_at IS NULL AND made_at < ${now - keepDeleted} LIMIT ${atOnce}`);
+    yield* transaction(
+      Effect.gen(function* () {
+        for (const { id, collection, entry } of old)
+          yield* Effect.all(files.use(ownerOf.version({ collection, id: entry }, id), []));
+        yield* sql`DELETE FROM pakshi_versions WHERE ${isOneOf(
+          sql,
+          "id",
+          old.map(({ id }) => id),
+        )}`;
+      }),
+    );
+    if (old.length < atOnce) return;
+    yield* letOthersIn;
+  }
+});
+
 /**
  * Starts the deleting of what a collection keeps no longer than its `retain`, and forgets what was
  * deleted 30 days ago, with its files, and what no release needs any more. What fails doesn't stop
@@ -90,6 +117,7 @@ export const tidy = Effect.fn("data.tidy")(function* () {
   yield* eachForItself([
     ...tables.map((table) => forgetRecords(table, now)),
     forgetEntries(now),
+    forgetOldDrafts(now),
     sql`DELETE FROM pakshi_previews WHERE ends_at < ${now}`,
     forgetOldReleases,
     dropUnused(),

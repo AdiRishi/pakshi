@@ -410,6 +410,94 @@ it("ends the plan of a page that somebody takes off the website", async () => {
   expect((await olga.call("content.open", entry)).state?.published).toEqual([]);
 });
 
+it("takes an offer offline when its time is over, and brings it back as planned", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const entry = { collection: "articles", id: "offer" };
+  const { revision } = await write(olga, "Two for one", entry.id);
+  await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  const hour = 3_600_000;
+  const now = Date.now();
+  const first = await olga.call("content.take_offline_at", { ...entry, at: now + hour });
+  expect(first.offline).toEqual({ at: now + hour, by: "Olga" });
+  // Another time replaces the first one, and publishing again changes neither.
+  const later = await olga.call("content.take_offline_at", { ...entry, at: now + 2 * hour });
+  const plan = { languages: ["en"], at: now + 3 * hour, revision: later.revision };
+  await olga.call("content.schedule", { ...entry, ...plan });
+
+  const published = async () => {
+    const { state } = await olga.call("content.open", entry);
+    return state?.published.map(({ language }) => language);
+  };
+  await advanceTo(now + hour + 60_000);
+  expect(await published()).toEqual(["en"]);
+  await advanceTo(now + 2 * hour + 60_000);
+  expect((await olga.call("content.open", entry)).state).toMatchObject({
+    published: [],
+    offline: null,
+    scheduled: { at: plan.at },
+    lastStep: { did: "over", by: null },
+  });
+  await advanceTo(now + 3 * hour + 60_000);
+  expect(await published()).toEqual(["en"]);
+});
+
+it("sorts an older article where it belongs once staff correct its date", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const publish = async (id: string) => {
+    const { revision } = await write(olga, id, id);
+    return olga.call("content.publish", {
+      collection: "articles",
+      id,
+      languages: ["en"],
+      revision,
+    });
+  };
+  await publish("storm");
+  await publish("flood");
+  const flood = { collection: "articles", id: "flood" };
+  const at = Date.parse("2019-05-04T09:00:00Z");
+  expect(await olga.call("content.set_published_at", { ...flood, at })).toMatchObject({
+    publishedAt: at,
+  });
+  const byDate = { ...articles, orderBy: [["publishedAt", "asc"]] } as const;
+  const { items } = await olga.call("content.list", byDate);
+  expect(items.map(({ id }) => id)).toEqual(["flood", "storm"]);
+  await expect(
+    olga.call("content.set_published_at", { ...flood, at: Date.now() + 86_400_000 }),
+  ).rejects.toThrow("still to come");
+});
+
+it("keeps a draft that a colleague goes on with, so that nothing they spoil is lost", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  const entry = { collection: "articles", id: "storm" };
+  const save = async (studio: Studio, title: string, revision: string) =>
+    studio.call("content.save_draft", {
+      ...entry,
+      language: "en",
+      values: { title },
+      seo: null,
+      revision,
+    });
+  const first = await write(olga, "Storm", entry.id);
+  const good = await save(olga, "The storm of the century", first.revision);
+  // Only the first of several changes in a row starts from what somebody else wrote.
+  const spoiled = await save(wes, "asdf", good.revision);
+  const again = await save(wes, "qwer", spoiled.revision);
+
+  const versions = await olga.call("content.versions", entry);
+  expect(versions).toMatchObject([
+    { title: "The storm of the century", by: "Olga", isPublished: false },
+  ]);
+  const restored = { ...entry, number: versions[0]?.number ?? 0, revision: again.revision };
+  await olga.call("content.restore_version", restored);
+  const { languages } = await olga.call("content.open", entry);
+  expect(languages[0]?.values).toMatchObject({ title: "The storm of the century" });
+});
+
 it("says which singles a site still needs, in each of its languages", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner();

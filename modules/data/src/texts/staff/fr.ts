@@ -30,6 +30,8 @@ export const fr = translation<typeof en>()({
   "did.content.send_back": "A renvoyé {thing} après relecture",
   "did.content.unpublish": "A retiré {thing} du site",
   "did.content.unschedule": "A annulé la mise en ligne prévue de {thing}",
+  "did.content.take_offline_at": "A modifié la date de fin de {thing}",
+  "did.content.set_published_at": "A modifié la date de {thing}",
   "did.content.withdraw_review": "A retiré la demande de relecture de {thing}",
   "did.old_addresses.delete": "A supprimé l'ancienne adresse {thing}",
   "did.old_addresses.save": "A redirigé l'ancienne adresse {thing}",
@@ -137,6 +139,10 @@ export const fr = translation<typeof en>()({
   "publish.onlyPublishers":
     "Le site montre ceci, et seul quelqu'un qui peut publier peut l'enlever.",
   "publish.tooMany": "C'est trop à la fois. Choisissez-en moins.",
+  "publish.offlinePassed": "Ce moment est passé. Choisissez-en un autre, ou retirez-le maintenant.",
+  "publish.dateToCome":
+    "Cette date est à venir. Pour publier ce jour-là, choisissez « Publier plus tard ».",
+  "publish.notOnline": "Ceci n'est pas en ligne, donc il n'a pas encore de date.",
   "publish.timePassed": "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
   "questions.changed":
     "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",

@@ -6,7 +6,7 @@ import { words } from "./list-words.ts";
 
 type State = Pick<
   Answer<"content.save_draft">,
-  "problem" | "scheduled" | "review" | "published" | "changed"
+  "problem" | "scheduled" | "review" | "published" | "changed" | "offline"
 >;
 
 /** Where an entry stands, in a few words that a visitor of the office would understand too. */
@@ -20,6 +20,7 @@ export function EntryMark({ state }: { state: State | null }) {
     if (state?.review) return ["waiting", text.isSentBack];
     if (!state?.published.length) return ["neutral", text.isDraft];
     if (state.changed.length) return ["waiting", text.isChanged];
+    if (state.offline) return ["good", text.isOnlineUntil(momentInside(state.offline.at))];
     return ["good", text.isOnline];
   })();
   return <Mark tone={tone}>{said}</Mark>;

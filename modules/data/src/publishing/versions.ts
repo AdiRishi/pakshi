@@ -42,10 +42,7 @@ const readDrafts = rowsOf(Schema.Struct({ draft: DraftText }));
 
 const most = 50;
 
-/**
- * Keeps a draft as it is now: each time that it is published, and before somebody replaces it with
- * an earlier version, which visitors never saw.
- */
+/** Keeps a draft as it is now, because it goes online, or because it is about to change. */
 export const keepVersion = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
@@ -54,11 +51,14 @@ export const keepVersion = Effect.fnUntraced(function* (
     at,
     publishedIn,
     plannedBy,
+    by,
   }: {
     readonly at: number;
     readonly publishedIn: readonly string[] | null;
     /** For one that goes online by itself now. */
     readonly plannedBy?: string | null | undefined;
+    /** Who wrote it, if that isn't whoever does this. */
+    readonly by?: string | null;
   },
 ): Effect.fn.Return<readonly Statement<object>[], never, Database | Files | Call | Collections> {
   const { sql } = yield* Database;
@@ -78,7 +78,7 @@ export const keepVersion = Effect.fnUntraced(function* (
         was_planned)
       SELECT ${version}, ${name}, ${id}, coalesce(max(number), 0) + 1, ${title}, ${writeDraft(draft)},
         ${JSON.stringify(publishedIn ?? [])}, ${at},
-        ${plannedBy ?? staff?.name ?? null}, ${publishedIn === null ? null : at},
+        ${by === undefined ? (plannedBy ?? staff?.name ?? null) : by}, ${publishedIn === null ? null : at},
         ${Number(plannedBy !== undefined)}
       FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
     ...files.use(

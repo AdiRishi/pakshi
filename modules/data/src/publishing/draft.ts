@@ -15,13 +15,7 @@ import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { type Part, saveAll } from "../writing/parts.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
-import {
-  addressesOfDraft,
-  filesOfDraft,
-  keepInLibrary,
-  ownerOf,
-  refuseKeptFiles,
-} from "./files.ts";
+import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { summaryOf } from "./summary.ts";
 import { valuesIn, withChanges, withKnownIds } from "./values-in.ts";
 
@@ -47,6 +41,8 @@ const Entry = Schema.Struct({
   /** What goes online then. */
   planned: Schema.NullOr(DraftText),
   planned_by: Schema.NullOr(Schema.String),
+  updated_at: Schema.Int,
+  updated_by: Schema.NullOr(Schema.String),
 });
 export type Entry = typeof Entry.Type;
 const readRows = rowsOf(Entry);
@@ -84,7 +80,8 @@ export const readEntries = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const entries =
-    yield* readRows(sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by
+    yield* readRows(sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by,
+        updated_at, updated_by
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
         AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
   return new Map(entries.map((entry) => [entry.id, entry]));
@@ -123,16 +120,11 @@ export const unchanged = Effect.map(
 
 export const emptyDraft: Draft = { shared: {}, languages: {}, seo: {} };
 
-interface Writing {
+export interface Writing {
   readonly language: string | null;
   /** Only the fields that changed, in wire form. */
   readonly values: Row;
   readonly seo?: Seo;
-}
-
-interface ToSave extends EntryName, Writing {
-  /** The one that this changes, or `null` for a new entry. */
-  readonly revision: string | null;
 }
 
 /** A draft with what somebody wrote in one language. Nothing is saved yet. */
@@ -166,24 +158,6 @@ export const writeInto = Effect.fnUntraced(function* (
     mayBring: true,
   });
   return draft;
-});
-
-/** Keeps what staff have written. It may be unfinished, and nobody else sees it. */
-export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
-  const collection = yield* findContent(input.collection);
-  const { name, definition } = collection;
-  if (definition.made === "single" && input.id !== name)
-    return yield* new Refusal({
-      code: "invalid",
-      message: `${name} is a single, so the ID of its only entry is "${name}".`,
-      collection: name,
-    });
-  const { id, revision } = input;
-  const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
-  const before = entry?.draft ?? emptyDraft;
-  const draft = yield* writeInto(collection, before, input);
-  yield* refuseKeptFiles(collection, id, before, draft);
-  return yield* storeDrafts(collection, [{ id, draft, before: entry }]);
 });
 
 /** A whole draft that replaces what is there. */
