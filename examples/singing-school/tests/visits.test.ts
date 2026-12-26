@@ -42,7 +42,7 @@ it("gives members two classes a month, and one back only if they cancel a day be
 
   const cancel = (who: string) =>
     meera.run(async () => {
-      const { items } = await site.data.bookings.mine.list({ where: { who }, limit: 1 });
+      const { items } = await site.data.bookings.list({ where: { who }, limit: 1 });
       return cancelPlace(items[0]?.id ?? "");
     });
   await cancel("Anu");
@@ -71,16 +71,19 @@ it("sends the link the day before and an hour before, and gives no money back on
   await local.advance(new Date(late.starts.getTime() - 60 * 60 * 1000));
   expect(await links()).toHaveLength(2);
 
-  const { items } = await omar.run(() => site.data.bookings.mine.list({ limit: 1 }));
+  const { items } = await omar.run(() => site.data.bookings.list({ limit: 1 }));
   await omar.run(() => cancelPlace(items[0]?.id ?? ""));
-  expect(await omar.run(() => site.data.bookings.mine.count())).toBe(0);
+  expect(await omar.run(() => site.data.bookings.count())).toBe(0);
   const [paid] = await omar.run(() => Array.fromAsync(site.payments.all()));
   expect(paid?.status).toBe("paid");
 });
 
 const openHours = (day: string, from: string, until: string) =>
   visitor.run(() =>
-    site.data.openHours.create({ starts: inChennai(day, from), ends: inChennai(day, until) }),
+    site.system.data.openHours.create({
+      starts: inChennai(day, from),
+      ends: inChennai(day, until),
+    }),
   );
 
 it("never books Asha twice", async () => {
@@ -100,6 +103,15 @@ it("never books Asha twice", async () => {
     [ravi, sita].map((person) => person.run(() => bookLesson(visit))),
   );
   expect(answers.filter((answer) => "url" in answer)).toHaveLength(1);
+
+  // Whoever holds the time and goes back from the payment page can choose it again. Nobody else can.
+  const holder = answers[0] && "url" in answers[0] ? ravi : sita;
+  for (const person of [ravi, sita])
+    expect((await person.run(listFreeTimes)).map(({ starts }) => starts)).toEqual([
+      ...(person === holder ? [inChennai(day, "17:00")] : []),
+      inChennai(day, "17:45"),
+    ]);
+  expect(await holder.run(() => bookLesson(visit))).toHaveProperty("url");
 });
 
 it("takes a class off the list when a lesson has its hour", async () => {
@@ -124,7 +136,7 @@ it("gives everybody their money back when Asha calls a class off", async () => {
     why: "I have lost my voice, of all things.",
   });
 
-  expect(await uma.run(() => site.data.bookings.mine.count())).toBe(0);
+  expect(await uma.run(() => site.data.bookings.count())).toBe(0);
   const [paid] = await uma.run(() => Array.fromAsync(site.payments.all()));
   expect(paid?.refunded?.text).toBe("₹800");
   const again = await uma.run(() => bookPlace({ ...off, who: "Uma", timeZone }));

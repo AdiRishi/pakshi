@@ -82,7 +82,7 @@ export class Published extends Context.Service<
       const inModule = <A, E>(work: Effect.Effect<A, E, Services | Call>) =>
         Effect.provideContext(work, services);
       const open = (name: string) => Effect.orDie(findCollection(name));
-      const asVisitors = { mine: false, include: [], withPrivate: false } as const;
+      const asVisitors = { include: [], withPrivate: false } as const;
 
       return Published.of({
         find: (collection, by, language) =>

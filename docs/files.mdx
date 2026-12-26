@@ -44,14 +44,17 @@ import { z } from "zod";
 
 import { site } from "../site";
 
-const listSightings = createServerFn().handler(() => site.data.sightings.mine.list({ limit: 50 }));
+const listSightings = createServerFn().handler(async () => {
+  await site.accounts.require();
+  return site.data.sightings.list({ limit: 50 });
+});
 
 const sighting = z.object({ photo: z.file().max(20_000_000), species: z.string().min(1) });
 
 const addSighting = createServerFn({ method: "POST" })
   .validator((form: FormData) => sighting.parse(Object.fromEntries(form)))
   .handler(async ({ data }) => {
-    await site.data.sightings.mine.create(data);
+    await site.data.sightings.create(data);
   });
 
 export const Route = createFileRoute("/")({ loader: () => listSightings(), component: Sightings });

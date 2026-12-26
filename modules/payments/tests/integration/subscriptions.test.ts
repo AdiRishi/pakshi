@@ -502,7 +502,7 @@ it("stops a subscription with its record, and gives nothing back for a deletion"
     email: "ann@x.example",
   });
   await site.data("data.write", {
-    changes: [{ change: "delete", collection: "lockers", mine: false, id: locker, if: null }],
+    changes: [{ change: "delete", collection: "lockers", id: locker, if: null }],
   });
   await site.settleDown();
   expect(await ann.plans()).toEqual([]);

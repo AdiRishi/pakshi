@@ -99,20 +99,36 @@ type IdOf<K extends string, Names> = `${K}Id` extends Names
   : K extends `${infer Name}s`
     ? `${Name}Ids`
     : `${K}Id`;
+/** Who asks: the visitor with `site`, or the business with `site.system`. */
+export type Actor = "visitor" | "business";
+/** Content is for everybody, and of the rest a visitor reads their own. */
+type MayRead<A, C> = A extends "business"
+  ? true
+  : C extends Collection<infer M, any, any, infer O>
+    ? M extends "content" | "single"
+      ? true
+      : O
+    : false;
 /** Follows a reference, as in `{ course: { level: "beginner" } }`. */
-type Through<D extends Collections, F extends Fields> = {
+type Through<D extends Collections, F extends Fields, A> = {
   readonly [
     K in keyof F as F[K] extends ReferenceField<any, any, any> ? NameOfReference<K> : never
-  ]?: F[K] extends ReferenceField<infer To, any, any> ? WhereOf<D[To]> : never;
+  ]?: F[K] extends ReferenceField<infer To, any, any>
+    ? MayRead<A, D[To]> extends true
+      ? WhereOf<D[To]>
+      : Problem<`A visitor can't read ${To}, so nothing in a page filters by it. Use site.system.data.`>
+    : never;
 };
-type Line<D extends Collections, C> =
+type Line<D extends Collections, C, A> =
   C extends Collection<any, infer F, any, any>
-    ? LineOf<C> & Through<D, F> & FilterById<F, "account">
+    ? (A extends "visitor" ? Omit<LineOf<C>, "accountId"> : LineOf<C>) &
+        Through<D, F, A> &
+        FilterById<F, "account">
     : never;
 /** What `where` takes in a read. */
-export type Filters<D extends Collections, C> = Line<D, C> & {
+export type Filters<D extends Collections, C, A> = Line<D, C, A> & {
   /** One of these must match too, as in `or: [{ status: "new" }, { status: "offered" }]`. */
-  readonly or?: readonly Line<D, C>[];
+  readonly or?: readonly Line<D, C, A>[];
 };
 /** Says what is wrong with a filter. A forgotten value would otherwise match every record. */
 export type Checked<W, Allowed> = {
@@ -147,7 +163,9 @@ type UnknownName<K> = K extends "OR" | "$or"
   ? "Write or: [{ ... }, { ... }]."
   : K extends "AND" | "and" | "$and"
     ? "Every line of where must match already. Put them side by side."
-    : `There is no "${K & string}" to filter by.`;
+    : K extends "accountId"
+      ? "In a page, site.data has only the visitor's own records. For everybody's, use site.system.data, in a collection with owned: true."
+      : `There is no "${K & string}" to filter by.`;
 /** A price sorts by its amount in the `currency` of the read. */
 type Prices<F extends Fields> = {
   [K in keyof F]: F[K]["kind"] extends "price" ? K : never;
@@ -191,7 +209,8 @@ export type OrderOf<C> =
     : never;
 
 /** What finds exactly one: its ID, a slug, a private link's token, or the fields of a `unique` rule. */
-export type KeyOf<C> =
+export type KeyOf<C, A> = A extends "visitor" ? Without<AnyKeyOf<C>, "accountId"> : AnyKeyOf<C>;
+type AnyKeyOf<C> =
   C extends Collection<any, infer F, infer U, infer O>
     ? | { readonly id: string }
       | {
@@ -214,7 +233,7 @@ type RuleOf<C> =
           : KeyFields<F, O, U[I] & string>;
       }[number]
     : never;
-export type UpsertKey<C, Mine> = Mine extends true ? Without<RuleOf<C>, "accountId"> : RuleOf<C>;
+export type UpsertKey<C, A> = A extends "visitor" ? Without<RuleOf<C>, "accountId"> : RuleOf<C>;
 /** The fields of one rule and nothing else. */
 export type ExactKey<K, Rule> = Rule extends unknown
   ? K extends Rule
@@ -238,18 +257,20 @@ export type KeyFields<F extends Fields, O, Names extends string> = Simplify<
 >;
 
 /** `roomId` can bring `room`, and `authorIds` can bring `authors`. */
-export type Included<D extends Collections, C, Account, Language> =
+export type Included<D extends Collections, C, Account, Language, A> =
   C extends Collection<any, infer F, any, infer O>
     ? {
         readonly [
-          K in keyof F as F[K] extends ReferenceField<any, infer Many, any>
-            ? K extends `${infer Name}Id`
-              ? Many extends true
-                ? never
-                : Name
-              : K extends `${infer Name}Ids`
-                ? `${Name}s`
-                : never
+          K in keyof F as F[K] extends ReferenceField<infer To, infer Many, any>
+            ? MayRead<A, D[To]> extends true
+              ? K extends `${infer Name}Id`
+                ? Many extends true
+                  ? never
+                  : Name
+                : K extends `${infer Name}Ids`
+                  ? `${Name}s`
+                  : never
+              : never
             : never
         ]: F[K] extends ReferenceField<infer To, infer Many, any>
           ? Many extends true
@@ -263,10 +284,11 @@ export type Included<D extends Collections, C, Account, Language> =
               ? Name
               : never
             : never
-        ]: Person | null;
-      } & (O extends true ? { readonly account: Account | null } : unknown)
+        ]: PersonTo<A, Account> | null;
+      } & (O extends true ? { readonly account: PersonTo<A, Account> | null } : unknown)
     : never;
-/** Who a `field.account()` names. Their other details stay with the account. */
+type PersonTo<A, Account> = A extends "business" ? Account : Person;
+/** What a visitor learns about a person whom a record names, or who owns it. */
 export interface Person {
   readonly id: string;
   readonly name: string | null;

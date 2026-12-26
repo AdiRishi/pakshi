@@ -48,11 +48,12 @@ async function page(request: Request) {
       headers: { "Content-Type": "text/html", "Cache-Control": "public, max-age=600" },
     });
   if (pathname === "/vote") {
-    await site.data.tips.create({ tip: "From a page" });
+    await site.system.data.tips.create({ tip: "From a page" });
     return say("Saved");
   }
   if (pathname === "/") {
-    const { items } = await site.data.articles.list({ limit: 10 });
+    // As a list does that a job uses too. The draft is there for the browser, whoever asks.
+    const { items } = await site.system.data.articles.list({ limit: 10 });
     const titles = items.map(({ title }) => title).join(", ");
     return new Response(`<html lang="fr"><body>${titles}</body></html>`, {
       headers: { "Content-Type": "text/html" },

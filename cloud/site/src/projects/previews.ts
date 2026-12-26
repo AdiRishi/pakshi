@@ -25,17 +25,20 @@ export async function previewWith(
 ) {
   if (previewBuildId === null || version === liveRuntime) return {};
   const [build, runtime] = await Promise.all([
-    site.data.builds.get({ id: previewBuildId }),
-    site.data.runtimes.get({ name: version }),
+    site.system.data.builds.get({ id: previewBuildId }),
+    site.system.data.runtimes.get({ name: version }),
   ]);
   return build && runtime && refuseVersion(build.format, runtime) !== null ? previewIsOver() : {};
 }
-type PreviewedProject = Pick<RecordOf<typeof site.data.projects>, "previewBuildId" | "liveRuntime">;
+type PreviewedProject = Pick<
+  RecordOf<typeof site.system.data.projects>,
+  "previewBuildId" | "liveRuntime"
+>;
 
 /** Writes into the record, or gives `false` if somebody has changed it so that this isn't right. */
-async function writeIf(...change: Parameters<typeof site.data.projects.update>) {
+async function writeIf(...change: Parameters<typeof site.system.data.projects.update>) {
   try {
-    await site.data.projects.update(...change);
+    await site.system.data.projects.update(...change);
     return true;
   } catch (error) {
     if (!refused(error, "condition")) throw error;
@@ -68,7 +71,7 @@ export async function putPreview(project: Project, hash: string) {
     }),
   );
   // It can take a minute until the preview answers.
-  if ((await site.data.projects.get({ id: project.id }))?.previewAddress !== address)
+  if ((await site.system.data.projects.get({ id: project.id }))?.previewAddress !== address)
     throw isEnded();
   return { address, until, problem };
 }
@@ -77,7 +80,7 @@ export async function putPreview(project: Project, hash: string) {
 export async function endPreview(project: Project) {
   foundIn(
     await openPlatform().endPreview(project, async () => {
-      await site.data.projects.update(project.id, previewIsOver());
+      await site.system.data.projects.update(project.id, previewIsOver());
       return true;
     }),
   );
@@ -88,7 +91,7 @@ async function clear({ id, name }: Pick<Project, "id" | "name">) {
   try {
     const { status } = await openPlatform().endPreview({ id, name }, async () => {
       // Somebody can have made another one a moment ago.
-      const until = (await site.data.projects.get({ id }))?.previewUntil;
+      const until = (await site.system.data.projects.get({ id }))?.previewUntil;
       return !!until && until <= site.now();
     });
     if (status === "done")
@@ -105,23 +108,23 @@ async function clear({ id, name }: Pick<Project, "id" | "name">) {
 /** For the previews whose week is over, and for what may be left of others. */
 export async function endOldPreviews() {
   const over = { previewUntil: { lte: site.now() } };
-  for await (const project of site.data.projects.all({ where: over })) await clear(project);
+  for await (const project of site.system.data.projects.all({ where: over })) await clear(project);
 }
 
 // For projects that somebody can't deploy any more. The code of a preview can be theirs, and it reads
 // the live data for whoever has the link.
 
 async function drop(project: Pick<Project, "id" | "name">) {
-  await site.data.projects.update(project.id, previewIsOver());
+  await site.system.data.projects.update(project.id, previewIsOver());
   await clear(project);
 }
 
 export async function dropPreview(projectId: string) {
-  const project = await site.data.projects.get({ id: projectId });
+  const project = await site.system.data.projects.get({ id: projectId });
   if (project?.previewUntil) await drop(project);
 }
 
 export async function dropPreviewsOf(organizationId: string) {
   const shown = { organizationId, previewUntil: { not: null } };
-  for await (const project of site.data.projects.all({ where: shown })) await drop(project);
+  for await (const project of site.system.data.projects.all({ where: shown })) await drop(project);
 }

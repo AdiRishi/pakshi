@@ -2,15 +2,15 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 242 mistakes.
-- 140 answer with a sentence of Pakshi's in the first line.
+- 246 mistakes.
+- 145 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 92 are TypeScript's own message.
+- 91 are TypeScript's own message.
 
 ## 1. Code writes content
 
 ```ts
-school.data.courses.create({ title: "Raag Yaman" });
+school.system.data.courses.create({ title: "Raag Yaman" });
 ```
 
 ```text
@@ -20,7 +20,7 @@ Object literal may only specify known properties, and 'title' does not exist in 
 ## 2. Code changes content
 
 ```ts
-school.data.courses.update("id", { title: "Raag Yaman" });
+school.system.data.courses.update("id", { title: "Raag Yaman" });
 ```
 
 ```text
@@ -30,7 +30,7 @@ Argument of type 'string' is not assignable to parameter of type 'Problem<"Only 
 ## 3. A private field without asking for it
 
 ```ts
-look((await school.data.courses.get({ id: "id" }))!.modules[0]!.lessons[0]!.video);
+look((await school.system.data.courses.get({ id: "id" }))!.modules[0]!.lessons[0]!.video);
 ```
 
 ```text
@@ -40,7 +40,7 @@ Property 'video' does not exist on type '{ readonly id: string; readonly title: 
 ## 4. No check for null
 
 ```ts
-look((await school.data.courses.get({ id: "id" })).title);
+look((await school.system.data.courses.get({ id: "id" })).title);
 ```
 
 ```text
@@ -87,20 +87,20 @@ school.on("order.paid", () => {});
 Argument of type '"order.paid"' is not assignable to parameter of type '"order.paid" & Problem<"Turn on shop in defineSite to get order.paid.">'.
 ```
 
-## 9. `mine` on a collection that isn't owned
+## 9. Records without an owner, for the visitor
 
 ```ts
-await food.data.lots.mine.list({ limit: 5 });
+await food.data.lots.list({ limit: 5 });
 ```
 
 ```text
-Property 'list' does not exist on type 'Unavailable<"Add owned: true to this collection in src/site.ts, so that each record belongs to an account.">'.
+Object literal may only specify known properties, and 'limit' does not exist in type 'Problem<"lots has no owner, so only the business reaches its records. Use site.system.data.lots, and return only what this visitor may see. Add owned: true if each one belongs to the visitor who made it.">'.
 ```
 
 ## 10. No owner for an owned record
 
 ```ts
-await food.data.referrals.create({ family: "Okafor", people: 4 });
+await food.system.data.referrals.create({ family: "Okafor", people: 4 });
 ```
 
 ```text
@@ -140,7 +140,7 @@ Property 'get' does not exist on type 'BatchWrites<Collection<"records", { name:
 ## 14. An async batch
 
 ```ts
-await food.batch(async (data) => {
+await food.system.batch(async (data) => {
 ```
 
 ```text
@@ -151,7 +151,7 @@ Property '"The changes in a batch can't be async. Read and wait before site.batc
 ## 15. An option of a select that doesn't exist
 
 ```ts
-await food.data.referrals.list({ where: { status: "done" }, limit: 5 });
+await food.system.data.referrals.list({ where: { status: "done" }, limit: 5 });
 ```
 
 ```text
@@ -241,7 +241,7 @@ Object literal may only specify known properties, but 'nam' does not exist in ty
 ## 25. Several fields forgotten
 
 ```ts
-await wedding.data.households.create({ name: "The Mehtas" });
+await wedding.system.data.households.create({ name: "The Mehtas" });
 ```
 
 ```text
@@ -251,7 +251,7 @@ Type '{ name: string; }' is missing the following properties from type '{ readon
 ## 26. Increment, as in Prisma
 
 ```ts
-await food.data.lots.update("id", { left: { increment: 1 } });
+await food.system.data.lots.update("id", { left: { increment: 1 } });
 ```
 
 ```text
@@ -281,7 +281,7 @@ Property 'list' does not exist on type 'SingleClient<Collection<"single", { head
 ## 31. A filter with a value that may be missing
 
 ```ts
-await food.data.referrals.list({ where: { accountId: maybe }, limit: 5 });
+await food.system.data.referrals.list({ where: { accountId: maybe }, limit: 5 });
 ```
 
 ```text
@@ -291,7 +291,7 @@ Type 'string | undefined' is not assignable to type 'string & Problem<"accountId
 ## 32. A typo in a filter, beside a good one
 
 ```ts
-await food.data.referrals.list({ where: { status: "waiting", famly: "x" }, limit: 5 });
+await food.system.data.referrals.list({ where: { status: "waiting", famly: "x" }, limit: 5 });
 ```
 
 ```text
@@ -401,7 +401,7 @@ Argument of type 'string' is not assignable to parameter of type 'Problem<"Only 
 ## 41. `left` without a capacity
 
 ```ts
-food.data.lots.left({ classId: "id" });
+food.system.data.lots.left({ classId: "id" });
 ```
 
 ```text
@@ -531,7 +531,7 @@ Property '"The capacity counts \"places\" in \"classes\", which isn't a required
 ## 54. Asking what is left without the day
 
 ```ts
-await hostel.data.stays.left({ dormId: "x" });
+await hostel.system.data.stays.left({ dormId: "x" });
 ```
 
 ```text
@@ -561,7 +561,7 @@ Argument of type '{ amount: Amount<"GBP">; }' is not assignable to parameter of 
 ## 57. Upsert by one rule, without the fields of the other
 
 ```ts
-await hostel.data.stays.upsert({ night: "2027-01-01" }, { people: 2 });
+await hostel.system.data.stays.upsert({ night: "2027-01-01" }, { people: 2 });
 ```
 
 ```text
@@ -571,7 +571,7 @@ Property 'dormId' is missing in type '{ people: number; }' but required in type 
 ## 58. Upsert of an owned record without its owner
 
 ```ts
-await cookery.data.bookings.upsert({ classId: "x" }, {});
+await cookery.system.data.bookings.upsert({ classId: "x" }, {});
 ```
 
 ```text
@@ -753,27 +753,27 @@ Property 'booking' does not exist on type '{ readonly bookings: string; } & {}'.
 ## 77. Looking up by an empty value
 
 ```ts
-await cookery.data.bookings.get({ accountId: undefined, classId: "x" });
+await cookery.system.data.bookings.get({ accountId: undefined, classId: "x" });
 ```
 
 ```text
 Type 'undefined' is not assignable to type 'string'.
 ```
 
-## 78. Someone else's records through `mine`
+## 78. Someone else's records in a page
 
 ```ts
-await cookery.data.bookings.mine.list({ where: { accountId: "x" }, limit: 5 });
+await cookery.data.bookings.list({ where: { accountId: "x" }, limit: 5 });
 ```
 
 ```text
-Object literal may only specify known properties, and 'accountId' does not exist in type 'Omit<Filters<{ readonly home: Collection<"single", { headline: Field<"text", string, string, false, true, false, "edit", "edit"> & InLanguages<false, "Cook with…'.
+Type '"x"' is not assignable to type '"x" & Problem<"In a page, site.data has only the visitor's own records. For everybody's, use site.system.data, in a collection with owned: true.">'.
 ```
 
 ## 79. A private link without asking for it
 
 ```ts
-look((await wedding.data.households.get({ id: "id" }))!.invitation);
+look((await wedding.system.data.households.get({ id: "id" }))!.invitation);
 ```
 
 ```text
@@ -906,7 +906,7 @@ Type '["day", "day"]' is not assignable to type 'readonly ["day", "day"] & Probl
 ## 94. Making a record by its private link
 
 ```ts
-await bunkhouse.data.stays.upsert({ link: "token" }, { name: "x" });
+await bunkhouse.system.data.stays.upsert({ link: "token" }, { name: "x" });
 ```
 
 ```text
@@ -1027,7 +1027,7 @@ Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; every: "ye
 ## 107. A private link as the key of one's own record
 
 ```ts
-await permits.data.addresses.mine.upsert({ link: "token" }, { street: "x" });
+await permits.data.addresses.upsert({ link: "token" }, { street: "x" });
 ```
 
 ```text
@@ -1057,7 +1057,7 @@ Property '"Pakshi keeps the answers to staff's questions here. Choose another na
 ## 110. Asking what is left without the teacher
 
 ```ts
-await school2.data.lessons.left({ starts: new Date(), ends: new Date() });
+await school2.system.data.lessons.left({ starts: new Date(), ends: new Date() });
 ```
 
 ```text
@@ -1078,7 +1078,7 @@ Type '[]' is not assignable to type 'readonly [CapacityRule, ...CapacityRule[]] 
 ## 112. What is left, when the rules count different things
 
 ```ts
-pool.data.swims.left({ starts: new Date(), ends: new Date() });
+pool.system.data.swims.left({ starts: new Date(), ends: new Date() });
 ```
 
 ```text
@@ -1088,7 +1088,7 @@ Object literal may only specify known properties, and 'starts' does not exist in
 ## 113. Looking up one's own record by something that isn't a key
 
 ```ts
-await permits.data.addresses.mine.get({ street: "x" });
+await permits.data.addresses.get({ street: "x" });
 ```
 
 ```text
@@ -1098,7 +1098,7 @@ Type '"x"' is not assignable to type '"x" & Problem<"\"street\" isn't part of a 
 ## 114. The same with a date
 
 ```ts
-await permits.data.addresses.mine.get(new Date());
+await permits.data.addresses.get(new Date());
 ```
 
 ```text
@@ -1118,7 +1118,7 @@ Property 'subscription' does not exist on type 'PaidFor<{ name: "Cwm Glas Bunkho
 ## 116. A typo beside a good key
 
 ```ts
-await cookery.data.bookings.get({ accountId: "a", classId: "x", clas: "y" });
+await cookery.system.data.bookings.get({ accountId: "a", classId: "x", clas: "y" });
 ```
 
 ```text
@@ -1158,7 +1158,7 @@ Object literal may only specify known properties, and 'currencies' does not exis
 ## 120. An email from a site that sends none
 
 ```ts
-await quiet.email.send({ to: "staff", subject: "x", text: "x" });
+await quiet.system.email.send({ to: "staff", subject: "x", text: "x" });
 ```
 
 ```text
@@ -1526,7 +1526,7 @@ Type '{ en: "Hello"; pl: "Cześć"; }' is not assignable to type '{ readonly en:
 ## 156. A rule that nobody named so
 
 ```ts
-await reception.data.guests.left("buss");
+await reception.system.data.guests.left("buss");
 ```
 
 ```text
@@ -1536,7 +1536,7 @@ No overload matches this call.
 ## 157. A rule without the place that it asks for
 
 ```ts
-await reception.data.guests.left("tables");
+await reception.system.data.guests.left("tables");
 ```
 
 ```text
@@ -1776,7 +1776,7 @@ Object literal may only specify known properties, and 'providers' does not exist
 ## 180. findMany
 
 ```ts
-await school.data.courses.findMany({ where: { title: "x" } });
+await school.system.data.courses.findMany({ where: { title: "x" } });
 ```
 
 ```text
@@ -1786,7 +1786,7 @@ Object literal may only specify known properties, and 'where' does not exist in 
 ## 181. find
 
 ```ts
-await school.data.courses.find({ slug: "raag-yaman" });
+await school.system.data.courses.find({ slug: "raag-yaman" });
 ```
 
 ```text
@@ -1796,7 +1796,7 @@ Object literal may only specify known properties, and 'slug' does not exist in t
 ## 182. findFirst
 
 ```ts
-await food.data.referrals.findFirst({ where: { family: "Okafor" } });
+await food.system.data.referrals.findFirst({ where: { family: "Okafor" } });
 ```
 
 ```text
@@ -1806,7 +1806,7 @@ Object literal may only specify known properties, and 'where' does not exist in 
 ## 183. insert
 
 ```ts
-await food.data.referrals.insert({ family: "Okafor", people: 4 });
+await food.system.data.referrals.insert({ family: "Okafor", people: 4 });
 ```
 
 ```text
@@ -1816,7 +1816,7 @@ Object literal may only specify known properties, and 'family' does not exist in
 ## 184. remove
 
 ```ts
-await food.data.referrals.remove("id");
+await food.system.data.referrals.remove("id");
 ```
 
 ```text
@@ -1826,7 +1826,7 @@ Argument of type 'string' is not assignable to parameter of type 'Problem<"Use d
 ## 185. take
 
 ```ts
-await school.data.courses.list({ take: 5, limit: 5 });
+await school.system.data.courses.list({ take: 5, limit: 5 });
 ```
 
 ```text
@@ -1836,7 +1836,7 @@ Type 'number' is not assignable to type 'Problem<"Use limit.">'.
 ## 186. skip
 
 ```ts
-await school.data.courses.list({ limit: 10, skip: 10 });
+await school.system.data.courses.list({ limit: 10, skip: 10 });
 ```
 
 ```text
@@ -1846,7 +1846,7 @@ Type 'number' is not assignable to type 'Problem<"Use page: 2 for page numbers, 
 ## 187. sort
 
 ```ts
-await school.data.courses.list({ sort: { title: "asc" }, limit: 5 });
+await school.system.data.courses.list({ sort: { title: "asc" }, limit: 5 });
 ```
 
 ```text
@@ -1856,7 +1856,7 @@ Object literal may only specify known properties, and 'title' does not exist in 
 ## 188. populate
 
 ```ts
-await food.data.referrals.list({ populate: ["account"], limit: 5 });
+await food.system.data.referrals.list({ populate: ["account"], limit: 5 });
 ```
 
 ```text
@@ -1866,7 +1866,7 @@ Property '"Use include, as in include: { course: true }."' is missing in type 's
 ## 189. filter
 
 ```ts
-await food.data.referrals.list({ filter: { family: "Okafor" }, limit: 5 });
+await food.system.data.referrals.list({ filter: { family: "Okafor" }, limit: 5 });
 ```
 
 ```text
@@ -2284,7 +2284,7 @@ Type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLan
 ## 230. A list without a number
 
 ```ts
-look((await food.data.referrals.list()).items);
+look((await food.system.data.referrals.list()).items);
 ```
 
 ```text
@@ -2294,7 +2294,7 @@ Property 'items' does not exist on type 'Unavailable<"A list says how many: list
 ## 231. A list with a filter and without a number
 
 ```ts
-await food.data.referrals.list({ where: { status: "waiting" } });
+await food.system.data.referrals.list({ where: { status: "waiting" } });
 ```
 
 ```text
@@ -2305,7 +2305,7 @@ Property '"A list says how many: list({ limit: 20 }). For all of them use all().
 ## 232. A text that could be an ID or a slug
 
 ```ts
-await food.data.referrals.get("okafor");
+await food.system.data.referrals.get("okafor");
 ```
 
 ```text
@@ -2315,7 +2315,7 @@ Argument of type '"okafor"' is not assignable to parameter of type '"okafor" & P
 ## 233. The number of all matches, without asking for it
 
 ```ts
-look((await food.data.referrals.list({ limit: 5 })).total);
+look((await food.system.data.referrals.list({ limit: 5 })).total);
 ```
 
 ```text
@@ -2325,7 +2325,7 @@ Property 'total' does not exist on type '{ readonly items: readonly { readonly i
 ## 234. offset
 
 ```ts
-await food.data.referrals.list({ limit: 5, offset: 5 });
+await food.system.data.referrals.list({ limit: 5, offset: 5 });
 ```
 
 ```text
@@ -2335,7 +2335,7 @@ Type 'number' is not assignable to type 'Problem<"Use page: 2 for page numbers, 
 ## 235. All of them without `await`
 
 ```ts
-look(food.data.referrals.all().length);
+look(food.system.data.referrals.all().length);
 ```
 
 ```text
@@ -2345,7 +2345,7 @@ Property 'length' does not exist on type 'Everything<{ readonly id: string; read
 ## 236. An account by a text
 
 ```ts
-await food.accounts.get("asha@example.com");
+await food.system.accounts.get("asha@example.com");
 ```
 
 ```text
@@ -2415,7 +2415,7 @@ Property '"A menu has two levels. Move these up."' is missing in type '{ page: s
 ## 250. A list in an order that doesn't say how many
 
 ```ts
-await food.data.referrals.list({ orderBy: { createdAt: "desc" } });
+await food.system.data.referrals.list({ orderBy: { createdAt: "desc" } });
 ```
 
 ```text
@@ -2426,7 +2426,7 @@ Property '"A list says how many: list({ limit: 20 }). For all of them use all().
 ## 251. A key of which half is missing
 
 ```ts
-await food.data.referrals.get({ family: "Okafor" });
+await food.system.data.referrals.get({ family: "Okafor" });
 ```
 
 ```text
@@ -2436,7 +2436,7 @@ Object literal may only specify known properties, and 'family' does not exist in
 ## 246. OR as in another library
 
 ```ts
-await food.data.referrals.list({ where: { OR: [{ status: "waiting" }] }, limit: 5 });
+await food.system.data.referrals.list({ where: { OR: [{ status: "waiting" }] }, limit: 5 });
 ```
 
 ```text
@@ -2456,7 +2456,7 @@ Type 'string | undefined' is not assignable to type 'string & Problem<"name may 
 ## 248. A name that isn't there, in one of several lines
 
 ```ts
-await food.data.referrals.list({ where: { or: [{ famly: "x" }] }, limit: 5 });
+await food.system.data.referrals.list({ where: { or: [{ famly: "x" }] }, limit: 5 });
 ```
 
 ```text
@@ -2466,7 +2466,7 @@ Type '"x"' is not assignable to type '"x" & Problem<"There is no \"famly\" to fi
 ## 252. A filter that compares with nothing
 
 ```ts
-await food.data.referrals.list({ where: { family: {} }, limit: 5 });
+await food.system.data.referrals.list({ where: { family: {} }, limit: 5 });
 ```
 
 ```text
@@ -2476,7 +2476,7 @@ Type '{}' is not assignable to type 'Letters | Ordered<string> | Test<string> | 
 ## 253. A start that may be missing
 
 ```ts
-await food.data.referrals.list({ where: { family: { startsWith: maybe } }, limit: 5 });
+await food.system.data.referrals.list({ where: { family: { startsWith: maybe } }, limit: 5 });
 ```
 
 ```text
@@ -2486,9 +2486,49 @@ Type 'string | undefined' is not assignable to type 'string'.
 ## 254. A bound that may be missing
 
 ```ts
-await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
+await food.system.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
 ```
 
 ```text
 Type '{ gte: "A"; lt: string | undefined; }' is not assignable to type '{ readonly gte: "A"; readonly lt: string | undefined; } & Problem<"family.lt may be undefined, and that would match more than you asked for. Check it first.">'.
+```
+
+## 255. An email in the name of the visitor
+
+```ts
+await food.email.send({ to: "staff", subject: "x", text: "x" });
+```
+
+```text
+Property 'send' does not exist on type 'Unavailable<"The business sends email, not the visitor. Use site.system.email.send({ to, subject, text }).">'.
+```
+
+## 256. Somebody else's account in the name of the visitor
+
+```ts
+await food.accounts.get({ email: "asha@example.com" });
+```
+
+```text
+Object literal may only specify known properties, and 'email' does not exist in type 'Problem<"In a page, site.accounts knows only the visitor: current(). Use site.system.accounts for anybody else.">'.
+```
+
+## 257. `mine`, which a page doesn't need
+
+```ts
+await cookery.data.bookings.mine.list({ limit: 5 });
+```
+
+```text
+Property 'list' does not exist on type 'Unavailable<"In a page, site.data has only the visitor's own records already. Remove .mine. For everybody's, use site.system.data.">'.
+```
+
+## 258. The answers of a form, for the visitor
+
+```ts
+await clinic.data.enquiries.list({ limit: 5 });
+```
+
+```text
+Property 'list' does not exist on type 'Unavailable<"The answers of a form belong to the business. Visitors send them with <Form>. Read them with site.system.data.">'.
 ```

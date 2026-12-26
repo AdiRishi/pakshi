@@ -119,7 +119,7 @@ export const openProject = createServerFn()
       deletedBy:
         project.deletedBy === null
           ? null
-          : ((await site.accounts.get({ id: project.deletedBy }))?.email ?? null),
+          : ((await site.system.accounts.get({ id: project.deletedBy }))?.email ?? null),
       preview: status.preview && { ...status.preview, until: say(status.preview.until) },
       live: status.live && { ...status.live, since: say(status.live.since) },
       earlier: status.earlier.map((one) => ({ ...one, since: say(one.since) })),

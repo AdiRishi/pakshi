@@ -9,19 +9,19 @@ import { include } from "./include.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
-import { chooseLanguage, scopeOf, type Asked } from "./scope.ts";
+import { asksForThemselves, chooseLanguage, scopeOf } from "./scope.ts";
 
 /** What the caller may see, and of that what they want. */
 const conditionsOf = Effect.fnUntraced(function* (
   collection: Collection,
-  input: Asked & Pick<DataInput<"data.list">, "where">,
+  input: Pick<DataInput<"data.list">, "where" | "language">,
 ) {
   const scope = yield* scopeOf(collection, input);
   const reader = {
     collections: yield* (yield* Collections).all,
     language: yield* chooseLanguage(input.language),
   };
-  const filter = yield* Effect.fromResult(readFilter(collection, input.where, reader));
+  const filter = yield* readFilter(collection, input.where, reader);
   return {
     text: `${scope.text} AND (${filter.text})`,
     values: [...scope.values, ...filter.values],
@@ -29,7 +29,7 @@ const conditionsOf = Effect.fnUntraced(function* (
 });
 
 export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) {
-  const { mine, orderBy, withPrivate, language, currency } = input;
+  const { orderBy, withPrivate, language, currency } = input;
   const collection = yield* findCollection(input.collection);
   const { rows, nextCursor, total } = yield* readPageOf({
     ...(yield* checkPage(input)),
@@ -39,7 +39,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     orderBy,
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
     withPrivate,
-    list: [mine],
+    list: [yield* asksForThemselves],
     currency,
   });
   const shown = yield* present(collection, rows, { withPrivate, whole: false, currency });

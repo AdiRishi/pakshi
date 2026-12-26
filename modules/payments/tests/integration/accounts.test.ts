@@ -1,9 +1,10 @@
 import { accounts } from "@repo/accounts/contract";
+import type { Json } from "@repo/definition/wire";
 import { Database, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { browserOf } from "../people.ts";
+import { browserOf, createRecord, listOf } from "../people.ts";
 import { day, openSite } from "../site.ts";
 
 const move = (guest: string, account: string) =>
@@ -20,6 +21,25 @@ it("gives to an account what the same browser bought before", async () => {
   expect(await browserOf(site, "asha").payment(id)).toMatchObject({ status: "paid" });
   // Whoever uses the browser after she signed out sees nothing of hers.
   expect(await guest.payment(id)).toBeNull();
+});
+
+it("sells nothing that names what belongs to somebody else", async () => {
+  const site = await openSite();
+  const horse = await createRecord(site, "horses", { name: "Rex", accountId: "asha" });
+  // Its ID is in the address of the file, so somebody can know it.
+  const paper = { $stored: { id: "her-passport" } };
+  const ride = (values: Record<string, Json>) =>
+    ({ title: "A ride", email: "x@home.example", creates: { rides: [values] } }) as const;
+
+  for (const other of [browserOf(site, "tom"), browserOf(site, null, "guest-1")]) {
+    // It sounds the same as for a horse that doesn't exist.
+    const gone = await other.start(ride({ horseId: "gone" })).catch((error: Error) => error);
+    expect(gone).toMatchObject({ code: "invalid", fields: ["horseId"] });
+    await expect(other.start(ride({ horseId: horse }))).rejects.toEqual(gone);
+    await expect(other.start(ride({ paper }))).rejects.toMatchObject({ fields: ["paper"] });
+  }
+  await browserOf(site, "asha").buy(ride({ horseId: horse }));
+  expect(await listOf(site, "rides")).toMatchObject([{ horseId: horse }]);
 });
 
 it("keeps what a guest bought from whoever signs in next on that computer", async () => {

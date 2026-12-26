@@ -44,7 +44,7 @@ it("sends a visitor who isn't signed in to the sign-in page, and back to where t
   const site = makeSite();
   const refused = { _tag: "Refusal", code: "signed_out", message: "Nobody is signed in." } as const;
   const { visit } = openSite(site, { answer: () => ({ refused }) });
-  const redirect = await visit(() => site.data.notes.mine.list({ limit: 1 })).catch(
+  const redirect = await visit(() => site.data.notes.list({ limit: 1 })).catch(
     (thrown: Response) => thrown,
   );
 
@@ -94,10 +94,23 @@ it("gives a new browser a cookie only once the Runtime keeps something for it", 
   );
 });
 
+it("tells a handler that uses site what to use in its place", async () => {
+  const site = makeSite();
+  site.on("form.submitted", async () => {
+    await site.data.notes.count();
+  });
+  const { handle, calls } = openSite(site);
+  const input = { eventId: "e1", collection: "enquiries", record: { id: "r1", name: "Asha" } };
+  expect(await handle("event:form.submitted", input, "e1")).toMatchObject({
+    failed: expect.stringContaining("Use site.system.data.notes."),
+  });
+  expect(calls).toEqual([]);
+});
+
 it("runs a handler for the Runtime alone, without a visitor and with the name of its run", async () => {
   const site = makeSite();
   site.on("form.submitted", async ({ record, eventId }) => {
-    await site.email.send({
+    await site.system.email.send({
       to: "staff",
       subject: `${record.name}, ${record.createdAt.getFullYear()}`,
       text: `${eventId} ${site.secrets.SMS_KEY} ${site.url("/desk")}`,

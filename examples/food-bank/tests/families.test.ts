@@ -15,7 +15,7 @@ it("sends at most 14 parcels with each van, also when two partners send the last
   ]);
   expect(last.filter((answer) => answer === undefined)).toHaveLength(1);
   const count = (by: "Van 1" | "Van 2") =>
-    run(() => site.data.referrals.count({ where: { by, day } }));
+    run(() => site.system.data.referrals.count({ where: { by, day } }));
   expect([await count("Van 1"), await count("Van 2")]).toEqual([14, 14]);
 });
 

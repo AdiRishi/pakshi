@@ -48,7 +48,7 @@ it("is online without its payment keys, starts no payment and holds no place", a
   await post("/deploy/activate", JSON.stringify({ release }));
 
   const site = exports.default({ props: { door: "site", release } });
-  const ask = async (call: string, input: Json) => {
+  const ask = async (call: string, input: Json, actor: "visitor" | "business" = "visitor") => {
     const visitor = { session: null, guest: "a browser", preview: null, address: null };
     const body = JSON.stringify({
       call,
@@ -57,7 +57,7 @@ it("is online without its payment keys, starts no payment and holds no place", a
       extension: null,
       run: null,
       pressedBy: null,
-      actor: "business",
+      actor,
     });
     const answer = await site.fetch(new Request("https://runtime/call", { method: "POST", body }));
     return answer.json<CallAnswer>();
@@ -85,7 +85,8 @@ it("is online without its payment keys, starts no payment and holds no place", a
   });
   expect(await start("GBP")).toEqual(refusedWith("Set STRIPE_SECRET_KEY with"));
   expect(await start("MUR")).toEqual(refusedWith("Set KITEPAY_KEY with"));
-  expect(await ask("data.left", { collection: "bookings", place: {} })).toEqual({ ok: 1 });
+  const place = { collection: "bookings", place: {} };
+  expect(await ask("data.left", place, "business")).toEqual({ ok: 1 });
 });
 
 it("asks the code in the site about a notice, with the key that the Runtime keeps", async () => {

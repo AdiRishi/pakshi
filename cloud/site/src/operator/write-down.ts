@@ -17,10 +17,10 @@ export const olderThanCloudflare =
   'Its record says something else than what Cloudflare has, as after a restore of Pakshi Cloud. So nothing was changed. "Write down what visitors get" keeps the site as it is now.';
 
 async function noteSource(project: Pick<Project, "id" | "name">, hash: string) {
-  const build = await site.data.builds.get({ projectId: project.id, hash });
+  const build = await site.system.data.builds.get({ projectId: project.id, hash });
   if (!build || build.commit !== null) return;
   const commit = await findCommit(project, hash);
-  if (commit !== null) await site.data.builds.update(build.id, { commit });
+  if (commit !== null) await site.system.data.builds.update(build.id, { commit });
 }
 
 /** Writes down what a project is now. It is refused while something happens to the project. */
@@ -28,14 +28,14 @@ export async function writeDown(
   { id, name }: Pick<Project, "id" | "name">,
   { live, known, goesAt, preview }: Seen,
 ) {
-  const project = await site.data.projects.get({ id });
+  const project = await site.system.data.projects.get({ id });
   if (!project) return;
   const online = live && (await noteLive(id, live));
   if (live) await noteSource({ id, name }, live.build);
   // It has been offline since, and only whoever suspended it knows why.
   const isSuspended = !live && goesAt === null && project.wantedBuildId !== null;
   try {
-    await site.data.projects.update(
+    await site.system.data.projects.update(
       id,
       {
         newestRelease: known,
@@ -77,7 +77,7 @@ export async function addFromCloudflare(
   const seen = foundIn(await openPlatform().findLive({ id, name }));
   if (!seen.known) throw new Refused({ reason: `Cloudflare has no site ${name} with this ID.` });
   try {
-    await site.data.projects.create({ organizationId, name }, { id });
+    await site.system.data.projects.create({ organizationId, name }, { id });
   } catch (error) {
     if (refused(error, "duplicate"))
       throw new Refused({ reason: "There is a record with this name or this ID already." });

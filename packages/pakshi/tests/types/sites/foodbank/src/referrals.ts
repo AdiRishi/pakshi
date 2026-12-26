@@ -6,7 +6,7 @@ import { site } from "./site";
 
 export const listReferrals = createServerFn().handler(async () => {
   const { school } = await site.accounts.require();
-  const { items } = await site.data.referrals.mine.list({
+  const { items } = await site.data.referrals.list({
     orderBy: { createdAt: "desc" },
     limit: 100,
   });
@@ -17,7 +17,7 @@ export const openReferral = createServerFn()
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     // Another school's referral is `null` here, whatever the ID in the address is.
-    const referral = await site.data.referrals.mine.get({ id: data.id });
+    const referral = await site.data.referrals.get({ id: data.id });
     if (!referral) throw notFound();
     return referral;
   });
@@ -31,6 +31,6 @@ export const refer = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const { id } = await site.data.referrals.mine.create(data);
+    const { id } = await site.data.referrals.create(data);
     return { id };
   });

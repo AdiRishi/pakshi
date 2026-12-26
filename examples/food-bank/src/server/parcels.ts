@@ -5,21 +5,21 @@ import { outcomes, type Status, type Van } from "../rules";
 import { site } from "../site";
 import { readStock, takeOldest, type Food } from "./stock";
 
-type Referral = RecordOf<typeof site.data.referrals, { withPrivate: true }>;
+type Referral = RecordOf<typeof site.system.data.referrals, { withPrivate: true }>;
 
 const list = new Intl.ListFormat("en-GB");
 const planned = ["To pack", "Packed", ...outcomes] as const;
 
 /** Volunteers reach only what is planned for today, whatever ID they ask for. */
 async function findToday(id: string) {
-  const referral = await site.data.referrals.get({ id }, { withPrivate: true });
+  const referral = await site.system.data.referrals.get({ id }, { withPrivate: true });
   if (referral?.day !== site.today() || !planned.some((status) => status === referral.status))
     throw notFound();
   return referral;
 }
 
 export async function listToday() {
-  const parcels = await site.data.referrals.all({
+  const parcels = await site.system.data.referrals.all({
     where: { day: site.today(), status: { in: [...planned] } },
     withPrivate: true,
   });
@@ -35,7 +35,7 @@ export async function listToday() {
 }
 
 export async function listVan(van: Van) {
-  const drops = await site.data.referrals.all({
+  const drops = await site.system.data.referrals.all({
     where: { day: site.today(), by: van, status: { in: [...planned] } },
     orderBy: { postcode: "asc" },
     withPrivate: true,
@@ -124,7 +124,7 @@ export async function packParcel(
     return `Somebody else has just taken some. There is ${list.format(short)} left. Check your box, and press again.`;
 
   try {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       data.referrals.update(
         id,
         { status: "Packed", items, packedBy },
@@ -146,7 +146,7 @@ export async function unpack(
   { id, items, version }: Pick<Referral, "id" | "items" | "version">,
   status: Status,
 ) {
-  await site.batch((data) => {
+  await site.system.batch((data) => {
     data.referrals.update(id, { status, items: [], packedBy: null }, { if: { version } });
     for (const { lotId, quantity } of items ?? [])
       data.lots.update(lotId, { left: { add: quantity } });
@@ -161,7 +161,7 @@ export async function unpackToday(id: string) {
 /** What happened to a packed parcel. "Packed" takes a wrong tap back. */
 export async function setOutcome(id: string, status: (typeof outcomes)[number] | "Packed") {
   await findToday(id);
-  await site.data.referrals.update(
+  await site.system.data.referrals.update(
     id,
     { status },
     { if: { status: { in: ["Packed", ...outcomes] } } },

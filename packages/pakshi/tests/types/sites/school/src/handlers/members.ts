@@ -4,8 +4,8 @@ import { site } from "../site";
 
 site.on("access.started", async ({ account, collection, entryId }) => {
   if (collection !== "courses" || !account.email) return;
-  const course = entryId === "all" ? null : await site.data.courses.get({ id: entryId });
-  await site.email.send({
+  const course = entryId === "all" ? null : await site.system.data.courses.get({ id: entryId });
+  await site.system.email.send({
     to: account.email,
     subject: course ? `${course.title} is yours` : "Welcome, member",
     text: course
@@ -28,7 +28,7 @@ site.report("quiet-learners", {
   async rows() {
     const threeWeeksAgo = new Date(site.now().getTime() - 21 * day);
     const busy = new Set<string>();
-    for await (const { accountId } of site.data.finishedLessons.all({
+    for await (const { accountId } of site.system.data.finishedLessons.all({
       where: { createdAt: { gte: threeWeeksAgo } },
     }))
       busy.add(accountId);

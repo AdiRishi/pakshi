@@ -12,7 +12,10 @@ import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../p
 import { site } from "../site";
 import { isOffline } from "./record";
 
-export type Project = Pick<RecordOf<typeof site.data.projects>, "id" | "name" | "organizationId">;
+export type Project = Pick<
+  RecordOf<typeof site.system.data.projects>,
+  "id" | "name" | "organizationId"
+>;
 
 const isTaken = (name: string) =>
   new Refused({
@@ -32,7 +35,7 @@ export async function addProject(organizationId: string, name: string, visitors:
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
   try {
-    return await site.data.projects.create({ organizationId, name, visitors });
+    return await site.system.data.projects.create({ organizationId, name, visitors });
   } catch (error) {
     if (refused(error, "duplicate")) throw isTaken(name);
     if (refused(error, "full")) throw isFull();
@@ -44,13 +47,13 @@ export async function addProject(organizationId: string, name: string, visitors:
 export async function listProjects(accountId: string) {
   const organizations = await listOrganizations(accountId);
   const projects = await Array.fromAsync(
-    site.data.projects.all({
+    site.system.data.projects.all({
       where: { organizationId: { in: organizations.map(({ id }) => id) } },
       orderBy: { name: "asc" },
     }),
   );
   const known = new Set(projects.map(({ id }) => id));
-  const alone = site.data.projectMemberships.all({
+  const alone = site.system.data.projectMemberships.all({
     where: { accountId },
     include: { project: true },
   });
@@ -65,14 +68,14 @@ const shownBuilds = 10;
 
 export async function readStatus({ id, name }: Project): Promise<ProjectStatus> {
   const [project, rewind, { items }] = await Promise.all([
-    site.data.projects.get(
+    site.system.data.projects.get(
       { id },
       {
         include: { liveBuild: true, refusedBuild: true, previewBuild: true, mainDomain: true },
       },
     ),
     readLastRewind(id),
-    site.data.builds.list({
+    site.system.data.builds.list({
       where: { projectId: id, release: { not: null } },
       orderBy: { deployedAt: "desc" },
       limit: shownBuilds + 1,
@@ -84,7 +87,7 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
   const people = new Map(
     await Promise.all(
       [...new Set(earlier.flatMap(({ deployedBy }) => deployedBy ?? []))].map(
-        async (id) => [id, (await site.accounts.get({ id }))?.email ?? null] as const,
+        async (id) => [id, (await site.system.accounts.get({ id }))?.email ?? null] as const,
       ),
     ),
   );
@@ -131,7 +134,7 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
 
 /** The record of a project, unless it is offline for a reason of its own. Then nobody changes it. */
 export async function openToChange({ id, name }: Project) {
-  const project = await site.data.projects.get(
+  const project = await site.system.data.projects.get(
     { id },
     {
       include: { liveBuild: true, refusedBuild: true },
@@ -151,7 +154,7 @@ export async function openToChange({ id, name }: Project) {
 
 /** A build of which `offerBuild` missed nothing. */
 export async function findBuild({ id: projectId, name }: Project, hash: string) {
-  const build = await site.data.builds.get({ projectId, hash });
+  const build = await site.system.data.builds.get({ projectId, hash });
   if (!build)
     throw new Refused({
       reason: `${name} has no build ${hash}. \`npx pakshi deploy\` uploads one.`,
@@ -169,7 +172,7 @@ export async function offerBuild(project: Project, manifest: BuildManifest) {
   await limitTo(120, "offer", project.id);
   const { build, missing } = foundIn(await openPlatform().offerBuild(project, manifest));
   if (!missing.length)
-    await site.data.builds.upsert(
+    await site.system.data.builds.upsert(
       { projectId: project.id, hash: build },
       { format: manifest.definition.format },
     );

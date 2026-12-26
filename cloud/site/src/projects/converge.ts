@@ -35,7 +35,7 @@ const noRun = { run: null, step: null, trouble: null } as const;
 
 /** A release that visitors get has to be in the record first. See `known` in cloud/projects. */
 const noteRelease = (projectId: string) => async (release: number) => {
-  await site.data.projects.update(projectId, { newestRelease: release });
+  await site.system.data.projects.update(projectId, { newestRelease: release });
 };
 
 /** Asks the platform for what is wanted. For an upgrade, any failure is a refusal: the site has to go on. */
@@ -77,7 +77,7 @@ async function stopForOldRecord(
 ) {
   const hasDeployed = wantedBuild !== null && wantedBuild.id !== liveBuildId && !isOffline(project);
   if (hasDeployed)
-    await site.data.builds.update(wantedBuild.id, {
+    await site.system.data.builds.update(wantedBuild.id, {
       problem:
         "Pakshi Cloud was brought back from a backup and doesn't know the last releases of this project yet. Your site and its data are as they were. We look at it, and then you can deploy again.",
     });
@@ -128,7 +128,7 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
   const isOfRuntime = isUpgrade(project) && !wasLive;
   // Only the first refusal is about what somebody asked for.
   if (!isOfRuntime && project.refusedBuildId === null)
-    await site.data.builds.update(wantedBuild.id, { problem: reason });
+    await site.system.data.builds.update(wantedBuild.id, { problem: reason });
   const changes = {
     ...live,
     wantedBuildId: live.liveBuildId,

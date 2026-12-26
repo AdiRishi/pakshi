@@ -76,8 +76,6 @@ const many = { list: "accounts.list", version: "version" } as const;
 /** From `accounts.open`. If the account has changed since, that is refused with `condition`. */
 const versionSeen = { version: Schema.optionalKey(Schema.String) };
 
-/** `site.accounts` asks for these in a page as well, where its own code checks who is there. */
-const site = { visitor: true } as const;
 const reading = { staff: { can: "people.read" } } as const;
 const changing = { staff: { can: "people.edit" } } as const;
 
@@ -101,7 +99,7 @@ export const accounts = contract("accounts", {
       says: "The account of the visitor, or `null` if nobody is signed in.",
       input: {},
       output: Schema.NullOr(Account),
-      who: site,
+      who: { visitor: true },
       reads: true,
     }),
     get: operation({
@@ -110,7 +108,6 @@ export const accounts = contract("accounts", {
         by: Schema.Union([Schema.Struct(id), Schema.Struct({ email: Schema.String })]),
       },
       output: Schema.NullOr(Account),
-      who: site,
       reads: true,
     }),
     page: operation({
@@ -120,7 +117,6 @@ export const accounts = contract("accounts", {
         ...siteListing,
       },
       output: Schema.Struct(sitePageOf(Account)),
-      who: site,
       reads: true,
     }),
     add: operation({
@@ -140,7 +136,6 @@ export const accounts = contract("accounts", {
         ),
       },
       output: Account,
-      who: site,
       waits: true,
       thing: "account",
     }),
@@ -149,7 +144,6 @@ export const accounts = contract("accounts", {
       /** A value, or `{ add: n }` for a number. */
       input: { ...id, changes: Values },
       output: Account,
-      who: site,
       waits: true,
       thing: "account",
     }),

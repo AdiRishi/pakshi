@@ -6,13 +6,13 @@ import { CHENNAI, hoursAfter, momentIn, timeIn, weekdayOf } from "../when";
 /** The visit and its link, or `null` if it was cancelled. */
 async function readVisit(kind: "class" | "lesson", id: string) {
   if (kind === "lesson") {
-    const lesson = await site.data.lessons.get({ id }, { include: { account: true } });
-    const { callLink } = await site.data.teaching.get({ withPrivate: true });
+    const lesson = await site.system.data.lessons.get({ id }, { include: { account: true } });
+    const { callLink } = await site.system.data.teaching.get({ withPrivate: true });
     return lesson && { ...lesson, what: "Your lesson", callLink };
   }
-  const booking = await site.data.bookings.get({ id }, { include: { account: true } });
+  const booking = await site.system.data.bookings.get({ id }, { include: { account: true } });
   const weekly =
-    booking && (await site.data.classes.get({ id: booking.classId }, { withPrivate: true }));
+    booking && (await site.system.data.classes.get({ id: booking.classId }, { withPrivate: true }));
   return weekly && { ...booking, what: weekly.title, callLink: weekly.callLink };
 }
 
@@ -31,7 +31,7 @@ export const sendCallLinks = site.workflow("call-links", {
         const to = visit?.account?.email;
         if (!to) return;
         const { what, callLink, timeZone } = visit;
-        await site.email.send({
+        await site.system.email.send({
           to,
           subject:
             hours === 1
@@ -61,15 +61,15 @@ site.action("classes", "call-off", {
     if (weekdayOf(day) !== weekly.weekday)
       return `Nothing is called off. This class is on ${weekly.weekday}s, and that day is a ${weekdayOf(day)}.`;
     const starts = site.at(day, weekly.time);
-    await site.data.daysOff.upsert({ classId: weekly.id, starts }, {});
+    await site.system.data.daysOff.upsert({ classId: weekly.id, starts }, {});
     let told = 0;
     const toCall: string[] = [];
-    for await (const { id, paymentId, account, timeZone } of site.data.bookings.all({
+    for await (const { id, paymentId, account, timeZone } of site.system.data.bookings.all({
       where: { classId: weekly.id, starts: { gte: starts, lte: starts } },
       include: { account: true },
     })) {
       if (account?.email) {
-        await site.email.send({
+        await site.system.email.send({
           to: account.email,
           subject: `No class on ${momentIn(timeZone, starts)}`,
           text: `${why}\n\nYou get back what you paid with. Choose another day here: ${site.url("/classes")}`,
@@ -77,7 +77,7 @@ site.action("classes", "call-off", {
         });
         told += 1;
       } else toCall.push(howToReach(account));
-      if (paymentId) await site.payments.refund(paymentId);
+      if (paymentId) await site.system.payments.refund(paymentId);
     }
     const others = toCall.length ? ` Tell these yourself: ${toCall.join("; ")}.` : "";
     return `Called off. ${told} ${told === 1 ? "person has" : "people have"} an email.${others}`;
@@ -89,16 +89,16 @@ site.action("lessons", "cancel", {
   needs: "payments.refund",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
   async run({ record: { id, starts, timeZone, paymentId }, input: { why } }) {
-    const lesson = await site.data.lessons.get({ id }, { include: { account: true } });
+    const lesson = await site.system.data.lessons.get({ id }, { include: { account: true } });
     const account = lesson?.account;
     if (account?.email)
-      await site.email.send({
+      await site.system.email.send({
         to: account.email,
         subject: `No lesson on ${momentIn(timeZone, starts)}`,
         text: `${why}\n\nYour money is on its way back. Choose another time here: ${site.url("/lessons")}`,
         once: `off:${id}`,
       });
-    if (paymentId) await site.payments.refund(paymentId);
+    if (paymentId) await site.system.payments.refund(paymentId);
     return account?.email
       ? "Cancelled. The time is free again."
       : `Cancelled. The time is free again. Tell them yourself: ${howToReach(account)}.`;
@@ -111,7 +111,7 @@ site.action("openHours", "repeat", {
   input: { weeks: field.number({ min: 1, max: 12, default: 4, label: "For how many weeks?" }) },
   async run({ record: { starts, ends }, input: { weeks } }) {
     const inWeeks = (at: Date, week: number) => hoursAfter(at, week * 7 * 24);
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       for (let week = 1; week <= weeks; week += 1)
         data.openHours.create({ starts: inWeeks(starts, week), ends: inWeeks(ends, week) });
     });

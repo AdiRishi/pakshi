@@ -15,13 +15,13 @@ const yes = { wedding: "Yes", walk: "No", main: "Vegan", allergies: "", bus: fal
 /** Makes a household, and answers for all of it with its own link. */
 function invite(name: string, people: number, invitedTo: readonly Part[] = ["wedding", "walk"]) {
   return guest.run(async () => {
-    const { id } = await site.data.households.create({ name, invitedTo });
-    const ids = await site.batch((data) =>
+    const { id } = await site.system.data.households.create({ name, invitedTo });
+    const ids = await site.system.batch((data) =>
       Array.from({ length: people }, (_, place) =>
         data.guests.create({ householdId: id, name: `${name} ${place + 1}` }),
       ),
     );
-    const household = await site.data.households.get({ id }, { withPrivate: true });
+    const household = await site.system.data.households.get({ id }, { withPrivate: true });
     if (!household) throw new Error("The household is gone.");
     const { token } = household.link;
     return {
@@ -97,7 +97,9 @@ describe("the bus", () => {
 
 describe("the barn", () => {
   beforeAll(async () => {
-    const taken = await guest.run(() => site.data.guests.count({ where: { wedding: "Yes" } }));
+    const taken = await guest.run(() =>
+      site.system.data.guests.count({ where: { wedding: "Yes" } }),
+    );
     const many = await Promise.all([invite("Many", 60), invite("Others", 59 - taken)]);
     for (const household of many) await household.answer();
   });
@@ -108,6 +110,8 @@ describe("the barn", () => {
     expect((await pair.read()).guests).toMatchObject([{ wedding: null }, { wedding: null }]);
     expect(await pair.answer((place) => ({ ...yes, wedding: place ? "Yes" : "No" }))).toBe("saved");
     expect(await pair.answer((place) => ({ ...yes, wedding: place ? "No" : "Yes" }))).toBe("saved");
-    expect(await guest.run(() => site.data.guests.count({ where: { wedding: "Yes" } }))).toBe(120);
+    expect(
+      await guest.run(() => site.system.data.guests.count({ where: { wedding: "Yes" } })),
+    ).toBe(120);
   });
 });

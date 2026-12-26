@@ -157,7 +157,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
 
   return {
     queue,
-    /** `site.email.send`, from a visitor's request or from the event or job that `run` names. */
+    /** `site.system.email.send`, from a visitor's request or from the event or job that `run` names. */
     send: (
       { to, subject = "Hello", text = "See you soon.", ...more }: Asks,
       from: { run?: string; extension?: string } = {},

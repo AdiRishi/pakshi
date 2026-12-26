@@ -103,6 +103,7 @@ async function open(storage: SiteStorage) {
           extension: null,
           files: [],
           visitor: null,
+          browser: null,
           staff: null,
           pressedBy: null,
           actor: "business",

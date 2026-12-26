@@ -72,7 +72,7 @@ export const openKeys = createServerFn()
       (await listKeys(project.id)).map(async ({ id, name, madeBy, usedAt }) => ({
         id,
         name,
-        madeBy: (await site.accounts.get({ id: madeBy }))?.email ?? null,
+        madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
         used: usedAt && say(usedAt),
       })),
     );

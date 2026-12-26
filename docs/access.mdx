@@ -55,10 +55,10 @@ export const redeemVoucher = createServerFn({ method: "POST" })
   .validator(z.object({ code: z.string().trim() }))
   .handler(async ({ data }) => {
     const { id: accountId } = await site.accounts.require();
-    const voucher = await site.data.vouchers.get({ code: data.code });
+    const voucher = await site.system.data.vouchers.get({ code: data.code });
     if (!voucher) return "We don't know this code.";
     try {
-      await site.data.vouchers.update(voucher.id, { used: true }, { if: { used: false } });
+      await site.system.data.vouchers.update(voucher.id, { used: true }, { if: { used: false } });
     } catch (error) {
       if (refused(error, "condition")) return "Somebody has used this code.";
       throw error;
@@ -173,7 +173,7 @@ import { site } from "../site";
 
 site.on("access.started", async ({ account, collection }) => {
   if (collection !== "articles" || !account.email) return;
-  await site.email.send({
+  await site.system.email.send({
     to: account.email,
     subject: "Welcome",
     text: `Everything is open to you now: ${site.url("/")}`,
@@ -187,7 +187,7 @@ site.job("ends-soon", {
     for await (const { account, grants } of site.system.access.holders("articles")) {
       const lasts = grants.some(({ until }) => !until || until > soon);
       if (!lasts && account.email)
-        await site.email.send({
+        await site.system.email.send({
           to: account.email,
           subject: "Two weeks left",
           text: `Stay with us: ${site.url("/")}`,
@@ -212,7 +212,7 @@ site.job("ends-soon", {
 | Message | What to do |
 | --- | --- |
 | `Access belongs to accounts` | Add `accounts` to the definition. |
-| `A job has no visitor. Pass { accountId }.` | Name the account in `has`. |
+| `This runs without a visitor, so site has nobody to act for` | In a handler, use `site.system.access.has` with `{ accountId }`. |
 | `opens is empty.` | Pass at least one ID, or `"all"`. |
 | `until isn't a time that is still to come.` | Work out the end from `site.now()` or `site.today()`. |
-| `There is no account ...` | Create it with `site.accounts.add` first. |
+| `There is no account ...` | Create it with `site.system.accounts.add` first. |

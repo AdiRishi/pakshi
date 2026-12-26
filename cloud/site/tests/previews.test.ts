@@ -19,7 +19,9 @@ const read = async (address: string) => {
 /** A week is too long for a test, because the clock stops for every job. */
 const letItsTimePass = async ({ visitor, projectId }: Invited) => {
   await visitor.run(() =>
-    site.data.projects.update(projectId, { previewUntil: new Date(site.now().getTime() + 60_000) }),
+    site.system.data.projects.update(projectId, {
+      previewUntil: new Date(site.now().getTime() + 60_000),
+    }),
   );
   await local.advance("6 minutes");
 };
@@ -152,8 +154,8 @@ it("keeps a preview through a deployment and a new Runtime, if that takes its bu
   // As a build from long ago that somebody looks at again.
   expect((await show(uma, "one")).address).toBe(address);
   await uma.visitor.run(async () => {
-    const id = (await site.data.projects.get({ id: uma.projectId }))?.previewBuildId ?? "";
-    await site.data.builds.update(id, { format: 0 });
+    const id = (await site.system.data.projects.get({ id: uma.projectId }))?.previewBuildId ?? "";
+    await site.system.data.builds.update(id, { format: 0 });
   });
   await upgrade("8.0.0-next");
   expect((await uma.status()).preview).toBeNull();

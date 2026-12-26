@@ -323,7 +323,7 @@ it("keeps a field that the site hides from staff out of everything that Studio g
   const olga = await openAsOwner();
   const id = crypto.randomUUID();
   const values = { family: "Okafor", concern: "Asked us not to phone." };
-  const written = { change: "create", collection: "visits", mine: false, id, values };
+  const written = { change: "create", collection: "visits", id, values };
   await askAsSite("data.write", { changes: [written] });
 
   const visits = { collection: "visits", show: "all" } as const;
@@ -374,7 +374,6 @@ it("keeps a field that the site hides from staff out of everything that Studio g
   expect(JSON.stringify(await readEmails())).not.toContain("Lost my job");
   const { ok } = await askAsSite("data.get", {
     collection: "visits",
-    mine: false,
     language: null,
     include: [],
     withPrivate: false,

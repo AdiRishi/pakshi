@@ -14,9 +14,8 @@ export interface GivenId {
 }
 
 /** The writes of one collection as messages, for a call of their own or for a batch. */
-export function changesOf(scope: Scope, name: string, mine: boolean) {
+export function changesOf(scope: Scope, name: string) {
   const { fields, fullName } = collectionOf(scope, name);
-  const target = { collection: fullName, mine };
   const encode = (values: ValueObject, files: File[]) =>
     encodeRecord(fields, values, { name, files });
   const condition = (options: Condition = {}) => ({
@@ -28,14 +27,14 @@ export function changesOf(scope: Scope, name: string, mine: boolean) {
     create: (values: ValueObject, { id = newId() }: GivenId = {}, files: File[]) =>
       ({
         change: "create",
-        ...target,
+        collection: fullName,
         id,
         values: encode(values, files),
       }) satisfies Change,
     update: (id: string, values: ValueObject, options: Condition | undefined, files: File[]) =>
       ({
         change: "update",
-        ...target,
+        collection: fullName,
         id,
         values: encode(values, files),
         ...condition(options),
@@ -43,7 +42,7 @@ export function changesOf(scope: Scope, name: string, mine: boolean) {
     upsert: (key: ValueObject, values: ValueObject, files: File[]) =>
       ({
         change: "upsert",
-        ...target,
+        collection: fullName,
         id: newId(),
         key: encode(key, files),
         values: encode(values, files),
@@ -51,7 +50,7 @@ export function changesOf(scope: Scope, name: string, mine: boolean) {
     delete: (id: string, options: Condition & { readonly forever?: boolean } = {}) =>
       ({
         change: "delete",
-        ...target,
+        collection: fullName,
         id,
         ...condition(options),
         forever: options.forever ?? false,

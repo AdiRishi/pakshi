@@ -11,7 +11,7 @@ import type { SiteCollections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { present } from "./present.ts";
 import { columnsOf, type SavedRow, visible } from "./rows.ts";
-import { chooseLanguage } from "./scope.ts";
+import { asksForThemselves, chooseLanguage, readableTo } from "./scope.ts";
 
 const listOf = (value: Json | undefined): readonly string[] =>
   (Array.isArray(value) ? value : [value ?? null]).filter(Predicate.isString);
@@ -57,13 +57,19 @@ export const include = Effect.fnUntraced(function* (
       collection: collection.name,
     });
 
+  const reachable = yield* Effect.forEach(wanted, ({ target }) => readableTo(target, "e"));
   const found = yield* batch(
-    wanted.map(({ name, target }) => {
+    wanted.map(({ name, target }, index) => {
+      const { text: theirs, values } = reachable[index] ?? { text: "0", values: [] };
       const ids = JSON.stringify([...new Set(rows.flatMap((row) => listOf(row[name])))]);
       const text = `SELECT ${columnsOf(target, "e", false)} FROM ${target.source} e
         WHERE e.id IN (SELECT value FROM json_each(?)) AND ${visible(target, "e")}
-        ${isContent(target.definition) ? "AND e.language = ?" : ""}`;
-      return sql.unsafe<SavedRow>(text, isContent(target.definition) ? [ids, language] : [ids]);
+        AND ${theirs} ${isContent(target.definition) ? "AND e.language = ?" : ""}`;
+      return sql.unsafe<SavedRow>(text, [
+        ids,
+        ...values,
+        ...(isContent(target.definition) ? [language] : []),
+      ]);
     }),
   );
   const added = yield* Effect.forEach(wanted, ({ name, included, target, many }, index) =>
@@ -82,13 +88,15 @@ export const include = Effect.fnUntraced(function* (
     const fields = [...(withAccount ? ["accountId"] : []), ...named.map(({ name }) => name)];
     const ids = [...new Set(rows.flatMap((row) => fields.flatMap((name) => listOf(row[name]))))];
     const accounts = yield* (yield* Accounts).describe(ids);
-    if (withAccount) added.push((row) => ["account", accounts.get(textOf(row.accountId)) ?? null]);
-    // Whoever reads the record learns who it is, and nothing else about them.
-    for (const { name, included } of named)
-      added.push((row) => {
-        const person = accounts.get(textOf(row[name]));
-        return [included, person ? { id: person.id, name: person.name } : null];
-      });
+    const isForThemselves = yield* asksForThemselves;
+    // A visitor learns who somebody is, and nothing else about them.
+    const describe = (id: Json | undefined): Json => {
+      const person = accounts.get(textOf(id));
+      if (!person) return null;
+      return isForThemselves ? { id: person.id, name: person.name } : { ...person };
+    };
+    if (withAccount) added.push((row) => ["account", describe(row.accountId)]);
+    for (const { name, included } of named) added.push((row) => [included, describe(row[name])]);
   }
   return rows.map((row): Row => ({
     ...row,
