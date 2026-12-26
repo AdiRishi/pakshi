@@ -6,10 +6,10 @@ import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
 import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { checkAnswer } from "./check-answer.ts";
 import { hideFailure } from "./hide-failure.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { readInput } from "./read-input.ts";
-import { refusePromises } from "./refuse-promises.ts";
 import { sendFile } from "./send-file.ts";
 import type { Answered, Awaitable, Query, QueryOptions } from "./types.ts";
 import { whoIsHere } from "./who-is-here.ts";
@@ -58,7 +58,7 @@ export function query(written: Written | Run) {
     // SAFETY: The input was read by the fields that the type of `run` comes from.
     const answer = await run({ input: values, account } as never);
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
-    refusePromises(answer);
+    checkAnswer(answer);
     return answer;
   }
   const read = async (given: ValueObject = {}) => {

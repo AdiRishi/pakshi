@@ -301,6 +301,11 @@ it.each([
     "take the text of src/site.ts to the browser",
   ],
   [
+    "the text of the site in a web worker",
+    { ...startsWorker, "src/sums.ts": `import text from "./site.ts?raw";\npostMessage(text);` },
+    "take the text of src/site.ts to the browser",
+  ],
+  [
     "the site in a web worker",
     {
       ...startsWorker,
