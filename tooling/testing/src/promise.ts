@@ -87,7 +87,10 @@ const saysNothing = (name: string, value: Json) =>
 const emptyObject = `{"not":{"type":"null"}}`;
 
 function describe(schema: Schema.Top): Described {
-  const { schema: shape, definitions } = Schema.toJsonSchemaDocument(Schema.toCodecJson(schema));
+  const { schema: shape, definitions } = Schema.toJsonSchemaDocument(Schema.toCodecJson(schema), {
+    // Otherwise Effect leaves out what is in a record whose names have a limit, such as the fields.
+    onExcessProperty: "error",
+  });
   const text = JSON.stringify({ shape, names: definitions }, (name, value: Json) =>
     saysNothing(name, value) ? undefined : value,
   ).replaceAll(emptyObject, `{"type":"object","additionalProperties":true}`);
