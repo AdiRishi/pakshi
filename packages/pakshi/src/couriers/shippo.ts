@@ -3,6 +3,7 @@ import type {
   BookingAnswer,
   CourierAddress,
   CourierOffer,
+  Json,
   ParcelStanding,
 } from "@repo/definition/wire";
 
