@@ -47,7 +47,7 @@ export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
 export type { Order } from "./lists/cursor.ts";
 export { checkLimit, readPage } from "./lists/page.ts";
-export type { Module } from "./module.ts";
+export type { Module, Pages } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
 export { answerTo } from "./operations/hook.ts";
 export { ModuleFailed } from "./operations/in-one-go.ts";

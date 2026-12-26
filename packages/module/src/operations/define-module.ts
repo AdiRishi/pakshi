@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import type { Call } from "../calls/call.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import { decodeInput } from "../calls/input.ts";
-import type { Module } from "../module.ts";
+import type { Module, Pages } from "../module.ts";
 import type { HookAnswer } from "./hook.ts";
 import type { AnyOperation, AnyOperations, Contract } from "./operation.ts";
 import { type Runnable, runnable } from "./run.ts";
@@ -37,19 +37,23 @@ interface AnyHookAnswer {
   readonly hook: string;
   readonly run: object;
 }
+type ServicesOfPages<All> = All extends Pages<infer Services> ? Services : never;
 type ServicesOfWork<Work> = Work extends Runnable<infer Services> | HookAnswer<infer Services>
   ? Services
   : never;
 
-type Parts<Services, Done, Work, Answers> = Omit<
+type Parts<Services, Done, Work, Answers, Shown> = Omit<
   Module<Services>,
-  "id" | "operations" | "work" | "calls" | "staff" | "jobs" | "answers"
+  "id" | "operations" | "work" | "calls" | "staff" | "jobs" | "answers" | "pages" | "pagesInPreview"
 > & {
   readonly handlers: Done;
   /** Its work for later, as in `doing(sendJob, send)`. */
   readonly jobs?: Work;
   /** What it does at the hooks of others, as in `answerTo(accounts, "erased", forget)`. */
   readonly answers?: Answers;
+  /** As in `Module`. */
+  readonly pages?: Shown;
+  readonly pagesInPreview?: Shown;
 };
 
 type Defined<Services> = Module<Services> & Required<Pick<Module<Services>, "operations" | "work">>;
@@ -67,15 +71,19 @@ export function defineModule<
   Done extends Handlers<Operations>,
   const Work extends readonly AnyWork[] = [],
   const Answers extends readonly AnyHookAnswer[] = [],
+  Shown extends object = never,
 >(
   contract: Contract<Id, Operations>,
   parts: Parts<
-    ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]>,
+    ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]> | ServicesOfPages<Shown>,
     Done & { readonly [Name in Exclude<keyof Done, keyof Operations>]: Unknown<Name> },
     Work,
-    Answers
+    Answers,
+    Shown
   >,
-): Defined<ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]>>;
+): Defined<
+  ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]> | ServicesOfPages<Shown>
+>;
 export function defineModule<Name extends string, Services>(
   { id, operations }: Contract<string, Readonly<Record<Name, AnyOperation>>>,
   {
@@ -86,7 +94,8 @@ export function defineModule<Name extends string, Services>(
     Services,
     Readonly<Record<Name, Handler<AnyOperation, Services>>>,
     readonly Runnable<Services>[],
-    readonly HookAnswer<Services>[]
+    readonly HookAnswer<Services>[],
+    Pages<Services>
   >,
 ): Defined<Services> {
   const all = Record.map(

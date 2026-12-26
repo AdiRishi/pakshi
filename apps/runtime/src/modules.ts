@@ -1,12 +1,13 @@
+import type { Access } from "@repo/access";
 import { accessModule } from "@repo/access/runtime";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accountsModule } from "@repo/accounts/runtime";
-import type { Collections, Published } from "@repo/data";
+import type { Collections, Published, Records } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
 import { type Delivery, emailModule } from "@repo/email/runtime";
 import type { Files, Shelf } from "@repo/files";
-import { filesModule } from "@repo/files/runtime";
+import { type FileServices, filesModule } from "@repo/files/runtime";
 import {
   activityModule,
   allBackupRules,
@@ -36,10 +37,12 @@ import { searchModule, type SearchIndex } from "@repo/search/runtime";
 import { shopModule } from "@repo/shop/runtime";
 import { staffModule } from "@repo/staff/runtime";
 import { transcriptsModule } from "@repo/transcripts/runtime";
+import * as Layer from "effect/Layer";
 
 import { findProvider } from "./providers.ts";
 
 type Services =
+  | Access
   | Books
   | Accounts
   | CurrentAccount
@@ -48,6 +51,7 @@ type Services =
   | Email
   | Events
   | Files
+  | FileServices
   | Shelf
   | Jobs
   | Limits
@@ -57,6 +61,7 @@ type Services =
   | WorkersAi
   | Collections
   | Published
+  | Records
   | Providers
   | SearchIndex;
 
@@ -87,6 +92,13 @@ export const modules: readonly Module<Services>[] = [
   attentionModule(parts),
   findModule(parts),
 ];
+
+/** What visitors open under `/pakshi/`, and what a build has of it that only staff look at. */
+export const pages = Layer.mergeAll(Layer.empty, ...modules.flatMap(({ pages }) => pages ?? []));
+export const pagesInPreview = Layer.mergeAll(
+  Layer.empty,
+  ...modules.flatMap(({ pagesInPreview }) => pagesInPreview ?? []),
+);
 
 export const backupRules = allBackupRules(modules);
 

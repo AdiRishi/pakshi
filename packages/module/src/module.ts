@@ -1,6 +1,8 @@
 import type { SiteDefinition, UnusedValues } from "@repo/definition";
 import type { Said } from "@repo/definition/texts";
 import type * as Effect from "effect/Effect";
+import type * as HttpRouter from "effect/http/HttpRouter";
+import type * as Layer from "effect/Layer";
 import type { Statement } from "effect/sql/Statement";
 
 import type { ReadThing } from "./activity/thing.ts";
@@ -17,6 +19,13 @@ import type { HookAnswer } from "./operations/hook.ts";
 import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
 
+/** Addresses of the site that a module answers, as `pageRoutes` or `HttpRouter` make them. */
+export type Pages<Services> = Layer.Layer<
+  never,
+  never,
+  HttpRouter.HttpRouter | HttpRouter.Request<"Requires", Call> | Services
+>;
+
 /**
  * One thing that Pakshi can do. The handlers of its calls and jobs are layers, which `apps/runtime`
  * joins. This says the rest: what the module keeps, and what others can ask it for.
@@ -31,6 +40,10 @@ export interface Module<Services = never> {
   readonly work?: readonly Runnable<Services>[];
   /** What it does when another module tells of something, made with `answerTo`. */
   readonly answers?: readonly HookAnswer<Services>[];
+  /** What visitors open on the site's own address, under `/pakshi/`. */
+  readonly pages?: Pages<Services>;
+  /** Those that a build has too that only staff look at. Without it, none, because it can't save. */
+  readonly pagesInPreview?: Pages<Services>;
   /**
    * The name of its texts for staff, if it isn't `<id>.staff`. For each operation that leaves a line in
    * the activity log they have a sentence, `did.<operation>`.
