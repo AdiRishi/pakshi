@@ -74,6 +74,25 @@ const article = {
             ],
           },
           {
+            type: "table",
+            content: [
+              {
+                type: "tableRow",
+                content: [
+                  {
+                    type: "tableHeader",
+                    attrs: { colspan: 1, rowspan: 1 },
+                    content: [{ type: "paragraph", content: [text("Wind")] }],
+                  },
+                  {
+                    type: "tableCell",
+                    content: [{ type: "paragraph", content: [text("90 km/h")] }],
+                  },
+                ],
+              },
+            ],
+          },
+          {
             type: "block",
             attrs: {
               id: "b1",
@@ -145,6 +164,9 @@ it("shows an article from the server, with its data in a form that the browser c
   expect(html).not.toContain("width=1280");
   expect(html).toContain("--pakshi-focus:25% 50%");
   expect(html).toContain('<h2>The night</h2><p><a href="/tides">Read this</a> or that</p>');
+  expect(html).toMatch(
+    /<table><tbody><tr><th[^>]*><p>Wind<\/p><\/th><td><p>90 km\/h<\/p><\/td><\/tr>/u,
+  );
   expect(html).toContain("<q>Stay in. 2026</q>");
   expect(html).toMatch(/<b>Rs\s?25\.00<\/b>/u);
   // What the browser gets to start from.
