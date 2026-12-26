@@ -1,4 +1,5 @@
 import { write } from "@repo/definition/texts";
+import { signInPage } from "@repo/definition/wire";
 import { isAddress } from "@repo/email";
 import { Call } from "@repo/module/runtime";
 import {
@@ -25,7 +26,6 @@ import { googleOrigin, googlePath } from "../sign-in/google.ts";
 import { mayEmail } from "../sign-in/limits.ts";
 import { forVisitors } from "../texts/index.ts";
 import { showCodeForm } from "./code.ts";
-import { signInPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 
 /** What a form sent under a name. A file under it counts as nothing. */
@@ -74,7 +74,7 @@ export const showSignIn = Effect.fnUntraced(function* (
   ${
     hasEmail &&
     formTo(
-      { to: signInPath },
+      { to: signInPage },
       hidden("returnTo", returnTo),
       parts.input({
         name: "email",
@@ -143,7 +143,7 @@ export const sendCode = Effect.fnUntraced(function* (
 export const signInRoutes = [
   accountRoute<PageServices>(
     "GET",
-    signInPath,
+    signInPage,
     Effect.fnUntraced(function* (visit) {
       const { href } = yield* addressAfter(
         visit,
@@ -156,7 +156,7 @@ export const signInRoutes = [
   ),
   accountRoute<PageServices>(
     "POST",
-    signInPath,
+    signInPage,
     Effect.fnUntraced(function* (visit, form) {
       const { href } = yield* addressAfter(visit, textIn(form, "returnTo"));
       const { signInWith } = yield* Effect.orDie(accountSettings);

@@ -1,10 +1,10 @@
 import { chooseLanguage } from "@repo/definition/texts";
+import { signInPage } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import { Call, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { invitationEmail } from "../emails.ts";
-import { signInPath } from "../pages/paths.ts";
 import { type AccountRow, accountSettings } from "./rows.ts";
 
 /** Words for one invitation. Without them, it says what staff or Pakshi say in every one. */
@@ -32,7 +32,7 @@ export const emailInvitation = Effect.fnUntraced(function* (
       site,
       from: textOf(from) ?? site,
       to,
-      link: new URL(pages.signIn ?? signInPath, (yield* Site).address).href,
+      link: new URL(pages.signIn ?? signInPage, (yield* Site).address).href,
       withCode: signInWith.includes("email"),
       instead: { subject: textOf(subject), opening: textOf(text) },
     },

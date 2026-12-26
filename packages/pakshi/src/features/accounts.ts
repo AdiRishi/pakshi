@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import type {
   Checked,
   Changes,
@@ -126,7 +127,7 @@ export interface Invitation {
 type FoundAccount = Account & ValueObject;
 
 /** Pakshi's own page, unless the site has one. */
-export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? "/pakshi/sign-in";
+export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? signInPage;
 
 export function accountsClient({ ask, definition }: Scope) {
   const current = async (): Promise<FoundAccount | null> =>

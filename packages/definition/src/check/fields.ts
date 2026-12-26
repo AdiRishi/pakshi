@@ -2,6 +2,7 @@ import { storedName, type FieldDefinition, type Fields } from "../fields/fields.
 import { isTranslated } from "../fields/translated.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
 import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
+import { findTwice } from "./find.ts";
 import { isName } from "./names.ts";
 
 /**
@@ -113,7 +114,7 @@ function checkField(
         );
       break;
     case "select": {
-      const twice = field.options.find((option, index) => field.options.indexOf(option) !== index);
+      const twice = findTwice(field.options);
       if (!field.options.length)
         problems.push(`${place} has no options, so nobody could choose one. Add them.`);
       if (twice !== undefined)
@@ -122,9 +123,7 @@ function checkField(
     }
     case "amount":
     case "price": {
-      const twice = field.currencies.find(
-        (currency, index) => field.currencies.indexOf(currency) !== index,
-      );
+      const twice = findTwice(field.currencies);
       if (!field.currencies.length)
         problems.push(`${place} has no currencies, so it could hold no amount. Add them.`);
       if (twice !== undefined)

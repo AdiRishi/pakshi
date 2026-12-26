@@ -1,7 +1,6 @@
 export type { LeftBehind, UnusedValues } from "./site/left-behind.ts";
 export {
   storedName,
-  type BlockLabels,
   type FieldDefinition,
   type FieldKind,
   type Fields,
@@ -26,9 +25,9 @@ export type {
   CollectionDefinition,
   Handlers,
   SiteDefinition,
-  SiteLook,
   Where,
 } from "./site/site.ts";
+export type { SiteLook } from "./site/look.ts";
 export {
   type Needs,
   type PartPermission,

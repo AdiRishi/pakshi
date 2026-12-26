@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import {
   button,
   form as formTo,
@@ -18,7 +19,7 @@ import { useCode } from "../sign-in/code.ts";
 import { codeMinutes, readCode } from "../sign-in/digits.ts";
 import { enter } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
-import { codePath, detailsAddress, signInAddress, signInPath } from "./paths.ts";
+import { codePath, detailsAddress, signInAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { addressAfter, showSignIn, textIn } from "./sign-in.ts";
 
@@ -50,7 +51,7 @@ export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWr
     )}
     <div class="others">
       ${formTo(
-        { to: signInPath },
+        { to: signInPage },
         hidden("returnTo", returnTo),
         hidden("email", email),
         button(say("another"), "plain"),

@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import { Call, Settings } from "@repo/module/runtime";
 import type { Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -6,7 +7,7 @@ import * as Redacted from "effect/Redacted";
 import { Auth } from "./auth.ts";
 import { authPath } from "./better-auth.ts";
 
-export const googlePath = "/pakshi/sign-in/google";
+export const googlePath = `${signInPage}/google` as const;
 /** Better Auth decides where Google sends somebody back to. */
 export const googleReturnPath = `${authPath}/callback/google` as const;
 export const googleOrigin = "https://accounts.google.com";

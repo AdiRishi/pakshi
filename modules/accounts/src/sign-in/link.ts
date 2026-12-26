@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import { isAddress } from "@repo/email";
 import { Call, lineFor, Refusal, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,7 @@ import { personThing } from "../people/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { codeFor } from "./code.ts";
 
-export const linkPath = "/pakshi/sign-in/link";
+export const linkPath = `${signInPage}/link` as const;
 
 /**
  * For the command line, whose user already has power over everything. It lets somebody try a site
