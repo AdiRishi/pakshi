@@ -1,5 +1,12 @@
 import type { SiteDefinition } from "@repo/definition";
-import { findText, isPlural, type Reader, readerOf, write } from "@repo/definition/texts";
+import {
+  findText,
+  isPlural,
+  type Reader,
+  readerOf,
+  type Said,
+  write,
+} from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
@@ -38,7 +45,9 @@ const pakshisTexts = ({ texts }: Pick<Kind, "texts">, reader: Reader) => {
  * nobody finds emails about orders on a site without a shop.
  */
 const isSent = ({ id, to }: Pick<ShownEmail, "id" | "to">, site: SiteDefinition) =>
-  site.email !== undefined && to === "visitors" && Object.hasOwn(site, id.split(".")[0] ?? "");
+  site.email !== undefined &&
+  to === "visitors" &&
+  Object.entries(site).some(([part, value]) => value !== undefined && id.startsWith(`${part}.`));
 
 /** What staff do with the emails to visitors. `emails` are those of all modules. */
 export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]) => {
@@ -113,17 +122,49 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     change: Effect.fn("email.change")(function* ({ id, texts }: InputOf<typeof email, "change">) {
       const kind = yield* find(id);
       const staff = yield* staffReader;
-      const checked = yield* Effect.forEach(
+      const looked = yield* Effect.forEach(
         Object.entries(texts),
-        Effect.fnUntraced(function* ([language, own]) {
+        Effect.fnUntraced(function* ([language, changes]) {
           const reader = yield* readerIn(language);
-          const path = `texts.${language}`;
-          return [language, check(kind, own, { reader, staff, path })] as const;
+          const edited = emailPlaces.flatMap((place) => {
+            const change = changes[place];
+            return change ? [{ place, ...change }] : [];
+          });
+          const wanted = Object.fromEntries(edited.map(({ place, to }) => [place, to]));
+          const { own, problems } = check(kind, wanted, {
+            reader,
+            staff,
+            path: `texts.${language}`,
+          });
+          const now = yield* readOwnTexts(kind, language);
+          const says = (place: EmailPlace) => now.texts[place] ?? null;
+          const taken = edited.filter(
+            ({ place, from }) => says(place) !== from && says(place) !== (own[place] ?? null),
+          );
+          return {
+            language,
+            problems,
+            taken: taken.map(({ place }) =>
+              problemAt(place, forStaff.said("change.taken"), { staff, path: `texts.${language}` }),
+            ),
+            // Whoever saves here has read that these places follow Pakshi again.
+            places: new Map(
+              [...now.outdated, ...edited.map(({ place }) => place)].map((place) => [
+                place,
+                own[place] ?? null,
+              ]),
+            ),
+          };
         }),
       );
-      const problems = checked.flatMap(([, result]) => result.problems);
+      const problems = looked.flatMap((one) => one.problems);
       if (problems.length) return yield* refuse(problems);
-      yield* saveOwnTexts(id, new Map(checked.map(([language, { own }]) => [language, own])));
+      const taken = looked.flatMap((one) => one.taken);
+      if (taken.length) return yield* refuse(taken, "condition");
+      yield* saveOwnTexts(
+        id,
+        looked.map(({ language, places }) => ({ language, places })),
+      );
     }),
     send_to_myself: Effect.fn("email.sendToMyself")(function* (
       input: InputOf<typeof email, "send_to_myself">,
@@ -165,15 +206,28 @@ function check(
           : null;
     own[place] = text;
     if (wrong === null) return [];
-    const label = write(forStaff.said(`place.${place}`), staff);
-    return [{ field: "texts", path: `${path}.${place}`, label, message: write(wrong, staff) }];
+    return [problemAt(place, wrong, { staff, path })];
   });
   return { own, problems };
 }
 
-const refuse = (problems: ReturnType<typeof check>["problems"]) =>
+const problemAt = (
+  place: EmailPlace,
+  wrong: Said,
+  { staff, path }: { readonly staff: Reader; readonly path: string },
+) => ({
+  field: "texts",
+  path: `${path}.${place}`,
+  label: write(forStaff.said(`place.${place}`), staff),
+  message: write(wrong, staff),
+});
+
+const refuse = (
+  problems: readonly ReturnType<typeof problemAt>[],
+  code: "invalid" | "condition" = "invalid",
+) =>
   staffRefusal(
-    "invalid",
+    code,
     { lines: problems.map(({ label, message }) => `${label}: ${message}`) },
     { problems },
   );

@@ -2,7 +2,7 @@ import { StaffRefusal } from "@repo/staff-client";
 import { Failed, Loading, Notice, useUi } from "@repo/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
@@ -10,13 +10,15 @@ import type { OpenedEmail } from "./data.ts";
 import { draftOf, type Sentences } from "./sentences.ts";
 import { words } from "./words.ts";
 
-/** What it was before somebody began to type, until they stop. */
-function useSettled<Value>(value: Value) {
-  const [settled, setSettled] = useState(value);
+/** What they were before somebody began to type, until they stop. */
+function useSettled(sentences: Sentences) {
+  const [settled, setSettled] = useState(sentences);
+  const settle = useEffectEvent(() => setSettled(sentences));
+  const all = JSON.stringify(sentences);
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), 400);
+    const timer = setTimeout(() => settle(), 400);
     return () => clearTimeout(timer);
-  }, [value]);
+  }, [all]);
   return settled;
 }
 

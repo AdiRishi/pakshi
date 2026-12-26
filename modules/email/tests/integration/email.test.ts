@@ -244,6 +244,25 @@ it("sends through a provider that the site brings", async () => {
 
 const parcel = { id: "accounts.parcel", language: "en" };
 
+type Site = Awaited<ReturnType<typeof openSite>>;
+/** Changes places of one email in English: what stood there, and what comes in its place. */
+const reword = (
+  site: Site,
+  places: Readonly<Record<string, readonly [from: string | null, to: string]>>,
+) =>
+  site.asStaff(
+    "email.change",
+    {
+      id: parcel.id,
+      texts: {
+        en: Object.fromEntries(
+          Object.entries(places).map(([place, [from, to]]) => [place, { from, to }]),
+        ),
+      },
+    },
+    asEditor,
+  );
+
 it("says what staff wrote, with the values that they chose, and Pakshi's own words after that", async () => {
   const site = await openSite();
   const open = () => site.asStaff("email.open", { id: parcel.id }, asEditor);
@@ -256,14 +275,16 @@ it("says what staff wrote, with the values that they chose, and Pakshi's own wor
     ],
   });
 
-  const change = (en: Record<string, string>) =>
-    site.asStaff("email.change", { id: parcel.id, texts: { en } }, asEditor);
   const own = {
     subject: "Parcel {number}, by <b>bike</b>",
     note: "Ring the bell at the blue door.",
   };
   // The same words as Pakshi's follow Pakshi.
-  await change({ ...own, button: "See where it is" });
+  await reword(site, {
+    subject: [null, own.subject],
+    note: [null, own.note],
+    button: [null, "See where it is"],
+  });
   await site.tell({ to: "asha@home.example", number: "7" });
   const [sent] = await site.emails();
   expect(sent?.subject).toBe("Parcel 7, by <b>bike</b>");
@@ -273,15 +294,37 @@ it("says what staff wrote, with the values that they chose, and Pakshi's own wor
   expect(sent?.html).toContain("<title>Parcel 7, by &lt;b&gt;bike&lt;/b&gt;</title>");
   expect((await open()).languages[0]?.texts).toEqual(own);
 
-  await change({});
+  await reword(site, { subject: [own.subject, ""], note: [own.note, ""] });
   await site.tell({ to: "asha@home.example", number: "8" });
   expect((await site.emails()).at(-1)?.subject).toBe("Order 8 is on its way");
+});
+
+it("keeps what two people change in different places, and asks about the same one", async () => {
+  const site = await openSite();
+  const texts = async () =>
+    (await site.asStaff("email.open", { id: parcel.id }, asEditor)).languages[0]?.texts;
+  // Both have opened the page before anybody saved.
+  await reword(site, { subject: [null, "Parcel {number}"] });
+  await reword(site, { note: [null, "Ring the bell."] });
+  expect(await texts()).toEqual({ subject: "Parcel {number}", note: "Ring the bell." });
+
+  await expect(
+    reword(site, { subject: [null, "Off it goes"], heading: [null, "Hello"] }),
+  ).rejects.toMatchObject({ code: "condition", problems: [{ path: "texts.en.subject" }] });
+  expect(await texts()).toEqual({ subject: "Parcel {number}", note: "Ring the bell." });
+  // Now they have seen it, and theirs stays all the same.
+  await reword(site, { subject: ["Parcel {number}", "Off it goes"] });
+  expect(await texts()).toEqual({ subject: "Off it goes", note: "Ring the bell." });
 });
 
 it("refuses words that couldn't be filled in, at their place", async () => {
   const site = await openSite();
   const change = (heading: string, id = parcel.id) =>
-    site.ask("email.change", { id, texts: { en: { heading } } }, asEditor);
+    site.ask(
+      "email.change",
+      { id, texts: { en: { heading: { from: null, to: heading } } } },
+      asEditor,
+    );
   for (const heading of ["Hello {name}", "Hello {Number", "Hello {Numb er}"])
     expect(await change(heading)).toMatchObject({
       refused: {
@@ -339,8 +382,9 @@ it("makes no link of what a visitor wrote, in any part of an email", async () =>
 
 it("makes a link of an address that staff wrote, and not of one in a value", async () => {
   const site = await openSite();
-  const texts = { opening: "{number}\n\nThe way is on https://site.example/map. Bye, {number}" };
-  await site.asStaff("email.change", { id: parcel.id, texts: { en: texts } }, asEditor);
+  await reword(site, {
+    opening: [null, "{number}\n\nThe way is on https://site.example/map. Bye, {number}"],
+  });
   await site.tell({ to: "asha@home.example", number: "https://site.example/sign-out" });
   const [email] = await site.emails();
   const links = [...(email?.html ?? "").matchAll(/href="([^"]*)"/gu)].map(([, address]) => address);
@@ -374,6 +418,11 @@ it("follows Pakshi again where the words of staff have a value that is gone", as
   expect(sent?.text).toContain("Off it goes");
   expect(await site.asStaff("email.open", { id: parcel.id }, asEditor)).toMatchObject({
     languages: [{ texts: { heading: "Off it goes" }, outdated: ["subject"] }],
+  });
+  // Whoever saves has read that on the page.
+  await reword(site, { note: [null, "Ring the bell."] });
+  expect(await site.asStaff("email.open", { id: parcel.id }, asEditor)).toMatchObject({
+    languages: [{ texts: { heading: "Off it goes", note: "Ring the bell." }, outdated: [] }],
   });
   // The site isn't in French any more.
   const all = await site.asStaff("email.list", {}, asEditor);

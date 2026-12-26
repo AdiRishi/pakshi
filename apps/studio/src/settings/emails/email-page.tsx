@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import {
   Form,
   Loaded,
@@ -12,12 +13,10 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Send, Undo2 } from "lucide-react";
-import { useMemo } from "react";
 
 import { api } from "../../api.ts";
 import { usePreviewRoom } from "../../components/use-width.ts";
 import { useWords } from "../../i18n/words.ts";
-import { atFields } from "../../saving/refused.ts";
 import { useMe } from "../../shell/me.ts";
 import { Page } from "../../shell/page.tsx";
 import { useSiteLanguageName } from "../../shell/site.ts";
@@ -27,11 +26,13 @@ import { EmailPreview } from "./preview.tsx";
 import {
   draftOf,
   forEmail,
+  inEveryPlace,
   pakshisSentences,
   sentencesNow,
   shownValue,
+  spotOf,
   type Place,
-  type Sentences,
+  type Spot,
 } from "./sentences.ts";
 import { words } from "./words.ts";
 
@@ -71,43 +72,66 @@ function EmailForm({ email, shown }: EmailFormProps) {
   const { language, outdated } = shown;
   const isFixed = places.length === 0;
 
-  const saved = useMemo<Readonly<Record<string, Sentences>>>(
-    () => Object.fromEntries(languages.map((one) => [one.language, sentencesNow(one, values)])),
-    [languages, values],
-  );
-  const pakshis = pakshisSentences(shown, values);
-  const form = useForm({
-    saved,
-    save: async (all, changes) => {
-      const edited = Object.keys(changes).flatMap((tag) => {
-        const sentences = all[tag];
-        return sentences ? [[tag, forEmail(sentences, values)] as const] : [];
-      });
+  const form = useForm<Readonly<Record<Spot, string>>>({
+    saved: Object.fromEntries(
+      languages.flatMap((one) => {
+        const sentences = sentencesNow(one, values);
+        return places.map((place) => [spotOf(one.language, place), sentences[place]] as const);
+      }),
+    ),
+    save: async (_, changes) => {
+      const edited = languages.flatMap(({ language: tag, texts: own }) =>
+        places.flatMap((place) => {
+          const spot = spotOf(tag, place);
+          const sentence = changes[spot];
+          return sentence === undefined
+            ? []
+            : [{ spot, tag, place, from: own[place] ?? null, to: forEmail(sentence, values) }];
+        }),
+      );
+      const show = async (spot: string | undefined) => {
+        const [tag] = spot?.split("/") ?? [];
+        if (tag !== undefined && tag !== language)
+          await navigate({ search: { language: tag }, ignoreBlocker: true });
+      };
       // Only the note can be empty. Pakshi says something in every other place.
-      const missing = edited.flatMap(([tag, sentences]) =>
-        places
-          .filter((place) => place !== "note" && !sentences[place].trim())
-          .map((place) => [`${tag}.${place}`, texts.form.missing] as const),
-      );
-      const refused = missing.length
-        ? { mistakes: Object.fromEntries(missing) }
-        : await atFields(async () => {
-            await api.call("email.change", { id, texts: Object.fromEntries(edited) });
-            await refreshEmails(client);
-          });
-      if (!refused) return undefined;
-      const mistakes = Object.entries(refused.mistakes).map(
-        ([path, mistake]) => [path.replace(/^texts\./u, ""), mistake] as const,
-      );
-      // Its fields have to be there before the first mistake gets the focus.
-      const [wrong] = mistakes[0]?.[0].split(".") ?? [];
-      if (wrong !== undefined && !mistakes.some(([path]) => path.startsWith(`${language}.`)))
-        await navigate({ search: { language: wrong }, ignoreBlocker: true });
-      return { mistakes: Object.fromEntries(mistakes) };
+      const missing = edited.filter(({ place, to }) => place !== "note" && !to.trim());
+      if (missing.length) {
+        await show(missing[0]?.spot);
+        return {
+          mistakes: Object.fromEntries(missing.map(({ spot }) => [spot, texts.form.missing])),
+        };
+      }
+      const byLanguage = Map.groupBy(edited, ({ tag }) => tag);
+      try {
+        await api.call("email.change", {
+          id,
+          texts: Object.fromEntries(
+            [...byLanguage].map(([tag, all]) => [
+              tag,
+              Object.fromEntries(all.map(({ place, from, to }) => [place, { from, to }])),
+            ]),
+          ),
+        });
+      } catch (error) {
+        if (!(error instanceof StaffRefusal) || !error.problems.length) throw error;
+        // Its fields have to be there before the first mistake gets the focus.
+        const wrong = error.problems.map(
+          ({ path, message }) => [path.split(".").slice(1).join("/"), message] as const,
+        );
+        await show(wrong[0]?.[0]);
+        if (error.code !== "condition") return { mistakes: Object.fromEntries(wrong) };
+        // Each of these fields then shows what the colleague saved.
+        await refreshEmails(client);
+        return { problem: text.clash };
+      }
+      await refreshEmails(client);
+      return undefined;
     },
   });
 
-  const { value: sentences, onChange } = form.field(language);
+  const sentences = inEveryPlace((place) => form.values[spotOf(language, place)] ?? "");
+  const pakshis = pakshisSentences(shown, values);
   const preview = (
     <EmailPreview
       key={language}
@@ -121,9 +145,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
   const fieldOf = (place: Place) => ({
     label: text.places[place],
     lang: language,
-    value: sentences[place],
-    onChange: (value: string) => onChange({ ...sentences, [place]: value }),
-    error: form.mistakeAt(`${language}.${place}`),
+    ...form.field(spotOf(language, place)),
   });
   const has = (place: Place) => places.includes(place);
   const isPakshis = places.every((place) => sentences[place] === pakshis[place]);
@@ -142,7 +164,9 @@ function EmailForm({ email, shown }: EmailFormProps) {
               {
                 label: text.reset,
                 icon: <Undo2 aria-hidden />,
-                onAction: () => onChange(pakshis),
+                onAction: () => {
+                  for (const place of places) form.change(spotOf(language, place), pakshis[place]);
+                },
               },
             ]),
         {

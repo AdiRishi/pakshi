@@ -28,6 +28,7 @@ export const words = inLanguages({
       "It has a code that only its reader may know. So it always says the same, and nobody can be talked into passing the code on.",
     outdated: (places: string, count: number) =>
       `${places} ${count === 1 ? "is" : "are"} in Pakshi's words again. Yours had something in them that this email doesn't know any more.`,
+    clash: "Somebody else changed this email meanwhile. Choose whose words stay, and save again.",
     done: "Email saved",
     reset: "Back to Pakshi's words",
     sendToMyself: "Send it to myself",
@@ -67,6 +68,8 @@ export const words = inLanguages({
       "Il contient un code que seul son lecteur doit connaître. Il dit donc toujours la même chose, et personne ne peut être amené à transmettre le code.",
     outdated: (places, count) =>
       `${places} : ${count === 1 ? "ce texte est" : "ces textes sont"} de nouveau dans les mots de Pakshi. Les vôtres contenaient quelque chose que cet e-mail ne connaît plus.`,
+    clash:
+      "Quelqu'un d'autre a modifié cet e-mail entre-temps. Choisissez les mots à garder, puis enregistrez de nouveau.",
     done: "E-mail enregistré",
     reset: "Revenir aux mots de Pakshi",
     sendToMyself: "Me l'envoyer",

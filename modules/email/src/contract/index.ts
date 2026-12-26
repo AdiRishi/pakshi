@@ -25,6 +25,15 @@ const Texts = Schema.Struct({
   button: optional,
 });
 
+const Change = Schema.optionalKey(
+  Schema.Struct({
+    /** The words of the staff that stood there, or `null` for Pakshi's. */
+    from: Schema.NullOr(Schema.String),
+    /** An empty text, and the same words as Pakshi's, follow Pakshi. */
+    to: Schema.String,
+  }),
+);
+
 /** An email in one language of the site. */
 const draft = {
   id: Schema.String,
@@ -113,11 +122,20 @@ export const email = contract("email", {
       reads: true,
     }),
     change: operation({
-      says: "Saves the words of the staff in one email. A place that is left out follows Pakshi.",
+      says: "Saves the words of the staff in one email. It refuses with `condition` if one of these places has changed since.",
       input: {
         id: Schema.String,
-        /** By language. One that isn't here stays as it is. */
-        texts: Schema.Record(Schema.String, Texts),
+        /** By language. A place that isn't here stays as it is. */
+        texts: Schema.Record(
+          Schema.String,
+          Schema.Struct({
+            subject: Change,
+            heading: Change,
+            opening: Change,
+            note: Change,
+            button: Change,
+          }),
+        ),
       },
       output: Schema.Void,
       who: settings,

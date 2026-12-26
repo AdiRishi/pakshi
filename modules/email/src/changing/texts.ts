@@ -66,26 +66,27 @@ export const readChanged = Effect.gen(function* () {
     );
 });
 
-/** Replaces what staff said before, in these languages and in no other. */
+/** Replaces what staff said in these places. `null` follows Pakshi. */
 export const saveOwnTexts = Effect.fnUntraced(function* (
   email: string,
-  languages: ReadonlyMap<string, OwnTexts>,
+  changes: readonly {
+    readonly language: string;
+    readonly places: ReadonlyMap<EmailPlace, string | null>;
+  }[],
 ) {
   const { sql, batch } = yield* Database;
   const { languages: ofSite } = (yield* Call).release.definition;
-  const statements = [...languages].flatMap(([language, texts]) => {
+  const statements = changes.flatMap(({ language, places }) => {
     const main = mainOf(language);
     // What was said in "en" before the site was in "en-GB" would come back if it stayed.
     const old = ofSite.includes(main) ? language : main;
-    return [
-      sql`DELETE FROM email_texts WHERE email = ${email} AND language IN (${language}, ${old})`,
-      ...emailPlaces.flatMap((place) => {
-        const text = texts[place];
-        return text === undefined
-          ? []
-          : [sql`INSERT INTO email_texts ${sql.insert({ email, language, place, text })}`];
-      }),
-    ];
+    return [...places].flatMap(([place, text]) => [
+      sql`DELETE FROM email_texts WHERE email = ${email} AND place = ${place}
+        AND language IN (${language}, ${old})`,
+      ...(text === null
+        ? []
+        : [sql`INSERT INTO email_texts ${sql.insert({ email, language, place, text })}`]),
+    ]);
   });
   if (statements.length) yield* Effect.orDie(batch(statements));
 });

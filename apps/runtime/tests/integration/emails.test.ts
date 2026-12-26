@@ -52,6 +52,23 @@ it("says everything in both versions of each email, in every language", async ()
   expect(openings.size).toBe(emails.length * languages.length);
 });
 
+it("gives each value of an email a name of its own that can stand between braces", async () => {
+  await open();
+  const { call } = await openAsOwner();
+  const emails = await call("email.list", {});
+  const mistakes: string[] = [];
+  for (const language of ["en", "fr"] as const) {
+    await call("staff.choose_language", { language });
+    for (const { id } of emails) {
+      const { values } = await call("email.open", { id });
+      const labels = values.map(({ label }) => label);
+      if (new Set(labels).size < labels.length || /[{}]/u.test(labels.join("")))
+        mistakes.push(`${id} in ${language}: ${labels.join(", ")}`);
+    }
+  }
+  expect(mistakes).toEqual([]);
+});
+
 it("shows whoever builds the site every email, also those to staff", async () => {
   await open();
   const visit = (path: string) =>

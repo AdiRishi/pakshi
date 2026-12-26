@@ -5,12 +5,15 @@ import type { OpenedEmail } from "./data.ts";
 type InOneLanguage = OpenedEmail["languages"][number];
 export type Place = OpenedEmail["places"][number];
 export type Sentences = Readonly<Record<Place, string>>;
+/** Where a form keeps one place in one language, so that each is saved by itself. */
+export type Spot = `${string}/${Place}`;
+export const spotOf = (language: string, place: Place): Spot => `${language}/${place}`;
 type Values = OpenedEmail["values"];
 
 const swap = (text: string, names: ReadonlyMap<string, string>) =>
   text.replaceAll(/\{([^{}]*)\}/gu, (whole, name: string) => names.get(name) ?? whole);
 
-const inEveryPlace = (sentence: (place: Place) => string): Sentences => ({
+export const inEveryPlace = (sentence: (place: Place) => string): Sentences => ({
   subject: sentence("subject"),
   heading: sentence("heading"),
   opening: sentence("opening"),
@@ -30,10 +33,11 @@ const forPeople = (texts: InOneLanguage["texts"], values: Values, language: stri
   return inEveryPlace((place) => swap(texts[place] ?? "", names));
 };
 
-export const forEmail = (sentences: Sentences, values: Values) => {
-  const names = new Map(values.map(({ name, label }) => [label, `{${name}}`]));
-  return inEveryPlace((place) => swap(sentences[place].replaceAll(/[\u2068\u2069]/gu, ""), names));
-};
+export const forEmail = (sentence: string, values: Values) =>
+  swap(
+    sentence.replaceAll(/[\u2068\u2069]/gu, ""),
+    new Map(values.map(({ name, label }) => [label, `{${name}}`])),
+  );
 
 /** What the Runtime needs to show it or to send it, also before anybody has saved. */
 export const draftOf = (
@@ -43,7 +47,7 @@ export const draftOf = (
 ) => ({
   id,
   language,
-  ...(places.length > 0 && { texts: forEmail(sentences, values) }),
+  ...(places.length > 0 && { texts: inEveryPlace((place) => forEmail(sentences[place], values)) }),
 });
 
 export const pakshisSentences = ({ pakshis, language }: InOneLanguage, values: Values) =>
