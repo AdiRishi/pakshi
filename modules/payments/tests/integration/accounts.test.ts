@@ -269,3 +269,20 @@ it.each<[what: string, buy: (asha: Buyer, guest: Buyer) => Promise<string | obje
     expect(opened.flat().length > 0).toBe(moved.length > 0);
   }
 });
+
+it("keeps the payer's history without the name on somebody else's bill", async () => {
+  const site = await openSite();
+  const email = "ann@home.example";
+  const { url } = await business(site).start({
+    title: "Course",
+    buyer: { name: "Ann Student", email, place: null },
+  });
+  await browserOf(site, "eve").payAt(url);
+  const eve = { account: "eve", addresses: ["eve@home.example"] };
+  const copy = await site.during(tell(accounts, "copied", eve));
+  expect(JSON.stringify(copy)).not.toContain("Ann Student");
+  await site.during(tell(accounts, "erased", { account: "ann", addresses: [email] }));
+  const attempts = await site.rows("SELECT payer FROM payments_attempts");
+  expect(JSON.stringify(attempts)).not.toContain("Ann Student");
+  expect(JSON.stringify(attempts)).toContain("eve@home.example");
+});

@@ -5,7 +5,7 @@ import * as Struct from "effect/Struct";
 
 import { parcelsOf } from "../orders/parcels.ts";
 import { findOrders, linesOf, statusOf } from "../orders/rows.ts";
-import { begunBy } from "./orders-of.ts";
+import { begunBy, cartsOf } from "./orders-of.ts";
 
 export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
   const { sql } = yield* Database;
@@ -19,7 +19,7 @@ export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
     FROM shop_returns WHERE ${isOneOf(sql, "order_id", ids)}`);
   const cart =
     yield* readCopyRows(sql`SELECT title, variant, options, price, note, quantity, added_at
-    FROM shop_cart_lines WHERE owner = ${who.account}`);
+    FROM shop_cart_lines WHERE owner IN (${cartsOf(sql, who)})`);
   return {
     data: {
       shop: {

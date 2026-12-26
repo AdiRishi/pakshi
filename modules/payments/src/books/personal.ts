@@ -29,7 +29,7 @@ export const copyBooks = Effect.fnUntraced(function* (who: Subject) {
     FROM payments_refunds WHERE payment_id IN (SELECT id FROM payments WHERE ${mine})`);
   const attempts =
     yield* readCopyRows(sql`SELECT provider, kind, amount, currency, state, created_at, paid_at,
-    payer ->> 'name' AS name, payer ->> 'email' AS email FROM payments_attempts WHERE ${paidBy(sql, who)}`);
+    payer ->> 'email' AS email FROM payments_attempts WHERE ${paidBy(sql, who)}`);
   const mineToRead = paid.filter(
     ({ buyerEmail }) => buyerEmail === null || who.addresses.includes(buyerEmail.toLowerCase()),
   );
@@ -91,7 +91,9 @@ export const forgetBuyer = Effect.fnUntraced(function* (who: Subject) {
   yield* sql`UPDATE payments_attempts SET
     asked = CASE WHEN state = 'paid' OR asked = 'null' THEN 'null'
       ELSE json_set(asked, '$.buyer.name', NULL, '$.buyer.email', NULL) END,
-    payer = CASE WHEN ${payer} THEN NULL ELSE payer END
+    payer = CASE WHEN ${payer} THEN NULL
+      WHEN ${theirs} THEN json_set(payer, '$.name', NULL, '$.place', NULL)
+      ELSE payer END
     WHERE ${theirs} OR ${payer} OR lower(asked ->> '$.buyer.email') IN (${addresses})`;
   yield* sql`UPDATE payments_news SET details = json_remove(details, '$.to')
     WHERE lower(details ->> 'to') IN (${addresses})`;

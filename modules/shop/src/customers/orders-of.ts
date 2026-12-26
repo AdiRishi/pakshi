@@ -40,6 +40,11 @@ export const begunBy = (sql: SqlClient, { account, addresses }: Subject) =>
     OR (account_id IS NULL AND lower(email) IN
       (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))))`;
 
+/** A guest's cart belongs to the buyer only while the checkout still names their order. */
+export const cartsOf = (sql: SqlClient, who: Subject) =>
+  sql`SELECT owner FROM shop_carts WHERE owner = ${who.account}
+    OR order_id IN (SELECT id FROM shop_orders WHERE ${begunBy(sql, who)})`;
+
 const stillOpen = forVisitors.said("account.order");
 
 /**
@@ -60,6 +65,13 @@ export const eraseOrders = Effect.fnUntraced(function* (who: Subject) {
       message: inEnglish(stillOpen),
       says: stillOpen,
     });
+  const carts = cartsOf(sql, who);
+  yield* batch([
+    sql`DELETE FROM shop_holds WHERE order_id IN
+      (SELECT order_id FROM shop_carts WHERE owner IN (${carts}))`,
+    sql`DELETE FROM shop_cart_lines WHERE owner IN (${carts})`,
+    sql`DELETE FROM shop_carts WHERE owner IN (${carts})`,
+  ]);
   yield* forgetBegun(
     yield* readBegun(sql`SELECT id, payment_id FROM shop_orders
       WHERE ${begunBy(sql, who)}`),
