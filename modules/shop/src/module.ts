@@ -27,7 +27,6 @@ import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
 import { presentProducts } from "./catalogue/product.ts";
 import { followCatalogue, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
-import { keepRate } from "./checkout/rates.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
@@ -47,6 +46,7 @@ import { products } from "./parts/products.ts";
 import { sales } from "./parts/sales.ts";
 import type { Services } from "./parts/services.ts";
 import { stock } from "./parts/stock.ts";
+import { taxes } from "./parts/taxes.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
 import { findOrders } from "./staff/finds.ts";
 import { lowStockEmail, lowStockJob, tellLowStock } from "./stock/email.ts";
@@ -66,13 +66,18 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,
-  operations: [...(orders.operations ?? []), ...(stock.operations ?? [])],
+  operations: [
+    ...(orders.operations ?? []),
+    ...(stock.operations ?? []),
+    ...(taxes.operations ?? []),
+  ],
   things: {
     ...orders.things,
     ...products.things,
     ...stock.things,
     ...codes.things,
     ...deliveries.things,
+    ...taxes.things,
   },
   jobs: ShopJobs,
   work: [doing(lowStockJob, () => tellLowStock)],
@@ -106,9 +111,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
       : Effect.void;
   },
   whenLive: (site) =>
-    Effect.andThen(keepRate(site), renewTerms(site)).pipe(
-      Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die }),
-    ),
+    renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
   explainJob: (name) => {
     if (name === lowStockJob._tag)
       return { needs: "stock.edit", title: forStaff.said("stock.job") };

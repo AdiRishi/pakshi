@@ -647,6 +647,57 @@ it("finds a product by its slug, or by the file that it came from", async () => 
   expect([items.length, products.size]).toEqual([2, 1]);
 });
 
+it("keeps the stock of each size when a corrected product comes again", async () => {
+  const write = (title: string) =>
+    folder.write(
+      "caps/cap.json",
+      JSON.stringify({
+        fields: {
+          title,
+          variants: ["S", "L"].map((value) => ({
+            options: [{ name: "Size", value }],
+            price: 20,
+          })),
+        },
+      }),
+    );
+  await write("Wool cap");
+  await run("shop/products", "caps", "--publish");
+  const { items } = await staff.call("content.list", {
+    collection: "shop/products",
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
+  const stockNow = async () =>
+    (await staff.call("stock.of", { products: [product] })).map(
+      ({ variant, options, free, revision }) => ({
+        variant,
+        size: options["Size"],
+        free,
+        revision,
+      }),
+    );
+  await staff.call("stock.count", {
+    once: "counted",
+    changes: (await stockNow()).map(({ variant, size, revision }) => ({
+      product,
+      variant,
+      revision,
+      from: 0,
+      to: size === "S" ? 4 : 7,
+    })),
+  });
+
+  await write("Warm wool cap");
+  expect(await run("shop/products", "caps", "--publish")).toMatchObject({ changed: ["cap"] });
+  expect(await stockNow()).toMatchObject([
+    { size: "S", free: 4 },
+    { size: "L", free: 7 },
+  ]);
+});
+
 it("says once what is wrong in the same way in many rows", async () => {
   const rows = Array.from({ length: 12 }, (_, place) => `Tin ${place},1,yes,nowhere`);
   await folder.write("many/supplies.csv", ["name,left,fresh,shelfId", ...rows].join("\n"));

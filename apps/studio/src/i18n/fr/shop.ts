@@ -34,25 +34,6 @@ export const shop: typeof english = {
     more: "Afficher la suite",
     name: "Nom",
   },
-  sales: {
-    title: "Ventes",
-    when: "Quand",
-    times: {
-      today: "Aujourd'hui",
-      yesterday: "Hier",
-      week: "Cette semaine",
-      lastWeek: "La semaine dernière",
-      month: "Ce mois-ci",
-      lastMonth: "Le mois dernier",
-    },
-    none: "Personne n'a rien commandé dans cette période",
-    total: "Payé par les acheteurs",
-    delivery: "Dont la livraison",
-    refunded: "Remboursé",
-    before: "{{value}} la période d'avant",
-    things: "Ce qui s'est le mieux vendu",
-    quantity: "Combien",
-  },
   stock: {
     howMany: "Combien y en a-t-il ?",
     low_zero: "Épuisé.",
@@ -74,8 +55,7 @@ export const shop: typeof english = {
     promised_one: "Un de ceux-ci est vendu et pas encore envoyé.",
     promised_other: "{{count}} de ceux-ci sont vendus et pas encore envoyés.",
     history: "Historique",
-    again:
-      "Certains ont été envoyés pendant que vous comptiez. Regardez le nombre et comptez à nouveau.",
+    again: "Le stock a changé pendant le comptage. Vérifiez le nouveau nombre et recomptez.",
   },
   product: {
     needsPrice: "Ceci n'a pas encore de prix. Quelqu'un qui peut changer les prix doit l'écrire.",

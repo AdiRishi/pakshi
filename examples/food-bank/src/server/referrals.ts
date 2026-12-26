@@ -91,7 +91,7 @@ async function checkVisits(id: string, { phone, day }: Pick<Family, "phone" | "d
   }
   await site.system.data.referrals.update(id, { check });
   await site.system.email.send({
-    to: "staff",
+    to: { staff: "referrals.edit" },
     subject: "A family needs your yes",
     text: `${check}\n\nIt waits for you on the first page of Studio. Choose "Yes, plan it" or "Cancel this parcel".`,
     once: `check:${id}`,

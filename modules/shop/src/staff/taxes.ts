@@ -1,0 +1,252 @@
+import { placeForm, placeInWords } from "@repo/addresses/world";
+import { readerOf, write } from "@repo/definition/texts";
+import { dayOf, isDay } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
+import { Database, type ReadThing, staffReader, staffRefusal } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import type { ShownRate, taxes } from "../contract/taxes.ts";
+import { placeKey, taxPlaceOf } from "../rules/tax-area.ts";
+import { deliveryKind, type Rate, type TaxPart } from "../rules/tax.ts";
+import { checkUnused, kindNamed, titleOf } from "../tax/kinds.ts";
+import { always, knownKinds, knownOf } from "../tax/known.ts";
+import {
+  type FoundRate,
+  knownIn,
+  type OwnRate,
+  ownIn,
+  readOwnRates,
+  writeCheaper,
+  writeParts,
+} from "../tax/rates.ts";
+import { registrationNow } from "../tax/registration.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { minorOf } from "./amounts.ts";
+import { idIn } from "./thing.ts";
+
+type Input<Name extends keyof (typeof taxes)["operations"]> = InputOf<typeof taxes, Name>;
+type Place = Pick<Input<"save_rate">, "country" | "region">;
+
+const inPercent = 10_000;
+const shownParts = (parts: readonly TaxPart[]) =>
+  parts.map(({ name, ppm }) => ({ name, percent: ppm / inPercent }));
+const shown = (
+  { parts, cheaper }: Rate,
+  { id, from }: Pick<ShownRate, "id" | "from">,
+): ShownRate => ({
+  id,
+  from,
+  parts: shownParts(parts),
+  cheaper: cheaper && {
+    upTo: wireMoney(cheaper.upTo, cheaper.currency),
+    parts: shownParts(cheaper.parts),
+  },
+});
+const shownOwn = (one: OwnRate) => shown(one, { id: one.id, from: one.starts_on });
+
+/** A region of its own rates stands beside its country, such as Ontario beside Canada. */
+const placesWithin = ({ country, region }: Place, own: readonly OwnRate[]): readonly Place[] => {
+  if (region) return [{ country, region }];
+  const regions = new Set([
+    ...Object.keys(knownOf(country)?.inRegion ?? {}),
+    ...own.filter((one) => one.country === country && one.region).map((one) => one.region),
+  ]);
+  return [{ country, region }, ...[...regions].map((one) => ({ country, region: one }))];
+};
+
+const here = Effect.gen(function* () {
+  const from = yield* registrationNow;
+  const own = yield* readOwnRates;
+  const places = (from?.collects ?? []).flatMap(({ ratesOf }) =>
+    placesWithin(ratesOf, own).map((place) => ({ ...place, isRegistered: ratesOf.region !== "" })),
+  );
+  // Two places can go by the rates of one, such as France for a small shop in Berlin.
+  const unique = new Map(places.map((place) => [placeKey(place), place]));
+  return { from, own, places: [...unique.values()] };
+});
+
+const shownFound = ({ rate, from, own }: FoundRate) =>
+  own ? shownOwn(own) : shown(rate, { id: null, from: from === always ? null : from });
+
+interface RatesOfKind {
+  readonly now: ShownRate | null;
+  readonly later: readonly ShownRate[];
+  readonly pakshis: ShownRate | null;
+}
+
+/** What counts now, what comes after it, and what Pakshi knows. What staff wrote wins from its day on. */
+function ratesOfKind(
+  own: readonly OwnRate[],
+  { isRegistered, ...place }: Place & { readonly isRegistered: boolean },
+  kind: string | null,
+  today: string,
+): RatesOfKind {
+  const known = knownIn(place, isRegistered, kind);
+  const pakshis = known.find(({ from }) => from <= today) ?? null;
+  const theirs = ownIn(own, place, kind, today);
+  const later = own.filter(
+    (one) =>
+      placeKey(one) === placeKey(place) && one.kind === (kind ?? "") && one.starts_on > today,
+  );
+  const firstOfStaff = theirs ? today : later.at(-1)?.starts_on;
+  const laterOfPakshi = known.filter(
+    ({ from }) => from > today && (firstOfStaff === undefined || from < firstOfStaff),
+  );
+  const found = theirs ?? pakshis;
+  // Most goods have the rate of the country in a region that has none.
+  const ofCountry =
+    found || kind !== null || !place.region
+      ? null
+      : ratesOfKind(own, { country: place.country, region: "", isRegistered }, null, today).now;
+  return {
+    now: found ? shownFound(found) : ofCountry,
+    later: [...laterOfPakshi.map(shownFound), ...later.map(shownOwn)].toSorted((one, other) =>
+      (one.from ?? "").localeCompare(other.from ?? ""),
+    ),
+    pakshis: pakshis && shownFound(pakshis),
+  };
+}
+
+export const showPlaces = Effect.gen(function* () {
+  const { from, own, places } = yield* here;
+  if (!from) return { issuer: null, places: [] };
+  const reader = yield* staffReader;
+  const today = dayOf(yield* Clock.currentTimeMillis, from.timeZone);
+  return {
+    issuer: from.id,
+    places: places.map((place) => {
+      const { country, region } = place;
+      const theirs = own.filter((one) => one.country === country && one.region === region);
+      const kinds = new Set([
+        null,
+        ...knownKinds.filter((kind) => knownIn(place, place.isRegistered, kind).length),
+        ...theirs.map(({ kind }) => kind || null),
+      ]);
+      const [usual] =
+        knownIn(place, place.isRegistered, null)[0]?.rate.parts ?? theirs[0]?.parts ?? [];
+      return {
+        country,
+        region,
+        name: placeInWords(place, reader),
+        taxName: usual?.name ?? "",
+        sources: knownOf(country)?.sources ?? [],
+        kinds: [...kinds].map((kind) => ({
+          kind,
+          title: write(titleOf(kind), reader),
+          ...ratesOfKind(own, place, kind, today),
+        })),
+      };
+    }),
+  };
+});
+
+/** Whether Pakshi knows the rates of a country, for the form that asks where a business collects tax. */
+export const aboutCountry = ({ country }: Input<"country">) =>
+  Effect.succeed({ isKnown: knownOf(taxPlaceOf({ country, region: "" }).country) !== undefined });
+
+/** Where the shop collects tax and can't sell, because nobody has said how much. */
+export const untaxedPlaces = Effect.map(showPlaces, ({ places }) =>
+  places.filter(({ kinds: [usual] }) => !usual?.now).map(({ name }) => name),
+);
+
+/** Those that matter somewhere where the shop collects, and all of its own. */
+export const listKinds = Effect.gen(function* () {
+  const { own, places } = yield* here;
+  const reader = yield* staffReader;
+  const kinds = new Set([
+    ...knownKinds.filter((kind) =>
+      places.some((place) => knownIn(place, place.isRegistered, kind).length),
+    ),
+    ...own.map(({ kind }) => kind).filter((kind) => kind !== "" && kind !== deliveryKind),
+  ]);
+  return [...kinds].map((kind) => ({ kind, title: write(titleOf(kind), reader) }));
+});
+
+const longest = 40;
+const mostParts = 3;
+
+const readParts = Effect.fnUntraced(function* (parts: Input<"save_rate">["parts"]) {
+  const wrong = (key: "tax.name" | "tax.percent", field: string) =>
+    staffRefusal("invalid", forStaff.said(key), { fields: [field] });
+  if (parts.length > mostParts) return yield* wrong("tax.percent", "parts");
+  return yield* Effect.forEach(parts, ({ name: typed, percent }) => {
+    const name = typed.trim();
+    const ppm = Math.round(percent * inPercent);
+    if (!name || name.length > longest) return wrong("tax.name", "parts");
+    const isExact = Math.abs(percent * inPercent - ppm) < 1e-6;
+    if (!isExact || ppm < 0 || ppm > 100 * inPercent) return wrong("tax.percent", "parts");
+    return Effect.succeed({ name, ppm });
+  });
+});
+
+const isPlace = ({ country, region }: Place) => {
+  const form = placeForm(country, readerOf("en", {}));
+  return form !== undefined && (region === "" || form.regions.some(({ code }) => code === region));
+};
+
+export const saveRate = Effect.fnUntraced(function* (input: Input<"save_rate">) {
+  const { sql } = yield* Database;
+  const { country, region, from, cheaper } = input;
+  if (!isPlace(input))
+    return yield* staffRefusal("invalid", forStaff.said("tax.place"), { fields: ["country"] });
+  if (!isDay(from))
+    return yield* staffRefusal("invalid", forStaff.said("tax.day"), { fields: ["from"] });
+  const typed = input.kind?.trim().slice(0, longest) ?? "";
+  const kind = typed && (yield* kindNamed(typed));
+  const parts = writeParts(yield* readParts(input.parts));
+  if (cheaper?.upTo.$money[0] === 0)
+    return yield* staffRefusal("invalid", forStaff.said("tax.upTo"), { fields: ["cheaper"] });
+  const upTo = cheaper && {
+    upTo: yield* minorOf(cheaper.upTo),
+    currency: cheaper.upTo.$money[1],
+    parts: yield* readParts(cheaper.parts),
+  };
+  const id = `${placeKey(input)}/${kind}/${from}`;
+  const rate = { parts, cheaper: upTo && writeCheaper(upTo) };
+  yield* sql`INSERT INTO shop_tax_rates
+      ${sql.insert({ id, country, region, kind, starts_on: from, ...rate })}
+    ON CONFLICT (id) DO UPDATE SET ${sql.update(rate)}`;
+  return { id };
+});
+
+const findOwn = (id: string) => Effect.map(readOwnRates, (all) => all.find((one) => one.id === id));
+
+export const deleteRate = Effect.fnUntraced(function* (input: Input<"delete_rate">) {
+  const { sql } = yield* Database;
+  const found = yield* findOwn(input.id);
+  if (!found) return yield* staffRefusal("not_found", forStaff.said("tax.gone"));
+  yield* checkUnused(input, found.kind);
+  yield* sql`DELETE FROM shop_tax_rates WHERE id = ${input.id}`;
+});
+
+const inOneLine = (parts: readonly TaxPart[]) =>
+  parts.length
+    ? parts.map(({ name, ppm }) => `${name} ${ppm / inPercent}%`).join(" + ")
+    : { $says: forStaff.said("tax.exempt") };
+
+/** A rate that staff wrote, for the activity log. */
+export const rateThing: ReadThing<Database> = Effect.fnUntraced(function* (input, done) {
+  const found = yield* findOwn(idIn(input) || idIn(done ?? null));
+  if (!found) return null;
+  const { id, kind, starts_on: startsOn, parts, cheaper } = found;
+  return {
+    kind: "tax_rate",
+    id,
+    name: titleOf(kind || null),
+    needs: "settings.edit",
+    fields: {
+      place: {
+        label: forStaff.said("log.place"),
+        value: placeInWords(found, readerOf("en", {})),
+      },
+      rate: { label: forStaff.said("log.rate"), value: inOneLine(parts) },
+      cheaper: {
+        label: forStaff.said("log.cheaper"),
+        value: cheaper && inOneLine(cheaper.parts),
+      },
+      startsOn: { label: forStaff.said("log.startsOn"), value: startsOn },
+    },
+  };
+});

@@ -192,6 +192,7 @@ export async function addProduct(
     changes: names.map((name) => ({
       product: id,
       variant: ids[name] ?? "",
+      revision: 0,
       from: 0,
       to: sizes[name]?.[1] ?? null,
     })),

@@ -6,9 +6,8 @@ export const works = ["count", "receive", "damaged", "lost", "sold", "warnings"]
 export type Work = (typeof works)[number];
 
 /** What somebody typed for a variant. */
-export interface Typed {
-  readonly product: string;
-  /** The original count or warning number. */
+export interface Typed extends Pick<Stock, "product" | "revision"> {
+  /** The original count or warning number. Of a count, only the difference counts. */
   readonly from: number | null;
   /** Empty for a warning that follows the shop, or while typing a count. */
   readonly units: number | null;
@@ -22,11 +21,13 @@ export type Numbers = Readonly<Record<string, Typed>>;
 export const typeUnits = (
   work: Work,
   before: Typed | undefined,
-  { product, onShelf, lowAt }: Pick<Stock, "product" | "onShelf" | "lowAt">,
+  { product, revision, onShelf, lowAt }: Pick<Stock, "product" | "revision" | "onShelf" | "lowAt">,
   typed: Pick<Typed, "units" | "isEndless">,
 ): Typed => ({
   product,
-  from: before ? before.from : work === "warnings" ? lowAt : onShelf,
+  revision,
+  from: work === "warnings" ? lowAt : onShelf,
+  ...before,
   ...typed,
 });
 
@@ -82,9 +83,10 @@ export function questionsOf(
         ask: "stock.count",
         input: {
           ...named,
-          changes: some.map(([variant, { product, from, units, isEndless }]) => ({
+          changes: some.map(([variant, { product, revision, from, units, isEndless }]) => ({
             product,
             variant,
+            revision,
             from,
             to: isEndless ? null : units,
           })),

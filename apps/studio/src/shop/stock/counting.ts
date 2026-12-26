@@ -2,7 +2,7 @@ import type { Question } from "../../api.ts";
 import type { Stock } from "../data.ts";
 
 /** What somebody typed for a variant, beside what they saw when they began. */
-interface Count extends Pick<Stock, "product" | "isCounted"> {
+interface Count extends Pick<Stock, "product" | "revision" | "isCounted"> {
   readonly from: number | null;
   /** `null` if it never runs out. */
   readonly text: string | null;
@@ -11,7 +11,7 @@ interface Count extends Pick<Stock, "product" | "isCounted"> {
 export type Counts = ReadonlyMap<string, Count>;
 
 export type Batch = Question<"stock.count">;
-type Seen = Pick<Stock, "product" | "variant" | "onShelf" | "isCounted">;
+type Seen = Pick<Stock, "product" | "variant" | "onShelf" | "revision" | "isCounted">;
 
 /** The most that the Runtime takes at once. */
 const mostAtOnce = 100;
@@ -26,27 +26,29 @@ export const readCount = (text: string) =>
  */
 export const typeCount = (
   counts: Counts,
-  { product, variant, onShelf, isCounted }: Seen,
+  { product, variant, onShelf, revision, isCounted }: Seen,
   text: string | null,
 ): Counts =>
   new Map([
     ...counts,
-    [variant, { product, from: onShelf, isCounted, ...counts.get(variant), text }],
+    [variant, { product, from: onShelf, revision, isCounted, ...counts.get(variant), text }],
   ]);
 
 /** What there is to save. For something new, "none" is a number to save too. */
 export const changesIn = (counts: Counts): Batch["changes"] =>
-  [...counts].flatMap(([variant, { product, from, isCounted, text }]) => {
+  [...counts].flatMap(([variant, { product, revision, from, isCounted, text }]) => {
     const to = text === null ? null : readCount(text);
-    return to === undefined || (to === from && isCounted) ? [] : [{ product, variant, from, to }];
+    return to === undefined || (to === from && isCounted)
+      ? []
+      : [{ product, variant, revision, from, to }];
   });
 
 /** Once a batch is saved, its numbers are what everything after it starts from. */
 export function startFrom(counts: Counts, { changes }: Batch): Counts {
   const next = new Map(counts);
-  for (const { variant, to } of changes) {
+  for (const { variant, revision, to } of changes) {
     const count = next.get(variant);
-    if (count) next.set(variant, { ...count, from: to, isCounted: true });
+    if (count) next.set(variant, { ...count, revision: revision + 1, from: to, isCounted: true });
   }
   return next;
 }
@@ -73,14 +75,16 @@ export const unfinished = (counts: Counts): Counts =>
     ),
   );
 
-/** Those of a refused batch of which so many were sent that fewer than none would be left. */
+/** Which rows need a fresh count after a colleague counted or sent goods. */
 export const soldMeanwhile = (
   { changes }: Batch,
-  now: readonly Pick<Stock, "variant" | "onShelf">[],
+  now: readonly Pick<Stock, "variant" | "revision" | "onShelf">[],
 ): ReadonlySet<string> =>
   new Set(
-    changes.flatMap(({ variant, from, to }) => {
-      const onShelf = now.find((one) => one.variant === variant)?.onShelf ?? 0;
+    changes.flatMap(({ variant, revision, from, to }) => {
+      const current = now.find((one) => one.variant === variant);
+      if (current && current.revision !== revision) return [variant];
+      const onShelf = current?.onShelf ?? 0;
       return from !== null && to !== null && onShelf + to - from < 0 ? [variant] : [];
     }),
   );

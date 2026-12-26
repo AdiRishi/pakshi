@@ -88,6 +88,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     const changes = left.map((to, at) => ({
       product: id,
       variant: variants[at]?.id ?? "",
+      revision: 0,
       from: 0,
       to,
     }));
@@ -144,7 +145,7 @@ it("sends the nightly stock email only to staff who can see stock", async () => 
   await owner.call("content.publish", { ...product, languages: ["en"], revision });
   await owner.call("stock.count", {
     once: "shelf",
-    changes: [{ product: product.id, variant: "wool", from: 0, to: 6 }],
+    changes: [{ product: product.id, variant: "wool", revision: 0, from: 0, to: 6 }],
   });
   const settings = { usual: 7, changes: [] };
   await expect(reader.call("stock.set_warnings", settings)).rejects.toMatchObject({

@@ -128,10 +128,15 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     await staff.call("stock.count", {
       once: crypto.randomUUID(),
       changes: stock.map(([variant, to]) => {
-        const { onShelf = 0, promised = 0 } = all.find((one) => one.variant === variant) ?? {};
+        const {
+          onShelf = 0,
+          promised = 0,
+          revision = 0,
+        } = all.find((one) => one.variant === variant) ?? {};
         return {
           product: productOf(variant),
           variant,
+          revision,
           from: onShelf,
           to: to === null ? null : to + promised,
         };

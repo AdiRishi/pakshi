@@ -169,7 +169,7 @@ it("keeps the things of an order that waits for its money again, also if there a
   await order(shop, variant, "ben", 2);
   await shop.staff("stock.count", {
     once: "count",
-    changes: [{ product: jumper.id, variant, from: 5, to: 3 }],
+    changes: [{ product: jumper.id, variant, revision: 1, from: 5, to: 3 }],
   });
   await neverCame(shop, asha.payment);
   expect(await left()).toEqual({ stock: 0, held: 2, toSend: 3 });

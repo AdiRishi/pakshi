@@ -5,7 +5,7 @@ site.on("access.started", {
   async run({ account, collection, entryId }) {
     if (collection !== "talks" || entryId !== "all") return;
     await site.system.email.send({
-      to: "staff",
+      to: { staff: "people.read" },
       subject: "A new Patron",
       text: `Thank ${account.name ?? account.email}.`,
     });

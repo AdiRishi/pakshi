@@ -13,6 +13,7 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["stock", () => ({ to: "/inventory" })],
   ["deliveries", () => ({ to: "/settings/delivery" })],
   ["invoice", (id) => ({ to: "/payments/invoices/$id", params: { id } })],
+  ["taxes", () => ({ to: "/settings/tax" })],
   ["issuers", () => ({ to: "/settings/invoices" })],
   ["payments", () => ({ to: "/payments" })],
   ["payment", (id) => ({ to: "/payments/$id", params: { id } })],

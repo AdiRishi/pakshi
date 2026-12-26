@@ -9,6 +9,7 @@ import {
   NumberField,
   SelectField,
   TextField,
+  toast,
   useCursorPages,
   useForm,
   useFormat,
@@ -29,6 +30,7 @@ import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales, type Stock } from "../data.ts";
 import { useColumn } from "../orders/use-column.ts";
+import { readCount } from "./counting.ts";
 import { StockHistory } from "./history.tsx";
 import { words } from "./words.ts";
 import {
@@ -70,6 +72,8 @@ function useList() {
   const rows = query.data?.items.map((item) => ({ ...item, id: item.variant }));
   return {
     rows,
+    answeredSearch:
+      query.isSuccess && !query.isFetching && !query.isPlaceholderData ? view.search : undefined,
     usual: query.data?.usual ?? null,
     table: {
       rows,
@@ -114,7 +118,7 @@ export function StockPage() {
   const { number } = useFormat();
   const client = useQueryClient();
   const seesProducts = useCan()("products.read");
-  const { rows = [], table, usual } = useList();
+  const { rows = [], table, answeredSearch, usual } = useList();
   const [work, setWork] = useState<Work>("count");
   const [opened, setOpened] = useState<Row>();
   /** Names what somebody writes down until it is saved, or they discard it. */
@@ -152,19 +156,18 @@ export function StockPage() {
   async function lookAgain(numbers: Numbers, error: StaffRefusal) {
     const products = [...new Set(Object.values(numbers).map(({ product }) => product))];
     const now = await client.query({ ...ask("stock.of", { products }), staleTime: 0 });
-    const others = now.filter(
-      ({ variant, onShelf }) => variant in numbers && numbers[variant]?.from !== onShelf,
-    );
-    if (!others.length) return { problem: error.message };
-    form.change("numbers", {
-      ...numbers,
-      ...Object.fromEntries(
-        others.flatMap(({ variant, onShelf }) => {
-          const typed = numbers[variant];
-          return typed ? [[variant, { ...typed, from: onShelf }] as const] : [];
-        }),
-      ),
+    const others = now.filter(({ variant, revision, onShelf }) => {
+      const typed = numbers[variant];
+      return typed && (typed.revision !== revision || typed.from !== onShelf);
     });
+    if (!others.length) return { problem: error.message };
+    const next = { ...numbers };
+    for (const { variant, revision, onShelf } of others) {
+      const typed = numbers[variant];
+      if (typed?.revision !== revision) delete next[variant];
+      else next[variant] = { ...typed, from: onShelf };
+    }
+    form.change("numbers", next);
     return {
       mistakes: Object.fromEntries(
         others.map(({ variant, onShelf }) => [
@@ -190,14 +193,19 @@ export function StockPage() {
     work === "count" ? (numbers[variant]?.isEndless ?? onShelf === null) : onShelf === null;
   const column = useColumn((from, lines) => {
     const below = rows.filter((row) => !isEndless(row)).slice(from);
-    const pasted = lines.map((line) => line.trim());
-    if (pasted.length > below.length || !pasted.every((line) => /^\d{1,7}$/u.test(line))) return;
-    write(
-      below
-        .slice(0, pasted.length)
-        .map((row, index) => [row, { units: Number(pasted[index]), isEndless: false }] as const),
-    );
-  });
+    const pasted: [Row, Pick<Typed, "units" | "isEndless">][] = [];
+    for (const [index, line] of lines.entries()) {
+      const row = below[index];
+      const units = readCount(line);
+      if (!row || units === undefined || (warnings && units === 0)) {
+        const message = row ? text.badLine(number(index + 1)) : text.noRow(number(index + 1));
+        toast.error(message);
+        return;
+      }
+      pasted.push([row, { units, isEndless: false }]);
+    }
+    write(pasted);
+  }, answeredSearch);
 
   const freeOf = ({ isCounted, free, held, isLow }: Row) => {
     if (!isCounted) return <Mark tone="waiting">{text.uncounted}</Mark>;
@@ -227,6 +235,7 @@ export function StockPage() {
         label={text.numberOf(text.units[work], nameOfThing(row))}
         isLabelHidden
         min={warnings ? 1 : 0}
+        isDisabled={form.isSaving}
         value={typed ? typed.units : known}
         onChange={(units) => write([[row, { units, isEndless: false }]])}
         error={form.mistakeAt(`numbers.${variant}`)}
@@ -239,8 +248,13 @@ export function StockPage() {
       name: "promised",
       label: text.promised,
       isNumber: true,
-      onPhone: "hidden",
-      cell: ({ promised }) => number(promised),
+      onPhone: "below",
+      cell: ({ promised }) => (
+        <>
+          {number(promised)}
+          <span className="@2xl:hidden"> {text.promisedOnes}</span>
+        </>
+      ),
     },
     { name: "free", label: text.free, isNumber: true, onPhone: "below", cell: freeOf },
     ...(work === "count"
@@ -288,7 +302,12 @@ export function StockPage() {
               />
             ) : (
               isWriting && (
-                <TextField label={text.note} hint={text.noteWhy} {...form.field("note")} />
+                <TextField
+                  isDisabled={form.isSaving}
+                  label={text.note}
+                  hint={text.noteWhy}
+                  {...form.field("note")}
+                />
               )
             )}
           </FieldRow>
@@ -325,11 +344,13 @@ export function StockPage() {
                     isEndless(row)
                       ? {
                           label: text.countIt,
+                          isDisabled: form.isSaving,
                           icon: <ListOrdered aria-hidden />,
                           onAction: () => write([[row, { units: null, isEndless: false }]]),
                         }
                       : {
                           label: text.makeEndless,
+                          isDisabled: form.isSaving,
                           icon: <Endless aria-hidden />,
                           onAction: () => write([[row, { units: null, isEndless: true }]]),
                         },

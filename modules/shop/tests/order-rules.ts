@@ -36,6 +36,12 @@ const rules = {
         AND (unbilled_value > 0 OR EXISTS (SELECT 1 FROM json_each(unbilled_taxes) t WHERE t.value ->> 'amount' > 0)))
       OR unbilled_value < (SELECT coalesce(sum(t.value ->> 'amount'), 0) FROM json_each(unbilled_taxes) t)
       OR value <> amount - discount`,
+  "a line has no tax and doesn't say why, or has one and says why not": `SELECT id
+    FROM shop_order_lines WHERE (json_array_length(taxes) = 0) <> (no_tax IS NOT NULL)`,
+  "the tax of a line isn't that of its rate": `SELECT l.id FROM shop_order_lines l, json_each(l.taxes) t
+    WHERE t.value ->> 'base' <> l.value
+      OR 2 * abs((t.value ->> 'amount') * (1000000 + (t.value ->> 'of'))
+        - (t.value ->> 'base') * (t.value ->> 'ppm')) > 1000000 + (t.value ->> 'of')`,
   "an order that was cancelled here still costs something": `SELECT o.id FROM shop_orders o
     JOIN shop_order_lines l ON l.order_id = o.id WHERE o.status = 'cancelled'
       AND o.fulfilment_state IN ('unsent', 'packed') AND l.unbilled_value > 0`,

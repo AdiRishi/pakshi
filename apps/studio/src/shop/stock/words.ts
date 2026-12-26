@@ -18,6 +18,10 @@ export const words = inLanguages({
     promised: "Promised to orders",
     free: "Free",
     freeOnes: "free",
+    promisedOnes: "promised",
+    badLine: (line: string) =>
+      `Check line ${line}. Enter a whole number with up to 7 digits. Nothing was pasted.`,
+    noRow: (line: string) => `There is no row for line ${line}. Nothing was pasted.`,
     work: "What are you writing down?",
     works: {
       warnings: "Low stock warnings",
@@ -56,8 +60,7 @@ export const words = inLanguages({
       count === 1 ? "Save 1 number" : `Save ${shown} numbers`,
     saveWhy: "Buyers see it at once.",
     saved: "Saved",
-    isOther: (now: string) =>
-      `There are ${now} on the shelf now, because something changed meanwhile. Check your number.`,
+    isOther: (now: string) => `Now ${now}. Count again.`,
     uncounted: "Not counted",
     soldOut: "Sold out",
     missing: (count: string) => `${count} missing`,
@@ -102,6 +105,10 @@ export const words = inLanguages({
     promised: "Promis à des commandes",
     free: "Disponible",
     freeOnes: "disponibles",
+    promisedOnes: "en attente d'envoi",
+    badLine: (line) =>
+      `Vérifiez la ligne ${line}. Saisissez un nombre entier de 7 chiffres au maximum. Rien n'a été collé.`,
+    noRow: (line) => `Il n'y a pas de rangée pour la ligne ${line}. Rien n'a été collé.`,
     work: "Que notez-vous ?",
     works: {
       warnings: "Alertes de stock",
@@ -140,8 +147,7 @@ export const words = inLanguages({
     save: (count, shown) => (count === 1 ? "Enregistrer 1 nombre" : `Enregistrer ${shown} nombres`),
     saveWhy: "Les acheteurs le voient tout de suite.",
     saved: "Enregistré",
-    isOther: (now) =>
-      `Il y en a ${now} en rayon maintenant, car quelque chose a changé entre-temps. Vérifiez votre nombre.`,
+    isOther: (now) => `Stock actuel : ${now}. Recomptez.`,
     uncounted: "Pas compté",
     soldOut: "Épuisé",
     missing: (count) => `Il en manque ${count}`,

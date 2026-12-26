@@ -6,8 +6,25 @@ import { orders } from "./orders.ts";
 import { products } from "./products.ts";
 import { sales } from "./sales.ts";
 import { stock } from "./stock.ts";
+import { taxes } from "./taxes.ts";
 
 export const forStaff = staffTexts("shop.staff", {
-  en: { ...codes.en, ...deliveries.en, ...orders.en, ...products.en, ...sales.en, ...stock.en },
-  fr: { ...codes.fr, ...deliveries.fr, ...orders.fr, ...products.fr, ...sales.fr, ...stock.fr },
+  en: {
+    ...codes.en,
+    ...deliveries.en,
+    ...orders.en,
+    ...products.en,
+    ...sales.en,
+    ...stock.en,
+    ...taxes.en,
+  },
+  fr: {
+    ...codes.fr,
+    ...deliveries.fr,
+    ...orders.fr,
+    ...products.fr,
+    ...sales.fr,
+    ...stock.fr,
+    ...taxes.fr,
+  },
 });

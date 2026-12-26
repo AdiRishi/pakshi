@@ -1,3 +1,4 @@
+import { placeInWords } from "@repo/addresses/world";
 import type { InputOf } from "@repo/module/contract";
 import { Database, Jobs, Refusal, staffReader, staffRefusal, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,6 @@ import { isReplaced } from "../issuing/replaced.ts";
 import { keepJob } from "../jobs.ts";
 import { findStored, keepDocument } from "../keeping/keep.ts";
 import { drawPage } from "../page/page.ts";
-import { placeInWords } from "../page/words.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findListed } from "./list.ts";
 import { findNamed, urlOf } from "./named.ts";

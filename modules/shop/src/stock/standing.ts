@@ -14,6 +14,7 @@ const StandingRow = Schema.Struct({
   variant: Schema.String,
   on_sale: Schema.BooleanFromBit,
   counted: Schema.BooleanFromBit,
+  revision: Schema.Int,
   lowAt: Schema.NullOr(Schema.Int),
   isLow: Schema.BooleanFromBit,
   free: Schema.NullOr(Schema.Int),
@@ -27,7 +28,7 @@ const readStanding = rowsOf(StandingRow);
 export const findStanding = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
   const rows = yield* readStanding(sql`SELECT v.product, v.id AS variant, v.on_sale, v.counted,
-      v.low_at AS lowAt, v.low_since IS NOT NULL AS isLow,
+      v.count_revision AS revision, v.low_at AS lowAt, v.low_since IS NOT NULL AS isLow,
       v.stock AS free, ${yield* heldByOthers("stock", "v.id", null)} AS held,
       coalesce((SELECT sum(to_send) FROM shop_order_lines l
         WHERE l.variant = v.id AND l.to_send > 0), 0) AS promised

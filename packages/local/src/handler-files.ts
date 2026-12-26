@@ -10,8 +10,8 @@ export const handlerFilesGlob = "/src/handlers/**/*.{js,jsx,mjs,mts,ts,tsx}";
 /** The same files, and tests, which can add handlers to a site that they define themselves. */
 const canHaveHandlers = /\/src\/handlers\/.+\.m?[jt]sx?$|\.(?:test|spec)\.m?[jt]sx?$/u;
 
-const methods = ["on", "job", "action", "report", "workflow"];
-const mayAddSome = /\.\s*(?:on|job|action|report|workflow)\s*\(/u;
+const methods = ["on", "job", "action", "report", "webhook", "workflow"];
+const mayAddSome = /\.\s*(?:on|job|action|report|webhook|workflow)\s*\(/u;
 
 /** What the file calls the site: the import of it, or what `src/site.ts` itself exports. */
 async function nameOfSite({ body }: ESTree.Program, isSite: (from: string) => Promise<boolean>) {

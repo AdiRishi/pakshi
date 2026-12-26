@@ -37,13 +37,15 @@ export const moveStock = Effect.fnUntraced(function* (
   );
   const moved = sql`(SELECT value ->> 0 AS variant, sum(value ->> 1) AS units
     FROM json_each(${list}) GROUP BY 1)`;
+  const unlimited = sql`v.stock IS NULL AND ${reason} <> 'endless'`;
   return [
     sql<object>`UPDATE shop_variants SET stock = stock + m.units FROM ${moved} m
       WHERE id = m.variant`,
     yield* checkWarnings(sql`id IN (SELECT value ->> 0 FROM json_each(${list}))`),
     sql<object>`INSERT INTO shop_stock_moves
-        (variant, units, free, reason, order_id, note, once, at, by)
-      SELECT v.id, m.units, v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
+        (variant, units, unlimited_units, free, reason, order_id, note, once, at, by)
+      SELECT v.id, iif(${unlimited}, 0, m.units), iif(${unlimited}, m.units, NULL),
+        v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
         ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
       FROM ${moved} m JOIN shop_variants v ON v.id = m.variant`,
   ];

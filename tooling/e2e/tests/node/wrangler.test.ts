@@ -1,0 +1,141 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { freePort } from "@repo/local";
+import { expect, it, onTestFinished } from "vitest";
+
+import { copySite, siteEnv } from "./dev-server";
+
+const wranglerFile = {
+  name: "harbour",
+  main: "src/worker.ts",
+  compatibility_date: "2026-12-01",
+  compatibility_flags: ["nodejs_compat"],
+  services: [{ binding: "PAKSHI", service: "harbour-runtime", props: { door: "site" } }],
+};
+const worker = `
+import { withPakshi } from "./pakshi.gen";
+import { site } from "./site";
+
+export default withPakshi({
+  async fetch(request: Request) {
+    if (new URL(request.url).pathname === "/own") return new Response("Our own");
+    const [home, letters] = await Promise.all([
+      site.data.home.get(),
+      site.system.data.letters.all(),
+    ]);
+    return new Response([home.heading, ...letters.map(({ text }) => text)].join(", "));
+  },
+});
+`;
+const siteWith = (heading: string) => `
+import { defineSite, field, form, records, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({ path: "/", fields: { ${heading} } }),
+    enquiries: form({ fields: { text: field.text() } }),
+    letters: records({ fields: { text: field.text() } }),
+  },
+});
+`;
+const handler = (text: string) => `
+import { site } from "../site";
+
+site.on("form.submitted", {
+  name: "Keep it",
+  run: async ({ record }) => {
+    await site.system.data.letters.create({ text: ${text} });
+  },
+});
+`;
+
+/** An app without Vite, which only has Wrangler. */
+async function startApp(files: { readonly [path: string]: string }) {
+  const app = await copySite("tooling/e2e/app/src/handlers", "tooling/e2e");
+  const save = async (path: string, code: string) => {
+    await mkdir(join(app, path, ".."), { recursive: true });
+    await writeFile(join(app, path), code);
+  };
+  await Promise.all(Object.entries(files).map(([path, code]) => save(path, code)));
+  const port = await freePort();
+  let terminal = "";
+  const program = join(app, "node_modules/@pakshi/cli/dist/index.js");
+  const pakshi = spawn(process.execPath, [program, "dev", "--", "--port", String(port)], {
+    cwd: app,
+    env: siteEnv,
+  });
+  const ended = once(pakshi, "exit");
+  const stop = async (signal: NodeJS.Signals = "SIGTERM") => {
+    pakshi.kill(signal);
+    await ended;
+  };
+  onTestFinished(() => stop());
+  for (const output of [pakshi.stdout, pakshi.stderr])
+    output.on("data", (text) => (terminal += text));
+  const see = (text: string) => expect.poll(() => terminal, { timeout: 30_000 }).toContain(text);
+  const address = `http://localhost:${port}`;
+  /** Wrangler answers nobody while it loads the app again. */
+  const read = (path: string) =>
+    fetch(address + path).then(
+      (answer) => answer.text(),
+      () => "",
+    );
+  const send = (text: string) =>
+    fetch(`${address}/pakshi/forms/enquiries`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: new URLSearchParams({ text, "pakshi.waited": "9000" }),
+    });
+  return { save, see, read, send, stop };
+}
+
+it("runs Pakshi beside an app that has only Wrangler", async () => {
+  const files = {
+    "package.json": JSON.stringify({ name: "harbour", type: "module" }),
+    "wrangler.json": JSON.stringify(wranglerFile),
+    "src/worker.ts": worker,
+    "src/site.ts": siteWith('heading: field.text({ default: "Harbour" })'),
+  };
+  const { save, see, read, send, stop } = await startApp(files);
+  await see("Studio:");
+  await see("Ready on");
+  expect(await read("/own")).toBe("Our own");
+  expect(await read("/")).toBe("Harbour");
+
+  await save("src/handlers/letters.ts", handler("record.text."));
+  await see("letters.ts");
+  await save("src/handlers/letters.ts", handler("record.text"));
+  await expect
+    .poll(async () => {
+      await send("Ahoy");
+      return read("/");
+    })
+    .toContain("Harbour, Ahoy");
+
+  await save("src/site.ts", siteWith('heading: field.text({ default: "Welcome" })'));
+  await expect.poll(() => read("/")).toContain("Welcome");
+
+  // It would work with the records of the first one.
+  const second = await startApp(files);
+  await second.see("Another copy of this app runs");
+
+  await stop("SIGINT");
+  await expect.poll(() => read("/own")).toBe("");
+}, 90_000);
+
+it("says what an app has to add before it starts anything", async () => {
+  const { see, read } = await startApp({
+    "package.json": JSON.stringify({ name: "harbour", type: "module" }),
+    "wrangler.json": JSON.stringify({ ...wranglerFile, services: [] }),
+    "src/worker.ts": worker,
+    "src/site.ts": siteWith("heading: field.text()"),
+  });
+  await see('"services": [{ "binding": "PAKSHI", "service": "harbour-runtime"');
+  expect(await read("/own")).toBe("");
+});

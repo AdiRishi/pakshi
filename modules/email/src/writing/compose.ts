@@ -103,19 +103,26 @@ function draw(part: EmailPart, drawing: Drawing): Part {
   const small = `${letters(look, 14)};color:${look.mutedForeground}`;
   if ("heading" in part)
     return html`<h1
-      style="margin:0 0 4px;font-family:${look.headingFont};font-size:28px;line-height:1.2;font-weight:700;color:${look.foreground}"
+      style="margin:0 0 4px;overflow-wrap:anywhere;font-family:${look.headingFont};font-size:28px;line-height:1.2;font-weight:700;color:${look.foreground}"
     >
       ${part.heading}
     </h1>`;
   if ("text" in part) return paragraphs(part.text, drawing);
   if ("small" in part) return html`<div style="${small}">${paragraphs(part.small, drawing)}</div>`;
+  if ("picture" in part)
+    return html`<img
+      src="${part.picture.url}"
+      alt="${part.picture.alt}"
+      width="508"
+      style="display:block;width:100%;max-width:508px;height:auto;border:0;border-radius:${look.radius}"
+    />`;
   if ("button" in part)
     return html`<table role="presentation" cellpadding="0" cellspacing="0" border="0">
       <tr>
         <td bgcolor="${look.primary}" style="border-radius:${look.radius}">
           <a
             href="${part.button.url}"
-            style="display:inline-block;padding:14px 24px;font-family:${look.font};font-size:16px;line-height:1.3;font-weight:600;color:${look.primaryForeground};text-decoration:none"
+            style="display:inline-block;overflow-wrap:anywhere;padding:14px 24px;font-family:${look.font};font-size:16px;line-height:1.3;font-weight:600;color:${look.primaryForeground};text-decoration:none"
             >${part.button.label}</a
           >
         </td>

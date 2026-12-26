@@ -248,6 +248,20 @@ it("takes back what it can of many, and names the orders that a colleague has ch
   expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
+it("moves a scanner to the first size of the product it found", async () => {
+  await addJumper("Alpine jumper", 5);
+  await addJumper("Bristol jumper", 8);
+  await settle();
+  const page = await openStudio(phone);
+  await openPage(page, "Products", "Inventory");
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: /Alpine jumper, S/u })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: /^Search by name/u });
+  await search.fill("Bristol");
+  await search.press("Enter");
+  await expect(page.getByRole("textbox", { name: /Bristol jumper, S/u })).toBeFocused();
+});
+
 it("counts the stock with the keyboard while somebody buys", async () => {
   const { product, small } = await addJumper("Summer shirt", 2);
   await settle();
@@ -349,6 +363,29 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
     "href",
     /\/people\//u,
   );
+});
+
+it("reports what was sold in any days, and gives the orders as a file", async () => {
+  const { small } = await addJumper("Mitten", 3);
+  await order([small, small]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await page.getByRole("link", { name: "Sales" }).click();
+  const best = page.getByRole("table", { name: "What sold best" });
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Paid by buyers" })).toBeVisible();
+
+  const choose = async (time: string) => {
+    await page.getByRole("combobox", { name: "When" }).click();
+    await page.getByRole("option", { name: time }).click();
+  };
+  await choose("Last month");
+  await expect(page.getByText("Nobody ordered anything in this time")).toBeVisible();
+  await choose("Today");
+  await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download the orders" }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/^orders-.*\.csv$/u);
 });
 
 it("sells a new product in two sizes and two colours", async () => {

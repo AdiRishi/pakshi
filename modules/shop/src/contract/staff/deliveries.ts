@@ -89,6 +89,16 @@ export const DeliveryCalls = calls(
     staff: { can: "settings.edit" },
     thing: "delivery",
   }),
+  /**
+   * How many published products have each of these tags, in the same order. It counts up to 1,000. A tag
+   * that no product has is mostly a typing mistake.
+   */
+  call("shop.count_tagged", {
+    input: { tags: Schema.Array(Schema.String).check(Schema.isMaxLength(50)) },
+    output: Schema.Array(Schema.Struct({ tag: Schema.String, products: Schema.Int })),
+    staff: { can: "settings.edit" },
+    reads: true,
+  }),
   /** Places that staff name once, to use them for several ways of delivery. By their names. */
   call("shop.zones", {
     input: {},

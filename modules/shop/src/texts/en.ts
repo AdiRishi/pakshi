@@ -76,6 +76,8 @@ export const en = {
   "mail.tracking": "Tracking number",
   "mail.later": "This comes in another parcel:",
   "mail.track": "See where it is",
+  "mail.tax": "{amount} {name} ({percent})",
+  "mail.taxes": "The total includes {taxes}.",
   "page.thanks": "Thank you, {name}",
   "page.thanksWhy":
     "We have your order {number} and your payment. We'll write to you when it is on its way.",

@@ -58,7 +58,7 @@ export const listIssuers = Effect.gen(function* () {
 
 export const aboutCountry = Effect.fnUntraced(function* ({ country }: Input<"country">) {
   const { taxNumber, otherNumbers, legalForm, yearStarts, keepsFor, number } = rulesOf(country);
-  const { payments } = (yield* Call).release.definition;
+  const { payments, shop } = (yield* Call).release.definition;
   const formats = (yield* readIssuers).flatMap((one) => [one.invoiceFormat, one.creditFormat]);
   const unused = (letters: string) => {
     for (let count = 1; ; count += 1) {
@@ -70,7 +70,7 @@ export const aboutCountry = Effect.fnUntraced(function* ({ country }: Input<"cou
     taxNumber: {
       name: taxNumber.name,
       example: taxNumber.example,
-      isNeeded: taxNumber.isNeeded === true && payments?.tax !== undefined,
+      isNeeded: taxNumber.isNeeded === true && (payments?.tax ?? shop) !== undefined,
     },
     otherNumbers: otherNumbers.map(({ name, example, isNeeded = false }) => ({
       name,
@@ -215,6 +215,15 @@ export const removeIssuer = Effect.fnUntraced(function* ({ id }: Input<"remove_i
     return yield* staffRefusal("condition", forStaff.said("issuer.needsMain"));
   yield* (yield* Database).sql`UPDATE invoices_issuers SET is_removed = 1, is_main = 0
     WHERE id = ${id}`;
+});
+
+export const whereItCollects = Effect.fnUntraced(function* ({ issuer }: Input<"collects">) {
+  const found = (yield* readIssuers).find(({ id, isMain }) =>
+    issuer === null ? isMain : id === issuer,
+  );
+  if (!found) return null;
+  const { id, place, timeZone, collects } = found;
+  return { id, place: { country: place.country, region: place.region }, timeZone, collects };
 });
 
 /** What the law asks of the buyers of the main issuer, and where that one is. */

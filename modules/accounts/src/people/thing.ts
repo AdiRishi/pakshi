@@ -1,3 +1,4 @@
+import { EmailRecipientSchema } from "@repo/definition/schema";
 import { loggedFields } from "@repo/fields";
 import { Call, type ReadThing, type Thing } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -66,7 +67,7 @@ export const accountThing: ReadThing<
 });
 
 const readEmail = Schema.decodeUnknownOption(
-  Schema.Struct({ to: Schema.String, subject: Schema.String, secret: Schema.Boolean }),
+  Schema.Struct({ to: EmailRecipientSchema, subject: Schema.String, secret: Schema.Boolean }),
 );
 
 /**
@@ -79,15 +80,15 @@ export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findPersonB
     if (!email) return null;
     const { to, subject, secret } = email;
     const from = (yield* Call).pressedBy?.record;
-    const person = to === "staff" ? undefined : yield* findPersonByEmail(to);
+    const person = typeof to === "string" ? yield* findPersonByEmail(to) : undefined;
     return {
       ...(person
         ? { kind: "person", id: person.id, accountId: person.id }
         : { kind: "sent_email", id: null }),
-      ...(to !== "staff" && { address: to }),
+      ...(typeof to === "string" && { address: to }),
       ...(from && { from }),
       // Whom it went to needs more.
-      needs: "any staff",
+      needs: typeof to === "string" ? "any staff" : to.staff,
       name: secret ? forStaff.said("log.secretEmail") : subject,
       fields:
         done === undefined
@@ -95,7 +96,10 @@ export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findPersonB
           : {
               to: {
                 label: forStaff.said("log.to"),
-                value: to === "staff" ? { $says: forStaff.said("log.toStaff") } : to,
+                value:
+                  typeof to === "string"
+                    ? to
+                    : { $says: forStaff.said("log.toStaff", { permission: to.staff }) },
                 needs: "people.read",
               },
             },

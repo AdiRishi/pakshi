@@ -1,7 +1,10 @@
 /** The files that run right now and may add handlers, by their path. */
 const loading = new Set<string>();
 
-/** Pakshi's Vite plugin puts these two around the code of each file in `src/handlers`. */
+/**
+ * Pakshi's Vite plugin puts these two around the code of each file in `src/handlers`. In an app, they
+ * also stand around all of them, because it can be bundled without Vite.
+ */
 export const startHandlers = (file: string) => void loading.add(file);
 export const endHandlers = (file: string) => void loading.delete(file);
 
