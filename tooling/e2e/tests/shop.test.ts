@@ -101,6 +101,7 @@ it("shows the picture of a variant in the basket, and else the first one of the 
     const hat = await site.shop.products.get({ slug: "moor-hat" });
     const [both, rust] = [hat?.images[0]?.url, hat?.variants[1]?.image?.url];
     expect(hat?.variants[0]?.image).toBeNull();
+    expect(hat?.images[0]?.focus).toEqual({ x: 0.5, y: 0.5 });
     expect(rust).not.toBe(both);
     for (const id of variantIds) await site.shop.cart.add(id);
     const { lines } = await site.shop.cart.get();
