@@ -1,5 +1,5 @@
 import { labelOf } from "@repo/definition";
-import { fallbackOf, isNothing, storedOr } from "@repo/fields";
+import { fallbackOf, holdsMoney, isNothing, storedOr } from "@repo/fields";
 import { Call, mayDo, rightsBehind, staffRefusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -14,9 +14,13 @@ const ownOpens = Effect.fnUntraced(function* ({ fields }: PersonRow) {
   return Object.entries(accountFields(definition)).flatMap(([name, field]) => {
     const value = storedOr(name, field, fields);
     const isChosen = !isNothing(value) && value !== fallbackOf(field);
-    return field.changeNeeds && isChosen
-      ? [{ needs: field.changeNeeds, label: labelOf(name, field) }]
-      : [];
+    const label = labelOf(name, field);
+    return [
+      ...(field.changeNeeds && isChosen ? [{ needs: field.changeNeeds, label }] : []),
+      ...(holdsMoney(field) && !isNothing(value)
+        ? [{ needs: "payments.read" as const, label }]
+        : []),
+    ];
   });
 });
 

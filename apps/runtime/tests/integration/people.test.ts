@@ -32,6 +32,7 @@ const studio = siteOf({
         default: "Member",
         changeNeeds: "staff.edit",
       },
+      owes: { kind: "money", currency: "GBP", optional: true, visitor: "read" },
     },
   },
   collections: {
@@ -183,6 +184,17 @@ it("lets nobody set the address of a person who has more than their own role sho
     });
     await olga.call("records.delete", { ...fee, forever });
   }
+  // The same for an amount in the account itself.
+  const setOwes = async (owes: Json) => {
+    const { version } = await olga.call("accounts.open", { id: strangerId });
+    await olga.call("accounts.change", { id: strangerId, version, values: { owes } });
+  };
+  await setOwes({ $money: [123_400, "GBP"] });
+  await expect(setAddress(clea, strangerId, "clea@evil.example")).rejects.toMatchObject({
+    code: "not_allowed",
+    message: expect.stringContaining("Owes"),
+  });
+  await setOwes(null);
   await olga.call("access.give", {
     accountId: strangerId,
     opens: { courses: "all" },
