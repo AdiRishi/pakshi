@@ -8,6 +8,7 @@ import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
 import type { Join } from "./join.ts";
 import type { SiteLook } from "./look.ts";
+import { studioPages, type StudioPage } from "./studio-pages.ts";
 
 const optional = Schema.optionalKey;
 
@@ -98,6 +99,35 @@ export const MenuEntryDefinition = Schema.Union([
   Schema.Struct({ ...menuPath, items: below }),
   Schema.Struct({ label: MenuLabel, items: Schema.Array(MenuLinkDefinition) }),
 ]);
+export const StudioMenuItem = Schema.Union([
+  Schema.Literals(studioPages),
+  Schema.Struct({ collection: Name }),
+  Schema.Struct({ report: Name }),
+]);
+export const StudioMenuEntry = Schema.Union([
+  StudioMenuItem,
+  Schema.Struct({ group: Name, items: Schema.Array(StudioMenuItem) }),
+]);
+const Studio = Schema.Struct({
+  /** What this business calls the pages, as in `{ people: "Students" }`. */
+  names: optional(
+    Schema.Struct({
+      orders: optional(Name),
+      products: optional(Name),
+      categories: optional(Name),
+      stock: optional(Name),
+      codes: optional(Name),
+      people: optional(Name),
+      payments: optional(Name),
+      media: optional(Name),
+      menus: optional(Name),
+      oldAddresses: optional(Name),
+    } satisfies { readonly [P in StudioPage]: Schema.Top }),
+  ),
+  /** Without it, Studio puts everything into an order of its own. */
+  menu: optional(Schema.Array(StudioMenuEntry)),
+});
+
 const Menu = Schema.Struct({
   label: Name,
   /** What is in it until staff change it for the first time. */
@@ -226,6 +256,7 @@ export const SiteDefinitionSchema = Schema.Struct({
   shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),
   search: optional(Schema.Record(Name, Names)),
   menus: optional(Schema.Record(Name, Menu)),
+  studio: optional(Studio),
   pages: Schema.Struct({
     signIn: optional(Path),
     /** Where somebody starts who signs in without coming from a page of the site. */

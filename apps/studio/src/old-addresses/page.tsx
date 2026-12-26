@@ -28,6 +28,7 @@ import { findPages, pageOfValue, valueOfPage } from "../content/find-pages.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { words } from "./words.ts";
 
@@ -45,6 +46,7 @@ const listCall = "old_addresses.list";
 /** Addresses that lead on: those that somebody added, those of an import, and those that pages had. */
 export function OldAddressesPage() {
   const text = useWords(words);
+  const names = usePageNames();
   const { moment } = useFormat();
   const navigate = useNavigate();
   const whileHere = useWhileHere();
@@ -99,9 +101,9 @@ export function OldAddressesPage() {
   }
 
   return (
-    <Page title={text.title} {...(canAdd && { mainAction: add })}>
+    <Page title={names.oldAddresses} {...(canAdd && { mainAction: add })}>
       <DataTable<Row>
-        label={text.title}
+        label={names.oldAddresses}
         rows={query.data?.items.map((item) => ({
           ...item,
           id: item.own ? JSON.stringify(item.own) : item.path,

@@ -5,14 +5,12 @@ import { words as ofLists } from "../lists/words.ts";
 export const words = inLanguages({
   en: {
     ...ofLists.en,
-    title: "People",
     search: "Search by name, email or phone number",
     none: "Nobody is here yet",
     noneWhy: "Whoever signs up on your website shows up here. You can also add somebody yourself.",
     noneWhyInvited: "Only people whom you add here can sign in on your website.",
     noneWhyDomains: (domains: string) =>
       `Whoever has an address at ${domains} can sign in on your website, and whom you add here.`,
-    new: "New person",
     email: "Email",
     phone: "Phone",
     language: "Language",
@@ -26,7 +24,6 @@ export const words = inLanguages({
     joined: (moment: string) => `Signed in for the first time ${moment}`,
     neverSignedIn: "Hasn't signed in yet",
     invitedOn: (moment: string) => `Invited ${moment}`,
-    payments: "Payments",
     seeThem: (list: string) => `See them in ${list}`,
     withoutAccount: (names: string, others: number) =>
       `Without an account: ${names}${others ? ` and ${others} more` : ""}.`,
@@ -139,7 +136,6 @@ export const words = inLanguages({
   },
   fr: {
     ...ofLists.fr,
-    title: "Personnes",
     search: "Rechercher un nom, un e-mail ou un numéro de téléphone",
     none: "Il n'y a encore personne ici",
     noneWhy:
@@ -148,7 +144,6 @@ export const words = inLanguages({
       "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
     noneWhyDomains: (domains) =>
       `Peuvent se connecter à votre site les personnes qui ont une adresse chez ${domains}, et celles que vous ajoutez ici.`,
-    new: "Nouvelle personne",
     email: "E-mail",
     phone: "Téléphone",
     language: "Langue",
@@ -162,7 +157,6 @@ export const words = inLanguages({
     joined: (moment) => `Première connexion : ${moment}`,
     neverSignedIn: "Pas encore de connexion",
     invitedOn: (moment) => `Invitation : ${moment}`,
-    payments: "Paiements",
     seeThem: (list) => `Voir dans ${list}`,
     withoutAccount: (names, others) =>
       `Sans compte : ${names}${others ? ` et ${others} de plus` : ""}.`,

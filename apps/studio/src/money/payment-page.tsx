@@ -30,6 +30,7 @@ import { useWords } from "../i18n/words.ts";
 import { words as ofInvoices } from "../invoices/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useClock, useSite } from "../shell/site.ts";
@@ -49,15 +50,15 @@ const isMoving = ({ refunds }: Payment) => refunds.some(({ state }) => state ===
 
 /** Leads back to the list as somebody left it. */
 function useBack() {
-  const { title } = useWords(words);
+  const { payments } = usePageNames();
   return {
-    label: title,
+    label: payments,
     link: <Link to="/payments" search={wayOf("money.payments")?.address ?? {}} />,
   };
 }
 
 export function PaymentPage() {
-  const { title } = useWords(words);
+  const names = usePageNames();
   const back = useBack();
   const { id } = getRouteApi("/studio/payments/$id").useParams();
   const { payments } = useSite();
@@ -70,7 +71,7 @@ export function PaymentPage() {
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   if (query.data) return <OnePayment key={id} payment={query.data} readAt={query.dataUpdatedAt} />;
   return (
-    <Page title={title} back={back}>
+    <Page title={names.payments} back={back}>
       <Loaded from={query}>{() => null}</Loaded>
     </Page>
   );

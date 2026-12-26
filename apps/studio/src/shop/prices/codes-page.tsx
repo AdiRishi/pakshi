@@ -11,6 +11,7 @@ import { nameDay } from "../../format/dates.ts";
 import { ListPage } from "../../listing/list-page.tsx";
 import type { ListView } from "../../listing/view.ts";
 import { useMoney } from "../../money/names.ts";
+import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite, type Site } from "../../shell/site.ts";
 import { codesQuery, type Code } from "../data.ts";
@@ -26,6 +27,7 @@ export function CodesPage() {
 
 function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
   const { t } = useTranslation();
+  const names = usePageNames();
   const navigate = useNavigate();
   const view = route.useSearch();
   const query = useInfiniteQuery(codesQuery(view.q ?? ""));
@@ -39,7 +41,7 @@ function Codes({ shop }: { shop: NonNullable<Site["shop"]> }) {
   return (
     <>
       <ListPage
-        title={t("codes.title")}
+        title={names.codes}
         actions={
           <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setOpen("new")}>
             {t("codes.add")}

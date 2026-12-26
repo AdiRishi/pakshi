@@ -7,6 +7,7 @@ import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
+import { usePageNames } from "../shell/menu.tsx";
 import { useSite } from "../shell/site.ts";
 import { AllAlerts } from "./alerts.tsx";
 import { ChoosePeriod } from "./bookkeeper.tsx";
@@ -78,6 +79,7 @@ function usePayments(columns: readonly Column<PaymentLine>[]) {
 
 export function PaymentsPage() {
   const text = useWords(words);
+  const names = usePageNames();
   const { moment } = useFormat();
   const money = useMoney();
   const nameOf = useBuyerName();
@@ -112,7 +114,7 @@ export function PaymentsPage() {
   const bills = useManyBills(now);
   return (
     <Page
-      title={text.title}
+      title={names.payments}
       actions={[
         {
           label: text.file,
@@ -129,7 +131,7 @@ export function PaymentsPage() {
       </div>
       <LostFilters asked={search} known={known} />
       <DataTable
-        label={text.title}
+        label={names.payments}
         title={{
           name: "buyer",
           label: text.who,

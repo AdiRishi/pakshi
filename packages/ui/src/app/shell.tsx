@@ -139,11 +139,14 @@ function Places({ menu }: Pick<ShellProps, "menu">) {
           {title !== undefined && (
             <h2 className="text-muted-foreground px-2 pb-1 text-xs font-normal">{title}</h2>
           )}
-          {places.map((place) => (
-            <Fragment key={place.label}>
+          {/* Two can have the same name, and none of them keeps anything. */}
+          {places.map((place, order) => (
+            <Fragment key={`${order} ${place.label}`}>
               <PlaceLink place={place} />
               {place.isUnfolded &&
-                place.places?.map((below) => <PlaceLink key={below.label} place={below} isBelow />)}
+                place.places?.map((below, order) => (
+                  <PlaceLink key={`${order} ${below.label}`} place={below} isBelow />
+                ))}
             </Fragment>
           ))}
         </div>

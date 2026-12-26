@@ -22,14 +22,19 @@ export function inStaffWords(site: Site, text: (typeof words)["en"]): Site {
         return [name, label === undefined ? field : { ...field, label }];
       }),
     );
+  const { names } = site;
   return {
     ...site,
     collections: site.collections.map((collection) => {
       const { name, fields } = collection;
       if (name === productsCollection)
-        return { ...collection, label: text.products, fields: named(fields) };
+        return { ...collection, label: names["products"] ?? text.products, fields: named(fields) };
       if (name === categoriesCollection)
-        return { ...collection, label: text.categories, fields: named(fields) };
+        return {
+          ...collection,
+          label: names["categories"] ?? text.categories,
+          fields: named(fields),
+        };
       return collection;
     }),
   };
