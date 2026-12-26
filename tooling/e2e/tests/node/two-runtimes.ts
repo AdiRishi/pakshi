@@ -1,11 +1,10 @@
-import { randomBytes } from "node:crypto";
-
 import { siteFormat } from "@repo/definition";
-import { deployerFileOf, workerCompatibility } from "@repo/definition/hosting";
+import { workerCompatibility } from "@repo/definition/hosting";
 import type { CallAnswer, Json } from "@repo/definition/wire";
 import { runtimeWorker } from "@repo/local";
+import { connectToRuntime } from "@repo/local/runtime-client";
 import { Miniflare } from "miniflare";
-import { onTestFinished } from "vitest";
+import type { TestContext } from "vitest";
 
 /** A module as the build of a site writes it. It says which version of the Runtime has answered. */
 const followIn = (version: string) => `
@@ -13,20 +12,22 @@ const about = { says: "Follow.", who: { visitor: true, public: true, business: t
   inPreview: false, waits: false, logging: { log: "never" } };
 export default { protocol: 1, modules: [{
   id: "acme-follow",
-  migrations: [["CREATE TABLE acme_follow_done (by TEXT NOT NULL) STRICT"]],
+  migrations: [["CREATE TABLE acme_follow_done (runtime TEXT NOT NULL, release INTEGER NOT NULL) STRICT"]],
   operations: [{ name: "acme-follow.ask", ...about }],
   jobs: ["acme-follow.tell"], hooks: [], backup: null,
   has: { pages: false, waits: false, attention: false }, explainJob: null, schedules: () => [],
   start: ({ storage: { sql } }) => ({
-    answer(name, { leavesJob }, call) {
-      if (leavesJob) {
+    answer(name, input, call) {
+      if (input === "deliveries")
+        return { ok: sql.exec("SELECT runtime, release FROM acme_follow_done").toArray() };
+      if (input === "queue") {
         const [text, values] = call.saveJob("acme-follow.tell", {}, {});
         sql.exec(text, ...values).toArray();
       }
       return { ok: "${version}" };
     },
-    runJob() {
-      sql.exec("INSERT INTO acme_follow_done VALUES (?)", "${version}");
+    runJob(name, payload, call) {
+      sql.exec("INSERT INTO acme_follow_done VALUES (?, ?)", "${version}", call.release.number);
       return { ok: null };
     },
     join: () => ({ ok: null }), waits: () => [], attention: () => [],
@@ -54,7 +55,11 @@ const visitor = { session: null, guest: null, preview: null, address: null };
  * The built Runtime as a deployment leaves it on Cloudflare, with several versions in one script. Each
  * is named here with whether the site's module is in it. The first is live, and the last the newest.
  */
-export async function openRuntimes(versions: { readonly [version: string]: boolean }) {
+export async function openRuntimes(
+  { onTestFinished }: TestContext,
+  versions: { readonly [version: string]: boolean },
+  { manualJobs = false } = {},
+) {
   const worker = await runtimeWorker();
   const names = Object.keys(versions);
   const esm = (contents: string) => ({ type: "esm" as const, contents });
@@ -93,6 +98,7 @@ export async function openRuntimes(versions: { readonly [version: string]: boole
           },
           exports: { SiteObject: { type: "durable-object", storage: "sqlite" } },
           env: {
+            ...(manualJobs && { SIMULATED: text("true") }),
             OBJECT: { type: "durable-object", worker: "runtime", exportName: "SiteObject" },
             FILES: { type: "r2", name: "files" },
             IMAGES: { type: "images" },
@@ -117,17 +123,20 @@ export async function openRuntimes(versions: { readonly [version: string]: boole
     ],
   });
   onTestFinished(() => miniflare.dispose());
-  await miniflare.ready;
-  const key = `everything.${Math.floor(Date.now() / 1000) + 900}.${randomBytes(24).toString("base64url")}`;
+  const address = (await miniflare.ready).origin;
   const files = await miniflare.getR2Bucket("FILES", "runtime");
-  await files.put((await deployerFileOf(key, ["everything"], Date.now())) ?? "", "");
+  const runtime = connectToRuntime({
+    address,
+    send: (request) => fetch(request),
+    leave: (file) => files.put(file, ""),
+  });
 
   async function order(path: string, body: Json, version?: string) {
     const answer = await miniflare.dispatchFetch(`https://studio.example/deploy/${path}`, {
       method: "POST",
       body: JSON.stringify(body),
       headers: {
-        Authorization: `Bearer ${key}`,
+        Authorization: `Bearer ${await runtime.deployerKey()}`,
         "Content-Type": "application/json",
         ...(version !== undefined && { "Pakshi-Version": version }),
       },
@@ -155,19 +164,11 @@ export async function openRuntimes(versions: { readonly [version: string]: boole
           headers: asSite(release),
         })
       ).ok,
-    /** The jobs of the module that wait. */
-    jobs: async (): Promise<{ attempts: Json; dueAt: Json }[]> => {
-      const batch = [
-        { sql: "SELECT attempts, due_at FROM pakshi_jobs WHERE name = 'acme-follow.tell'" },
-      ];
-      const [waiting]: [[Json, Json][]] = await order("database", { batch });
-      return waiting.map(([attempts, dueAt]) => ({ attempts, dueAt }));
-    },
-    /** The versions that have run the module's job. */
-    jobsDone: async (): Promise<Json[]> =>
-      (await order("database", { batch: [{ sql: "SELECT by FROM acme_follow_done" }] }))[0].flat(),
-    /** Which version answers the module's call for a visitor who has this release, or why none does. */
-    ask: async (release: number, input = {}): Promise<Json> => {
+    settle: runtime.settle,
+    ask: async (
+      release: number,
+      input: "version" | "queue" | "deliveries" = "version",
+    ): Promise<Json> => {
       const answer = await miniflare.dispatchFetch("https://site.example/call", {
         method: "POST",
         headers: asSite(release),
