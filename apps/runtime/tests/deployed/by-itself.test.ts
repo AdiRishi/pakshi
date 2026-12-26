@@ -90,12 +90,12 @@ it("serves visitors while its note can't be read, and does no jobs until it can"
   await goLive(often);
   await settled();
   await env.FILES.put("pakshi/rewind.json", "not a note");
-  await makeDue(Date.now());
   const before = (await seen()).length;
   await runInDurableObject(object(), (_, state) => {
     state.storage.kv.put("pakshi/session", "another");
     state.abort("It ends.");
   }).catch(() => undefined);
+  await makeDue(Date.now());
   const site = exports.default({ props: { door: "site", release: 1 } });
   const open = async () =>
     (await site.fetch(new Request("https://site.example/pakshi/release"))).status;

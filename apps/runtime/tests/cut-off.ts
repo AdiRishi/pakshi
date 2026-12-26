@@ -3,7 +3,7 @@ import { shell } from "../src/shell.ts";
 
 const restarting = shell<Bound>({ only: async () => ({ open: () => ({ fetch, wake }) }) });
 const fetch = async () => new Response("Nobody asks it.");
-const wake = async () => {};
+const wake = async () => Infinity;
 
 export default restarting.Entrance;
 
