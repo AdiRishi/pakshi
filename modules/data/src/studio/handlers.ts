@@ -16,6 +16,7 @@ import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry, openVersion } from "./entries/open.ts";
 import {
+  askForReviewOfEntry,
   beforeRepeat,
   freeAddressOfEntry,
   publishEntry,
@@ -24,10 +25,12 @@ import {
   restoreEntry,
   saveEntry,
   scheduleEntry,
+  sendEntryBack,
   undeleteEntry,
   unpublishEntry,
   unscheduleEntry,
   versionsOfEntry,
+  withdrawReviewOfEntry,
 } from "./entries/save.ts";
 import { countWaiting } from "./records/count-waiting.ts";
 import { exportRecords } from "./records/export.ts";
@@ -58,6 +61,9 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.unpublish": handle(unpublishEntry),
       "content.schedule": handle(scheduleEntry),
       "content.unschedule": handle(unscheduleEntry),
+      "content.ask_review": handle(askForReviewOfEntry),
+      "content.withdraw_review": handle(withdrawReviewOfEntry),
+      "content.send_back": handle(sendEntryBack),
       "content.preview": handle(startPreview),
       "content.unfinished": handle(findUnfinished),
       "content.versions": handle(versionsOfEntry),

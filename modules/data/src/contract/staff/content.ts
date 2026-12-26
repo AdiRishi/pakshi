@@ -39,6 +39,27 @@ export const EntryState = Schema.Struct({
    */
   rewritten: Schema.Array(Schema.String),
   scheduled: Schema.NullOr(Schema.Struct({ at: Time, languages: Schema.Array(Schema.String) })),
+  /**
+   * `asked`: somebody who may not publish it asks for that. `sent_back`: whoever may has said why
+   * not yet. It ends when the entry goes online or is planned.
+   */
+  review: Schema.NullOr(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("asked"),
+        /** The name of a colleague. */
+        by: Schema.String,
+        at: Time,
+        languages: Schema.Array(Schema.String),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("sent_back"),
+        by: Schema.String,
+        at: Time,
+        note: Schema.String,
+      }),
+    ]),
+  ),
   /** Why Pakshi couldn't publish it when its time came. It stays until somebody publishes it. */
   problem: Schema.NullOr(Schema.String),
   updatedAt: Time,
@@ -82,10 +103,10 @@ export const contentCalls = [
       language: Schema.String,
       /**
        * `changed` has changes that visitors don't see yet. A scheduled one can also be published.
-       * `missingIn` has what visitors see in another language and not in this one.
+       * In `review`, somebody asks for it to be published. `missingIn` has what visitors see in another language and not in this one.
        */
       show: Schema.Union([
-        Schema.Literals(["all", "draft", "published", "changed", "scheduled"]),
+        Schema.Literals(["all", "draft", "review", "published", "changed", "scheduled"]),
         Schema.Struct({ missingIn: Schema.String }),
       ]),
       ...listing,
@@ -179,6 +200,29 @@ export const contentCalls = [
   }),
   call("content.unschedule", {
     input: entry,
+    output: EntryState,
+    staff: publishing,
+    thing: "entry",
+  }),
+  /**
+   * Asks somebody who may publish it to do so in these languages. The draft must be finished there,
+   * and stays open for changes.
+   */
+  call("content.ask_review", {
+    input: { ...entry, languages: Schema.Array(Schema.String), revision },
+    output: EntryState,
+    staff: editing,
+    thing: "entry",
+  }),
+  call("content.withdraw_review", {
+    input: entry,
+    output: EntryState,
+    staff: editing,
+    thing: "entry",
+  }),
+  /** Answers with what should change first. Whoever asked reads the note on Home and at the entry. */
+  call("content.send_back", {
+    input: { ...entry, note: Schema.String },
     output: EntryState,
     staff: publishing,
     thing: "entry",

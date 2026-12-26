@@ -257,7 +257,7 @@ const showEntry = Effect.fnUntraced(function* (
     ),
     ...(yield* keepVersion(collection, id, draft, { at: now, publishedIn: languages })),
     sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, publish_at = NULL,
-      publish_languages = NULL, publish_problem = NULL, live = ${live}, changed = ${changed},
+      publish_languages = NULL, publish_problem = NULL, review = NULL, live = ${live}, changed = ${changed},
       rewritten = ${rewritten}
       WHERE collection = ${name} AND id = ${id}`,
     ...(imported ? [] : yield* tellSite(collection, id, rows, { now, isNew })),

@@ -91,6 +91,52 @@ it("never overwrites what a colleague saved in the meantime", async () => {
   });
 });
 
+it("lets a writer ask for a review, and tells them why it came back", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const ravi = await openAsColleague(olga, "Ravi", "writer");
+  const wendy = await openAsColleague(olga, "Wendy", "writer");
+  const entry = { collection: "articles", id: "storm" };
+  const { revision } = await write(ravi, "Storm", entry.id);
+  await expect(
+    ravi.call("content.publish", { ...entry, languages: ["en"], revision }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  await expect(
+    ravi.call("content.ask_review", { ...entry, languages: ["en", "fr"], revision }),
+  ).rejects.toMatchObject({ problems: [{ field: "title", language: "fr" }] });
+
+  await ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
+  const waitingFor = async (who: Studio) =>
+    (await who.call("attention.list", {}))
+      .filter(({ section }) => section === "waiting")
+      .map(({ title, detail, by }) => ({ title, detail, by }));
+  expect(await waitingFor(olga)).toContainEqual({
+    title: "Storm",
+    detail: "Ravi asks for a review.",
+    by: "Ravi",
+  });
+  expect(await waitingFor(ravi)).toEqual([]);
+  const { items } = await olga.call("content.list", { ...articles, show: "review" });
+  expect(items).toMatchObject([{ id: "storm", review: { kind: "asked", languages: ["en"] } }]);
+
+  await expect(
+    ravi.call("content.send_back", { ...entry, note: "Fine by me" }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  await olga.call("content.send_back", { ...entry, note: "Say where it hits first." });
+  expect(await waitingFor(ravi)).toEqual([
+    { title: "Storm", detail: "Olga sent it back: Say where it hits first.", by: "Olga" },
+  ]);
+  expect(await waitingFor(wendy)).toEqual([]);
+  await expect(olga.call("content.send_back", { ...entry, note: "Again" })).rejects.toMatchObject({
+    code: "condition",
+  });
+
+  await ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
+  const online = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  expect(online).toMatchObject({ review: null, published: [{ language: "en" }] });
+  expect(await waitingFor(ravi)).toEqual([]);
+});
+
 it("lays what went online beside what somebody has written since", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");

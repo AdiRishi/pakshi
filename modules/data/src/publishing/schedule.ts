@@ -42,7 +42,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
   );
   yield* batch([
     isUnchanged({ collection: name, id }, revision),
-    sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL,
+    sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL, review = NULL,
       publish_languages = ${JSON.stringify(languages)}
       WHERE collection = ${name} AND id = ${id}`,
     job,

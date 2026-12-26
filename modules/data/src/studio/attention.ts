@@ -7,6 +7,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { PublishProblem } from "../publishing/draft.ts";
+import { isAsked, Review } from "../publishing/review.ts";
 import { missingIn } from "../reading/singles.ts";
 import { Collections } from "../schema/collections.ts";
 import { identifier } from "../schema/text.ts";
@@ -126,24 +127,31 @@ interface Changed {
   readonly publish_at: number | null;
   readonly publish_languages: string | null;
   readonly publish_problem: string | null;
+  readonly review: string | null;
   readonly updated_at: number;
   readonly updated_by: string | null;
 }
 
-/** What goes live next, what couldn't, and what colleagues worked on. */
+/** What waits for a review, what goes live next, what couldn't, and what colleagues worked on. */
 const entries = Effect.gen(function* () {
   const { sql, batch } = yield* Database;
-  const { languages } = (yield* Call).release.definition;
+  const { staff, release } = yield* Call;
+  const { languages } = release.definition;
   const collections = yield* (yield* Collections).forStaff;
   const known = JSON.stringify(
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );
   const columns = sql.literal(
-    "collection, id, publish_at, publish_languages, publish_problem, updated_at, updated_by",
+    "collection, id, publish_at, publish_languages, publish_problem, review, updated_at, updated_by",
   );
   // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
   const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
-  const [stopped, planned, changed] = yield* batch([
+  const [reviews, stopped, planned, changed] = yield* batch([
+    // What came back is for whoever asked.
+    sql<Changed>`SELECT ${columns} FROM pakshi_entries
+      WHERE review IS NOT NULL AND ${theirs}
+        AND (${sql.literal(isAsked)} OR review ->> 'to' = ${staff?.id ?? null})
+      ORDER BY updated_at DESC LIMIT ${most}`,
     sql<Changed>`SELECT ${columns} FROM pakshi_entries
       WHERE publish_problem IS NOT NULL AND ${theirs} ORDER BY updated_at DESC LIMIT ${most}`,
     sql<Changed>`SELECT ${columns} FROM pakshi_entries
@@ -152,7 +160,7 @@ const entries = Effect.gen(function* () {
       WHERE ${theirs} ORDER BY updated_at DESC LIMIT ${most}`,
   ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
 
-  const references = [...stopped, ...planned, ...changed].map(({ collection, id }) => ({
+  const references = [...reviews, ...stopped, ...planned, ...changed].map(({ collection, id }) => ({
     to: collection,
     id,
   }));
@@ -170,6 +178,24 @@ const entries = Effect.gen(function* () {
     } as const;
   };
   return [
+    ...reviews.flatMap((entry): Noticed[] => {
+      const review = Option.getOrUndefined(readReview(entry.review));
+      if (!review) return [];
+      const { kind, at, by } = review;
+      const isAsking = kind === "asked";
+      return [
+        {
+          ...about(entry),
+          needs: permissionOn(entry.collection, isAsking ? "publish" : "edit"),
+          section: "waiting",
+          detail: isAsking
+            ? forStaff.said("review.asked", { name: by.name })
+            : forStaff.said("review.sentBack", { name: by.name, note: review.note }),
+          at,
+          by: by.name,
+        },
+      ];
+    }),
     ...stopped.map((entry): Noticed => ({
       ...about(entry),
       needs: permissionOn(entry.collection, "publish"),
@@ -204,6 +230,7 @@ const readLanguages = Schema.decodeUnknownOption(
 const languagesIn = ({ publish_languages }: Changed) =>
   Option.getOrElse(readLanguages(publish_languages), () => []);
 
+const readReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
 const readProblem = Schema.decodeUnknownOption(PublishProblem);
 const whyStopped = ({ publish_problem }: Changed) =>
   forStaff.said("publish.stopped", {

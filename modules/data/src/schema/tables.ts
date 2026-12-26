@@ -19,13 +19,15 @@ export const dataMigrations: Migrations = [
       summary TEXT NOT NULL, live TEXT NOT NULL DEFAULT '{}',
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
-      publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, deleted_at INTEGER,
+      publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, review TEXT,
+      deleted_at INTEGER,
       PRIMARY KEY (collection, id)) STRICT`,
     `CREATE INDEX pakshi_entries_newest ON pakshi_entries (collection, updated_at, id)
       WHERE deleted_at IS NULL`,
     `CREATE INDEX pakshi_entries_updated ON pakshi_entries (updated_at) WHERE deleted_at IS NULL`,
     `CREATE INDEX pakshi_entries_stopped ON pakshi_entries (updated_at)
       WHERE publish_problem IS NOT NULL`,
+    `CREATE INDEX pakshi_entries_review ON pakshi_entries (updated_at) WHERE review IS NOT NULL`,
     `CREATE INDEX pakshi_entries_due ON pakshi_entries (publish_at) WHERE publish_at IS NOT NULL`,
     `CREATE INDEX pakshi_entries_deleted ON pakshi_entries (deleted_at)
       WHERE deleted_at IS NOT NULL`,

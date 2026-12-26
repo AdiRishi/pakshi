@@ -61,7 +61,7 @@ function remove({ name, table, definition }: Collection, now: number): readonly 
   return [
     { text: `DELETE FROM ${identifier(table)} WHERE id IN ${ids}` },
     {
-      text: `UPDATE pakshi_entries SET deleted_at = ${now}, publish_at = NULL
+      text: `UPDATE pakshi_entries SET deleted_at = ${now}, publish_at = NULL, review = NULL
         WHERE collection = ${literal(name)} AND id IN ${ids} AND deleted_at IS NULL`,
     },
   ];
