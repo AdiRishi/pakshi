@@ -1,9 +1,9 @@
 /** Who can sign in: anyone, whom staff invited, or besides those everybody at some domains. */
-export type Join = "anyone" | "invited" | { readonly domains: readonly string[] };
+export type Join = "anyone" | "invited" | "app" | { readonly domains: readonly string[] };
 
 /** The domains whose people can sign in, or `null` if the site doesn't ask for one. */
 export const domainsIn = (join: Join | undefined) =>
-  join === undefined || join === "anyone" || join === "invited" ? null : join.domains;
+  typeof join !== "object" ? null : join.domains;
 
 /** What follows the last @ of an address in lower case. */
 const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);

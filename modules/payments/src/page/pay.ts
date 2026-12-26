@@ -99,8 +99,8 @@ const backTo = (visit: Visit, { secret }: Payment) => goOn(visit, `/pakshi/pay/$
 
 /** The page for signing in, which leads back to this payment. */
 const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
-  const { pages } = (yield* Call).release.definition;
-  const own = visit.framed ? undefined : pages.signIn;
+  const { pages, accounts } = (yield* Call).release.definition;
+  const own = visit.framed && accounts?.join !== "app" ? undefined : pages.signIn;
   const url = new URL(own ?? signInPage, visit.url);
   url.searchParams.set("returnTo", yield* payUrl(payment));
   return (yield* inLanguage(url, visit.language.tag)).href;
@@ -134,8 +134,16 @@ const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
 const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const person = yield* currentPerson;
   const { buyerEmail } = payment;
+  if (person?.userId && person.email === null) {
+    const { say } = yield* writingFor(visit);
+    return { page: yield* message(visit, say("email"), say("addEmail"), { status: 403 }) };
+  }
   const isForThem =
-    buyerEmail === null || buyerEmail.toLowerCase() === person?.email?.toLowerCase();
+    buyerEmail === null ||
+    payment.accountId === person?.id ||
+    (person?.userId
+      ? (yield* (yield* Accounts).findByEmail(buyerEmail, { proven: true })) === person.id
+      : buyerEmail.toLowerCase() === person?.email?.toLowerCase());
   if (!(person && isForThem) && (yield* needsSignIn(payment)))
     return { page: yield* askToSignIn(visit, payment, person !== null) };
   const known = (yield* Call).visitor?.guest ?? null;

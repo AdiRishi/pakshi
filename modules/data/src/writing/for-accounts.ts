@@ -73,6 +73,10 @@ export const eraseRecords = Effect.fnUntraced(function* ({
     }),
   );
   yield* carryOut([...rules, ...theirs.flat(), ...left, ...others, ...deletions]);
+  // Form messages follow their own retention period after the sender is gone.
+  for (const { table, definition } of collections.values())
+    if (definition.made === "form" && !definition.owned)
+      yield* sql`UPDATE ${sql(table)} SET account_id = NULL WHERE account_id = ${account}`;
 });
 
 /**
@@ -127,4 +131,25 @@ export const recordsOpened = Effect.fnUntraced(function* ({
     }),
   );
   return found.flat();
+});
+
+export const claimRecords = Effect.fnUntraced(function* ({
+  account,
+  person,
+}: {
+  readonly account: string;
+  readonly person: string | null;
+}) {
+  if (!person) return;
+  const { sql, batch } = yield* Database;
+  const owned = [...(yield* (yield* Collections).all).values()].filter(
+    ({ definition }) => definition.owned,
+  );
+  yield* batch([
+    ...tablesOf(owned).map(
+      ({ table }) =>
+        sql`UPDATE ${sql(table)} SET account_id = ${account} WHERE account_id = ${person}`,
+    ),
+    sql`UPDATE pakshi_imported SET account_id = ${account} WHERE account_id = ${person}`,
+  ]);
 });

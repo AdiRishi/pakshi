@@ -140,6 +140,13 @@ export const readBuyer = Effect.fnUntraced(function* (
       fields: ["email"],
     });
   const person = visitor ? yield* currentPerson : null;
+  if (person?.userId && person.email === null)
+    return yield* new Refusal({
+      code: "cannot_pay",
+      message: "This user has no email address for receipts.",
+      fix: "Ask for an email address in your app before starting a payment.",
+      says: forVisitors.said("addEmail"),
+    });
   if (visitor && !person && (yield* needsAccount(sale))) return yield* signInFirst;
   const accountId = yield* checkRecord(sale, person?.id ?? null);
   // Their browser finds the payment again, and nobody else's does. If the business starts it for whoever

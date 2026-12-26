@@ -22,7 +22,7 @@ const ofPerson = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Books;
   const person = (yield* (yield* Accounts).describe([accountId])).get(accountId);
   const theirs = sql`(account_id = ${accountId}
-    OR (account_id IS NULL AND lower(buyer_email) = ${person?.email ?? null}))`;
+    OR (account_id IS NULL AND lower(buyer_email) = ${person?.userId ? null : (person?.email ?? null)}))`;
   return { payments: theirs, memberships: theirs };
 });
 

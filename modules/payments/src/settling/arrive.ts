@@ -1,7 +1,8 @@
 import { Access } from "@repo/access";
+import { Accounts } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import { records } from "@repo/data/contract";
-import { ask, transaction } from "@repo/module/runtime";
+import { ask, Call, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -58,7 +59,12 @@ const attemptIsPaid = Effect.fnUntraced(function* ({ attempt, at, reference }: A
  */
 const withAccount = Effect.fnUntraced(function* (payment: Payment) {
   const { accountId, opens, buyerEmail: email, buyerName: name, language } = payment;
-  if (accountId !== null || opens === null || email === null) return payment;
+  if (accountId !== null || email === null) return payment;
+  if (opens === null) {
+    if ((yield* Call).release.definition.accounts?.join !== "app") return payment;
+    const user = yield* (yield* Accounts).findByEmail(email, { proven: true });
+    return user ? { ...payment, accountId: user, guest: null } : payment;
+  }
   const { id } = yield* ask(accounts, "find_or_add", { email, name, phone: null, language });
   return { ...payment, accountId: id, guest: null };
 });

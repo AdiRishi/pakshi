@@ -40,7 +40,7 @@ export const RecordsViewSchema = Schema.Union([
 ]);
 
 export const JoinSchema: Schema.Codec<Join> = Schema.Union([
-  Schema.Literals(["anyone", "invited"]),
+  Schema.Literals(["anyone", "invited", "app"]),
   Schema.Struct({ domains: Schema.NonEmptyArray(Name) }),
 ]);
 

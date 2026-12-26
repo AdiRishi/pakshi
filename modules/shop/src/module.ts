@@ -21,7 +21,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
-import { forgetCart, moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
+import {
+  forgetCart,
+  claimOrders,
+  moveCart,
+  readdressOrders,
+  whatTheyOrdered,
+} from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
@@ -84,6 +90,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   answers: [
     answerTo(accounts, "moved", moveCart),
     answerTo(accounts, "readdressed", readdressOrders),
+    answerTo(accounts, "claimed", claimOrders),
     answerTo(accounts, "erased", (who) => Effect.andThen(eraseOrders(who), forgetCart(who))),
     answerTo(accounts, "sets", () => buyers),
     answerTo(accounts, "opens", whatTheyOrdered),

@@ -1,0 +1,117 @@
+import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
+import { exports } from "cloudflare:workers";
+import { beforeEach, expect, it } from "vitest";
+
+import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+
+const asha = { id: "user_asha", email: "asha@school.example", name: "आशा", emailVerified: true };
+const art = { collection: "courses", id: "art" };
+const ask = async (call: string, input: Json, user?: AppUser) =>
+  (await askAsSite(call, input, null, user)).json();
+const visit = async (user: AppUser) => {
+  const { ok } = await (
+    await askAsSite("accounts.current", {}, null, user)
+  ).json<{ ok: { id: string } }>();
+  return ok;
+};
+
+beforeEach(() =>
+  openSite(
+    siteOf({
+      accounts: { join: "app", signInWith: [], fields: {} },
+      pages: { signIn: "/enter" },
+      collections: {
+        courses: { made: "content", fields: {} },
+        questions: { made: "form", fields: { message: { kind: "text" } } },
+      },
+    }),
+  ),
+);
+
+it("keeps access with the app's ID when people share or reuse an address", async () => {
+  const { id } = await visit(asha);
+  await ask("access.give", { accountId: id, opens: { courses: "art" }, until: null });
+  const ravi = { ...asha, id: "user_ravi" };
+  expect(await ask("access.has", art, ravi)).toEqual({ ok: false });
+  expect(await ask("accounts.get", { by: { email: asha.email } })).toMatchObject({
+    refused: { code: "invalid" },
+  });
+  const moved = { ...asha, email: "asha@home.example" };
+  expect(await ask("access.has", art, moved)).toEqual({ ok: true });
+  expect(await ask("accounts.get", { by: { userId: asha.id } })).toMatchObject({
+    ok: { id, email: moved.email, name: "आशा" },
+  });
+  expect(await ask("access.has", art, ravi)).toEqual({ ok: false });
+});
+
+it("lets staff see an app user without an address and erase them through the same rules as the app", async () => {
+  const user = { ...asha, email: null, emailVerified: false };
+  const { id } = await visit(user);
+  const staff = await openAsOwner();
+  const opened = await staff.call("accounts.open", { id });
+  expect(opened).toMatchObject({ userId: user.id, email: null, hasAccount: true });
+  await expect(staff.call("accounts.invite", { id })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(
+    staff.call("accounts.change", { id, version: opened.version, values: { name: "Other" } }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  await ask("access.give", { accountId: id, opens: { courses: "art" }, until: null });
+  await ask("accounts.delete_user", { userId: user.id });
+  await expect(staff.call("accounts.open", { id })).rejects.toMatchObject({ code: "not_found" });
+  expect(await ask("access.has", art, user)).toEqual({ ok: false });
+  const fresh = await visit(user);
+  expect(fresh.id).not.toBe(id);
+  await staff.call("accounts.delete", { id: fresh.id });
+  expect(await ask("accounts.get", { by: { userId: user.id } })).toEqual({ ok: null });
+});
+
+it("has no Pakshi sign-in pages and never signs a user into a preview", async () => {
+  for (const path of ["/pakshi/sign-in", "/pakshi/account", "/pakshi/sign-out"])
+    expect((await onSite(path)).status).toBe(404);
+  const request = new Request("https://runtime/call", {
+    method: "POST",
+    headers: { [appUserHeader]: encodeURIComponent(JSON.stringify(asha)) },
+    body: JSON.stringify({
+      actor: "visitor",
+      call: "accounts.current",
+      input: {},
+      visitor: { session: "from-cookie", guest: null, preview: null, address: null },
+      extension: null,
+      run: null,
+      pressedBy: null,
+    }),
+  });
+  const preview = exports.default({ props: { door: "preview", release: 1 } });
+  expect(await (await preview.fetch(request)).json()).toEqual({ ok: null });
+  expect(await ask("accounts.get", { by: { userId: asha.id } })).toEqual({ ok: null });
+});
+
+it("shows staff who sent a form even after their address changes", async () => {
+  const sent = await onSite("/pakshi/forms/questions", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      [appUserHeader]: encodeURIComponent(JSON.stringify(asha)),
+    },
+    body: new URLSearchParams({ message: "Do I need a brush?", "pakshi.waited": "60000" }),
+  });
+  expect(await sent.json()).toMatchObject({ sent: true });
+  const { id } = await visit({ ...asha, email: "new@home.example" });
+  const staff = await openAsOwner();
+  const messages = () =>
+    staff.call("records.list", {
+      collection: "questions",
+      show: "all",
+      search: null,
+      where: { accountId: id },
+      orderBy: [],
+      limit: 10,
+      cursor: null,
+    });
+  expect((await messages()).items).toMatchObject([
+    { account: { id }, values: { message: "Do I need a brush?" } },
+  ]);
+  await ask("accounts.delete_user", { userId: asha.id });
+  expect((await messages()).items).toEqual([]);
+});

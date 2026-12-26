@@ -1,4 +1,4 @@
-import { JoinSchema, PermissionSchema, SaidSchema } from "@repo/definition/schema";
+import { AppUserSchema, JoinSchema, PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import {
   contract,
   hook,
@@ -16,16 +16,12 @@ const id = { id: Schema.String };
 
 const about = {
   ...id,
+  userId: Schema.optionalKey(Schema.String),
   name: Schema.NullOr(Schema.String),
   phone: Schema.NullOr(Schema.String),
   /** One of the site's. */
   language: Schema.NullOr(Schema.String),
 };
-/** What every account has, with the site's own fields in wire form. Private fields are left out. */
-export const Account = Schema.StructWithRest(Schema.Struct({ ...about, email: Schema.String }), [
-  Values,
-]);
-export type Account = typeof Account.Type;
 /** Whom records, payments and access belong to. Not everybody has an account, or an address. */
 export const Person = Schema.StructWithRest(
   Schema.Struct({ ...about, email: Schema.NullOr(Schema.String) }),
@@ -132,7 +128,7 @@ export const accounts = contract("accounts", {
     current: operation({
       says: "The account of the visitor without what is hidden from them, or `null` if nobody is signed in.",
       input: {},
-      output: Schema.NullOr(Account),
+      output: Schema.NullOr(Person),
       who: { visitor: true },
       reads: true,
     }),
@@ -224,16 +220,20 @@ export const accounts = contract("accounts", {
     save: operation({
       says: "Changes the visitor's own account, and only what the person may change.",
       input: { changes: Values },
-      output: Account,
+      output: Person,
       ...byVisitor,
       waits: true,
     }),
     get: operation({
       says: "One account, by its ID or its email address, or `null`.",
       input: {
-        by: Schema.Union([Schema.Struct(id), Schema.Struct({ email: Schema.String })]),
+        by: Schema.Union([
+          Schema.Struct(id),
+          Schema.Struct({ userId: Schema.String }),
+          Schema.Struct({ email: Schema.String }),
+        ]),
       },
-      output: Schema.NullOr(Account),
+      output: Schema.NullOr(Person),
       reads: true,
     }),
     page: operation({
@@ -242,7 +242,7 @@ export const accounts = contract("accounts", {
         where: Values,
         ...siteListing,
       },
-      output: Schema.Struct(sitePageOf(Account)),
+      output: Schema.Struct(sitePageOf(Person)),
       reads: true,
     }),
     add: operation({
@@ -263,7 +263,7 @@ export const accounts = contract("accounts", {
         /** For an address of a mailbox that somebody who is blocked reads too. */
         isSomebodyElse: Schema.optionalKey(Schema.Boolean),
       },
-      output: Account,
+      output: Person,
       waits: true,
       thing: "account",
     }),
@@ -271,7 +271,7 @@ export const accounts = contract("accounts", {
       says: "Changes an account, also what the person can't change themselves.",
       /** A value, or `{ add: n }` for a number. */
       input: { ...id, changes: Values },
-      output: Account,
+      output: Person,
       waits: true,
       thing: "account",
     }),
@@ -358,6 +358,16 @@ export const accounts = contract("accounts", {
       thing: "account",
     }),
 
+    sync: operation({
+      says: "Saves the app's current details for a user, also when they are away.",
+      input: AppUserSchema.fields,
+      output: Person,
+    }),
+    delete_user: operation({
+      says: "Erases the person identified by the app's user ID.",
+      input: { userId: Schema.NonEmptyString },
+      output: Schema.Void,
+    }),
     find_or_add: operation({
       says: "The person whom something is for, such as an order. Whoever isn't known by the address is added without an account.",
       input: {
@@ -372,6 +382,11 @@ export const accounts = contract("accounts", {
     }),
   },
   hooks: {
+    claimed: hook({
+      says: "A user of the app verified an address that no other user has. Move the guest's purchases and anything they own to this account.",
+      input: { account: Schema.String, email: Schema.String, person: Schema.NullOr(Schema.String) },
+      output: Schema.Void,
+    }),
     moved: hook({
       says: "Somebody signs in, and has proven this address. Give them what belonged to the guest of this browser, if there was one, unless it names another address.",
       input: { guest: Schema.NullOr(Schema.String), account: Schema.String, email: Schema.String },
@@ -388,7 +403,7 @@ export const accounts = contract("accounts", {
     }),
     readdressed: hook({
       says: "Somebody has another email address from now on. Write to it, wherever you kept the old one for them, and make new secrets for the links that you have sent there.",
-      input: { ...owner, before: Schema.String, now: Schema.String },
+      input: { ...owner, before: Schema.NullOr(Schema.String), now: Schema.NullOr(Schema.String) },
       output: Schema.Void,
     }),
     opens: hook({

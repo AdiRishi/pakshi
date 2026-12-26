@@ -285,6 +285,16 @@ export const keepThingsOf = Effect.fnUntraced(function* (accountId: string, thin
   );
 });
 
+/** A guest's notes and history must still be found when the account is erased. */
+export const moveHistory = Effect.fnUntraced(function* (from: string, account: string) {
+  const { sql } = yield* Database;
+  return ["pakshi_activity", "pakshi_notes"].map(
+    (table) => sql<object>`UPDATE ${sql(table)} SET account_id = ${account},
+      thing_id = CASE WHEN kind = 'person' THEN ${account} ELSE thing_id END
+      WHERE account_id = ${from}`,
+  );
+});
+
 interface Forgetting {
   readonly notes: Statement<object>;
   readonly lines: Statement<object>;

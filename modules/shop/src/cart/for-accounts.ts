@@ -67,8 +67,8 @@ const theirs = Effect.fnUntraced(function* ({ account, proven }: Owner) {
 });
 
 interface Readdressed extends Owner {
-  readonly before: string;
-  readonly now: string;
+  readonly before: string | null;
+  readonly now: string | null;
 }
 /**
  * Emails about an order go to the new address, with a new link, and staff find the order by it. If staff
@@ -82,18 +82,21 @@ export const readdressOrders = Effect.fnUntraced(function* ({
 }: Readdressed) {
   const { sql, batch } = yield* Database;
   const { payments } = yield* Books;
-  const before = old.toLowerCase();
-  const moving = sql`${yield* theirs(owner)} AND lower(email) = ${before}`;
-  const ofGuest = sql`person_id = ${owner.account} AND account_id IS NULL AND lower(email) = ${before}`;
+  const before = old?.toLowerCase() ?? null;
+  const moving = sql`${yield* theirs(owner)} AND lower(email) IS ${before}`;
+  const ofGuest = sql`person_id = ${owner.account} AND account_id IS NULL AND lower(email) IS ${before}`;
   yield* batch([
     payments.updateAll(
-      sql`lower(buyer_email) = ${before}
+      sql`lower(buyer_email) IS ${before}
         AND id IN (SELECT payment_id FROM shop_orders WHERE ${ofGuest})`,
       { buyerEmail: now },
     ),
-    sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
-      WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders
-        WHERE (${moving}) OR (${ofGuest}))`,
+    now === null
+      ? sql`DELETE FROM shop_order_terms WHERE term = ${before} AND order_id IN
+          (SELECT id FROM shop_orders WHERE ${moving})`
+      : sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
+          WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders
+            WHERE (${moving}) OR (${ofGuest}))`,
     sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account}, link = ${newLink(sql)}
       WHERE ${moving}`,
     sql`UPDATE shop_orders SET email = ${now}, link = ${newLink(sql)} WHERE ${ofGuest}`,
@@ -121,4 +124,16 @@ export const whatTheyOrdered = Effect.fnUntraced(function* (owner: Owner) {
   return found.length
     ? [{ needs: "orders.read" as const, label: forStaff.said("opens.orders") }]
     : [];
+});
+
+export const claimOrders = Effect.fnUntraced(function* ({
+  account,
+  person,
+}: {
+  readonly account: string;
+  readonly person: string | null;
+}) {
+  const { sql } = yield* Database;
+  yield* sql`UPDATE shop_orders SET person_id = ${account}, account_id = ${account}, guest = NULL
+    WHERE person_id = ${person ?? account} AND account_id IS NULL`;
 });

@@ -6,6 +6,7 @@ export {
   forgetThings,
   keepLinesOf,
   keepThingsOf,
+  moveHistory,
   lineFor,
 } from "./activity/write.ts";
 export {

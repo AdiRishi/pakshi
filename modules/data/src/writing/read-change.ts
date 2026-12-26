@@ -81,7 +81,17 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       const values = yield* withHiddenAmounts(fields, rest, {});
       // Pakshi saves a form as the business, and a visitor has filled it in.
       const mine = definition.made === "form" ? yield* namesOnlyOf : account;
-      const record = yield* readNew(collection, { id: asked.id, values, accountId }, mine);
+      const fromApp =
+        definition.made === "form" && (yield* Call).release.definition.accounts?.join === "app";
+      const record = yield* readNew(
+        collection,
+        {
+          id: asked.id,
+          values,
+          accountId: fromApp && mine ? mine : accountId,
+        },
+        mine,
+      );
       yield* checkLocked(fields, {}, record.values, { mayBring: true });
       yield* checkReaders(collection, {}, record.values);
       return {

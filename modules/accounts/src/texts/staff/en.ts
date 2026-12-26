@@ -1,4 +1,5 @@
 export const en = {
+  "person.inApp": "The app manages sign-in and contact details. Change them there.",
   "address.hadBySeveral":
     "Several people here had the address {email} before. Write the one that each has now.",
   "address.proven":
@@ -9,6 +10,8 @@ export const en = {
     "{count} codes were asked for and nobody has typed them. Until {until}, only people with an account get one. New people read when to ask again.",
   "codes.allWhy":
     "{count} codes were asked for in one day. Until {until}, only people whose account is older than a day get one. New people read when to ask again.",
+  "did.accounts.sync": "Updated a user of the app",
+  "did.accounts.delete_user": "Deleted a person",
   "did.accounts.add": "Added {thing}",
   "did.accounts.block": "Blocked {thing}",
   "did.accounts.unblock": "Let {thing} sign in again",

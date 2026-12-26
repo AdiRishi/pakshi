@@ -11,14 +11,16 @@ export const migrations: Migrations = [
      * `version` and `updated_at` are others once something is that staff see.
      */
     `CREATE TABLE accounts (
-      id TEXT PRIMARY KEY, email TEXT UNIQUE, name TEXT, phone TEXT, language TEXT,
+      id TEXT PRIMARY KEY, user_id TEXT UNIQUE, email TEXT, name TEXT, phone TEXT, language TEXT,
       fields TEXT NOT NULL DEFAULT '{}',
       email_proven INTEGER NOT NULL DEFAULT 0 CHECK (email_proven IN (0, 1)),
       may_sign_in INTEGER NOT NULL DEFAULT 0 CHECK (may_sign_in IN (0, 1)),
       is_exception INTEGER NOT NULL DEFAULT 0 CHECK (is_exception IN (0, 1)), blocked_at INTEGER,
       joined_at INTEGER, invited_at INTEGER, unfinished_since INTEGER,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
-      CHECK (may_sign_in = 0 OR email IS NOT NULL)) STRICT`,
+      CHECK (may_sign_in = 0 OR email IS NOT NULL OR user_id IS NOT NULL)) STRICT`,
+    "CREATE UNIQUE INDEX accounts_address ON accounts (email) WHERE user_id IS NULL",
+    "CREATE INDEX accounts_by_email ON accounts (email)",
     /* The addresses that somebody had before. An email to one of them can still fail, and an erase has
        to find it. */
     `CREATE TABLE accounts_former_addresses (
