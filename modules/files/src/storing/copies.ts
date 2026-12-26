@@ -53,7 +53,8 @@ const shrink = Effect.fnUntraced(function* (
  * holds the whole photo in memory, so it belongs into the Worker in front of the site's object. There
  * a page with many new photos can't take the memory of what everybody else waits for.
  *
- * Cloudflare counts each width of an image once a month, so a copy is made once and kept.
+ * Cloudflare counts each width of an image once a month, so a copy is made once and kept. The visitor
+ * gets it also if it can't be kept.
  */
 export const readCopy = Effect.fn("readCopy")(function* (
   { bucket, images }: { readonly bucket: R2Bucket; readonly images: ImagesBinding },
@@ -73,6 +74,12 @@ export const readCopy = Effect.fn("readCopy")(function* (
     ),
   );
   if (copy === null) return null;
-  yield* Effect.promise(() => bucket.put(copyKey, copy));
+  yield* Effect.tryPromise(async () => {
+    await bucket.put(copyKey, copy);
+    // Somebody can have erased the photo while its copy was made.
+    if (!(await bucket.head(key))) await bucket.delete(copyKey);
+  }).pipe(
+    Effect.catch((error) => Effect.logWarning("A smaller copy of an image wasn't kept", error)),
+  );
   return { body: copy, size: copy.byteLength };
 });
