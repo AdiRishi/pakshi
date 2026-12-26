@@ -85,6 +85,17 @@ export const claimFolder = Effect.fnUntraced(function* (
       folder: target.folder,
       detail: `has a backup of another site, ${found.site}.`,
     });
+  if (found) {
+    const known = new Set([
+      ".gitignore",
+      "files",
+      "database.sqlite",
+      "backup.json",
+      "backup.json.part",
+    ]);
+    if ((yield* fs.readDirectory(target.folder)).some((name) => !known.has(name)))
+      return yield* new FolderRefused({ folder: target.folder, detail: "has other files in it." });
+  }
   const stage = found
     ? yield* fs.makeTempDirectoryScoped({
         directory: path.dirname(path.resolve(target.folder)),
@@ -119,7 +130,7 @@ export const finishBackup = Effect.fnUntraced(function* (
   yield* fs.rename(`${at.database}.part`, at.database);
   yield* fs.rename(marker, at.about);
   if (target.folder === at.folder) return;
-  const old = target.folder + ".previous-" + backup.id;
+  const old = (yield* Path.Path).resolve(target.folder) + ".previous-" + backup.id;
   yield* Effect.uninterruptible(
     Effect.gen(function* () {
       yield* fs.rename(target.folder, old);

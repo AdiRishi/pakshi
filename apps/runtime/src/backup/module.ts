@@ -62,9 +62,9 @@ export const backupsModule: Module<Bindings | Database | Jobs> = {
   }),
   attention: Effect.gen(function* () {
     const { sql } = yield* Database;
-    const [missing] = yield* sql<{
-      since: number;
-    }>`SELECT missing_since AS since FROM pakshi_backups WHERE missing_since IS NOT NULL`;
+    const [missing] = yield* dates(
+      sql`SELECT missing_since AS since FROM pakshi_backups WHERE missing_since IS NOT NULL`,
+    );
     const at = yield* overdue;
     const problem = {
       section: "problem",

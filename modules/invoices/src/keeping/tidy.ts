@@ -1,7 +1,8 @@
 import { keepObjects } from "@repo/definition/hosting";
-import { Database, Jobs } from "@repo/module/runtime";
+import { Database, Jobs, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { catchUp } from "../issuing/catch-up.ts";
 import { keepJob } from "../jobs.ts";
@@ -13,6 +14,7 @@ import { findStored } from "./keep.ts";
 
 const hour = 3_600_000;
 const atOnce = 50;
+const readExpired = rowsOf(Schema.Struct({ key: Schema.String }));
 
 /** Documents whose job got lost, or whose PDF nobody could make for hours. */
 const keepWhatIsLeft = Effect.gen(function* () {
@@ -43,9 +45,9 @@ const forgetOld = Effect.gen(function* () {
       )}`,
     ]);
   }
-  const due = yield* sql<{
-    key: string;
-  }>`SELECT key FROM invoices_expired WHERE remove_at<=${now} LIMIT ${2 * atOnce}`;
+  const due = yield* readExpired(
+    sql`SELECT key FROM invoices_expired WHERE remove_at<=${now} LIMIT ${2 * atOnce}`,
+  );
   if (!due.length) return;
   const keys = due.map((row) => row.key);
   yield* inBucket((bucket) => bucket.delete(keys));
