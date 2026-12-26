@@ -48,30 +48,35 @@ export const team = contract("staff", {
       input: { email: Schema.String, role: Schema.String },
       output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
       who: owners,
+      thing: "member",
     }),
     cancel_invitation: operation({
       says: "Takes an invitation back.",
       input: { id: Schema.String },
       output: Schema.Void,
       who: owners,
+      thing: "member",
     }),
     change_role: operation({
       says: "Gives somebody on the staff another role. It counts at once.",
       input: { id: Schema.String, role: Schema.String },
       output: Schema.Void,
       who: owners,
+      thing: "member",
     }),
     remove: operation({
       says: "Takes somebody off the staff, and signs them out everywhere.",
       input: { id: Schema.String },
       output: Schema.Void,
       who: owners,
+      thing: "member",
     }),
     make_password_link: operation({
       says: "A link for a colleague who forgot their password, on a site that sends no emails.",
       input: { id: Schema.String },
       output: Link,
       who: owners,
+      thing: "member",
     }),
 
     roles: operation({
@@ -115,12 +120,14 @@ export const team = contract("staff", {
       },
       output: Schema.Void,
       who: owners,
+      thing: "role",
     }),
     delete_role: operation({
       says: "Deletes a role that nobody has.",
       input: { id: Schema.String },
       output: Schema.Void,
       who: owners,
+      thing: "role",
     }),
   },
 });

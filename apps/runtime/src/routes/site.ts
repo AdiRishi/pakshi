@@ -1,8 +1,14 @@
 import { onlyLooks } from "@repo/data/runtime";
-import { StaffRightsSchema } from "@repo/definition/schema";
+import { PressedBySchema } from "@repo/definition/schema";
 import type { CallAnswer, Json } from "@repo/definition/wire";
 import { neededFor } from "@repo/module/contract";
-import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
+import {
+  activityAt,
+  dispatcherOf,
+  isReading,
+  messageReader,
+  staffNeedsOf,
+} from "@repo/module/host";
 import { Call, mayDo, needsCode, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -31,7 +37,7 @@ const Message = Schema.Struct({
   ),
   extension: Schema.NullOr(Schema.String),
   run: Schema.NullOr(Schema.String),
-  pressedBy: Schema.NullOr(StaffRightsSchema),
+  pressedBy: Schema.NullOr(PressedBySchema),
   actor: Schema.Literals(["visitor", "business"]),
 });
 const readMessage = messageReader(Message);
@@ -39,6 +45,7 @@ const readMessage = messageReader(Message);
 const groups = modules.flatMap(({ calls }) => calls ?? []);
 const operations = modules.flatMap((one) => one.operations ?? []);
 const { answer } = dispatcherOf(groups, operations);
+const logging = activityAt("site", modules);
 const known = new Map(operations.map(({ name, about }) => [name, about]));
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
@@ -106,7 +113,8 @@ export const siteRoutes = HttpRouter.add(
       { ...caller, files, rememberGuest },
       Effect.andThen(
         Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call, input)]),
-        answer(call, input),
+        // What the code of a button does is done by whoever pressed it.
+        message.pressedBy ? logging(call, input, answer(call, input)) : answer(call, input),
       ).pipe(
         Effect.catchTag("Refusal", (refusal) =>
           Effect.succeed({ refused: Schema.encodeSync(Refusal)(refusal) }),

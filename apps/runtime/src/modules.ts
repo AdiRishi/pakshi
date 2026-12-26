@@ -8,6 +8,7 @@ import { emailModule } from "@repo/email/runtime";
 import type { Files } from "@repo/files";
 import { filesModule } from "@repo/files/runtime";
 import {
+  activityModule,
   allBackupRules,
   attentionModule,
   jobsModule,
@@ -42,11 +43,11 @@ type Services =
   | Providers
   | SearchIndex;
 
-/** Everything that Pakshi can do, in the order in which their tables are made. */
-export const modules: readonly Module<Services>[] = [
+const parts: readonly Module<Services>[] = [
   releasesModule,
   jobsModule,
   limitsModule,
+  activityModule,
   siteModule,
   filesModule,
   emailModule,
@@ -58,8 +59,10 @@ export const modules: readonly Module<Services>[] = [
   searchModule,
   transcriptsModule,
   staffModule,
-  attentionModule,
 ];
+
+/** Everything that Pakshi can do, in the order in which their tables are made. */
+export const modules: readonly Module<Services>[] = [...parts, attentionModule(parts)];
 
 export const backupRules = allBackupRules(modules);
 

@@ -1,6 +1,6 @@
 import { SiteCalls } from "@repo/kernel/contract";
 import type { AnyOperations, Contract } from "@repo/module/contract";
-import { isReading } from "@repo/module/host";
+import { isReading, staffNeedsOf } from "@repo/module/host";
 import { expect, it } from "vitest";
 
 import { live, openWalks } from "../walks.ts";
@@ -23,7 +23,10 @@ const readingCalls = all.flatMap((one) => {
           reads ? [`${one.id}.${name}`] : [],
         );
   if (one instanceof Object && "requests" in one)
-    return [...one.requests].flatMap(([name, call]) => (isReading(call) ? [name] : []));
+    return [...one.requests].flatMap(([name, call]) =>
+      // The others are Studio's.
+      isReading(call) && !staffNeedsOf(call) ? [name] : [],
+    );
   return [];
 });
 

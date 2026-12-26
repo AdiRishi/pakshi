@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 
+import type { Logging } from "../activity/thing.ts";
 import type { StaffNeeds } from "../calls/contract.ts";
 
 /**
@@ -27,6 +28,8 @@ export interface AboutOperation {
    * transaction, so it must not wait.
    */
   readonly waits: boolean;
+  /** What the activity log keeps of it, if staff ask. */
+  readonly logging: Logging;
 }
 
 /** One thing that a module does, for the site's code, for Studio and for agents. */
@@ -51,6 +54,8 @@ export const operation = <
   who = {},
   reads = false,
   waits = false,
+  log = reads ? "never" : "change",
+  thing,
 }: {
   readonly says: string;
   readonly input: Input;
@@ -59,6 +64,10 @@ export const operation = <
   readonly who?: Who<Staff>;
   readonly reads?: boolean;
   readonly waits?: boolean;
+  /** Without it, "change", and "never" for what only reads. */
+  readonly log?: Logging["log"];
+  /** Who knows what it changes: a name in `things` of `defineModule`. */
+  readonly thing?: string;
 }): Operation<Input, Output, Staff> => ({
   says,
   input: Schema.Struct(input),
@@ -66,6 +75,7 @@ export const operation = <
   who,
   reads,
   waits,
+  logging: { log, ...(thing !== undefined && { thing }) },
 });
 
 /** An operation whose values need no services to be read or written. */

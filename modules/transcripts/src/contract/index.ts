@@ -48,6 +48,7 @@ export const transcripts = contract("transcripts", {
       input,
       output: Transcript,
       who: { staff: { can: "any staff" } },
+      thing: "recording",
     }),
   },
 });

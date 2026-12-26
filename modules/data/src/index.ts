@@ -8,6 +8,7 @@ export { Published } from "./reading/published.ts";
 export { chooseLanguage } from "./reading/scope.ts";
 export { orRefuse, refusalOf, refuseIf } from "./refusals.ts";
 export { Collections } from "./schema/collections.ts";
+export { thingOf } from "./studio/thing.ts";
 export { toCsv, type Cell } from "./studio/sheets/csv.ts";
 export { AfterDeleting, deletedRecords } from "./writing/after-deleting.ts";
 export type { RecordName } from "./writing/looking.ts";

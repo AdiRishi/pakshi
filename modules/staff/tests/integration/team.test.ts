@@ -112,6 +112,28 @@ it("lets an owner compose a role, which counts at once for everybody who has it"
   );
   await owner.get("staff.change_role", { id, role: "packer" }, await ownersCode());
   await owner.get("staff.delete_role", { id: role.id }, await ownersCode());
+
+  const all = { staff: null, kinds: [], thing: null, search: "", from: null, until: null };
+  const { items } = await owner.get<{ items: object[] }>("activity.list", { ...all, cursor: null });
+  expect(items).toMatchObject([
+    { operation: "staff.delete_role", thing: { kind: "role", name: "Weekend help" } },
+    {
+      operation: "staff.change_role",
+      by: { name: "Olga" },
+      thing: { kind: "member", name: "Ravi" },
+      changes: [{ label: "Role", before: "Weekend help", after: "Packer" }],
+    },
+    {
+      operation: "staff.save_role",
+      changes: [{ label: "Pack and send orders", before: true, after: false }],
+    },
+    { operation: "shop.pack", by: { name: "Ravi" }, thing: null },
+    { operation: "staff.invite", thing: { name: "ravi@birds.example" } },
+    { operation: "staff.save_role", changes: [] },
+    { operation: "staff.confirm_authenticator" },
+    // Somebody at the command line let the first owner in.
+    { operation: "staff.link_for_owner", by: null, thing: { name: "owner@birds.example" } },
+  ]);
   const { roles } = await owner.get<{ roles: { id: string }[] }>("staff.roles");
   expect(roles.map((one) => one.id)).toEqual([
     "owner",

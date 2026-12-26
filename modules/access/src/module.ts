@@ -5,6 +5,7 @@ import { end, give, has, list } from "./calls.ts";
 import { access } from "./contract/index.ts";
 import { listHolders } from "./holders.ts";
 import { migrations } from "./tables.ts";
+import { accessThing } from "./thing.ts";
 import { compare, compareExpired, compareExpiredJob, compareJob } from "./union.ts";
 
 const needsAccounts = Effect.gen(function* () {
@@ -31,6 +32,7 @@ export const accessModule = defineModule(access, {
     give: withAccounts(give),
     end: withAccounts(end),
   },
+  things: { access: accessThing },
   jobs: [
     doing(compareJob, ({ accountId }) => compare(accountId)),
     doing(compareExpiredJob, () => compareExpired),

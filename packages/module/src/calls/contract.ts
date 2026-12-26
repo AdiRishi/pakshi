@@ -8,6 +8,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import * as Schema from "effect/Schema";
 
+import type { Logging } from "../activity/thing.ts";
 import { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
 
@@ -50,6 +51,12 @@ const Reads = Context.Service<boolean>("@repo/module/Reads");
 export const isReading = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrElse(Context.getOption(annotations, Reads), () => false);
 
+const Logs = Context.Service<Logging>("@repo/module/Logs");
+
+/** What the activity log keeps of a call that staff ask. */
+export const loggingOf = ({ annotations }: Pick<Rpc.Any, "annotations">): Logging =>
+  Option.getOrElse(Context.getOption(annotations, Logs), () => ({ log: "change" }));
+
 /**
  * One thing that the site, a member of staff or the queue can ask a module for. A call for staff
  * says in `staff` what it needs. One of the site says it too if a button in Studio may only do it for
@@ -66,17 +73,21 @@ export const call = <
     output,
     staff,
     reads = false,
+    log = reads ? "never" : "change",
+    thing,
   }: {
     readonly input: Input;
     readonly output: Output;
     readonly staff?: StaffNeeds;
     readonly reads?: boolean;
+    /** As in `operation`. */
+    readonly log?: Logging["log"];
+    readonly thing?: string;
   },
 ) => {
-  const made = Rpc.make(tag, { payload: input, success: output, error: Refusal }).annotate(
-    Reads,
-    reads,
-  );
+  const made = Rpc.make(tag, { payload: input, success: output, error: Refusal })
+    .annotate(Reads, reads)
+    .annotate(Logs, { log, ...(thing !== undefined && { thing }) });
   return staff ? made.annotate(Needs, staff) : made;
 };
 

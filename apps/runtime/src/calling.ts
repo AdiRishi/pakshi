@@ -1,5 +1,5 @@
 import type { ExecutionContext } from "@cloudflare/workers-types";
-import type { StaffRights } from "@repo/definition";
+import type { PressedBy } from "@repo/definition";
 import { findRelease } from "@repo/kernel";
 import { Call, type Release, type Staff, type Visitor } from "@repo/module/runtime";
 import * as Context from "effect/Context";
@@ -26,7 +26,7 @@ interface Caller {
   readonly actor: Call["Service"]["actor"];
   readonly visitor?: Visitor | null;
   readonly staff?: Staff | null;
-  readonly pressedBy?: StaffRights | null;
+  readonly pressedBy?: PressedBy | null;
   readonly extension?: string | null;
   readonly files?: readonly File[];
   readonly run?: string | null;

@@ -1,3 +1,6 @@
+export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
+export { savedWith, writeLineNow } from "./activity/alongside.ts";
+export { forgetInActivity, lineFor } from "./activity/write.ts";
 export type { ExplainJob, FindAttention, Noticed } from "./attention/attention.ts";
 export type { BackupRules } from "./backup.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";

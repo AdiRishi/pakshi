@@ -34,6 +34,7 @@ export {
   type Permission,
   permissionOn,
   permissionsIn,
+  type PressedBy,
   type StaffRights,
   type Verb,
   withWhatComes,

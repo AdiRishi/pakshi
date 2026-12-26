@@ -1,5 +1,5 @@
 import { Email } from "@repo/email";
-import { Call, Database, forEachStudioLanguage } from "@repo/module/runtime";
+import { Call, Database, forEachStudioLanguage, lineFor, onlyRefusals } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -9,6 +9,7 @@ import { copiedPasswordLinkLasts } from "../sign-in/links.ts";
 import { addPasswordLink, findMember } from "../sign-in/new-password.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { addInvitation, cleanAddress } from "./invitations.ts";
+import { memberThing } from "./things.ts";
 
 /** Whoever can deploy can get into Studio like this, so those who are its owners hear about it. */
 const tellOwners = Effect.fnUntraced(function* (email: string, isMember: boolean) {
@@ -45,6 +46,13 @@ export const linkForOwner = Effect.fn("linkForOwner")(function* (text: string) {
   const link = member
     ? yield* addPasswordLink(member.id, copiedPasswordLinkLasts)
     : yield* addInvitation({ email, role: ownerRole, invitedBy: null });
+  const thing = yield* onlyRefusals(memberThing(member ? { id: member.id } : { email }));
+  const { statement } = yield* lineFor({
+    operation: "staff.link_for_owner",
+    did: "staff.staff.did.staff.link_for_owner",
+    thing,
+  });
+  yield* statement;
   yield* tellOwners(email, member !== undefined);
   return link;
 });
