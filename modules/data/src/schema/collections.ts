@@ -5,9 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { openCollection, type Collection } from "./layout.ts";
+import { openCollection, type Collection, type ShownCollection } from "./layout.ts";
 
 export type SiteCollections = ReadonlyMap<string, Collection>;
+export type ShownCollections = ReadonlyMap<string, ShownCollection>;
 
 /** Where the values are whose fields have a column type. The rest are always in `more`. */
 export const readPlaces = Effect.gen(function* () {
@@ -31,14 +32,14 @@ export const openCollections = (
 const isForStaff = (field: FieldDefinition) => !("staff" in field && field.staff === "hidden");
 
 /** A collection as Studio may know it: without the fields that the site hides from staff. */
-function withoutHidden(collection: Collection): Collection {
+function withoutHidden(collection: Collection): ShownCollection {
   const { definition, fields } = collection;
   const shown = Object.entries(definition.fields).filter(([, field]) => isForStaff(field));
-  if (shown.length === Object.keys(definition.fields).length) return collection;
   return {
     ...collection,
     definition: { ...definition, fields: Object.fromEntries(shown) },
     fields: new Map([...fields].filter(([, { field }]) => isForStaff(field))),
+    isShown: true,
   };
 }
 
@@ -60,7 +61,7 @@ export class Collections extends Context.Service<
      * field with `staff: "hidden"` isn't in them, so no list, title, filter, search, download or
      * email can bring its values. Nothing else takes these.
      */
-    readonly forStaff: Effect.Effect<SiteCollections, SqlError, Call>;
+    readonly forStaff: Effect.Effect<ShownCollections, SqlError, Call>;
   }
 >()("@repo/data/Collections") {
   static readonly layer = Layer.effect(
@@ -69,7 +70,7 @@ export class Collections extends Context.Service<
       const database = yield* Database;
       // A release never changes, and its values stay where they are while it is stored.
       const known = new Map<number, SiteCollections>();
-      const shown = new Map<number, SiteCollections>();
+      const shown = new Map<number, ShownCollections>();
       const all = Effect.gen(function* () {
         const { release } = yield* Call;
         const opened = known.get(release.number);

@@ -7,8 +7,13 @@ import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
 import { draftsOf, type WhichDrafts } from "../publishing/summary.ts";
-import type { SiteCollections } from "../schema/collections.ts";
-import { columnTypeOf, isContent, type Collection, type StoredField } from "../schema/layout.ts";
+import type { ShownCollections } from "../schema/collections.ts";
+import {
+  columnTypeOf,
+  isContent,
+  type ShownCollection,
+  type StoredField,
+} from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
 import type { Reference } from "./references.ts";
 
@@ -16,7 +21,7 @@ import type { Reference } from "./references.ts";
 interface Title {
   readonly own: StoredField;
   /** For a reference: what it points at, and what names that. */
-  readonly of?: { readonly collection: Collection; readonly title: Title };
+  readonly of?: { readonly collection: ShownCollection; readonly title: Title };
 }
 
 /**
@@ -25,8 +30,8 @@ interface Title {
  * `passed` are the collections on the way here, because two can point at each other.
  */
 export function titleOf(
-  collections: SiteCollections,
-  { name, fields }: Collection,
+  collections: ShownCollections,
+  { name, fields }: ShownCollection,
   passed: readonly string[] = [],
 ): Title | undefined {
   const single = [...fields.values()].filter(({ field }) => !holdsMany(field));
@@ -59,8 +64,8 @@ export function titleOf(
  * which to read content that it points at.
  */
 export function titleColumn(
-  collections: SiteCollections,
-  collection: Collection,
+  collections: ShownCollections,
+  collection: ShownCollection,
   alias: string,
   language: string,
 ) {
@@ -70,7 +75,7 @@ export function titleColumn(
 
 function selectTitle(
   { own, of }: Title,
-  collection: Collection,
+  collection: ShownCollection,
   alias: string,
   language: string,
 ): string {
@@ -100,7 +105,11 @@ export const readersClock = Effect.map(Call, ({ staff, release: { definition } }
 );
 
 /** Gives a function that turns a value of that column into words. */
-export function titleReader(collections: SiteCollections, collection: Collection, clock: Clock) {
+export function titleReader(
+  collections: ShownCollections,
+  collection: ShownCollection,
+  clock: Clock,
+) {
   const title = titleOf(collections, collection);
   const field = title && wordsOf(title);
   return (value: Json | undefined) =>
@@ -110,22 +119,24 @@ const wordsOf = ({ own, of }: Title): FieldDefinition => (of ? wordsOf(of.title)
 
 /** The same for values that aren't in the database, such as those of a draft. */
 export const titleOfValues = Effect.fnUntraced(function* (
-  collections: SiteCollections,
-  collection: Collection,
+  collections: ShownCollections,
+  name: string,
   values: Stored,
   language: string,
   clock: Clock,
 ) {
-  const title = titleOf(collections, collection);
-  const value = title && values[title.own.key];
-  if (!title?.of) return titleReader(collections, collection, clock)(value);
+  const collection = collections.get(name);
+  const title = collection && titleOf(collections, collection);
+  if (!title) return "";
+  const value = values[title.own.key];
+  if (!title.of) return titleReader(collections, collection, clock)(value);
   const to = title.of.collection.name;
   const [found] = yield* titlesOf(collections, [{ to, id: textOf(value) }], language, clock);
   return found?.title ?? "";
 });
 
 /** What to read titles from: the drafts of content, because staff know an entry by those. */
-export const titleSource = (collection: Collection, language: string, which?: WhichDrafts) =>
+export const titleSource = (collection: ShownCollection, language: string, which?: WhichDrafts) =>
   isContent(collection.definition) ? draftsOf(collection, language, which) : collection;
 
 /**
@@ -133,7 +144,7 @@ export const titleSource = (collection: Collection, language: string, which?: Wh
  * that was deleted has none.
  */
 export const titlesOf = Effect.fnUntraced(function* (
-  collections: SiteCollections,
+  collections: ShownCollections,
   references: readonly Reference[],
   language: string,
   reader?: Clock,

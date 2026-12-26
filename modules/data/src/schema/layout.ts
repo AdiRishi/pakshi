@@ -102,6 +102,14 @@ export interface Collection {
   readonly system: ReadonlyMap<string, string>;
 }
 
+/**
+ * A collection without the fields that the site hides from staff. Only the view for staff makes one,
+ * and a title needs one, because whatever has a title is read by a person on the staff.
+ */
+export interface ShownCollection extends Collection {
+  readonly isShown: true;
+}
+
 const systemColumns = {
   records: {
     id: "id",

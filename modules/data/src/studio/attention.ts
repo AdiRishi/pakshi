@@ -87,7 +87,7 @@ const needed = Effect.gen(function* () {
 const arrived = Effect.gen(function* () {
   const { sql, batch } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const forms = [...collections.values()].filter(
     (collection) => isForRecords(collection) && collection.definition.made === "form",
   );
@@ -134,7 +134,7 @@ interface Changed {
 const entries = Effect.gen(function* () {
   const { sql, batch } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const known = JSON.stringify(
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );

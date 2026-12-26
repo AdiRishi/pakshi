@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
 import { checkLimit, readPage } from "../../reading/page.ts";
-import type { Collection } from "../../schema/layout.ts";
+import type { ShownCollection } from "../../schema/layout.ts";
 import { findForRecords } from "../find.ts";
 import { narrow } from "../search.ts";
 import { recordColumns, showRecords } from "./show.ts";
@@ -19,9 +19,12 @@ const scopes = {
   deleted: "e.deleted_at IS NOT NULL AND e.held_until IS NULL",
 };
 
-export const readRecords = Effect.fnUntraced(function* (collection: Collection, input: Listed) {
+export const readRecords = Effect.fnUntraced(function* (
+  collection: ShownCollection,
+  input: Listed,
+) {
   const { show, orderBy, limit, cursor } = input;
-  const listed: Collection = {
+  const listed: ShownCollection = {
     ...collection,
     system: new Map([...collection.system, ["deletedAt", "deleted_at"]]),
   };
