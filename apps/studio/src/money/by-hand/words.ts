@@ -69,6 +69,9 @@ export const words = inLanguages({
     takeBackRecord: (title: string) => `What happens to “${title}”?`,
     recordStays: "It stays, and nobody has to pay for it",
     recordGoes: "Delete it too",
+    besides: "There is other money for it",
+    besidesWhy: "If you delete it, this money doesn't go back by itself. Give it back first.",
+    besidesPaid: (name: string, amount: string) => `${name}, ${amount}`,
     takeBackDone: "The bill is taken back",
   },
   fr: {
@@ -139,6 +142,10 @@ export const words = inLanguages({
     takeBackRecord: (title: string) => `Que devient « ${title} » ?`,
     recordStays: "Cela reste, et personne n'a à payer",
     recordGoes: "Le supprimer aussi",
+    besides: "Il y a d'autres paiements pour cela",
+    besidesWhy:
+      "Si vous le supprimez, cet argent n'est pas remboursé automatiquement. Remboursez-le d'abord.",
+    besidesPaid: (name: string, amount: string) => `${name}, ${amount}`,
     takeBackDone: "La demande est retirée",
   },
 });

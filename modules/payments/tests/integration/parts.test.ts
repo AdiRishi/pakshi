@@ -139,6 +139,7 @@ const wrong = async (site: TestSite, payment: string, outcome: "owed" | "cancel"
     left,
     reason: "That was Ravi's money",
     outcome,
+    due: null,
   });
   await site.settleDown();
   return instead ?? "";
