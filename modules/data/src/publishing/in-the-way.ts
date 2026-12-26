@@ -8,7 +8,7 @@ import { withoutHidden } from "../conditions/hidden.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { readersClock, titleColumn, titleReader } from "../titles/title.ts";
+import { readersClock, readTitles, titleColumn, titleReader } from "../titles/title.ts";
 
 /** Adds the names of the entries that already have the place, so that staff know what to move. */
 export const inTheWay = Effect.fnUntraced(function* (
@@ -48,11 +48,13 @@ export const inTheWay = Effect.fnUntraced(function* (
         ]
       : []),
   ];
-  const found = yield* sql.unsafe<{ title: string | number | null }>(
-    `SELECT ${titleColumn(known, named, "e", languages[0])} AS title FROM ${table} e
+  const found = yield* readTitles(
+    sql.unsafe(
+      `SELECT e.id, ${titleColumn(known, named, "e", languages[0])} AS title FROM ${table} e
       WHERE e.id <> ? AND ${takes("e")} ${tests.map(({ text }) => `AND ${text}`).join(" ")}
       ORDER BY e.language = ? DESC LIMIT 3`,
-    [id, ...tests.map(({ bound }) => bound), languages[0]],
+      [id, ...tests.map(({ bound }) => bound), languages[0]],
+    ),
   );
   if (!found.length) return refusal;
   const { code, collection: name, message, says = message } = refusal;
