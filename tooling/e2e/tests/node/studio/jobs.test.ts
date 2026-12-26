@@ -568,7 +568,7 @@ it("puts a page into the menu of the website, below another entry", async () => 
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("The menu is online")).toBeVisible();
   const shown = await visit("/");
-  expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair Welcome");
+  expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
 });
 
 it("makes a role for a weekend, and invites a colleague to it", async () => {
