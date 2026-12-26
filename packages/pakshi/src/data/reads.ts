@@ -74,10 +74,13 @@ type Sorted<C> = {
   /** @deprecated */ order?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
   /** @deprecated */ sortBy?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
 };
-/** How much of a list. Every list in Pakshi takes these. */
-export type Paged<T extends boolean = boolean> = {
+/** `Many` is inferred, and is `never` if somebody forgot it. So the compiler can say what else there is. */
+type HowMany<Many> = {
   /** How many at most, up to 100. For all of them use `all()`. */
-  limit: number;
+  limit?: Many;
+} & ([Many] extends [never] ? Problem<Say<"noLimit">> : unknown);
+/** How much of a list. Every list in Pakshi takes these. */
+export type Paged<T extends boolean = boolean, Many extends number = number> = HowMany<Many> & {
   /** For "Show more": the `nextCursor` of the page before. An unknown one starts from the top. */
   cursor?: string | null;
   /** For page numbers, from 1. Use it with `total: true`. */
@@ -134,7 +137,10 @@ type Chosen<Needs, L> = Needs extends true ? InLanguage<L> : MayChoose<L>;
 /** Also for something that is a text or a key, whichever a function got. */
 type KeyProblem<K, Key> = [Extract<K, string>] extends [never]
   ? ExactKey<K, Key>
-  : Problem<Say<"plainKey">>;
+  : // Without a key that fits, TypeScript falls back to all of them, and then their list helps more.
+    [string | Key] extends [K]
+    ? unknown
+    : Problem<Say<"plainKey">>;
 
 /** Reads are the same for every collection. */
 export declare const reads: unique symbol;
@@ -160,8 +166,9 @@ export interface Reads<
     I extends keyof All = never,
     P extends boolean = false,
     T extends boolean = false,
+    Many extends number = never,
   >(
-    options: Chosen<Needs, L> & Filtered<Allowed, W> & Sorted<C> & Paged<T> & One<I, P, Cur>,
+    options: Chosen<Needs, L> & Filtered<Allowed, W> & Sorted<C> & Paged<T, Many> & One<I, P, Cur>,
   ): Promise<Page<With<C, All, I, P, L, false>, T>>;
   /** @deprecated */
   list(): Unavailable<Say<"noLimit">>;

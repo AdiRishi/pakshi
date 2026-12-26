@@ -113,7 +113,7 @@ export const readPageOf = Effect.fnUntraced(function* ({
   cursor,
   skip,
   total,
-  counts,
+  onlyCounts,
   isLenient,
   ...asked
 }: PageAsked) {
@@ -124,10 +124,10 @@ export const readPageOf = Effect.fnUntraced(function* ({
     columns,
     limit,
     cursor,
+    skip,
     total,
-    ...(skip !== undefined && { skip }),
-    ...(counts !== undefined && { counts }),
-    ...(isLenient !== undefined && { isLenient }),
+    onlyCounts,
+    isLenient,
     // The condition without its values, because "still to come" is another time on each page. A
     // price sorts by its amount in one currency, and a cursor belongs to that one.
     list: [

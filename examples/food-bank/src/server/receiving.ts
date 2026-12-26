@@ -1,23 +1,24 @@
-import { refused, type RecordOf } from "pakshi";
+import { refused } from "pakshi";
 
 import { site } from "../site";
 
-type Lot = RecordOf<typeof site.data.lots>;
-
-/** What a volunteer wrote down today, and not what staff added or imported. */
-const isFromToday = ({ receivedBy, createdAt }: Lot) =>
-  receivedBy !== null && createdAt >= site.at(site.today(), "00:00");
-
 export async function listArrivals() {
-  const [foods, { items }] = await Promise.all([
+  const newestFirst = { orderBy: { createdAt: "desc" } } as const;
+  const [foods, { items: lately }, arrivals] = await Promise.all([
     site.data.foods.all({ orderBy: { name: "asc" } }),
-    site.data.lots.list({ orderBy: { createdAt: "desc" }, include: { food: true }, limit: 100 }),
+    site.data.lots.list({ ...newestFirst, where: { donor: { not: null } }, limit: 100 }),
+    // What volunteers wrote down today, and not what staff added or imported.
+    site.data.lots.all({
+      ...newestFirst,
+      where: { createdAt: { gte: site.at(site.today(), "00:00") }, receivedBy: { not: null } },
+      include: { food: true },
+    }),
   ]);
   return {
     today: site.today(),
     foods: foods.map(({ id, name, shelf }) => ({ id, name, shelf })),
-    donors: [...new Set(items.flatMap(({ donor }) => donor ?? []))].sort(),
-    arrivals: items.filter(isFromToday).map(({ id, arrived, left, useBy, donor, food }) => ({
+    donors: [...new Set(lately.flatMap(({ donor }) => donor ?? []))].sort(),
+    arrivals: arrivals.map(({ id, arrived, left, useBy, donor, food }) => ({
       id,
       arrived,
       useBy,
@@ -51,7 +52,8 @@ export async function receive({ donor, foodId, quantity, useBy }: Arrival, recei
 /** Undoes a line that was typed wrong today. Nothing older, and nothing that went into a parcel. */
 export async function takeBack(id: string) {
   const lot = await site.data.lots.get({ id });
-  if (!lot || !isFromToday(lot)) return "Only a member of staff can change this.";
+  const isFromToday = lot?.receivedBy && lot.createdAt >= site.at(site.today(), "00:00");
+  if (!isFromToday) return "Only a member of staff can change this.";
   try {
     await site.data.lots.delete(id, { if: { left: lot.arrived } });
   } catch (error) {

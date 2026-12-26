@@ -83,8 +83,8 @@ export interface Accounts<S extends SiteDefinition> {
    * One page of all accounts, the newest first. It doesn't check who asks, so in a page look first
    * whether this visitor may see everybody. For who may open something, use `site.system.access.holders`.
    */
-  list<const W extends AccountWhere<S>, T extends boolean = false>(
-    options: Paged<T> & {
+  list<const W extends AccountWhere<S>, T extends boolean = false, Many extends number = never>(
+    options: Paged<T, Many> & {
       /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */
       where?: W & Checked<W, AccountWhere<S>>;
     },

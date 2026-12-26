@@ -63,7 +63,13 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
 const findByWords = Effect.fnUntraced(function* (
   among: string,
   words: readonly string[],
-  { language, limit, cursor, skip = 0, counts = false }: HowMuch & { readonly language: string },
+  {
+    language,
+    limit,
+    cursor,
+    skip = 0,
+    onlyCounts = false,
+  }: HowMuch & { readonly language: string },
 ) {
   const { sql } = yield* Database;
   const { where, isShort } = yield* havingAll(
@@ -76,7 +82,7 @@ const findByWords = Effect.fnUntraced(function* (
   );
   const matching = sql`shop_terms t
     WHERE t.language = ${language} AND t.term = ${among} AND ${where}`;
-  const [counted] = counts
+  const [counted] = onlyCounts
     ? yield* sql<{ total: number }>`SELECT count(*) AS total FROM ${matching}`
     : [];
   const found = yield* sql<{ product: string; published_at: number }>`

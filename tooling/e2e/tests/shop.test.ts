@@ -54,6 +54,7 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
     expect(items).toMatchObject([
       { title: "Moor jumper", from: { text: "£18.00" }, care: "Wash it by hand." },
     ]);
+    expect(await site.shop.products.all({ category: "knitwear" })).toEqual(items);
     expect((await site.shop.products.get({ slug: "moor-jumper" }))?.seo.title).toBe("Moor jumper");
     await site.shop.cart.add(small, 2, { note: "For Olga" });
     await site.shop.cart.add(medium);

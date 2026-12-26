@@ -61,7 +61,7 @@ export const checkPage = Effect.fnUntraced(function* (asked: SiteAsked) {
     limit: yield* checkLimit(limit),
     cursor,
     skip: ((page ?? 1) - 1) * limit,
-    counts: total,
+    onlyCounts: total,
     isLenient: true,
   } satisfies HowMuch;
 });
@@ -77,13 +77,13 @@ export interface HowMuch {
   readonly limit: number;
   readonly cursor: string | null;
   /** How many to leave out before the first one, for page numbers. */
-  readonly skip?: number;
+  readonly skip?: number | undefined;
   /** Counts them all, and remembers which they were, for whoever chooses all of them. */
   readonly total?: boolean | undefined;
-  /** Only counts them. */
-  readonly counts?: boolean;
+  /** Counts them all, and remembers nothing. */
+  readonly onlyCounts?: boolean | undefined;
   /** A cursor that isn't one of this list starts from the top, such as one from an old address. */
-  readonly isLenient?: boolean;
+  readonly isLenient?: boolean | undefined;
 }
 
 export interface PageAsked extends HowMuch {
@@ -117,7 +117,7 @@ export const readPage = <Row extends object>({
   cursor,
   skip = 0,
   total = false,
-  counts = false,
+  onlyCounts = false,
   isLenient = false,
   list,
 }: PageAsked) =>
@@ -137,21 +137,29 @@ export const readPage = <Row extends object>({
     const parts = after ? partsAfter(order, after) : [whole];
     const keys = order.map(({ value }, index) => `${value} AS key${index}`).join(", ");
     type Keyed = Row & { readonly [key: `key${number}`]: string | number | null };
-    const reading = parts.map((part) =>
-      sql.unsafe<Keyed>(
-        `SELECT ${columns}, ${keys} FROM ${from} WHERE ${where.text} AND ${part.text}
-          ORDER BY ${inOrder(part.order)} LIMIT ${limit + 1} OFFSET ${skip}`,
-        [...where.values, ...part.values],
-      ),
-    );
+    const reading = parts.map((part) => {
+      const wanted = `${where.text} AND ${part.text}`;
+      const values = [...where.values, ...part.values];
+      const ordered = `ORDER BY ${inOrder(part.order)}`;
+      const some = `LIMIT ${limit + 1} OFFSET ${skip}`;
+      const select = `SELECT ${columns}, ${keys} FROM ${from} WHERE ${wanted}`;
+      if (!skip) return sql.unsafe<Keyed>(`${select} ${ordered} ${some}`, values);
+      // Anybody can ask for page 1,000,000, and SQLite would read each whole row before it.
+      const last = order.at(-1)?.value ?? "NULL";
+      return sql.unsafe<Keyed>(
+        `${select} AND ${last} IN (SELECT ${last} FROM ${from} WHERE ${wanted} ${ordered} ${some})
+          ${ordered}`,
+        [...values, ...values],
+      );
+    });
     const counted = total
       ? `SELECT count(*) AS total, json_group_array(key) FILTER (WHERE number <= ${mostChosen}) AS keys
           FROM (SELECT ${rowKey(order)} AS key, row_number() OVER () AS number
             FROM ${from} WHERE ${where.text})`
-      : counts
+      : onlyCounts
         ? `SELECT count(*) AS total, '[]' AS keys FROM ${from} WHERE ${where.text}`
         : "SELECT NULL AS total, '[]' AS keys";
-    const counting = sql.unsafe<Counted>(counted, total || counts ? where.values : []);
+    const counting = sql.unsafe<Counted>(counted, total || onlyCounts ? where.values : []);
     // Together, so that the number and the rows are of the same moment.
     const [[all], ...found] = yield* batch([counting, ...reading]).pipe(
       Effect.catchTag("RuleBroken", Effect.die),

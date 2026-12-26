@@ -107,7 +107,10 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
         ...reading(scope, name, mine, options),
         ...shaping(options),
         by:
-          typeof id === "string" ? { id } : { key: encodeRecord(fields, key, { name, files: [] }) },
+          id === undefined
+            ? { key: encodeRecord(fields, key, { name, files: [] }) }
+            : // SAFETY: The types only let in a text, and the Runtime names anything else.
+              { id: id as string },
       });
       if (id === undefined) leaveOldAddress(scope, name, key, entry, options);
       return entry;

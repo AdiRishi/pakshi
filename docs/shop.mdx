@@ -295,7 +295,7 @@ site.on("order.paid", async ({ order }) => {
 - **A product and its variants belong together.** Staff copy a product in Studio, and the copy gets variants of its own. Pakshi refuses to publish a variant that another product has.
 - **An order is there once it is paid.** If the bank takes days, the buyer sees a page of Pakshi's that says so, and not your `returnTo`.
 - **`orders.get` finds only the visitor's own order,** also for a guest who comes back from the payment. `orders.mine()` lists the newest 100 of an account.
-- **`products.list({ category, search, limit })`** filters. It takes `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read). `category` is a `slug`, from `site.shop.categories()` or `product.categories`. It stays the same when staff rename the category. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
+- **`products.list({ category, search, limit })`** filters. It takes `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read), and `products.all({ category, search })` brings every match. `category` is a `slug`, from `site.shop.categories()` or `product.categories`. It stays the same when staff rename the category. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
 
 ## What Pakshi refuses
 

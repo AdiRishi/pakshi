@@ -1347,3 +1347,12 @@ defineSite({
     },
   },
 });
+// 249. A list with a filter that doesn't say how many
+// @ts-expect-error
+await food.data.referrals.list({ where: { status: "waiting" } });
+// 250. A list in an order that doesn't say how many
+// @ts-expect-error
+await food.data.referrals.list({ orderBy: { createdAt: "desc" } });
+// 251. A key of which half is missing
+// @ts-expect-error
+await food.data.referrals.get({ family: "Okafor" });
