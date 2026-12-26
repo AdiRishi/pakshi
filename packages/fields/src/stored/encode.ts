@@ -54,11 +54,7 @@ const readTranscript = Schema.decodeUnknownOption(
     }),
   }),
 );
-const readLines = Schema.decodeUnknownOption(
-  Schema.Struct({
-    $lines: TranscriptLines,
-  }),
-);
+const readLines = Schema.decodeUnknownOption(Schema.Struct({ $lines: TranscriptLines }));
 const readText = Schema.decodeUnknownOption(
   Schema.Struct({ $text: Schema.Struct({ document: Schema.JsonObject }) }),
 );
@@ -94,14 +90,21 @@ const wrongFiles = Effect.fnUntraced(function* (named: readonly NamedFile[]) {
   });
 });
 
-/**
- * Turns values of the wire into what is stored. It only looks at the kind of each value, and
- * `problemsIn` looks at the rest, so that staff can save a draft that isn't finished. `uploads` are
- * the files that came with these values. Whatever else they name was there before.
- */
-export const encode = Effect.fnUntraced(function* (fields: Fields, values: Values) {
-  const [language] = (yield* Call).release.definition.languages;
-  const problems: Problem[] = [];
+/** A subtitle file that came along, or that somebody uploaded a moment ago, or lines that they wrote. */
+const subtitlesIn = Effect.fnUntraced(function* (value: Json) {
+  const written = Option.getOrUndefined(readLines(value))?.$lines;
+  if (written) return writeSubtitles(written.filter(({ text }) => text.trim()));
+  const upload = Option.getOrUndefined(readUpload(value));
+  if (upload) {
+    const file = yield* uploaded(upload.$file);
+    return decodeSubtitles(yield* Effect.promise(() => file.arrayBuffer()));
+  }
+  const file = Option.getOrUndefined(readFile(value))?.$stored;
+  const bytes = file && (yield* (yield* Files).readBytes(file.id));
+  return bytes && decodeSubtitles(bytes);
+});
+
+function fileEncoder(problems: Problem[]) {
   const named: NamedFile[] = [];
   const uploads = new Set<string>();
 
@@ -121,6 +124,43 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       }),
     );
 
+  const encodeFile = Effect.fnUntraced(function* (value: Json, place: Place, accepts: Accepts) {
+    const upload = Option.getOrUndefined(readUpload(value));
+    if (upload) {
+      const id = yield* saveAt(place, upload.$file, accepts);
+      return accepts.image ? [id, ""] : id;
+    }
+    const image = accepts.image ? Option.getOrUndefined(readImage(value))?.$image : undefined;
+    const id = accepts.image ? image?.id : Option.getOrUndefined(readFile(value))?.$stored.id;
+    if (id === undefined) return undefined;
+    named.push({ id, accepts, place });
+    return image ? [id, image.alt ?? ""] : id;
+  });
+
+  const encodeTranscript = Effect.fnUntraced(function* (value: Json) {
+    const known = Option.getOrUndefined(readTranscript(value))?.$transcript;
+    if (known) return [known.id, known.lines, known.plain];
+    const text = yield* subtitlesIn(value);
+    if (text === undefined) return undefined;
+    const lines = readSubtitles(text);
+    if (!lines.length) return undefined;
+    const file = new File([toWebVtt(text)], "subtitles.vtt", { type: "text/vtt" });
+    const id = yield* save(file, { ...anyFile, types: ["text/vtt"] });
+    return [id, lines, lines.map(({ text: words }) => words).join(" ")];
+  });
+  return { uploads, named, encodeFile, encodeTranscript };
+}
+
+/**
+ * Turns values of the wire into what is stored. It only looks at the kind of each value, and
+ * `problemsIn` looks at the rest, so that staff can save a draft that isn't finished. `uploads` are
+ * the files that came with these values. Whatever else they name was there before.
+ */
+export const encode = Effect.fnUntraced(function* (fields: Fields, values: Values) {
+  const [language] = (yield* Call).release.definition.languages;
+  const problems: Problem[] = [];
+  const { uploads, named, encodeFile, encodeTranscript } = fileEncoder(problems);
+
   const encodeFields = Effect.fnUntraced(function* (
     fields: Fields,
     values: Values,
@@ -133,9 +173,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
       const report = (what: string) => problems.push(problemAt(here, { is: "other", what }));
       if (!field) report(`isn't a field. There are ${Object.keys(fields).join(", ")}.`);
       else if (field.kind === "privateLink") report("is made by Pakshi. Leave it out.");
-      else if (value === null) stored.push([keyOf(name, field), null]);
       else {
-        const encoded = yield* encodeValue(field, value, here);
+        const encoded = value === null ? null : yield* encodeValue(field, value, here);
         if (encoded === undefined) problems.push(problemAt(here, { is: "another kind", field }));
         else stored.push([keyOf(name, field), encoded]);
       }
@@ -143,22 +182,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     return Object.fromEntries(stored);
   });
 
-  /** A subtitle file that came along, or that somebody uploaded a moment ago, or lines that they wrote. */
-  const subtitlesIn = Effect.fnUntraced(function* (value: Json) {
-    const written = Option.getOrUndefined(readLines(value))?.$lines;
-    if (written) return writeSubtitles(written.filter(({ text }) => text.trim()));
-    const upload = Option.getOrUndefined(readUpload(value));
-    if (upload) {
-      const file = yield* uploaded(upload.$file);
-      return decodeSubtitles(yield* Effect.promise(() => file.arrayBuffer()));
-    }
-    const file = Option.getOrUndefined(readFile(value))?.$stored;
-    const bytes = file && (yield* (yield* Files).readBytes(file.id));
-    return bytes && decodeSubtitles(bytes);
-  });
-
   const encodeItems = Effect.fnUntraced(function* (
-    field: FieldDefinition,
+    field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
     value: Json,
     place: Place,
   ): Effect.fn.Return<readonly Json[] | undefined, Refusal, Files | Call> {
@@ -166,39 +191,22 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     if (!items) return undefined;
     const encoded: Json[] = [];
     for (const [index, { id: given, ...values }] of items.entries()) {
-      const { type: kind } = values;
-      const item = itemOf(place, field, index, Predicate.isString(kind) ? kind : undefined);
+      const { type, ...rest } = values;
+      const kind = Predicate.isString(type) ? type : undefined;
+      const item = itemOf(place, field, index, kind);
       const id = Predicate.isString(given) ? given : crypto.randomUUID();
       if (field.kind === "list") {
         encoded.push({ id, ...(yield* encodeFields(field.fields, values, item)) });
         continue;
       }
-      if (field.kind !== "blocks") return undefined;
-      const { type, ...rest } = values;
-      const blockFields =
-        Predicate.isString(type) && Object.hasOwn(field.types, type)
-          ? field.types[type]
-          : undefined;
-      if (blockFields && type !== undefined)
-        encoded.push({ id, type, ...(yield* encodeFields(blockFields, rest, item)) });
-      else
-        problems.push(
-          problemAt(item, {
-            is: "other",
-            what: `needs a type: ${Object.keys(field.types).join(", ")}.`,
-          }),
-        );
+      if (kind === undefined || !Object.hasOwn(field.types, kind) || !field.types[kind]) {
+        const what = `needs a type: ${Object.keys(field.types).join(", ")}.`;
+        problems.push(problemAt(item, { is: "other", what }));
+        continue;
+      }
+      encoded.push({ id, type: kind, ...(yield* encodeFields(field.types[kind], rest, item)) });
     }
     return encoded;
-  });
-
-  const encodeImage = Effect.fnUntraced(function* (value: Json, place: Place) {
-    const upload = Option.getOrUndefined(readUpload(value));
-    if (upload) return [yield* saveAt(place, upload.$file, anImage), ""];
-    const image = Option.getOrUndefined(readImage(value))?.$image;
-    if (!image) return undefined;
-    named.push({ id: image.id, accepts: anImage, place });
-    return [image.id, image.alt ?? ""];
   });
 
   /** A picture that nobody has chosen yet stays empty, and so does a block that the site dropped. */
@@ -207,7 +215,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     { type, attrs }: Part,
     place: Place,
   ): Effect.fn.Return<Json, Refusal, Files | Call> {
-    if (type === "image") return { image: (yield* encodeImage(attrs.image, place)) ?? null };
+    if (type === "image")
+      return { image: (yield* encodeFile(attrs.image, place, anImage)) ?? null };
     const fields = blocks[attrs.block];
     return { ...attrs, values: fields ? yield* encodeFields(fields, attrs.values, place) : {} };
   });
@@ -217,7 +226,6 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     value: Json,
     place: Place,
   ): Effect.fn.Return<StoredValue | undefined, Refusal, Files | Call> {
-    const upload = Option.getOrUndefined(readUpload(value));
     switch (field.kind) {
       case "list":
       case "blocks":
@@ -232,32 +240,17 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         const kept = Option.getOrUndefined(readKept(value));
         return kept && [kept.$json];
       }
-      case "image":
-        return yield* encodeImage(value, place);
       case "link": {
         // A draft can hold one that nobody has finished typing, and `problemsIn` stops it later.
         if (!Predicate.isString(value)) return undefined;
         const id = (yield* (yield* Files).idsAt([value])).get(value);
         return id === undefined ? value : linkTo(id, value);
       }
-      case "file": {
-        if (upload) return yield* saveAt(place, upload.$file, acceptsOf(field));
-        const file = Option.getOrUndefined(readFile(value))?.$stored;
-        if (!file) return undefined;
-        named.push({ id: file.id, accepts: acceptsOf(field), place });
-        return file.id;
-      }
-      case "transcript": {
-        const known = Option.getOrUndefined(readTranscript(value))?.$transcript;
-        if (known) return [known.id, known.lines, known.plain];
-        const text = yield* subtitlesIn(value);
-        if (text === undefined) return undefined;
-        const lines = readSubtitles(text);
-        if (!lines.length) return undefined;
-        const file = new File([toWebVtt(text)], "subtitles.vtt", { type: "text/vtt" });
-        const id = yield* save(file, { ...anyFile, types: ["text/vtt"] });
-        return [id, lines, lines.map(({ text: words }) => words).join(" ")];
-      }
+      case "image":
+      case "file":
+        return yield* encodeFile(value, place, acceptsOf(field));
+      case "transcript":
+        return yield* encodeTranscript(value);
       case "richText": {
         const text = Option.getOrUndefined(readText(value))?.$text;
         if (!text) return undefined;

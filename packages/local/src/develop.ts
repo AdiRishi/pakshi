@@ -33,23 +33,16 @@ const notJoined = (runtime: string) =>
 const notHere = `NODE_ENV is "${process.env.NODE_ENV}" here. The app then takes itself for one online, and lets no local Runtime in. Start it without NODE_ENV, or with "development".`;
 
 /** Runs Pakshi beside Vite's server. The site's definition is read again after every change. */
-export async function develop(
-  server: ViteDevServer,
-  { root, name, secrets, isApp, hasRoutes }: Options,
-) {
+export async function develop(server: ViteDevServer, { isApp, ...options }: Options) {
   if (isApp && process.env.NODE_ENV !== "development") throw new Error(notHere);
-  const { client } = server.environments;
   /** Where the site's code runs. An app can call it as it likes. */
   const workers = Object.values(server.environments).filter(
     ({ config }) => config.consumer === "server",
   );
   const pakshi = await runBeside({
-    root,
-    name,
-    secrets,
-    hasRoutes,
+    ...options,
     address: `http://localhost:${server.config.server.port}`,
-    notJoined: isApp ? notJoined(name) : null,
+    notJoined: isApp ? notJoined(options.name) : null,
     terminal: server.config.logger,
     async site(request, proof) {
       return fetch(request.url, {
@@ -60,36 +53,7 @@ export async function develop(
     },
   });
 
-  /** Why the Runtime refuses the site as it is now. */
-  let refusal: string | undefined;
-  const showRefusal = () => {
-    if (refusal !== undefined)
-      client.hot.send({ type: "error", err: { message: refusal, stack: "", plugin: "pakshi" } });
-  };
-  client.hot.on("vite:client:connect", showRefusal);
-
-  /** The files of the modules that the site added. Vite doesn't know them, because the site has no part in them. */
-  let sourcesOfModules: ReadonlySet<string> = new Set();
-  server.watcher.on("change", (file) => {
-    if (sourcesOfModules.has(file)) siteChanged([]);
-  });
-
-  async function useDefinition() {
-    const reason = await pakshi.attempt(async () => {
-      const read = await pakshi.readDefinition();
-      // Vite shows the error itself while the site can't start.
-      if (!read) return;
-      server.watcher.add([...read.sources]);
-      sourcesOfModules = new Set(read.sources);
-      // The site's Worker holds on to the Runtime that it found first.
-      if (read.hasNewRuntime) return server.restart();
-      if (refusal !== undefined) client.hot.send({ type: "full-reload" });
-      refusal = undefined;
-    });
-    if (reason === undefined) return;
-    refusal = `${reason}\nUntil this is fixed, Pakshi and Studio go on with src/site.ts as it was before.`;
-    showRefusal();
-  }
+  const useDefinition = watchDefinition(server, pakshi, () => siteChanged([]));
 
   /** Requests that the site is working on, until the browser has the whole answer. */
   const answering = new Set<Promise<void>>();
@@ -149,9 +113,7 @@ export async function develop(
     });
   }
 
-  let endClock = () => {};
   const { httpServer } = server;
-  httpServer?.once("close", () => endClock());
 
   const listen = server.listen.bind(server);
   /** Vite prints the addresses after this, so by then they have to answer. */
@@ -167,7 +129,7 @@ export async function develop(
       await pakshi.checkVisits();
       pakshi.sayWhereStudioIs();
     }
-    endClock = pakshi.keepClock();
+    httpServer.once("close", pakshi.keepClock());
     return server;
   };
 
@@ -178,4 +140,42 @@ export async function develop(
   };
 
   return { siteChanged, waitForSite };
+}
+
+function watchDefinition(
+  server: ViteDevServer,
+  pakshi: Awaited<ReturnType<typeof runBeside>>,
+  changed: () => void,
+) {
+  const { client } = server.environments;
+  /** Why the Runtime refuses the site as it is now. */
+  let refusal: string | undefined;
+  const showRefusal = () => {
+    if (refusal !== undefined)
+      client.hot.send({ type: "error", err: { message: refusal, stack: "", plugin: "pakshi" } });
+  };
+  client.hot.on("vite:client:connect", showRefusal);
+
+  /** The files of the modules that the site added. Vite doesn't know them, because the site has no part in them. */
+  let sourcesOfModules: ReadonlySet<string> = new Set();
+  server.watcher.on("change", (file) => {
+    if (sourcesOfModules.has(file)) changed();
+  });
+
+  return async function useDefinition() {
+    const reason = await pakshi.attempt(async () => {
+      const read = await pakshi.readDefinition();
+      // Vite shows the error itself while the site can't start.
+      if (!read) return;
+      server.watcher.add([...read.sources]);
+      sourcesOfModules = new Set(read.sources);
+      // The site's Worker holds on to the Runtime that it found first.
+      if (read.hasNewRuntime) return server.restart();
+      if (refusal !== undefined) client.hot.send({ type: "full-reload" });
+      refusal = undefined;
+    });
+    if (reason === undefined) return;
+    refusal = `${reason}\nUntil this is fixed, Pakshi and Studio go on with src/site.ts as it was before.`;
+    showRefusal();
+  };
 }

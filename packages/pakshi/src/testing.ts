@@ -1,6 +1,6 @@
 import type { SiteCaller } from "@repo/definition/hosting";
-import { type Json, visitorCookieName } from "@repo/definition/wire";
-import { connectToRuntime } from "@repo/local/runtime-client";
+import type { Json } from "@repo/definition/wire";
+import { connectToRuntime, type RuntimeClient } from "@repo/local/runtime-client";
 import type {
   Fields,
   JsonObject,
@@ -16,7 +16,7 @@ import { runWithStartContext } from "@tanstack/start-storage-context";
 
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
-import { contextOf, runIn, type Visitor } from "./calling/context.ts";
+import { contextOf, runIn, type Context, type Visitor } from "./calling/context.ts";
 import { leaveCookies, signInOf, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
@@ -30,7 +30,7 @@ import type { FormAnswer } from "./react/form.tsx";
 import { problemWith, RefusalError } from "./refusal.ts";
 import { collectionOf } from "./scope.ts";
 import type { Site } from "./site.ts";
-import { cookiesOf } from "./testing/cookies.ts";
+import { browserAt } from "./testing/cookies.ts";
 import type { Differs } from "./testing/differs.ts";
 import { millisecondsOf } from "./testing/duration.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
@@ -260,7 +260,6 @@ export async function startTestSite<S extends AnySite>(
     runWorkflow: (event, step) =>
       runs.follow(event, () => worker.runWorkflow(event, runs.stepOf(event, step), bindings)),
   };
-  const askRuntime = (request: Request) => PAKSHI.fetch(request);
   const runtime = connectToRuntime({
     send: (request) => RUNTIME.fetch(request),
     address: "http://127.0.0.1",
@@ -273,60 +272,18 @@ export async function startTestSite<S extends AnySite>(
     await runtime.use(definition, { now: begins });
   } else await runtime.use(definition);
 
-  /** The bank has heard what a test told it. */
-  let bank = Promise.resolve();
-
-  /** Waits for everything that has something to do now: jobs, and what workflows do between sleeps. */
-  async function settle() {
-    do {
-      await runs.rest();
-      await runtime.settle();
-    } while (runs.areBusy);
-  }
-
+  const { settle, ...clock } = testClock(runtime, runs, hasWorkflows, address);
   const caller = { extension: null, signInPath: signInPath(definition) };
   const surroundings = contextOf({
     work: beginWork(crypto.randomUUID(), false),
     site: { definition, ask: callerOf({ ...caller, actor: "visitor" }) },
-    askRuntime,
+    askRuntime: (request) => PAKSHI.fetch(request),
     findSecret: (name) => secrets.get(name),
     workflows: runs.binding,
     onlyLooks: false,
     origin: address,
   });
-  const run = async <T>(
-    code: () => T | PromiseLike<T>,
-    request: Request,
-    visitor: Visitor | null,
-  ) => {
-    const reads = request.headers.get("Accept-Language") ?? "";
-    const context = { ...surroundings, ...signInOf(request), visitor, reads, newCookies: [] };
-    const work = async () =>
-      runWithStartContext(
-        {
-          request,
-          startOptions: {},
-          contextAfterGlobalMiddlewares: {},
-          handlerType: "serverFn",
-          getRouter: () => {
-            throw new Error("A test runs server code without a page.");
-          },
-        },
-        () => runIn(context, code),
-      );
-    const { promise, resolve } = Promise.withResolvers<T>();
-    const entry = stage.createServerEntry({
-      async fetch() {
-        resolve(work());
-        await Promise.allSettled([promise]);
-        return new Response(null, { headers: stage.getResponseHeaders() });
-      },
-    });
-    const answer = leaveCookies(context, await entry.fetch(request));
-    const result = await promise;
-    await settle();
-    return { result, answer };
-  };
+  const run = serverRunner(stage, surroundings, settle);
   const actor = "business";
   const scope = {
     extension: null,
@@ -427,58 +384,95 @@ export async function startTestSite<S extends AnySite>(
     async visitor(person, { headers = {} } = {}) {
       const account =
         person && (await run(() => accounts.add(person), new Request(address), null)).result;
-      const origin = new URL(address);
-      const { cookie = "", ...others } = Object.fromEntries(new Headers(headers));
-      const cookies = cookiesOf(
-        [
-          cookie,
-          `${visitorCookieName("guest", origin)}=${crypto.randomUUID()}`,
-          ...(account
-            ? [`${visitorCookieName("session", origin)}=${await runtime.signIn(account.id)}`]
-            : []),
-        ].join("; "),
-      );
-      const request = (path: string, init?: RequestInit) => {
-        // As Cloudflare hands over a visitor's request. A browser follows a redirect itself.
-        const made = new Request(new URL(path, address), { redirect: "manual", ...init });
-        for (const [name, value] of Object.entries(others))
-          if (!made.headers.has(name)) made.headers.set(name, value);
-        // What a test gives this one request comes first, and so it wins.
-        const more = made.headers.get("Cookie");
-        made.headers.set("Cookie", [...(more === null ? [] : [more]), cookies.all()].join("; "));
-        return made;
-      };
+      const browser = browserAt(address, headers, account && (await runtime.signIn(account.id)));
       return {
         accountId: account?.id ?? null,
         async run(code) {
-          const page = request("/");
+          const page = browser.request("/");
           const { result, answer } = await run(code, page, visitorOf(page));
-          cookies.take(answer);
+          browser.take(answer);
           return result;
         },
         async fetch(path, init) {
-          const answer = await worker.fetch(request(path, init), bindings);
-          cookies.take(answer);
+          const answer = await worker.fetch(browser.request(path, init), bindings);
+          browser.take(answer);
           return answer;
         },
       };
     },
     emails: runtime.emails,
     sentTo: (webhook) => sent.flatMap(({ to, body }) => (to === webhook ? [body] : [])),
-    async pay(url, outcome = "paid") {
+    ...clock,
+    // Vitest stops everything with the Worker in which the file runs.
+    stop: async () => {},
+  };
+}
+
+function serverRunner(stage: Stage, surroundings: Context, settle: () => Promise<void>) {
+  return async <T>(code: () => T | PromiseLike<T>, request: Request, visitor: Visitor | null) => {
+    const reads = request.headers.get("Accept-Language") ?? "";
+    const context = { ...surroundings, ...signInOf(request), visitor, reads, newCookies: [] };
+    const work = async () =>
+      runWithStartContext(
+        {
+          request,
+          startOptions: {},
+          contextAfterGlobalMiddlewares: {},
+          handlerType: "serverFn",
+          getRouter: () => {
+            throw new Error("A test runs server code without a page.");
+          },
+        },
+        () => runIn(context, code),
+      );
+    const { promise, resolve } = Promise.withResolvers<T>();
+    const entry = stage.createServerEntry({
+      async fetch() {
+        resolve(work());
+        await Promise.allSettled([promise]);
+        return new Response(null, { headers: stage.getResponseHeaders() });
+      },
+    });
+    const answer = leaveCookies(context, await entry.fetch(request));
+    const result = await promise;
+    await settle();
+    return { result, answer };
+  };
+}
+
+function testClock(
+  runtime: RuntimeClient,
+  runs: WorkflowRuns,
+  hasWorkflows: boolean,
+  address: string,
+) {
+  /** The bank has heard what a test told it. */
+  let bank = Promise.resolve();
+
+  /** Waits for everything that has something to do now: jobs, and what workflows do between sleeps. */
+  async function settle() {
+    do {
+      await runs.rest();
+      await runtime.settle();
+    } while (runs.areBusy);
+  }
+
+  return {
+    settle,
+    async pay(url: string, outcome: Parameters<RuntimeClient["pay"]>[1] = "paid") {
       await bank;
       const answer = await runtime.pay(new URL(url, address).href, outcome);
       await settle();
       return answer;
     },
-    async refund(paymentId) {
+    async refund(paymentId: string) {
       await runtime.refund(paymentId);
       await settle();
     },
     declineRenewals() {
       bank = runtime.declineRenewals();
     },
-    async advance(time) {
+    async advance(time: Duration | Date) {
       await bank;
       await settle();
       let reached = now().getTime();
@@ -501,7 +495,5 @@ export async function startTestSite<S extends AnySite>(
         due = await runtime.nextTime();
       }
     },
-    // Vitest stops everything with the Worker in which the file runs.
-    stop: async () => {},
   };
 }
