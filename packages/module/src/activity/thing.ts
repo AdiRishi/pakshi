@@ -58,6 +58,8 @@ export interface Thing {
    * account or a record that has it.
    */
   readonly address?: string;
+  /** What somebody was at when they did it. The log forgets the name and the values with this too. */
+  readonly from?: { readonly collection: string; readonly id: string };
   /** It is about a person, so the log forgets the name once the thing is gone for good. */
   readonly isPersonal?: boolean;
   /** What else the sentence says, as {note}, such as the button that somebody pressed. */

@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { PressedBy, SiteDefinition } from "@repo/definition";
 import type { activity } from "@repo/kernel/contract";
 import type { InputOf } from "@repo/module/contract";
 import { expect, it } from "vitest";
@@ -31,6 +31,11 @@ const site: SiteDefinition = siteOf({
         name: { kind: "text" },
         price: { kind: "money", currency: "GBP" },
         guest: { kind: "text", format: "email", optional: true },
+        others: {
+          kind: "list",
+          optional: true,
+          fields: { email: { kind: "text", format: "email" } },
+        },
       },
     },
     news: {
@@ -225,7 +230,7 @@ it("writes down who put an email into other words, in which language", async () 
   });
 });
 
-const pressedBy = {
+const pressedBy: PressedBy = {
   id: "olga",
   name: "Olga",
   press: "1",
@@ -238,11 +243,20 @@ const plain = { text: "See you.", replyTo: null, unsubscribe: null, once: null, 
 
 it("forgets an email to somebody without an account with their record, or an account of later", async () => {
   const { olga, accountId } = await openDesk();
-  const guests = ["Ravi@home.example", "mira@home.example", "jon@home.example"];
-  for (const to of guests)
-    await askAsSite("email.send", { ...plain, to, subject: `For ${to}` }, pressedBy);
-  const values = { name: "Table 4", price: pounds(20), guest: "ravi@home.example", accountId };
   const evening = { collection: "bookings", id: "evening" };
+  const send = async (to: string, pressed = pressedBy) =>
+    askAsSite("email.send", { ...plain, to, subject: `For ${to}` }, pressed);
+  // The record has no longer the address that this one went to.
+  await send("ravis-old-one@home.example", { ...pressedBy, record: evening });
+  for (const to of ["Ravi@home.example", "ravis-friend@home.example"]) await send(to);
+  for (const to of ["mira@home.example", "jon@home.example"]) await send(to);
+  const values = {
+    name: "Table 4",
+    price: pounds(20),
+    guest: "ravi@home.example",
+    others: [{ email: "ravis-friend@home.example" }],
+    accountId,
+  };
   await olga.call("records.create", { ...evening, values });
   const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
   await askAsSite("data.write", { changes: [erased] }, null);
@@ -253,6 +267,8 @@ it("forgets an email to somebody without an account with their record, or an acc
   const sent = await linesFor(olga, { together: pressedBy.press });
   expect(sent.map(({ changes }) => changes.map(({ after }) => after))).toEqual([
     ["jon@home.example"],
+    [null],
+    [null],
     [null],
     [null],
   ]);

@@ -131,6 +131,8 @@ export const lineFor = Effect.fnUntraced(function* ({
     needs: writeNeeds(thing),
     account_id: thing?.accountId ?? null,
     address: thing?.address?.toLowerCase() ?? null,
+    from_collection: thing?.from?.collection ?? null,
+    from_id: thing?.from?.id ?? null,
     note: thing?.note ?? null,
     changes: "[]",
     has_failed: 0,
@@ -269,11 +271,13 @@ export const forgetNames = Effect.fnUntraced(function* (
         ]
       : [
           sql`(kind = 'entry' AND collection = ${gone.collection} AND thing_id IN (${gone.ids}))
+            OR (from_collection = ${gone.collection} AND from_id IN (${gone.ids}))
             OR (account_id IS NULL AND address IN (${gone.addresses}))`,
           sql`thing_id IN (${gone.ids})`,
         ];
   return [
-    sql<object>`UPDATE pakshi_activity SET thing_name = NULL, address = NULL, changes = (
+    sql<object>`UPDATE pakshi_activity SET thing_name = NULL, address = NULL,
+      from_collection = NULL, from_id = NULL, changes = (
       SELECT json_group_array(json_remove(json_set(value, '$.before', NULL, '$.after', NULL,
         '$.isForgotten', json('true')), '$.of'))
       FROM json_each(changes)) WHERE ${lines}`,

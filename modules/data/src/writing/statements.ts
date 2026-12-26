@@ -11,7 +11,7 @@ import { deletedEntries } from "../published-changes.ts";
 import type { Condition } from "../reading/scope.ts";
 import { isPaidFor, refuseWithoutAccount, wasPaidFor } from "../refusals.ts";
 import type { SiteCollections } from "../schema/collections.ts";
-import { addressesOf } from "../schema/emails.ts";
+import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
 import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "./after-deleting.ts";
 import type { Change } from "./changes.ts";
@@ -83,7 +83,7 @@ export const statementsFor = Effect.fnUntraced(function* (
     );
     const lines = yield* Effect.forEach(erased, ({ collection }) => {
       const { name } = collection;
-      const addresses = sql.unsafe<object>(addressesOf(collection, erasedOf(name)));
+      const addresses = sql.unsafe<object>(selectEmails(collection, erasedOf(name)));
       return forgetNames({ collection: name, ids: idsOf(name), addresses });
     });
     return [

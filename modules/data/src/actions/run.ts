@@ -87,7 +87,11 @@ const run = Effect.fnUntraced(function* (
         },
         language,
       },
-      { label: action.label, needs: action.needs },
+      {
+        label: action.label,
+        needs: action.needs,
+        record: { collection: collection.name, id },
+      },
     )
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
   if ("refused" in answer) return yield* refuse("condition", saidTo(answer.refused));

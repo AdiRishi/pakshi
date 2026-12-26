@@ -67,12 +67,14 @@ export const emailThing: ReadThing<Effect.Services<ReturnType<typeof findPersonB
     const email = Option.getOrUndefined(readEmail(input));
     if (!email) return null;
     const { to, subject, secret } = email;
+    const from = (yield* Call).pressedBy?.record;
     const person = to === "staff" ? undefined : yield* findPersonByEmail(to);
     return {
       ...(person
         ? { kind: "person", id: person.id, accountId: person.id }
         : { kind: "sent_email", id: null }),
       ...(to !== "staff" && { address: to }),
+      ...(from && { from }),
       name: secret ? forStaff.said("log.secretEmail") : subject,
       fields:
         done === undefined

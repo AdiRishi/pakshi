@@ -1,4 +1,4 @@
-import type { Needs } from "@repo/definition";
+import type { Needs, PressedBy } from "@repo/definition";
 import { requestHeaderName } from "@repo/definition/hosting";
 import type { HandleMessage, Json } from "@repo/definition/wire";
 import * as Context from "effect/Context";
@@ -43,7 +43,11 @@ export class Site extends Context.Service<
       handler: string,
       input: Json,
       /** The button of the site that runs it. */
-      button?: { readonly label: string; readonly needs: Needs },
+      button?: {
+        readonly label: string;
+        readonly needs: Needs;
+        readonly record: NonNullable<PressedBy["record"]>;
+      },
     ) => Effect.Effect<Json, SiteFailed, Call>;
   }
 >()("@repo/module/Site") {
@@ -56,11 +60,13 @@ export class Site extends Context.Service<
           const work = yield* CurrentWork;
           const { run, staff, pressedBy: pressed } = yield* Call;
           const by = staff ?? pressed;
+          const record = button?.record ?? pressed?.record;
           const pressedBy = by && {
             id: by.id,
             name: by.name,
             press: pressed?.press ?? crypto.randomUUID(),
             button: button?.label ?? pressed?.button ?? null,
+            ...(record && { record }),
             permissions: by.permissions,
             hasAuthenticator: by.hasAuthenticator,
             // A developer passes it everywhere, and would else find out online that the button lacks this.
