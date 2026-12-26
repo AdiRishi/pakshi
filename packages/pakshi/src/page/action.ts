@@ -90,7 +90,7 @@ const hasPrivate = (fields: Fields, values: ValueObject): boolean =>
  *     const found = await site.data.classes.get({ id: input.classId });
  *     if (!found) return refuse("not_found");
  *     if (found.day <= site.today()) return refuse("too_late");
- *     await site.data.bookings.mine.create({ classId: found.id });
+ *     await site.data.bookings.create({ classId: found.id });
  *     return go("/bookings");
  *   },
  * });

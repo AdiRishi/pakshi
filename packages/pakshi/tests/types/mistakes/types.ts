@@ -760,8 +760,8 @@ else if (booked.code === "too_late") look(booked.message);
 // What another service sends is `any`, and an answer with it keeps its type.
 const weather = query(async () => {
   const today: { degrees: number } = await (await fetch("https://weather.example")).json();
-  const rows: Record<string, any>[] = [];
-  return { degrees: today.degrees, all: JSON.parse("{}"), rows };
+  const all = JSON.parse("{}");
+  return { degrees: today.degrees, all, rows: [Object.fromEntries([["at", all]])] };
 });
 is<Same<Awaited<ReturnType<typeof weather>>["degrees"], number>>();
 const forwarded = query(async () => (await fetch("https://weather.example")).json());
