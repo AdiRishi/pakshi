@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["ESNext", "DOM.Iterable"], "types": ["@cloudflare/workers-types"] },
+  "include": ["src"]
+}

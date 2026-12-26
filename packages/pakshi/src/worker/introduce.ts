@@ -4,7 +4,7 @@ import { sha256 } from "@repo/definition/values";
 import type { CallAnswer } from "@repo/definition/wire";
 import { writeLine } from "@repo/module/log";
 
-import type { SiteBindings } from "../worker.ts";
+import type { SiteBindings } from "./join-site.ts";
 import type { Work } from "./log.ts";
 
 /** In bytes. A copy of a longer body would fill the Worker's memory. */
@@ -27,6 +27,14 @@ async function whyNot(told: Response, work: Work, isOwn: boolean) {
     : new Response("This isn't there for the moment.", { status: 503 });
 }
 
+/** An app that exists already gets its bindings from its owner, who can have forgotten this one. */
+export function runtimeIn({ PAKSHI }: Partial<SiteBindings>) {
+  if (!PAKSHI) throw new Error(noBinding);
+  return PAKSHI;
+}
+const noBinding =
+  'This Worker has no binding PAKSHI to Pakshi\'s Runtime. Add it to the configuration of the Worker, as in "services": [{ "binding": "PAKSHI", "service": "my-app-runtime", "props": { "door": "site" } }].';
+
 /**
  * Asks the Runtime for a release. The first time that the Runtime hears of one, it wants to know what
  * the site is, and then the same request goes out again. So nothing has to happen between a
@@ -39,17 +47,18 @@ export function introduce(definition: SiteDefinition) {
   return {
     text,
     /** `isOwn` for what the site's code asks, whose files are in memory anyway. */
-    async ask({ PAKSHI }: SiteBindings, request: Request, work: Work, { isOwn = false } = {}) {
+    async ask(env: SiteBindings, request: Request, work: Work, { isOwn = false } = {}) {
+      const runtime = runtimeIn(env);
       request.headers.set(releaseHeaderName, await (name ??= sha256(text)));
       const again = isOwn || isShort(request) ? request.clone() : null;
-      const answer = await PAKSHI.fetch(request);
+      const answer = await runtime.fetch(request);
       if (!isUnknownRelease(answer)) return answer;
-      const told = await PAKSHI.fetch(
+      const told = await runtime.fetch(
         new Request(new URL(releasePath, "https://runtime"), { method: "POST", body: text }),
       );
       if (!told.ok) return whyNot(told, work, isOwn);
       return again
-        ? PAKSHI.fetch(again)
+        ? runtime.fetch(again)
         : new Response("Try again.", { status: 503, headers: { "Retry-After": "1" } });
     },
   };
